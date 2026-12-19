@@ -39,7 +39,11 @@ final class SourceMapHostileTests: XCTestCase {
     }
 
     func testASectionOffsetPastIntIsRefused() {
-        XCTAssertThrowsError(try DeveloperSourceMap(text: map("AAAA", offsetLine: Int.max), mapURL: nil, scriptURL: nil))
+        XCTAssertThrowsError(try DeveloperSourceMap(
+            text: map("AAAA", offsetLine: Int.max),
+            mapURL: nil,
+            scriptURL: nil
+        ))
         XCTAssertThrowsError(try DeveloperSourceMap(text: map("AAAA", offsetLine: -1), mapURL: nil, scriptURL: nil))
     }
 

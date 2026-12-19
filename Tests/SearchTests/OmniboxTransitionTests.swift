@@ -33,9 +33,12 @@ final class OmniboxTransitionTests: XCTestCase {
 
         for splitView in [false, true] {
             prefs.splitView = splitView
-            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                                  styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                                  backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ContentView(browser: browser))
             window.orderFrontRegardless()
@@ -62,10 +65,15 @@ final class OmniboxTransitionTests: XCTestCase {
                 XCTAssertFalse(browser.launching)
                 XCTAssertNil(addressField(in: content))
                 XCTAssertTrue(window.firstResponder === tab.web)
-                let point = tab.web.convert(NSPoint(x: tab.web.bounds.midX, y: tab.web.bounds.midY), to: content.superview)
+                let point = tab.web.convert(
+                    NSPoint(x: tab.web.bounds.midX, y: tab.web.bounds.midY),
+                    to: content.superview
+                )
                 let hit = content.hitTest(point)
-                XCTAssertTrue(hit === tab.web || hit?.isDescendant(of: tab.web) == true,
-                              "The mounted, empty omnibox must not intercept page clicks (split: \(splitView))")
+                XCTAssertTrue(
+                    hit === tab.web || hit?.isDescendant(of: tab.web) == true,
+                    "The mounted, empty omnibox must not intercept page clicks (split: \(splitView))"
+                )
             }
         }
     }
@@ -88,9 +96,12 @@ final class OmniboxTransitionTests: XCTestCase {
         browser.folded = false
         browser.newTab()
 
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1200, height: 800),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1200, height: 800),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let content = NSHostingView(rootView: ContentView(browser: browser))
         window.contentView = content
@@ -125,9 +136,18 @@ final class OmniboxTransitionTests: XCTestCase {
         let field = try XCTUnwrap(addressField(in: content))
         let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         XCTAssertTrue(window.firstResponder === editor)
-        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-                                                timestamp: 0, windowNumber: window.windowNumber, context: nil,
-                                                characters: "q", charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12))
+        let key = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "q",
+            charactersIgnoringModifiers: "q",
+            isARepeat: false,
+            keyCode: 12
+        ))
         editor.keyDown(with: key)
         XCTAssertEqual(browser.typed, "q")
 

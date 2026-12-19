@@ -32,7 +32,8 @@ struct TabBar: View {
     /// A tab of the run is being carried along it (see Carried).
     @State private var carrying = false
     private var runGap: CGFloat {
-        carrying ? Metrics.tabGap + min(4, 24 / CGFloat(max(1, browser.tabs.count + browser.tabGroups.count))) : Metrics.tabGap
+        carrying ? Metrics.tabGap + min(4, 24 / CGFloat(max(1, browser.tabs.count + browser.tabGroups.count))) : Metrics
+            .tabGap
     }
     /// The plus only comes out when the pointer is in the row.
     @State private var nearby = false
@@ -42,7 +43,8 @@ struct TabBar: View {
     /// the address when it is in sight. The badge was left out, and the row
     /// was laid out 28 points wider than the window gave it.
     private var leading: CGFloat {
-        (browser.prefs.navigationLeft && browser.prefs.helmDoors > 0 ? Metrics.helm(browser.prefs) - 8 + Metrics.tabGap : 0)
+        (browser.prefs.navigationLeft && browser.prefs.helmDoors > 0 ? Metrics.helm(browser.prefs) - 8 + Metrics
+            .tabGap : 0)
             + (browser.prefs.showsProfileDoor ? ProfileBadge.width + Metrics.tabGap : 0)
             + (browser.prefs.addressLine ? browser.prefs.addressWidth.width + AddressLine.after + Metrics.tabGap : 0)
     }
@@ -78,9 +80,14 @@ struct TabBar: View {
                 // window; the tabs keep the run they sit on, and the buttons
                 // theirs, only as tall as they are: above and below them is
                 // title bar too.
-                DragStrip(reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics.tabGap + Metrics.plusWidth, trailing: doors + 12,
-                          band: making ? nil : TabBar.band, onDoubleClick: { browser.newTabByHand() },
-                          menu: { [weak b = browser] in b.map { ColumnMenu.make(for: $0, strip: true) } })
+                DragStrip(
+                    reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics
+                        .tabGap + Metrics.plusWidth,
+                    trailing: doors + 12,
+                    band: making ? nil : TabBar.band,
+                    onDoubleClick: { browser.newTabByHand() },
+                    menu: { [weak b = browser] in b.map { ColumnMenu.make(for: $0, strip: true) } }
+                )
                 // And the corner the lights sit in, which is title bar too —
                 // with the stretch past the plus a full row still keeps
                 // (Metrics.tabRowHold), where to take hold when tabs fill it.
@@ -135,37 +142,69 @@ struct TabBar: View {
                                             let pins = browser.drawnTabs.filter { $0.pin != nil }
                                             let pinSteps = steps(pins, each: each)
                                             ForEach(Array(pins.enumerated()), id: \.element.id) { index, tab in
-                                                topTab(tab, index: index, steps: pinSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                topTab(
+                                                    tab,
+                                                    index: index,
+                                                    steps: pinSteps,
+                                                    group: nil,
+                                                    strip: geo.size.width,
+                                                    each: each
+                                                )
                                             }
                                             if pinLine { PinLine() }
-                                            let ungrouped = browser.drawnTabs.filter { $0.pin == nil && browser.group(of: $0) == nil }
-                                            let spaced = GroupBand.spaced(browser.tabGroups, looseAfter: !ungrouped.isEmpty)
+                                            let ungrouped = browser.drawnTabs
+                                                .filter { $0.pin == nil && browser.group(of: $0) == nil }
+                                            let spaced = GroupBand.spaced(
+                                                browser.tabGroups,
+                                                looseAfter: !ungrouped.isEmpty
+                                            )
                                             ForEach(browser.tabGroups) { group in
                                                 let members = browser.visibleTabs(in: group)
                                                 // An open group's band, its name
                                                 // to its last tab (GroupBand); a
                                                 // folded one is drawn as before.
                                                 let banded = !group.collapsed
-                                                GroupHeading(browser: browser, group: group,
-                                                             horizontal: true, dragSpace: "strip")
-                                                    .background {
-                                                        if banded {
-                                                            GroupBand(group: group, piece: group.id, first: true, last: members.isEmpty)
-                                                        }
+                                                GroupHeading(
+                                                    browser: browser,
+                                                    group: group,
+                                                    horizontal: true,
+                                                    dragSpace: "strip"
+                                                )
+                                                .background {
+                                                    if banded {
+                                                        GroupBand(
+                                                            group: group,
+                                                            piece: group.id,
+                                                            first: true,
+                                                            last: members.isEmpty
+                                                        )
                                                     }
+                                                }
                                                 let memberSteps = steps(members, each: each)
                                                 ForEach(Array(members.enumerated()), id: \.element.id) { index, tab in
-                                                    topTab(tab, index: index, steps: memberSteps,
-                                                           group: group.id, strip: geo.size.width, each: each,
-                                                           band: banded ? group : nil, last: index == members.count - 1)
+                                                    topTab(
+                                                        tab,
+                                                        index: index,
+                                                        steps: memberSteps,
+                                                        group: group.id,
+                                                        strip: geo.size.width,
+                                                        each: each,
+                                                        band: banded ? group : nil,
+                                                        last: index == members.count - 1
+                                                    )
                                                 }
                                                 if spaced.contains(group.id) { GroupBand.Air() }
                                             }
                                             let ungroupedSteps = steps(ungrouped, each: each)
                                             ForEach(Array(ungrouped.enumerated()), id: \.element.id) { index, tab in
-                                                topTab(tab, index: index, steps: ungroupedSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                topTab(
+                                                    tab,
+                                                    index: index,
+                                                    steps: ungroupedSteps,
+                                                    group: nil,
+                                                    strip: geo.size.width,
+                                                    each: each
+                                                )
                                             }
                                         } else {
                                             // Drawn before the first tab that isn't a pin,
@@ -177,16 +216,24 @@ struct TabBar: View {
                                             let shownSteps = steps(shown, each: each)
                                             ForEach(Array(shown.enumerated()), id: \.element.id) { index, tab in
                                                 if pinLine, index == firstLoose { PinLine() }
-                                                topTab(tab, index: index, steps: shownSteps,
-                                                       group: nil, strip: geo.size.width, each: each)
+                                                topTab(
+                                                    tab,
+                                                    index: index,
+                                                    steps: shownSteps,
+                                                    group: nil,
+                                                    strip: geo.size.width,
+                                                    each: each
+                                                )
                                             }
                                         }
                                     }
                                     .frame(height: TabBar.band)
                                     .animation(Motion.quick, value: runGap)
                                     .overlay(alignment: .leading) {
-                                        if let line = insertion?.line,
-                                           let frame = groupFrames[line.id]?.rect ?? looseFrames.rects[line.id] {
+                                        if
+                                            let line = insertion?.line,
+                                            let frame = groupFrames[line.id]?.rect ?? looseFrames.rects[line.id]
+                                        {
                                             GeometryReader { proxy in
                                                 let edge = line.after ? frame.maxX : frame.minX
                                                 // Bracket the edge above and below the moving label
@@ -196,9 +243,12 @@ struct TabBar: View {
                                                     Spacer(minLength: 0)
                                                     Capsule().frame(width: 3, height: 5)
                                                 }
-                                                    .foregroundStyle(Color.accentColor)
-                                                    .frame(height: proxy.size.height)
-                                                    .position(x: edge - proxy.frame(in: .named("strip")).minX, y: proxy.size.height / 2)
+                                                .foregroundStyle(Color.accentColor)
+                                                .frame(height: proxy.size.height)
+                                                .position(
+                                                    x: edge - proxy.frame(in: .named("strip")).minX,
+                                                    y: proxy.size.height / 2
+                                                )
                                             }
                                             .allowsHitTesting(false)
                                             .accessibilityHidden(true)
@@ -207,7 +257,10 @@ struct TabBar: View {
                                     // What the run's tabs really take, against
                                     // what they were worked out to (see measures).
                                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { laid in
-                                        let missed = max(0, (laid - content(in: geo.size.width, each: each)).rounded(.up))
+                                        let missed = max(
+                                            0,
+                                            (laid - content(in: geo.size.width, each: each)).rounded(.up)
+                                        )
                                         if missed != unaccounted { unaccounted = missed }
                                         TabBar.laidOut = laid
                                     }
@@ -236,8 +289,12 @@ struct TabBar: View {
                                 }
                                 .onChange(of: row.overflowing) { _, _ in reveal(reader, in: geo.size.width) }
                                 .onChange(of: row.overflowing, initial: true) { _, now in TabBar.scrolls = now }
-                                .onChange(of: row.overflowing, initial: true) { _, now in browser.topRun.overflowing = now }
-                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.topRun.frame = $0 }
+                                .onChange(of: row.overflowing, initial: true) { _, now in
+                                    browser.topRun.overflowing = now
+                                }
+                                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                    browser.topRun.frame = $0
+                                }
                                 .onDisappear { browser.topRun = (.zero, false) }
                                 // Another space's run comes in on its tab,
                                 // not gliding there from where the last was.
@@ -247,7 +304,7 @@ struct TabBar: View {
                                     reveal(reader, in: geo.size.width, gliding: !arrived)
                                 }
                             }
-                                .modifier(SwipeShift(offset: browser.spaceSwipeOffset))
+                            .modifier(SwipeShift(offset: browser.spaceSwipeOffset))
                         }
                         // Always there, out of sight above and below, the swipe
                         // only moving them: put there as it set off, the bar
@@ -258,7 +315,10 @@ struct TabBar: View {
                         // (beside, Browser.mapDrawn).
                         SwipeSided(side: browser.mapDrawn) { _ in
                             // Round the ends too, while the spaces wrap.
-                            let before = browser.spaceIndex(spaceAt, step: -1), after = browser.spaceIndex(spaceAt, step: 1)
+                            let before = browser.spaceIndex(spaceAt, step: -1), after = browser.spaceIndex(
+                                spaceAt,
+                                step: 1
+                            )
                             if before >= 0 {
                                 page(beside(before, -1), in: geo.size.width, pill: above)
                                     .modifier(SwipeShift(offset: browser.spaceSwipeOffset, by: -Metrics.strip))
@@ -402,8 +462,10 @@ struct TabBar: View {
     /// there, or while one slides in from further along, that one
     /// (SideBar.beside).
     private func beside(_ index: Int, _ side: Int) -> Int {
-        guard side == browser.spaceStep, let other = browser.spaceComing,
-              let at = browser.spaces.firstIndex(where: { $0.id == other }) else { return index }
+        guard
+            side == browser.spaceStep,
+            let other = browser.spaceComing,
+            let at = browser.spaces.firstIndex(where: { $0.id == other }) else { return index }
         return at
     }
 
@@ -449,9 +511,17 @@ struct TabBar: View {
             HStack(spacing: Metrics.tabGap) {
                 if groupsOn {
                     ForEach(pinsShown) { tab in
-                        rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
-                                width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                        rowItem(
+                            tab,
+                            in: row.tabs,
+                            splits: row.splits,
+                            activeID: row.active,
+                            width: each,
+                            room: strip - lights - 12,
+                            height: Metrics.strip,
+                            interactive: false,
+                            pill: pill
+                        )
                     }
                     if line { PinLine() }
                     let spaced = GroupBand.spaced(groupsShown.map(\.group), looseAfter: !looseShown.isEmpty)
@@ -461,29 +531,65 @@ struct TabBar: View {
                         let banded = !drawn.group.collapsed
                         GroupHeading(browser: browser, group: drawn.group, horizontal: true)
                             .background {
-                                if banded { GroupBand(group: drawn.group, piece: drawn.group.id, first: true, last: members.isEmpty) }
+                                if banded { GroupBand(
+                                    group: drawn.group,
+                                    piece: drawn.group.id,
+                                    first: true,
+                                    last: members.isEmpty
+                                ) }
                             }
                         ForEach(members) { tab in
-                            rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
-                                    width: each, room: strip - lights - 12,
-                                    height: Metrics.strip, interactive: false, pill: pill)
-                                .background {
-                                    if banded { GroupBand(group: drawn.group, piece: tab.id, last: tab.id == members.last?.id) }
-                                }
+                            rowItem(
+                                tab,
+                                in: row.tabs,
+                                splits: row.splits,
+                                activeID: row.active,
+                                width: each,
+                                room: strip - lights - 12,
+                                height: Metrics.strip,
+                                interactive: false,
+                                pill: pill
+                            )
+                            .background {
+                                if banded { GroupBand(
+                                    group: drawn.group,
+                                    piece: tab.id,
+                                    last: tab.id == members.last?.id
+                                ) }
+                            }
                         }
                         if spaced.contains(drawn.group.id) { GroupBand.Air() }
                     }
                     ForEach(looseShown) { tab in
-                        rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
-                                width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                        rowItem(
+                            tab,
+                            in: row.tabs,
+                            splits: row.splits,
+                            activeID: row.active,
+                            width: each,
+                            room: strip - lights - 12,
+                            height: Metrics.strip,
+                            interactive: false,
+                            pill: pill
+                        )
                     }
                 } else {
-                    ForEach(Array(shown.enumerated()).filter { fit.contains($0.element.id) }, id: \.element.id) { index, tab in
+                    ForEach(
+                        Array(shown.enumerated()).filter { fit.contains($0.element.id) },
+                        id: \.element.id
+                    ) { index, tab in
                         if line, index == firstLoose { PinLine() }
-                        rowItem(tab, in: row.tabs, splits: row.splits, activeID: row.active,
-                                width: each, room: strip - lights - 12,
-                                height: Metrics.strip, interactive: false, pill: pill)
+                        rowItem(
+                            tab,
+                            in: row.tabs,
+                            splits: row.splits,
+                            activeID: row.active,
+                            width: each,
+                            room: strip - lights - 12,
+                            height: Metrics.strip,
+                            interactive: false,
+                            pill: pill
+                        )
                     }
                 }
             }
@@ -518,26 +624,53 @@ struct TabBar: View {
     /// `steps(_:each:)`), worked out once for the run as `each` is.
     /// `band`: the open group it is drawn in, whose band it carries a piece
     /// of (GroupBand); `last`, the piece that ends it.
-    private func topTab(_ tab: Tab, index: Int, steps: [CGFloat], group: UUID?, strip: CGFloat, each: CGFloat,
-                        band: TabGroup? = nil, last: Bool = false) -> some View {
+    private func topTab(
+        _ tab: Tab,
+        index: Int,
+        steps: [CGFloat],
+        group: UUID?,
+        strip: CGFloat,
+        each: CGFloat,
+        band: TabGroup? = nil,
+        last: Bool = false
+    ) -> some View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
-        return rowItem(tab, in: browser.tabs, splits: browser.splits, activeID: browser.activeID,
-                       width: each, room: strip - lights - leading - 12,
-                       height: Metrics.strip, interactive: true, pill: pill)
-            .background {
-                if browser.prefs.splitView && !isPairRepresentative {
-                    SplitDropZone(browser: browser, tab: tab, kind: .strip)
-                }
+        return rowItem(
+            tab,
+            in: browser.tabs,
+            splits: browser.splits,
+            activeID: browser.activeID,
+            width: each,
+            room: strip - lights - leading - 12,
+            height: Metrics.strip,
+            interactive: true,
+            pill: pill
+        )
+        .background {
+            if browser.prefs.splitView && !isPairRepresentative {
+                SplitDropZone(browser: browser, tab: tab, kind: .strip)
             }
-            .modifier(Carried(index: index, steps: steps, vertical: false,
-                              space: "strip", onDropTab: { source, point in drop(source, at: point) },
-                              groupDestination: { source, point in destination(source, at: point) },
-                              loose: group == nil && tab.pin == nil ? looseFrames : nil,
-                              outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
-                              browser: browser, tab: tab,
-                              holding: { carrying = $0 },
-                              placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
+        }
+        .modifier(
+            Carried(
+                index: index,
+                steps: steps,
+                vertical: false,
+                space: "strip",
+                onDropTab: { source, point in drop(source, at: point) },
+                groupDestination: { source, point in destination(source, at: point) },
+                loose: group == nil && tab.pin == nil ? looseFrames : nil,
+                outside: { lifted in browser.dragOut(
+                    tab,
+                    at: TabDrag.shared.pointer(in: browser),
+                    tearing: lifted
+                ) },
+                browser: browser,
+                tab: tab,
+                holding: { carrying = $0 },
+                placement: tab.pin == nil ? rowPlacement(tab: tab) : nil
+            ) {
                 if browser.prefs.usesTabGroups && tab.pin == nil {
                     browser.move(tab, within: group, to: $0)
                 } else {
@@ -545,23 +678,28 @@ struct TabBar: View {
                     // out: the row still has them at its head.
                     browser.moveDisplayedTab(tab, to: $0 + browser.displayedTabs.count - browser.drawnTabs.count)
                 }
-            })
-            // After Carried: its piece stays where the tab's place is while
-            // the tab itself goes with the hand.
-            .background {
-                if let band { GroupBand(group: band, piece: tab.id, last: last) }
             }
-            .modifier(RecordsItem(id: tab.id))
-            .id(tab.id)
+        )
+        // After Carried: its piece stays where the tab's place is while
+        // the tab itself goes with the hand.
+        .background {
+            if let band { GroupBand(group: band, piece: tab.id, last: last) }
+        }
+        .modifier(RecordsItem(id: tab.id))
+        .id(tab.id)
     }
 
     /// Each place in a run: a pin's width, a pair's or a tab's, and the gap.
     private func steps(_ run: [Tab], each: CGFloat) -> [CGFloat] {
         let pairs = browser.prefs.splitView
-            ? Dictionary(browser.splits.filter { $0.left != $0.right }.map { ($0.left, $0.tabs.count) }, uniquingKeysWith: { first, _ in first })
+            ? Dictionary(
+                browser.splits.filter { $0.left != $0.right }.map { ($0.left, $0.tabs.count) },
+                uniquingKeysWith: { first, _ in first }
+            )
             : [:]
         return run.map { tab in
-            (tab.pin != nil ? Metrics.pinWidth : pairs[tab.id].map { splitItemWidth(base: each, pages: $0) } ?? each) + Metrics.tabGap
+            (tab.pin != nil ? Metrics.pinWidth : pairs[tab.id].map { splitItemWidth(base: each, pages: $0) } ?? each) +
+                Metrics.tabGap
         }
     }
 
@@ -583,15 +721,30 @@ struct TabBar: View {
             let editingPair = pages.contains { browser.editingTab == $0.id }
             let pairedWidth = splitItemWidth(base: width, pages: pages.count)
             let displayedWidth = interactive && editingPair ? min(340, room) : pairedWidth
-            SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
-                         width: displayedWidth, height: height,
-                         live: activeID.map { pair.contains($0) } ?? false,
-                         focusedID: activeID,
-                         interactive: interactive, pill: pill)
+            SplitTabItem(
+                browser: browser,
+                prefs: browser.prefs,
+                pages: pages,
+                width: displayedWidth,
+                height: height,
+                live: activeID.map { pair.contains($0) } ?? false,
+                focusedID: activeID,
+                interactive: interactive,
+                pill: pill
+            )
         } else {
-            TabPill(browser: browser, prefs: browser.prefs, tab: tab,
-                    live: tab.id == activeID, width: width, room: room, pill: pill,
-                    close: interactive ? { hold(width); browser.close(tab) } : {})
+            TabPill(
+                browser: browser,
+                prefs: browser.prefs,
+                tab: tab,
+                live: tab.id == activeID,
+                width: width,
+                room: room,
+                pill: pill,
+                close: interactive ? { hold(width)
+                    browser.close(tab)
+                } : {}
+            )
         }
     }
 
@@ -612,15 +765,24 @@ struct TabBar: View {
             let shown = Set(browser.displayedTabs.filter {
                 $0.pin == nil && (!browser.prefs.usesTabGroups || browser.group(of: $0) == nil)
             }.map(\.id))
-            return RowDropLayout(vertical: false, groups: browser.prefs.usesTabGroups ? browser.tabGroups : [], frames: groupFrames,
-                                 loose: looseFrames.rects.filter { shown.contains($0.key) }).resolve(at: point)
+            return RowDropLayout(
+                vertical: false,
+                groups: browser.prefs.usesTabGroups ? browser.tabGroups : [],
+                frames: groupFrames,
+                loose: looseFrames.rects.filter { shown.contains($0.key) }
+            ).resolve(at: point)
         }
     }
 
     private func destination(_ tab: Tab, at point: CGPoint) -> GroupDropTarget? {
         guard browser.prefs.usesTabGroups, tab.pin == nil else { return nil }
-        return GroupDropFrames.resolve(point, frames: groupFrames, groups: browser.tabGroups,
-                                       excluding: tab.id, vertical: false)
+        return GroupDropFrames.resolve(
+            point,
+            frames: groupFrames,
+            groups: browser.tabGroups,
+            excluding: tab.id,
+            vertical: false
+        )
     }
 
     private func drop(_ tab: Tab, at point: CGPoint) {
@@ -634,8 +796,14 @@ struct TabBar: View {
     private func leaving(_ tab: Tab, at point: CGPoint) -> LooseDrop? {
         guard browser.prefs.usesTabGroups, tab.pin == nil else { return nil }
         let loose = Set(browser.tabs.filter { $0.pin == nil && browser.group(of: $0) == nil }.map(\.id))
-        return GroupDropFrames.leaving(point, frames: groupFrames, loose: looseFrames.rects.filter { loose.contains($0.key) },
-                                       groups: browser.tabGroups, source: tab.id, vertical: false)
+        return GroupDropFrames.leaving(
+            point,
+            frames: groupFrames,
+            loose: looseFrames.rects.filter { loose.contains($0.key) },
+            groups: browser.tabGroups,
+            source: tab.id,
+            vertical: false
+        )
     }
 
     private struct Measures {
@@ -695,13 +863,16 @@ struct TabBar: View {
     private var bandAir: CGFloat {
         guard browser.prefs.usesTabGroups else { return 0 }
         let loose = browser.drawnTabs.contains { $0.pin == nil && browser.group(of: $0) == nil }
-        return CGFloat(GroupBand.spaced(browser.tabGroups, looseAfter: loose).count) * (GroupBand.Air.space + runGap - Metrics.tabGap)
+        return CGFloat(GroupBand.spaced(browser.tabGroups, looseAfter: loose).count) *
+            (GroupBand.Air.space + runGap - Metrics.tabGap)
     }
 
     /// Whether this window's own run carries the line.
     private var pinLine: Bool {
-        TabBar.showsPinLine(browser.drawnTabs,
-                            groups: browser.prefs.usesTabGroups ? browser.tabGroups.count : 0)
+        TabBar.showsPinLine(
+            browser.drawnTabs,
+            groups: browser.prefs.usesTabGroups ? browser.tabGroups.count : 0
+        )
     }
 
     private func overflowing(in strip: CGFloat) -> Bool {
@@ -720,13 +891,19 @@ struct TabBar: View {
         let extra = pairWidthExtra(in: looseTabs, base: each, splits: browser.splits)
         let headers = browser.prefs.usesTabGroups ? CGFloat(browser.tabGroups.count) : 0
         let headingWidth = browser.prefs.usesTabGroups
-            ? browser.tabGroups.reduce(CGFloat.zero) { $0 + GroupHeading.width(for: $1.name, numbered: browser.prefs.showsTabShortcuts && $1.collapsed) } : 0
+            ? browser.tabGroups.reduce(CGFloat.zero) { $0 + GroupHeading.width(
+                for: $1.name,
+                numbered: browser.prefs.showsTabShortcuts && $1.collapsed
+            ) } : 0
         let shown = Int(pinned + loose + headers)
         var total = pinned * Metrics.pinWidth + loose * each + extra
             + headingWidth + CGFloat(max(0, shown - 1)) * runGap
             + (pinLine ? PinLine.width + runGap : 0) + bandAir
         if let id = browser.editingTab, let tab = browser.tabs.first(where: { $0.id == id }) {
-            let splitWidth = browser.prefs.splitView ? browser.split(for: tab).map { splitItemWidth(base: each, pages: $0.tabs.count) } : nil
+            let splitWidth = browser.prefs.splitView ? browser.split(for: tab).map { splitItemWidth(
+                base: each,
+                pages: $0.tabs.count
+            ) } : nil
             let oldWidth = splitWidth ?? (tab.pin != nil ? Metrics.pinWidth : each)
             total += min(340, strip - lights - leading - 12) - oldWidth
         }
@@ -740,7 +917,10 @@ struct TabBar: View {
     /// unless the helm leads, when nothing at the far end may be a real zero.
     private func room(in strip: CGFloat) -> CGFloat {
         let far = doors > 0 || browser.prefs.navigationLeft ? doors : Metrics.helm(browser.prefs) + 26
-        return max(0, strip - lights - dot - leading - 12 - Metrics.plusWidth - Metrics.tabRowHold - far - 3 * Metrics.tabGap)
+        return max(
+            0,
+            strip - lights - dot - leading - 12 - Metrics.plusWidth - Metrics.tabRowHold - far - 3 * Metrics.tabGap
+        )
     }
 
     /// What the space's dot takes before the tabs, when there are spaces.
@@ -766,7 +946,10 @@ struct TabBar: View {
             guard count > 0 else { return Metrics.tabWidth }
             let extra = pairWidthExtra(in: items, base: Metrics.tabMinWidth, splits: browser.splits)
             let spent = CGFloat(pins) * Metrics.pinWidth + extra
-                + browser.tabGroups.reduce(CGFloat.zero) { $0 + GroupHeading.width(for: $1.name, numbered: browser.prefs.showsTabShortcuts && $1.collapsed) }
+                + browser.tabGroups.reduce(CGFloat.zero) { $0 + GroupHeading.width(
+                    for: $1.name,
+                    numbered: browser.prefs.showsTabShortcuts && $1.collapsed
+                ) }
                 + CGFloat(max(0, pins + count + browser.tabGroups.count - 1)) * runGap
                 + (pinLine ? PinLine.width + runGap : 0) + bandAir
             return max(Metrics.tabMinWidth, min(Metrics.tabWidth, (room(in: strip) - spent) / CGFloat(count)))
@@ -883,7 +1066,11 @@ struct Helm: View {
         }
     }
 
-    static func stack<Content: View>(_ vertical: Bool, spread: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
+    static func stack<Content: View>(
+        _ vertical: Bool,
+        spread: Bool = false,
+        @ViewBuilder _ content: () -> Content
+    ) -> some View {
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             // The group's frame goes to each door in it, after its overlay,
@@ -909,7 +1096,12 @@ struct Helm: View {
             Helm.stack(vertical, spread: spread) {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
-                    Door(icon: "chevron.left", help: "Back", shortcut: "tabs.back", held: { Rewind.menu(tab, back: true, in: browser) }) {
+                    Door(
+                        icon: "chevron.left",
+                        help: "Back",
+                        shortcut: "tabs.back",
+                        held: { Rewind.menu(tab, back: true, in: browser) }
+                    ) {
                         front()
                         browser.backClick(from: tab)
                     }
@@ -917,7 +1109,11 @@ struct Helm: View {
                     .overlay {
                         if back {
                             MiddleClick {
-                                _ = browser.openHistoryStep(back: true, from: tab, foreground: NSEvent.modifierFlags.contains(.shift))
+                                _ = browser.openHistoryStep(
+                                    back: true,
+                                    from: tab,
+                                    foreground: NSEvent.modifierFlags.contains(.shift)
+                                )
                             }
                         }
                     }
@@ -925,7 +1121,12 @@ struct Helm: View {
                     .opacity(back ? 1 : Helm.dimmed)
                 }
                 if !browser.prefs.hidesForward {
-                    Door(icon: "chevron.right", help: "Forward", shortcut: "tabs.forward", held: { Rewind.menu(tab, back: false, in: browser) }) {
+                    Door(
+                        icon: "chevron.right",
+                        help: "Forward",
+                        shortcut: "tabs.forward",
+                        held: { Rewind.menu(tab, back: false, in: browser) }
+                    ) {
                         front()
                         browser.forwardClick(from: tab)
                     }
@@ -933,7 +1134,11 @@ struct Helm: View {
                     .overlay {
                         if forward {
                             MiddleClick {
-                                _ = browser.openHistoryStep(back: false, from: tab, foreground: NSEvent.modifierFlags.contains(.shift))
+                                _ = browser.openHistoryStep(
+                                    back: false,
+                                    from: tab,
+                                    foreground: NSEvent.modifierFlags.contains(.shift)
+                                )
                             }
                         }
                     }
@@ -957,12 +1162,16 @@ struct Helm: View {
                     // ⌥⌘R has no button. Nothing to offer while the door is Stop.
                     .contextMenu {
                         if !nav.loading && enabled {
-                            Button("Reload Page") { front(); browser.reload() }
-                                .shortcut("view.reload")
+                            Button("Reload Page") { front()
+                                browser.reload()
+                            }
+                            .shortcut("view.reload")
                         }
                         if !nav.loading && tab.isWeb {
-                            Button("Reload Page From Origin") { front(); browser.reload(fromOrigin: true) }
-                                .shortcut("view.reloadOrigin")
+                            Button("Reload Page From Origin") { front()
+                                browser.reload(fromOrigin: true)
+                            }
+                            .shortcut("view.reloadOrigin")
                             Button(SiteDataReload.title) { browser.clearSiteAndReload() }
                                 .shortcut(SiteDataReload.command)
                                 .disabled(!browser.canClearSiteAndReload)
@@ -1031,18 +1240,30 @@ enum Rewind {
     /// can be hidden (Settings › Appearance › Advanced › Buttons) or folded
     /// away with the column. Opened once the key or the field's Return is
     /// done with: popUp holds on until the menu closes.
-    static func show(_ tab: Tab, back: Bool, in window: NSWindow?, browser: Browser? = nil,
-                     present: @escaping (NSMenu, NSView, NSPoint) -> Void = { $0.popUp(positioning: nil, at: $2, in: $1) }) {
+    static func show(
+        _ tab: Tab,
+        back: Bool,
+        in window: NSWindow?,
+        browser: Browser? = nil,
+        present: @escaping (NSMenu, NSView, NSPoint)
+            -> Void = { $0.popUp(positioning: nil, at: $2, in: $1) }
+    ) {
         DispatchQueue.main.async {
-            guard let menu = menu(tab, back: back, in: browser), let (view, point) = anchor(tab, back: back, in: window) else { return }
+            guard
+                let menu = menu(tab, back: back, in: browser),
+                let (view, point) = anchor(tab, back: back, in: window) else { return }
             present(menu, view, point)
         }
     }
 
     static func anchor(_ tab: Tab, back: Bool, in window: NSWindow?) -> (NSView, NSPoint)? {
         let button = spots.allObjects.first { spot in
-            guard spot.tab === tab, spot.back == back, spot.window === window, let content = window?.contentView,
-                  !spot.isHiddenOrHasHiddenAncestor else { return false }
+            guard
+                spot.tab === tab,
+                spot.back == back,
+                spot.window === window,
+                let content = window?.contentView,
+                !spot.isHiddenOrHasHiddenAncestor else { return false }
             return content.bounds.contains(spot.convert(spot.bounds, to: content))
         }
         if let button {
@@ -1121,8 +1342,16 @@ private struct TabPill: View, Equatable {
     /// Bumped when what was typed in a tab can't be gone to (see Shake).
     private let refusals: Int
 
-    init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, width: CGFloat, room: CGFloat,
-         pill: Namespace.ID, close: @escaping () -> Void) {
+    init(
+        browser: Browser,
+        prefs: Preferences,
+        tab: Tab,
+        live: Bool,
+        width: CGFloat,
+        room: CGFloat,
+        pill: Namespace.ID,
+        close: @escaping () -> Void
+    ) {
         self.browser = browser
         self.prefs = prefs
         self.tab = tab
@@ -1235,8 +1464,14 @@ private struct TabPill: View, Equatable {
                         // letter or icon comes back once it is there.
                         Ring(size: 11)
                     } else if prefs.glyph == .icons, let icon = tab.icon {
-                        Mark(icon: icon, letter: tab.pin ?? "", size: 16, dim: tab.looksAsleep,
-                             contrast: prefs.highContrastText, backdrop: true)
+                        Mark(
+                            icon: icon,
+                            letter: tab.pin ?? "",
+                            size: 16,
+                            dim: tab.looksAsleep,
+                            contrast: prefs.highContrastText,
+                            backdrop: true
+                        )
                     } else {
                         Text(tab.pin ?? "")
                             .font(.system(size: 12, weight: .medium))
@@ -1249,8 +1484,11 @@ private struct TabPill: View, Equatable {
                 .modifier(SleepMoon(visible: tab.showsSleepMoon && !lettering && shortcutNumbers[tab.id] == nil))
                 // What its page counts as waiting (UnreadBadge): a pin shows
                 // no title to say it in.
-                .unreadBadge(prefs.showsPinCounts && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil, icon: 16,
-                             ring: live ? greys.pinLive : selected ? greys.wash : hovering ? greys.tileHover : greys.tile)
+                .unreadBadge(
+                    prefs.showsPinCounts && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
+                    icon: 16,
+                    ring: live ? greys.pinLive : selected ? greys.wash : hovering ? greys.tileHover : greys.tile
+                )
                 .padding(.horizontal, 7)
                 .padding(.vertical, 6)
                 .frame(width: span)
@@ -1282,23 +1520,38 @@ private struct TabPill: View, Equatable {
         // tap has to wait out the system's double-click delay before it can
         // conclude that a click was single — a preference, adjustable up to a
         // second. So each tab carries one click (see PinDouble).
-        .modifier(TabPress(enabled: !editing && !lettering && !browser.isPickedAmongOthers(tab), active: live,
-                           selected: $selectedOnPress, pressing: $pressed, again: { opened in
-            // A pin's square only: another tab has no page to go home to.
-            guard pinned,
-                  PinDouble.goesHome(clicks: 2, live: live, opened: opened, wandered: PinDouble.wandered(tab)) else { return }
-            browser.clearTabSelection()
-            browser.goHome(tab)
-        }, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
-            browser.clearTabSelection()
-            browser.select(tab, taking: true)
-        })
+        .modifier(
+            TabPress(
+                enabled: !editing && !lettering && !browser.isPickedAmongOthers(tab),
+                active: live,
+                selected: $selectedOnPress,
+                pressing: $pressed,
+                again: { opened in
+                    // A pin's square only: another tab has no page to go home to.
+                    guard
+                        pinned,
+                        PinDouble.goesHome(
+                            clicks: 2,
+                            live: live,
+                            opened: opened,
+                            wandered: PinDouble.wandered(tab)
+                        ) else { return }
+                    browser.clearTabSelection()
+                    browser.goHome(tab)
+                },
+                standsAside: { CornerSpeaker.hovered.contains(tab.id) }
+            ) {
+                browser.clearTabSelection()
+                browser.select(tab, taking: true)
+            }
+        )
         .modifier(OneClick(double: false, standsAside: { CornerSpeaker.hovered.contains(tab.id) }) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             // A pinned square is already its page: a click on it does no more.
             guard !(live && pinned) else { return }
             browser.clearTabSelection()
-            if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
+            if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) }
+            else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
         // Its page plays sound, or was muted: the icons-only tile's speaker,
@@ -1315,7 +1568,9 @@ private struct TabPill: View, Equatable {
         // The dwell starts again each time the tab becomes the one you're
         // on: picked by a click, the pointer is on it already.
         .task(id: compact && live && hovering) {
-            guard compact && live && hovering else { dwelled = false; return }
+            guard compact && live && hovering else { dwelled = false
+                return
+            }
             try? await Task.sleep(for: IconTile.crossDwell)
             if !Task.isCancelled { dwelled = true }
         }
@@ -1325,8 +1580,12 @@ private struct TabPill: View, Equatable {
         .help(pinned || compact ? tab.label : "")
         // A pinned or compact pill has no title to give the line to, so
         // there is nothing here to measure.
-        .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !pinned && !compact && !editing && !lettering,
-                        hovering: hovering, memory: $memory)
+        .tabMemoryTitle(
+            tab,
+            enabled: prefs.showsTabMemory && !pinned && !compact && !editing && !lettering,
+            hovering: hovering,
+            memory: $memory
+        )
         .animation(nil, value: hovering)
         .animation(Motion.glide, value: editing)
         .animation(Motion.glide, value: tab.pin)
@@ -1357,16 +1616,21 @@ private struct TabPill: View, Equatable {
                 } else if nav.loading {
                     Ring()
                 } else {
-                    Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: 15, dim: tab.looksAsleep,
-                         contrast: prefs.highContrastText)
-                        .modifier(SleepMoon(visible: tab.showsSleepMoon))
-                        .overlay(alignment: .bottomTrailing) {
-                            if CornerSpeaker.shows(for: tab) {
-                                CornerSpeaker(tab: tab, size: 11)
-                            } else {
-                                AgentMark(tab: tab)
-                            }
+                    Mark(
+                        icon: prefs.glyph == .icons ? tab.icon : nil,
+                        letter: tab.monogram,
+                        size: 15,
+                        dim: tab.looksAsleep,
+                        contrast: prefs.highContrastText
+                    )
+                    .modifier(SleepMoon(visible: tab.showsSleepMoon))
+                    .overlay(alignment: .bottomTrailing) {
+                        if CornerSpeaker.shows(for: tab) {
+                            CornerSpeaker(tab: tab, size: 11)
+                        } else {
+                            AgentMark(tab: tab)
                         }
+                    }
                 }
             }
             .frame(width: 16, height: 16)
@@ -1412,16 +1676,21 @@ private struct TabPill: View, Equatable {
                     .frame(height: 16)
             } else {
                 if !tab.isBlank {
-                    Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: Metrics.tabMark, dim: dim,
-                         contrast: prefs.highContrastText)
-                        .modifier(SleepMoon(visible: tab.showsSleepMoon))
-                        .overlay(alignment: .bottomTrailing) {
-                            if CornerSpeaker.shows(for: tab) {
-                                CornerSpeaker(tab: tab, size: 11)
-                            } else {
-                                AgentMark(tab: tab)
-                            }
+                    Mark(
+                        icon: prefs.glyph == .icons ? tab.icon : nil,
+                        letter: tab.monogram,
+                        size: Metrics.tabMark,
+                        dim: dim,
+                        contrast: prefs.highContrastText
+                    )
+                    .modifier(SleepMoon(visible: tab.showsSleepMoon))
+                    .overlay(alignment: .bottomTrailing) {
+                        if CornerSpeaker.shows(for: tab) {
+                            CornerSpeaker(tab: tab, size: 11)
+                        } else {
+                            AgentMark(tab: tab)
                         }
+                    }
                 }
                 if tab.bench, !tab.agent {
                     // A script's tab, not yours.
@@ -1450,9 +1719,20 @@ private struct TabPill: View, Equatable {
                 PopupSign(browser: browser, tab: tab, colour: colour)
                 // The page is translated (Translate.swift).
                 TranslateSign(tab: tab, colour: colour)
-                TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
-                            size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory,
-                            tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus)
+                TitleAtRest(
+                    label: tab.label,
+                    rest: rest,
+                    shown: atRest,
+                    hovering: hovering,
+                    size: 12.5,
+                    colour: colour,
+                    roomy: false,
+                    dim: dim,
+                    record: tab.id,
+                    memory: memory,
+                    tidy: tab.glint,
+                    pullRequestStatus: tab.pullRequestStatus
+                )
             }
 
             Spacer(minLength: Metrics.tabSpring)
@@ -1516,7 +1796,8 @@ private struct TabPill: View, Equatable {
                 // of Liquid Glass, the glass is a tab's ground.
                 // A tab down to its mark is a square among squares too:
                 // in a dark window it takes that darker grey (Greys.markLive).
-                Rectangle().fill(pinned ? greys.pinLive : (liquid ? Color.clear : compact ? greys.markLive : greys.wash))
+                Rectangle()
+                    .fill(pinned ? greys.pinLive : (liquid ? Color.clear : compact ? greys.markLive : greys.wash))
                 // Not on a pinned square, nor a tab down to its mark. Thirty
                 // points of grey filling from the left behind a single letter
                 // says nothing about anything — it needs the width of a title
@@ -1528,7 +1809,12 @@ private struct TabPill: View, Equatable {
                 if pinned || !liquid { LiveContrastEdge(radius: 9) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .modifier(LiveMatch(id: "live", in: pill, tab: pinned ? nil : tab.id, reading: !compact && prefs.showsReading))
+            .modifier(LiveMatch(
+                id: "live",
+                in: pill,
+                tab: pinned ? nil : tab.id,
+                reading: !compact && prefs.showsReading
+            ))
         } else if selected {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(greys.wash)
@@ -1688,25 +1974,40 @@ struct Carried: ViewModifier {
                                 escaped = true
                             } : nil, end: callOff)
                         }
-                        if !overPage || guided { travel = vertical ? value.translation.height : value.translation.width }
+                        if
+                            !overPage ||
+                            guided { travel = vertical ? value.translation.height : value.translation.width }
                         // Asked every move, so the block it left lets go
                         // of it as soon as it is elsewhere.
                         let crossed = (!overPage || guided) && cross?(value.location) == true
-                        if !guided, !overPage, vertical, let browser, value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10 {
+                        if
+                            !guided,
+                            !overPage,
+                            vertical,
+                            let browser,
+                            value.location.x < -10 || value.location.x > browser.prefs.columnWidth - 10
+                        {
                             overPage = true
                             travel = Carried.leading(of: index, in: steps) - start
                         }
                         var splitting = false
                         if let browser, let tab, browser.prefs.splitView {
-                            splitting = TabDrag.shared.update(browser: browser, tab: tab,
-                                                              translation: value.translation,
-                                                              column: vertical && browser.prefs.dropsOntoTabs)
+                            splitting = TabDrag.shared.update(
+                                browser: browser,
+                                tab: tab,
+                                translation: value.translation,
+                                column: vertical && browser.prefs.dropsOntoTabs
+                            )
                         }
                         // After the update, which works out the half of a
                         // pair that was picked up.
                         lift(at: value.location)
                         if guided {
-                            placement?.preview(crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value.location)
+                            placement?
+                                .preview(
+                                    crossed || lifted || (splitting && TabMerge.shared.shown != nil) ? nil : value
+                                        .location
+                                )
                             return
                         }
                         // Over another tab's middle, the split it would make
@@ -1728,15 +2029,21 @@ struct Carried: ViewModifier {
                         // A tab of a group, or one over a group, lands where
                         // it is let go (see GroupDropFrames.resolve) rather
                         // than moving along the row as it goes.
-                        if let browser, let tab, browser.prefs.usesTabGroups, tab.pin == nil,
-                           browser.group(of: tab) != nil || groupDestination?(tab, value.location) != nil { return }
+                        if
+                            let browser,
+                            let tab,
+                            browser.prefs.usesTabGroups,
+                            tab.pin == nil,
+                            browser.group(of: tab) != nil || groupDestination?(tab, value.location) != nil { return }
                         // Down the column with drops onto tabs on, the hand
                         // goes through a tab's middle, where letting go pairs
                         // the two (TabMerge), before passing it. Off, the
                         // half-step rule as ever.
                         let target: Int
                         if vertical, let browser, browser.prefs.dropsOntoTabs, tab?.pin == nil {
-                            let grab = origin.map { value.startLocation.y - $0 } ?? (steps.indices.contains(index) ? steps[index] / 2 : 0)
+                            let grab = origin
+                                .map { value.startLocation.y - $0 } ??
+                                (steps.indices.contains(index) ? steps[index] / 2 : 0)
                             target = Carried.slot(pointer: start + grab + travel, carrying: index, in: steps)
                         } else {
                             target = Carried.slot(at: start + travel, carrying: index, in: steps)
@@ -1778,8 +2085,12 @@ struct Carried: ViewModifier {
                                     if browser.split(for: source).map({ !$0.contains(target.id) }) == true {
                                         browser.dropGroup(source, onto: target, on: edge)
                                     } else {
-                                        browser.pair(source, with: target, on: edge,
-                                                     whole: browser.dropsOnWholeSplit(source, onto: target))
+                                        browser.pair(
+                                            source,
+                                            with: target,
+                                            on: edge,
+                                            whole: browser.dropsOnWholeSplit(source, onto: target)
+                                        )
                                     }
                                 case .onto(let target, let onLeft):
                                     // The pair stands where the tab it was
@@ -1831,7 +2142,8 @@ struct Carried: ViewModifier {
             // drawn on that row (see MergeHint).
             .onReceive(TabMerge.shared.$shown) { shown in
                 guard held || merging else { return }
-                let now = held && shown != nil && shown?.sourceID == (tab.flatMap { TabDrag.shared.source(of: $0)?.id } ?? tab?.id)
+                let now = held && shown != nil && shown?
+                    .sourceID == (tab.flatMap { TabDrag.shared.source(of: $0)?.id } ?? tab?.id)
                 if now != merging {
                     merging = now
                     if now { placement?.preview(nil) }
@@ -1904,9 +2216,14 @@ struct Carried: ViewModifier {
             .background {
                 if reportsGroup, let browser, let tab, browser.prefs.usesTabGroups, let group = browser.group(of: tab) {
                     GeometryReader { geometry in
-                        Color.clear.preference(key: GroupDropFrames.self,
-                            value: [tab.id: GroupDropFrame(group: group, tab: tab.id,
-                                                         rect: geometry.frame(in: .named(space)))])
+                        Color.clear.preference(
+                            key: GroupDropFrames.self,
+                            value: [tab.id: GroupDropFrame(
+                                group: group,
+                                tab: tab.id,
+                                rect: geometry.frame(in: .named(space))
+                            )]
+                        )
                     }
                 }
             }
@@ -1979,8 +2296,9 @@ struct Carried: ViewModifier {
     /// to pass it. A quick drag a row and a bit lands a row and a bit on.
     private func catchUp(browser: Browser, at location: CGPoint) {
         guard vertical, held, !lifted, browser.prefs.dropsOntoTabs, let tab, tab.pin == nil else { return }
-        if browser.prefs.usesTabGroups,
-           browser.group(of: tab) != nil || groupDestination?(tab, location) != nil { return }
+        if
+            browser.prefs.usesTabGroups,
+            browser.group(of: tab) != nil || groupDestination?(tab, location) != nil { return }
         let target = Carried.slot(at: start + travel, carrying: index, in: steps)
         if target != index { move(target) }
     }
@@ -2093,8 +2411,13 @@ enum CarryGuard {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { event in
             let consumed = MainActor.assumeIsolated {
                 if event.type == .leftMouseDown { CarryGuard.endAll() }
-                else if event.keyCode == 53, NSEvent.pressedMouseButtons & 1 != 0 || Store.testing,
-                        let escape = escapes.values.first { escape(); return true }
+                else if
+                    event.keyCode == 53,
+                    NSEvent.pressedMouseButtons & 1 != 0 || Store.testing,
+                    let escape = escapes.values.first
+                { escape()
+                    return true
+                }
                 return false
             }
             return consumed ? nil : event
@@ -2144,8 +2467,10 @@ struct TabAddressField: NSViewRepresentable {
                 coordinator?.browser.commitTabEdit(address: url)
             }
             addressField.copyExpandedAddress = { [weak coordinator = context.coordinator] text, selection in
-                guard let coordinator, let id = coordinator.tab,
-                      let page = coordinator.browser.tabs.first(where: { $0.id == id })?.address else { return nil }
+                guard
+                    let coordinator,
+                    let id = coordinator.tab,
+                    let page = coordinator.browser.tabs.first(where: { $0.id == id })?.address else { return nil }
                 return Address.copied(text, selection: selection, from: page)
             }
         }
@@ -2282,9 +2607,16 @@ struct TabAddressField: NSViewRepresentable {
 
         @MainActor func watch(_ field: NSTextField) {
             guard watcher == nil else { return }
-            watcher = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self, weak field] event in
-                guard let self, let field, event.window === field.window,
-                      !field.bounds.contains(field.convert(event.locationInWindow, from: nil))
+            watcher = NSEvent.addLocalMonitorForEvents(matching: [
+                .leftMouseDown,
+                .rightMouseDown,
+                .otherMouseDown,
+            ]) { [weak self, weak field] event in
+                guard
+                    let self,
+                    let field,
+                    event.window === field.window,
+                    !field.bounds.contains(field.convert(event.locationInWindow, from: nil))
                 else { return event }
                 let browser = self.browser, tab = self.tab
                 DispatchQueue.main.async { browser.finishTabEdit(of: tab) }
@@ -2352,7 +2684,8 @@ struct TabMenu: View {
             pickedFolderMenu(picked)
         }
         if browser.showsSpaces, picked.allSatisfy({ !$0.bench && !$0.everywhere
-               && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil }) {
+                && $0.address.flatMap({ Browser.extensionHost(of: $0) }) == nil })
+        {
             Menu("Move to Space") {
                 ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
                     Button {
@@ -2399,7 +2732,10 @@ struct TabMenu: View {
             for each in picked where each.muted == muted { each.toggleMute() }
         }
         Button("Put \(count) Tabs to Sleep") {
-            for each in picked where browser.awake(because: each, byHand: true) == nil { browser.sleep(each, byHand: true) }
+            for each in picked where browser.awake(because: each, byHand: true) == nil { browser.sleep(
+                each,
+                byHand: true
+            ) }
         }
         .disabled(picked.allSatisfy { browser.awake(because: $0, byHand: true) != nil })
         Divider()
@@ -2507,8 +2843,12 @@ struct TabMenu: View {
             Button("Delete") { browser.deletePin(tab) }
         }
         // A shared pin is in every space already: nowhere to move it.
-        if browser.showsSpaces, !tab.bench, !tab.everywhere,
-           tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil {
+        if
+            browser.showsSpaces,
+            !tab.bench,
+            !tab.everywhere,
+            tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
+        {
             Menu("Move to Space") {
                 ForEach(browser.spaces.filter { $0.id != browser.spaceID }) { space in
                     Button {
@@ -2530,8 +2870,13 @@ struct TabMenu: View {
         }
         // Settings › Spaces & Pins › Send links to a space, from here: the
         // tab's site to the space it is in, or back out of it.
-        if browser.prefs.usesSpaces, browser.prefs.sendsLinksToSpaces, !tab.shy, !tab.bench,
-           let site = tab.address.flatMap(SpaceRoutes.site(of:)) {
+        if
+            browser.prefs.usesSpaces,
+            browser.prefs.sendsLinksToSpaces,
+            !tab.shy,
+            !tab.bench,
+            let site = tab.address.flatMap(SpaceRoutes.site(of:))
+        {
             let space = browser.space
             if browser.prefs.spaceRoutes.contains(SpaceRoute(site: site, space: space.id)) {
                 Button("Stop Opening \(site) in \(space.name)") { SpaceRoutes.remove(site) }
@@ -2593,11 +2938,14 @@ struct TabMenu: View {
         Divider()
         Button("Rename") { browser.beginTabRename(tab) }
         Button("Duplicate") { browser.duplicate(tab) }
-        .disabled(!tab.isWeb)
+            .disabled(!tab.isWeb)
         // Settings › Bookmarks from the right-click menu: this tab's page,
         // as ⇧⌘B does for the tab in front, or its card once it is kept.
         if browser.prefs.bookmarksFromMenu {
-            Button(tab.address.map(browser.bookmarks.contains) == true ? "Edit Bookmark\u{2026}" : "Bookmark This Tab") {
+            Button(
+                tab.address
+                    .map(browser.bookmarks.contains) == true ? "Edit Bookmark\u{2026}" : "Bookmark This Tab"
+            ) {
                 browser.bookmark(tab)
             }
             .disabled(!tab.isWeb || tab.address == nil)
@@ -2637,7 +2985,7 @@ struct TabMenu: View {
         // to. Not the tab on screen, nor one that has to stay awake (#310).
         // Something typed asks first (idea 1654).
         Button("Put to Sleep") { browser.sleepByHand(tab) }
-        .disabled(browser.awake(because: tab, byHand: true) != nil)
+            .disabled(browser.awake(because: tab, byHand: true) != nil)
         Divider()
         if browser.canPutAway(tab) {
             Button("Put Away") { browser.putAway(tab) }
@@ -2693,42 +3041,54 @@ struct TabPress: ViewModifier {
 
     func body(content: Content) -> some View {
         _ = TabClick.watching
-        return content.onLongPressGesture(minimumDuration: .infinity, maximumDistance: TabPress.travel, pressing: { down in
-            pressing?.wrappedValue = down
-            if !down {
-                // Given way to a drag, the button still down: what the press
-                // did stands until the release, so the release can't take
-                // it for a fresh click on the tab now on screen.
-                if NSEvent.pressedMouseButtons & 1 != 0 {
-                    TabPress.untilRelease { selected = false; TabPress.openedAt = nil }
+        return content.onLongPressGesture(
+            minimumDuration: .infinity,
+            maximumDistance: TabPress.travel,
+            pressing: { down in
+                pressing?.wrappedValue = down
+                if !down {
+                    // Given way to a drag, the button still down: what the press
+                    // did stands until the release, so the release can't take
+                    // it for a fresh click on the tab now on screen.
+                    if NSEvent.pressedMouseButtons & 1 != 0 {
+                        TabPress.untilRelease { selected = false
+                            TabPress.openedAt = nil
+                        }
+                        return
+                    }
+                    // The row's release handler must see which press selected it.
+                    // `openedAt` stays until the next press: an event made by a
+                    // test has no button down, and a drag it carries on with
+                    // still asks.
+                    DispatchQueue.main.async { selected = false }
                     return
                 }
-                // The row's release handler must see which press selected it.
-                // `openedAt` stays until the next press: an event made by a
-                // test has no button down, and a drag it carries on with
-                // still asks.
-                DispatchQueue.main.async { selected = false }
-                return
-            }
-            // Whether the press before this one, a double-click's first,
-            // opened the tab.
-            let opened = TabPress.openedAt.map { ProcessInfo.processInfo.systemUptime - $0 < NSEvent.doubleClickInterval } ?? false
-            TabPress.openedAt = nil
-            // A press on the tab's cross closes it, and never brings it
-            // forward first (#1783).
-            guard enabled, TabClick.flags.intersection([.command, .control, .shift, .option]).isEmpty,
-                  !TabPress.otherButton, !CloseClick.holds, !standsAside() else { return }
-            if let again, TabClick.clicks == 2 {
-                selected = false
-                again(opened)
-                return
-            }
-            selected = !active
-            if selected {
-                TabPress.openedAt = ProcessInfo.processInfo.systemUptime
-                act()
-            }
-        }, perform: {})
+                // Whether the press before this one, a double-click's first,
+                // opened the tab.
+                let opened = TabPress.openedAt
+                    .map { ProcessInfo.processInfo.systemUptime - $0 < NSEvent.doubleClickInterval } ?? false
+                TabPress.openedAt = nil
+                // A press on the tab's cross closes it, and never brings it
+                // forward first (#1783).
+                guard
+                    enabled,
+                    TabClick.flags.intersection([.command, .control, .shift, .option]).isEmpty,
+                    !TabPress.otherButton,
+                    !CloseClick.holds,
+                    !standsAside() else { return }
+                if let again, TabClick.clicks == 2 {
+                    selected = false
+                    again(opened)
+                    return
+                }
+                selected = !active
+                if selected {
+                    TabPress.openedAt = ProcessInfo.processInfo.systemUptime
+                    act()
+                }
+            },
+            perform: {}
+        )
     }
 
     /// The press is the right button's or the middle one's: the long press
@@ -2834,7 +3194,9 @@ enum TabClick {
     }
 
     /// For tests: no click remembered.
-    static func forget() { last = nil; down = nil }
+    static func forget() { last = nil
+        down = nil
+    }
 }
 
 /// One gesture or the other, never the two together.
@@ -2886,7 +3248,9 @@ struct CloseClick: NSViewRepresentable {
     }
 
     /// A press of the left button somewhere else: no cross's click is under way.
-    static func pressed() { claimed = nil; released = nil }
+    static func pressed() { claimed = nil
+        released = nil
+    }
 
     let armed: Bool
     /// The tab whose cross it is, for the bench to find it by.
@@ -2913,13 +3277,18 @@ struct CloseClick: NSViewRepresentable {
         /// Asked about every event over the cross, the pointer moving included;
         /// only a left press, while the cross shows, is this view's.
         override func hitTest(_ point: NSPoint) -> NSView? {
-            guard armed, let event = NSApp.currentEvent,
-                  event.type == .leftMouseDown, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+            guard
+                armed,
+                let event = NSApp.currentEvent,
+                event.type == .leftMouseDown,
+                event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
             else { return nil }
             let hit = super.hitTest(point)
             // Asked before anything hears the press, the window looking for
             // the view to hand it to.
-            if hit != nil { CloseClick.claimed = event.timestamp; CloseClick.released = nil }
+            if hit != nil { CloseClick.claimed = event.timestamp
+                CloseClick.released = nil
+            }
             return hit
         }
 
@@ -3089,7 +3458,6 @@ struct Ring: NSViewRepresentable {
         }
     }
 }
-
 
 /// The letter of a pinned tab, typed in the square itself.
 ///

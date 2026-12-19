@@ -13,9 +13,12 @@ enum SiteDataReload {
     private static var clearing: Set<StoreKey> = []
 
     static func site(at address: URL?) -> String? {
-        guard let address, let scheme = address.scheme?.lowercased(),
-              scheme == "https" || scheme == "http",
-              let host = address.host(percentEncoded: false), !host.isEmpty else { return nil }
+        guard
+            let address,
+            let scheme = address.scheme?.lowercased(),
+            scheme == "https" || scheme == "http",
+            let host = address.host(percentEncoded: false),
+            !host.isEmpty else { return nil }
         return domain(host)
     }
 
@@ -27,7 +30,7 @@ enum SiteDataReload {
     private static func domain(_ host: String) -> String {
         let ascii = Hosts.ascii(host)
         return Hosts.isAddress(ascii) ? ascii.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-                                     : Vault.registrable(ascii)
+            : Vault.registrable(ascii)
     }
 
     static func clear(_ site: String, in store: WKWebsiteDataStore) async {
@@ -38,12 +41,17 @@ enum SiteDataReload {
         }
     }
 
-    static func run(site: String, in store: WKWebsiteDataStore, over web: WKWebView,
-                    stillThere: @escaping @MainActor () -> Bool,
-                    reload: @escaping @MainActor () -> Void,
-                    present: @MainActor (NSAlert, WKWebView, @escaping (NSApplication.ModalResponse) -> Void) -> Void = {
-                        Dialogs.show($0, over: $1, then: $2)
-                    }) {
+    static func run(
+        site: String,
+        in store: WKWebsiteDataStore,
+        over web: WKWebView,
+        stillThere: @escaping @MainActor () -> Bool,
+        reload: @escaping @MainActor () -> Void,
+        present: @MainActor (NSAlert, WKWebView, @escaping (NSApplication.ModalResponse) -> Void)
+            -> Void = {
+                Dialogs.show($0, over: $1, then: $2)
+            }
+    ) {
         let key: StoreKey = store.isPersistent ? .persistent(store.identifier) : .ephemeral(ObjectIdentifier(store))
         guard web.window?.attachedSheet == nil, clearing.insert(key).inserted else { return }
         let alert = NSAlert()
@@ -54,7 +62,9 @@ enum SiteDataReload {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.buttons.first?.keyEquivalent = ""
         present(alert, web) { answer in
-            guard answer == .alertFirstButtonReturn else { clearing.remove(key); return }
+            guard answer == .alertFirstButtonReturn else { clearing.remove(key)
+                return
+            }
             Task { @MainActor in
                 defer { clearing.remove(key) }
                 guard stillThere() else { return }

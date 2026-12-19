@@ -4,7 +4,6 @@ import Foundation
 /// as Search's extensions decide it (ExtensionFetch), for the cookies the
 /// Application panel lists for the page.
 enum DeveloperCookieRules {
-
     /// Whether a top-level request to `url` would carry `cookie`, SameSite
     /// aside. Never a partitioned one: its partition is another site's top
     /// level, never this request's.
@@ -35,7 +34,8 @@ enum DeveloperCookieRules {
     /// RFC 6265 path-match.
     nonisolated static func pathMatches(_ path: String, _ cookiePath: String) -> Bool {
         let prefix = cookiePath.isEmpty ? "/" : cookiePath
-        return path == prefix || (path.hasPrefix(prefix) && (prefix.hasSuffix("/") || path.dropFirst(prefix.count).first == "/"))
+        return path == prefix ||
+            (path.hasPrefix(prefix) && (prefix.hasSuffix("/") || path.dropFirst(prefix.count).first == "/"))
     }
 
     /// A cookie kept for one top-level site (CHIPS, or WebKit's own

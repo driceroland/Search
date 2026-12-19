@@ -89,7 +89,9 @@ struct DeveloperStyleRuleView: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
-        .onAppear { DispatchQueue.main.async { takePendingSelector(); takePendingName() } }
+        .onAppear { DispatchQueue.main.async { takePendingSelector()
+            takePendingName()
+        } }
         .onChange(of: elements.pendingSelector) { _, _ in takePendingSelector() }
         .onChange(of: elements.pendingName) { _, _ in takePendingName() }
     }
@@ -159,8 +161,10 @@ struct DeveloperStyleRuleView: View {
     /// the style sheet, in Sources. False when the click is an ordinary
     /// one, or the rule has no file to show.
     private func revealOnCommandClick() -> Bool {
-        guard NSEvent.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-              !rule.inline, rule.sourceURL != nil else { return false }
+        guard
+            NSEvent.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+            !rule.inline,
+            rule.sourceURL != nil else { return false }
         session.openRule(rule)
         return true
     }
@@ -255,7 +259,7 @@ struct DeveloperStyleRuleView: View {
                 DeveloperFontEditorButton(rule: rule) { name, value in
                     session.editStyle(rule.id, properties: DeveloperFontEditor.setting(name, value, in: current))
                 }
-                    .padding(.leading, 4)
+                .padding(.leading, 4)
             }
             if !property.parsed {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
@@ -274,8 +278,13 @@ struct DeveloperStyleRuleView: View {
     /// (DeveloperInactiveCSS), judged by its and its parent's layout.
     /// Inherited and pseudo-element rules style other boxes: none for them.
     private func inactiveReason(_ property: Detail) -> String? {
-        guard property.enabled, property.parsed, !property.overridden, !rule.inherited, rule.pseudo == nil,
-              let context = session.layoutContext else { return nil }
+        guard
+            property.enabled,
+            property.parsed,
+            !property.overridden,
+            !rule.inherited,
+            rule.pseudo == nil,
+            let context = session.layoutContext else { return nil }
         return DeveloperInactiveCSS.reason(property: property.name, value: property.value, in: context)
     }
 
@@ -313,22 +322,33 @@ struct DeveloperStyleRuleView: View {
     private func valuePieces(_ property: Detail, at index: Int, dim: Bool, struck: Bool) -> some View {
         let editable = rule.editable && property.enabled
         let edit = { if !revealOnCommandClick() { begin(.value(index)) } }
-        let textContrast = property.name == "color" && property.enabled && !struck && rule.pseudo == nil ? contrast : nil
-        DeveloperColorSwatch(value: property.value, contrast: textContrast, onChange: editable ? { setValue($0, at: index) } : nil)
-            .padding(.trailing, 3)
+        let textContrast = property.name == "color" && property.enabled && !struck && rule
+            .pseudo == nil ? contrast : nil
+        DeveloperColorSwatch(
+            value: property.value,
+            contrast: textContrast,
+            onChange: editable ? { setValue($0, at: index) } : nil
+        )
+        .padding(.trailing, 3)
         if DeveloperEasing.isTimingProperty(property.name) {
             DeveloperEasingSwatch(value: property.value, onChange: editable ? { setValue($0, at: index) } : nil)
                 .padding(.trailing, 3)
         }
-        DeveloperShadowSwatch(property: property.name, value: property.value,
-                              onChange: editable ? { setValue($0, at: index) } : nil)
-            .padding(.trailing, 3)
+        DeveloperShadowSwatch(
+            property: property.name,
+            value: property.value,
+            onChange: editable ? { setValue($0, at: index) } : nil
+        )
+        .padding(.trailing, 3)
         // As in Chrome: a clock before each angle (rotate(), hue-rotate(),
         // gradients), opening the dial.
         ForEach(0..<min(DeveloperAngle.matches(in: property.value).count, 8), id: \.self) { angle in
-            DeveloperAngleSwatch(value: property.value, index: angle,
-                                 onChange: editable ? { setValue($0, at: index) } : nil)
-                .padding(.trailing, 3)
+            DeveloperAngleSwatch(
+                value: property.value,
+                index: angle,
+                onChange: editable ? { setValue($0, at: index) } : nil
+            )
+            .padding(.trailing, 3)
         }
         ForEach(Array(DeveloperStyleEditing.flowPieces(property.value).enumerated()), id: \.offset) { _, segment in
             if let variable = segment.variable {
@@ -365,15 +385,22 @@ struct DeveloperStyleRuleView: View {
     /// not for inherited, pseudo-element or custom-property declarations).
     private func evaluateMath(_ property: Detail) {
         let key = mathKey(property)
-        guard mathTips[key] == nil, !rule.inherited, rule.pseudo == nil, !property.name.hasPrefix("--"),
-              let node = session.selectedNode else { return }
+        guard
+            mathTips[key] == nil,
+            !rule.inherited,
+            rule.pseudo == nil,
+            !property.name.hasPrefix("--"),
+            let node = session.selectedNode else { return }
         let steps = DeveloperStyleEditing.mathSteps(property.value)
         guard !steps.isEmpty else { return }
         mathTips[key] = ""
         Task {
             let results = await session.styleMathResults(of: node, property: property.name, steps: steps)
-            guard key == mathKey(property) else { mathTips.removeValue(forKey: key); return }
-            let used = property.overridden || !property.enabled ? nil : session.styles.first(where: { $0.name == property.name })?.value
+            guard key == mathKey(property) else { mathTips.removeValue(forKey: key)
+                return
+            }
+            let used = property.overridden || !property.enabled ? nil : session.styles
+                .first(where: { $0.name == property.name })?.value
             mathTips[key] = DeveloperStyleEditing.mathLines(steps, results: results, used: used).joined(separator: "\n")
         }
     }
@@ -435,7 +462,10 @@ struct DeveloperStyleRuleView: View {
     /// The flexbox and grid editors: a declaration set, replaced or removed.
     private func setDeclaration(_ name: String, _ value: String?) {
         let added = value.map { DeveloperStyleEditing.parse("\(name): \($0)") } ?? []
-        session.editStyle(rule.id, properties: DeveloperStyleEditing.setting(name, to: added, in: current, name: \.name))
+        session.editStyle(
+            rule.id,
+            properties: DeveloperStyleEditing.setting(name, to: added, in: current, name: \.name)
+        )
     }
 
     // MARK: The editor
@@ -458,8 +488,10 @@ struct DeveloperStyleRuleView: View {
         let word = field.isValue ? DeveloperStyleEditing.lastWord(text) : text
         let rest = top.map { DeveloperStyleEditing.remainder(of: $0, after: word) } ?? ""
         return DeveloperStyleField(
-            text: Binding(get: { elements.styleEdit.map { Self.text(of: $0, field) } ?? "" },
-                          set: { typed($0, in: field) }),
+            text: Binding(
+                get: { elements.styleEdit.map { Self.text(of: $0, field) } ?? "" },
+                set: { typed($0, in: field) }
+            ),
             onKey: { key, current, selection in handle(key, in: field, text: current, selection: selection) },
             onEnd: { ended(field) }
         )
@@ -483,7 +515,11 @@ struct DeveloperStyleRuleView: View {
     /// Completions for what is typed, the exact match first, as Chrome's
     /// suggest box lists them; none until something is typed.
     private func suggestions(_ field: Field) -> [String] {
-        guard let edit = elements.styleEdit, edit.style == rule.style, edit.field == field, edit.suggest else { return [] }
+        guard
+            let edit = elements.styleEdit,
+            edit.style == rule.style,
+            edit.field == field,
+            edit.suggest else { return [] }
         switch field {
         case .selector:
             return []
@@ -550,7 +586,12 @@ struct DeveloperStyleRuleView: View {
     /// ⌥↓ on a value: a colour opens the colour picker (the edit is kept
     /// first, then each pick written, as a click on the swatch does);
     /// anything else, the tooltip on its CSS functions.
-    private func openTooltip(_ found: DeveloperStyleEditing.ValueTooltip, for field: Field, name: String, text: String) {
+    private func openTooltip(
+        _ found: DeveloperStyleEditing.ValueTooltip,
+        for field: Field,
+        name: String,
+        text: String
+    ) {
         switch found {
         case .color(let token):
             guard let color = DeveloperColor.nsColor(token) else { return }
@@ -560,7 +601,10 @@ struct DeveloperStyleRuleView: View {
             DeveloperColorPicking.shared.open(color) { picked in
                 let properties = current
                 guard let index = properties.lastIndex(where: { $0.name == property }) else { return }
-                setValue(typedValue.replacingOccurrences(of: token, with: DeveloperColor.css(picked, like: token)), at: index)
+                setValue(
+                    typedValue.replacingOccurrences(of: token, with: DeveloperColor.css(picked, like: token)),
+                    at: index
+                )
             }
         case .functions(let names):
             var lines: [String] = []
@@ -631,8 +675,12 @@ struct DeveloperStyleRuleView: View {
         elements.styleEdit = edit
     }
 
-    private func handle(_ key: DeveloperStyleField.Key, in field: Field, text: String,
-                        selection: NSRange) -> DeveloperStyleField.Reply {
+    private func handle(
+        _ key: DeveloperStyleField.Key,
+        in field: Field,
+        text: String,
+        selection: NSRange
+    ) -> DeveloperStyleField.Reply {
         guard var edit = elements.styleEdit, edit.style == rule.style, edit.field == field else { return .ignored }
         let items = suggestions(field)
         let length = (text as NSString).length
@@ -651,12 +699,23 @@ struct DeveloperStyleRuleView: View {
                 // A name nothing was typed in: ↑ and ↓ go to the
                 // declaration above or below, as in Chrome's Styles pane.
                 let original = edit.working.indices.contains(index) ? edit.working[index].name : nil
-                if DeveloperStyleEditing.navigates(field, typed: edit.name, original: original, suggesting: !items.isEmpty) {
+                if DeveloperStyleEditing.navigates(
+                    field,
+                    typed: edit.name,
+                    original: original,
+                    suggesting: !items.isEmpty
+                ) {
                     let rows = edit.working.indices.filter { !rule.inherited || edit.working[$0].inheritable }
                     if let target = DeveloperStyleEditing.adjacentName(from: field, up: up, rows: rows) {
                         begin(target)
-                    } else if let next = DeveloperStyleEditing.adjacentRule(from: rule.id, up: up, in: session.matchedStyles),
-                              let style = next.rule.style {
+                    } else if
+                        let next = DeveloperStyleEditing.adjacentRule(
+                            from: rule.id,
+                            up: up,
+                            in: session.matchedStyles
+                        ),
+                        let style = next.rule.style
+                    {
                         // Past the rule's first or last: the rule above or
                         // below, as Chrome's Styles pane moves on.
                         session.finishStyleEdit()
@@ -699,7 +758,9 @@ struct DeveloperStyleRuleView: View {
             advance(forward: false)
             return .handled
         case .escape:
-            if tip != nil { tip = nil; return .handled }
+            if tip != nil { tip = nil
+                return .handled
+            }
             if !items.isEmpty {
                 edit.suggest = false
                 elements.styleEdit = edit
@@ -713,7 +774,12 @@ struct DeveloperStyleRuleView: View {
     /// A stepped value written to the page with the editor still open.
     private func preview(_ edit: inout DeveloperElementsState.StyleEdit) {
         guard case .value(let index) = edit.field, edit.working.indices.contains(index) else { return }
-        let (properties, change) = DeveloperStyleEditing.fold(edit.working, field: edit.field, name: edit.name, value: edit.value)
+        let (properties, change) = DeveloperStyleEditing.fold(
+            edit.working,
+            field: edit.field,
+            name: edit.name,
+            value: edit.value
+        )
         guard change == 1, properties != edit.working else { return }
         edit.working = properties
         edit.written = true
@@ -727,9 +793,17 @@ struct DeveloperStyleRuleView: View {
         let from = edit.field
         let change = session.foldStyleEdit(&edit)
         let rows = edit.working.indices.filter { !rule.inherited || edit.working[$0].inheritable }
-        guard let next = DeveloperStyleEditing.next(from: from, forward: forward, rows: rows, count: edit.working.count,
-                                                    change: change, selectorEditable: rule.selectorEditable),
-              next == .selector || rule.editable else {
+        guard
+            let next = DeveloperStyleEditing.next(
+                from: from,
+                forward: forward,
+                rows: rows,
+                count: edit.working.count,
+                change: change,
+                selectorEditable: rule.selectorEditable
+            ),
+            next == .selector || rule.editable
+        else {
             session.commitStyleEdit(edit)
             return
         }
@@ -747,8 +821,12 @@ struct DeveloperStyleRuleView: View {
             return
         }
         session.finishStyleEdit()
-        elements.styleEdit = DeveloperElementsState.StyleEdit(style: style, field: field, properties: current,
-                                                              selector: rule.selector)
+        elements.styleEdit = DeveloperElementsState.StyleEdit(
+            style: style,
+            field: field,
+            properties: current,
+            selector: rule.selector
+        )
     }
 
     /// Focus left the field (another field, the tree, the page): the edit is kept.
@@ -890,7 +968,12 @@ struct DeveloperStyleField: NSViewRepresentable {
             let event = NSApp.currentEvent
             let flags = event?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
             // ↑, ↓, Page Up and Page Down, by key code.
-            let arrows: [UInt16: (NSEvent.ModifierFlags) -> Key] = [126: Key.up, 125: Key.down, 116: Key.pageUp, 121: Key.pageDown]
+            let arrows: [UInt16: (NSEvent.ModifierFlags) -> Key] = [
+                126: Key.up,
+                125: Key.down,
+                116: Key.pageUp,
+                121: Key.pageDown,
+            ]
             let key: Key
             if let event, event.type == .keyDown, let arrow = arrows[event.keyCode] {
                 key = arrow(flags)
@@ -964,8 +1047,14 @@ enum DeveloperStyleEditing {
     /// of them, after the field was folded in; `change` is how many
     /// declarations now stand where the field's did (0 when it was emptied
     /// and went; for a new name, whether one was typed). Nil closes the editor.
-    static func next(from field: Field, forward: Bool, rows: [Int], count: Int, change: Int,
-                     selectorEditable: Bool) -> Field? {
+    static func next(
+        from field: Field,
+        forward: Bool,
+        rows: [Int],
+        count: Int,
+        change: Int,
+        selectorEditable: Bool
+    ) -> Field? {
         let top: Field? = selectorEditable ? .selector : nil
         func valueBefore(_ index: Int) -> Field? { rows.last { $0 < index }.map(Field.value) ?? top }
         func nameFrom(_ index: Int) -> Field { rows.first { $0 >= index }.map(Field.name) ?? .newName(count) }
@@ -987,7 +1076,12 @@ enum DeveloperStyleEditing {
     /// one goes, "a: b; c: d" becomes two, a new one is inserted once it
     /// has a value. Returns the declarations and how many now stand where
     /// the field's did (see `next`).
-    static func fold(_ properties: [Detail], field: Field, name: String, value: String) -> (properties: [Detail], change: Int) {
+    static func fold(
+        _ properties: [Detail],
+        field: Field,
+        name: String,
+        value: String
+    ) -> (properties: [Detail], change: Int) {
         let name = name.trimmingCharacters(in: .whitespaces)
         let typed = name.isEmpty ? [] : parse(name + ": " + value)
         var properties = properties
@@ -997,7 +1091,12 @@ enum DeveloperStyleEditing {
         case .name(let index), .value(let index):
             guard properties.indices.contains(index) else { return (properties, 0) }
             let old = properties[index]
-            if typed.count == 1, typed[0].name == old.name, typed[0].value == old.value, typed[0].important == old.important {
+            if
+                typed.count == 1,
+                typed[0].name == old.name,
+                typed[0].value == old.value,
+                typed[0].important == old.important
+            {
                 return (properties, 1)
             }
             properties.replaceSubrange(index...index, with: typed)
@@ -1015,7 +1114,8 @@ enum DeveloperStyleEditing {
     /// splits it; names lowercased except custom properties (--name).
     static func parse(_ typed: String) -> [Detail] {
         typed.split(separator: ";").compactMap { part in
-            let pair = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let pair = part.split(separator: ":", maxSplits: 1)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard pair.count == 2, !pair[0].isEmpty, !pair[1].isEmpty else { return nil }
             var value = pair[1]
             var important = false
@@ -1049,7 +1149,8 @@ enum DeveloperStyleEditing {
     /// `delta`, its unit kept; numbers inside words (h1, translate3d) and
     /// hex colours are left alone. Nil when there is none to step.
     /// The number, then its unit: a caret anywhere in "10px" steps the 10.
-    private static let numberExpression = try? NSRegularExpression(pattern: #"(?<![\w#.\-])(-?(?:\d+(?:\.\d+)?|\.\d+))[a-zA-Z%]*"#)
+    private static let numberExpression =
+        try? NSRegularExpression(pattern: #"(?<![\w#.\-])(-?(?:\d+(?:\.\d+)?|\.\d+))[a-zA-Z%]*"#)
 
     static func step(_ text: String, caret: Int?, by delta: Double) -> Step? {
         guard let expression = numberExpression else { return nil }
@@ -1117,11 +1218,13 @@ enum DeveloperStyleEditing {
     /// nearest editable rule above or below with a declaration shown, at
     /// its last (↑) or first (↓). Nil at the pane's top or bottom.
     static func adjacentRule(from id: Int, up: Bool, in rules: [DeveloperToolsSession.StyleRule])
-        -> (rule: DeveloperToolsSession.StyleRule, index: Int)? {
+        -> (rule: DeveloperToolsSession.StyleRule, index: Int)?
+    {
         guard let start = rules.firstIndex(where: { $0.id == id }) else { return nil }
         let order = up ? Array(rules[..<start].reversed()) : Array(rules[(start + 1)...])
         for candidate in order where candidate.editable {
-            let rows = candidate.properties.indices.filter { !candidate.inherited || candidate.properties[$0].inheritable }
+            let rows = candidate.properties.indices
+                .filter { !candidate.inherited || candidate.properties[$0].inheritable }
             if let index = up ? rows.last : rows.first { return (candidate, index) }
         }
         return nil
@@ -1172,25 +1275,39 @@ enum DeveloperStyleEditing {
             "env": "The value of an environment variable",
             "attr": "The value of the element's attribute",
             "url": "A file the value refers to",
-            "rgb": "A colour from red, green and blue", "rgba": "A colour from red, green, blue and alpha",
-            "hsl": "A colour from hue, saturation and lightness", "hsla": "A colour from hue, saturation, lightness and alpha",
+            "rgb": "A colour from red, green and blue",
+            "rgba": "A colour from red, green, blue and alpha",
+            "hsl": "A colour from hue, saturation and lightness",
+            "hsla": "A colour from hue, saturation, lightness and alpha",
             "hwb": "A colour from hue, whiteness and blackness",
-            "lab": "A colour in CIE Lab", "lch": "A colour in CIE LCH",
-            "oklab": "A colour in Oklab", "oklch": "A colour in OkLCH",
-            "color": "A colour in a named colour space", "color-mix": "Two colours mixed",
-            "linear-gradient": "A gradient along a line", "radial-gradient": "A gradient out from a point",
+            "lab": "A colour in CIE Lab",
+            "lch": "A colour in CIE LCH",
+            "oklab": "A colour in Oklab",
+            "oklch": "A colour in OkLCH",
+            "color": "A colour in a named colour space",
+            "color-mix": "Two colours mixed",
+            "linear-gradient": "A gradient along a line",
+            "radial-gradient": "A gradient out from a point",
             "conic-gradient": "A gradient around a point",
             "repeating-linear-gradient": "A repeating gradient along a line",
             "repeating-radial-gradient": "A repeating gradient out from a point",
-            "cubic-bezier": "An easing curve from two control points", "steps": "An easing in equal steps",
+            "cubic-bezier": "An easing curve from two control points",
+            "steps": "An easing in equal steps",
             "linear": "An easing through the points given",
-            "translate": "Moves the element", "translatex": "Moves the element across",
-            "translatey": "Moves the element up or down", "translate3d": "Moves the element in 3D",
-            "rotate": "Turns the element", "scale": "Resizes the element", "skew": "Slants the element",
-            "matrix": "A 2D transform matrix", "matrix3d": "A 3D transform matrix",
-            "repeat": "Repeats grid tracks", "minmax": "A grid track between two sizes",
+            "translate": "Moves the element",
+            "translatex": "Moves the element across",
+            "translatey": "Moves the element up or down",
+            "translate3d": "Moves the element in 3D",
+            "rotate": "Turns the element",
+            "scale": "Resizes the element",
+            "skew": "Slants the element",
+            "matrix": "A 2D transform matrix",
+            "matrix3d": "A 3D transform matrix",
+            "repeat": "Repeats grid tracks",
+            "minmax": "A grid track between two sizes",
             "fit-content": "A size that fits the content, up to a limit",
-            "blur": "Blurs the element", "brightness": "Brightens or darkens the element",
+            "blur": "Blurs the element",
+            "brightness": "Brightens or darkens the element",
             "drop-shadow": "A shadow following the element's shape",
         ]
         return "\(name)() — " + (help[name] ?? "a CSS function")
@@ -1225,7 +1342,10 @@ enum DeveloperStyleEditing {
     /// The part of a completion still to come after what is typed, shown
     /// greyed in the field.
     static func remainder(of completion: String, after word: String) -> String {
-        guard !word.isEmpty, completion.lowercased().hasPrefix(word.lowercased()), completion.count > word.count else { return "" }
+        guard
+            !word.isEmpty,
+            completion.lowercased().hasPrefix(word.lowercased()),
+            completion.count > word.count else { return "" }
         return String(completion.dropFirst(word.count))
     }
 
@@ -1236,8 +1356,12 @@ enum DeveloperStyleEditing {
         var quote: Character?
         var escaped = false
         for character in text {
-            if escaped { escaped = false; continue }
-            if character == "\\" { escaped = true; continue }
+            if escaped { escaped = false
+                continue
+            }
+            if character == "\\" { escaped = true
+                continue
+            }
             if let open = quote {
                 if character == open { quote = nil }
                 continue
@@ -1296,15 +1420,21 @@ enum DeveloperStyleEditing {
                     if characters[position] == "(" { depth += 1 }
                     if characters[position] == ")" {
                         depth -= 1
-                        if depth == 0 { end = position; break }
+                        if depth == 0 { end = position
+                            break
+                        }
                     }
                 }
                 if let end {
                     let inside = String(characters[(index + 4)..<end])
-                    let name = inside.split(separator: ",", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+                    let name = inside.split(separator: ",", maxSplits: 1).first
+                        .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
                     if !plain.isEmpty { output.append(Segment(text: plain, variable: nil)) }
                     plain = ""
-                    output.append(Segment(text: String(characters[index...end]), variable: name.hasPrefix("--") ? name : nil))
+                    output.append(Segment(
+                        text: String(characters[index...end]),
+                        variable: name.hasPrefix("--") ? name : nil
+                    ))
                     index = end + 1
                     continue
                 }
@@ -1331,7 +1461,9 @@ enum DeveloperStyleEditing {
         } else {
             var upper = false
             for character in property.name {
-                if character == "-" { upper = true; continue }
+                if character == "-" { upper = true
+                    continue
+                }
                 if upper, character.isLetter { name += character.uppercased() } else {
                     if upper { name += "-" }
                     name.append(character)
@@ -1340,7 +1472,10 @@ enum DeveloperStyleEditing {
             }
             if upper { name += "-" }
         }
-        let value = (property.value + (property.important ? " !important" : "")).replacingOccurrences(of: "'", with: "\\'")
+        let value = (property.value + (property.important ? " !important" : "")).replacingOccurrences(
+            of: "'",
+            with: "\\'"
+        )
         return "\(name): '\(value)'"
     }
 
@@ -1368,7 +1503,6 @@ enum DeveloperStyleEditing {
         return selector + " {\n" + removed.map { "  /* \($0) */\n" }.joined() + added.map { "  \($0)\n" }.joined() + "}"
     }
 }
-
 
 /// Elements › Event Listeners: what listens on the selected element (and,
 /// with Ancestors, on its ancestors, document and window), by event type.
@@ -1400,9 +1534,17 @@ struct DeveloperEventListenersView: View {
                 }
                 .labelsHidden().fixedSize().controlSize(.small)
                 .help("Event listeners category")
-                reloading("Framework listeners", \.listenerFramework, help: "Show handlers registered through jQuery and React")
+                reloading(
+                    "Framework listeners",
+                    \.listenerFramework,
+                    help: "Show handlers registered through jQuery and React"
+                )
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh event listeners", action: session.loadListeners)
+                DeveloperPanelIcon(
+                    symbol: "arrow.clockwise",
+                    title: "Refresh event listeners",
+                    action: session.loadListeners
+                )
             }
             .font(.system(size: 11))
             .padding(.bottom, 4)
@@ -1439,8 +1581,11 @@ struct DeveloperEventListenersView: View {
     }
 
     /// A checkbox for one of the session's listener options; the list is read again as it changes.
-    private func reloading(_ title: String, _ option: ReferenceWritableKeyPath<DeveloperToolsSession, Bool>,
-                           help: String) -> some View {
+    private func reloading(
+        _ title: String,
+        _ option: ReferenceWritableKeyPath<DeveloperToolsSession, Bool>,
+        help: String
+    ) -> some View {
         Toggle(title, isOn: Binding(get: { session[keyPath: option] }, set: {
             session[keyPath: option] = $0
             session.loadListeners()
@@ -1466,9 +1611,15 @@ struct DeveloperEventListenersView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(open ? "Collapse" : "Expand")
                 if listener.framework == nil {
-                    Toggle("", isOn: Binding(get: { !listener.disabled }, set: { session.setListener(listener.id, disabled: !$0) }))
-                        .toggleStyle(.developerCheckbox).controlSize(.mini).labelsHidden()
-                        .help(listener.disabled ? "Enable this listener" : "Disable this listener")
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { !listener.disabled },
+                            set: { session.setListener(listener.id, disabled: !$0) }
+                        )
+                    )
+                    .toggleStyle(.developerCheckbox).controlSize(.mini).labelsHidden()
+                    .help(listener.disabled ? "Enable this listener" : "Disable this listener")
                 } else {
                     Color.clear.frame(width: 12, height: 1)
                 }
@@ -1505,16 +1656,21 @@ struct DeveloperEventListenersView: View {
                         locationLink(listener)
                     }
                     if native {
-                        Toggle("Breakpoint", isOn: Binding(get: { paused }, set: { session.setListenerBreakpoint(listener, on: $0) }))
-                            .toggleStyle(.developerCheckbox).controlSize(.mini)
-                            .help(paused ? "Remove the breakpoint on this listener" : "Pause when this listener runs")
+                        Toggle(
+                            "Breakpoint",
+                            isOn: Binding(get: { paused }, set: { session.setListenerBreakpoint(listener, on: $0) })
+                        )
+                        .toggleStyle(.developerCheckbox).controlSize(.mini)
+                        .help(paused ? "Remove the breakpoint on this listener" : "Pause when this listener runs")
                     }
                 }
                 .font(.system(size: 10, design: .monospaced))
                 .padding(.leading, 34)
                 .task(id: listener.id) {
-                    guard native, sources[listener.id] == nil,
-                          let source = await session.listenerSource(listener) else { return }
+                    guard
+                        native,
+                        sources[listener.id] == nil,
+                        let source = await session.listenerSource(listener) else { return }
                     sources[listener.id] = source
                 }
             }

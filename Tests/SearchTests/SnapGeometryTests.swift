@@ -9,34 +9,64 @@ final class SnapGeometryTests: XCTestCase {
     private let page = CGSize(width: 1200, height: 5000)
 
     func testAnAreaAtNoZoomIsWhatWasDragged() {
-        let choice = SnapGeometry.Choice(kind: .area, rect: CGRect(x: 10, y: 20, width: 300, height: 200),
-                                         scroll: CGPoint(x: 0, y: 800), document: page)
+        let choice = SnapGeometry.Choice(
+            kind: .area,
+            rect: CGRect(x: 10, y: 20, width: 300, height: 200),
+            scroll: CGPoint(x: 0, y: 800),
+            document: page
+        )
         let plan = SnapGeometry.plan(choice, zoom: 1, backing: 2)
-        XCTAssertEqual(plan, SnapGeometry.Plan(rect: CGRect(x: 10, y: 20, width: 300, height: 200), width: nil, cropped: false))
+        XCTAssertEqual(
+            plan,
+            SnapGeometry.Plan(rect: CGRect(x: 10, y: 20, width: 300, height: 200), width: nil, cropped: false)
+        )
     }
 
     func testPageZoomMakesEachCSSPixelBigger() {
-        let choice = SnapGeometry.Choice(kind: .element, rect: CGRect(x: 100, y: 40, width: 200, height: 80), document: page)
+        let choice = SnapGeometry.Choice(
+            kind: .element,
+            rect: CGRect(x: 100, y: 40, width: 200, height: 80),
+            document: page
+        )
         let plan = SnapGeometry.plan(choice, zoom: 1.5, backing: 2)
         XCTAssertEqual(plan?.rect, CGRect(x: 150, y: 60, width: 300, height: 120))
         XCTAssertNil(plan?.width)
     }
 
     func testAPinchZoomMovesAndScalesTheViewport() {
-        let choice = SnapGeometry.Choice(kind: .area, rect: CGRect(x: 60, y: 50, width: 100, height: 100),
-                                         document: page, offset: CGPoint(x: 50, y: 40), scale: 2)
-        XCTAssertEqual(SnapGeometry.plan(choice, zoom: 1, backing: 1)?.rect, CGRect(x: 20, y: 20, width: 200, height: 200))
+        let choice = SnapGeometry.Choice(
+            kind: .area,
+            rect: CGRect(x: 60, y: 50, width: 100, height: 100),
+            document: page,
+            offset: CGPoint(x: 50, y: 40),
+            scale: 2
+        )
+        XCTAssertEqual(
+            SnapGeometry.plan(choice, zoom: 1, backing: 1)?.rect,
+            CGRect(x: 20, y: 20, width: 200, height: 200)
+        )
     }
 
     func testAnElementIsCutToThePage() {
         // Wider than the page and starting above it: only the page's part.
-        let choice = SnapGeometry.Choice(kind: .element, rect: CGRect(x: -20, y: -400, width: 1300, height: 700),
-                                         scroll: CGPoint(x: 0, y: 100), document: page)
-        XCTAssertEqual(SnapGeometry.plan(choice, zoom: 1, backing: 2)?.rect, CGRect(x: 0, y: -100, width: 1200, height: 400))
+        let choice = SnapGeometry.Choice(
+            kind: .element,
+            rect: CGRect(x: -20, y: -400, width: 1300, height: 700),
+            scroll: CGPoint(x: 0, y: 100),
+            document: page
+        )
+        XCTAssertEqual(
+            SnapGeometry.plan(choice, zoom: 1, backing: 2)?.rect,
+            CGRect(x: 0, y: -100, width: 1200, height: 400)
+        )
     }
 
     func testTheWholePageStartsAboveTheScroll() {
-        let choice = SnapGeometry.Choice(kind: .page, scroll: CGPoint(x: 0, y: 1234), document: CGSize(width: 1200, height: 3000))
+        let choice = SnapGeometry.Choice(
+            kind: .page,
+            scroll: CGPoint(x: 0, y: 1234),
+            document: CGSize(width: 1200, height: 3000)
+        )
         let plan = SnapGeometry.plan(choice, zoom: 1, backing: 2)
         XCTAssertEqual(plan?.rect, CGRect(x: 0, y: -1234, width: 1200, height: 3000))
         XCTAssertNil(plan?.width)
@@ -69,26 +99,51 @@ final class SnapGeometryTests: XCTestCase {
     }
 
     func testNothingThereIsNothingTaken() {
-        let off = SnapGeometry.Choice(kind: .area, rect: CGRect(x: 0, y: -900, width: 100, height: 100),
-                                      scroll: CGPoint(x: 0, y: 0), document: page)
+        let off = SnapGeometry.Choice(
+            kind: .area,
+            rect: CGRect(x: 0, y: -900, width: 100, height: 100),
+            scroll: CGPoint(x: 0, y: 0),
+            document: page
+        )
         XCTAssertNil(SnapGeometry.plan(off, zoom: 1, backing: 2))
         let speck = SnapGeometry.Choice(kind: .element, rect: CGRect(x: 5, y: 5, width: 1, height: 40), document: page)
         XCTAssertNil(SnapGeometry.plan(speck, zoom: 1, backing: 2))
     }
 
     func testTheChoiceAsThePagePostsIt() {
-        let posted: [String: Any] = ["kind": "element", "x": 1.5, "y": 2, "w": 30, "h": 40, "sx": 0, "sy": 600,
-                                     "dw": 1200, "dh": 5000, "vx": 0, "vy": 0, "vs": 1]
-        XCTAssertEqual(SnapGeometry.Choice(posted),
-                       SnapGeometry.Choice(kind: .element, rect: CGRect(x: 1.5, y: 2, width: 30, height: 40),
-                                           scroll: CGPoint(x: 0, y: 600), document: page))
+        let posted: [String: Any] = [
+            "kind": "element",
+            "x": 1.5,
+            "y": 2,
+            "w": 30,
+            "h": 40,
+            "sx": 0,
+            "sy": 600,
+            "dw": 1200,
+            "dh": 5000,
+            "vx": 0,
+            "vy": 0,
+            "vs": 1,
+        ]
+        XCTAssertEqual(
+            SnapGeometry.Choice(posted),
+            SnapGeometry.Choice(
+                kind: .element,
+                rect: CGRect(x: 1.5, y: 2, width: 30, height: 40),
+                scroll: CGPoint(x: 0, y: 600),
+                document: page
+            )
+        )
         XCTAssertNil(SnapGeometry.Choice(nil))
         XCTAssertNil(SnapGeometry.Choice(["kind": "screen"]))
     }
 
     func testTheFileIsNamedForTheTimeNotTheSite() {
         let date = Date(timeIntervalSince1970: 1_795_000_000)
-        XCTAssertEqual(SnapGeometry.fileName(date, in: TimeZone(identifier: "UTC")!), "Capture 2026-11-18 at 11.06.40.png")
+        XCTAssertEqual(
+            SnapGeometry.fileName(date, in: TimeZone(identifier: "UTC")!),
+            "Capture 2026-11-18 at 11.06.40.png"
+        )
     }
 
     func testTheCopyIsAPNGAndAPrivateTabsIsTransient() throws {
@@ -137,24 +192,30 @@ final class SnapGeometryTests: XCTestCase {
         let pdf = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
         pdf.beginPDFPage(nil)
         pdf.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-        pdf.fill(CGRect(x: 0, y: 0, width: 100, height: 200))       // the bottom
+        pdf.fill(CGRect(x: 0, y: 0, width: 100, height: 200)) // the bottom
         pdf.setFillColor(CGColor(red: 0, green: 1, blue: 0, alpha: 1))
-        pdf.fill(CGRect(x: 0, y: 2900, width: 100, height: 100))    // the top
+        pdf.fill(CGRect(x: 0, y: 2900, width: 100, height: 100)) // the top
         pdf.endPDFPage()
         pdf.closePDF()
 
         let drawn = try XCTUnwrap(SnapGeometry.draw(pdf: data as Data, backing: 2))
         XCTAssertEqual(drawn.image.size, NSSize(width: 100, height: 3000))
         XCTAssertFalse(drawn.cropped)
-        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(drawn.image.cgImage(forProposedRect: nil, context: nil, hints: nil)))
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(drawn.image.cgImage(
+            forProposedRect: nil,
+            context: nil,
+            hints: nil
+        )))
         XCTAssertEqual(rep.pixelsWide, 200)
         XCTAssertEqual(rep.pixelsHigh, 6000)
         let top = try XCTUnwrap(rep.colorAt(x: 100, y: 20)?.usingColorSpace(.sRGB))
         let middle = try XCTUnwrap(rep.colorAt(x: 100, y: 3000)?.usingColorSpace(.sRGB))
         let bottom = try XCTUnwrap(rep.colorAt(x: 100, y: 5980)?.usingColorSpace(.sRGB))
-        XCTAssertGreaterThan(top.greenComponent, 0.8); XCTAssertLessThan(top.redComponent, 0.4)
+        XCTAssertGreaterThan(top.greenComponent, 0.8)
+        XCTAssertLessThan(top.redComponent, 0.4)
         XCTAssertGreaterThan(middle.blueComponent, 0.9)
-        XCTAssertGreaterThan(bottom.redComponent, 0.8); XCTAssertLessThan(bottom.greenComponent, 0.4)
+        XCTAssertGreaterThan(bottom.redComponent, 0.8)
+        XCTAssertLessThan(bottom.greenComponent, 0.4)
     }
 }
 
@@ -179,7 +240,8 @@ final class SnapCopyOnlyTests: XCTestCase {
     }
 
     func testCopyOnlyNamesNoFile() throws {
-        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("snap-copy-only-\(UUID().uuidString)")
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("snap-copy-only-\(UUID().uuidString)")
         let date = Date(timeIntervalSince1970: 0)
         XCTAssertNil(SnapGeometry.file(copyOnly: true, in: folder, at: date))
         let file = try XCTUnwrap(SnapGeometry.file(copyOnly: false, in: folder, at: date))

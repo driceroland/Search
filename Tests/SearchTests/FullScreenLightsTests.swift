@@ -33,9 +33,11 @@ final class FullScreenLightsTests: XCTestCase {
         XCTAssertTrue(Preferences().lightsInFullScreen, "kept")
         XCTAssertFalse(browser.lightsAway)
         XCTAssertTrue(browser.ownLights)
-        XCTAssertEqual(SideBar.lights(240, lightsAway: browser.lightsAway, fold: false, prefs: browser.prefs),
-                       SideBar.lights(240, lightsAway: false, fold: false, prefs: browser.prefs),
-                       "the column keeps the room it has in a window")
+        XCTAssertEqual(
+            SideBar.lights(240, lightsAway: browser.lightsAway, fold: false, prefs: browser.prefs),
+            SideBar.lights(240, lightsAway: false, fold: false, prefs: browser.prefs),
+            "the column keeps the room it has in a window"
+        )
 
         browser.fullScreen = false
         XCTAssertFalse(browser.ownLights, "out of full screen the buttons are macOS's again")
@@ -74,8 +76,17 @@ final class FullScreenLightsTests: XCTestCase {
 
     func testHoverShowsCloseAndExitFullScreenGlyphsWithoutInterceptingClicks() throws {
         func event(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.enterExitEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
-                                               windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+            try XCTUnwrap(NSEvent.enterExitEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                eventNumber: 0,
+                trackingNumber: 0,
+                userData: nil
+            ))
         }
 
         for vertical in [false, true] {

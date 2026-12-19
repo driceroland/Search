@@ -65,9 +65,9 @@ final class ArcToolbarTests: XCTestCase {
         prefs.addressPlace = .page
         prefs.siteOnlyAddress = true
         let server = try LocalPageServer(["/": .init(type: "text/html", body: """
-            <!doctype html><style>body{margin:0;background:white}header{height:60px;background:black}</style>
-            <header></header>
-            """)])
+        <!doctype html><style>body{margin:0;background:white}header{height:60px;background:black}</style>
+        <header></header>
+        """)])
         defer { server.stop() }
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
@@ -99,8 +99,10 @@ final class ArcToolbarTests: XCTestCase {
 
     func testTheCommonColourIgnoresALogo() throws {
         let image = NSImage(size: NSSize(width: 40, height: 2), flipped: false) { rect in
-            NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).setFill(); rect.fill()
-            NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 6, height: 2).fill()
+            NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            NSColor.white.setFill()
+            NSRect(x: 0, y: 0, width: 6, height: 2).fill()
             return true
         }
         let color = try XCTUnwrap(Tab.commonColor(in: image)?.usingColorSpace(.sRGB))

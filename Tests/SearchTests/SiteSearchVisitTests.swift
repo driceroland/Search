@@ -17,7 +17,7 @@ final class SiteSearchVisitTests: XCTestCase {
         let shortcuts = [
             Keyword(keyword: "zqz", template: "https://first.example/?q=%s"),
             Keyword(keyword: "zqsecond", template: "https://second.example/?q=%s"),
-            Keyword(keyword: "zqthird", template: "https://second.example/other?q=%s")
+            Keyword(keyword: "zqthird", template: "https://second.example/other?q=%s"),
         ]
         let match = SiteSearch.match("zq", learnedToo: false, keywords: shortcuts) { sites in
             let counts = history.visits(to: sites.map(\.host))

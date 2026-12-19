@@ -14,7 +14,10 @@ final class LiveIconTests: XCTestCase {
 
     private func image(_ colour: NSColor) -> NSImage {
         let image = NSImage(size: NSSize(width: 16, height: 16))
-        image.lockFocus(); colour.setFill(); NSRect(x: 0, y: 0, width: 16, height: 16).fill(); image.unlockFocus()
+        image.lockFocus()
+        colour.setFill()
+        NSRect(x: 0, y: 0, width: 16, height: 16).fill()
+        image.unlockFocus()
         return image
     }
 

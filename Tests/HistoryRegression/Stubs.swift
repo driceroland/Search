@@ -59,7 +59,10 @@ enum Store {
 enum Disk {
     static func write(_ file: URL, now: Bool = false, _ encode: @escaping @Sendable () -> Data?) {
         guard let data = encode() else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try? data.write(to: file, options: .atomic)
     }
 

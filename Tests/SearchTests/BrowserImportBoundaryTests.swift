@@ -13,8 +13,14 @@ final class BrowserImportBoundaryTests: XCTestCase {
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: profile.appendingPathComponent("Bookmarks"))
         try Data("{}".utf8).write(to: outside.appendingPathComponent("Bookmarks"))
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Profile 1"), withDestinationURL: outside)
-        try FileManager.default.createSymbolicLink(at: profile.appendingPathComponent("History"), withDestinationURL: outside.appendingPathComponent("Bookmarks"))
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("Profile 1"),
+            withDestinationURL: outside
+        )
+        try FileManager.default.createSymbolicLink(
+            at: profile.appendingPathComponent("History"),
+            withDestinationURL: outside.appendingPathComponent("Bookmarks")
+        )
         let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "", rootOverride: root)
         XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
         XCTAssertNil(source.file("History", in: profile))
@@ -28,7 +34,10 @@ final class BrowserImportBoundaryTests: XCTestCase {
         let profile = root.appendingPathComponent("Default")
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         try Data().write(to: profile.appendingPathComponent("History"))
-        try FileManager.default.createSymbolicLink(at: profile.appendingPathComponent("Bookmarks"), withDestinationURL: root.deletingLastPathComponent().appendingPathComponent("outside-bookmarks"))
+        try FileManager.default.createSymbolicLink(
+            at: profile.appendingPathComponent("Bookmarks"),
+            withDestinationURL: root.deletingLastPathComponent().appendingPathComponent("outside-bookmarks")
+        )
         let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "", rootOverride: root)
         let found = Chromium.bookmarkRead(in: source)
         XCTAssertTrue(found.nodes.isEmpty)
@@ -46,7 +55,10 @@ final class BrowserImportBoundaryTests: XCTestCase {
         XCTAssertThrowsError(try Snapshot(of: database))
         try FileManager.default.removeItem(at: database)
         try Data("database".utf8).write(to: database)
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("History-wal"), withDestinationURL: data)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("History-wal"),
+            withDestinationURL: data
+        )
         XCTAssertThrowsError(try Snapshot(of: database))
         try FileManager.default.removeItem(at: root.appendingPathComponent("History-wal"))
         try Data("wal".utf8).write(to: root.appendingPathComponent("History-wal"))
@@ -68,7 +80,10 @@ final class BrowserImportBoundaryTests: XCTestCase {
             try handle.close()
             XCTAssertThrowsError(try source.data(name), name)
         }
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("directory"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("directory"),
+            withIntermediateDirectories: true
+        )
         XCTAssertThrowsError(try source.data("directory"))
     }
 
@@ -82,10 +97,16 @@ final class BrowserImportBoundaryTests: XCTestCase {
         try Data("inside".utf8).write(to: target)
         try Data("outside".utf8).write(to: outside)
         let source = Chromium.Source(name: "Fixture", folder: "", service: "", account: "", app: "", rootOverride: root)
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Local State"), withDestinationURL: target)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("Local State"),
+            withDestinationURL: target
+        )
         XCTAssertEqual(source.file("Local State"), target.resolvingSymlinksInPath())
         XCTAssertEqual(try source.data("Local State"), Data("inside".utf8))
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Preferences"), withDestinationURL: outside)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("Preferences"),
+            withDestinationURL: outside
+        )
         XCTAssertThrowsError(try source.data("Preferences"))
     }
 
@@ -104,5 +125,4 @@ final class BrowserImportBoundaryTests: XCTestCase {
         XCTAssertTrue(result.nodes.isEmpty)
         XCTAssertFalse(result.complete)
     }
-
 }

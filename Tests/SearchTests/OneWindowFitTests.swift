@@ -7,17 +7,24 @@ import XCTest
 /// each view on as it was, and back at their own once out of full screen.
 @MainActor
 final class OneWindowFitTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     /// Two merged windows as bring leaves them before a trade: `a` on
     /// screen, `b` tucked.
     private func merged() -> (Browser, Browser) {
         let (a, b) = tuckedPair()
         let group = UUID()
-        a.mergeID = group; b.mergeID = group
+        a.mergeID = group
+        b.mergeID = group
         a.tucked = false
         // Apart again before they are closed, as windows of their own.
-        addTeardownBlock { a.mergeID = nil; b.mergeID = nil; a.tucked = true; b.tucked = true }
+        addTeardownBlock { a.mergeID = nil
+            b.mergeID = nil
+            a.tucked = true
+            b.tucked = true
+        }
         return (a, b)
     }
 
@@ -55,7 +62,8 @@ final class OneWindowFitTests: XCTestCase {
         let (a, b) = merged()
         let wb = try XCTUnwrap(b.window)
         let own = wb.frame
-        b.tucked = false; a.tucked = true
+        b.tucked = false
+        a.tucked = true
         Browsers.rehost(b, over: a)
         XCTAssertNotEqual(wb.frame, own, "fitted")
         XCTAssertEqual(Browsers.record(of: a, rows: false).rect, own, "its own frame written down, not the fitted one")
@@ -70,7 +78,8 @@ final class OneWindowFitTests: XCTestCase {
         let (a, b) = merged()
         let wb = try XCTUnwrap(b.window)
         let own = wb.frame
-        b.tucked = false; a.tucked = true
+        b.tucked = false
+        a.tucked = true
         Browsers.rehost(b, over: a)
         XCTAssertNotEqual(wb.frame.size, own.size)
         Browsers.unmerge()
@@ -84,7 +93,8 @@ final class OneWindowFitTests: XCTestCase {
         let (a, b, full) = try inFullScreen()
         XCTAssertFalse(b.fullScreen)
         XCTAssertNotNil(Browsers.slot(of: full)?.shown.first)
-        b.tucked = false; a.tucked = true
+        b.tucked = false
+        a.tucked = true
         Browsers.rehost(b, over: a)
         XCTAssertNotNil(Browsers.slot(of: full)?.shown.first { $0.browser === b })
         XCTAssertTrue(b.fullScreen, "full-screen layout as it is laid out")

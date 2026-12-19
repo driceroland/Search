@@ -123,7 +123,12 @@ final class SourceDocument: ObservableObject {
         Self.prettyURLs.insert(url)
         if let prettyResult {
             pretty = true
-            show(id: 1, text: prettyResult.text, starts: prettyResult.lineStarts, caret: formattedOffset(forOriginal: caret, in: prettyResult))
+            show(
+                id: 1,
+                text: prettyResult.text,
+                starts: prettyResult.lineStarts,
+                caret: formattedOffset(forOriginal: caret, in: prettyResult)
+            )
             return
         }
         formatting = true
@@ -138,7 +143,12 @@ final class SourceDocument: ObservableObject {
         prettyResult = result
         formatting = false
         pretty = true
-        show(id: 1, text: result.text, starts: result.lineStarts, caret: formattedOffset(forOriginal: caret, in: result))
+        show(
+            id: 1,
+            text: result.text,
+            starts: result.lineStarts,
+            caret: formattedOffset(forOriginal: caret, in: result)
+        )
     }
 
     private func show(id: Int, text: String, starts: [Int], caret: Int?) {
@@ -147,7 +157,7 @@ final class SourceDocument: ObservableObject {
         highlight(id: id, text: text)
     }
 
-    nonisolated private static func prepare(_ formatted: FormattedSource, originalStarts: [Int]) -> Pretty {
+    private nonisolated static func prepare(_ formatted: FormattedSource, originalStarts: [Int]) -> Pretty {
         var lines = [(line: Int, column: Int)]()
         lines.reserveCapacity(formatted.origins.count)
         var firstLine = [Int: Int]()
@@ -169,8 +179,14 @@ final class SourceDocument: ObservableObject {
             }
             lines.append(last)
         }
-        return Pretty(text: formatted.text, lineStarts: SourceLexing.lineStarts(formatted.text), lines: lines,
-                      firstLine: firstLine, lineAt: lineAt, origins: origins)
+        return Pretty(
+            text: formatted.text,
+            lineStarts: SourceLexing.lineStarts(formatted.text),
+            lines: lines,
+            firstLine: firstLine,
+            lineAt: lineAt,
+            origins: origins
+        )
     }
 
     private func lineIndex(_ offset: Int, in starts: [Int]) -> Int {
@@ -348,9 +364,11 @@ struct DeveloperSourcePane: View {
     private var profileLines: [Int: Double] {
         guard !session.lineProfile.isEmpty, !document.formatting else { return [:] }
         let maps = session.sourceMaps, document = document
-        return session.lineProfile.lines(of: document.url,
-                                         original: isAuthored ? { maps.original(url: $0, line: $1, column: $2) } : nil,
-                                         shown: { document.shownLine(forOriginal: $0, column: $1) })
+        return session.lineProfile.lines(
+            of: document.url,
+            original: isAuthored ? { maps.original(url: $0, line: $1, column: $2) } : nil,
+            shown: { document.shownLine(forOriginal: $0, column: $1) }
+        )
     }
 
     /// Each shown line's breakpoint marker.
@@ -391,9 +409,14 @@ struct DeveloperSourcePane: View {
         let snippetEdited = isSnippet && snippets.snippet(named: snippetName)?.text != document.display.text
         // Nor a workspace file saved since the page ran it.
         let mappedEdited = mapped && (document.editedText != nil || workspace.needsReload.contains(document.url))
-        return InlineKey(generation: debugger.inlineGeneration, url: document.url, displayID: document.display.id,
-                         formatting: document.formatting, shown: !overridden && !snippetEdited && !mappedEdited,
-                         enabled: inlineValuesOn)
+        return InlineKey(
+            generation: debugger.inlineGeneration,
+            url: document.url,
+            displayID: document.display.id,
+            formatting: document.formatting,
+            shown: !overridden && !snippetEdited && !mappedEdited,
+            enabled: inlineValuesOn
+        )
     }
 
     private var canSetBreakpoints: Bool {
@@ -417,11 +440,27 @@ struct DeveloperSourcePane: View {
 
     /// Everything ⌘P can open: the page's files, content scripts, snippets.
     private var quickOpenFiles: [QuickOpenFile] {
-        var files = (session.resources + session.contentScripts + session.sourceMaps.authoredResources).map { resource in
-            QuickOpenFile(id: "r:" + resource.id, name: SourceTree.fileName(resource.url),
-                          detail: resource.url.hasPrefix("http") ? String(resource.url.prefix(while: { $0 != "?" }).dropLast(SourceTree.fileName(resource.url).count).replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "")) : resource.url)
-        }
-        files += DeveloperSnippets.shared.snippets.map { QuickOpenFile(id: "s:" + $0.name, name: $0.name, detail: "Snippets") }
+        var files = (session.resources + session.contentScripts + session.sourceMaps.authoredResources)
+            .map { resource in
+                QuickOpenFile(
+                    id: "r:" + resource.id,
+                    name: SourceTree.fileName(resource.url),
+                    detail: resource.url
+                        .hasPrefix("http") ?
+                        String(
+                            resource.url.prefix(while: { $0 != "?" })
+                                .dropLast(SourceTree.fileName(resource.url).count).replacingOccurrences(
+                                    of: "https://",
+                                    with: ""
+                                ).replacingOccurrences(of: "http://", with: "")
+                        ) : resource.url
+                )
+            }
+        files += DeveloperSnippets.shared.snippets.map { QuickOpenFile(
+            id: "s:" + $0.name,
+            name: $0.name,
+            detail: "Snippets"
+        ) }
         return files
     }
 
@@ -431,14 +470,21 @@ struct DeveloperSourcePane: View {
         if id.hasPrefix("s:"), let snippet = DeveloperSnippets.shared.snippet(named: String(id.dropFirst(2))) {
             session.openSnippet(snippet.name, text: snippet.text)
             url = "snippet:///" + snippet.name
-        } else if let resource = (session.resources + session.contentScripts + session.sourceMaps.authoredResources)
-                    .first(where: { "r:" + $0.id == id }) {
+        } else if
+            let resource = (session.resources + session.contentScripts + session.sourceMaps.authoredResources)
+                .first(where: { "r:" + $0.id == id })
+        {
             if session.sourceResource != resource { session.openSource(resource) }
             url = resource.url
         } else {
             return
         }
-        if let line { session.revealSource(url: url, line: max(1, line), column: column.map { max(1, $0) }, showPanel: false) }
+        if let line { session.revealSource(
+            url: url,
+            line: max(1, line),
+            column: column.map { max(1, $0) },
+            showPanel: false
+        ) }
     }
 
     private func runSnippet(_ text: String) {
@@ -453,7 +499,8 @@ struct DeveloperSourcePane: View {
         actions.canSetBreakpoints = canSetBreakpoints
         let url = document.url
         let breakpointsAt: (Int) -> [DeveloperDebugger.Breakpoint] = { line in
-            debugger.breakpoints.filter { $0.url == url && document.shownBreakpointLine($0.line, column: $0.column) == line }
+            debugger.breakpoints
+                .filter { $0.url == url && document.shownBreakpointLine($0.line, column: $0.column) == line }
         }
         actions.breakpointsAt = breakpointsAt
         actions.setBreakpointsEnabled = { ids, enabled in
@@ -469,11 +516,15 @@ struct DeveloperSourcePane: View {
             let target = document.breakpointTarget(line: line)
             let original = existing?.line ?? target.line
             let editor = DeveloperBreakpointEditor(
-                debugger: debugger, url: url, line: original,
+                debugger: debugger,
+                url: url,
+                line: original,
                 column: existing != nil ? existing?.column : target.column,
                 kind: existing.map { $0.kind == .regular ? kind : $0.kind } ?? kind,
                 expression: existing?.expression ?? "",
-                snippet: document.originalLine(original), done: done)
+                snippet: document.originalLine(original),
+                done: done
+            )
             let controller = NSHostingController(rootView: editor)
             controller.sizingOptions = .preferredContentSize
             return controller
@@ -486,7 +537,11 @@ struct DeveloperSourcePane: View {
         actions.hoverValue = { expression, serial in
             guard let value = await debugger.evaluateForPopover(expression) else { return nil }
             let controller = NSHostingController(rootView: DeveloperHoverValueView(
-                debugger: debugger, expression: expression, value: value, path: "popover:\(serial)"))
+                debugger: debugger,
+                expression: expression,
+                value: value,
+                path: "popover:\(serial)"
+            ))
             controller.sizingOptions = .preferredContentSize
             return controller
         }
@@ -535,16 +590,28 @@ struct DeveloperSourcePane: View {
                     let text = document.editedText ?? document.originalText
                     try overrides.save(url: url, content: text)
                     tabs.unsaved.remove(url)
-                    if document.language == .css { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
+                    if document.language == .css { DeveloperWorkspace.applyStyleSheet(
+                        url: url,
+                        text: text,
+                        session: session
+                    ) }
                 } catch {
                     session.message = error.localizedDescription
                 }
             }
-        } else if !isSnippet, !isAuthored, session.sourceResource?.type != "ContentScript",
-                  session.sourceResource?.type != DeveloperWorker.scriptType,
-                  DeveloperLocalOverrides.relativePath(for: url) != nil {
+        } else if
+            !isSnippet,
+            !isAuthored,
+            session.sourceResource?.type != "ContentScript",
+            session.sourceResource?.type != DeveloperWorker.scriptType,
+            DeveloperLocalOverrides.relativePath(for: url) != nil
+        {
             actions.overrideContent = {
-                overrides.overrideContent(url: url, content: document.editedText ?? document.originalText, session: session)
+                overrides.overrideContent(
+                    url: url,
+                    content: document.editedText ?? document.originalText,
+                    session: session
+                )
             }
         }
         actions.togglePretty = { document.togglePretty() }
@@ -583,10 +650,15 @@ struct DeveloperSourcePane: View {
     /// The line a Console, Network or debugger link asked for, when it is
     /// in this file, in the lines shown now.
     private var reveal: SourceCodeView.Reveal? {
-        guard let asked = session.sourceReveal, DeveloperDebugger.sameScript(asked.url, document.url),
-              !document.formatting else { return nil }
-        return .init(line: document.shownLine(forOriginal: asked.line),
-                     column: document.pretty ? nil : asked.column, serial: asked.serial)
+        guard
+            let asked = session.sourceReveal,
+            DeveloperDebugger.sameScript(asked.url, document.url),
+            !document.formatting else { return nil }
+        return .init(
+            line: document.shownLine(forOriginal: asked.line),
+            column: document.pretty ? nil : asked.column,
+            serial: asked.serial
+        )
     }
 
     var body: some View {
@@ -606,7 +678,9 @@ struct DeveloperSourcePane: View {
                 coverage: coverageLines,
                 profile: profileLines,
                 inlineValues: inlineAnnotations?.key == key ? inlineAnnotations?.lines ?? [:] : [:],
-                moved:{ position = $0; document.caret = $0.offset },
+                moved: { position = $0
+                    document.caret = $0.offset
+                },
                 revealed: { serial in DispatchQueue.main.async { session.revealedSource(serial) } }
             )
             Divider()
@@ -614,8 +688,15 @@ struct DeveloperSourcePane: View {
         }
         .frame(minWidth: 200, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: key) {
-            guard key.shown, key.enabled,
-                  let request = SourceInlineValues.request(for: document, debugger: debugger, sourceMaps: session.sourceMaps) else {
+            guard
+                key.shown,
+                key.enabled,
+                let request = SourceInlineValues.request(
+                    for: document,
+                    debugger: debugger,
+                    sourceMaps: session.sourceMaps
+                )
+            else {
                 inlineAnnotations = nil
                 return
             }
@@ -697,8 +778,12 @@ struct DeveloperSourcePane: View {
         if isAuthored, let compiled = maps.compiledFile(for: document.url) {
             Button("(source mapped from \(SourceTree.fileName(compiled)))") {
                 let line = document.pretty ? nil : maps.generated(url: document.url, line: max(0, position.line - 1))
-                session.revealSource(url: line?.url ?? compiled, line: (line?.line ?? 0) + 1,
-                                     column: line.map { $0.column + 1 }, showPanel: false)
+                session.revealSource(
+                    url: line?.url ?? compiled,
+                    line: (line?.line ?? 0) + 1,
+                    column: line.map { $0.column + 1 },
+                    showPanel: false
+                )
             }
             .buttonStyle(.link)
             .help(compiled)
@@ -711,7 +796,6 @@ struct DeveloperSourcePane: View {
             Divider().frame(height: 12)
         }
     }
-
 
     private var statusBar: some View {
         HStack(spacing: 8) {
@@ -728,8 +812,10 @@ struct DeveloperSourcePane: View {
                 .help("Run snippet (⌘↩)")
                 Text("⌘↩").foregroundStyle(.secondary)
                 if ran {
-                    Button("Show result in Console") { session.select(.console); ran = false }
-                        .buttonStyle(.link)
+                    Button("Show result in Console") { session.select(.console)
+                        ran = false
+                    }
+                    .buttonStyle(.link)
                 }
                 Divider().frame(height: 12)
             }
@@ -756,9 +842,11 @@ struct DeveloperSourcePane: View {
             sourceMapLink
             // Chrome's coverage readout: the file's share used, once the
             // Coverage tool has recorded it; n/a before, as in Chrome.
-            Text(coverage.entry(for: document.url).map {
-                "Coverage: " + DeveloperCoverageMath.percent(used: $0.used, total: $0.total)
-            } ?? "Coverage: n/a")
+            Text(
+                coverage.entry(for: document.url).map {
+                    "Coverage: " + DeveloperCoverageMath.percent(used: $0.used, total: $0.total)
+                } ?? "Coverage: n/a"
+            )
             .foregroundStyle(.secondary).monospacedDigit()
         }
         .font(.system(size: 11))
@@ -796,8 +884,11 @@ final class SourceEditorActions {
     var removeBreakpoints: ([DeveloperDebugger.Breakpoint.ID]) -> Void = { _ in }
     /// Chrome's inline breakpoint editor for a shown line, preset to a kind;
     /// it calls back when closed.
-    var breakpointEditor: ((_ line: Int, _ kind: DeveloperDebugger.Breakpoint.Kind,
-                            _ done: @escaping () -> Void) -> NSViewController?)?
+    var breakpointEditor: ((
+        _ line: Int,
+        _ kind: DeveloperDebugger.Breakpoint.Kind,
+        _ done: @escaping () -> Void
+    ) -> NSViewController?)?
     /// Whether the debugger is paused, for Continue to here.
     var paused = false
     var continueToHere: (Int) -> Void = { _ in }
@@ -895,8 +986,12 @@ struct SourceCodeView: NSViewRepresentable {
             if restoring, editable, let edited = kept.editedText {
                 textView.showEdited(edited, id: display.id, caret: kept.caret)
             } else {
-                textView.show(display.text, lineStarts: display.lineStarts, id: display.id,
-                              caret: restoring ? kept.caret : display.caret)
+                textView.show(
+                    display.text,
+                    lineStarts: display.lineStarts,
+                    id: display.id,
+                    caret: restoring ? kept.caret : display.caret
+                )
             }
             if restoring {
                 DispatchQueue.main.async { container.restoreScroll(y) }
@@ -978,8 +1073,18 @@ final class SourceContainerView: NSView {
         textView.gutter = gutter
         textView.askQuickOpen = { [weak self] in self?.showQuickOpen($0) }
         scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.frameDidChangeNotification, object: textView)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(scrolled),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(scrolled),
+            name: NSView.frameDidChangeNotification,
+            object: textView
+        )
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -990,7 +1095,10 @@ final class SourceContainerView: NSView {
     func restoreScroll(_ y: CGFloat) {
         guard let layoutManager = textView.layoutManager, let container = textView.textContainer else { return }
         let height = scrollView.contentView.bounds.height
-        layoutManager.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: container.size.width, height: y + height), in: container)
+        layoutManager.ensureLayout(
+            forBoundingRect: NSRect(x: 0, y: 0, width: container.size.width, height: y + height),
+            in: container
+        )
         let top = min(y, max(0, textView.frame.height - height))
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: top))
         scrollView.reflectScrolledClipView(scrollView.contentView)
@@ -1204,8 +1312,12 @@ final class SourceTextView: NSTextView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let hoverTracking { removeTrackingArea(hoverTracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-                                  owner: self, userInfo: nil)
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
         addTrackingArea(area)
         hoverTracking = area
     }
@@ -1229,17 +1341,30 @@ final class SourceTextView: NSTextView {
             return
         }
         // ⌘-click while paused: Continue to here, as in Chrome.
-        if canSetBreakpoints, let actions, actions.paused,
-           event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+        if
+            canSetBreakpoints,
+            let actions,
+            actions.paused,
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
+        {
             actions.continueToHere(line(at: convert(event.locationInWindow, from: nil)))
             return
         }
         // ⌥-click: another caret, as in Chrome (⌥-click on one takes it
         // away). A ⌥-drag stays NSTextView's column selection.
-        if isEditable, event.clickCount == 1, event.modifierFlags.intersection([.command, .shift, .option, .control]) == .option,
-           let window, let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged],
-                                                     until: Date().addingTimeInterval(NSEvent.doubleClickInterval), inMode: .eventTracking,
-                                                     dequeue: false), next.type == .leftMouseUp {
+        if
+            isEditable,
+            event.clickCount == 1,
+            event.modifierFlags.intersection([.command, .shift, .option, .control]) == .option,
+            let window,
+            let next = window.nextEvent(
+                matching: [.leftMouseUp, .leftMouseDragged],
+                until: Date().addingTimeInterval(NSEvent.doubleClickInterval),
+                inMode: .eventTracking,
+                dequeue: false
+            ),
+            next.type == .leftMouseUp
+        {
             _ = window.nextEvent(matching: [.leftMouseUp])
             addCaret(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
             return
@@ -1287,8 +1412,10 @@ final class SourceTextView: NSTextView {
         guard isEditable else { return true }
         let result = SourceCarets.apply(operation, to: string as NSString, carets: allCarets)
         guard !result.edits.isEmpty else { return true }
-        guard shouldChangeText(inRanges: result.edits.map { NSValue(range: $0.range) },
-                               replacementStrings: result.edits.map(\.text)) else { return true }
+        guard shouldChangeText(
+            inRanges: result.edits.map { NSValue(range: $0.range) },
+            replacementStrings: result.edits.map(\.text)
+        ) else { return true }
         textStorage?.beginEditing()
         for edit in result.edits.reversed() { textStorage?.replaceCharacters(in: edit.range, with: edit.text) }
         textStorage?.endEditing()
@@ -1322,7 +1449,10 @@ final class SourceTextView: NSTextView {
     /// the next control, as in Chrome.
     override func insertTab(_ sender: Any?) {
         let defaults = DevDefaults.store
-        if DeveloperSourcesPreferences.bool(DeveloperSourcesPreferences.tabMovesFocusKey, default: false, in: defaults) {
+        if
+            DeveloperSourcesPreferences
+                .bool(DeveloperSourcesPreferences.tabMovesFocusKey, default: false, in: defaults)
+        {
             window?.selectNextKeyView(sender)
             return
         }
@@ -1331,7 +1461,10 @@ final class SourceTextView: NSTextView {
         guard isEditable, unit != "\t" else { return super.insertTab(sender) }
         let caret = selectedRange().location
         let column = caret - lineStarts[lineIndex(of: caret)]
-        insertText(SourceIndentation.insertion(unit: unit, column: column), replacementRange: NSRange(location: NSNotFound, length: 0))
+        insertText(
+            SourceIndentation.insertion(unit: unit, column: column),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
     }
 
     override func insertBacktab(_ sender: Any?) {
@@ -1379,7 +1512,10 @@ final class SourceTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if !extraCarets.isEmpty, let text = NSPasteboard.general.string(forType: .string), editAtCarets(.insert(text)) { return }
+        if
+            !extraCarets.isEmpty,
+            let text = NSPasteboard.general.string(forType: .string),
+            editAtCarets(.insert(text)) { return }
         super.paste(sender)
     }
 
@@ -1406,7 +1542,9 @@ final class SourceTextView: NSTextView {
     /// ⌥⌘↑ / ⌥⌘↓: another caret on the line above the topmost or below
     /// the bottommost, as Chrome's editor adds them.
     func addCaretVertically(by step: Int) {
-        guard let index = SourceCarets.addAdjacent(allCarets, by: step, in: string as NSString) else { NSSound.beep(); return }
+        guard let index = SourceCarets.addAdjacent(allCarets, by: step, in: string as NSString) else { NSSound.beep()
+            return
+        }
         if !extraCarets.contains(index), !selectedRanges.contains(where: { $0.rangeValue.location == index }) {
             extraCarets = (extraCarets + [index]).sorted()
         }
@@ -1428,9 +1566,17 @@ final class SourceTextView: NSTextView {
         }
         let glyph = layoutManager.glyphIndexForCharacter(at: min(index, length - 1))
         let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        let glyphRect = layoutManager.boundingRect(
+            forGlyphRange: NSRange(location: glyph, length: 1),
+            in: textContainer
+        )
         let x = index >= length ? glyphRect.maxX : glyphRect.minX
-        return NSRect(x: x + textContainerOrigin.x, y: line.minY + textContainerOrigin.y, width: 1.5, height: line.height)
+        return NSRect(
+            x: x + textContainerOrigin.x,
+            y: line.minY + textContainerOrigin.y,
+            width: 1.5,
+            height: line.height
+        )
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -1467,7 +1613,10 @@ final class SourceTextView: NSTextView {
         guard !tokens.isEmpty, let layoutManager, let textContainer else { return }
         let visible = visibleRect
         guard !visible.isEmpty else { return }
-        let area = visible.insetBy(dx: 0, dy: -visible.height / 2).offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
+        let area = visible.insetBy(dx: 0, dy: -visible.height / 2).offsetBy(
+            dx: -textContainerOrigin.x,
+            dy: -textContainerOrigin.y
+        )
         let glyphs = layoutManager.glyphRange(forBoundingRect: area, in: textContainer)
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let length = (string as NSString).length
@@ -1494,7 +1643,11 @@ final class SourceTextView: NSTextView {
             let start = max(token.start, low)
             let end = min(token.end, high)
             if end > start, let colour = SourceTheme.colours[token.kind] {
-                layoutManager.addTemporaryAttribute(.foregroundColor, value: colour, forCharacterRange: NSRange(location: start, length: end - start))
+                layoutManager.addTemporaryAttribute(
+                    .foregroundColor,
+                    value: colour,
+                    forCharacterRange: NSRange(location: start, length: end - start)
+                )
             }
             index += 1
         }
@@ -1542,7 +1695,10 @@ final class SourceTextView: NSTextView {
             let height = enclosingScrollView?.contentView.bounds.height ?? visibleRect.height
             scrollToVisible(NSRect(x: 0, y: rect.midY - height / 2, width: 1, height: height))
         }
-        if length > 0 { showFindIndicator(for: NSRange(location: lineStarts[index], length: max(0, min(lineEnd, length) - lineStarts[index]))) }
+        if length > 0 { showFindIndicator(for: NSRange(
+            location: lineStarts[index],
+            length: max(0, min(lineEnd, length) - lineStarts[index])
+        )) }
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -1563,7 +1719,13 @@ final class SourceTextView: NSTextView {
         let range = selectedRange()
         let index = lineIndex(of: range.location)
         let lines = range.length == 0 ? 0 : lineIndex(of: max(range.location, NSMaxRange(range) - 1)) - index + 1
-        let position = Position(line: index + 1, column: range.location - lineStarts[index] + 1, selected: range.length, selectedLines: lines, offset: range.location)
+        let position = Position(
+            line: index + 1,
+            column: range.location - lineStarts[index] + 1,
+            selected: range.length,
+            selectedLines: lines,
+            offset: range.location
+        )
         onMove?(position)
     }
 
@@ -1574,8 +1736,10 @@ final class SourceTextView: NSTextView {
         guard length > 0 else { return nil }
         let start = lineStarts[line - 1]
         let end = line < lineStarts.count ? lineStarts[line] : length
-        let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: min(start, length - 1), length: max(1, min(end, length) - start)),
-                                              actualCharacterRange: nil)
+        let glyphs = layoutManager.glyphRange(
+            forCharacterRange: NSRange(location: min(start, length - 1), length: max(1, min(end, length) - start)),
+            actualCharacterRange: nil
+        )
         var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
         rect.origin.y += textContainerOrigin.y
         rect.origin.x = 0
@@ -1594,10 +1758,16 @@ final class SourceTextView: NSTextView {
             rect = layoutManager.extraLineFragmentRect
             if rect.isEmpty {
                 guard length > 0 else { return nil }
-                rect = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: length - 1), effectiveRange: nil)
+                rect = layoutManager.lineFragmentRect(
+                    forGlyphAt: layoutManager.glyphIndexForCharacter(at: length - 1),
+                    effectiveRange: nil
+                )
             }
         } else {
-            rect = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(location, length - 1)), effectiveRange: nil)
+            rect = layoutManager.lineFragmentRect(
+                forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(location, length - 1)),
+                effectiveRange: nil
+            )
         }
         rect.origin.y += textContainerOrigin.y
         rect.origin.x = 0
@@ -1665,7 +1835,10 @@ final class SourceTextView: NSTextView {
         // The folds' offsets moved with the edit: they open, and are found again.
         if !folded.isEmpty { setFolded([]) }
         refreshFolds()
-        layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: length))
+        layoutManager?.removeTemporaryAttribute(
+            .foregroundColor,
+            forCharacterRange: NSRange(location: 0, length: length)
+        )
         tokens = SourceHighlighter.tokens(string, language: language)
         painted = []
         paintVisible()
@@ -1707,11 +1880,16 @@ final class SourceTextView: NSTextView {
             menu.addItem(.separator())
             // Chrome's pair, with its keys: ⌃⇧A and ⌃⇧E.
             menu.addItem(item("Add selected text to watches") { [weak self] in self?.actions?.addWatch(selection) })
-            menu.addItem(item("Evaluate selected text in console") { [weak self] in self?.actions?.evaluate(selection) })
+            menu
+                .addItem(item("Evaluate selected text in console") { [weak self] in
+                    self?.actions?.evaluate(selection)
+                })
         }
         if let actions, actions.run != nil {
             menu.addItem(.separator())
-            menu.addItem(item("Run") { [weak self] in guard let self else { return }; actions.run?(self.string) })
+            menu.addItem(item("Run") { [weak self] in guard let self else { return }
+                actions.run?(self.string)
+            })
         }
         menu.addItem(.separator())
         if let actions, actions.canPrettyPrint {
@@ -1814,7 +1992,10 @@ final class SourceTextView: NSTextView {
             }
         } else {
             menu.addItem(item("Add breakpoint") { actions.toggleBreakpoint(line) })
-            menu.addItem(item("Add conditional breakpoint…") { [weak self] in self?.editBreakpoint(line: line, kind: .conditional) })
+            menu.addItem(item("Add conditional breakpoint…") { [weak self] in self?.editBreakpoint(
+                line: line,
+                kind: .conditional
+            ) })
             menu.addItem(item("Add logpoint…") { [weak self] in self?.editBreakpoint(line: line, kind: .logpoint) })
             menu.addItem(item("Never pause here") { actions.setBreakpoint(line, "false", nil) })
         }
@@ -1908,7 +2089,8 @@ final class SourceTextView: NSTextView {
     /// ⌘/: the lines the selection touches commented out, or back in.
     func toggleComment() {
         guard isEditable else { return }
-        guard let edit = SourceEditing.toggleComment(string, selection: selectedRange(), language: language) else { return }
+        guard let edit = SourceEditing.toggleComment(string, selection: selectedRange(), language: language)
+        else { return }
         apply(edit)
     }
 
@@ -1963,7 +2145,8 @@ final class SourceTextView: NSTextView {
     func editBreakpointAtCaret() {
         guard canSetBreakpoints else { return }
         let line = caretLine
-        let kind: DeveloperDebugger.Breakpoint.Kind = breakpointMarkers[line]?.kind == .logpoint ? .logpoint : .conditional
+        let kind: DeveloperDebugger.Breakpoint.Kind = breakpointMarkers[line]?
+            .kind == .logpoint ? .logpoint : .conditional
         editBreakpoint(line: line, kind: kind)
     }
 
@@ -2046,7 +2229,8 @@ enum DeveloperSourceKeys {
             textView.toggleBreakpointAtCaret()
         case ([.command, .option], "b") where inText && textView.canSetBreakpoints:
             textView.editBreakpointAtCaret()
-        case ([.command, .option], _) where inText && textView.isEditable && (event.keyCode == 126 || event.keyCode == 125):
+        case ([.command, .option], _)
+            where inText && textView.isEditable && (event.keyCode == 126 || event.keyCode == 125):
             textView.addCaretVertically(by: event.keyCode == 126 ? -1 : 1)
         default:
             guard event.keyCode == 53, flags.isEmpty else { return false }
@@ -2114,10 +2298,16 @@ final class SourceGutterView: NSRulerView {
     /// Each line's number, at the top of its first piece, for the lines on
     /// screen: (line number, y in this view, height).
     private func visibleLines() -> [(Int, CGFloat, CGFloat)] {
-        guard let textView, let layoutManager = textView.layoutManager, let container = textView.textContainer else { return [] }
+        guard
+            let textView,
+            let layoutManager = textView.layoutManager,
+            let container = textView.textContainer else { return [] }
         let visible = textView.visibleRect
         let origin = textView.textContainerOrigin
-        let glyphs = layoutManager.glyphRange(forBoundingRect: visible.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        let glyphs = layoutManager.glyphRange(
+            forBoundingRect: visible.offsetBy(dx: -origin.x, dy: -origin.y),
+            in: container
+        )
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let length = (textView.string as NSString).length
         let starts = textView.lineStarts
@@ -2137,7 +2327,10 @@ final class SourceGutterView: NSRulerView {
                 rect = layoutManager.extraLineFragmentRect
                 if rect.isEmpty { break }
             } else {
-                rect = layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: start), effectiveRange: nil)
+                rect = layoutManager.lineFragmentRect(
+                    forGlyphAt: layoutManager.glyphIndexForCharacter(at: start),
+                    effectiveRange: nil
+                )
             }
             let y = convert(NSPoint(x: 0, y: rect.minY + origin.y), from: textView).y
             lines.append((index + 1, y, rect.height))
@@ -2167,8 +2360,10 @@ final class SourceGutterView: NSRulerView {
                 // Chrome's line-level timing, shaded by its share of the busiest line's.
                 NSColor.systemOrange.withAlphaComponent(0.1 + 0.5 * ms / most).setFill()
                 NSRect(x: 0, y: y, width: profileColumn - 2, height: height).fill()
-                let label = NSAttributedString(string: DeveloperLineProfile.label(ms),
-                                               attributes: [.font: Self.font, .foregroundColor: SourceTheme.text])
+                let label = NSAttributedString(
+                    string: DeveloperLineProfile.label(ms),
+                    attributes: [.font: Self.font, .foregroundColor: SourceTheme.text]
+                )
                 let size = label.size()
                 label.draw(at: NSPoint(x: profileColumn - 5 - size.width, y: y + (min(height, 16) - size.height) / 2))
             }
@@ -2181,8 +2376,12 @@ final class SourceGutterView: NSRulerView {
             let marked = marker != nil
             if let marker {
                 // Chrome's marker: a tag over the number, pointing at the code.
-                let tag = NSRect(x: 2 + profileColumn, y: y + 1, width: bounds.width - 5 - foldColumn - profileColumn,
-                                 height: max(height - 2, 10))
+                let tag = NSRect(
+                    x: 2 + profileColumn,
+                    y: y + 1,
+                    width: bounds.width - 5 - foldColumn - profileColumn,
+                    height: max(height - 2, 10)
+                )
                 let path = NSBezierPath()
                 let tip: CGFloat = 5
                 path.move(to: NSPoint(x: tag.minX + 2, y: tag.minY))
@@ -2190,9 +2389,17 @@ final class SourceGutterView: NSRulerView {
                 path.line(to: NSPoint(x: tag.maxX, y: tag.midY))
                 path.line(to: NSPoint(x: tag.maxX - tip, y: tag.maxY))
                 path.line(to: NSPoint(x: tag.minX + 2, y: tag.maxY))
-                path.curve(to: NSPoint(x: tag.minX, y: tag.maxY - 2), controlPoint1: NSPoint(x: tag.minX, y: tag.maxY), controlPoint2: NSPoint(x: tag.minX, y: tag.maxY))
+                path.curve(
+                    to: NSPoint(x: tag.minX, y: tag.maxY - 2),
+                    controlPoint1: NSPoint(x: tag.minX, y: tag.maxY),
+                    controlPoint2: NSPoint(x: tag.minX, y: tag.maxY)
+                )
                 path.line(to: NSPoint(x: tag.minX, y: tag.minY + 2))
-                path.curve(to: NSPoint(x: tag.minX + 2, y: tag.minY), controlPoint1: NSPoint(x: tag.minX, y: tag.minY), controlPoint2: NSPoint(x: tag.minX, y: tag.minY))
+                path.curve(
+                    to: NSPoint(x: tag.minX + 2, y: tag.minY),
+                    controlPoint1: NSPoint(x: tag.minX, y: tag.minY),
+                    controlPoint2: NSPoint(x: tag.minX, y: tag.minY)
+                )
                 path.close()
                 marker.colour.withAlphaComponent(marker.enabled ? 1 : 0.4).setFill()
                 path.fill()
@@ -2202,10 +2409,17 @@ final class SourceGutterView: NSRulerView {
                     NSRect(x: tag.minX + 1, y: tag.maxY, width: tag.width - tip - 1, height: 1).fill()
                 }
             }
-            let colour = marked ? SourceTheme.breakpointText : line == current ? SourceTheme.text : SourceTheme.lineNumber
-            let label = NSAttributedString(string: String(line), attributes: [.font: Self.font, .foregroundColor: colour])
+            let colour = marked ? SourceTheme.breakpointText : line == current ? SourceTheme.text : SourceTheme
+                .lineNumber
+            let label = NSAttributedString(
+                string: String(line),
+                attributes: [.font: Self.font, .foregroundColor: colour]
+            )
             let size = label.size()
-            label.draw(at: NSPoint(x: bounds.width - 9 - foldColumn - size.width, y: y + (min(height, 16) - size.height) / 2))
+            label.draw(at: NSPoint(
+                x: bounds.width - 9 - foldColumn - size.width,
+                y: y + (min(height, 16) - size.height) / 2
+            ))
             if foldColumn > 0, let fold = textView.foldsByLine[line - 1] {
                 drawFoldMarker(folded: textView.folded.contains(fold), y: y, height: height)
             }
@@ -2216,7 +2430,10 @@ final class SourceGutterView: NSRulerView {
             let shift = NSAffineTransform()
             shift.translateX(by: profileColumn, yBy: 0)
             shift.concat()
-            drawExecutionArrow(at: convert(NSPoint(x: 0, y: execution.minY), from: textView).y, height: execution.height)
+            drawExecutionArrow(
+                at: convert(NSPoint(x: 0, y: execution.minY), from: textView).y,
+                height: execution.height
+            )
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -2275,7 +2492,8 @@ final class SourceGutterView: NSRulerView {
             let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if modifiers == .command {
                 // ⌘-click: the conditional breakpoint editor; ⇧⌘-click: a logpoint's.
-                let kind: DeveloperDebugger.Breakpoint.Kind = textView.breakpointMarkers[hit.0]?.kind == .logpoint ? .logpoint : .conditional
+                let kind: DeveloperDebugger.Breakpoint.Kind = textView.breakpointMarkers[hit.0]?
+                    .kind == .logpoint ? .logpoint : .conditional
                 textView.editBreakpoint(line: hit.0, kind: kind)
             } else if modifiers == [.command, .shift] {
                 textView.editBreakpoint(line: hit.0, kind: .logpoint)

@@ -17,7 +17,8 @@ enum DeveloperPerformanceCategory: String, CaseIterable, Identifiable {
         case "ParseHTML", "ResourceSendRequest", "ResourceReceiveResponse", "ResourceReceivedData", "ResourceFinish",
              "ParseAuthorStyleSheet":
             .loading
-        case "EventDispatch", "FunctionCall", "EvaluateScript", "JavaScriptFrame", "TimerInstall", "TimerRemove", "TimerFire",
+        case "EventDispatch", "FunctionCall", "EvaluateScript", "JavaScriptFrame", "TimerInstall", "TimerRemove",
+             "TimerFire",
              "RequestAnimationFrame", "CancelAnimationFrame", "FireAnimationFrame", "ObserverCallback", "ProbeSample",
              "ConsoleProfile", "TimeStamp", "Time", "TimeEnd", "XHRReadyStateChange", "XHRLoad", "GCEvent":
             .scripting
@@ -105,7 +106,10 @@ struct DeveloperPerformanceEvent: Identifiable, Equatable {
             return (file.isEmpty ? address : file) + number
         }
         switch type {
-        case "FunctionCall": return place(data["scriptName"] ?? data["url"], line: data["scriptLine"] ?? data["lineNumber"])
+        case "FunctionCall": return place(
+                data["scriptName"] ?? data["url"],
+                line: data["scriptLine"] ?? data["lineNumber"]
+            )
         case "EvaluateScript", "JavaScriptFrame": return place(data["url"], line: data["lineNumber"])
         case "ObserverCallback": return data["type"]
         case "TimeStamp", "Time", "TimeEnd": return data["message"]
@@ -234,8 +238,15 @@ struct DeveloperPerformanceProfile: Equatable {
         var processingEnd: Double
         var row = 0
 
-        init(event: Int, type: String, start: Double, end: Double, processingStart: Double? = nil,
-             processingEnd: Double? = nil, row: Int = 0) {
+        init(
+            event: Int,
+            type: String,
+            start: Double,
+            end: Double,
+            processingStart: Double? = nil,
+            processingEnd: Double? = nil,
+            row: Int = 0
+        ) {
             self.event = event
             self.type = type
             self.start = start
@@ -279,8 +290,16 @@ struct DeveloperPerformanceProfile: Equatable {
         var node: Int?
         var row = 0
 
-        init(name: String, kind: String, start: Double, end: Double, activeStart: Double? = nil,
-             state: String = "done", node: Int? = nil, row: Int = 0) {
+        init(
+            name: String,
+            kind: String,
+            start: Double,
+            end: Double,
+            activeStart: Double? = nil,
+            state: String = "done",
+            node: Int? = nil,
+            row: Int = 0
+        ) {
             self.name = name
             self.kind = kind
             self.start = start
@@ -294,9 +313,15 @@ struct DeveloperPerformanceProfile: Equatable {
         init(_ data: [String: String], start: Double, end: Double) {
             let kind = data["kind"] ?? "Animation"
             let offset = data["activeOffset"].flatMap { Double($0) }.flatMap { $0.isFinite ? $0 : nil }
-            self.init(name: data["name"] ?? kind, kind: kind, start: start, end: end,
-                      activeStart: offset.map { start + $0 }, state: data["state"] ?? "done",
-                      node: data["node"].flatMap { Int($0) })
+            self.init(
+                name: data["name"] ?? kind,
+                kind: kind,
+                start: start,
+                end: end,
+                activeStart: offset.map { start + $0 },
+                state: data["state"] ?? "done",
+                node: data["node"].flatMap { Int($0) }
+            )
         }
 
         var duration: Double { end - start }
@@ -318,7 +343,10 @@ struct DeveloperPerformanceProfile: Equatable {
         var first = 0
         for index in shifts.indices {
             let shift = shifts[index]
-            if index > first, shift.time - shifts[index - 1].time < 1_000, shift.time - shifts[first].time < 5_000 { continue }
+            if
+                index > first,
+                shift.time - shifts[index - 1].time < 1_000,
+                shift.time - shifts[first].time < 5_000 { continue }
             if index > first { result.append(makeCluster(shifts, first..<index)) }
             first = index
         }
@@ -327,8 +355,12 @@ struct DeveloperPerformanceProfile: Equatable {
     }
 
     private static func makeCluster(_ shifts: [LayoutShift], _ range: Range<Int>) -> ShiftCluster {
-        ShiftCluster(start: shifts[range.lowerBound].time, end: shifts[range.upperBound - 1].time,
-                     score: shifts[range].reduce(0) { $0 + $1.score }, shifts: range)
+        ShiftCluster(
+            start: shifts[range.lowerBound].time,
+            end: shifts[range.upperBound - 1].time,
+            score: shifts[range].reduce(0) { $0 + $1.score },
+            shifts: range
+        )
     }
 
     /// The cluster a shift is in.
@@ -345,9 +377,21 @@ struct DeveloperPerformanceProfile: Equatable {
     /// The events Chrome's Interactions track shows: those that start an
     /// interaction, not moves and hovers.
     static let interactionTypes: Set<String> = [
-        "click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup",
-        "pointerdown", "pointerup", "pointercancel", "keydown", "keyup", "keypress",
-        "touchstart", "touchend", "touchcancel",
+        "click",
+        "dblclick",
+        "auxclick",
+        "contextmenu",
+        "mousedown",
+        "mouseup",
+        "pointerdown",
+        "pointerup",
+        "pointercancel",
+        "keydown",
+        "keyup",
+        "keypress",
+        "touchstart",
+        "touchend",
+        "touchcancel",
     ]
 
     private(set) var events: [DeveloperPerformanceEvent] = []
@@ -401,8 +445,10 @@ struct DeveloperPerformanceProfile: Equatable {
 
     var bounds: ClosedRange<Double> { 0...max(duration, 1) }
     var isEmpty: Bool {
-        events.isEmpty && screenshots.isEmpty && network.isEmpty && heap.isEmpty && pageTimings.isEmpty && markers.isEmpty
-            && layoutShifts.isEmpty && cpu.isEmpty && animations.isEmpty && customTracks.isEmpty && extensionMarkers.isEmpty
+        events.isEmpty && screenshots.isEmpty && network.isEmpty && heap.isEmpty && pageTimings.isEmpty && markers
+            .isEmpty
+            && layoutShifts.isEmpty && cpu.isEmpty && animations.isEmpty && customTracks.isEmpty && extensionMarkers
+            .isEmpty
     }
 
     /// The last screenshot taken at or before `time`, as Chrome shows on hover.
@@ -436,7 +482,12 @@ struct DeveloperPerformanceProfile: Equatable {
             switch timing.type {
             case "RecordingBounds": continue
             case "NetworkRequest":
-                if let url = timing.data["url"] { network.append(Self.networkBar(url, start: start, end: end, data: timing.data)) }
+                if let url = timing.data["url"] { network.append(Self.networkBar(
+                    url,
+                    start: start,
+                    end: end,
+                    data: timing.data
+                )) }
                 continue
             case "PageInfo":
                 pageInfo.merge(timing.data) { $1 }
@@ -463,16 +514,25 @@ struct DeveloperPerformanceProfile: Equatable {
             }
             if timing.type == "PageTiming" {
                 let kind = timing.data["kind"] ?? "mark"
-                let item = PageTiming(kind: kind, name: timing.data["name"] ?? kind, start: start, end: max(start, end),
-                                      color: timing.data["color"].map { DeveloperPerformanceExtensions.colorName($0) })
+                let item = PageTiming(
+                    kind: kind,
+                    name: timing.data["name"] ?? kind,
+                    start: start,
+                    end: max(start, end),
+                    color: timing.data["color"].map { DeveloperPerformanceExtensions.colorName($0) }
+                )
                 if item.isMarker { markers.append(item) } else { pageTimings.append(item) }
                 continue
             }
             if timing.type == "LayoutShift" {
                 if let score = timing.data["score"].flatMap({ Double($0) }), score.isFinite, score >= 0 {
                     let nodes = timing.data["nodes"].map { $0.split(separator: "\n").map(String.init) } ?? []
-                    layoutShifts.append(LayoutShift(time: start, score: score, index: timing.data["index"].flatMap { Int($0) },
-                                                    nodes: nodes))
+                    layoutShifts.append(LayoutShift(
+                        time: start,
+                        score: score,
+                        index: timing.data["index"].flatMap { Int($0) },
+                        nodes: nodes
+                    ))
                 }
                 continue
             }
@@ -486,10 +546,19 @@ struct DeveloperPerformanceProfile: Equatable {
             let id = built.count
             let parent = open.last
             built.append(DeveloperPerformanceEvent(
-                id: id, type: timing.type, title: DeveloperPerformanceEvent.title(timing.type, data: timing.data),
+                id: id,
+                type: timing.type,
+                title: DeveloperPerformanceEvent.title(timing.type, data: timing.data),
                 detail: DeveloperPerformanceEvent.detail(timing.type, data: timing.data),
-                category: .of(timing.type), start: start, end: end, row: open.count, parent: parent,
-                data: timing.data, stack: timing.stack, frames: timing.frames))
+                category: .of(timing.type),
+                start: start,
+                end: end,
+                row: open.count,
+                parent: parent,
+                data: timing.data,
+                stack: timing.stack,
+                frames: timing.frames
+            ))
             if let parent { built[parent].children.append(id) }
             open.append(id)
         }
@@ -530,8 +599,11 @@ struct DeveloperPerformanceProfile: Equatable {
             var parent = event.parent
             var nested = false
             while let index = parent {
-                if built[index].type == "EventDispatch", let outer = built[index].data["type"],
-                   Self.interactionTypes.contains(outer) {
+                if
+                    built[index].type == "EventDispatch",
+                    let outer = built[index].data["type"],
+                    Self.interactionTypes.contains(outer)
+                {
                     nested = true
                     break
                 }
@@ -539,8 +611,14 @@ struct DeveloperPerformanceProfile: Equatable {
             }
             if !nested {
                 let phases = Self.phases(of: event, in: built)
-                found.append(Interaction(event: event.id, type: type, start: phases.input, end: phases.presented,
-                                         processingStart: event.start, processingEnd: event.end))
+                found.append(Interaction(
+                    event: event.id,
+                    type: type,
+                    start: phases.input,
+                    end: phases.presented,
+                    processingStart: event.start,
+                    processingEnd: event.end
+                ))
             }
         }
         let interactionRowsUsed = Self.stack(&found, start: \.start, end: \.end, row: \.row, most: 3)
@@ -581,8 +659,10 @@ struct DeveloperPerformanceProfile: Equatable {
     /// the dispatch ran in (WebKit doesn't say when the input came), and
     /// was presented when the first paint after its handlers ended (or the
     /// frame they ran in, without one), within a second of them.
-    static func phases(of dispatch: DeveloperPerformanceEvent,
-                       in events: [DeveloperPerformanceEvent]) -> (input: Double, presented: Double) {
+    static func phases(
+        of dispatch: DeveloperPerformanceEvent,
+        in events: [DeveloperPerformanceEvent]
+    ) -> (input: Double, presented: Double) {
         // The outermost task around the dispatch, a frame aside: a frame
         // holds more than the one task.
         var input = dispatch.start
@@ -612,8 +692,13 @@ struct DeveloperPerformanceProfile: Equatable {
 
     /// Gives each item the first of `most` rows free at its start, as
     /// Chrome stacks a track's bars, and returns how many rows are used.
-    static func stack<Item>(_ items: inout [Item], start: KeyPath<Item, Double>, end: KeyPath<Item, Double>,
-                            row: WritableKeyPath<Item, Int>, most: Int) -> Int {
+    static func stack<Item>(
+        _ items: inout [Item],
+        start: KeyPath<Item, Double>,
+        end: KeyPath<Item, Double>,
+        row: WritableKeyPath<Item, Int>,
+        most: Int
+    ) -> Int {
         guard most > 0 else { return 0 }
         var free = Array(repeating: -Double.infinity, count: most)
         var used = 0
@@ -741,12 +826,21 @@ struct DeveloperPerformanceProfile: Equatable {
         }
         return order.map { key -> DeveloperPerformanceNode in
             let members = groups[key, default: []]
-            let children = depth < 48 ? tree(members.flatMap { shown[$0].children }, path: path + "/" + key,
-                                             in: range, depth: depth + 1) : []
+            let children = depth < 48 ? tree(
+                members.flatMap { shown[$0].children },
+                path: path + "/" + key,
+                in: range,
+                depth: depth + 1
+            ) : []
             return DeveloperPerformanceNode(
-                id: path + "/" + key, activity: key, category: shown[members[0]].category,
+                id: path + "/" + key,
+                activity: key,
+                category: shown[members[0]].category,
                 selfTime: members.reduce(0) { $0 + selfTime(shown[$1], in: range) },
-                totalTime: members.reduce(0) { $0 + overlap(shown[$1], range) }, children: children, event: members[0])
+                totalTime: members.reduce(0) { $0 + overlap(shown[$1], range) },
+                children: children,
+                event: members[0]
+            )
         }
         .sorted { $0.totalTime != $1.totalTime ? $0.totalTime > $1.totalTime : $0.activity < $1.activity }
     }
@@ -759,8 +853,12 @@ struct DeveloperPerformanceProfile: Equatable {
     }
 
     /// `pairs` are (record, the ancestor of it this level groups by).
-    func callers(_ pairs: [(leaf: Int, at: Int)], path: String, in range: ClosedRange<Double>,
-                         depth: Int) -> [DeveloperPerformanceNode] {
+    func callers(
+        _ pairs: [(leaf: Int, at: Int)],
+        path: String,
+        in range: ClosedRange<Double>,
+        depth: Int
+    ) -> [DeveloperPerformanceNode] {
         var groups: [String: [(leaf: Int, at: Int)]] = [:]
         for pair in pairs { groups[shown[pair.at].activity, default: []].append(pair) }
         return groups.map { entry -> DeveloperPerformanceNode in
@@ -769,13 +867,21 @@ struct DeveloperPerformanceProfile: Equatable {
             // A record inside another of the same activity is already in
             // that one's total, so only the outermost counts.
             let total = members.reduce(0.0) { sum, pair in
-                depth == 0 && hasAncestor(shown[pair.leaf], activity: key) ? sum : sum + overlap(shown[pair.leaf], range)
+                depth == 0 && hasAncestor(shown[pair.leaf], activity: key) ? sum : sum + overlap(
+                    shown[pair.leaf],
+                    range
+                )
             }
             return DeveloperPerformanceNode(
-                id: path + "/" + key, activity: key, category: shown[members[0].at].category,
-                selfTime: members.reduce(0) { $0 + selfTime(shown[$1.leaf], in: range) }, totalTime: total,
-                children: depth < 48 && !up.isEmpty ? callers(up, path: path + "/" + key, in: range, depth: depth + 1) : [],
-                event: members[0].at)
+                id: path + "/" + key,
+                activity: key,
+                category: shown[members[0].at].category,
+                selfTime: members.reduce(0) { $0 + selfTime(shown[$1.leaf], in: range) },
+                totalTime: total,
+                children: depth < 48 && !up
+                    .isEmpty ? callers(up, path: path + "/" + key, in: range, depth: depth + 1) : [],
+                event: members[0].at
+            )
         }
         .sorted { $0.selfTime != $1.selfTime ? $0.selfTime > $1.selfTime : $0.activity < $1.activity }
     }
@@ -791,8 +897,12 @@ struct DeveloperPerformanceProfile: Equatable {
 
     /// Event log: the records in `range` in the order they began, those
     /// matching `filter` and lasting at least `minimum` milliseconds.
-    func log(in range: ClosedRange<Double>, filter: String = "", minimum: Double = 0,
-             limit: Int = 5_000) -> [DeveloperPerformanceEvent] {
+    func log(
+        in range: ClosedRange<Double>,
+        filter: String = "",
+        minimum: Double = 0,
+        limit: Int = 5_000
+    ) -> [DeveloperPerformanceEvent] {
         var found: [DeveloperPerformanceEvent] = []
         for event in events where event.end >= range.lowerBound && event.start <= range.upperBound {
             guard event.duration >= minimum else { continue }
@@ -810,7 +920,10 @@ struct DeveloperPerformanceProfile: Equatable {
         for event in shown where event.row == row && !event.isHidden {
             let distance = time < event.start ? event.start - time : time > event.end ? time - event.end : 0
             guard distance <= tolerance else { continue }
-            if best == nil || distance < best!.distance || (distance == best!.distance && event.duration < best!.event.duration) {
+            if
+                best == nil || distance < best!
+                    .distance || (distance == best!.distance && event.duration < best!.event.duration)
+            {
                 best = (event, distance)
             }
         }
@@ -902,8 +1015,14 @@ enum DeveloperOverviewDrag {
 
     /// The window as the drag leaves it: `from` is where the drag began
     /// and `to` where the pointer is, both as times in the recording.
-    static func window(_ grab: Grab, original: DeveloperFlameWindow, from: Double, to: Double,
-                       bounds: ClosedRange<Double>, least: Double = DeveloperFlameWindow.least) -> DeveloperFlameWindow {
+    static func window(
+        _ grab: Grab,
+        original: DeveloperFlameWindow,
+        from: Double,
+        to: Double,
+        bounds: ClosedRange<Double>,
+        least: Double = DeveloperFlameWindow.least
+    ) -> DeveloperFlameWindow {
         let to = min(bounds.upperBound, max(bounds.lowerBound, to))
         switch grab {
         case .choose:

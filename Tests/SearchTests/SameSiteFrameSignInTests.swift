@@ -20,12 +20,18 @@ final class SameSiteFrameSignInTests: XCTestCase {
     /// that only might be a sign-in never gets the page's own accounts; a
     /// payment frame's host, or none, leaves the page's.
     func testAccountsAreLookedUpByTheSignInFramesOwnHost() {
-        XCTAssertEqual(FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "idmsa.apple.com", signInFrame: true),
-                       "idmsa.apple.com")
-        XCTAssertEqual(FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "IDMSA.apple.com", signInFrame: true),
-                       "idmsa.apple.com")
-        XCTAssertEqual(FormRelay.accountsHost(page: "shop.example.com", frame: "js.stripe.com", signInFrame: false),
-                       "shop.example.com")
+        XCTAssertEqual(
+            FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "idmsa.apple.com", signInFrame: true),
+            "idmsa.apple.com"
+        )
+        XCTAssertEqual(
+            FormRelay.accountsHost(page: "appstoreconnect.apple.com", frame: "IDMSA.apple.com", signInFrame: true),
+            "idmsa.apple.com"
+        )
+        XCTAssertEqual(
+            FormRelay.accountsHost(page: "shop.example.com", frame: "js.stripe.com", signInFrame: false),
+            "shop.example.com"
+        )
         XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: nil, signInFrame: true), "example.com")
         XCTAssertEqual(FormRelay.accountsHost(page: "example.com", frame: "", signInFrame: true), "example.com")
     }
@@ -35,66 +41,102 @@ final class SameSiteFrameSignInTests: XCTestCase {
         let account = URL(string: "https://account.apple.com/")!
 
         XCTAssertTrue(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: asc,
-            ancestors: ["https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: ["https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
         XCTAssertTrue(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: account,
-            ancestors: ["https://account.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: account,
+            ancestors: ["https://account.apple.com"],
+            isSuffix: suffix
         ))
         // Multi-level same-site nesting is allowed when every ancestor is same-site HTTPS.
         XCTAssertTrue(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: asc,
-            ancestors: ["https://auth.apple.com", "https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: ["https://auth.apple.com", "https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
 
         // Sandwich attack: A -> evil.com -> A must be rejected.
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: asc,
-            ancestors: ["https://evil.com", "https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: ["https://evil.com", "https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
 
         // Cross-site and lookalike hosts must be rejected.
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "evil-apple.com", as: asc,
-            ancestors: ["https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "evil-apple.com",
+            as: asc,
+            ancestors: ["https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "apple.com.evil.com", as: asc,
-            ancestors: ["https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "apple.com.evil.com",
+            as: asc,
+            ancestors: ["https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
 
         // Public-suffix siblings must never match.
         let ukA = URL(string: "https://a.co.uk/login")!
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "b.co.uk", as: ukA,
-            ancestors: ["https://a.co.uk"], isSuffix: suffix
+            scheme: "https",
+            host: "b.co.uk",
+            as: ukA,
+            ancestors: ["https://a.co.uk"],
+            isSuffix: suffix
         ))
         let ghA = URL(string: "https://alice.github.io/")!
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "bob.github.io", as: ghA,
-            ancestors: ["https://alice.github.io"], isSuffix: suffix
+            scheme: "https",
+            host: "bob.github.io",
+            as: ghA,
+            ancestors: ["https://alice.github.io"],
+            isSuffix: suffix
         ))
 
         // HTTP page, HTTP frame, or HTTP ancestor must be rejected.
         let httpAsc = URL(string: "http://appstoreconnect.apple.com/apps")!
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: httpAsc,
-            ancestors: ["http://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: httpAsc,
+            ancestors: ["http://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "http", host: "idmsa.apple.com", as: asc,
-            ancestors: ["https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "http",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: ["https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: asc,
-            ancestors: ["http://auth.apple.com", "https://appstoreconnect.apple.com"], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: ["http://auth.apple.com", "https://appstoreconnect.apple.com"],
+            isSuffix: suffix
         ))
 
         // Empty ancestors list must be rejected on initial focus messages.
         XCTAssertFalse(FormRelay.sameSiteFrame(
-            scheme: "https", host: "idmsa.apple.com", as: asc,
-            ancestors: [], isSuffix: suffix
+            scheme: "https",
+            host: "idmsa.apple.com",
+            as: asc,
+            ancestors: [],
+            isSuffix: suffix
         ))
     }
 
@@ -192,8 +234,11 @@ final class SameSiteFrameSignInTests: XCTestCase {
             origin: "https://idmsa.apple.com",
             ancestors: ["https://appstoreconnect.apple.com"]
         )
-        XCTAssertEqual(js.evaluateScript("frameElementAccesses")?.toInt32(), 0,
-                       "Cross-origin same-site frame must never touch frameElement")
+        XCTAssertEqual(
+            js.evaluateScript("frameElementAccesses")?.toInt32(),
+            0,
+            "Cross-origin same-site frame must never touch frameElement"
+        )
         XCTAssertEqual(js.evaluateScript("typeof window.__officeForms")?.toString(), "object")
         XCTAssertEqual(js.evaluateScript("posted.length")?.toInt32(), 1)
         XCTAssertEqual(js.evaluateScript("posted[0].kind")?.toString(), "focus")

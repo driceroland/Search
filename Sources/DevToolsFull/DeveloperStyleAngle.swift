@@ -105,13 +105,17 @@ struct DeveloperAngle: Equatable {
     /// The angles in a declaration's value, where each one is.
     /// Made once: the Styles pane looks for angles each time it draws a value.
     private static let expression = try? NSRegularExpression(
-        pattern: #"(?<![\w.#-])-?(?:\d+(?:\.\d+)?|\.\d+)(?:deg|grad|rad|turn)\b"#, options: [.caseInsensitive])
+        pattern: #"(?<![\w.#-])-?(?:\d+(?:\.\d+)?|\.\d+)(?:deg|grad|rad|turn)\b"#,
+        options: [.caseInsensitive]
+    )
 
     static func matches(in value: String) -> [(range: Range<String.Index>, angle: DeveloperAngle)] {
         guard let expression = Self.expression else { return [] }
         let range = NSRange(value.startIndex..., in: value)
         return expression.matches(in: value, range: range).compactMap { match in
-            guard let found = Range(match.range, in: value), let angle = DeveloperAngle(String(value[found])) else { return nil }
+            guard
+                let found = Range(match.range, in: value),
+                let angle = DeveloperAngle(String(value[found])) else { return nil }
             return (range: found, angle: angle)
         }
     }
@@ -166,8 +170,10 @@ struct DeveloperAngleClock: View {
                 Circle().strokeBorder(DeveloperToolsStyle.tint, lineWidth: lineWidth)
                 Path { path in
                     path.move(to: center)
-                    path.addLine(to: CGPoint(x: center.x + radius * CGFloat(sin(radians)),
-                                             y: center.y - radius * CGFloat(cos(radians))))
+                    path.addLine(to: CGPoint(
+                        x: center.x + radius * CGFloat(sin(radians)),
+                        y: center.y - radius * CGFloat(cos(radians))
+                    ))
                 }
                 .stroke(DeveloperToolsStyle.tint, lineWidth: lineWidth)
             }

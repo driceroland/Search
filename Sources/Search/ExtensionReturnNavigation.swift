@@ -31,9 +31,11 @@ final class ExtensionReturnNavigation {
         revision &+= 1
         candidate = nil
         requested = Self.webOrigin(action.request.url)
-        guard action.sourceFrame.isMainFrame,
-              (action.request.httpMethod ?? "GET") == "GET",
-              action.request.httpBody == nil, action.request.httpBodyStream == nil
+        guard
+            action.sourceFrame.isMainFrame,
+            (action.request.httpMethod ?? "GET") == "GET",
+            action.request.httpBody == nil,
+            action.request.httpBodyStream == nil
         else { return nil }
 
         let origin = action.sourceFrame.securityOrigin
@@ -47,10 +49,13 @@ final class ExtensionReturnNavigation {
         }
 
         let document = action.sourceFrame.request.url
-        if origin.protocol.isEmpty, origin.host.isEmpty,
-           document == nil || document?.absoluteString == "about:blank",
-           let target = action.request.url,
-           ["chrome-extension", "webkit-extension"].contains(target.scheme?.lowercased() ?? "") {
+        if
+            origin.protocol.isEmpty,
+            origin.host.isEmpty,
+            document == nil || document?.absoluteString == "about:blank",
+            let target = action.request.url,
+            ["chrome-extension", "webkit-extension"].contains(target.scheme?.lowercased() ?? "")
+        {
             candidate = target
         }
         return nil
@@ -83,8 +88,14 @@ final class ExtensionReturnNavigation {
 
     /// An http or https site's origin, for ruleSource only.
     private static func webOrigin(_ url: URL?) -> URL? {
-        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return nil }
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            ["http", "https"].contains(scheme),
+            let host = url.host,
+            !host.isEmpty,
+            url.user == nil,
+            url.password == nil else { return nil }
         var origin = URLComponents()
         origin.scheme = scheme
         origin.host = host
@@ -94,8 +105,12 @@ final class ExtensionReturnNavigation {
     }
 
     private static func httpsOrigin(_ url: URL?) -> URL? {
-        guard let url, url.scheme?.lowercased() == "https", let host = url.host,
-              url.user == nil, url.password == nil else { return nil }
+        guard
+            let url,
+            url.scheme?.lowercased() == "https",
+            let host = url.host,
+            url.user == nil,
+            url.password == nil else { return nil }
         var origin = URLComponents()
         origin.scheme = "https"
         origin.host = host

@@ -12,9 +12,12 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         guard documents[id] == nil else {
             throw ExtensionShims.Unsupported(what: "Only a single offscreen document may be created.")
         }
-        guard let url = ExtensionShims.page(path, in: context), url.user == nil, url.password == nil,
-              let configuration = context.webViewConfiguration,
-              let preferences = configuration.preferences.copy() as? WKPreferences
+        guard
+            let url = ExtensionShims.page(path, in: context),
+            url.user == nil,
+            url.password == nil,
+            let configuration = context.webViewConfiguration,
+            let preferences = configuration.preferences.copy() as? WKPreferences
         else { throw ExtensionShims.Unsupported(what: "The offscreen document must belong to this extension.") }
 
         // This page has no window by design. Let its DOM and message replies
@@ -24,10 +27,19 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         // it, as in Chrome: WebKit would otherwise hold the request until the
         // page is on screen, which this one never is. Search still asks first,
         // and the pill says it is listening.
-        if reasons.contains("USER_MEDIA") { ExtensionCapture.set("_setGetUserMediaRequiresFocus:", false, in: preferences) }
+        if reasons.contains("USER_MEDIA") { ExtensionCapture.set(
+            "_setGetUserMediaRequiresFocus:",
+            false,
+            in: preferences
+        ) }
         configuration.preferences = preferences
         ExtensionSandbox.attach(configuration, for: context)
-        let document = ExtensionOffscreen(context: context, url: url, reasons: Set(reasons), configuration: configuration)
+        let document = ExtensionOffscreen(
+            context: context,
+            url: url,
+            reasons: Set(reasons),
+            configuration: configuration
+        )
         // Reserve the slot before yielding, so simultaneous creates cannot
         // leave two pages alive for one extension.
         documents[id] = document
@@ -60,14 +72,20 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         guard let document = documents[id], !token.isEmpty, token.count <= 128 else { return ["handled": false] }
         // Its own frames load with it, and speak before it has finished:
         // they wait for it, as they would in Chrome, rather than go unheard.
-        guard (try? await document.whenReady()) != nil, documents[id] === document,
-              let frame = sender["frameId"] as? Int, frame > 0,
-              let tab = sender["tab"] as? [String: Any],
-              let tabID = document.tabID, tab["id"] as? Int == tabID,
-              // Where the document is now: a hash or a move inside the
-              // extension doesn't make its frames anyone else's.
-              let at = document.web.url, at.scheme == document.url.scheme, at.host == document.url.host,
-              tab["url"] as? String == at.absoluteString else { return ["handled": false] }
+        guard
+            (try? await document.whenReady()) != nil,
+            documents[id] === document,
+            let frame = sender["frameId"] as? Int,
+            frame > 0,
+            let tab = sender["tab"] as? [String: Any],
+            let tabID = document.tabID,
+            tab["id"] as? Int == tabID,
+            // Where the document is now: a hash or a move inside the
+            // extension doesn't make its frames anyone else's.
+            let at = document.web.url,
+            at.scheme == document.url.scheme,
+            at.host == document.url.host,
+            tab["url"] as? String == at.absoluteString else { return ["handled": false] }
         // A worker and several extension pages may hear the same relay.
         // They share one delivery and one reply, never repeat its side effects.
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
@@ -84,7 +102,9 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
             // reject all callers immediately, even if page code never replies.
             document.web.callAsyncJavaScript(
                 "return await globalThis.__searchOffscreenDispatch(message, sender);",
-                arguments: ["message": message, "sender": sender], in: nil, in: .page
+                arguments: ["message": message, "sender": sender],
+                in: nil,
+                in: .page
             ) { [weak document] result in
                 MainActor.assumeIsolated { document?.replied(to: token, with: result) }
             }
@@ -94,13 +114,22 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     static func contexts(for id: String, matching filter: [String: Any]) -> [[String: Any]] {
         guard let document = documents[id], document.ready else { return [] }
         let value = document.context
-        let fields = ["contextIds": "contextId", "contextTypes": "contextType",
-                      "documentIds": "documentId", "documentOrigins": "documentOrigin",
-                      "documentUrls": "documentUrl", "frameIds": "frameId",
-                      "tabIds": "tabId", "windowIds": "windowId"]
+        let fields = [
+            "contextIds": "contextId",
+            "contextTypes": "contextType",
+            "documentIds": "documentId",
+            "documentOrigins": "documentOrigin",
+            "documentUrls": "documentUrl",
+            "frameIds": "frameId",
+            "tabIds": "tabId",
+            "windowIds": "windowId",
+        ]
         for (plural, singular) in fields {
             guard let asked = filter[plural] else { continue }
-            guard let choices = asked as? NSArray, let actual = value[singular], choices.contains(actual) else { return [] }
+            guard
+                let choices = asked as? NSArray,
+                let actual = value[singular],
+                choices.contains(actual) else { return [] }
         }
         if let incognito = filter["incognito"] as? Bool, incognito { return [] }
         return [value]
@@ -142,10 +171,17 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     }
 
     private var context: [String: Any] {
-        ["contextId": contextID, "contextType": "OFFSCREEN_DOCUMENT",
-         "documentId": documentID, "documentUrl": url.absoluteString,
-         "documentOrigin": "\(url.scheme ?? "")://\(url.host ?? "")\(url.port.map { ":\($0)" } ?? "")",
-         "frameId": 0, "tabId": -1, "windowId": -1, "incognito": false]
+        [
+            "contextId": contextID,
+            "contextType": "OFFSCREEN_DOCUMENT",
+            "documentId": documentID,
+            "documentUrl": url.absoluteString,
+            "documentOrigin": "\(url.scheme ?? "")://\(url.host ?? "")\(url.port.map { ":\($0)" } ?? "")",
+            "frameId": 0,
+            "tabId": -1,
+            "windowId": -1,
+            "incognito": false,
+        ]
     }
 
     private let reasons: Set<String>
@@ -167,12 +203,12 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     private var awake: Task<Void, Never>?
     nonisolated static let awakeEvery: Duration = .seconds(20)
     private static let ping = """
-        const runtime = globalThis.chrome && chrome.runtime;
-        if (!runtime) return false;
-        const asked = Object.getPrototypeOf(runtime).sendMessage.call(runtime, { __searchPing: true });
-        const late = new Promise((done) => setTimeout(() => done("late"), 10000));
-        return await Promise.race([asked.catch(() => "failed"), late]) === "pong";
-        """
+    const runtime = globalThis.chrome && chrome.runtime;
+    if (!runtime) return false;
+    const asked = Object.getPrototypeOf(runtime).sendMessage.call(runtime, { __searchPing: true });
+    const late = new Promise((done) => setTimeout(() => done("late"), 10000));
+    return await Promise.race([asked.catch(() => "failed"), late]) === "pong";
+    """
 
     private func keepWorkerAwake() {
         awake?.cancel()
@@ -189,7 +225,12 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         }
     }
 
-    private init(context: WKWebExtensionContext, url: URL, reasons: Set<String>, configuration: WKWebViewConfiguration) {
+    private init(
+        context: WKWebExtensionContext,
+        url: URL,
+        reasons: Set<String>,
+        configuration: WKWebViewConfiguration
+    ) {
         extensionContext = context
         extensionID = Extensions.owner(of: context)?.scoped(context.uniqueIdentifier) ?? context.uniqueIdentifier
         self.url = url
@@ -246,13 +287,18 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         // from a visible tab at the same URL, and from a previous document.
         web.callAsyncJavaScript(
             "return (await Object.getPrototypeOf(chrome.tabs).getCurrent.call(chrome.tabs)).id;",
-            in: nil, in: .page
+            in: nil,
+            in: .page
         ) { [weak self] result in
             guard let self, !self.closed else { return }
             switch result {
             case .success(let value):
                 guard let id = value as? Int else {
-                    self.close(error: ExtensionShims.Unsupported(what: "The offscreen document has no page identifier."))
+                    self
+                        .close(
+                            error: ExtensionShims
+                                .Unsupported(what: "The offscreen document has no page identifier.")
+                        )
                     return
                 }
                 self.tabID = id
@@ -269,16 +315,22 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // it liked, with the extension's configuration. Its frames may go
     // anywhere; reading sites in them is what it is for. Nothing is saved
     // from it: no one asked for a file from a page no one sees.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame != false else { return decisionHandler(.allow) }
         let to = navigationAction.request.url
         decisionHandler(to?.scheme == url.scheme && to?.host == url.host ? .allow : .cancel)
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
         decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
     }
 
@@ -297,26 +349,41 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
     // document made to record (USER_MEDIA, DISPLAY_MEDIA). Anything else is
     // refused: WebKit would otherwise put its own question up for a page
     // that has no window.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        guard records, let browser = Extensions.owner(of: extensionContext)?.browser else { return decisionHandler(.deny) }
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        guard
+            records,
+            let browser = Extensions.owner(of: extensionContext)?.browser else { return decisionHandler(.deny) }
         browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
     }
 
     /// navigator.permissions for the camera or microphone: what was answered
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
-    func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        queryPermission name: String,
+        forOrigin origin: WKSecurityOrigin,
+        completionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         completionHandler(records ? Browser.extensionPermission(name, origin: origin, in: webView) : .prompt)
     }
 
     /// Recording the screen: only Search's own call (ExtensionCapture), with
     /// the page lent to the pill; never the extension's on its own.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
-    func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+    func displayCapture(
+        _ web: WKWebView,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        systemAudio: Bool,
+        decisionHandler: @escaping (Int) -> Void
+    ) {
         decisionHandler(ExtensionCapture.shared.displayDecision(for: web))
     }
 

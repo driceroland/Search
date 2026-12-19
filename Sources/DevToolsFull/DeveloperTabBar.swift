@@ -51,9 +51,15 @@ struct DeveloperTabBar<Item: Hashable, Leading: View, Trailing: View>: View {
     let leading: Leading
     let trailing: Trailing
 
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true,
-         @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+    init(
+        _ items: [Item],
+        selection: Binding<Item>,
+        title: @escaping (Item) -> String,
+        identifier: ((Item) -> String)? = nil,
+        scrolls: Bool = true,
+        @ViewBuilder leading: () -> Leading,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
         self.scrolls = scrolls
         self.items = items
         _selection = selection
@@ -99,17 +105,42 @@ private struct Strip: ViewModifier {
 }
 
 extension DeveloperTabBar where Leading == EmptyView {
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true, @ViewBuilder trailing: () -> Trailing) {
-        self.init(items, selection: selection, title: title, identifier: identifier, scrolls: scrolls,
-                  leading: { EmptyView() }, trailing: trailing)
+    init(
+        _ items: [Item],
+        selection: Binding<Item>,
+        title: @escaping (Item) -> String,
+        identifier: ((Item) -> String)? = nil,
+        scrolls: Bool = true,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            items,
+            selection: selection,
+            title: title,
+            identifier: identifier,
+            scrolls: scrolls,
+            leading: { EmptyView() },
+            trailing: trailing
+        )
     }
 }
 
 extension DeveloperTabBar where Leading == EmptyView, Trailing == EmptyView {
-    init(_ items: [Item], selection: Binding<Item>, title: @escaping (Item) -> String,
-         identifier: ((Item) -> String)? = nil, scrolls: Bool = true) {
-        self.init(items, selection: selection, title: title, identifier: identifier, scrolls: scrolls,
-                  leading: { EmptyView() }, trailing: { EmptyView() })
+    init(
+        _ items: [Item],
+        selection: Binding<Item>,
+        title: @escaping (Item) -> String,
+        identifier: ((Item) -> String)? = nil,
+        scrolls: Bool = true
+    ) {
+        self.init(
+            items,
+            selection: selection,
+            title: title,
+            identifier: identifier,
+            scrolls: scrolls,
+            leading: { EmptyView() },
+            trailing: { EmptyView() }
+        )
     }
 }

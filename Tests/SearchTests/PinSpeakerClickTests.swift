@@ -19,7 +19,9 @@ final class PinSpeakerClickTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
@@ -36,8 +38,11 @@ final class PinSpeakerClickTests: XCTestCase {
         let (browser, playing) = pinned(3)
         let other = try XCTUnwrap(browser.tabs.last)
         browser.select(other)
-        let window = try await show(SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
-                                    width: Metrics.side, height: 240)
+        let window = try await show(
+            SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
+            width: Metrics.side,
+            height: 240
+        )
 
         try await clickSpeaker(of: playing, in: window)
         XCTAssertTrue(playing.muted, "a click on the speaker mutes the page")
@@ -99,8 +104,12 @@ final class PinSpeakerClickTests: XCTestCase {
     }
 
     private func show<V: View>(_ view: V, width: CGFloat, height: CGFloat) async throws -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZStack {
             Palette.ground
@@ -121,12 +130,23 @@ final class PinSpeakerClickTests: XCTestCase {
     private func click(_ point: NSPoint, in window: NSWindow) async throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
             ))
             NSApp.postEvent(event, atStart: true)
-            let queued = try XCTUnwrap(NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true))
+            let queued = try XCTUnwrap(NSApp.nextEvent(
+                matching: .any,
+                until: .distantPast,
+                inMode: .default,
+                dequeue: true
+            ))
             NSApp.sendEvent(queued)
             try await Task.sleep(for: .milliseconds(60))
         }

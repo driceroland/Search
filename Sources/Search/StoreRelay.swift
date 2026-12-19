@@ -175,7 +175,10 @@ extension Browser {
     /// button can say "Added to Search" or "Adding…".
     func tellStore(_ tab: Tab) {
         guard #available(macOS 15.4, *), let url = tab.address, StoreOffer.isStorePage(url) else { return }
-        tab.tellStore(installed: Extensions.of(profileID).installed.map(\.id), busy: Extensions.of(profileID).busy.sorted())
+        tab.tellStore(
+            installed: Extensions.of(profileID).installed.map(\.id),
+            busy: Extensions.of(profileID).busy.sorted()
+        )
     }
 
     /// And tells every store page again whenever either changes.

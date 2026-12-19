@@ -19,7 +19,9 @@ final class PinAwakeRingTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
@@ -37,9 +39,14 @@ final class PinAwakeRingTests: XCTestCase {
         _ = NSApplication.shared
         let red = icon(.red)
         _ = await IconBackdrop.border(of: red)
-        let host = try show(PinRing(icon: red, radius: 9, line: 1.25)
-            .frame(width: 34, height: 34)
-            .background(Color.white), width: 34, height: 34, dark: false)
+        let host = try show(
+            PinRing(icon: red, radius: 9, line: 1.25)
+                .frame(width: 34, height: 34)
+                .background(Color.white),
+            width: 34,
+            height: 34,
+            dark: false
+        )
         let picture = try await picture(host, "ring")
         close(host)
 
@@ -57,13 +64,35 @@ final class PinAwakeRingTests: XCTestCase {
     func testTheRingFollowsKeepThisSiteAwake() async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-                      prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-                      prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
+        let before = (
+            prefs.sidebar,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.sideWidth,
+            prefs.glass,
+            prefs.liquidTabs,
+            prefs.pinColours,
+            prefs.glyph,
+            prefs.listsPins,
+            prefs.keepsSitesAwake,
+            prefs.awakeSites,
+            prefs.ringsKeptAwakeTabs
+        )
         restore = {
-            (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-             prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-             prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs) = before
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.liquidTabs,
+                prefs.pinColours,
+                prefs.glyph,
+                prefs.listsPins,
+                prefs.keepsSitesAwake,
+                prefs.awakeSites,
+                prefs.ringsKeptAwakeTabs
+            ) = before
         }
         prefs.sidebar = true
         prefs.sideHides = false
@@ -106,14 +135,20 @@ final class PinAwakeRingTests: XCTestCase {
         let kept = try await picture(host, "kept-awake")
         browser.keepAwake(false, for: pins[1])
         let plain = try await picture(host, "not-kept")
-        XCTAssertGreaterThan(count(kept, beyond: plain) { self.redness($0) > 0.25 }, 100,
-                             "the ring comes with Keep This Site Awake")
+        XCTAssertGreaterThan(
+            count(kept, beyond: plain) { self.redness($0) > 0.25 },
+            100,
+            "the ring comes with Keep This Site Awake"
+        )
         prefs.ringsKeptAwakeTabs = false
         browser.keepAwake(true, for: pins[1])
         let switchedOff = try await picture(host, "ring-off")
         prefs.ringsKeptAwakeTabs = true
-        XCTAssertLessThan(count(switchedOff, beyond: plain) { self.redness($0) > 0.25 }, 20,
-                          "off, the ring does not show")
+        XCTAssertLessThan(
+            count(switchedOff, beyond: plain) { self.redness($0) > 0.25 },
+            20,
+            "off, the ring does not show"
+        )
         browser.keepAwake(false, for: pins[1])
 
         pins[1].rest()
@@ -121,8 +156,11 @@ final class PinAwakeRingTests: XCTestCase {
         browser.keepAwake(true, for: pins[1])
         let asleepKept = try await picture(host, "put-down-kept")
         close(host)
-        XCTAssertLessThan(count(asleepKept, beyond: asleep) { self.redness($0) > 0.25 }, 20,
-                          "put down, it keeps no ring")
+        XCTAssertLessThan(
+            count(asleepKept, beyond: asleep) { self.redness($0) > 0.25 },
+            20,
+            "put down, it keeps no ring"
+        )
     }
 
     /// Pinned rows and ordinary rows too: the row you're on keeps its open
@@ -131,13 +169,35 @@ final class PinAwakeRingTests: XCTestCase {
     func testRowsWearTheRingToo() async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-                      prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-                      prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs)
+        let before = (
+            prefs.sidebar,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.sideWidth,
+            prefs.glass,
+            prefs.liquidTabs,
+            prefs.pinColours,
+            prefs.glyph,
+            prefs.listsPins,
+            prefs.keepsSitesAwake,
+            prefs.awakeSites,
+            prefs.ringsKeptAwakeTabs
+        )
         restore = {
-            (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-             prefs.liquidTabs, prefs.pinColours, prefs.glyph, prefs.listsPins,
-             prefs.keepsSitesAwake, prefs.awakeSites, prefs.ringsKeptAwakeTabs) = before
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.liquidTabs,
+                prefs.pinColours,
+                prefs.glyph,
+                prefs.listsPins,
+                prefs.keepsSitesAwake,
+                prefs.awakeSites,
+                prefs.ringsKeptAwakeTabs
+            ) = before
         }
         prefs.sidebar = true
         prefs.sideHides = false
@@ -181,20 +241,29 @@ final class PinAwakeRingTests: XCTestCase {
         let base = try await picture(host, "rows-base")
         browser.keepAwake(true, for: pins[0])
         let liveKept = try await picture(host, "rows-live-kept")
-        XCTAssertLessThan(count(liveKept, beyond: base) { self.redness($0) > 0.25 }, 20,
-                          "the row you're on keeps its open look")
+        XCTAssertLessThan(
+            count(liveKept, beyond: base) { self.redness($0) > 0.25 },
+            20,
+            "the row you're on keeps its open look"
+        )
 
         browser.keepAwake(false, for: pins[0])
         browser.keepAwake(true, for: pins[1])
         let pinKept = try await picture(host, "rows-pin-kept")
-        XCTAssertGreaterThan(count(pinKept, beyond: base) { self.redness($0) > 0.25 }, 80,
-                             "a pinned row behind it wears the ring")
+        XCTAssertGreaterThan(
+            count(pinKept, beyond: base) { self.redness($0) > 0.25 },
+            80,
+            "a pinned row behind it wears the ring"
+        )
 
         browser.keepAwake(true, for: loose)
         let looseKept = try await picture(host, "rows-loose-kept")
         close(host)
-        XCTAssertGreaterThan(count(looseKept, beyond: pinKept) { self.redness($0) > 0.25 }, 80,
-                             "so does a regular row")
+        XCTAssertGreaterThan(
+            count(looseKept, beyond: pinKept) { self.redness($0) > 0.25 },
+            80,
+            "so does a regular row"
+        )
     }
 
     // MARK: - drawing
@@ -214,8 +283,12 @@ final class PinAwakeRingTests: XCTestCase {
 
     private func show<V: View>(_ view: V, width: CGFloat, height: CGFloat, dark: Bool) throws -> NSHostingView<V> {
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host
@@ -261,7 +334,9 @@ final class PinAwakeRingTests: XCTestCase {
 
     private func icon(_ colour: NSColor) -> NSImage {
         NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
-            colour.setFill(); NSBezierPath(ovalIn: rect.insetBy(dx: 4, dy: 4)).fill(); return true
+            colour.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 4, dy: 4)).fill()
+            return true
         }
     }
 }

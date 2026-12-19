@@ -18,7 +18,10 @@ final class DownloadFoldersTests: XCTestCase {
     func testCanWrite() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("can-write-\(UUID().uuidString)")
         defer {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.appendingPathComponent("locked").path)
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: root.appendingPathComponent("locked").path
+            )
             try? FileManager.default.removeItem(at: root)
         }
         let open = root.appendingPathComponent("open")

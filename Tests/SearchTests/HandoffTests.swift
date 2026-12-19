@@ -35,8 +35,12 @@ final class HandoffTests: XCTestCase {
         browser = Browser(record: WindowRecord())
         browser.history.forget()
         fixture = try LocalPageServer(["/page": .init(type: "text/html", body: "<title>Page</title>")])
-        window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 300),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 400, height: 300),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         browser.window = window
     }
@@ -98,11 +102,22 @@ final class HandoffTests: XCTestCase {
         let page = NSUserActivity(activityType: web)
         page.webpageURL = URL(string: "https://example.com/a")
         XCTAssertEqual(Handoff.incoming(page), URL(string: "https://example.com/a"))
-        XCTAssertEqual(Handoff.incoming(type: web, url: URL(string: "HTTP://example.com/")), URL(string: "HTTP://example.com/"))
+        XCTAssertEqual(
+            Handoff.incoming(type: web, url: URL(string: "HTTP://example.com/")),
+            URL(string: "HTTP://example.com/")
+        )
         XCTAssertNil(Handoff.incoming(type: "com.example.other", url: URL(string: "https://example.com/")))
         XCTAssertNil(Handoff.incoming(type: web, url: nil))
-        for address in ["file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi", "mailto:a@example.com",
-                        "httpx://example.com/", "search://settings", "ftp://example.com/", "https:///nohost"] {
+        for address in [
+            "file:///etc/hosts",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "mailto:a@example.com",
+            "httpx://example.com/",
+            "search://settings",
+            "ftp://example.com/",
+            "https:///nohost",
+        ] {
             XCTAssertNil(Handoff.incoming(type: web, url: URL(string: address)), address)
         }
     }

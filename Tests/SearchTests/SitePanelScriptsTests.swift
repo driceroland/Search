@@ -40,7 +40,9 @@ final class SitePanelScriptsTests: XCTestCase {
         """)
         let server = try LocalPageServer([
             "/start": .init(status: "302 Found", type: "text/html", body: "", headers: ["Location": "/read/one"]),
-            "/read/one": page, "/read/skip": page, "/read/two": page
+            "/read/one": page,
+            "/read/skip": page,
+            "/read/two": page,
         ])
         defer { server.stop() }
         panels.loadSite(server.url("/start"), space: browser.spaceID, in: browser)

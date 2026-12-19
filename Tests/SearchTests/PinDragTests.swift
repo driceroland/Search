@@ -29,7 +29,9 @@ final class PinDragTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         // Pins are kept for the space in every window (Pins.swift): put
         // down, or the next test's window would hold them too.
         for browser in browsers {
@@ -49,13 +51,29 @@ final class PinDragTests: XCTestCase {
 
     func testZones() {
         XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: 10), width: 212, gridBottom: 34, listed: nil), .squares)
-        XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: 38), width: 212, gridBottom: 34, listed: nil), .squares, "the upper half of the margin is the grid's")
+        XCTAssertEqual(
+            PinDrop.zone(CGPoint(x: 50, y: 38), width: 212, gridBottom: 34, listed: nil),
+            .squares,
+            "the upper half of the margin is the grid's"
+        )
         XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: 41), width: 212, gridBottom: 34, listed: nil), .loose)
-        XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: -20), width: 212, gridBottom: nil, listed: nil), .squares, "no pins: above the rows makes the first")
+        XCTAssertEqual(
+            PinDrop.zone(CGPoint(x: 50, y: -20), width: 212, gridBottom: nil, listed: nil),
+            .squares,
+            "no pins: above the rows makes the first"
+        )
         XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: 5), width: 212, gridBottom: nil, listed: nil), .loose)
-        XCTAssertEqual(PinDrop.zone(CGPoint(x: 50, y: 60), width: 212, gridBottom: 34,
-                                    listed: CGRect(x: 0, y: 44, width: 212, height: 58)), .listed)
-        XCTAssertEqual(PinDrop.zone(CGPoint(x: 400, y: 10), width: 212, gridBottom: 34, listed: nil), .none, "over the page: not the column")
+        XCTAssertEqual(PinDrop.zone(
+            CGPoint(x: 50, y: 60),
+            width: 212,
+            gridBottom: 34,
+            listed: CGRect(x: 0, y: 44, width: 212, height: 58)
+        ), .listed)
+        XCTAssertEqual(
+            PinDrop.zone(CGPoint(x: 400, y: 10), width: 212, gridBottom: 34, listed: nil),
+            .none,
+            "over the page: not the column"
+        )
     }
 
     func testRowSlots() {
@@ -67,7 +85,11 @@ final class PinDragTests: XCTestCase {
         // are where they now are.
         XCTAssertEqual(PinDrop.rowSlot(y: 31, heights: rows, gap: 2, ghost: (1, 28)), 1)
         XCTAssertEqual(PinDrop.rowSlot(y: 57, heights: rows, gap: 2, ghost: (1, 28)), 1)
-        XCTAssertEqual(PinDrop.rowSlot(y: 70, heights: rows, gap: 2, ghost: (1, 28)), 1, "upper half of the row now under it")
+        XCTAssertEqual(
+            PinDrop.rowSlot(y: 70, heights: rows, gap: 2, ghost: (1, 28)),
+            1,
+            "upper half of the row now under it"
+        )
         XCTAssertEqual(PinDrop.rowSlot(y: 80, heights: rows, gap: 2, ghost: (1, 28)), 2)
     }
 
@@ -85,8 +107,10 @@ final class PinDragTests: XCTestCase {
         XCTAssertEqual(PinDrop.looseSlot(insertion: 1, carrying: 1), 1)
         for carrying in 0..<5 {
             for slot in 0..<5 where slot != carrying {
-                XCTAssertEqual(PinDrop.looseSlot(insertion: PinDrop.looseInsertion(slot: slot, carrying: carrying),
-                                                  carrying: carrying), slot)
+                XCTAssertEqual(PinDrop.looseSlot(
+                    insertion: PinDrop.looseInsertion(slot: slot, carrying: carrying),
+                    carrying: carrying
+                ), slot)
             }
         }
     }
@@ -101,7 +125,8 @@ final class PinDragTests: XCTestCase {
     func testPinSlotKeepsSharedPinsAhead() {
         let browser = makeBrowser(count: 4)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         t[0].everywhere = true
         browser.prefs.usesSpaces = true
         browser.prefs.sharesPins = true
@@ -116,7 +141,8 @@ final class PinDragTests: XCTestCase {
     func testDroppedOnThePinsPinsInPlaceAndKeepsThePage() {
         let browser = makeBrowser(count: 5)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         let page = t[3].built
         XCTAssertTrue(browser.pinDropped(t[3], listed: false, at: 1))
         XCTAssertEqual(browser.tabs.map(\.id), [t[0], t[3], t[1], t[2], t[4]].map(\.id))
@@ -148,7 +174,8 @@ final class PinDragTests: XCTestCase {
     func testRowDraggedOntoTheGridBecomesAPinWhereItWasLetGo() async throws {
         let browser = makeBrowser(count: 5)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         // On screen first, so its page is made before the drag, as a tab
         // you pick up is selected by the press that picks it up.
         browser.select(t[3])
@@ -175,7 +202,8 @@ final class PinDragTests: XCTestCase {
     func testPinDraggedAmongTheRowsBecomesATabThere() async throws {
         let browser = makeBrowser(count: 5)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         try await wake(t[0], then: t[2], in: browser)
         let window = makeWindow(browser)
         try await settle()
@@ -196,7 +224,8 @@ final class PinDragTests: XCTestCase {
         // More rows than the window holds: they scroll, under the grid.
         let browser = makeBrowser(count: 20)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         try await wake(t[0], then: t[2], in: browser)
         let window = makeWindow(browser)
         try await settle()
@@ -232,7 +261,8 @@ final class PinDragTests: XCTestCase {
     func testReorderingStaysWithinEachBlock() async throws {
         let browser = makeBrowser(count: 5)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1])
+        browser.pin(t[0])
+        browser.pin(t[1])
         browser.select(t[2])
         let window = makeWindow(browser)
         try await settle()
@@ -298,7 +328,8 @@ final class PinDragTests: XCTestCase {
     func testRowDraggedOntoThePinnedRows() async throws {
         let browser = makeBrowser(count: 5, rows: true)
         let t = browser.tabs
-        browser.pin(t[0]); browser.pin(t[1], listed: true)
+        browser.pin(t[0])
+        browser.pin(t[1], listed: true)
         browser.select(t[2])
         let window = makeWindow(browser)
         try await settle()
@@ -367,7 +398,11 @@ final class PinDragTests: XCTestCase {
         XCTAssertNotNil(settings.pin, "Settings pinned with it")
         XCTAssertNotNil(t[1].pin)
         XCTAssertNotNil(t[2].pin)
-        XCTAssertEqual(browser.split(for: t[1])?.tabs, [settings, t[1], t[2]].map(\.id), "still one split, none pulled out")
+        XCTAssertEqual(
+            browser.split(for: t[1])?.tabs,
+            [settings, t[1], t[2]].map(\.id),
+            "still one split, none pulled out"
+        )
         XCTAssertEqual(browser.squarePins.count, 2, "one square for the split")
         browser.unpin(t[1])
         browser.detachSplit(settings)
@@ -398,13 +433,27 @@ final class PinDragTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
-                        prefs.usesSpaces, prefs.sharesPins)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesTabGroups,
+            prefs.splitView,
+            prefs.listsPins,
+            prefs.roomyTabs,
+            prefs.usesSpaces,
+            prefs.sharesPins
+        )
         // Once a test: a second window in it would keep the first's.
         if restorePreferences == nil {
             restorePreferences = {
-                (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs,
-                 prefs.usesSpaces, prefs.sharesPins) = previous
+                (
+                    prefs.sidebar,
+                    prefs.usesTabGroups,
+                    prefs.splitView,
+                    prefs.listsPins,
+                    prefs.roomyTabs,
+                    prefs.usesSpaces,
+                    prefs.sharesPins
+                ) = previous
             }
         }
         // These coordinates describe exactly the rows made below, not a
@@ -426,8 +475,12 @@ final class PinDragTests: XCTestCase {
     }
 
     private func makeWindow(_ browser: Browser) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 500),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 500),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         window.orderFrontRegardless()
@@ -481,34 +534,65 @@ final class PinDragTests: XCTestCase {
         guard let folder = ProcessInfo.processInfo.environment["PIN_DRAG_SHOTS"] else { return }
         func shoot(_ name: String, _ window: NSWindow) async throws {
             try await Task.sleep(for: .milliseconds(350))
-            guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            guard
+                let view = window.contentView,
+                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
-            try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
+            try rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
         }
         let room = Shared.prefs.sideWidth - 20
-        for (name, rows) in [("row-over-grid", false), ("pin-over-rows", false), ("row-over-pinned-rows", true), ("first-pin", false), ("pair-refused", false)] {
+        for (name, rows) in [
+            ("row-over-grid", false),
+            ("pin-over-rows", false),
+            ("row-over-pinned-rows", true),
+            ("first-pin", false),
+            ("pair-refused", false),
+        ] {
             let browser = makeBrowser(count: 5, rows: rows)
             let t = browser.tabs
-            if name == "pair-refused" { browser.prefs.splitView = true; browser.pair(t[3], with: t[2], onLeft: false) }
-            if name != "first-pin" { browser.pin(t[0]); browser.pin(t[1], listed: rows) }
+            if name == "pair-refused" { browser.prefs.splitView = true
+                browser.pair(t[3], with: t[2], onLeft: false)
+            }
+            if name != "first-pin" { browser.pin(t[0])
+                browser.pin(t[1], listed: rows)
+            }
             browser.select(t[4])
             let window = makeWindow(browser)
             try await settle()
             var last: NSPoint
             switch name {
             case "row-over-grid", "pair-refused":
-                last = try await carry(from: point(x: 70, y: Metrics.strip + 44 + 14 + (name == "pair-refused" ? 0 : 30), in: window), through: [
-                    point(x: 10 + room / 2, y: Metrics.strip + 30, in: window), point(x: 10 + room / 2, y: Metrics.strip + 17, in: window)], in: window)
+                last = try await carry(
+                    from: point(x: 70, y: Metrics.strip + 44 + 14 + (name == "pair-refused" ? 0 : 30), in: window),
+                    through: [
+                        point(x: 10 + room / 2, y: Metrics.strip + 30, in: window),
+                        point(
+                            x: 10 + room / 2,
+                            y: Metrics.strip + 17,
+                            in: window
+                        ),
+                    ],
+                    in: window
+                )
             case "pin-over-rows":
                 last = try await carry(from: point(x: 10 + room / 6, y: Metrics.strip + 17, in: window), through: [
-                    point(x: 80, y: Metrics.strip + 44 + 64, in: window)], in: window)
+                    point(x: 80, y: Metrics.strip + 44 + 64, in: window),
+                ], in: window)
             case "row-over-pinned-rows":
                 let rowsTop = Metrics.strip + 44 + 30 + 20
                 last = try await carry(from: point(x: 70, y: rowsTop + 14 + 30, in: window), through: [
-                    point(x: 70, y: Metrics.strip + 44 + 22, in: window)], in: window)
+                    point(x: 70, y: Metrics.strip + 44 + 22, in: window),
+                ], in: window)
             default:
-                last = try await carry(from: point(x: 70, y: Metrics.strip + 14 + 30, in: window), through: [
-                    point(x: 70, y: Metrics.strip - 12, in: window), point(x: 70, y: Metrics.strip + 10, in: window)], in: window)
+                last = try await carry(
+                    from: point(x: 70, y: Metrics.strip + 14 + 30, in: window),
+                    through: [
+                        point(x: 70, y: Metrics.strip - 12, in: window),
+                        point(x: 70, y: Metrics.strip + 10, in: window),
+                    ],
+                    in: window
+                )
             }
             try await shoot(name, window)
             try await send(.leftMouseUp, at: last, in: window)
@@ -522,8 +606,14 @@ final class PinDragTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

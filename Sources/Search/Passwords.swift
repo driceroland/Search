@@ -25,9 +25,11 @@ struct PasswordsPanel: View {
 
                 if browser.shownSites.isEmpty {
                     Card {
-                        Nothing(browser.saved.isEmpty
+                        Nothing(
+                            browser.saved.isEmpty
                                 ? "Nothing kept yet. Sign in somewhere and say yes, or bring yours in below."
-                                : "Nothing matches.")
+                                : "Nothing matches."
+                        )
                     }
                 } else {
                     ScrollView {
@@ -63,7 +65,10 @@ struct PasswordsPanel: View {
                     // leaves: never more than can be seen (Browser.forgetShown).
                     let shown = browser.shownSites.reduce(0) { $0 + $1.logins.count }
                     if shown > 0 {
-                        Pill(browser.hunting.trimmingCharacters(in: .whitespaces).isEmpty ? "Remove All…" : "Remove \(shown)…") {
+                        Pill(
+                            browser.hunting.trimmingCharacters(in: .whitespaces)
+                                .isEmpty ? "Remove All…" : "Remove \(shown)…"
+                        ) {
                             browser.forgetShown()
                         }
                         .disabled(browser.forgetting)
@@ -72,10 +77,12 @@ struct PasswordsPanel: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                 }
-                Text("macOS asks once for that browser's keychain key. Nothing is changed there; everything lands in your own keychain, under Search.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "macOS asks once for that browser's keychain key. Nothing is changed there; everything lands in your own keychain, under Search."
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .animation(Motion.settle, value: adding)
@@ -97,7 +104,11 @@ struct PasswordsPanel: View {
         var body: some View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Mark(icon: Favicons.shared.cached(host), letter: host.first.map { String($0).uppercased() } ?? "•", size: 16)
+                    Mark(
+                        icon: Favicons.shared.cached(host),
+                        letter: host.first.map { String($0).uppercased() } ?? "•",
+                        size: 16
+                    )
                     Text(host)
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.ink)

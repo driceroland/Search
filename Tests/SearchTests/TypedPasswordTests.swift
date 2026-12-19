@@ -38,8 +38,12 @@ final class TypedPasswordTests: XCTestCase {
     }
 
     private func render(_ typed: Typed, shown: Bool) async throws -> NSView {
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 320, height: 60),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 320, height: 60),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: Host(typed: typed, shown: shown))
         host.frame = window.contentView!.bounds
@@ -106,27 +110,37 @@ final class TypedPasswordTests: XCTestCase {
             let typed = Typed()
             let host = try await render(typed, shown: shown)
             let field: NSTextField = shown ? try XCTUnwrap(clear(in: host).first)
-                                           : try XCTUnwrap(all(NSSecureTextField.self, in: host).first)
+                : try XCTUnwrap(all(NSSecureTextField.self, in: host).first)
             XCTAssertTrue(window!.makeFirstResponder(field))
             let editor = try XCTUnwrap(window!.firstResponder as? NSTextView)
             for piece in ["M", "\u{FC}", "ller-", "e\u{308}", "\u{EF}\u{E9}"] {
                 editor.insertText(piece, replacementRange: NSRange(location: NSNotFound, length: 0))
             }
             try await Task.sleep(nanoseconds: 100_000_000)
-            XCTAssertEqual(Array(typed.password.unicodeScalars), Array("M\u{FC}ller-e\u{308}\u{EF}\u{E9}".unicodeScalars),
-                           shown ? "in clear" : "in dots")
+            XCTAssertEqual(
+                Array(typed.password.unicodeScalars),
+                Array("M\u{FC}ller-e\u{308}\u{EF}\u{E9}".unicodeScalars),
+                shown ? "in clear" : "in dots"
+            )
             window!.makeFirstResponder(nil)
         }
     }
 
     func testAKeptPasswordIsTheSameOnlyScalarForScalar() {
         XCTAssertTrue(Vault.same("Mötörhëäd", "Mötörhëäd"))
-        XCTAssertFalse(Vault.same("\u{E9}t\u{E9}", "e\u{301}te\u{301}"), "é typed and é pasted are two passwords to a site")
-        for password in ["Mötörhëäd-ïüé", "Mo\u{308}to\u{308}rhe\u{308}a\u{308}d", "naïve çà ñ ß œ Ł ø €", "🔑 pässwörd"] {
+        XCTAssertFalse(
+            Vault.same("\u{E9}t\u{E9}", "e\u{301}te\u{301}"),
+            "é typed and é pasted are two passwords to a site"
+        )
+        for password in [
+            "Mötörhëäd-ïüé",
+            "Mo\u{308}to\u{308}rhe\u{308}a\u{308}d",
+            "naïve çà ñ ß œ Ł ø €",
+            "🔑 pässwörd",
+        ] {
             let data = try! XCTUnwrap(Vault.encoded(password))
             XCTAssertEqual(Array(data), Array(password.utf8))
             XCTAssertEqual(Vault.decoded(data).map { Array($0.unicodeScalars) }, Array(password.unicodeScalars))
         }
     }
-
 }

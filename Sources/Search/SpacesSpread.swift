@@ -18,8 +18,11 @@ struct SpreadDoor: View {
 
     var body: some View {
         if browser.showsSpaces && prefs.showsSpreadDoor {
-            Door(icon: "rectangle.split.3x1", on: browser.spacesSpread,
-                 help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side") {
+            Door(
+                icon: "rectangle.split.3x1",
+                on: browser.spacesSpread,
+                help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side"
+            ) {
                 browser.toggleSpacesSpread()
             }
             .accessibilityLabel("Every space side by side")
@@ -127,9 +130,11 @@ extension Browser {
     /// Space `id` to where space `target` is, in the panels: within its own
     /// profile only, as the space's menu moves it.
     func moveSpaceInSpread(_ id: UUID, onto target: UUID) {
-        guard id != target, let to = spaces.firstIndex(where: { $0.id == target }),
-              let moved = spaces.first(where: { $0.id == id }),
-              spaces[to].profileID == moved.profileID else { return }
+        guard
+            id != target,
+            let to = spaces.firstIndex(where: { $0.id == target }),
+            let moved = spaces.first(where: { $0.id == id }),
+            spaces[to].profileID == moved.profileID else { return }
         moveSpace(id, to: to)
     }
 
@@ -141,8 +146,11 @@ extension Browser {
     func reorderInSpread(_ id: UUID, onto target: UUID, in space: UUID) {
         guard id != target else { return }
         if space == spaceID {
-            guard let tab = tabs.first(where: { $0.id == id }), let to = tabs.firstIndex(where: { $0.id == target }),
-                  tab.pin == nil, tabs[to].pin == nil else { return }
+            guard
+                let tab = tabs.first(where: { $0.id == id }),
+                let to = tabs.firstIndex(where: { $0.id == target }),
+                tab.pin == nil,
+                tabs[to].pin == nil else { return }
             // Over a tab of another group, or of none: into its group, or
             // out of its own, as the column carries it.
             let here = group(of: tab), there = group(of: tabs[to])
@@ -150,9 +158,12 @@ extension Browser {
             if let there { return move(tab, toGroup: GroupDropTarget(group: there, member: target)) }
             return move(tab, outOfGroupBefore: target)
         }
-        guard let row = parked[space], let from = row.tabs.firstIndex(where: { $0.id == id }),
-              let to = row.tabs.firstIndex(where: { $0.id == target }),
-              row.tabs[from].pin == nil, row.tabs[to].pin == nil else { return }
+        guard
+            let row = parked[space],
+            let from = row.tabs.firstIndex(where: { $0.id == id }),
+            let to = row.tabs.firstIndex(where: { $0.id == target }),
+            row.tabs[from].pin == nil,
+            row.tabs[to].pin == nil else { return }
         changeParked(space) { row, groups in
             let known = Set(groups.map(\.id))
             let tab = row.tabs[from]
@@ -179,8 +190,11 @@ extension Browser {
     /// The group tab `id` is drawn in on space `space`'s panel, if any.
     func spreadGroupOf(_ id: UUID, in space: UUID) -> UUID? {
         let row = space == spaceID ? tabs : parked[space]?.tabs ?? []
-        guard let tab = row.first(where: { $0.id == id }), tab.pin == nil, let group = tab.groupID,
-              spreadGroups(space).contains(where: { $0.id == group }) else { return nil }
+        guard
+            let tab = row.first(where: { $0.id == id }),
+            tab.pin == nil,
+            let group = tab.groupID,
+            spreadGroups(space).contains(where: { $0.id == group }) else { return nil }
         return group
     }
 
@@ -231,12 +245,15 @@ extension Browser {
     func reorderGroupInSpread(_ id: UUID, onto target: UUID, in space: UUID) {
         guard id != target, prefs.usesTabGroups else { return }
         if space == spaceID {
-            guard tabGroups.contains(where: { $0.id == id }), let to = tabGroups.firstIndex(where: { $0.id == target }) else { return }
+            guard
+                tabGroups.contains(where: { $0.id == id }),
+                let to = tabGroups.firstIndex(where: { $0.id == target }) else { return }
             return moveTabGroup(id, to: to)
         }
         changeParked(space) { _, groups in
-            guard let from = groups.firstIndex(where: { $0.id == id }),
-                  let to = groups.firstIndex(where: { $0.id == target }) else { return }
+            guard
+                let from = groups.firstIndex(where: { $0.id == id }),
+                let to = groups.firstIndex(where: { $0.id == target }) else { return }
             groups.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
         }
     }
@@ -266,14 +283,18 @@ extension Browser {
             return
         }
         if target == spaceID {
-            guard let tab = tabs.first(where: { $0.id == id }), tabGroups.contains(where: { $0.id == group }) else { return }
+            guard
+                let tab = tabs.first(where: { $0.id == id }),
+                tabGroups.contains(where: { $0.id == group }) else { return }
             let inside = member.flatMap { m in tabs.first { $0.id == m && $0.groupID == group } }
             move(tab, toGroup: GroupDropTarget(group: group, member: inside?.id))
             return
         }
         changeParked(target) { row, groups in
-            guard let at = groups.firstIndex(where: { $0.id == group }),
-                  let tab = row.tabs.first(where: { $0.id == id }), tab.pin == nil else { return }
+            guard
+                let at = groups.firstIndex(where: { $0.id == group }),
+                let tab = row.tabs.first(where: { $0.id == id }),
+                tab.pin == nil else { return }
             let previous = tab.groupID
             let pair = row.splits.first { $0.contains(id) }
             let moving = row.tabs.filter { $0.id == id || (pair?.contains($0.id) ?? false) }
@@ -478,41 +499,74 @@ struct SpacesSpread: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: SpacesSpread.gap) {
                 ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
-                    SpreadPanel(browser: browser, space: space, over: over == space.id && carried?.from != space.id,
-                                carriedTab: carried?.tab,
-                                carry: { tab in
-                                    dragging = nil
-                                    carried = CarriedTab(tab: tab, from: space.id)
-                                },
-                                carryGroup: { group in
-                                    dragging = nil
-                                    carried = CarriedTab(tab: group, from: space.id, group: true)
-                                },
-                                overGroup: overGroup,
-                                dropOnTab: { tab in
-                                    SpreadDrop(browser: browser, target: space.id, onTab: tab, dragging: $dragging,
-                                               carried: $carried, over: $over, overGroup: $overGroup)
-                                },
-                                dropOnGroup: { group in
-                                    SpreadDrop(browser: browser, target: space.id, onGroup: group, dragging: $dragging,
-                                               carried: $carried, over: $over, overGroup: $overGroup)
-                                })
-                        .frame(width: SpacesSpread.panelWidth)
-                        .frame(maxHeight: .infinity)
-                        // Out from under the first as they are shown: the one
-                        // nearest the tray first, each after it a step later.
-                        .modifier(StaggerOut(step: onRight ? browser.spaces.count - 1 - index : index,
-                                             count: browser.spaces.count, phase: phase,
-                                             closing: browser.spreadClosing, onRight: onRight))
-                        // Where it was taken from, faint while it is carried.
-                        .opacity(dragging == space.id ? 0.4 : 1)
-                        .onDrag {
-                            carried = nil
-                            dragging = space.id
-                            return NSItemProvider(object: space.id.uuidString as NSString)
+                    SpreadPanel(
+                        browser: browser,
+                        space: space,
+                        over: over == space.id && carried?.from != space.id,
+                        carriedTab: carried?.tab,
+                        carry: { tab in
+                            dragging = nil
+                            carried = CarriedTab(tab: tab, from: space.id)
+                        },
+                        carryGroup: { group in
+                            dragging = nil
+                            carried = CarriedTab(tab: group, from: space.id, group: true)
+                        },
+                        overGroup: overGroup,
+                        dropOnTab: { tab in
+                            SpreadDrop(
+                                browser: browser,
+                                target: space.id,
+                                onTab: tab,
+                                dragging: $dragging,
+                                carried: $carried,
+                                over: $over,
+                                overGroup: $overGroup
+                            )
+                        },
+                        dropOnGroup: { group in
+                            SpreadDrop(
+                                browser: browser,
+                                target: space.id,
+                                onGroup: group,
+                                dragging: $dragging,
+                                carried: $carried,
+                                over: $over,
+                                overGroup: $overGroup
+                            )
                         }
-                        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: space.id, dragging: $dragging,
-                                                                  carried: $carried, over: $over, overGroup: $overGroup))
+                    )
+                    .frame(width: SpacesSpread.panelWidth)
+                    .frame(maxHeight: .infinity)
+                    // Out from under the first as they are shown: the one
+                    // nearest the tray first, each after it a step later.
+                    .modifier(
+                        StaggerOut(
+                            step: onRight ? browser.spaces.count - 1 - index : index,
+                            count: browser.spaces.count,
+                            phase: phase,
+                            closing: browser.spreadClosing,
+                            onRight: onRight
+                        )
+                    )
+                    // Where it was taken from, faint while it is carried.
+                    .opacity(dragging == space.id ? 0.4 : 1)
+                    .onDrag {
+                        carried = nil
+                        dragging = space.id
+                        return NSItemProvider(object: space.id.uuidString as NSString)
+                    }
+                    .onDrop(
+                        of: [.text],
+                        delegate: SpreadDrop(
+                            browser: browser,
+                            target: space.id,
+                            dragging: $dragging,
+                            carried: $carried,
+                            over: $over,
+                            overGroup: $overGroup
+                        )
+                    )
                 }
             }
             .padding(.trailing, SpacesSpread.gap)
@@ -540,14 +594,23 @@ struct SpacesSpread: View {
         // under, stop where they do, the window's ground above and below.
         .padding(.vertical, Metrics.cardGap)
         // Let go anywhere else among them: nothing more moves.
-        .onDrop(of: [.text], delegate: SpreadDrop(browser: browser, target: nil, dragging: $dragging,
-                                                  carried: $carried, over: $over, overGroup: $overGroup))
+        .onDrop(of: [.text], delegate: SpreadDrop(
+            browser: browser,
+            target: nil,
+            dragging: $dragging,
+            carried: $carried,
+            over: $over,
+            overGroup: $overGroup
+        ))
     }
 
     /// The page's card as the room sees it: from the panels' top, not the window's.
     private var inRoom: PageCard {
-        PageCard(corner: page.corner, top: max(0, page.top - Metrics.cardGap),
-                 bottom: max(0, page.bottom - Metrics.cardGap))
+        PageCard(
+            corner: page.corner,
+            top: max(0, page.top - Metrics.cardGap),
+            bottom: max(0, page.bottom - Metrics.cardGap)
+        )
     }
 
     static let room = "SpacesSpread.room"
@@ -566,19 +629,27 @@ struct SpacesSpread: View {
         let trayEdge: Alignment = onRight ? .trailing : .leading
         let farEdge: Alignment = onRight ? .leading : .trailing
         return ZStack {
-            LinearGradient(colors: [.black.opacity(0.28), .black.opacity(0)],
-                           startPoint: onRight ? .trailing : .leading, endPoint: onRight ? .leading : .trailing)
-                .frame(width: SpacesSpread.trayShadow)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trayEdge)
-                .opacity(underTray ? 1 : 0)
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
-                                   .init(color: .black.opacity(0.18), location: 0.55),
-                                   .init(color: .black.opacity(0.28), location: 1)],
-                           startPoint: onRight ? .trailing : .leading, endPoint: onRight ? .leading : .trailing)
-                // On under the page's corners too, where the panel shows.
-                .frame(width: SpacesSpread.farShade + page.corner)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: farEdge)
-                .opacity(beyond ? 1 : 0)
+            LinearGradient(
+                colors: [.black.opacity(0.28), .black.opacity(0)],
+                startPoint: onRight ? .trailing : .leading,
+                endPoint: onRight ? .leading : .trailing
+            )
+            .frame(width: SpacesSpread.trayShadow)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: trayEdge)
+            .opacity(underTray ? 1 : 0)
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0), location: 0),
+                    .init(color: .black.opacity(0.18), location: 0.55),
+                    .init(color: .black.opacity(0.28), location: 1),
+                ],
+                startPoint: onRight ? .trailing : .leading,
+                endPoint: onRight ? .leading : .trailing
+            )
+            // On under the page's corners too, where the panel shows.
+            .frame(width: SpacesSpread.farShade + page.corner)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: farEdge)
+            .opacity(beyond ? 1 : 0)
         }
         .animation(.easeOut(duration: 0.18), value: underTray)
         .animation(.easeOut(duration: 0.18), value: beyond)
@@ -604,13 +675,21 @@ private struct PeekMask: Shape {
     /// is seen only outside the card's rounded corners.
     func path(in rect: CGRect) -> Path {
         let c = min(page.corner, rect.width)
-        let room = CGRect(x: onRight ? rect.minX + c : rect.minX, y: rect.minY,
-                          width: rect.width - c, height: rect.height)
+        let room = CGRect(
+            x: onRight ? rect.minX + c : rect.minX,
+            y: rect.minY,
+            width: rect.width - c,
+            height: rect.height
+        )
         guard c > 0 else { return Path(room) }
         let far: CGFloat = 10_000
         let strip = CGRect(x: onRight ? rect.minX : rect.maxX - c, y: rect.minY, width: c, height: rect.height)
-        let card = CGRect(x: onRight ? rect.minX + c - far : rect.maxX - c, y: rect.minY + page.top,
-                          width: far, height: max(0, rect.height - page.top - page.bottom))
+        let card = CGRect(
+            x: onRight ? rect.minX + c - far : rect.maxX - c,
+            y: rect.minY + page.top,
+            width: far,
+            height: max(0, rect.height - page.top - page.bottom)
+        )
         // Round at the top too, the rows in the card or not (CardClip).
         let outline = RoundedRectangle(cornerRadius: page.corner, style: .continuous).path(in: card)
         return Path(room).union(Path(strip).subtracting(outline))
@@ -660,9 +739,12 @@ private struct StaggerOut: ViewModifier {
             .shadow(color: .black.opacity(lifted ? 0.16 : 0), radius: lifted ? 18 : 0, y: lifted ? 10 : 0)
             .offset(x: phase == .out ? 0 : (onRight ? away : -away))
             .zIndex(-Double(step))
-            .animation(Motion.reduced ? nil
-                       : .timingCurve(0.2, 0.8, 0.2, 1, duration: SpacesSpread.slide * Double(step + 1) * pace).delay(wait),
-                       value: phase == .out)
+            .animation(
+                Motion.reduced ? nil
+                    : .timingCurve(0.2, 0.8, 0.2, 1, duration: SpacesSpread.slide * Double(step + 1) * pace)
+                    .delay(wait),
+                value: phase == .out
+            )
     }
 }
 
@@ -693,7 +775,9 @@ private struct SpreadDrop: DropDelegate {
                 if let target, carried.from == target {
                     let other = onGroup ?? onTab.flatMap { browser.spreadGroupOf($0, in: target) }
                     if let other, other != carried.tab {
-                        withAnimation(Motion.settle) { browser.reorderGroupInSpread(carried.tab, onto: other, in: target) }
+                        withAnimation(Motion.settle) {
+                            browser.reorderGroupInSpread(carried.tab, onto: other, in: target)
+                        }
                     }
                 } else {
                     withAnimation(Motion.quick) { over = target }
@@ -746,7 +830,12 @@ private struct SpreadDrop: DropDelegate {
         }
         // Onto a group's heading, on any panel: into the group.
         if let onGroup {
-            withAnimation(Motion.settle) { browser.groupFromSpread(carried.tab, from: carried.from, into: onGroup, in: target) }
+            withAnimation(Motion.settle) { browser.groupFromSpread(
+                carried.tab,
+                from: carried.from,
+                into: onGroup,
+                in: target
+            ) }
             return true
         }
         // Over its own panel's tabs it has already taken its place.
@@ -780,10 +869,18 @@ private struct SpreadTray: View {
             if browser.prefs.spreadPages {
                 // Each shows its place beside the tray, in the panels' room;
                 // the one shown is picked (#1958).
-                TrayButton(icon: "square.on.square", label: "Spaces", on: shows(.spaces)) { browser.showInSpread(.spaces) }
-                TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) { browser.showInSpread(.bookmarks) }
-                TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) { browser.showInSpread(.downloads) }
-                TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) { browser.showInSpread(.settings) }
+                TrayButton(icon: "square.on.square", label: "Spaces", on: shows(.spaces)) {
+                    browser.showInSpread(.spaces)
+                }
+                TrayButton(icon: "bookmark", label: "Bookmarks", on: shows(.bookmarks)) {
+                    browser.showInSpread(.bookmarks)
+                }
+                TrayButton(icon: "arrow.down.circle", label: "Downloads", on: shows(.downloads)) {
+                    browser.showInSpread(.downloads)
+                }
+                TrayButton(icon: "gearshape", label: "Settings", on: shows(.settings)) {
+                    browser.showInSpread(.settings)
+                }
                 TrayButton(icon: "clock", label: "History", on: shows(.history)) { browser.showInSpread(.history) }
                 TrayButton(icon: "archivebox", label: "Archive", on: shows(.archive)) { browser.showInSpread(.archive) }
             } else {
@@ -852,8 +949,10 @@ private struct TrayButton: View {
                 if on {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Palette.ground.opacity(scheme == .dark ? 0.9 : 0.95))
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 0.5))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(Palette.hairline, lineWidth: 0.5)
+                        )
                         .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
                 } else if hovering {
                     RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.hover)
@@ -887,7 +986,10 @@ private struct SpreadPagePanel: View {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
             .background(Palette.ground)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(
+                Palette.hairline,
+                lineWidth: 1
+            ))
             .onAppear { OwnPageWheel.began() }
             .onDisappear { OwnPageWheel.ended() }
     }
@@ -968,16 +1070,20 @@ private struct SpreadPanel: View {
                         // Picked up by its heading, the group is carried whole,
                         // faint where it is while it is.
                         let away = carriedTab == group.id
-                        SpreadGroupHeading(group: group, count: members.count, over: overGroup == group.id,
-                                           renaming: $renamingGroup,
-                                           toggle: { browser.toggleGroupInSpread(group.id, in: space.id) },
-                                           rename: { browser.renameGroupInSpread(group.id, in: space.id, to: $0) })
-                            .opacity(away ? 0.4 : 1)
-                            .onDrag {
-                                carryGroup(group.id)
-                                return NSItemProvider(object: "group:\(group.id.uuidString)" as NSString)
-                            }
-                            .modifier(GroupDrop(drop: dropOnGroup(group.id)))
+                        SpreadGroupHeading(
+                            group: group,
+                            count: members.count,
+                            over: overGroup == group.id,
+                            renaming: $renamingGroup,
+                            toggle: { browser.toggleGroupInSpread(group.id, in: space.id) },
+                            rename: { browser.renameGroupInSpread(group.id, in: space.id, to: $0) }
+                        )
+                        .opacity(away ? 0.4 : 1)
+                        .onDrag {
+                            carryGroup(group.id)
+                            return NSItemProvider(object: "group:\(group.id.uuidString)" as NSString)
+                        }
+                        .modifier(GroupDrop(drop: dropOnGroup(group.id)))
                         // Folded, only the tab in front, if it is one of them.
                         ForEach(group.collapsed ? members.filter { $0.id == front } : members, id: \.id) { tab in
                             tabRow(tab, active: row.active)
@@ -985,7 +1091,10 @@ private struct SpreadPanel: View {
                                 .opacity(away ? 0.4 : 1)
                         }
                     }
-                    ForEach(tabs.filter { $0.pin == nil && !($0.groupID.map(known.contains) ?? false) }, id: \.id) { tab in
+                    ForEach(
+                        tabs.filter { $0.pin == nil && !($0.groupID.map(known.contains) ?? false) },
+                        id: \.id
+                    ) { tab in
                         tabRow(tab, active: row.active)
                     }
                     if tabs.isEmpty && groups.isEmpty {
@@ -1013,9 +1122,11 @@ private struct SpreadPanel: View {
         }
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(over ? (space.tint ?? Palette.ink).opacity(0.8)
-                              : space.id == browser.spaceID ? (space.tint ?? Palette.ink).opacity(0.35) : Palette.hairline,
-                              lineWidth: over ? 2 : 1)
+                .strokeBorder(
+                    over ? (space.tint ?? Palette.ink).opacity(0.8)
+                        : space.id == browser.spaceID ? (space.tint ?? Palette.ink).opacity(0.35) : Palette.hairline,
+                    lineWidth: over ? 2 : 1
+                )
         )
         .onHover { hoveringPanel = $0 }
         .accessibilityElement(children: .contain)
@@ -1028,8 +1139,11 @@ extension SpreadPanel {
     /// allow, but a pin, which stays its space's and where it is.
     @ViewBuilder
     func tabRow(_ tab: Tab, active: UUID?) -> some View {
-        let line = SpreadRow(tab: tab, live: tab.id == active,
-                             close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil) {
+        let line = SpreadRow(
+            tab: tab,
+            live: tab.id == active,
+            close: tab.pin == nil ? { browser.closeFromSpread(tab.id, in: space.id) } : nil
+        ) {
             browser.openFromSpread(tab.id, in: space.id)
         }
         if tab.pin == nil, !tab.everywhere, let drop = dropOnTab(tab.id) {
@@ -1102,8 +1216,10 @@ extension SpreadPanel {
         }
         .padding(.horizontal, 8)
         .frame(height: 26)
-        .background(hoveringName ? Palette.hover.opacity(0.6) : .clear,
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(
+            hoveringName ? Palette.hover.opacity(0.6) : .clear,
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+        )
         .onHover { hoveringName = $0 }
     }
 
@@ -1151,8 +1267,10 @@ extension SpreadPanel {
         .padding(.horizontal, 8)
         .frame(height: 26)
         .background(Palette.ground, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .strokeBorder((space.tint ?? Palette.ink).opacity(0.45), lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder((space.tint ?? Palette.ink).opacity(0.45), lineWidth: 1)
+        )
         .onAppear { typing = true }
     }
 
@@ -1231,7 +1349,11 @@ private struct SpreadGroupHeading: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(group.collapsed ? "Open \(group.name) — double-click to rename it" : "Fold \(group.name) — double-click to rename it")
+                .help(
+                    group
+                        .collapsed ? "Open \(group.name) — double-click to rename it" :
+                        "Fold \(group.name) — double-click to rename it"
+                )
                 .accessibilityLabel(group.name)
                 .accessibilityValue(group.collapsed ? "Folded" : "Open")
                 .accessibilityAction(named: "Rename") { renaming = group.id }

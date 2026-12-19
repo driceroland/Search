@@ -7,7 +7,9 @@ import XCTest
 /// screen: the windows are tucked ones, never ordered in.
 @MainActor
 final class OneWindowRehostTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     /// What a window's slot draws, bottom to top.
     private func drawn(_ window: NSWindow) -> [Browser]? {
@@ -77,7 +79,8 @@ final class OneWindowRehostTests: XCTestCase {
     func testRehostHidesTheLeavingViewAndMovesItNextTurn() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first),
+            vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
         Browsers.rehost(b, over: a)
         XCTAssertTrue(b.window === wa && a.window === wb, "the bookkeeping at once")
         XCTAssertEqual(drawn(wa), [b, a], "b's view under a's")
@@ -136,7 +139,9 @@ final class OneWindowRehostTests: XCTestCase {
         let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
-        defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
+        defer { a.spaceSwipe = 0
+            b.spaceSwipe = 0
+        }
         Browsers.rehost(b, over: a)
         XCTAssertEqual(a.spaceSwipe, -120, "still out while its view shows")
         XCTAssertFalse(va.isHidden)
@@ -153,7 +158,9 @@ final class OneWindowRehostTests: XCTestCase {
         let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
-        defer { a.spaceSwipe = 0; b.spaceSwipe = 0 }
+        defer { a.spaceSwipe = 0
+            b.spaceSwipe = 0
+        }
         Browsers.rehost(b, over: a)
         Browsers.slot(of: wa)?.endMove()
         XCTAssertEqual(a.spaceSwipe, 0)
@@ -180,7 +187,8 @@ final class OneWindowRehostTests: XCTestCase {
     func testRehostBackBeforeTheMove() throws {
         let (a, b) = tuckedPair()
         let wa = try XCTUnwrap(a.window), wb = try XCTUnwrap(b.window)
-        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first), vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
+        let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first),
+            vb = try XCTUnwrap(Browsers.slot(of: wb)?.shown.first)
         let before = (views(wa), views(wb))
         Browsers.rehost(b, over: a)
         Browsers.rehost(a, over: b)
@@ -253,8 +261,12 @@ final class OneWindowRehostTests: XCTestCase {
     /// view is SwiftUI's and stays; the slot changes instead.
     func testRehostTradesTheSceneWindowBothWays() throws {
         let scene = SceneSlot.shared.browser
-        let sceneWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800),
-                                   styleMask: [.titled], backing: .buffered, defer: true)
+        let sceneWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
         sceneWindow.isReleasedWhenClosed = false
         scene.window = sceneWindow
         defer { scene.window = nil }
@@ -285,7 +297,8 @@ extension XCTestCase {
     /// teardown block added later.
     @MainActor func tuckedPair() -> (Browser, Browser) {
         let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
-        a.tucked = true; b.tucked = true
+        a.tucked = true
+        b.tucked = true
         Browsers.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         Browsers.open(b, frame: NSRect(x: 50, y: 50, width: 700, height: 500))
         addTeardownBlock {

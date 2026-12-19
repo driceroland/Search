@@ -27,7 +27,7 @@ final class MarkdownDocument: ObservableObject {
     private var revision: Revision
     private var savedText: String
 
-    nonisolated private static let bom = Data([0xEF, 0xBB, 0xBF])
+    private nonisolated static let bom = Data([0xEF, 0xBB, 0xBF])
     private let bomLength: Int
     private let returnEnding: String?
 
@@ -110,7 +110,8 @@ final class MarkdownDocument: ObservableObject {
         let bytes = isDirty ? try encodeDraft() : revision.bytes
 
         let (savedURL, savedRevision) = try Self.coordinated(
-            at: destination, writing: savingAs ? .forReplacing : []
+            at: destination,
+            writing: savingAs ? .forReplacing : []
         ) { target -> (URL, Revision) in
             try Self.checkLocal(target, allowMissing: savingAs)
             let existing = try Revision(ifPresentAt: target)
@@ -165,7 +166,7 @@ final class MarkdownDocument: ObservableObject {
         return bytes
     }
 
-    nonisolated private static func uniformReturnEnding(in text: String) -> String? {
+    private nonisolated static func uniformReturnEnding(in text: String) -> String? {
         let characters = text as NSString
         guard characters.range(of: "\r", options: .literal).location != NSNotFound else { return nil }
         if characters.range(of: "\n", options: .literal).location == NSNotFound { return "\r" }
@@ -176,8 +177,12 @@ final class MarkdownDocument: ObservableObject {
 
     private static func replace(_ url: URL, existing: Bool, with bytes: Data) throws -> URL {
         let manager = FileManager.default
-        let directory = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                        appropriateFor: url, create: true)
+        let directory = try manager.url(
+            for: .itemReplacementDirectory,
+            in: .userDomainMask,
+            appropriateFor: url,
+            create: true
+        )
         var cleanup = true
         defer { if cleanup { try? manager.removeItem(at: directory) } }
         let staged = directory.appendingPathComponent("draft")
@@ -199,10 +204,12 @@ final class MarkdownDocument: ObservableObject {
         return url
     }
 
-    nonisolated private static func checkLocal(_ url: URL, allowMissing: Bool = false) throws {
-        guard url.isFileURL, url.path.hasPrefix("/"),
-              url.host == nil || url.host == "" || url.host?.lowercased() == "localhost",
-              try url.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
+    private nonisolated static func checkLocal(_ url: URL, allowMissing: Bool = false) throws {
+        guard
+            url.isFileURL,
+            url.path.hasPrefix("/"),
+            url.host == nil || url.host == "" || url.host?.lowercased() == "localhost",
+            try url.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
         else { throw DocumentError.notLocal }
         // The coordinator itself can open the target before calling its accessor.
         // Preflight special files here as well as checking the descriptor inside.
@@ -216,8 +223,11 @@ final class MarkdownDocument: ObservableObject {
 
     /// A nil writing option requests a read. Never use the uncoordinated URL
     /// inside an accessor: a presenter may have moved the item while we waited.
-    nonisolated private static func coordinated<T>(at url: URL, writing: NSFileCoordinator.WritingOptions?,
-                                                   _ body: (URL) throws -> T) throws -> T {
+    private nonisolated static func coordinated<T>(
+        at url: URL,
+        writing: NSFileCoordinator.WritingOptions?,
+        _ body: (URL) throws -> T
+    ) throws -> T {
         let coordinator = NSFileCoordinator()
         var error: NSError?
         var result: Result<T, Error>?

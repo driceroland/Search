@@ -59,9 +59,22 @@ final class SelectedAddressTests: XCTestCase {
     /// Link (and Copy Clean Link), as the link's menu has no Search with.
     func testWhereTheItemGoes() {
         XCTAssertEqual(SelectedAddress.place(in: ["WKMenuItemIdentifierCopy", "WKMenuItemIdentifierSearchWeb"]), 1)
-        XCTAssertEqual(SelectedAddress.place(in: ["WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierCopyLink",
-                                                  "WKMenuItemIdentifierShareMenu"]), 2)
-        XCTAssertEqual(SelectedAddress.place(in: ["WKMenuItemIdentifierCopyLink", "SearchCopyCleanLink", "WKMenuItemIdentifierShareMenu"]), 2)
+        XCTAssertEqual(
+            SelectedAddress.place(in: [
+                "WKMenuItemIdentifierOpenLinkInNewWindow",
+                "WKMenuItemIdentifierCopyLink",
+                "WKMenuItemIdentifierShareMenu",
+            ]),
+            2
+        )
+        XCTAssertEqual(
+            SelectedAddress.place(in: [
+                "WKMenuItemIdentifierCopyLink",
+                "SearchCopyCleanLink",
+                "WKMenuItemIdentifierShareMenu",
+            ]),
+            2
+        )
         XCTAssertEqual(SelectedAddress.place(in: ["WKMenuItemIdentifierCopyLink"]), 1)
         XCTAssertNil(SelectedAddress.place(in: ["WKMenuItemIdentifierReload", "WKMenuItemIdentifierInspectElement"]))
     }

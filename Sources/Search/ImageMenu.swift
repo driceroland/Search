@@ -138,14 +138,15 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
             }
             return
         }
-        guard let body = message.body as? [String: Any],
-              let src = body["src"] as? String,
-              let url = URL(string: src),
-              // The page names this address and the menu carries it into the
-              // app's own opening, copying and downloading: only the schemes
-              // a picture arrives by are let through. The script above
-              // already checks, but any page can post to this handler.
-              ["http", "https", "data", "blob"].contains(url.scheme?.lowercased() ?? "")
+        guard
+            let body = message.body as? [String: Any],
+            let src = body["src"] as? String,
+            let url = URL(string: src),
+            // The page names this address and the menu carries it into the
+            // app's own opening, copying and downloading: only the schemes
+            // a picture arrives by are let through. The script above
+            // already checks, but any page can post to this handler.
+            ["http", "https", "data", "blob"].contains(url.scheme?.lowercased() ?? "")
         else { return }
         MainActor.assumeIsolated { [weak self] in
             guard let self, let tab else { return }
@@ -164,11 +165,15 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
 /// an extension may have right-click items, WebKit's, which alone has them.
 enum PictureMenu {
     static let linkItems: Set<String> = [
-        "WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow",
-        "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierCopyLink",
+        "WKMenuItemIdentifierOpenLink",
+        "WKMenuItemIdentifierOpenLinkInNewWindow",
+        "WKMenuItemIdentifierDownloadLinkedFile",
+        "WKMenuItemIdentifierCopyLink",
     ]
     static let pictureItems: Set<String> = [
-        "WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage",
+        "WKMenuItemIdentifierOpenImageInNewWindow",
+        "WKMenuItemIdentifierDownloadImage",
+        "WKMenuItemIdentifierCopyImage",
     ]
 
     /// Whether WebKit's menu, its items' identifiers in order, gives way to
@@ -187,8 +192,13 @@ enum PictureMenu {
     /// Image and Download Image done by this app (`retarget`) and Copy Image
     /// Address under Copy Image.
     @MainActor
-    static func shape(_ menu: NSMenu, picture url: URL?, keep: Bool, items: (URL) -> [NSMenuItem],
-                      retarget: (NSMenuItem) -> Void) -> Bool {
+    static func shape(
+        _ menu: NSMenu,
+        picture url: URL?,
+        keep: Bool,
+        items: (URL) -> [NSMenuItem],
+        retarget: (NSMenuItem) -> Void
+    ) -> Bool {
         let identifiers = menu.items.compactMap { $0.identifier?.rawValue }
         if let url, replaces(identifiers, keep: keep) {
             let own = items(url)
@@ -199,7 +209,10 @@ enum PictureMenu {
             }
         }
         guard let url else { return false }
-        for item in menu.items where ["WKMenuItemIdentifierCopyImage", "WKMenuItemIdentifierDownloadImage"].contains(item.identifier?.rawValue ?? "") {
+        for item in menu.items
+            where ["WKMenuItemIdentifierCopyImage", "WKMenuItemIdentifierDownloadImage"]
+            .contains(item.identifier?.rawValue ?? "")
+        {
             retarget(item)
         }
         if let copy = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyImage" }) {
@@ -224,7 +237,11 @@ extension Browser {
     /// rest of the run after a proxy was turned on.
     static func fetcher(like store: WKWebsiteDataStore) -> URLSession {
         let place = BrowserProxy.shared.place(of: store)
-        return ProxyNetwork.kept("copy-image", for: place?.profile ?? Profile.personalID, private: place?.inPrivate ?? false) {
+        return ProxyNetwork.kept(
+            "copy-image",
+            for: place?.profile ?? Profile.personalID,
+            private: place?.inPrivate ?? false
+        ) {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
@@ -269,8 +286,12 @@ extension Browser {
         // As a link's menu has it: the picture beside its page (idea 474).
         // Only from a tab in the row, which a pair can be made with, and
         // only an address a tab can show again.
-        if prefs.splitView, !tab.bench, tabs.contains(where: { $0.id == tab.id }),
-           ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+        if
+            prefs.splitView,
+            !tab.bench,
+            tabs.contains(where: { $0.id == tab.id }),
+            ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        {
             menu.addItem(ImageMenuItem("Open Image in Split View") { [weak self] in
                 self?.openLinkBeside(url, from: tab)
             })
@@ -295,7 +316,11 @@ extension Browser {
     /// promise doesn't always give it back on a paste.
     func copyImage(at url: URL, in tab: Tab) {
         Task {
-            guard let data = await imageData(at: url, in: tab), Browser.reasonable(data), let image = NSImage(data: data) else {
+            guard
+                let data = await imageData(at: url, in: tab),
+                Browser.reasonable(data),
+                let image = NSImage(data: data)
+            else {
                 announce("Couldn't copy that image")
                 return
             }
@@ -336,10 +361,14 @@ extension Browser {
     /// A picture this process may decode: one of its frames at most
     /// `mostPixels`, read from its header before anything is unpacked.
     nonisolated static func reasonable(_ data: Data) -> Bool {
-        guard data.count <= largestImage,
-              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetCount(source) > 0,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard
+            data.count <= largestImage,
+            let source = CGImageSourceCreateWithData(
+                data as CFData,
+                [kCGImageSourceShouldCache: false] as CFDictionary
+            ),
+            CGImageSourceGetCount(source) > 0,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { return false }
         let w = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         let h = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
@@ -398,7 +427,9 @@ private final class ImageFetch: NSObject, URLSessionDataDelegate, @unchecked Sen
     }
 
     func urlSession(
-        _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
         let fine = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? true

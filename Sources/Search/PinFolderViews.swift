@@ -43,8 +43,10 @@ struct PinFolderHeading: View {
         Group {
             if compact { short } else { long }
         }
-        .background(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
-            .fill(target ? greys.wash : (hovering ? greys.hover : (compact ? greys.tile : .clear))))
+        .background(
+            RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
+                .fill(target ? greys.wash : (hovering ? greys.hover : (compact ? greys.tile : .clear)))
+        )
         .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous))
         .onTapGesture { if interactive && !editing { browser.togglePinFolder(folder.id) } }
         .onHover { on in
@@ -56,8 +58,10 @@ struct PinFolderHeading: View {
         .background { if measured { FolderPeek.Holder(spot: spot) } }
         .onDisappear { if measured { FolderPeek.gone(folder.id, from: browser) } }
         .contextMenu { if interactive { menu } }
-        .popover(isPresented: $choosingColor,
-                 hangingFrom: prefs.sidePosition == .right ? .leading : .trailing) {
+        .popover(
+            isPresented: $choosingColor,
+            hangingFrom: prefs.sidePosition == .right ? .leading : .trailing
+        ) {
             ColourSwatches(selected: folder.paletteIndex ?? 0) {
                 browser.setPinFolderColor(folder.id, to: $0)
             }
@@ -80,9 +84,14 @@ struct PinFolderHeading: View {
         .frame(maxWidth: .infinity)
         .frame(height: GroupHeading.compactHeight)
         // The peek says its name, and more.
-        .help(peeks ? "" : folder.collapsed ? "\(folder.name) — folded" : (tip.isEmpty ? folder.name : "\(folder.name) — \(tip)"))
-        .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),
-                 hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing) {
+        .help(
+            peeks ? "" : folder
+                .collapsed ? "\(folder.name) — folded" : (tip.isEmpty ? folder.name : "\(folder.name) — \(tip)")
+        )
+        .popover(
+            isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),
+            hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing
+        ) {
             field
                 .frame(width: 160)
                 .padding(10)
@@ -221,7 +230,11 @@ struct PinFolderHeading: View {
             if !others.isEmpty { Divider() }
             ForEach(others, id: \.folder.id) { entry in
                 Button(entry.title) { browser.movePinFolder(folder.id, into: entry.folder.id) }
-                    .disabled(folder.parent == entry.folder.id || !PinTree.canMove(folder.id, into: entry.folder.id, in: folders))
+                    .disabled(folder.parent == entry.folder.id || !PinTree.canMove(
+                        folder.id,
+                        into: entry.folder.id,
+                        in: folders
+                    ))
             }
         }
         if browser.showsSpaces && browser.prefs.showsPinFolders {
@@ -298,7 +311,9 @@ struct PinFolderBand: Equatable {
             if case .folder(let folder, let depth) = line, let color = folder.paletteIndex {
                 stack.append((depth, folder.id, color))
             }
-            guard let top = stack.last else { previous = nil; continue }
+            guard let top = stack.last else { previous = nil
+                continue
+            }
             let joins = previous.flatMap { pieces[$0]?.folder } == top.folder
             if joins, let previous { pieces[previous]?.last = false }
             pieces[line.id] = Self(folder: top.folder, color: top.color, first: !joins)
@@ -311,13 +326,16 @@ struct PinFolderBand: Equatable {
     func background(compact: Bool, dark: Bool, gap: CGFloat) -> some View {
         if let opacity = Spaces.wash(color, dark: dark) {
             let radius: CGFloat = compact ? 6 : 9
-            UnevenRoundedRectangle(topLeadingRadius: first ? radius : 0,
-                                   bottomLeadingRadius: last ? radius : 0,
-                                   bottomTrailingRadius: last ? radius : 0,
-                                   topTrailingRadius: first ? radius : 0, style: .continuous)
-                .fill(Spaces.colours[color].opacity(opacity))
-                .padding(.bottom, last ? 0 : -gap)
-                .allowsHitTesting(false)
+            UnevenRoundedRectangle(
+                topLeadingRadius: first ? radius : 0,
+                bottomLeadingRadius: last ? radius : 0,
+                bottomTrailingRadius: last ? radius : 0,
+                topTrailingRadius: first ? radius : 0,
+                style: .continuous
+            )
+            .fill(Spaces.colours[color].opacity(opacity))
+            .padding(.bottom, last ? 0 : -gap)
+            .allowsHitTesting(false)
         }
     }
 }
@@ -375,7 +393,9 @@ struct FeedItemRow: View {
 /// The folders as a menu lists them: in drawn order, each set in under the
 /// one that holds it.
 enum PinFolderMenu {
-    struct Entry { let folder: PinFolder; let title: String }
+    struct Entry { let folder: PinFolder
+        let title: String
+    }
 
     /// A live folder is left out: nothing is moved into one.
     static func entries(_ folders: [PinFolder]) -> [Entry] {

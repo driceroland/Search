@@ -366,7 +366,13 @@ private final class LensRoom: NSView {
         // scaleEffect does, even when the layer is anchored at a corner.
         let dx = (0.5 - layer.anchorPoint.x) * frame.width * (1 - stretch.width)
         let dy = (0.5 - layer.anchorPoint.y) * frame.height * (1 - stretch.height)
-        layer.setAffineTransform(CGAffineTransform(a: stretch.width, b: 0, c: 0, d: stretch.height,
-                                                  tx: frame.minX - origin.x + dx, ty: frame.minY - origin.y + dy))
+        layer.setAffineTransform(CGAffineTransform(
+            a: stretch.width,
+            b: 0,
+            c: 0,
+            d: stretch.height,
+            tx: frame.minX - origin.x + dx,
+            ty: frame.minY - origin.y + dy
+        ))
     }
 }

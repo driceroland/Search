@@ -1,7 +1,7 @@
-import Foundation
-import XCTest
 import AppKit
 import CloudKit
+import Foundation
+import XCTest
 @testable import Search
 
 /// Sync with iCloud (ICloudSync.swift), against SYNC.md in Search-iOS: the
@@ -53,10 +53,17 @@ final class ICloudSyncTests: XCTestCase {
             cloud = []
             for record in incoming { sync?.arrived(record.key, data: record.data, at: record.at, fields: nil) }
         }
-        func send() async throws { check("send"); sends += 1 }
-        func eraseZone() async throws { check("eraseZone"); erased = true }
+        func send() async throws { check("send")
+            sends += 1
+        }
+        func eraseZone() async throws { check("eraseZone")
+            erased = true
+        }
         var accountAsks = 0
-        func account() async -> ICloudSync.Account { check("account"); accountAsks += 1; return state }
+        func account() async -> ICloudSync.Account { check("account")
+            accountAsks += 1
+            return state
+        }
         func close() {}
     }
 
@@ -77,18 +84,29 @@ final class ICloudSyncTests: XCTestCase {
         var groupList: [DeviceTabs.Group]?
         func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { groupList }
         func spaces() -> [Space] { spaceList }
-        func adopt(spaces: [Space], removing: Bool) { spaceList = spaces; removedSpaces = removing; adopted.append("spaces") }
+        func adopt(spaces: [Space], removing: Bool) { spaceList = spaces
+            removedSpaces = removing
+            adopted.append("spaces")
+        }
         func pins(_ space: UUID) -> [PinDef] { pinList[space] ?? [] }
-        func adopt(pins: [PinDef], space: UUID) { pinList[space] = pins; adopted.append("pins") }
+        func adopt(pins: [PinDef], space: UUID) { pinList[space] = pins
+            adopted.append("pins")
+        }
         func pinFolders(_ space: UUID) -> [PinFolder] { folderList[space] ?? [] }
-        func adopt(pinFolders: [PinFolder], space: UUID) { folderList[space] = PinTree.sanitized(pinFolders); adopted.append("folders") }
+        func adopt(pinFolders: [PinFolder], space: UUID) { folderList[space] = PinTree.sanitized(pinFolders)
+            adopted.append("folders")
+        }
         /// Pinned rows, as MacSide.showRows: on unless chosen either way.
         var rows: Bool? = nil
         func showRows() { if rows == nil { rows = true } }
         func bookmarks() -> [Bookmark] { marks }
-        func adopt(bookmarks: [Bookmark]) { marks = bookmarks; adopted.append("bookmarks") }
+        func adopt(bookmarks: [Bookmark]) { marks = bookmarks
+            adopted.append("bookmarks")
+        }
         func settings() -> SharedSettings { shared }
-        func adopt(settings: SharedSettings) { shared = settings; adopted.append("settings") }
+        func adopt(settings: SharedSettings) { shared = settings
+            adopted.append("settings")
+        }
         var spacesOn = true
         /// Spaces switched here by hand, either way, as Settings' key says:
         /// nil for a switch never touched (a fresh install's).
@@ -120,8 +138,18 @@ final class ICloudSyncTests: XCTestCase {
         super.tearDown()
     }
 
-    private func make(_ mac: FakeMac, _ engine: FakeEngine, available: Bool = true, defaults: UserDefaults? = nil) -> ICloudSync {
-        let sync = ICloudSync(local: mac, defaults: defaults ?? self.defaults, file: nil, available: available) { owner, _ in
+    private func make(
+        _ mac: FakeMac,
+        _ engine: FakeEngine,
+        available: Bool = true,
+        defaults: UserDefaults? = nil
+    ) -> ICloudSync {
+        let sync = ICloudSync(
+            local: mac,
+            defaults: defaults ?? self.defaults,
+            file: nil,
+            available: available
+        ) { owner, _ in
             engine.sync = owner
             return engine
         }
@@ -149,9 +177,21 @@ final class ICloudSyncTests: XCTestCase {
     // MARK: - the shapes, as the iPhone writes and reads them
 
     /// The iPhone's own types (Sources/Sync.swift there), field for field.
-    struct PhonePin: Codable, Equatable { var id: UUID; var letter: String; var home: String; var title: String; var name: String? }
-    struct PhoneBookmark: Codable, Equatable { var id: UUID; var title: String; var url: String?; var children: [PhoneBookmark]? }
-    struct PhoneSpace: Codable, Equatable { var id: UUID; var name: String; var icon: String? }
+    struct PhonePin: Codable, Equatable { var id: UUID
+        var letter: String
+        var home: String
+        var title: String
+        var name: String?
+    }
+    struct PhoneBookmark: Codable, Equatable { var id: UUID
+        var title: String
+        var url: String?
+        var children: [PhoneBookmark]?
+    }
+    struct PhoneSpace: Codable, Equatable { var id: UUID
+        var name: String
+        var icon: String?
+    }
 
     func testTheIPhonesJSONReadsHere() throws {
         // As the iPhone writes them: sorted keys, dates as seconds since 2001.
@@ -175,13 +215,20 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(tabs.tabs, [DeviceTabs.Page(url: "https://example.com/", title: "Example")])
 
         let settings = try JSONDecoder().decode(SharedSettings.self, from: Data(#"{"look":"dark"}"#.utf8))
-        XCTAssertEqual(settings, SharedSettings(engine: nil, custom: nil, look: "dark"), "missing optional keys are nil")
+        XCTAssertEqual(
+            settings,
+            SharedSettings(engine: nil, custom: nil, look: "dark"),
+            "missing optional keys are nil"
+        )
     }
 
     func testWhatTheMacWritesReadsOnTheIPhone() throws {
         let def = PinDef(id: UUID(), letter: "g", home: "https://github.com/", title: "GitHub", name: nil)
         let back = try JSONDecoder().decode([PhonePin].self, from: json([def]))
-        XCTAssertEqual(back, [PhonePin(id: def.id, letter: "g", home: "https://github.com/", title: "GitHub", name: nil)])
+        XCTAssertEqual(
+            back,
+            [PhonePin(id: def.id, letter: "g", home: "https://github.com/", title: "GitHub", name: nil)]
+        )
         XCTAssertFalse(text(json([def])).contains("listed"), "a pin with no row or folder writes neither")
 
         let mark = Bookmark.folder("Work", [Bookmark.site("Docs", URL(string: "https://docs.example.com/")!)])
@@ -193,7 +240,10 @@ final class ICloudSyncTests: XCTestCase {
         space.downloads = "/Users/someone/Downloads/Work"
         let up = json([ICloudMerge.forCloud(space)])
         XCTAssertFalse(text(up).contains("downloads"), "a space's downloads folder is this Mac's")
-        XCTAssertEqual(try JSONDecoder().decode([PhoneSpace].self, from: up), [PhoneSpace(id: space.id, name: "Work", icon: "briefcase")])
+        XCTAssertEqual(
+            try JSONDecoder().decode([PhoneSpace].self, from: up),
+            [PhoneSpace(id: space.id, name: "Work", icon: "briefcase")]
+        )
 
         let tabs = DeviceTabs(name: "Mac", platform: "macos", at: Date(timeIntervalSinceReferenceDate: 100), tabs: [])
         XCTAssertEqual(text(json(tabs)), #"{"at":100,"name":"Mac","platform":"macos","tabs":[]}"#)
@@ -201,16 +251,24 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     func testOnlyTheFourSettingsGo() throws {
-        let data = json(SharedSettings(engine: "duckduckgo", custom: "https://x.example/?q=%s",
-                                       suggest: "https://suggest.example/complete?q=%s", look: "dark"))
+        let data = json(SharedSettings(
+            engine: "duckduckgo",
+            custom: "https://x.example/?q=%s",
+            suggest: "https://suggest.example/complete?q=%s",
+            look: "dark"
+        ))
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys.sorted()
         XCTAssertEqual(keys, ["custom", "engine", "look", "suggest"])
         // Values this build doesn't know are passed over, not guessed at.
         let prefs = Shared.prefs
         let engine = prefs.engine, look = prefs.look, suggest = prefs.customSuggest
         defer { prefs.customSuggest = suggest }
-        ICloudMerge.apply(SharedSettings(engine: "altavista", custom: nil, suggest: "https://s.example/?q=%s",
-                                         look: "sepia"), to: prefs)
+        ICloudMerge.apply(SharedSettings(
+            engine: "altavista",
+            custom: nil,
+            suggest: "https://s.example/?q=%s",
+            look: "sepia"
+        ), to: prefs)
         XCTAssertEqual(prefs.engine, engine)
         XCTAssertEqual(prefs.look, look)
         XCTAssertEqual(prefs.customSuggest, "https://s.example/?q=%s")
@@ -220,7 +278,10 @@ final class ICloudSyncTests: XCTestCase {
         let prefs = Shared.prefs
         let was = prefs.customSuggest
         defer { prefs.customSuggest = was }
-        ICloudMerge.apply(SharedSettings(engine: nil, custom: nil, suggest: "https://s.example/?q=%s", look: nil), to: prefs)
+        ICloudMerge.apply(
+            SharedSettings(engine: nil, custom: nil, suggest: "https://s.example/?q=%s", look: nil),
+            to: prefs
+        )
         XCTAssertEqual(prefs.customSuggest, "https://s.example/?q=%s")
         ICloudMerge.apply(SharedSettings(engine: nil, custom: nil, suggest: "", look: nil), to: prefs)
         XCTAssertEqual(prefs.customSuggest, "", "an empty address clears it")
@@ -232,17 +293,27 @@ final class ICloudSyncTests: XCTestCase {
     // MARK: - SYNC.md's examples, as written there (its "…" ids made whole)
 
     private static let examples: [(key: String, json: String)] = [
-        ("device.6F1C0000-0000-4000-8000-000000000001",
-         #"{"at":785164000,"name":"iPhone","platform":"ios","tabs":[{"title":"Example Domain","url":"https://example.com/"}]}"#),
-        ("pins.00000000-0000-0000-0000-000000000001",
-         #"[{"home":"https://mail.google.com/","id":"0E4B0000-0000-4000-8000-000000000002","letter":"M","title":"Inbox"},"#
-         + #"{"folder":"F0F00000-0000-4000-8000-000000000003","home":"https://github.com/","id":"7A2D0000-0000-4000-8000-000000000004","letter":"G","listed":true,"title":"GitHub"}]"#),
-        ("bookmarks",
-         #"[{"id":"B0000000-0000-4000-8000-000000000005","title":"Reading","children":[{"id":"B0000000-0000-4000-8000-000000000006","title":"Example","url":"https://example.com/"}]},"#
-         + #"{"id":"B0000000-0000-4000-8000-000000000007","title":"Office Commun","url":"https://officecommun.com/"}]"#),
-        ("spaces",
-         #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":0,"icon":"house"},"#
-         + #"{"id":"5BAC0000-0000-4000-8000-000000000008","name":"Work","colour":3,"icon":"briefcase"}]"#),
+        (
+            "device.6F1C0000-0000-4000-8000-000000000001",
+            #"{"at":785164000,"name":"iPhone","platform":"ios","tabs":[{"title":"Example Domain","url":"https://example.com/"}]}"#
+        ),
+        (
+            "pins.00000000-0000-0000-0000-000000000001",
+            #"[{"home":"https://mail.google.com/","id":"0E4B0000-0000-4000-8000-000000000002","letter":"M","title":"Inbox"},"#
+                +
+                #"{"folder":"F0F00000-0000-4000-8000-000000000003","home":"https://github.com/","id":"7A2D0000-0000-4000-8000-000000000004","letter":"G","listed":true,"title":"GitHub"}]"#
+        ),
+        (
+            "bookmarks",
+            #"[{"id":"B0000000-0000-4000-8000-000000000005","title":"Reading","children":[{"id":"B0000000-0000-4000-8000-000000000006","title":"Example","url":"https://example.com/"}]},"#
+                +
+                #"{"id":"B0000000-0000-4000-8000-000000000007","title":"Office Commun","url":"https://officecommun.com/"}]"#
+        ),
+        (
+            "spaces",
+            #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":0,"icon":"house"},"#
+                + #"{"id":"5BAC0000-0000-4000-8000-000000000008","name":"Work","colour":3,"icon":"briefcase"}]"#
+        ),
         ("settings", #"{"custom":"","engine":"duckduckgo","look":"system","suggest":""}"#),
     ]
 
@@ -258,15 +329,35 @@ final class ICloudSyncTests: XCTestCase {
             let written: Data?
             switch key {
             case _ where key.hasPrefix("device."):
-                written = ICloudMerge.outgoing(try JSONDecoder().decode(DeviceTabs.self, from: data), over: nil, shape: .device)
+                written = ICloudMerge.outgoing(
+                    try JSONDecoder().decode(DeviceTabs.self, from: data),
+                    over: nil,
+                    shape: .device
+                )
             case _ where key.hasPrefix("pins."):
-                written = ICloudMerge.outgoing(try JSONDecoder().decode([PinDef].self, from: data), over: nil, shape: .pins)
+                written = ICloudMerge.outgoing(
+                    try JSONDecoder().decode([PinDef].self, from: data),
+                    over: nil,
+                    shape: .pins
+                )
             case "bookmarks":
-                written = ICloudMerge.outgoing(try JSONDecoder().decode([Bookmark].self, from: data), over: nil, shape: .bookmarks)
+                written = ICloudMerge.outgoing(
+                    try JSONDecoder().decode([Bookmark].self, from: data),
+                    over: nil,
+                    shape: .bookmarks
+                )
             case "spaces":
-                written = ICloudMerge.outgoing(try JSONDecoder().decode([Space].self, from: data).map(ICloudMerge.forCloud), over: nil, shape: .spaces)
+                written = ICloudMerge.outgoing(
+                    try JSONDecoder().decode([Space].self, from: data).map(ICloudMerge.forCloud),
+                    over: nil,
+                    shape: .spaces
+                )
             default:
-                written = ICloudMerge.outgoing(try JSONDecoder().decode(SharedSettings.self, from: data), over: nil, shape: .settings)
+                written = ICloudMerge.outgoing(
+                    try JSONDecoder().decode(SharedSettings.self, from: data),
+                    over: nil,
+                    shape: .settings
+                )
             }
             XCTAssertNotNil(object(data), key)
             XCTAssertNotNil(object(written), key)
@@ -307,7 +398,10 @@ final class ICloudSyncTests: XCTestCase {
 
     /// SYNC.md's engine and look values are exactly the Mac's.
     func testEngineAndLookValuesMatchTheContract() {
-        XCTAssertEqual(Engine.allCases.map(\.rawValue), ["google", "duckduckgo", "bing", "ecosia", "startpage", "kagi", "brave", "qwant", "custom"])
+        XCTAssertEqual(
+            Engine.allCases.map(\.rawValue),
+            ["google", "duckduckgo", "bing", "ecosia", "startpage", "kagi", "brave", "qwant", "custom"]
+        )
         XCTAssertEqual(Look.allCases.map(\.rawValue), ["light", "dark", "system"])
     }
 
@@ -321,17 +415,42 @@ final class ICloudSyncTests: XCTestCase {
             let object = try JSONSerialization.jsonObject(with: ICloudMerge.encode(value)!)
             return Set(((object as? [String: Any]) ?? [:]).keys)
         }
-        let pin = PinDef(id: UUID(), letter: "a", home: "h", title: "t", name: "n", listed: true, folder: UUID(), pair: UUID())
+        let pin = PinDef(
+            id: UUID(),
+            letter: "a",
+            home: "h",
+            title: "t",
+            name: "n",
+            listed: true,
+            folder: UUID(),
+            pair: UUID()
+        )
         XCTAssertEqual(try keys(pin), ICloudMerge.known[.pins])
         let mark = Bookmark(title: "t", url: "u", children: [])
         XCTAssertEqual(try keys(mark), ICloudMerge.known[.bookmarks])
-        var space = Space(id: UUID(), name: "n", colour: 1, icon: "i", sharesSignIns: true, downloads: "/d", profile: UUID())
+        var space = Space(
+            id: UUID(),
+            name: "n",
+            colour: 1,
+            icon: "i",
+            sharesSignIns: true,
+            downloads: "/d",
+            profile: UUID()
+        )
         space.gradient = SpaceGradient(colours: ["#000000", "#FFFFFF"])
         space.strength = .vivid
         XCTAssertEqual(try keys(space), ICloudMerge.known[.spaces])
-        XCTAssertEqual(try keys(SharedSettings(engine: "e", custom: "c", suggest: "s", look: "l")),
-                       ICloudMerge.known[.settings])
-        let folder = ICloudMerge.CloudFolder(id: UUID(), name: "n", parent: UUID(), feed: URL(string: "https://f.example/feed"), color: 3)
+        XCTAssertEqual(
+            try keys(SharedSettings(engine: "e", custom: "c", suggest: "s", look: "l")),
+            ICloudMerge.known[.settings]
+        )
+        let folder = ICloudMerge.CloudFolder(
+            id: UUID(),
+            name: "n",
+            parent: UUID(),
+            feed: URL(string: "https://f.example/feed"),
+            color: 3
+        )
         XCTAssertEqual(try keys(folder), ICloudMerge.known[.folders])
     }
 
@@ -365,7 +484,11 @@ final class ICloudSyncTests: XCTestCase {
         let marks = #"[{"id":"\#(folder.uuidString)","title":"F","colour":"red","children":[{"id":"\#(site.uuidString)","title":"S","url":"https://s.example/","tags":["x"]}]}]"#
         var tree = try JSONDecoder().decode([Bookmark].self, from: Data(marks.utf8))
         tree[0].children![0].title = "Site"
-        let outMarks = try XCTUnwrap(object(ICloudMerge.outgoing(tree, over: ICloudMerge.canonical(Data(marks.utf8)), shape: .bookmarks)) as? [[String: Any]])
+        let outMarks = try XCTUnwrap(object(ICloudMerge.outgoing(
+            tree,
+            over: ICloudMerge.canonical(Data(marks.utf8)),
+            shape: .bookmarks
+        )) as? [[String: Any]])
         XCTAssertEqual(outMarks[0]["colour"] as? String, "red")
         let child = (outMarks[0]["children"] as? [[String: Any]])?.first
         XCTAssertEqual(child?["title"] as? String, "Site")
@@ -374,13 +497,20 @@ final class ICloudSyncTests: XCTestCase {
         let spaces = #"[{"id":"\#(space.uuidString)","name":"W","colour":2,"wallpaper":"dunes"}]"#
         var list = try JSONDecoder().decode([Space].self, from: Data(spaces.utf8))
         list[0].name = "Work"
-        let outSpaces = try XCTUnwrap(object(ICloudMerge.outgoing(list, over: ICloudMerge.canonical(Data(spaces.utf8)), shape: .spaces)) as? [[String: Any]])
+        let outSpaces = try XCTUnwrap(object(ICloudMerge.outgoing(
+            list,
+            over: ICloudMerge.canonical(Data(spaces.utf8)),
+            shape: .spaces
+        )) as? [[String: Any]])
         XCTAssertEqual(outSpaces[0]["name"] as? String, "Work")
         XCTAssertEqual(outSpaces[0]["wallpaper"] as? String, "dunes")
 
         let settings = #"{"engine":"kagi","look":"dark","zoom":1.25}"#
-        let outSettings = try XCTUnwrap(object(ICloudMerge.outgoing(SharedSettings(engine: "bing", custom: "", look: "dark"),
-                                                                     over: ICloudMerge.canonical(Data(settings.utf8)), shape: .settings)) as? [String: Any])
+        let outSettings = try XCTUnwrap(object(ICloudMerge.outgoing(
+            SharedSettings(engine: "bing", custom: "", look: "dark"),
+            over: ICloudMerge.canonical(Data(settings.utf8)),
+            shape: .settings
+        )) as? [String: Any])
         XCTAssertEqual(outSettings["engine"] as? String, "bing")
         XCTAssertEqual(outSettings["zoom"] as? Double, 1.25)
     }
@@ -398,8 +528,10 @@ final class ICloudSyncTests: XCTestCase {
             (url: URL(string: "http://b.example/"), title: "B", shy: false, pinned: false),
             (url: URL(string: "https://a.example/"), title: "A again", shy: false, pinned: false),
         ])
-        XCTAssertEqual(pages, [DeviceTabs.Page(url: "https://a.example/", title: "A"),
-                               DeviceTabs.Page(url: "http://b.example/", title: "B")])
+        XCTAssertEqual(pages, [
+            DeviceTabs.Page(url: "https://a.example/", title: "A"),
+            DeviceTabs.Page(url: "http://b.example/", title: "B"),
+        ])
     }
 
     func testTabsGoUpOnlyWhenTheListChanges() async {
@@ -419,10 +551,19 @@ final class ICloudSyncTests: XCTestCase {
     func testOtherDevicesTabsShowAndOurOwnRecordIsNotOneOfThem() async {
         let mac = FakeMac(), engine = FakeEngine()
         let sync = await joined(mac, engine)
-        let phone = DeviceTabs(name: "iPhone", platform: "ios", at: Date(),
-                               tabs: [DeviceTabs.Page(url: "https://recipes.example/soup", title: "Leek soup")])
+        let phone = DeviceTabs(
+            name: "iPhone",
+            platform: "ios",
+            at: Date(),
+            tabs: [DeviceTabs.Page(url: "https://recipes.example/soup", title: "Leek soup")]
+        )
         sync.arrived("device.PHONE-1", data: json(phone), at: Date(), fields: nil)
-        sync.arrived(sync.ledger.deviceKey, data: json(DeviceTabs(name: "x", platform: "macos", at: Date(), tabs: [])), at: .distantPast, fields: nil)
+        sync.arrived(
+            sync.ledger.deviceKey,
+            data: json(DeviceTabs(name: "x", platform: "macos", at: Date(), tabs: [])),
+            at: .distantPast,
+            fields: nil
+        )
         XCTAssertEqual(sync.others.keys.sorted(), ["PHONE-1"])
         XCTAssertEqual(sync.offers(for: "soup").map(\.url.absoluteString), ["https://recipes.example/soup"])
         XCTAssertEqual(sync.offers(for: "soup").first?.kind, .elsewhere)
@@ -446,23 +587,40 @@ final class ICloudSyncTests: XCTestCase {
         ])
         XCTAssertEqual(pages.map(\.group), [read.id, work.id, work.id, nil], "a private tab never goes, grouped or not")
         let groups = try XCTUnwrap(ICloudMerge.groups([work, read, unused, work], for: pages))
-        XCTAssertEqual(groups, [DeviceTabs.Group(id: read.id, name: "Read", colour: nil, collapsed: nil),
-                                DeviceTabs.Group(id: work.id, name: "Work", colour: 3, collapsed: true)],
-                       "in the order the tabs name them, once each, none left empty")
+        XCTAssertEqual(
+            groups,
+            [
+                DeviceTabs.Group(id: read.id, name: "Read", colour: nil, collapsed: nil),
+                DeviceTabs.Group(id: work.id, name: "Work", colour: 3, collapsed: true),
+            ],
+            "in the order the tabs name them, once each, none left empty"
+        )
         XCTAssertNil(ICloudMerge.groups([work], for: [DeviceTabs.Page(url: "https://x.example/", title: "X")]))
     }
 
     func testWithoutGroupsTheRecordIsTheJSONItAlwaysWas() throws {
-        let tabs = DeviceTabs(name: "Mac", platform: "macos", at: Date(timeIntervalSinceReferenceDate: 100),
-                              tabs: [DeviceTabs.Page(url: "https://a.example/", title: "A")])
+        let tabs = DeviceTabs(
+            name: "Mac",
+            platform: "macos",
+            at: Date(timeIntervalSinceReferenceDate: 100),
+            tabs: [DeviceTabs.Page(url: "https://a.example/", title: "A")]
+        )
         let out = text(ICloudMerge.outgoing(tabs, over: nil, shape: .device))
-        XCTAssertEqual(out, #"{"at":100,"name":"Mac","platform":"macos","tabs":[{"title":"A","url":"https://a.example/"}]}"#)
+        XCTAssertEqual(
+            out,
+            #"{"at":100,"name":"Mac","platform":"macos","tabs":[{"title":"A","url":"https://a.example/"}]}"#
+        )
     }
 
     /// What a Search from before groups (and the iPhone) has: the old shape.
     struct OldDeviceTabs: Codable, Equatable {
-        struct Page: Codable, Equatable { var url: String; var title: String }
-        var name: String; var platform: String; var at: Date; var tabs: [Page]
+        struct Page: Codable, Equatable { var url: String
+            var title: String
+        }
+        var name: String
+        var platform: String
+        var at: Date
+        var tabs: [Page]
     }
 
     func testGroupsGoFromOneMacToAnotherAndAnOlderOneStillReadsTheTabs() async throws {
@@ -470,12 +628,16 @@ final class ICloudSyncTests: XCTestCase {
         let work = UUID(), read = UUID()
         let a = FakeMac(), cloudA = FakeEngine()
         a.deviceName = "Studio"
-        a.tabs = [DeviceTabs.Page(url: "https://w1.example/", title: "W1", group: work),
-                  DeviceTabs.Page(url: "https://w2.example/", title: "W2", group: work),
-                  DeviceTabs.Page(url: "https://r1.example/", title: "R1", group: read),
-                  DeviceTabs.Page(url: "https://loose.example/", title: "Loose")]
-        a.groupList = [DeviceTabs.Group(id: work, name: "Work", colour: 2, collapsed: true),
-                       DeviceTabs.Group(id: read, name: "Read")]
+        a.tabs = [
+            DeviceTabs.Page(url: "https://w1.example/", title: "W1", group: work),
+            DeviceTabs.Page(url: "https://w2.example/", title: "W2", group: work),
+            DeviceTabs.Page(url: "https://r1.example/", title: "R1", group: read),
+            DeviceTabs.Page(url: "https://loose.example/", title: "Loose"),
+        ]
+        a.groupList = [
+            DeviceTabs.Group(id: work, name: "Work", colour: 2, collapsed: true),
+            DeviceTabs.Group(id: read, name: "Read"),
+        ]
         let syncA = await joined(a, cloudA)
         let sent = try XCTUnwrap(syncA.outgoing(syncA.ledger.deviceKey)?.data)
 
@@ -494,7 +656,11 @@ final class ICloudSyncTests: XCTestCase {
         let seen = try XCTUnwrap(syncB.others[id])
         let sections = seen.sections
         XCTAssertEqual(sections.map { $0.group?.name }, ["Work", "Read", nil])
-        XCTAssertEqual(sections.map { $0.pages.map(\.title) }, [["W1", "W2"], ["R1"], ["Loose"]], "each group's tabs in order")
+        XCTAssertEqual(
+            sections.map { $0.pages.map(\.title) },
+            [["W1", "W2"], ["R1"], ["Loose"]],
+            "each group's tabs in order"
+        )
         XCTAssertEqual(sections[0].group?.colour, 2)
         XCTAssertEqual(sections[0].group?.collapsed, true)
         XCTAssertEqual(sections[1].group?.collapsed, nil, "open")
@@ -504,8 +670,12 @@ final class ICloudSyncTests: XCTestCase {
         let old = try JSONDecoder().decode(OldDeviceTabs.self, from: sent)
         XCTAssertEqual(old.tabs.map(\.title), ["W1", "W2", "R1", "Loose"])
         // And its own record, without them, reads here as tabs in no group.
-        let older = try JSONEncoder().encode(OldDeviceTabs(name: "Old Mac", platform: "macos", at: Date(),
-                                                           tabs: [.init(url: "https://o.example/", title: "O")]))
+        let older = try JSONEncoder().encode(OldDeviceTabs(
+            name: "Old Mac",
+            platform: "macos",
+            at: Date(),
+            tabs: [.init(url: "https://o.example/", title: "O")]
+        ))
         syncB.arrived("device.OLD", data: older, at: Date(), fields: nil)
         XCTAssertEqual(syncB.others["OLD"]?.sections.map { $0.group?.name }, [nil])
 
@@ -546,21 +716,31 @@ final class ICloudSyncTests: XCTestCase {
         let shared = UUID()
         let theirs = [pin("m", "https://mail.example/", id: shared)]
         // Ours: one new, one the same page under another id, one the same id.
-        mac.pinList[first] = [pin("n", "https://notes.example/"), pin("m", "https://mail.example/"),
-                              pin("m", "https://mail.example/other", id: shared)]
+        mac.pinList[first] = [
+            pin("n", "https://notes.example/"),
+            pin("m", "https://mail.example/"),
+            pin("m", "https://mail.example/other", id: shared),
+        ]
         let theirMark = Bookmark.site("News", URL(string: "https://news.example/")!)
-        mac.marks = [Bookmark.site("Mine", URL(string: "https://mine.example/")!),
-                     Bookmark.site("News too", URL(string: "https://news.example/")!),
-                     Bookmark.folder("Old", [Bookmark.site("News", URL(string: "https://news.example/")!)])]
+        mac.marks = [
+            Bookmark.site("Mine", URL(string: "https://mine.example/")!),
+            Bookmark.site("News too", URL(string: "https://news.example/")!),
+            Bookmark.folder("Old", [Bookmark.site("News", URL(string: "https://news.example/")!)]),
+        ]
         mac.shared = SharedSettings(engine: "google", custom: "", look: "light")
         let at = Date(timeIntervalSinceNow: -60)
-        engine.cloud = [("pins.\(first.uuidString)", json(theirs), at),
-                        ("bookmarks", json([theirMark]), at),
-                        ("settings", json(SharedSettings(engine: "kagi", custom: "", look: "dark")), at)]
+        engine.cloud = [
+            ("pins.\(first.uuidString)", json(theirs), at),
+            ("bookmarks", json([theirMark]), at),
+            ("settings", json(SharedSettings(engine: "kagi", custom: "", look: "dark")), at),
+        ]
         let sync = await joined(mac, engine)
 
-        XCTAssertEqual(mac.pins(first).map(\.home), ["https://mail.example/", "https://notes.example/"],
-                       "iCloud's, then ours not already there by id or by address")
+        XCTAssertEqual(
+            mac.pins(first).map(\.home),
+            ["https://mail.example/", "https://notes.example/"],
+            "iCloud's, then ours not already there by id or by address"
+        )
         XCTAssertEqual(mac.marks.map(\.title), ["News", "Mine"], "a folder with nothing new in it doesn't come along")
         XCTAssertEqual(mac.shared.look, "dark", "iCloud's settings win")
         XCTAssertEqual(mac.shared.engine, "kagi")
@@ -578,8 +758,10 @@ final class ICloudSyncTests: XCTestCase {
         mac.spaceList = [Space.first(), ours]
         let theirs = Space(id: UUID(), name: "Theirs", colour: 2, icon: "book")
         let theirPins = [pin("r", "https://read.example/")]
-        engine.cloud = [("spaces", json([Space.first(), theirs]), Date()),
-                        ("pins.\(theirs.id.uuidString)", json(theirPins), Date())]
+        engine.cloud = [
+            ("spaces", json([Space.first(), theirs]), Date()),
+            ("pins.\(theirs.id.uuidString)", json(theirPins), Date()),
+        ]
         _ = await joined(mac, engine)
         XCTAssertEqual(mac.spaceList.map(\.name), ["Personal", "Theirs", "Ours"])
         XCTAssertFalse(mac.removedSpaces, "joining takes nothing away")
@@ -599,15 +781,23 @@ final class ICloudSyncTests: XCTestCase {
         let ourAt = sync.ledger.at["bookmarks"]!
 
         // Older than ours: ignored, and ours goes up again.
-        sync.arrived("bookmarks", data: json([Bookmark.site("Old", URL(string: "https://old.example/")!)]),
-                     at: ourAt.addingTimeInterval(-10), fields: nil)
+        sync.arrived(
+            "bookmarks",
+            data: json([Bookmark.site("Old", URL(string: "https://old.example/")!)]),
+            at: ourAt.addingTimeInterval(-10),
+            fields: nil
+        )
         XCTAssertEqual(mac.marks.map(\.title), ["Ours"])
         XCTAssertEqual(engine.saved, ["bookmarks"])
 
         // Newer: taken.
         engine.saved = []
-        sync.arrived("bookmarks", data: json([Bookmark.site("New", URL(string: "https://new.example/")!)]),
-                     at: ourAt.addingTimeInterval(10), fields: nil)
+        sync.arrived(
+            "bookmarks",
+            data: json([Bookmark.site("New", URL(string: "https://new.example/")!)]),
+            at: ourAt.addingTimeInterval(10),
+            fields: nil
+        )
         XCTAssertEqual(mac.marks.map(\.title), ["New"])
         XCTAssertEqual(engine.saved, [])
     }
@@ -618,9 +808,17 @@ final class ICloudSyncTests: XCTestCase {
         engine.saved = []
         let phone = [pin("p", "https://phone.example/")]
         // The same JSON with its keys in another order: the iPhone's.
-        let reordered = Data(#"[{"title":"p","letter":"p","id":"\#(phone[0].id.uuidString)","home":"https://phone.example/"}]"#.utf8)
+        let reordered = Data(
+            #"[{"title":"p","letter":"p","id":"\#(phone[0].id.uuidString)","home":"https://phone.example/"}]"#
+                .utf8
+        )
         sync.arrived("pins.\(first.uuidString)", data: reordered, at: Date(), fields: nil)
-        sync.arrived("settings", data: json(SharedSettings(engine: "bing", custom: "", look: "dark")), at: Date(), fields: nil)
+        sync.arrived(
+            "settings",
+            data: json(SharedSettings(engine: "bing", custom: "", look: "dark")),
+            at: Date(),
+            fields: nil
+        )
         XCTAssertEqual(mac.pins(first), phone)
         sync.publish()
         XCTAssertEqual(engine.saved, [], "what was just read is not sent back")
@@ -640,7 +838,10 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertTrue(engine.saved.contains("pins.\(home.id.uuidString)"))
         XCTAssertTrue(engine.saved.contains("pins.\(work.id.uuidString)"))
         XCTAssertFalse(engine.saved.contains("pins.\(first.uuidString)"), "no record for a space this Mac doesn't have")
-        let sent = try? JSONDecoder().decode([PinDef].self, from: sync.outgoing("pins.\(home.id.uuidString)")?.data ?? Data())
+        let sent = try? JSONDecoder().decode(
+            [PinDef].self,
+            from: sync.outgoing("pins.\(home.id.uuidString)")?.data ?? Data()
+        )
         XCTAssertEqual(sent?.map(\.letter), ["m"])
         engine.saved = []
         mac.pinList[work.id]?.append(pin("d", "https://docs.example/"))
@@ -849,8 +1050,12 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["spaces"]), later)
         // One deleted elsewhere still carries, and a new one comes in.
         let fresh = Space(id: UUID(), name: "New", colour: 4)
-        sync.arrived("spaces", data: json([Space.first(), work, play, fresh].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 120), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), work, play, fresh].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 120),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, play.id, fresh.id])
         XCTAssertTrue(mac.removedSpaces)
     }
@@ -871,8 +1076,12 @@ final class ICloudSyncTests: XCTestCase {
         engine.saved = []
         var renamed = work
         renamed.name = "Office"
-        sync.arrived("spaces", data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id, fresh.id], "the new space stays")
         XCTAssertEqual(mac.spaceList[1].name, "Office", "the rename carries")
         XCTAssertEqual(engine.saved, ["spaces"])
@@ -891,8 +1100,12 @@ final class ICloudSyncTests: XCTestCase {
         sync.publish()
         engine.saved = []
         let theirs = Space(id: UUID(), name: "Theirs", colour: 2)
-        sync.conflict("spaces", serverData: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
-                      serverAt: Date(timeIntervalSinceNow: -60), fields: nil)
+        sync.conflict(
+            "spaces",
+            serverData: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
+            serverAt: Date(timeIntervalSinceNow: -60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, theirs.id])
         XCTAssertEqual(mac.spaceList[0].name, "Home")
         XCTAssertEqual(engine.saved, ["spaces"])
@@ -909,8 +1122,12 @@ final class ICloudSyncTests: XCTestCase {
         sync.publish()
         engine.saved = []
         let theirs = Space(id: UUID(), name: "Theirs", colour: 2)
-        sync.conflict("spaces", serverData: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
-                      serverAt: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.conflict(
+            "spaces",
+            serverData: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
+            serverAt: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, theirs.id, ours.id])
         XCTAssertEqual(engine.saved, ["spaces"])
     }
@@ -923,8 +1140,12 @@ final class ICloudSyncTests: XCTestCase {
         let sync = await joined(mac, engine)
         sync.saved("spaces", fields: nil) // our list is in iCloud: agreed
         engine.saved = []
-        sync.arrived("spaces", data: json([Space.first(), work].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), work].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id])
         XCTAssertTrue(mac.removedSpaces)
         XCTAssertEqual(engine.saved, [])
@@ -940,8 +1161,12 @@ final class ICloudSyncTests: XCTestCase {
         let sync = await joined(mac, engine)
         sync.forgetAgreedSpaces()
         engine.saved = []
-        sync.arrived("spaces", data: json([Space.first(), work].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), work].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id])
         XCTAssertEqual(engine.saved, [])
     }
@@ -1001,8 +1226,12 @@ final class ICloudSyncTests: XCTestCase {
         sync.saved("spaces", fields: nil, data: sent)
         var renamed = a
         renamed.name = "A2"
-        sync.arrived("spaces", data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id, b.id])
         XCTAssertEqual(mac.spaceList[1].name, "A2")
     }
@@ -1018,8 +1247,12 @@ final class ICloudSyncTests: XCTestCase {
         let sync = await joined(mac, engine)
         var renamed = a
         renamed.name = "A2"
-        sync.arrived("spaces", data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), renamed].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id, mine.id])
         XCTAssertEqual(mac.spaceList[1].name, "A2")
     }
@@ -1030,10 +1263,18 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         let a = Space(id: UUID(), name: "A", colour: 1), b = Space(id: UUID(), name: "B", colour: 2)
         mac.spaceList = [Space.first(), a, b]
-        engine.cloud = [("spaces", json([Space.first(), a, b].map(ICloudMerge.forCloud)), Date(timeIntervalSinceNow: -60))]
+        engine.cloud = [(
+            "spaces",
+            json([Space.first(), a, b].map(ICloudMerge.forCloud)),
+            Date(timeIntervalSinceNow: -60)
+        )]
         let sync = await joined(mac, engine)
-        sync.arrived("spaces", data: json([Space.first(), a].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), a].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, a.id])
     }
 
@@ -1045,8 +1286,12 @@ final class ICloudSyncTests: XCTestCase {
         let mine = Space(id: UUID(), name: "Mine", colour: 2), theirs = Space(id: UUID(), name: "Theirs", colour: 3)
         mac.spaceList = [Space.first(), mine]
         let sync = await joined(mac, engine)
-        sync.arrived("spaces", data: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
-                     at: Date(timeIntervalSinceNow: 60), fields: nil)
+        sync.arrived(
+            "spaces",
+            data: json([Space.first(), theirs].map(ICloudMerge.forCloud)),
+            at: Date(timeIntervalSinceNow: 60),
+            fields: nil
+        )
         XCTAssertEqual(Set(mac.spaceList.map(\.id)), [Space.firstID, mine.id, theirs.id])
     }
 
@@ -1056,7 +1301,11 @@ final class ICloudSyncTests: XCTestCase {
         // Agreed a, b, c; the winner deleted c and added d; the loser deleted b.
         let merged = ICloudMerge.merge(spaces: [a, b, d], [a, c], agreed: [a.id, b.id, c.id])
         XCTAssertEqual(merged.map(\.id), [a.id, d.id])
-        XCTAssertEqual(ICloudMerge.merge(spaces: [a], [a, b], agreed: nil).map(\.id), [a.id, b.id], "nothing agreed: none goes")
+        XCTAssertEqual(
+            ICloudMerge.merge(spaces: [a], [a, b], agreed: nil).map(\.id),
+            [a.id, b.id],
+            "nothing agreed: none goes"
+        )
     }
 
     func testAConflictKeepsTheNewer() async {
@@ -1066,13 +1315,21 @@ final class ICloudSyncTests: XCTestCase {
         sync.publish()
         engine.saved = []
         let ours = sync.ledger.at["settings"]!
-        sync.conflict("settings", serverData: json(SharedSettings(engine: nil, custom: nil, look: "dark")),
-                      serverAt: ours.addingTimeInterval(-5), fields: nil)
+        sync.conflict(
+            "settings",
+            serverData: json(SharedSettings(engine: nil, custom: nil, look: "dark")),
+            serverAt: ours.addingTimeInterval(-5),
+            fields: nil
+        )
         XCTAssertEqual(engine.saved, ["settings"], "ours is newer: it goes up again")
         XCTAssertEqual(mac.shared.look, "light")
         engine.saved = []
-        sync.conflict("settings", serverData: json(SharedSettings(engine: "google", custom: "", look: "dark")),
-                      serverAt: ours.addingTimeInterval(5), fields: nil)
+        sync.conflict(
+            "settings",
+            serverData: json(SharedSettings(engine: "google", custom: "", look: "dark")),
+            serverAt: ours.addingTimeInterval(5),
+            fields: nil
+        )
         XCTAssertEqual(mac.shared.look, "dark", "theirs is newer: it is taken")
         XCTAssertEqual(engine.saved, [])
     }
@@ -1118,8 +1375,12 @@ final class ICloudSyncTests: XCTestCase {
     func testADeletedZoneTurnsSyncOffAndSaysWhy() async {
         let mac = FakeMac(), engine = FakeEngine()
         mac.tabs = [DeviceTabs.Page(url: "https://a.example/", title: "A")]
-        engine.cloud = [("device.PHONE", json(DeviceTabs(name: "iPhone", platform: "ios", at: Date(),
-                                                         tabs: [DeviceTabs.Page(url: "https://b.example/", title: "B")])), Date())]
+        engine.cloud = [("device.PHONE", json(DeviceTabs(
+            name: "iPhone",
+            platform: "ios",
+            at: Date(),
+            tabs: [DeviceTabs.Page(url: "https://b.example/", title: "B")]
+        )), Date())]
         let sync = await joined(mac, engine)
         mac.pinList[first] = [pin("p", "https://p.example/")]
         engine.saved = []
@@ -1197,8 +1458,12 @@ final class ICloudSyncTests: XCTestCase {
 
     func testSigningOutForgetsTheLastAccount() async {
         let mac = FakeMac(), engine = FakeEngine()
-        engine.cloud = [("device.PHONE", json(DeviceTabs(name: "iPhone", platform: "ios", at: Date(),
-                                                         tabs: [DeviceTabs.Page(url: "https://a.example/", title: "A")])), Date())]
+        engine.cloud = [("device.PHONE", json(DeviceTabs(
+            name: "iPhone",
+            platform: "ios",
+            at: Date(),
+            tabs: [DeviceTabs.Page(url: "https://a.example/", title: "A")]
+        )), Date())]
         let sync = await joined(mac, engine)
         XCTAssertFalse(sync.others.isEmpty)
         sync.accountChanged(.signedOut)
@@ -1222,7 +1487,11 @@ final class ICloudSyncTests: XCTestCase {
         // Imported spaces switched it on; it was switched off since.
         mini.spacesSwitched = false
         let folders = (1...6).map { PinFolder(id: UUID(), name: "Folder \($0)") }
-        let squares = [pin("I", "https://instagram.com/"), pin("G", "https://mail.google.com/"), pin("C", "https://calendar.google.com/")]
+        let squares = [
+            pin("I", "https://instagram.com/"),
+            pin("G", "https://mail.google.com/"),
+            pin("C", "https://calendar.google.com/"),
+        ]
         let rows = folders.enumerated().map { n, folder -> PinDef in
             var def = row("r\(n)", in: folder.id)
             def.home = "https://site\(n).example/"
@@ -1293,7 +1562,11 @@ final class ICloudSyncTests: XCTestCase {
         air.spacesOn = true
         let sb = await join(air, eb, from: sa, ea)
         XCTAssertEqual(air.home(), Space.firstID, "spaces on: every space shows, nothing to settle")
-        XCTAssertEqual(air.spaceList.map(\.id), [m.home.id, m.other.id, Space.firstID], "as a join before the fix left it")
+        XCTAssertEqual(
+            air.spaceList.map(\.id),
+            [m.home.id, m.other.id, Space.firstID],
+            "as a join before the fix left it"
+        )
         try await relay(sb, eb, to: ea)
         XCTAssertEqual(m.mac.spaceList.map(\.id), [m.home.id, m.other.id, Space.firstID])
 
@@ -1325,7 +1598,11 @@ final class ICloudSyncTests: XCTestCase {
         air.spacesOn = false
         _ = await join(air, eb, from: sa, ea)
         XCTAssertTrue(air.spacesOn, "the Mini's spaces are shown here too")
-        XCTAssertEqual(air.spaceList.map(\.id), [m.home.id, m.other.id], "its own empty first space went, as an import leaves it")
+        XCTAssertEqual(
+            air.spaceList.map(\.id),
+            [m.home.id, m.other.id],
+            "its own empty first space went, as an import leaves it"
+        )
         XCTAssertEqual(air.home(), m.home.id)
         XCTAssertEqual(air.pins(m.home.id), m.pins)
         XCTAssertEqual(air.pins(m.other.id), m.mac.pins(m.other.id))
@@ -1356,15 +1633,28 @@ final class ICloudSyncTests: XCTestCase {
         let top = Space(id: UUID(), name: "Perso", colour: 1, sharesSignIns: true)
         let first = Space.first()
         let holding: Set<UUID> = [top.id]
-        func take(here: UUID = Space.firstID, cloud: [Space]? = nil, local: [Space]? = nil, holds: Set<UUID> = holding) -> UUID? {
-            ICloudMerge.home(here: here, cloud: cloud ?? [top, first], local: local ?? [top, first], holds: { holds.contains($0) })
+        func take(
+            here: UUID = Space.firstID,
+            cloud: [Space]? = nil,
+            local: [Space]? = nil,
+            holds: Set<UUID> = holding
+        ) -> UUID? {
+            ICloudMerge.home(
+                here: here,
+                cloud: cloud ?? [top, first],
+                local: local ?? [top, first],
+                holds: { holds.contains($0) }
+            )
         }
         XCTAssertEqual(take(), top.id)
         XCTAssertNil(take(here: top.id), "a home that isn't the first space is the person's choice")
         XCTAssertNil(take(holds: [top.id, Space.firstID]), "a first space with pins of its own stays the home")
         XCTAssertNil(take(holds: []), "nothing to gain from an empty space")
-        XCTAssertEqual(take(cloud: [first, top]), top.id,
-                       "iCloud's first is this Mac's own empty home (it turned on first): passed over (1457, reopened)")
+        XCTAssertEqual(
+            take(cloud: [first, top]),
+            top.id,
+            "iCloud's first is this Mac's own empty home (it turned on first): passed over (1457, reopened)"
+        )
         XCTAssertNil(take(cloud: [first]), "iCloud's only space is this home already")
         XCTAssertNil(take(cloud: []))
         var own = top
@@ -1413,8 +1703,10 @@ final class ICloudSyncTests: XCTestCase {
         let air = FakeMac(), eb = FakeEngine()
         air.spacesOn = false
         let sb = await joined(air, eb)
-        XCTAssertEqual(try JSONDecoder().decode([Space].self, from: XCTUnwrap(sb.outgoing("spaces")).data).map(\.id),
-                       [Space.firstID])
+        XCTAssertEqual(
+            try JSONDecoder().decode([Space].self, from: XCTUnwrap(sb.outgoing("spaces")).data).map(\.id),
+            [Space.firstID]
+        )
 
         // The Mini, on second: it joins over the MacBook's records.
         let m = importedMini(), ea = FakeEngine()
@@ -1449,29 +1741,49 @@ final class ICloudSyncTests: XCTestCase {
         func take(_ cloud: [Space], holds: Set<UUID>) -> UUID? {
             ICloudMerge.home(here: Space.firstID, cloud: cloud, local: local, holds: { holds.contains($0) })
         }
-        XCTAssertEqual(take([first, full, later], holds: [full.id, later.id]), full.id,
-                       "this Mac's own empty first space at the top is passed over")
-        XCTAssertEqual(take([empty, full, later], holds: [full.id, later.id]), full.id,
-                       "so is any space with nothing pinned or foldered here")
+        XCTAssertEqual(
+            take([first, full, later], holds: [full.id, later.id]),
+            full.id,
+            "this Mac's own empty first space at the top is passed over"
+        )
+        XCTAssertEqual(
+            take([empty, full, later], holds: [full.id, later.id]),
+            full.id,
+            "so is any space with nothing pinned or foldered here"
+        )
         XCTAssertEqual(take([later, full], holds: [full.id, later.id]), later.id, "otherwise iCloud's order")
         XCTAssertNil(take([first, empty], holds: []), "nothing to gain")
         var own = full
         own.sharesSignIns = false
-        XCTAssertEqual(ICloudMerge.home(here: Space.firstID, cloud: [first, full, later], local: [first, own, later],
-                                        holds: { $0 != Space.firstID }), later.id,
-                       "a space with sign-ins of its own is passed over, not a stop")
+        XCTAssertEqual(
+            ICloudMerge.home(
+                here: Space.firstID,
+                cloud: [first, full, later],
+                local: [first, own, later],
+                holds: { $0 != Space.firstID }
+            ),
+            later.id,
+            "a space with sign-ins of its own is passed over, not a stop"
+        )
     }
 
     // MARK: - pin folders, between two Macs (idea 903)
 
     /// What one Mac sent, handed to the other as iCloud would on its next
     /// fetch: `only`, the records whose names start so, the rest held back.
-    private func relay(_ from: ICloudSync, _ sent: FakeEngine, to engine: FakeEngine, only: String? = nil,
-                       at: Date = Date()) async throws {
+    private func relay(
+        _ from: ICloudSync,
+        _ sent: FakeEngine,
+        to engine: FakeEngine,
+        only: String? = nil,
+        at: Date = Date()
+    ) async throws {
         let keys = Array(NSOrderedSet(array: sent.saved)) as! [String]
         var held: [String] = []
         for key in keys {
-            if let only, !key.hasPrefix(only) { held.append(key); continue }
+            if let only, !key.hasPrefix(only) { held.append(key)
+                continue
+            }
             guard let out = from.outgoing(key) else { continue }
             engine.cloud.append((key, out.data, max(out.at, at)))
         }
@@ -1494,7 +1806,9 @@ final class ICloudSyncTests: XCTestCase {
 
     /// Two Macs on the same iCloud, both joined, A's folder Work holding pin
     /// w and a loose pin l.
-    private func twoMacs() async throws -> (a: FakeMac, ea: FakeEngine, sa: ICloudSync, b: FakeMac, eb: FakeEngine, sb: ICloudSync, work: UUID) {
+    private func twoMacs() async throws
+        -> (a: FakeMac, ea: FakeEngine, sa: ICloudSync, b: FakeMac, eb: FakeEngine, sb: ICloudSync, work: UUID)
+    {
         let a = FakeMac(), ea = FakeEngine(), b = FakeMac(), eb = FakeEngine()
         let work = UUID()
         a.folderList[first] = [PinFolder(id: work, name: "Work")]
@@ -1620,13 +1934,21 @@ final class ICloudSyncTests: XCTestCase {
         await sb.join()
         XCTAssertEqual(names(book), names(mini), "every folder came")
         XCTAssertEqual(book.pins(first).map(\.folder), mini.pins(first).map(\.folder), "each pin in its folder")
-        XCTAssertEqual(book.pins(first).map(\.listed), mini.pins(first).map(\.listed), "rows stay rows, squares squares")
+        XCTAssertEqual(
+            book.pins(first).map(\.listed),
+            mini.pins(first).map(\.listed),
+            "rows stay rows, squares squares"
+        )
         XCTAssertEqual(book.rows, true, "pinned rows shown, so the folders are drawn")
-        XCTAssertEqual(Set(PinTree.lines(pins: book.pins(first).filter { $0.listed == true }.map { ($0.id, $0.folder) },
-                                         folders: book.pinFolders(first)).compactMap { line -> Int? in
-            if case .pin(_, let depth) = line { return depth }
-            return nil
-        }), [1], "drawn inside their folders, none loose")
+        XCTAssertEqual(Set(
+            PinTree.lines(
+                pins: book.pins(first).filter { $0.listed == true }.map { ($0.id, $0.folder) },
+                folders: book.pinFolders(first)
+            ).compactMap { line -> Int? in
+                if case .pin(_, let depth) = line { return depth }
+                return nil
+            }
+        ), [1], "drawn inside their folders, none loose")
         // And what the MacBook sent at its join changes nothing on the mini.
         XCTAssertFalse(eb.saved.contains(ICloudMerge.foldersKey(first)), "nothing to send back")
         XCTAssertFalse(eb.saved.contains("pins.\(first.uuidString)"))
@@ -1694,9 +2016,11 @@ final class ICloudSyncTests: XCTestCase {
         mac.folderList[first] = [PinFolder(id: work, name: "Work")]
         mac.pinList[first] = [w, v]
         var flatW = w, flatV = v
-        flatW.listed = nil; flatW.folder = nil
-        flatV.listed = nil; flatV.folder = nil
-        flatV.id = UUID()  // the same page pinned elsewhere: matched by address
+        flatW.listed = nil
+        flatW.folder = nil
+        flatV.listed = nil
+        flatV.folder = nil
+        flatV.id = UUID() // the same page pinned elsewhere: matched by address
         engine.cloud = [("pins.\(first.uuidString)", json([flatW, flatV]), Date())]
         _ = await joined(mac, engine)
         XCTAssertEqual(mac.pins(first).count, 2)
@@ -1706,7 +2030,10 @@ final class ICloudSyncTests: XCTestCase {
     }
 
     func testDropsFoldersOnlyForAllOrSeveral() {
-        let a = PinFolder(id: UUID(), name: "A"), b = PinFolder(id: UUID(), name: "B"), c = PinFolder(id: UUID(), name: "C")
+        let a = PinFolder(id: UUID(), name: "A"), b = PinFolder(id: UUID(), name: "B"), c = PinFolder(
+            id: UUID(),
+            name: "C"
+        )
         XCTAssertTrue(ICloudMerge.dropsFolders(theirs: [], mine: [a]))
         XCTAssertTrue(ICloudMerge.dropsFolders(theirs: [c], mine: [a, b, c]))
         XCTAssertFalse(ICloudMerge.dropsFolders(theirs: [a, b], mine: [a, b, c]))
@@ -1755,8 +2082,10 @@ final class ICloudSyncTests: XCTestCase {
         let mine = UUID(), theirs = UUID()
         mac.folderList[first] = [PinFolder(id: mine, name: "Mine")]
         mac.pinList[first] = [row("m", in: mine)]
-        engine.cloud = [(ICloudMerge.foldersKey(first), json([ICloudMerge.CloudFolder(id: theirs, name: "Theirs")]), Date()),
-                        ("pins.\(first.uuidString)", json([row("t", in: theirs)]), Date())]
+        engine.cloud = [
+            (ICloudMerge.foldersKey(first), json([ICloudMerge.CloudFolder(id: theirs, name: "Theirs")]), Date()),
+            ("pins.\(first.uuidString)", json([row("t", in: theirs)]), Date()),
+        ]
         let sync = await joined(mac, engine)
         XCTAssertEqual(names(mac), ["Theirs", "Mine"])
         XCTAssertEqual(folderOf(mac, "t"), "Theirs")
@@ -1838,7 +2167,11 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(kept.claimed(by: "aaaa"), kept, "the same Mac keeps everything")
         var older = kept
         older.mac = nil
-        XCTAssertEqual(older.claimed(by: "bbbb").device, kept.device, "a ledger from before the fingerprint is this Mac's")
+        XCTAssertEqual(
+            older.claimed(by: "bbbb").device,
+            kept.device,
+            "a ledger from before the fingerprint is this Mac's"
+        )
         XCTAssertEqual(older.claimed(by: "bbbb").mac, "bbbb")
         XCTAssertEqual(kept.claimed(by: nil), kept, "no fingerprint, nothing to tell")
         let copied = kept.claimed(by: "bbbb")
@@ -1880,7 +2213,9 @@ final class ICloudSyncTests: XCTestCase {
         await until { engine.saved.contains(sync.ledger.deviceKey) }
         XCTAssertFalse(engine.deleted.contains("device.\(old.device)"), "Mac A's tabs are left alone")
         // Kept on disk, so the next launch is B again.
-        await until { (try? JSONDecoder().decode(ICloudLedger.self, from: Data(contentsOf: file)))?.device == sync.ledger.device }
+        await until {
+            (try? JSONDecoder().decode(ICloudLedger.self, from: Data(contentsOf: file)))?.device == sync.ledger.device
+        }
         sync.turnOff()
 
         // Mac A itself keeps its id.
@@ -1888,7 +2223,13 @@ final class ICloudSyncTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fileA) }
         try JSONEncoder().encode(old).write(to: fileA)
         defaults.set(true, forKey: ICloudSync.onKey)
-        let a = ICloudSync(local: FakeMac(), defaults: defaults, file: fileA, available: true, mac: "mac-a") { owner, _ in
+        let a = ICloudSync(
+            local: FakeMac(),
+            defaults: defaults,
+            file: fileA,
+            available: true,
+            mac: "mac-a"
+        ) { owner, _ in
             engine.sync = owner
             return engine
         }
@@ -2021,14 +2362,23 @@ final class ICloudSyncTests: XCTestCase {
         fresh.turnOn()
         XCTAssertTrue(fresh.on)
         XCTAssertNotNil(fresh.engine)
-        sync.turnOff(); fresh.turnOff()
+        sync.turnOff()
+        fresh.turnOff()
     }
 
     func testTheRowSaysWhichProfileSyncs() {
-        XCTAssertNil(ICloudSync.profileLine(several: false, name: "Personal", elsewhere: false), "one profile: nothing about profiles")
-        XCTAssertEqual(ICloudSync.profileLine(several: true, name: "Personal", elsewhere: false), "Syncs the Personal profile")
-        XCTAssertEqual(ICloudSync.profileLine(several: true, name: "Me", elsewhere: true),
-                       "Syncs the Me profile · Switch to Me to sync")
+        XCTAssertNil(
+            ICloudSync.profileLine(several: false, name: "Personal", elsewhere: false),
+            "one profile: nothing about profiles"
+        )
+        XCTAssertEqual(
+            ICloudSync.profileLine(several: true, name: "Personal", elsewhere: false),
+            "Syncs the Personal profile"
+        )
+        XCTAssertEqual(
+            ICloudSync.profileLine(several: true, name: "Me", elsewhere: true),
+            "Syncs the Me profile · Switch to Me to sync"
+        )
     }
 
     // MARK: - a big import (idea 1423)
@@ -2039,8 +2389,12 @@ final class ICloudSyncTests: XCTestCase {
         let per = count / folders
         let kids = (0..<folders).map { f in
             Bookmark.folder("Space \(f)", (0..<per).map { n in
-                Bookmark.site("Some page title number \(f)-\(n) of a long reading list",
-                              URL(string: "https://www.example.com/articles/2026/11/section-\(f)/a-fairly-long-slug-for-page-\(n)?utm_source=zen&ref=\(n)")!)
+                Bookmark.site(
+                    "Some page title number \(f)-\(n) of a long reading list",
+                    URL(
+                        string: "https://www.example.com/articles/2026/11/section-\(f)/a-fairly-long-slug-for-page-\(n)?utm_source=zen&ref=\(n)"
+                    )!
+                )
             })
         }
         return [Bookmark.folder("Zen", kids), Bookmark.site("Office Commun", URL(string: "https://officecommun.com/")!)]
@@ -2049,7 +2403,11 @@ final class ICloudSyncTests: XCTestCase {
     func testABigImportIsPastOneRecordAndSplitsIntoPartsThatEachFit() throws {
         let tree = bigImport(6000)
         let whole = try XCTUnwrap(ICloudMerge.outgoing(tree, over: nil, shape: .bookmarks))
-        XCTAssertGreaterThan(whole.count, 1_000_000, "6,000 pages with real addresses are past CloudKit's record (the bug)")
+        XCTAssertGreaterThan(
+            whole.count,
+            1_000_000,
+            "6,000 pages with real addresses are past CloudKit's record (the bug)"
+        )
         let parts = ICloudMerge.splitBookmarks(whole)
         XCTAssertGreaterThan(parts.count, 1)
         for part in parts { XCTAssertLessThanOrEqual(part.count, ICloudMerge.recordBudget) }
@@ -2130,7 +2488,9 @@ final class ICloudSyncTests: XCTestCase {
         engine.saved = []
         var posted = 0
         let token = NotificationCenter.default.addObserver(forName: Bookmarks.saved, object: store, queue: nil) { _ in
-            MainActor.assumeIsolated { posted += 1; mac.marks = store.roots }
+            MainActor.assumeIsolated { posted += 1
+                mac.marks = store.roots
+            }
         }
         defer { NotificationCenter.default.removeObserver(token) }
 
@@ -2158,9 +2518,15 @@ final class ICloudSyncTests: XCTestCase {
     func testARecordThatCantGoUpSaysWhichAndWhy() {
         let big = ICloudSync.upload("bookmarks.2", failed: CKError(.limitExceeded))
         XCTAssertEqual(big, "Couldn\u{2019}t send bookmarks: too big for iCloud to take in one piece")
-        XCTAssertTrue(ICloudSync.upload("pins.\(first.uuidString)", failed: CKError(.permissionFailure))?.hasPrefix("Couldn\u{2019}t send pins") == true)
+        XCTAssertTrue(
+            ICloudSync.upload("pins.\(first.uuidString)", failed: CKError(.permissionFailure))?
+                .hasPrefix("Couldn\u{2019}t send pins") == true
+        )
         XCTAssertNotNil(ICloudSync.upload("settings", failed: CKError(.internalError)), "nothing is a quiet default")
-        XCTAssertNil(ICloudSync.upload("bookmarks", failed: CKError(.networkFailure)), "the engine tries these again itself")
+        XCTAssertNil(
+            ICloudSync.upload("bookmarks", failed: CKError(.networkFailure)),
+            "the engine tries these again itself"
+        )
         XCTAssertNil(ICloudSync.upload("bookmarks", failed: CKError(.serviceUnavailable)))
     }
 

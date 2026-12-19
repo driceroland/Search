@@ -4,8 +4,9 @@ import Foundation
 /// NetworkLogView generates each format.
 enum DeveloperRequestCopy {
     static func validURL(_ url: String) -> String? {
-        guard let scheme = URL(string: url)?.scheme?.lowercased(),
-              ["http", "https", "ws", "wss", "data", "file", "about", "javascript"].contains(scheme) else { return nil }
+        guard
+            let scheme = URL(string: url)?.scheme?.lowercased(),
+            ["http", "https", "ws", "wss", "data", "file", "about", "javascript"].contains(scheme) else { return nil }
         return url
     }
 
@@ -13,9 +14,21 @@ enum DeveloperRequestCopy {
 
     static func curl(_ request: DeveloperRequestDetails) -> String {
         guard let url = validURL(request.url) else { return "# Unsupported URL scheme" }
-        var ignored: Set<String> = ["accept-encoding", "host", "method", "path", "scheme", "version", "authority", "protocol"]
-        var command = ["--url " + escapePosix(url).replacingOccurrences(of: #"[\[{}\]]"#, with: #"\\$0"#,
-                                                                         options: .regularExpression)]
+        var ignored: Set<String> = [
+            "accept-encoding",
+            "host",
+            "method",
+            "path",
+            "scheme",
+            "version",
+            "authority",
+            "protocol",
+        ]
+        var command = ["--url " + escapePosix(url).replacingOccurrences(
+            of: #"[\[{}\]]"#,
+            with: #"\\$0"#,
+            options: .regularExpression
+        )]
         var inferredMethod = "GET"
         var data: [String] = []
         if let body = request.postData {
@@ -82,8 +95,17 @@ enum DeveloperRequestCopy {
 
     static func powerShell(_ request: DeveloperRequestDetails) -> String {
         guard let url = validURL(request.url) else { return "# Unsupported URL scheme" }
-        let ignored: Set<String> = ["host", "connection", "proxy-connection", "content-length", "expect", "range",
-                                    "content-type", "user-agent", "cookie"]
+        let ignored: Set<String> = [
+            "host",
+            "connection",
+            "proxy-connection",
+            "content-length",
+            "expect",
+            "range",
+            "content-type",
+            "user-agent",
+            "cookie",
+        ]
         var command = ["-Uri " + escapePowerShell(url)]
         if request.method != "GET" { command.append("-Method " + escapePowerShell(request.method)) }
         var session: [String] = []
@@ -92,33 +114,57 @@ enum DeveloperRequestCopy {
         }
         let domain = URLComponents(string: request.url)?.host ?? ""
         for cookie in request.requestCookies {
-            session.append("$session.Cookies.Add((New-Object System.Net.Cookie(\(escapePowerShell(cookie.name)), "
-                           + "\(escapePowerShell(cookie.value)), \"/\", \(escapePowerShell(domain)))))")
+            session.append(
+                "$session.Cookies.Add((New-Object System.Net.Cookie(\(escapePowerShell(cookie.name)), "
+                    + "\(escapePowerShell(cookie.value)), \"/\", \(escapePowerShell(domain)))))"
+            )
         }
         if !session.isEmpty { command.append("-WebSession $session") }
         let headers = request.requestHeaders.compactMap { header -> String? in
             let name = header.name.hasPrefix(":") ? String(header.name.dropFirst()) : header.name
-            return ignored.contains(name.lowercased()) ? nil : escapePowerShell(name) + "=" + escapePowerShell(header.value)
+            return ignored
+                .contains(name.lowercased()) ? nil : escapePowerShell(name) + "=" + escapePowerShell(header.value)
         }
         if !headers.isEmpty { command.append("-Headers @{\n" + headers.joined(separator: "\n  ") + "\n}") }
         if let type = request.requestContentType { command.append("-ContentType " + escapePowerShell(type)) }
         if let body = request.postData {
             let escaped = escapePowerShell(body)
-            command.append(body.utf16.contains { $0 < 0x20 || $0 > 0x7E }
-                           ? "-Body ([System.Text.Encoding]::UTF8.GetBytes(" + escaped + "))" : "-Body " + escaped)
+            command.append(
+                body.utf16.contains { $0 < 0x20 || $0 > 0x7E }
+                    ? "-Body ([System.Text.Encoding]::UTF8.GetBytes(" + escaped + "))" : "-Body " + escaped
+            )
         }
         let prelude = session.isEmpty ? "" : "$session = New-Object Microsoft.PowerShell.Commands.WebRequestSession\n"
             + session.joined(separator: "\n") + "\n"
-        return prelude + "Invoke-WebRequest -UseBasicParsing " + command.joined(separator: command.count >= 3 ? " `\n" : " ")
+        return prelude + "Invoke-WebRequest -UseBasicParsing " + command
+            .joined(separator: command.count >= 3 ? " `\n" : " ")
     }
 
     // MARK: fetch
 
     private static let internalHeaders: Set<String> = ["method", "path", "scheme", "version"]
     private static let forbidden: [String] = [
-        "accept-charset", "accept-encoding", "access-control-request-headers", "access-control-request-method",
-        "connection", "content-length", "cookie", "cookie2", "date", "dnt", "expect", "host", "keep-alive",
-        "origin", "referer", "set-cookie", "te", "trailer", "transfer-encoding", "upgrade", "via",
+        "accept-charset",
+        "accept-encoding",
+        "access-control-request-headers",
+        "access-control-request-method",
+        "connection",
+        "content-length",
+        "cookie",
+        "cookie2",
+        "date",
+        "dnt",
+        "expect",
+        "host",
+        "keep-alive",
+        "origin",
+        "referer",
+        "set-cookie",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "via",
     ]
 
     /// The fetch spec's forbidden request headers, as Chromium lists them.
@@ -178,20 +224,29 @@ enum DeveloperRequestCopy {
     static func replayOptions(_ request: DeveloperRequestDetails) -> [String: Any] {
         var headers: [String: String] = [:]
         for header in request.requestHeaders where !header.name.contains(":")
-            && header.name.lowercased() != "user-agent" && !isForbiddenHeader(header.name, value: header.value) {
+            && header.name.lowercased() != "user-agent" && !isForbiddenHeader(header.name, value: header.value)
+        {
             headers[header.name] = header.value
         }
-        var options: [String: Any] = ["method": request.method, "headers": headers, "credentials": "include",
-                                      "cache": "no-store"]
-        if let body = request.postData, !["GET", "HEAD"].contains(request.method.uppercased()) { options["body"] = body }
+        var options: [String: Any] = [
+            "method": request.method,
+            "headers": headers,
+            "credentials": "include",
+            "cache": "no-store",
+        ]
+        if
+            let body = request.postData,
+            !["GET", "HEAD"].contains(request.method.uppercased()) { options["body"] = body }
         return options
     }
 
     // MARK: Headers
 
     static func requestHeaders(_ request: DeveloperRequestDetails) -> String {
-        let path = URLComponents(string: request.url).map { ($0.percentEncodedPath.isEmpty ? "/" : $0.percentEncodedPath)
-            + ($0.percentEncodedQuery.map { "?" + $0 } ?? "") } ?? request.url
+        let path = URLComponents(string: request.url)
+            .map { ($0.percentEncodedPath.isEmpty ? "/" : $0.percentEncodedPath)
+                + ($0.percentEncodedQuery.map { "?" + $0 } ?? "")
+            } ?? request.url
         return ([request.method + " " + path + " HTTP/1.1"] + request.requestHeaders.map { $0.name + ": " + $0.value })
             .joined(separator: "\r\n") + "\r\n"
     }
@@ -258,8 +313,11 @@ enum DeveloperHAR {
         return formatter
     }()
 
-    static func entry(_ request: DeveloperToolsSession.Request, details: DeveloperRequestDetails,
-                      clock: Double) -> [String: Any] {
+    static func entry(
+        _ request: DeveloperToolsSession.Request,
+        details: DeveloperRequestDetails,
+        clock: Double
+    ) -> [String: Any] {
         let started = Date().addingTimeInterval(-(clock - (request.started ?? clock)))
         func pairs(_ list: [DeveloperRequestDetails.Header]) -> [[String: String]] {
             list.map { ["name": $0.name, "value": $0.value] }
@@ -270,20 +328,28 @@ enum DeveloperHAR {
             if details.base64Encoded { content["encoding"] = "base64" }
         }
         var requestEntry: [String: Any] = [
-            "method": details.method, "url": details.url, "httpVersion": details.networkProtocol ?? "",
+            "method": details.method,
+            "url": details.url,
+            "httpVersion": details.networkProtocol ?? "",
             "cookies": details.requestCookies.map { ["name": $0.name, "value": $0.value] },
-            "headers": pairs(details.requestHeaders), "queryString": pairs(details.queryParameters),
-            "headersSize": -1, "bodySize": details.postData?.utf8.count ?? 0,
+            "headers": pairs(details.requestHeaders),
+            "queryString": pairs(details.queryParameters),
+            "headersSize": -1,
+            "bodySize": details.postData?.utf8.count ?? 0,
         ]
         if let post = details.postData {
             requestEntry["postData"] = ["mimeType": details.requestContentType ?? "", "text": post]
         }
         var response: [String: Any] = [
-            "status": details.status ?? 0, "statusText": details.statusText ?? "",
-            "httpVersion": details.networkProtocol ?? "", "cookies": [] as [Any],
-            "headers": pairs(details.responseHeaders), "content": content,
+            "status": details.status ?? 0,
+            "statusText": details.statusText ?? "",
+            "httpVersion": details.networkProtocol ?? "",
+            "cookies": [] as [Any],
+            "headers": pairs(details.responseHeaders),
+            "content": content,
             "redirectURL": details.responseHeaders.first { $0.name.lowercased() == "location" }?.value ?? "",
-            "headersSize": -1, "bodySize": -1,
+            "headersSize": -1,
+            "bodySize": -1,
         ]
         if let bytes = request.bytes { response["_transferSize"] = bytes }
         if let failure = request.failure { response["_error"] = failure }
@@ -292,10 +358,20 @@ enum DeveloperHAR {
             segments.first { $0.phase == phase }?.milliseconds ?? 0
         }
         var entry: [String: Any] = [
-            "startedDateTime": dates.string(from: started), "time": request.time ?? 0,
-            "request": requestEntry, "response": response, "cache": [:] as [String: Any],
-            "timings": ["blocked": phase(.beforeSend), "dns": -1, "ssl": -1, "connect": -1, "send": 0,
-                        "wait": phase(.waiting), "receive": phase(.receiving)],
+            "startedDateTime": dates.string(from: started),
+            "time": request.time ?? 0,
+            "request": requestEntry,
+            "response": response,
+            "cache": [:] as [String: Any],
+            "timings": [
+                "blocked": phase(.beforeSend),
+                "dns": -1,
+                "ssl": -1,
+                "connect": -1,
+                "send": 0,
+                "wait": phase(.waiting),
+                "receive": phase(.receiving),
+            ],
             "_resourceType": request.type.lowercased(),
         ]
         if let address = details.remoteAddress { entry["serverIPAddress"] = address }
@@ -304,8 +380,12 @@ enum DeveloperHAR {
 
     static func socketMessages(_ frames: [DeveloperNetworkTools.Frame]) -> [[String: Any]] {
         frames.filter { $0.kind != .error }.map { frame in
-            ["type": frame.kind == .sent ? "send" : "receive", "time": frame.time ?? 0,
-             "opcode": frame.opcode ?? 1, "data": frame.data]
+            [
+                "type": frame.kind == .sent ? "send" : "receive",
+                "time": frame.time ?? 0,
+                "opcode": frame.opcode ?? 1,
+                "data": frame.data,
+            ]
         }
     }
 
@@ -317,10 +397,16 @@ enum DeveloperHAR {
         return list.prefix(200).enumerated().map { index, item in
             let data = String((item["data"] as? String ?? "").prefix(16_384))
             let isEvent = socket == nil
-            return DeveloperNetworkTools.Frame(id: index, kind: item["type"] as? String == "send" ? .sent : .received,
-                opcode: isEvent ? nil : (item["opcode"] as? Int ?? 1), data: data, length: data.utf8.count,
-                time: item["time"] as? Double, eventID: isEvent ? item["eventId"] as? String : nil,
-                eventType: isEvent ? item["eventName"] as? String : nil)
+            return DeveloperNetworkTools.Frame(
+                id: index,
+                kind: item["type"] as? String == "send" ? .sent : .received,
+                opcode: isEvent ? nil : (item["opcode"] as? Int ?? 1),
+                data: data,
+                length: data.utf8.count,
+                time: item["time"] as? Double,
+                eventID: isEvent ? item["eventId"] as? String : nil,
+                eventType: isEvent ? item["eventName"] as? String : nil
+            )
         }
     }
 
@@ -342,13 +428,18 @@ enum DeveloperHAR {
     }
 
     static func read(_ data: Data) throws -> [Imported] {
-        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let log = root["log"] as? [String: Any], let entries = log["entries"] as? [[String: Any]] else {
+        guard
+            let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let log = root["log"] as? [String: Any],
+            let entries = log["entries"] as? [[String: Any]]
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let batch = UUID().uuidString.prefix(8)
         return entries.enumerated().compactMap { index, entry in
-            guard let request = entry["request"] as? [String: Any], let url = request["url"] as? String else { return nil }
+            guard
+                let request = entry["request"] as? [String: Any],
+                let url = request["url"] as? String else { return nil }
             let response = entry["response"] as? [String: Any] ?? [:]
             let content = response["content"] as? [String: Any] ?? [:]
             func pairs(_ value: Any?) -> [[String]] {
@@ -362,12 +453,19 @@ enum DeveloperHAR {
                 return value
             }
             let started = (entry["startedDateTime"] as? String).flatMap { dates.date(from: $0)
-                ?? plainDates.date(from: $0) }?.timeIntervalSince1970 ?? 0
+                ?? plainDates.date(from: $0)
+            }?.timeIntervalSince1970 ?? 0
             let mime = content["mimeType"] as? String ?? ""
             let method = request["method"] as? String ?? "GET"
             let type = (entry["_resourceType"] as? String).map(Self.webKitType) ?? Self.type(forMIME: mime)
-            var row = DeveloperToolsSession.Request(id: "har-\(batch)-\(index)", url: url, method: method,
-                                                    type: type, loader: nil, started: started)
+            var row = DeveloperToolsSession.Request(
+                id: "har-\(batch)-\(index)",
+                url: url,
+                method: method,
+                type: type,
+                loader: nil,
+                started: started
+            )
             let timings = entry["timings"] as? [String: Any] ?? [:]
             let before = ["blocked", "dns", "connect", "send"].compactMap { number(timings[$0]) }.reduce(0, +)
             if let wait = number(timings["wait"]) {
@@ -389,9 +487,15 @@ enum DeveloperHAR {
             var address = entry["serverIPAddress"] as? String
             if let address0 = address, let port = entry["_serverPort"] as? Int { address = address0 + ":\(port)" }
             var raw: [String: Any] = [
-                "url": url, "method": method, "requestHeaders": pairs(request["headers"]),
-                "response": ["status": status, "statusText": row.statusText ?? "", "mimeType": mime,
-                             "headers": pairs(response["headers"])],
+                "url": url,
+                "method": method,
+                "requestHeaders": pairs(request["headers"]),
+                "response": [
+                    "status": status,
+                    "statusText": row.statusText ?? "",
+                    "mimeType": mime,
+                    "headers": pairs(response["headers"]),
+                ],
                 "metrics": ["protocol": protocolName as Any, "remoteAddress": address as Any],
             ]
             if let post = (request["postData"] as? [String: Any])?["text"] as? String { raw["postData"] = post }

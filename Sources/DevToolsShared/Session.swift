@@ -145,10 +145,15 @@ private final class DevToolsRelay: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
-            guard let session, message.world == session.world, message.frameInfo.isMainFrame,
-                  let web = session.web, message.webView === web,
-                  let body = message.body as? [String: Any], body.count <= 8,
-                  DevToolsRelay.small(body, depth: 0) else { return }
+            guard
+                let session,
+                message.world == session.world,
+                message.frameInfo.isMainFrame,
+                let web = session.web,
+                message.webView === web,
+                let body = message.body as? [String: Any],
+                body.count <= 8,
+                DevToolsRelay.small(body, depth: 0) else { return }
             session.heard(body)
         }
     }
@@ -202,4 +207,3 @@ struct IconButton: View {
         .onHover { hovering = $0 }
     }
 }
-

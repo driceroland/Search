@@ -6,9 +6,11 @@ import XCTest
 final class PinCarriedTests: XCTestCase {
     // Three squares on the first row, two wider ones on the second.
     private let cells = [
-        CGRect(x: 0, y: 0, width: 60, height: 40), CGRect(x: 66, y: 0, width: 60, height: 40),
+        CGRect(x: 0, y: 0, width: 60, height: 40),
+        CGRect(x: 66, y: 0, width: 60, height: 40),
         CGRect(x: 132, y: 0, width: 60, height: 40),
-        CGRect(x: 0, y: 46, width: 93, height: 40), CGRect(x: 99, y: 46, width: 93, height: 40),
+        CGRect(x: 0, y: 46, width: 93, height: 40),
+        CGRect(x: 99, y: 46, width: 93, height: 40),
     ]
 
     func testStaysInItsCellUntilNearerAnother() {

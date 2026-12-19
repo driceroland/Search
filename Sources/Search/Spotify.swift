@@ -165,7 +165,11 @@ final class SpotifyBridge: @unchecked Sendable {
                         return
                     }
                     let artwork = parts.count > 3 && !parts[3].isEmpty ? parts[3] : nil
-                    continuation.resume(returning: .playing(SpotifyTrack(title: parts[1], artist: parts[2], artworkURL: artwork)))
+                    continuation.resume(returning: .playing(SpotifyTrack(
+                        title: parts[1],
+                        artist: parts[2],
+                        artworkURL: artwork
+                    )))
                 case "paused":
                     continuation.resume(returning: .paused)
                 case "stopped":
@@ -342,8 +346,10 @@ final class SpotifyPlayer: ObservableObject {
             if Task.isCancelled { return }
             switch status {
             case .allowed: setPermission(.allowed)
-            case .notRunning: apply(.notRunning); return
-            case .undetermined: setPermission(.unknown); return
+            case .notRunning: apply(.notRunning)
+                return
+            case .undetermined: setPermission(.unknown)
+                return
             case .denied, .failed: return
             }
         }
@@ -352,8 +358,11 @@ final class SpotifyPlayer: ObservableObject {
             if Task.isCancelled { return }
             switch status {
             case .allowed: setPermission(.allowed)
-            case .denied: setPermission(.denied); apply(.denied); return
-            case .notRunning: apply(.notRunning); return
+            case .denied: setPermission(.denied)
+                apply(.denied)
+                return
+            case .notRunning: apply(.notRunning)
+                return
             case .undetermined, .failed: return
             }
         }
@@ -479,7 +488,8 @@ struct SpotifyRow: View {
     @State private var hoveringLabel = false
 
     private static let icon: NSImage? = {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID) else { return nil }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID)
+        else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
     }()
 
@@ -539,13 +549,21 @@ struct SpotifyRow: View {
         HStack(spacing: 8) {
             SpotifyArtworkView(urlString: player.track?.artworkURL, side: coverSide)
             VStack(alignment: .leading, spacing: 2) {
-                MarqueeText(text: player.track?.title ?? player.label, size: prefs.sideTitle,
-                            weight: .medium, colour: titleColour, hovering: hoveringTitle)
-                    .onHover { hoveringTitle = $0 }
-                MarqueeText(text: player.track?.artist ?? "",
-                            size: max(10.5, prefs.sideTitle - 1.5),
-                            colour: artistColour, hovering: hoveringArtist)
-                    .onHover { hoveringArtist = $0 }
+                MarqueeText(
+                    text: player.track?.title ?? player.label,
+                    size: prefs.sideTitle,
+                    weight: .medium,
+                    colour: titleColour,
+                    hovering: hoveringTitle
+                )
+                .onHover { hoveringTitle = $0 }
+                MarqueeText(
+                    text: player.track?.artist ?? "",
+                    size: max(10.5, prefs.sideTitle - 1.5),
+                    colour: artistColour,
+                    hovering: hoveringArtist
+                )
+                .onHover { hoveringArtist = $0 }
             }
             .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
             transport
@@ -555,10 +573,14 @@ struct SpotifyRow: View {
     private var thinLine: some View {
         HStack(spacing: 8) {
             Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
-            MarqueeText(text: player.label, size: prefs.sideTitle,
-                        colour: titleColour, hovering: hoveringLabel)
-                .onHover { hoveringLabel = $0 }
-                .frame(minWidth: 48, maxWidth: .infinity)
+            MarqueeText(
+                text: player.label,
+                size: prefs.sideTitle,
+                colour: titleColour,
+                hovering: hoveringLabel
+            )
+            .onHover { hoveringLabel = $0 }
+            .frame(minWidth: 48, maxWidth: .infinity)
             transport
         }
     }
@@ -585,8 +607,10 @@ struct SpotifyRow: View {
     private var transport: some View {
         HStack(spacing: 1) {
             SpotifyControlButton(symbol: "backward.fill", help: "Previous") { player.previousFromRow() }
-            SpotifyControlButton(symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
-                                 help: player.pausedFromHere ? "Play" : "Pause") {
+            SpotifyControlButton(
+                symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
+                help: player.pausedFromHere ? "Play" : "Pause"
+            ) {
                 if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
             }
             SpotifyControlButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
@@ -712,8 +736,10 @@ final class SpotifyArtwork {
             guard !id.isEmpty else { return nil }
             raw = "https://i.scdn.co/image/\(id)"
         }
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
-              scheme == "https" else { return nil }
+        guard
+            let url = URL(string: raw),
+            let scheme = url.scheme?.lowercased(),
+            scheme == "https" else { return nil }
         return url
     }
 
@@ -729,10 +755,13 @@ final class SpotifyArtwork {
             return URLSession(configuration: config)
         }
         let task = Task<NSImage?, Never> {
-            guard let (data, response) = try? await session.data(from: url),
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-                  data.count > 60, data.count < 4_000_000,
-                  let image = NSImage(data: data), image.isValid else { return nil }
+            guard
+                let (data, response) = try? await session.data(from: url),
+                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                data.count > 60,
+                data.count < 4_000_000,
+                let image = NSImage(data: data),
+                image.isValid else { return nil }
             return image
         }
         tasks[key] = task

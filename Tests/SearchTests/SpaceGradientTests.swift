@@ -49,7 +49,10 @@ final class SpaceGradientTests: XCTestCase {
     }
 
     func testMissingFieldsTakeTheirDefaults() throws {
-        let gradient = try JSONDecoder().decode(SpaceGradient.self, from: Data(##"{"colours":["#4285F5","#F59E33"]}"##.utf8))
+        let gradient = try JSONDecoder().decode(
+            SpaceGradient.self,
+            from: Data(##"{"colours":["#4285F5","#F59E33"]}"##.utf8)
+        )
         XCTAssertEqual(gradient.angle, SpaceGradient.defaultAngle)
         XCTAssertFalse(gradient.grain)
         XCTAssertTrue(gradient.usable)
@@ -58,8 +61,17 @@ final class SpaceGradientTests: XCTestCase {
     /// A gradient that doesn't read — damaged, or from a newer Search that
     /// writes it otherwise — costs the space its gradient, never the list.
     func testADamagedGradientNeverCostsTheList() throws {
-        for damaged in ["5", #""x""#, #"{"colours":"red"}"#, ##"{"colours":["#12"],"angle":"wide"}"##, #"{"colours":[1,2]}"#, "[]", "null"] {
-            let text = #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":4,"gradient":"# + damaged + "}]"
+        for damaged in [
+            "5",
+            #""x""#,
+            #"{"colours":"red"}"#,
+            ##"{"colours":["#12"],"angle":"wide"}"##,
+            #"{"colours":[1,2]}"#,
+            "[]",
+            "null",
+        ] {
+            let text = #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":4,"gradient":"# +
+                damaged + "}]"
             let spaces = try JSONDecoder().decode([Space].self, from: Data(text.utf8))
             XCTAssertEqual(spaces.count, 1, damaged)
             XCTAssertEqual(spaces[0].look, .colour(4), "falls back to the colour: \(damaged)")
@@ -81,7 +93,15 @@ final class SpaceGradientTests: XCTestCase {
     // MARK: - colour
 
     func testOKLabGoesBackToTheSameColour() {
-        for hex in SpaceGradient.swatches.map(\.hex) + ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#7F7F7F", blue] {
+        for hex in SpaceGradient.swatches.map(\.hex) + [
+            "#000000",
+            "#FFFFFF",
+            "#FF0000",
+            "#00FF00",
+            "#0000FF",
+            "#7F7F7F",
+            blue,
+        ] {
             XCTAssertEqual(OKLab(hex: hex)?.hex, hex.uppercased(), hex)
         }
         XCTAssertNil(OKLab(hex: "#12345"))
@@ -99,7 +119,11 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertEqual(last.hex, ends[1].hex)
         let middle = OKLab.along(ends, at: 0.5)
         XCTAssertGreaterThanOrEqual(middle.chroma, min(ends[0].chroma, ends[1].chroma) * 0.99)
-        let plain = OKLab(L: (ends[0].L + ends[1].L) / 2, a: (ends[0].a + ends[1].a) / 2, b: (ends[0].b + ends[1].b) / 2)
+        let plain = OKLab(
+            L: (ends[0].L + ends[1].L) / 2,
+            a: (ends[0].a + ends[1].a) / 2,
+            b: (ends[0].b + ends[1].b) / 2
+        )
         XCTAssertLessThan(plain.chroma, middle.chroma * 0.5, "a straight mix would have gone grey")
         // Lightness runs evenly from one to the other.
         var last0 = ends[0].L
@@ -120,7 +144,8 @@ final class SpaceGradientTests: XCTestCase {
             XCTAssertEqual(stops.last?.location, 1)
             let lab = (0..<24).map { OKLab.along(preset.drawn, at: Double($0) / 23) }
             for (a, b) in zip(lab, lab.dropFirst()) {
-                let distance = ((a.L - b.L) * (a.L - b.L) + (a.a - b.a) * (a.a - b.a) + (a.b - b.b) * (a.b - b.b)).squareRoot()
+                let distance = ((a.L - b.L) * (a.L - b.L) + (a.a - b.a) * (a.a - b.a) + (a.b - b.b) * (a.b - b.b))
+                    .squareRoot()
                 XCTAssertLessThan(distance, 0.03, name)
             }
         }
@@ -155,19 +180,29 @@ final class SpaceGradientTests: XCTestCase {
         }
         func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
         func over(_ grey: Double, _ colour: (Double, Double, Double), _ alpha: Double) -> (Double, Double, Double) {
-            (grey * (1 - alpha) + colour.0 * alpha, grey * (1 - alpha) + colour.1 * alpha, grey * (1 - alpha) + colour.2 * alpha)
+            (
+                grey * (1 - alpha) + colour.0 * alpha,
+                grey * (1 - alpha) + colour.1 * alpha,
+                grey * (1 - alpha) + colour.2 * alpha
+            )
         }
         let plain = Spaces.colours.dropFirst().map { colour -> (Double, Double, Double) in
             let c = NSColor(colour).usingColorSpace(.sRGB)!
             return (c.redComponent, c.greenComponent, c.blueComponent)
         }
-        let picked = ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00"].map { OKLab(hex: $0)!.held.srgb }
-            + SpaceGradient.presets.flatMap { preset in (0...10).map { OKLab.along(preset.gradient.drawn, at: Double($0) / 10).srgb } }
+        let picked = ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00"]
+            .map { OKLab(hex: $0)!.held.srgb }
+            + SpaceGradient.presets.flatMap { preset in (0...10).map { OKLab.along(
+                preset.gradient.drawn,
+                at: Double($0) / 10
+            ).srgb } }
         // (ground, live tab, pointer, ink, wash strength), light then dark,
         // the column's ground then the white.
         let grounds: [(Double, Double, Double, Double, Double)] = [
-            (0.955, 0.895, 0.915, 0.09, Spaces.washLight), (1.0, 0.937, 0.965, 0.09, Spaces.washLight),
-            (0.075, 0.155, 0.13, 0.93, Spaces.washDark), (0.11, 0.175, 0.15, 0.93, Spaces.washDark),
+            (0.955, 0.895, 0.915, 0.09, Spaces.washLight),
+            (1.0, 0.937, 0.965, 0.09, Spaces.washLight),
+            (0.075, 0.155, 0.13, 0.93, Spaces.washDark),
+            (0.11, 0.175, 0.15, 0.93, Spaces.washDark),
         ]
         for (ground, live, hover, ink, alpha) in grounds {
             func step(_ colour: (Double, Double, Double), _ grey: Double) -> Double {
@@ -177,8 +212,16 @@ final class SpaceGradientTests: XCTestCase {
             let worstPlainHover = plain.map { step($0, hover) }.min()!
             let worstPlainInk = plain.map { step($0, ink) }.min()!
             for colour in picked {
-                XCTAssertGreaterThanOrEqual(step(colour, live), worstPlainLive * 0.97, "live tab on \(ground): \(colour)")
-                XCTAssertGreaterThanOrEqual(step(colour, hover), worstPlainHover * 0.97, "hover on \(ground): \(colour)")
+                XCTAssertGreaterThanOrEqual(
+                    step(colour, live),
+                    worstPlainLive * 0.97,
+                    "live tab on \(ground): \(colour)"
+                )
+                XCTAssertGreaterThanOrEqual(
+                    step(colour, hover),
+                    worstPlainHover * 0.97,
+                    "hover on \(ground): \(colour)"
+                )
                 XCTAssertGreaterThanOrEqual(step(colour, ink), worstPlainInk * 0.97, "ink on \(ground): \(colour)")
                 XCTAssertGreaterThan(step(colour, ink), 7, "ink, AAA, on \(ground): \(colour)")
             }
@@ -207,13 +250,17 @@ final class SpaceGradientTests: XCTestCase {
     /// is Subtle, never the end of the list.
     func testADamagedStrengthNeverCostsTheList() throws {
         for damaged in ["5", #""ultra""#, "null", "{}", "[]", #""VIVID""#] {
-            let text = #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":4,"strength":"# + damaged + "}]"
+            let text = #"[{"id":"00000000-0000-0000-0000-000000000001","name":"Personal","colour":4,"strength":"# +
+                damaged + "}]"
             let spaces = try JSONDecoder().decode([Space].self, from: Data(text.utf8))
             XCTAssertEqual(spaces.count, 1, damaged)
             XCTAssertEqual(spaces[0].washStrength, .subtle, damaged)
             XCTAssertEqual(spaces[0].look, .colour(4), damaged)
         }
-        let rich = try JSONDecoder().decode([Space].self, from: Data(#"[{"id":"00000000-0000-0000-0000-000000000001","name":"P","colour":1,"strength":"rich"}]"#.utf8))
+        let rich = try JSONDecoder().decode(
+            [Space].self,
+            from: Data(#"[{"id":"00000000-0000-0000-0000-000000000001","name":"P","colour":1,"strength":"rich"}]"#.utf8)
+        )
         XCTAssertEqual(rich[0].washStrength, .rich)
     }
 
@@ -279,10 +326,20 @@ final class SpaceGradientTests: XCTestCase {
     /// live tab's and the pointer's greys keep theirs.
     func testRichAndVividKeepTheChromeLegible() {
         func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2) }
+        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
+            lin(c.2)
+        }
         func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
-        func over(_ base: (Double, Double, Double), _ top: (Double, Double, Double), _ alpha: Double) -> (Double, Double, Double) {
-            (base.0 * (1 - alpha) + top.0 * alpha, base.1 * (1 - alpha) + top.1 * alpha, base.2 * (1 - alpha) + top.2 * alpha)
+        func over(
+            _ base: (Double, Double, Double),
+            _ top: (Double, Double, Double),
+            _ alpha: Double
+        ) -> (Double, Double, Double) {
+            (
+                base.0 * (1 - alpha) + top.0 * alpha,
+                base.1 * (1 - alpha) + top.1 * alpha,
+                base.2 * (1 - alpha) + top.2 * alpha
+            )
         }
         let plain = Spaces.colours.dropFirst().map { colour -> OKLab in
             let c = NSColor(colour).usingColorSpace(.sRGB)!
@@ -299,8 +356,10 @@ final class SpaceGradientTests: XCTestCase {
 
         // (ground, ink, quiet title as alpha, live, pointer, the opaque quiet grey; dark?)
         let grounds: [(Double, Double, Double, Double, Double, Double, Bool)] = [
-            (0.955, 0.09, 0.4241, 0.0628, 0.0419, 0.55, false), (1.0, 0.09, 0.45, 0.063, 0.035, 0.55, false),
-            (0.075, 0.93, 0.5459, 0.0865, 0.0595, 0.58, true), (0.11, 0.93, 0.5281, 0.073, 0.045, 0.58, true),
+            (0.955, 0.09, 0.4241, 0.0628, 0.0419, 0.55, false),
+            (1.0, 0.09, 0.45, 0.063, 0.035, 0.55, false),
+            (0.075, 0.93, 0.5459, 0.0865, 0.0595, 0.58, true),
+            (0.11, 0.93, 0.5281, 0.073, 0.045, 0.58, true),
         ]
         for strength in [SpaceStrength.rich, .vivid] {
             for (ground, ink, quiet, live, hover, opaqueQuiet, dark) in grounds {
@@ -339,14 +398,23 @@ final class SpaceGradientTests: XCTestCase {
     /// in both appearances, so the choice is worth having.
     func testVividIsRicherThanSubtle() {
         func washed(_ strength: SpaceStrength, _ lab: OKLab, dark: Bool) -> OKLab {
-            let ground = dark ? 0.075 : 0.955, (r, g, b) = strength.tone(lab, dark: dark).srgb, a = strength.opacity(dark: dark)
+            let ground = dark ? 0.075 : 0.955, (r, g, b) = strength.tone(lab, dark: dark).srgb,
+                a = strength.opacity(dark: dark)
             return OKLab(r: ground * (1 - a) + r * a, g: ground * (1 - a) + g * a, b: ground * (1 - a) + b * a)
         }
         for swatch in SpaceGradient.swatches.prefix(12) {
             let lab = OKLab(hex: swatch.hex)!.held
             for dark in [false, true] {
-                XCTAssertGreaterThan(washed(.vivid, lab, dark: dark).chroma, washed(.subtle, lab, dark: dark).chroma * 2, swatch.name)
-                XCTAssertGreaterThan(washed(.rich, lab, dark: dark).chroma, washed(.subtle, lab, dark: dark).chroma * 1.5, swatch.name)
+                XCTAssertGreaterThan(
+                    washed(.vivid, lab, dark: dark).chroma,
+                    washed(.subtle, lab, dark: dark).chroma * 2,
+                    swatch.name
+                )
+                XCTAssertGreaterThan(
+                    washed(.rich, lab, dark: dark).chroma,
+                    washed(.subtle, lab, dark: dark).chroma * 1.5,
+                    swatch.name
+                )
             }
         }
     }
@@ -356,10 +424,20 @@ final class SpaceGradientTests: XCTestCase {
     /// ink at AA and Bold's quiet ink at 3:1, in the light and the dark.
     func testBoldIsStrongestAndKeepsTheChromeLegible() {
         func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2) }
+        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
+            lin(c.2)
+        }
         func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
-        func over(_ base: (Double, Double, Double), _ top: (Double, Double, Double), _ alpha: Double) -> (Double, Double, Double) {
-            (base.0 * (1 - alpha) + top.0 * alpha, base.1 * (1 - alpha) + top.1 * alpha, base.2 * (1 - alpha) + top.2 * alpha)
+        func over(
+            _ base: (Double, Double, Double),
+            _ top: (Double, Double, Double),
+            _ alpha: Double
+        ) -> (Double, Double, Double) {
+            (
+                base.0 * (1 - alpha) + top.0 * alpha,
+                base.1 * (1 - alpha) + top.1 * alpha,
+                base.2 * (1 - alpha) + top.2 * alpha
+            )
         }
         var picked = SpaceGradient.swatches.map { OKLab(hex: $0.hex)!.held }
         for hue in stride(from: 0.0, to: 360, by: 15) {
@@ -378,7 +456,11 @@ final class SpaceGradientTests: XCTestCase {
                 let what = "bold, \(dark ? "dark" : "light"): \(colour)"
                 XCTAssertGreaterThan(ratio(lum, luminance((ink, ink, ink))), 4.5, "ink, AA: \(what)")
                 let washed = over(g, colour, SpaceStrength.bold.opacity(dark: dark))
-                XCTAssertGreaterThan(ratio(lum, luminance(over(washed, (shade, shade, shade), quiet))), 3, "quiet ink: \(what)")
+                XCTAssertGreaterThan(
+                    ratio(lum, luminance(over(washed, (shade, shade, shade), quiet))),
+                    3,
+                    "quiet ink: \(what)"
+                )
             }
         }
     }
@@ -389,8 +471,10 @@ final class SpaceGradientTests: XCTestCase {
         let room = CGSize(width: 1000, height: 600)
         let down = SpaceGradient(colours: [blue, orange], angle: 180)
         let whole = down.points(frame: CGRect(origin: .zero, size: room), room: room)
-        XCTAssertEqual(whole.start.x, 0.5, accuracy: 1e-9); XCTAssertEqual(whole.start.y, 0, accuracy: 1e-9)
-        XCTAssertEqual(whole.end.x, 0.5, accuracy: 1e-9); XCTAssertEqual(whole.end.y, 1, accuracy: 1e-9)
+        XCTAssertEqual(whole.start.x, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(whole.start.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(whole.end.x, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(whole.end.y, 1, accuracy: 1e-9)
         let right = SpaceGradient(colours: [blue, orange], angle: 90)
         let column = right.points(frame: CGRect(x: 0, y: 0, width: 250, height: 600), room: room)
         XCTAssertEqual(column.start.x, 0, accuracy: 1e-9)
@@ -399,17 +483,23 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertEqual(bar.start.x, -1.0 / 3, accuracy: 1e-9, "the bar carries on where the column stopped")
         // Diagonal: long enough that the window's far corners fall square
         // on the line's ends, as in CSS — the corners get the end colours.
-        let diagonal = SpaceGradient(colours: [blue, orange], angle: 135).points(frame: CGRect(origin: .zero, size: room), room: room)
+        let diagonal = SpaceGradient(colours: [blue, orange], angle: 135).points(
+            frame: CGRect(origin: .zero, size: room),
+            room: room
+        )
         let start = CGPoint(x: diagonal.start.x * room.width, y: diagonal.start.y * room.height)
         let end = CGPoint(x: diagonal.end.x * room.width, y: diagonal.end.y * room.height)
         let along = CGPoint(x: end.x - start.x, y: end.y - start.y)
-        func t(_ p: CGPoint) -> Double { ((p.x - start.x) * along.x + (p.y - start.y) * along.y) / (along.x * along.x + along.y * along.y) }
+        func t(_ p: CGPoint) -> Double { ((p.x - start.x) * along.x + (p.y - start.y) * along.y) /
+            (along.x * along.x + along.y * along.y)
+        }
         XCTAssertEqual(t(.zero), 0, accuracy: 1e-9)
         XCTAssertEqual(t(CGPoint(x: room.width, y: room.height)), 1, accuracy: 1e-9)
         XCTAssertEqual(diagonal.start.x + diagonal.end.x, 1, accuracy: 1e-9)
         // Off screen, with no window: the box is its own.
         let alone = down.points(frame: CGRect(x: 40, y: 40, width: 200, height: 100), room: .zero)
-        XCTAssertEqual(alone.start.y, 0, accuracy: 1e-9); XCTAssertEqual(alone.end.y, 1, accuracy: 1e-9)
+        XCTAssertEqual(alone.start.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(alone.end.y, 1, accuracy: 1e-9)
     }
 
     // MARK: - the window
@@ -488,7 +578,9 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertEqual(browser.space.lookChoice, .custom)
         XCTAssertEqual(browser.space.colour, 2, "the colour kept beside it")
 
-        browser.editGradient(id) { $0.angle = 270; $0.grain = true }
+        browser.editGradient(id) { $0.angle = 270
+            $0.grain = true
+        }
         browser.chooseLook(id, .preset(3))
         XCTAssertEqual(browser.space.lookChoice, .preset(3))
         XCTAssertEqual(browser.space.lookName, SpaceGradient.presets[3].name)
@@ -529,8 +621,11 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertFalse(plain.keys.contains { $0.hasPrefix("gradient:") }, "no gradient, no new item")
         studio.gradient = SpaceGradient(colours: [blue, orange], angle: 45, grain: true)
         let items = SyncItems.spaces([Space.first(), studio])
-        XCTAssertEqual(items[SyncItems.spaceKey(studio.id)], plain[SyncItems.spaceKey(studio.id)],
-                       "the space's own item reads as an older Search writes it")
+        XCTAssertEqual(
+            items[SyncItems.spaceKey(studio.id)],
+            plain[SyncItems.spaceKey(studio.id)],
+            "the space's own item reads as an older Search writes it"
+        )
         XCTAssertNotNil(items[SyncItems.gradientKey(studio.id)])
         let back = SyncItems.applySpaces(items, to: [], profile: Profile.personalID, home: Space.firstID)
         XCTAssertEqual(back.first { $0.id == studio.id }?.gradient, studio.gradient)
@@ -555,22 +650,36 @@ final class SpaceGradientTests: XCTestCase {
         let gone = SyncItems.applySpaces(plain, to: back, profile: Profile.personalID, home: Space.firstID)
         XCTAssertNil(gone.first { $0.id == studio.id }?.strength, "back to Subtle on one Mac: on the other too")
         XCTAssertTrue(SyncItems.understood(SyncItems.strengthKey(studio.id), #""rich""#))
-        XCTAssertFalse(SyncItems.understood(SyncItems.strengthKey(studio.id), #""ultra""#), "a newer Search's, carried along")
+        XCTAssertFalse(
+            SyncItems.understood(SyncItems.strengthKey(studio.id), #""ultra""#),
+            "a newer Search's, carried along"
+        )
     }
 
     /// A Search from before strengths carries the item along untouched.
     func testAnOlderSearchCarriesTheStrengthAlong() {
         var studio = Space(id: UUID(), name: "Studio", colour: 2, sharesSignIns: true)
         studio.strength = .rich
-        let newer = SyncMerge.pass(current: SyncItems.spaces([Space.first(), studio]), base: nil, theirs: [],
-                                   device: "new", now: 1000)
+        let newer = SyncMerge.pass(
+            current: SyncItems.spaces([Space.first(), studio]),
+            base: nil,
+            theirs: [],
+            device: "new",
+            now: 1000
+        )
         var older = studio
         older.strength = nil
         let olderUnderstood: (String, String) -> Bool = { key, text in
             key.hasPrefix("strength:") ? false : SyncItems.understood(key, text)
         }
-        let after = SyncMerge.pass(current: SyncItems.spaces([Space.first(), older]), base: newer, theirs: [newer],
-                                   device: "old", now: 2000, understood: olderUnderstood)
+        let after = SyncMerge.pass(
+            current: SyncItems.spaces([Space.first(), older]),
+            base: newer,
+            theirs: [newer],
+            device: "old",
+            now: 2000,
+            understood: olderUnderstood
+        )
         XCTAssertEqual(after[SyncItems.strengthKey(studio.id)]?.v, newer[SyncItems.strengthKey(studio.id)]?.v)
         XCTAssertEqual(after[SyncItems.spaceKey(studio.id)], newer[SyncItems.spaceKey(studio.id)], "nothing restamped")
     }
@@ -581,18 +690,32 @@ final class SpaceGradientTests: XCTestCase {
     func testAnOlderSearchCarriesTheGradientAlong() {
         var studio = Space(id: UUID(), name: "Studio", colour: 2, sharesSignIns: true)
         studio.gradient = SpaceGradient(colours: [blue, orange])
-        let newer = SyncMerge.pass(current: SyncItems.spaces([Space.first(), studio]), base: nil, theirs: [],
-                                   device: "new", now: 1000)
+        let newer = SyncMerge.pass(
+            current: SyncItems.spaces([Space.first(), studio]),
+            base: nil,
+            theirs: [],
+            device: "new",
+            now: 1000
+        )
         // The older one's items: the same space, no gradient item at all.
         var older = studio
         older.gradient = nil
         let olderUnderstood: (String, String) -> Bool = { key, text in
             key.hasPrefix("gradient:") ? false : SyncItems.understood(key, text)
         }
-        let after = SyncMerge.pass(current: SyncItems.spaces([Space.first(), older]), base: newer, theirs: [newer],
-                                   device: "old", now: 2000, understood: olderUnderstood)
+        let after = SyncMerge.pass(
+            current: SyncItems.spaces([Space.first(), older]),
+            base: newer,
+            theirs: [newer],
+            device: "old",
+            now: 2000,
+            understood: olderUnderstood
+        )
         XCTAssertEqual(after[SyncItems.gradientKey(studio.id)]?.v, newer[SyncItems.gradientKey(studio.id)]?.v)
         XCTAssertEqual(after[SyncItems.spaceKey(studio.id)], newer[SyncItems.spaceKey(studio.id)], "nothing restamped")
-        XCTAssertTrue(SyncItems.understood(SyncItems.gradientKey(studio.id), newer[SyncItems.gradientKey(studio.id)]!.v!))
+        XCTAssertTrue(SyncItems.understood(
+            SyncItems.gradientKey(studio.id),
+            newer[SyncItems.gradientKey(studio.id)]!.v!
+        ))
     }
 }

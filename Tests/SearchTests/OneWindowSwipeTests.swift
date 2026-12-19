@@ -13,7 +13,9 @@ import XCTest
 /// switching that has been watched on a trackpad.
 @MainActor
 final class OneWindowSwipeTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     private var motion: Bool?
 
@@ -97,8 +99,11 @@ final class OneWindowSwipeTests: XCTestCase {
         XCTAssertEqual(front.profileID, next.id)
         XCTAssertEqual(front.spaceID, next.home)
         XCTAssertEqual(front.spaceStep, 1)
-        XCTAssertEqual(front.spaceSwipe, SpaceSwipe.page(front) * SpaceSwipe.profileGap,
-                       "out to the side, to glide in")
+        XCTAssertEqual(
+            front.spaceSwipe,
+            SpaceSwipe.page(front) * SpaceSwipe.profileGap,
+            "out to the side, to glide in"
+        )
     }
 
     /// The window made out of sight sets up its column mid-stroke; had it

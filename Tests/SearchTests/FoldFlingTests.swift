@@ -46,17 +46,32 @@ final class FoldFlingTests: XCTestCase {
         // Out through the top.
         XCTAssertFalse(Fold.flung(from: NSPoint(x: 40, y: 780), to: NSPoint(x: -60, y: 900), size: size, right: false))
         // Out through the right with the column on the left.
-        XCTAssertFalse(Fold.flung(from: NSPoint(x: 1100, y: 400), to: NSPoint(x: 1300, y: 400), size: size, right: false))
+        XCTAssertFalse(Fold.flung(
+            from: NSPoint(x: 1100, y: 400),
+            to: NSPoint(x: 1300, y: 400),
+            size: size,
+            right: false
+        ))
         // Straight down out of the window.
         XCTAssertFalse(Fold.flung(from: NSPoint(x: 300, y: 10), to: NSPoint(x: 300, y: -50), size: size, right: false))
     }
 
     func testOnlyFromInsideTheWindow() {
         // Already off the window: moving further away isn't a crossing.
-        XCTAssertFalse(Fold.flung(from: NSPoint(x: -20, y: 400), to: NSPoint(x: -120, y: 400), size: size, right: false))
+        XCTAssertFalse(Fold.flung(
+            from: NSPoint(x: -20, y: 400),
+            to: NSPoint(x: -120, y: 400),
+            size: size,
+            right: false
+        ))
         XCTAssertFalse(Fold.flung(from: nil, to: NSPoint(x: -120, y: 400), size: size, right: false))
         // Coming back in.
-        XCTAssertFalse(Fold.flung(from: NSPoint(x: -120, y: 400), to: NSPoint(x: 100, y: 400), size: size, right: false))
+        XCTAssertFalse(Fold.flung(
+            from: NSPoint(x: -120, y: 400),
+            to: NSPoint(x: 100, y: 400),
+            size: size,
+            right: false
+        ))
         // Moving within the page.
         XCTAssertFalse(Fold.flung(from: NSPoint(x: 300, y: 400), to: NSPoint(x: 100, y: 400), size: size, right: false))
     }
@@ -66,8 +81,12 @@ final class FoldFlingTests: XCTestCase {
     @MainActor
     func testAgainstTheScreenEdge() throws {
         let screen = try XCTUnwrap(NSScreen.screens.first).frame
-        let window = NSWindow(contentRect: NSRect(x: screen.minX, y: screen.minY + 100, width: 600, height: 400),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: screen.minX, y: screen.minY + 100, width: 600, height: 400),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         defer { window.close() }
         window.isReleasedWhenClosed = false
         window.setFrame(NSRect(x: screen.minX, y: screen.minY + 100, width: 600, height: 400), display: false)

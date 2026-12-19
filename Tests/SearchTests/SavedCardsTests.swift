@@ -37,9 +37,15 @@ final class SavedCardsTests: XCTestCase {
 
     func testLuhnAndBrands() {
         let known: [(String, CardBrand)] = [
-            ("4242424242424242", .visa), ("4000056655665556", .visa), ("5555555555554444", .mastercard),
-            ("2223003122003222", .mastercard), ("378282246310005", .amex), ("6011111111111117", .discover),
-            ("3566002020360505", .jcb), ("30569309025904", .diners), ("6200000000000005", .unionpay),
+            ("4242424242424242", .visa),
+            ("4000056655665556", .visa),
+            ("5555555555554444", .mastercard),
+            ("2223003122003222", .mastercard),
+            ("378282246310005", .amex),
+            ("6011111111111117", .discover),
+            ("3566002020360505", .jcb),
+            ("30569309025904", .diners),
+            ("6200000000000005", .unionpay),
         ]
         for (number, brand) in known {
             XCTAssertTrue(CardNumber.luhn(number), number)
@@ -78,7 +84,11 @@ final class SavedCardsTests: XCTestCase {
     /// The number never prints, and a fill hands over only the kinds asked
     /// for, never a security code.
     func testASecretPrintsAsNothingAndGivesOnlyWhatIsAsked() {
-        let secret = CardSecret(number: "4242424242424242", holder: "Ada King Lovelace", expiry: CardExpiry(month: 8, year: 2029)!)
+        let secret = CardSecret(
+            number: "4242424242424242",
+            holder: "Ada King Lovelace",
+            expiry: CardExpiry(month: 8, year: 2029)!
+        )
         XCTAssertFalse("\(secret)".contains("4242"))
         XCTAssertFalse(String(reflecting: secret).contains("4242"))
         XCTAssertEqual(secret.fields(for: ["cc-number"]), ["cc-number": "4242424242424242"])
@@ -94,23 +104,39 @@ final class SavedCardsTests: XCTestCase {
     func testTheShelfHandsASecretOnlyWithAProvenContext() {
         let shelf = MemoryShelf()
         let secret = CardSecret(number: "5555555555554444", holder: "A", expiry: CardExpiry(month: 1, year: 2030)!)
-        XCTAssertNil(shelf.keep(CardSecret(number: "5555555555554440", holder: "", expiry: secret.expiry), nickname: "", replacing: nil),
-                     "a number failing Luhn isn't kept")
+        XCTAssertNil(
+            shelf.keep(
+                CardSecret(number: "5555555555554440", holder: "", expiry: secret.expiry),
+                nickname: "",
+                replacing: nil
+            ),
+            "a number failing Luhn isn't kept"
+        )
         let card = try? XCTUnwrap(shelf.keep(secret, nickname: "Work", replacing: nil))
         XCTAssertEqual(card?.title, "Mastercard •••• 4444")
         XCTAssertEqual(card?.detail, "Work · Expires 01/30")
         XCTAssertNil(shelf.secret(of: card?.id ?? "", context: nil), "no context, no number")
         XCTAssertEqual(shelf.secret(of: card?.id ?? "", context: LAContext()), secret)
         // Edited: kept under a new id, the old one gone.
-        let edited = shelf.keep(CardSecret(number: secret.number, holder: "B", expiry: secret.expiry), nickname: "", replacing: card?.id)
+        let edited = shelf.keep(
+            CardSecret(number: secret.number, holder: "B", expiry: secret.expiry),
+            nickname: "",
+            replacing: card?.id
+        )
         XCTAssertEqual(shelf.cards().map(\.id), [edited?.id].compactMap { $0 })
         XCTAssertTrue(shelf.remove(card: edited?.id ?? ""))
         XCTAssertTrue(shelf.cards().isEmpty)
     }
 
     func testSavedAddressesMakeRowsLikeTheContactsCard() {
-        let place = SavedAddress(name: "Ada Lovelace", street: "12 St James's Square\nFlat 3", city: "London",
-                                 postalCode: "SW1Y 4JH", country: "GB", email: "ada@example.test")
+        let place = SavedAddress(
+            name: "Ada Lovelace",
+            street: "12 St James's Square\nFlat 3",
+            city: "London",
+            postalCode: "SW1Y 4JH",
+            country: "GB",
+            email: "ada@example.test"
+        )
         XCTAssertEqual(place.fields["address-line1"], "12 St James's Square")
         XCTAssertEqual(place.fields["address-line2"], "Flat 3")
         XCTAssertEqual(place.fields["given-name"], "Ada")
@@ -124,13 +150,24 @@ final class SavedCardsTests: XCTestCase {
 
     // MARK: - where a card may go
 
-    private func offers(_ page: String, privateTab: Bool = false, agent: Bool = false, frame: String? = nil,
-                        extra: Set<String> = []) -> Bool {
+    private func offers(
+        _ page: String,
+        privateTab: Bool = false,
+        agent: Bool = false,
+        frame: String? = nil,
+        extra: Set<String> = []
+    ) -> Bool {
         let gate = frame.flatMap(URL.init(string:)).map {
             CardGate.Frame(scheme: $0.scheme ?? "", host: $0.host() ?? "", port: $0.port ?? 0)
         }
-        return CardGate.offers(page: URL(string: page), privateTab: privateTab, agent: agent, frame: gate, extra: extra,
-                               site: { Vault.registrable($0) })
+        return CardGate.offers(
+            page: URL(string: page),
+            privateTab: privateTab,
+            agent: agent,
+            frame: gate,
+            extra: extra,
+            site: { Vault.registrable($0) }
+        )
     }
 
     func testWhereCardsAreOffered() {
@@ -156,18 +193,34 @@ final class SavedCardsTests: XCTestCase {
         XCTAssertFalse(offers(shop, frame: "https://ads.example.net/"), "any other site's frame: never")
         XCTAssertFalse(offers(shop, frame: "https://js.stripe.com.evil.test/"), "a look-alike host")
         XCTAssertFalse(offers(shop, frame: "https://notstripe.com/"), "a look-alike name")
-        XCTAssertTrue(offers(shop, frame: "https://checkoutshopper-live.adyen.com/checkoutshopper/securedfields/"), "Adyen's")
+        XCTAssertTrue(
+            offers(shop, frame: "https://checkoutshopper-live.adyen.com/checkoutshopper/securedfields/"),
+            "Adyen's"
+        )
         XCTAssertTrue(offers(shop, frame: "https://checkoutshopper-live-us.adyen.com/"), "Adyen's regional host")
-        for host in ["https://paypal.com/", "https://checkout.com/", "https://chargebee.com/", "https://recurly.com/",
-                     "https://braintreegateway.com/", "https://evil.adyen.com/", "https://checkoutshopper-live.adyen.com.evil.test/",
-                     "https://stripe.com/", "https://www.paypal.com.evil.test/"] {
+        for host in [
+            "https://paypal.com/",
+            "https://checkout.com/",
+            "https://chargebee.com/",
+            "https://recurly.com/",
+            "https://braintreegateway.com/",
+            "https://evil.adyen.com/",
+            "https://checkoutshopper-live.adyen.com.evil.test/",
+            "https://stripe.com/",
+            "https://www.paypal.com.evil.test/",
+        ] {
             XCTAssertFalse(offers(shop, frame: host), "not a payment frame's own host: \(host)")
         }
         XCTAssertFalse(offers(shop, frame: "http://js.stripe.com/"), "a plain http frame in an https page")
         XCTAssertFalse(offers(shop, privateTab: true, frame: "https://js.stripe.com/"), "a private tab's frame neither")
-        XCTAssertFalse(offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/"), "another loopback origin isn't a payment service")
-        XCTAssertTrue(offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/", extra: ["http://localhost:8841"]),
-                      "unless a test run names it one")
+        XCTAssertFalse(
+            offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/"),
+            "another loopback origin isn't a payment service"
+        )
+        XCTAssertTrue(
+            offers("http://127.0.0.1:8840/", frame: "http://localhost:8841/", extra: ["http://localhost:8841"]),
+            "unless a test run names it one"
+        )
     }
 
     // MARK: - Touch ID's minute
@@ -214,7 +267,10 @@ final class SavedCardsTests: XCTestCase {
     func testBoxesThePageMarksAreOfferedCards() async throws {
         let web = try await page(Self.checkout)
         for (id, kind) in [("number", "cc-number"), ("exp", "cc-exp"), ("holder", "cc-name")] {
-            let got = try await call(web, "return window.__officeForms.cardVerdict(document.getElementById('\(id)'));") as? String
+            let got = try await call(
+                web,
+                "return window.__officeForms.cardVerdict(document.getElementById('\(id)'));"
+            ) as? String
             XCTAssertEqual(got, kind, "#\(id)")
         }
         let csc = try await call(web, "return window.__officeForms.cardVerdict(document.getElementById('csc'));")
@@ -235,14 +291,27 @@ final class SavedCardsTests: XCTestCase {
 
     func testAFillGoesOnlyWhereItWasAskedAndNeverTheCode() async throws {
         let web = try await page(Self.checkout)
-        let box = try await call(web, "document.getElementById('number').focus(); return window.__searchCards.idOf(document.activeElement);") as? Int
+        let box = try await call(
+            web,
+            "document.getElementById('number').focus(); return window.__searchCards.idOf(document.activeElement);"
+        ) as? Int
         let kinds = try await call(web, "return window.__searchCards.kinds(\(box ?? 0));") as? [String]
         XCTAssertEqual(Set(kinds ?? []), ["cc-number", "cc-exp", "cc-name"], "the code's kind is never asked for")
-        let wrong = try await call(web, "return window.__searchCards.fill({'cc-number': '4242424242424242'}, \((box ?? 0) + 99), null);") as? Int
+        let wrong = try await call(
+            web,
+            "return window.__searchCards.fill({'cc-number': '4242424242424242'}, \((box ?? 0) + 99), null);"
+        ) as? Int
         XCTAssertEqual(wrong, -1, "a pick for another box fills nothing")
-        let secret = CardSecret(number: "4242424242424242", holder: "Ada Lovelace", expiry: CardExpiry(month: 8, year: 2029)!)
+        let secret = CardSecret(
+            number: "4242424242424242",
+            holder: "Ada Lovelace",
+            expiry: CardExpiry(month: 8, year: 2029)!
+        )
         let values = secret.fields(for: Set(kinds ?? []))
-        let filled = try await call(web, "return window.__searchCards.fill(\(Self.json(values)), \(box ?? 0), null);") as? Int
+        let filled = try await call(
+            web,
+            "return window.__searchCards.fill(\(Self.json(values)), \(box ?? 0), null);"
+        ) as? Int
         XCTAssertEqual(filled, 3)
         let got = try await call(web, """
         var out = {};
@@ -277,9 +346,15 @@ final class SavedCardsTests: XCTestCase {
         let gift = try await call(web, "return window.__officeForms.cardVerdict(document.getElementById('g'));")
         XCTAssertNil(gift, "a gift card's box isn't a payment card's")
         _ = try await call(web, "document.getElementById('n').focus(); return true;")
-        let filled = try await call(web, "return window.__searchCards.fill({'cc-number': '4242424242424242', 'cc-exp-month': '08', 'cc-exp-year': '2029'}, null, null);") as? Int
+        let filled = try await call(
+            web,
+            "return window.__searchCards.fill({'cc-number': '4242424242424242', 'cc-exp-month': '08', 'cc-exp-year': '2029'}, null, null);"
+        ) as? Int
         XCTAssertEqual(filled, 3)
-        let got = try await call(web, "return [document.getElementById('m').value, document.getElementById('y').value, document.getElementById('c').value];") as? [String]
+        let got = try await call(
+            web,
+            "return [document.getElementById('m').value, document.getElementById('y').value, document.getElementById('c').value];"
+        ) as? [String]
         XCTAssertEqual(got, ["8", "2029", ""])
     }
 
@@ -293,8 +368,14 @@ final class SavedCardsTests: XCTestCase {
         </form>
         """)
         _ = try await call(web, "document.getElementById('n').focus(); return true;")
-        _ = try await call(web, "return window.__searchCards.fill({'cc-number': '4242424242424242', 'cc-exp-month': '08', 'cc-exp-year': '2029'}, null, null);")
-        let got = try await call(web, "return [document.getElementById('e').value, document.getElementById('y').value];") as? [String]
+        _ = try await call(
+            web,
+            "return window.__searchCards.fill({'cc-number': '4242424242424242', 'cc-exp-month': '08', 'cc-exp-year': '2029'}, null, null);"
+        )
+        let got = try await call(
+            web,
+            "return [document.getElementById('e').value, document.getElementById('y').value];"
+        ) as? [String]
         XCTAssertEqual(got, ["0829", "29"])
     }
 
@@ -302,7 +383,11 @@ final class SavedCardsTests: XCTestCase {
     /// Luhn, never one the page wrote itself.
     func testOnlyATypedRealNumberIsFound() async throws {
         let web = try await page(Self.checkout)
-        _ = try await call(web, "document.getElementById('number').value = '4242424242424242'; return true;", inPage: true)
+        _ = try await call(
+            web,
+            "document.getElementById('number').value = '4242424242424242'; return true;",
+            inPage: true
+        )
         let untyped = try await call(web, "return window.__searchCards.found();")
         XCTAssertNil(untyped, "the page's own writing isn't a card you typed")
         _ = try await call(web, """
@@ -311,14 +396,20 @@ final class SavedCardsTests: XCTestCase {
         return true;
         """, inPage: true)
         let planted = try await call(web, "return window.__searchCards.found();")
-        XCTAssertNil(planted, "a made-up input event isn't you typing: only trusted input counts (keys typed: saved_cards.py)")
+        XCTAssertNil(
+            planted,
+            "a made-up input event isn't you typing: only trusted input counts (keys typed: saved_cards.py)"
+        )
     }
 
     /// The payment frame's script stands down in the page and in frames of
     /// the page's own origin (the form script has those).
     func testTheFrameScriptStandsDownInThePage() async throws {
         let web = try await page(Self.checkout, frameScript: true)
-        let api = try await call(web, "return window.__searchCards === window.__searchCards && !!window.__officeForms.cardVerdict(document.getElementById('number'));") as? Bool
+        let api = try await call(
+            web,
+            "return window.__searchCards === window.__searchCards && !!window.__officeForms.cardVerdict(document.getElementById('number'));"
+        ) as? Bool
         XCTAssertEqual(api, true, "the form script's, not the frame's")
     }
 
@@ -336,26 +427,50 @@ final class SavedCardsTests: XCTestCase {
         configuration.userContentController.add(quiet, contentWorld: Web.world, name: CardRelay.name)
         if cards {
             configuration.userContentController.addUserScript(
-                WKUserScript(source: CardRelay.cardsOn, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Web.world))
+                WKUserScript(
+                    source: CardRelay.cardsOn,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false,
+                    in: Web.world
+                )
+            )
         }
         configuration.userContentController.addUserScript(
-            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: FormRelay.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         if frameScript {
             configuration.userContentController.addUserScript(
-                WKUserScript(source: CardRelay.frameScript, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: Web.world))
+                WKUserScript(
+                    source: CardRelay.frameScript,
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: false,
+                    in: Web.world
+                )
+            )
         }
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), configuration: configuration)
         let loaded = Loaded()
         holding += [loaded, quiet, web]
         web.navigationDelegate = loaded
-        web.loadHTMLString("<!doctype html><meta charset=utf-8><body>\(body)</body>", baseURL: URL(string: "https://shop.example.test/checkout"))
+        web.loadHTMLString(
+            "<!doctype html><meta charset=utf-8><body>\(body)</body>",
+            baseURL: URL(string: "https://shop.example.test/checkout")
+        )
         try await loaded.wait()
         return web
     }
 
     private func call(_ web: WKWebView, _ body: String, inPage: Bool = false) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: inPage ? .page : Web.world) { (result: Result<Any, Error>) in
+            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: inPage ? .page : Web.world) { (result: Result<
+                Any,
+                Error
+            >) in
                 continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
             }
         }
@@ -386,7 +501,11 @@ final class SavedCardsTests: XCTestCase {
             continuation = nil
         }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
             done = true
             continuation?.resume(throwing: error)
             continuation = nil

@@ -25,15 +25,23 @@ extension NSEvent {
     /// layout when the one in use isn't Latin and ⌘, ⌃ or ⌥ is held, and
     /// through the layout's ⌘ keys when ⌘ is held and it has its own.
     var shortcutCharacters: String {
-        KeyLayout.shortcut(keyCode, flags: modifierFlags, shift: modifierFlags.contains(.shift),
-                           typed: charactersIgnoringModifiers)
+        KeyLayout.shortcut(
+            keyCode,
+            flags: modifierFlags,
+            shift: modifierFlags.contains(.shift),
+            typed: charactersIgnoringModifiers
+        )
     }
 
     /// `characters(byApplyingModifiers: [])`, lowercased, read the same way
     /// with ⇧ left out.
     var shortcutKey: String {
-        KeyLayout.shortcut(keyCode, flags: modifierFlags, shift: false,
-                           typed: characters(byApplyingModifiers: []))
+        KeyLayout.shortcut(
+            keyCode,
+            flags: modifierFlags,
+            shift: false,
+            typed: characters(byApplyingModifiers: [])
+        )
     }
 }
 
@@ -64,8 +72,16 @@ enum KeyLayout {
                 var length = 0
                 var typed = [UniChar](repeating: 0, count: 4)
                 let status = UCKeyTranslate(
-                    layout, keyCode, UInt16(action), UInt32(modifiers >> 8) & 0xFF, UInt32(LMGetKbdType()),
-                    OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, typed.count, &length, &typed
+                    layout,
+                    keyCode,
+                    UInt16(action),
+                    UInt32(modifiers >> 8) & 0xFF,
+                    UInt32(LMGetKbdType()),
+                    OptionBits(kUCKeyTranslateNoDeadKeysMask),
+                    &dead,
+                    typed.count,
+                    &length,
+                    &typed
                 )
                 guard status == noErr, length > 0 else { return nil }
                 return String(utf16CodeUnits: typed, count: length)
@@ -76,8 +92,10 @@ enum KeyLayout {
         /// gives it another character under ⌘ than without — Dvorak –
         /// QWERTY ⌘'s QWERTY keys; nil on a layout where ⌘ changes nothing.
         func underCommand(_ keyCode: UInt16, shift: Bool) -> String? {
-            guard let plain = type(keyCode, modifiers: 0), let command = type(keyCode, modifiers: cmdKey),
-                  plain.lowercased() != command.lowercased()
+            guard
+                let plain = type(keyCode, modifiers: 0),
+                let command = type(keyCode, modifiers: cmdKey),
+                plain.lowercased() != command.lowercased()
             else { return nil }
             return (shift ? type(keyCode, modifiers: cmdKey | shiftKey) : command)?.lowercased()
         }
@@ -88,8 +106,12 @@ enum KeyLayout {
     /// in `latin`, the Latin layout paired with it — or ⌘ is held on a
     /// layout with ⌘ keys of its own — then what it types with ⌘.
     static func shortcut(
-        _ keyCode: UInt16, flags: NSEvent.ModifierFlags, shift: Bool, typed: String?,
-        current: Layout?, latin: () -> Layout?
+        _ keyCode: UInt16,
+        flags: NSEvent.ModifierFlags,
+        shift: Bool,
+        typed: String?,
+        current: Layout?,
+        latin: () -> Layout?
     ) -> String {
         let fallback = typed?.lowercased() ?? ""
         // Plain typing never asks the system for the layout: the key

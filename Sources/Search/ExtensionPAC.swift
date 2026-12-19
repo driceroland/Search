@@ -78,35 +78,38 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
     /// No address to load from, no script but the ones given here, nothing
     /// to fetch, frame or connect to. eval stays, for scripts that use it.
     static let html = """
-        <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-eval'">
-        """
+    <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-eval'">
+    """
 
     /// What the prompts carry: the helpers below are the only callers meant,
     /// and a script that prompts itself gets no more than they would.
     static let resolveAsk = "search.pac.dnsResolve", addressAsk = "search.pac.myIpAddress"
     static let bridge = """
-        function dnsResolve(host) { return prompt("\(resolveAsk)", String(host)); }
-        function myIpAddress() { return prompt("\(addressAsk)", "") || "127.0.0.1"; }
-        """
+    function dnsResolve(host) { return prompt("\(resolveAsk)", String(host)); }
+    function myIpAddress() { return prompt("\(addressAsk)", "") || "127.0.0.1"; }
+    """
 
     /// Run before the script: no WebRTC in the page, nor in a frame of it.
     static let sealedCheck = """
-        (function () {
-          var f = document.createElement("iframe"); document.documentElement.appendChild(f);
-          var w = f.contentWindow, names = ["RTCPeerConnection", "webkitRTCPeerConnection"];
-          var open = names.some(function (n) { return typeof window[n] !== "undefined" || (w && typeof w[n] !== "undefined"); });
-          f.remove();
-          return open ? "open" : "sealed";
-        })()
-        """
+    (function () {
+      var f = document.createElement("iframe"); document.documentElement.appendChild(f);
+      var w = f.contentWindow, names = ["RTCPeerConnection", "webkitRTCPeerConnection"];
+      var open = names.some(function (n) { return typeof window[n] !== "undefined" || (w && typeof w[n] !== "undefined"); });
+      f.remove();
+      return open ? "open" : "sealed";
+    })()
+    """
 
     init(lookUp: @escaping @Sendable (String) -> String?) {
         self.lookUp = lookUp
     }
 
     var process: pid_t? {
-        guard let web, web.responds(to: NSSelectorFromString("_webProcessIdentifier")),
-              let pid = web.value(forKey: "_webProcessIdentifier") as? Int, pid > 0 else { return nil }
+        guard
+            let web,
+            web.responds(to: NSSelectorFromString("_webProcessIdentifier")),
+            let pid = web.value(forKey: "_webProcessIdentifier") as? Int,
+            pid > 0 else { return nil }
         return pid_t(pid)
     }
 
@@ -124,8 +127,12 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
             }
         }
         let outcome = await run { web, done in
-            web.callAsyncJavaScript("return FindProxyForURL(url, host)", arguments: ["url": url, "host": host],
-                                    in: nil, in: .page) { result in
+            web.callAsyncJavaScript(
+                "return FindProxyForURL(url, host)",
+                arguments: ["url": url, "host": host],
+                in: nil,
+                in: .page
+            ) { result in
                 done((try? result.get()) as? String)
             }
         }
@@ -141,9 +148,12 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         // The Content-Security-Policy doesn't hold WebRTC (a STUN server is a
         // way out) or DNS prefetching (a name looked up is a word sent): both
         // off, as WebKit's own preferences allow.
-        for (key, setter) in [("peerConnectionEnabled", "_setPeerConnectionEnabled:"),
-                              ("DNSPrefetchingEnabled", "_setDNSPrefetchingEnabled:")]
-        where configuration.preferences.responds(to: NSSelectorFromString(setter)) {
+        for (key, setter) in [
+            ("peerConnectionEnabled", "_setPeerConnectionEnabled:"),
+            ("DNSPrefetchingEnabled", "_setDNSPrefetchingEnabled:"),
+        ]
+            where configuration.preferences.responds(to: NSSelectorFromString(setter))
+        {
             configuration.preferences.setValue(false, forKey: key)
         }
         let web = WKWebView(frame: .zero, configuration: configuration)
@@ -155,13 +165,17 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
             web.loadHTMLString(Self.html, baseURL: nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + PACScript.limit) { [weak self] in self?.open(false) }
         }
-        guard opened, self.web === web else { stop(); return .stopped(loading: true) }
+        guard opened, self.web === web else { stop()
+            return .stopped(loading: true)
+        }
         // Where WebKit has no such preference, or ignores it, a peer
         // connection would be there all the same: the script isn't run.
         let sealed = await run { web, done in
             web.evaluateJavaScript(Self.sealedCheck) { value, _ in done(value as? String) }
         }
-        guard case .answered("sealed") = sealed else { stop(); return .stopped(loading: true) }
+        guard case .answered("sealed") = sealed else { stop()
+            return .stopped(loading: true)
+        }
         // The script's own last value is no answer: void 0 keeps it from
         // being one WebKit can't hand back.
         for code in [PACScript.helpers + "\n" + Self.bridge + "\n;void 0", source + "\n;void 0"] {
@@ -247,9 +261,15 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
     }
 
     /// The blank page it starts on, and nothing after.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(opened != nil && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
+        decisionHandler(
+            opened != nil && navigationAction.request.url?
+                .absoluteString == "about:blank" ? .allow : .cancel
+        )
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -258,23 +278,40 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         loaded = false
     }
 
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for action: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? { nil }
 
-    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor () -> Void
+    ) {
         completionHandler()
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (Bool) -> Void
+    ) {
         completionHandler(false)
     }
 
     /// dnsResolve and myIpAddress. A lookup waits no longer than the step's
     /// deadline; one still going then is left to finish on its own.
-    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
-                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (String?) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (String?) -> Void
+    ) {
         switch prompt {
         case Self.addressAsk:
             completionHandler(PACScript.myAddress())
@@ -282,11 +319,15 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
             // A little before the step's own deadline, so a script that
             // gives up on a name can still answer.
             let due = self.due - 0.25, lookUp = self.lookUp, host = defaultText ?? ""
-            guard DispatchTime.now() < due, !host.isEmpty else { completionHandler(nil); return }
+            guard DispatchTime.now() < due, !host.isEmpty else { completionHandler(nil)
+                return
+            }
             final class Once: @unchecked Sendable {
                 private let lock = NSLock()
                 private var said = false
-                func first() -> Bool { lock.withLock { defer { said = true }; return !said } }
+                func first() -> Bool { lock.withLock { defer { said = true }
+                    return !said
+                } }
             }
             let once = Once()
             let answer: @Sendable (String?) -> Void = { address in
@@ -304,8 +345,16 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
 extension PACScript {
     static func resolve(_ host: String) -> String? {
         if ExtensionProxyRules.CIDR.address(host)?.count == 4 { return host }
-        var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM, ai_protocol: 0,
-                             ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
+        var hints = addrinfo(
+            ai_flags: 0,
+            ai_family: AF_INET,
+            ai_socktype: SOCK_STREAM,
+            ai_protocol: 0,
+            ai_addrlen: 0,
+            ai_canonname: nil,
+            ai_addr: nil,
+            ai_next: nil
+        )
         var found: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(host, nil, &hints, &found) == 0, let first = found else { return nil }
         defer { freeaddrinfo(found) }
@@ -329,8 +378,11 @@ extension PACScript {
         var cursor: UnsafeMutablePointer<ifaddrs>? = first
         while let item = cursor {
             defer { cursor = item.pointee.ifa_next }
-            guard let address = item.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
-                  item.pointee.ifa_flags & UInt32(IFF_LOOPBACK) == 0, item.pointee.ifa_flags & UInt32(IFF_UP) != 0
+            guard
+                let address = item.pointee.ifa_addr,
+                address.pointee.sa_family == UInt8(AF_INET),
+                item.pointee.ifa_flags & UInt32(IFF_LOOPBACK) == 0,
+                item.pointee.ifa_flags & UInt32(IFF_UP) != 0
             else { continue }
             if let found = text(address) { return found }
         }

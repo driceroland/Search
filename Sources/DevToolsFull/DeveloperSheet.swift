@@ -58,13 +58,18 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func developerSheet<Sheet: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
-                                     @ViewBuilder content: @escaping () -> Sheet) -> some View {
+    func developerSheet<Sheet: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Sheet
+    ) -> some View {
         modifier(DeveloperSheetModifier(isPresented: isPresented, onDismiss: onDismiss, sheet: content))
     }
 
-    func developerSheet<Item: Identifiable, Sheet: View>(item: Binding<Item?>,
-                                                         @ViewBuilder content: @escaping (Item) -> Sheet) -> some View {
+    func developerSheet<Item: Identifiable, Sheet: View>(
+        item: Binding<Item?>,
+        @ViewBuilder content: @escaping (Item) -> Sheet
+    ) -> some View {
         modifier(DeveloperItemSheetModifier(item: item, sheet: content))
     }
 }
@@ -135,8 +140,10 @@ struct DeveloperSheetLayer: View {
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { [sheets] in
                                 sheets.drawn = ($0, room.size)
                             }
-                            .frame(maxWidth: max(0, room.size.width - 2 * margin),
-                                   maxHeight: max(0, room.size.height - 2 * margin))
+                            .frame(
+                                maxWidth: max(0, room.size.width - 2 * margin),
+                                maxHeight: max(0, room.size.height - 2 * margin)
+                            )
                             .padding(margin)
                     }
                     .id(front.id)

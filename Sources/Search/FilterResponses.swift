@@ -64,8 +64,10 @@ struct FilterResponses: Codable, Equatable, Sendable {
                     guard domains == nil, hosts.allSatisfy(FilterRules.validDomain) else { return }
                     domains = Set(hosts.map(String.init))
                 case let value where value.hasPrefix("redirect=") || value.hasPrefix("redirect-rule="):
-                    guard resource == nil, let name = value.split(separator: "=", maxSplits: 1).last,
-                          let known = Resource(name) else { return }
+                    guard
+                        resource == nil,
+                        let name = value.split(separator: "=", maxSplits: 1).last,
+                        let known = Resource(name) else { return }
                     resource = known
                     conditional = value.hasPrefix("redirect-rule=")
                 default: return
@@ -73,9 +75,11 @@ struct FilterResponses: Codable, Equatable, Sendable {
             }
             // Only use the converter's generated patterns. No subscription
             // regex, wildcard host or unbounded sequence of wildcards.
-            guard let resource, !pattern.hasPrefix("/") || !pattern.hasSuffix("/"),
-                  pattern.filter({ $0 == "*" }).count <= 1,
-                  let patterns = FilterRules.patterns(for: pattern) else { return }
+            guard
+                let resource,
+                !pattern.hasPrefix("/") || !pattern.hasSuffix("/"),
+                pattern.filter({ $0 == "*" }).count <= 1,
+                let patterns = FilterRules.patterns(for: pattern) else { return }
             let sites: Set<String>
             if pattern.hasPrefix("||") {
                 let host = pattern.dropFirst(2).prefix { !"/^:|".contains($0) }
@@ -112,15 +116,17 @@ struct FilterResponses: Codable, Equatable, Sendable {
             if directives[line]?.block != nil { installed.insert(line) }
             // Compare the actual WebKit trigger. Option order, XHR aliases
             // and additional resource types do not change the coverage.
-            guard let candidates = conditionalRules[String(pattern)],
-                  let trigger = rules.first?["trigger"] as? FilterRules.Rule,
-                  (trigger["resource-type"] as? [String])?.contains("fetch") != false,
-                  (trigger["load-type"] as? [String])?.contains("third-party") != true,
-                  trigger["unless-domain"] == nil else { return }
+            guard
+                let candidates = conditionalRules[String(pattern)],
+                let trigger = rules.first?["trigger"] as? FilterRules.Rule,
+                (trigger["resource-type"] as? [String])?.contains("fetch") != false,
+                (trigger["load-type"] as? [String])?.contains("third-party") != true,
+                trigger["unless-domain"] == nil else { return }
             let domains = trigger["if-domain"] as? [String]
             for candidate in candidates {
-                guard let rule = directives[candidate],
-                      rule.target.sensitive || trigger["url-filter-is-case-sensitive"] as? Bool != true else { continue }
+                guard
+                    let rule = directives[candidate],
+                    rule.target.sensitive || trigger["url-filter-is-case-sensitive"] as? Bool != true else { continue }
                 if let domains, !rule.sites.allSatisfy({ host in
                     domains.contains { matches(String($0.dropFirst()), host) }
                 }) { continue }
@@ -167,7 +173,10 @@ struct FilterResponses: Codable, Equatable, Sendable {
             // Discard classes, escapes and optional atoms before picking a
             // required run. Never run a subscription regex in the page.
             let plain = filter.dropFirst().dropLast().replacingOccurrences(
-                of: #"\\.|\[[^\]]*\]|.[*?]"#, with: " ", options: .regularExpression)
+                of: #"\\.|\[[^\]]*\]|.[*?]"#,
+                with: " ",
+                options: .regularExpression
+            )
             literal = plain.split { !$0.isLetter && !$0.isNumber }.max { $0.count < $1.count }?.lowercased() ?? ""
         } else {
             literal = pattern.split { "*^|".contains($0) }.max { $0.count < $1.count }?.lowercased() ?? ""
@@ -184,10 +193,14 @@ struct FilterResponses: Codable, Equatable, Sendable {
         }
         for host in targets.keys {
             func overlaps(_ site: String) -> Bool { Self.matches(site, host) || Self.matches(host, site) }
-            guard domain.map(overlaps) != false,
-                  include?.contains(where: { overlaps(String($0.dropFirst())) }) != false,
-                  exclude?.contains(where: { Self.matches(String($0.dropFirst()), host) }) != true else { continue }
-            if literal.isEmpty || literal == "/" || literal.utf8.count > 512 || exceptions[host, default: []].count >= 256 {
+            guard
+                domain.map(overlaps) != false,
+                include?.contains(where: { overlaps(String($0.dropFirst())) }) != false,
+                exclude?.contains(where: { Self.matches(String($0.dropFirst()), host) }) != true else { continue }
+            if
+                literal.isEmpty || literal == "/" || literal.utf8.count > 512 || exceptions[host, default: []]
+                    .count >= 256
+            {
                 targets[host] = nil
                 exceptions[host] = nil
             } else {

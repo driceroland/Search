@@ -93,7 +93,9 @@ final class MutedTabRestoreTests: XCTestCase {
         let muted = try JSONDecoder().decode(
             Session.Entry.self,
             from: JSONSerialization.data(withJSONObject: [
-                "url": "https://muted-roundtrip.example/", "title": "Muted", "muted": true,
+                "url": "https://muted-roundtrip.example/",
+                "title": "Muted",
+                "muted": true,
             ])
         )
         XCTAssertEqual(try encodedMuted([muted]), [true])

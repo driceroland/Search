@@ -159,8 +159,12 @@ final class Passkeys: NSObject {
     /// The passkeys to offer under the fields of this page, and the site
     /// they are for; none when the page isn't waiting for one.
     func offered(in web: WKWebView?) -> [Offered] {
-        guard let web, FormRelay.passkeysOffered, let waiting = conditional[ObjectIdentifier(web)], waiting.web === web,
-              waiting.origin == Passkeys.origin(of: web.url)
+        guard
+            let web,
+            FormRelay.passkeysOffered,
+            let waiting = conditional[ObjectIdentifier(web)],
+            waiting.web === web,
+            waiting.origin == Passkeys.origin(of: web.url)
         else { return [] }
         return waiting.offered
     }
@@ -183,30 +187,51 @@ final class Passkeys: NSObject {
         return "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)" + (url.port.map { ":\($0)" } ?? "")
     }
 
-    private func wait(_ body: [String: Any], rp: String, origin: String, clientData: ASPublicKeyCredentialClientData,
-                      in web: WKWebView, answer: @escaping ([String: Any]) -> Void) {
+    private func wait(
+        _ body: [String: Any],
+        rp: String,
+        origin: String,
+        clientData: ASPublicKeyCredentialClientData,
+        in web: WKWebView,
+        answer: @escaping ([String: Any]) -> Void
+    ) {
         let key = ObjectIdentifier(web)
         // Asked again: the one before is over, as in any browser.
         conditional[key].map { $0.answer(Passkeys.failure("NotAllowedError", "A newer request took its place.")) }
-        conditional[key] = Waiting(token: body["token"] as? String, rp: rp, origin: origin, clientData: clientData,
-                                   body: body, answer: answer, web: web)
+        conditional[key] = Waiting(
+            token: body["token"] as? String,
+            rp: rp,
+            origin: origin,
+            clientData: clientData,
+            body: body,
+            answer: answer,
+            web: web
+        )
         let allowed = Set(Passkeys.descriptors(body["allowCredentials"]).map(\.id))
         // A test run never asks the Mac: it would list the passkeys of
         // whoever is working beside it. One made up, for the site.
         if Store.testing {
-            return settle(key, token: body["token"] as? String, [Offered(id: Passkeys.rehearsalID, name: "probe@\(rp)", provider: "Test")])
+            return settle(
+                key,
+                token: body["token"] as? String,
+                [Offered(id: Passkeys.rehearsalID, name: "probe@\(rp)", provider: "Test")]
+            )
         }
         // Not asked for here: a site loading is no time for macOS's question.
         // Until it has been answered, the field offers none.
         guard Passkeys.access == .authorized else { return }
         let token = body["token"] as? String
         Task { @MainActor in
-            let found = await ASAuthorizationWebBrowserPublicKeyCredentialManager().platformCredentials(forRelyingParty: rp)
+            let found = await ASAuthorizationWebBrowserPublicKeyCredentialManager()
+                .platformCredentials(forRelyingParty: rp)
             let offered = found
                 .filter { allowed.isEmpty || allowed.contains($0.credentialID) }
                 .map { found in
-                    Offered(id: found.credentialID, name: found.name,
-                            provider: found.providerName.isEmpty ? nil : found.providerName)
+                    Offered(
+                        id: found.credentialID,
+                        name: found.name,
+                        provider: found.providerName.isEmpty ? nil : found.providerName
+                    )
                 }
             self.settle(key, token: token, offered)
         }
@@ -217,7 +242,8 @@ final class Passkeys: NSObject {
         guard var waiting = conditional[key], waiting.token == token else { return }
         waiting.offered = offered
         conditional[key] = waiting
-        Passkeys.log.notice("\(offered.count, privacy: .public) offered under the field for \(waiting.rp, privacy: .private)")
+        Passkeys.log
+            .notice("\(offered.count, privacy: .public) offered under the field for \(waiting.rp, privacy: .private)")
         Passkeys.changed(waiting.web)
     }
 
@@ -225,10 +251,13 @@ final class Passkeys: NSObject {
     /// alone, and the page's waiting request answered with what it gives.
     func sign(in web: WKWebView, with id: Data) {
         let key = ObjectIdentifier(web)
-        guard FormRelay.passkeysOffered, let waiting = conditional[key], waiting.web === web,
-              waiting.offered.contains(where: { $0.id == id }),
-              waiting.origin == Passkeys.origin(of: web.url),
-              Store.testing || (NSApp.isActive && web.window?.isKeyWindow == true)
+        guard
+            FormRelay.passkeysOffered,
+            let waiting = conditional[key],
+            waiting.web === web,
+            waiting.offered.contains(where: { $0.id == id }),
+            waiting.origin == Passkeys.origin(of: web.url),
+            Store.testing || (NSApp.isActive && web.window?.isKeyWindow == true)
         else { return }
         conditional[key] = nil
         Passkeys.changed(web)
@@ -236,10 +265,19 @@ final class Passkeys: NSObject {
         Passkeys.last = ["kind": "get", "rp": waiting.rp, "origin": waiting.origin, "requests": 1, "conditional": true]
         Passkeys.log.notice("picked under the field for \(waiting.rp, privacy: .private)")
         if Store.testing {
-            var reply = Passkeys.rehearsal("get", rp: waiting.rp, origin: waiting.origin, challenge: waiting.clientData.challenge)
+            var reply = Passkeys.rehearsal(
+                "get",
+                rp: waiting.rp,
+                origin: waiting.origin,
+                challenge: waiting.clientData.challenge
+            )
             if waiting.body["prf"] is [String: Any] {
-                reply["prf"] = Passkeys.prfReply(enabled: nil, first: SymmetricKey(data: SHA256.hash(data: Data("rehearsal".utf8))),
-                                                 second: nil, for: Passkeys.pageKey(waiting.body))
+                reply["prf"] = Passkeys.prfReply(
+                    enabled: nil,
+                    first: SymmetricKey(data: SHA256.hash(data: Data("rehearsal".utf8))),
+                    second: nil,
+                    for: Passkeys.pageKey(waiting.body)
+                )
             }
             reply["largeBlob"] = Passkeys.rehearsalLargeBlob(waiting.body, kind: "get")
             return waiting.answer(reply)
@@ -262,8 +300,12 @@ final class Passkeys: NSObject {
     /// `delegated`: a frame from another site the page let ask for a
     /// passkey with its iframe's allow="publickey-credentials-get", as the
     /// standard has it, checked by the page's own frame (see delegates).
-    func perform(_ body: [String: Any], from caller: Caller, delegated: Bool = false,
-                 answer: @escaping ([String: Any]) -> Void) {
+    func perform(
+        _ body: [String: Any],
+        from caller: Caller,
+        delegated: Bool = false,
+        answer: @escaping ([String: Any]) -> Void
+    ) {
         // Switched off in Settings: what reaches here came through an
         // extension's page script, which the patch runs ahead of whatever the
         // setting — the site hears no, as it would from a browser without them.
@@ -316,14 +358,24 @@ final class Passkeys: NSObject {
             // secure page, and only when the page's own frame says the
             // frame was allowed. The site still hears it was a frame, and
             // whose page it was in (topOrigin, below).
-            guard kind == "get", page?.scheme?.lowercased() == "https", let web = caller.web, let frame = caller.frame else {
+            guard
+                kind == "get",
+                page?.scheme?.lowercased() == "https",
+                let web = caller.web,
+                let frame = caller.frame
+            else {
                 return refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
             }
-            let frameOrigin = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)" + (caller.origin.port == 0 ? "" : ":\(caller.origin.port)")
+            let frameOrigin = "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)" +
+                (caller.origin.port == 0 ? "" : ":\(caller.origin.port)")
             Passkeys.delegates(in: web, from: frame, origin: frameOrigin, page: page) { [weak self] allowed in
                 guard let self else { return }
                 guard allowed else {
-                    return self.refuse(answer, "NotAllowedError", "Passkeys can't be asked for from another site's frame.")
+                    return self.refuse(
+                        answer,
+                        "NotAllowedError",
+                        "Passkeys can't be asked for from another site's frame."
+                    )
                 }
                 self.perform(body, from: caller, delegated: true, answer: answer)
             }
@@ -332,13 +384,18 @@ final class Passkeys: NSObject {
         // The page's own request comes from the page the tab has open. The
         // frame and its origin are what the page's process says they are;
         // the committed address is this side's own.
-        guard !caller.mainFrame || Passkeys.isPage(scheme: scheme, host: host, port: caller.origin.port, of: page) else {
+        guard !caller.mainFrame || Passkeys.isPage(scheme: scheme, host: host, port: caller.origin.port, of: page)
+        else {
             return refuse(answer, "NotAllowedError", "The operation either timed out or was not allowed.")
         }
         let named = kind == "create" ? (body["rp"] as? [String: Any])?["id"] as? String : body["rpId"] as? String
         let rp = (named.flatMap { $0.isEmpty ? nil : $0 } ?? host).lowercased()
         guard Passkeys.fits(rp, host) else {
-            return refuse(answer, "SecurityError", "The relying party ID is not a registrable domain suffix of, nor equal to the current domain.")
+            return refuse(
+                answer,
+                "SecurityError",
+                "The relying party ID is not a registrable domain suffix of, nor equal to the current domain."
+            )
         }
         guard let challenge = Passkeys.data(body["challenge"]), !challenge.isEmpty else {
             return refuse(answer, "TypeError", "A challenge is required.")
@@ -350,7 +407,8 @@ final class Passkeys: NSObject {
         // it, so the site can tell (Safari's clientDataJSON does the same).
         var top = ""
         if !caller.mainFrame, let page, let pageScheme = page.scheme?.lowercased(), let pageHost {
-            top = "\(pageScheme)://\(pageHost.contains(":") ? "[\(pageHost)]" : pageHost)" + (page.port.map { ":\($0)" } ?? "")
+            top = "\(pageScheme)://\(pageHost.contains(":") ? "[\(pageHost)]" : pageHost)" +
+                (page.port.map { ":\($0)" } ?? "")
             if top != origin {
                 clientData.topOrigin = top
                 clientData.crossOrigin = .crossOrigin
@@ -362,7 +420,11 @@ final class Passkeys: NSObject {
         }
         // A request of the page's own, with a sheet: the one waiting under
         // the field is over, as in any browser.
-        if let web = caller.web, caller.mainFrame, let waiting = conditional.removeValue(forKey: ObjectIdentifier(web)) {
+        if
+            let web = caller.web,
+            caller.mainFrame,
+            let waiting = conditional.removeValue(forKey: ObjectIdentifier(web))
+        {
             waiting.answer(Passkeys.failure("NotAllowedError", "A newer request took its place."))
             Passkeys.changed(web)
         }
@@ -390,8 +452,15 @@ final class Passkeys: NSObject {
         }
 
         Passkeys.asked += 1
-        Passkeys.last = ["kind": kind, "rp": rp, "origin": origin, "requests": requests.count, "keysOnly": keysOnly,
-                         "topOrigin": clientData.topOrigin ?? "", "crossOrigin": clientData.crossOrigin == .crossOrigin]
+        Passkeys.last = [
+            "kind": kind,
+            "rp": rp,
+            "origin": origin,
+            "requests": requests.count,
+            "keysOnly": keysOnly,
+            "topOrigin": clientData.topOrigin ?? "",
+            "crossOrigin": clientData.crossOrigin == .crossOrigin,
+        ]
         Passkeys.log.notice("\(kind, privacy: .public) for \(rp, privacy: .private) from \(origin, privacy: .private)")
         // A test run never shows the sheet: it would open on the screen of
         // whoever is working beside it. It gets a credential made up on the
@@ -402,9 +471,12 @@ final class Passkeys: NSObject {
             if body["prf"] is [String: Any] {
                 // Made-up output, sealed the way a real one is, so the page's
                 // side of it is what it is for real.
-                reply["prf"] = Passkeys.prfReply(enabled: kind == "create" ? true : nil,
-                                                 first: SymmetricKey(data: SHA256.hash(data: Data("rehearsal".utf8))),
-                                                 second: nil, for: Passkeys.pageKey(body))
+                reply["prf"] = Passkeys.prfReply(
+                    enabled: kind == "create" ? true : nil,
+                    first: SymmetricKey(data: SHA256.hash(data: Data("rehearsal".utf8))),
+                    second: nil,
+                    for: Passkeys.pageKey(body)
+                )
             }
             if !keysOnly { reply["largeBlob"] = Passkeys.rehearsalLargeBlob(body, kind: kind) }
             return answer(reply)
@@ -452,7 +524,12 @@ final class Passkeys: NSObject {
         }
     }
 
-    private func begin(_ requests: [ASAuthorizationRequest], token: String?, in window: NSWindow?, answer: @escaping ([String: Any]) -> Void) {
+    private func begin(
+        _ requests: [ASAuthorizationRequest],
+        token: String?,
+        in window: NSWindow?,
+        answer: @escaping ([String: Any]) -> Void
+    ) {
         if let running = controller {
             let previous = self.answer
             clear()
@@ -471,14 +548,21 @@ final class Passkeys: NSObject {
 
     // MARK: - requests
 
-    private func assertion(_ body: [String: Any], rp: String, clientData: ASPublicKeyCredentialClientData) -> [ASAuthorizationRequest] {
+    private func assertion(
+        _ body: [String: Any],
+        rp: String,
+        clientData: ASPublicKeyCredentialClientData
+    ) -> [ASAuthorizationRequest] {
         let allowed = Passkeys.descriptors(body["allowCredentials"])
         let verification = Passkeys.verification(body["userVerification"])
         let platform = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rp)
             .createCredentialAssertionRequest(clientData: clientData)
-        platform.allowedCredentials = allowed.map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id) }
+        platform.allowedCredentials = allowed
+            .map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id) }
         platform.userVerificationPreference = verification
-        if #available(macOS 15.0, *) { platform.prf = Passkeys.prfAssertion(body["prf"], allowed: Set(allowed.map(\.id))) }
+        if #available(macOS 15.0, *) {
+            platform.prf = Passkeys.prfAssertion(body["prf"], allowed: Set(allowed.map(\.id)))
+        }
         platform.largeBlob = Passkeys.largeBlobAssertion(body["largeBlob"])
         var requests: [ASAuthorizationRequest] = [platform]
         if #available(macOS 14.4, *) {
@@ -493,10 +577,16 @@ final class Passkeys: NSObject {
         return requests
     }
 
-    private func registration(_ body: [String: Any], rp: String, clientData: ASPublicKeyCredentialClientData) -> [ASAuthorizationRequest]? {
-        guard let user = body["user"] as? [String: Any],
-              let userID = Passkeys.data(user["id"]), (1...64).contains(userID.count),
-              let name = user["name"] as? String
+    private func registration(
+        _ body: [String: Any],
+        rp: String,
+        clientData: ASPublicKeyCredentialClientData
+    ) -> [ASAuthorizationRequest]? {
+        guard
+            let user = body["user"] as? [String: Any],
+            let userID = Passkeys.data(user["id"]),
+            (1...64).contains(userID.count),
+            let name = user["name"] as? String
         else { return nil }
         let display = (user["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
         let verification = Passkeys.verification(body["userVerification"])
@@ -515,7 +605,8 @@ final class Passkeys: NSObject {
             platform.userVerificationPreference = verification
             platform.attestationPreference = Passkeys.attestation(body["attestation"], platform: true)
             if #available(macOS 14.4, *) {
-                platform.excludedCredentials = excluded.map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id) }
+                platform.excludedCredentials = excluded
+                    .map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0.id) }
             }
             if #available(macOS 15.0, *), let prf = body["prf"] as? [String: Any] {
                 platform.prf = Passkeys.prfValues(prf["eval"]).map { .inputValues($0) } ?? .checkForSupport
@@ -529,7 +620,12 @@ final class Passkeys: NSObject {
         }
         if attachment != "platform", #available(macOS 14.4, *) {
             let key = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(relyingPartyIdentifier: rp)
-                .createCredentialRegistrationRequest(clientData: clientData, displayName: display, name: name, userID: userID)
+                .createCredentialRegistrationRequest(
+                    clientData: clientData,
+                    displayName: display,
+                    name: name,
+                    userID: userID
+                )
             key.credentialParameters = algorithms.map {
                 ASAuthorizationPublicKeyCredentialParameters(algorithm: ASCOSEAlgorithmIdentifier(rawValue: $0))
             }
@@ -553,7 +649,10 @@ final class Passkeys: NSObject {
     /// The page's `largeBlob` for a sign-in: read what the passkey keeps for
     /// the site, or write it. Apple's own sign-in reads it on every passkey
     /// sign-in, from under the field too, and sends what it reads on.
-    static func largeBlobAssertion(_ value: Any?, writing: Bool = true) -> ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput? {
+    static func largeBlobAssertion(
+        _ value: Any?,
+        writing: Bool = true
+    ) -> ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput? {
         guard let blob = value as? [String: Any] else { return nil }
         if blob["read"] as? Bool == true { return .read }
         guard writing else { return nil }
@@ -582,7 +681,10 @@ final class Passkeys: NSObject {
     /// takes them. The salts go through untouched: macOS hashes them as the
     /// standard says, the way it does for Safari.
     @available(macOS 15.0, *)
-    private static func prfAssertion(_ value: Any?, allowed: Set<Data>) -> ASAuthorizationPublicKeyCredentialPRFAssertionInput? {
+    private static func prfAssertion(
+        _ value: Any?,
+        allowed: Set<Data>
+    ) -> ASAuthorizationPublicKeyCredentialPRFAssertionInput? {
         guard let prf = value as? [String: Any] else { return nil }
         var byCredential: [Data: ASAuthorizationPublicKeyCredentialPRFAssertionInput.InputValues] = [:]
         // Salts for a passkey the request doesn't allow are for nobody: the
@@ -612,17 +714,28 @@ final class Passkeys: NSObject {
     /// and the way back to it is an event any script on the page can listen
     /// to: so they go sealed, for the one-time key the call made and kept to
     /// itself (ECDH P-256, HKDF-SHA256, AES-GCM). Without that key, none go.
-    static func prfReply(enabled: Bool?, first: SymmetricKey?, second: SymmetricKey?, for page: P256.KeyAgreement.PublicKey?) -> [String: Any] {
+    static func prfReply(
+        enabled: Bool?,
+        first: SymmetricKey?,
+        second: SymmetricKey?,
+        for page: P256.KeyAgreement.PublicKey?
+    ) -> [String: Any] {
         var reply: [String: Any] = [:]
         if let enabled { reply["enabled"] = enabled }
         guard let first, let page else { return reply }
         var results = ["first": text(first.withUnsafeBytes { Data($0) })]
         if let second { results["second"] = text(second.withUnsafeBytes { Data($0) }) }
         let mine = P256.KeyAgreement.PrivateKey()
-        guard let shared = try? mine.sharedSecretFromKeyAgreement(with: page),
-              let plain = try? JSONSerialization.data(withJSONObject: results)
+        guard
+            let shared = try? mine.sharedSecretFromKeyAgreement(with: page),
+            let plain = try? JSONSerialization.data(withJSONObject: results)
         else { return reply }
-        let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(), sharedInfo: Data("search-prf".utf8), outputByteCount: 32)
+        let key = shared.hkdfDerivedSymmetricKey(
+            using: SHA256.self,
+            salt: Data(),
+            sharedInfo: Data("search-prf".utf8),
+            outputByteCount: 32
+        )
         guard let box = try? AES.GCM.seal(plain, using: key).combined else { return reply }
         reply["sealed"] = ["key": text(mine.publicKey.x963Representation), "box": text(box)]
         return reply
@@ -652,17 +765,34 @@ final class Passkeys: NSObject {
     /// beside an allowed frame of the same site without the attribute, or
     /// one that went on to another site since (its src no longer its
     /// origin), as in Chrome.
-    static func delegates(in web: WKWebView, from frame: WKFrameInfo, origin: String, page: URL?,
-                          _ done: @escaping @MainActor (Bool) -> Void) {
+    static func delegates(
+        in web: WKWebView,
+        from frame: WKFrameInfo,
+        origin: String,
+        page: URL?,
+        _ done: @escaping @MainActor (Bool) -> Void
+    ) {
         web.callAsyncJavaScript(frameIndexScript, arguments: [:], in: frame, in: Web.world) { [weak web] result in
             MainActor.assumeIsolated {
-                guard let web, Passkeys.committed(web) == page, case .success(let value) = result,
-                      let index = (value as? NSNumber)?.intValue, index >= 0
+                guard
+                    let web,
+                    Passkeys.committed(web) == page,
+                    case .success(let value) = result,
+                    let index = (value as? NSNumber)?.intValue,
+                    index >= 0
                 else { return done(false) }
-                web.callAsyncJavaScript(delegationScript, arguments: ["origin": origin, "index": index], in: nil, in: Web.world) { [weak web] result in
+                web.callAsyncJavaScript(
+                    delegationScript,
+                    arguments: ["origin": origin, "index": index],
+                    in: nil,
+                    in: Web.world
+                ) { [weak web] result in
                     MainActor.assumeIsolated {
                         // Still the same page: one gone on meanwhile answers nothing.
-                        guard let web, Passkeys.committed(web) == page, case .success(let value) = result else { return done(false) }
+                        guard
+                            let web,
+                            Passkeys.committed(web) == page,
+                            case .success(let value) = result else { return done(false) }
                         done(value as? Bool == true)
                     }
                 }
@@ -673,35 +803,35 @@ final class Passkeys: NSObject {
     /// In the frame that asked: its place among the page's own frames, or
     /// -1 for the page itself or a frame inside another frame.
     static let frameIndexScript = """
-        if (window === window.top || window.parent !== window.top) return -1;
-        const frames = window.top.frames;
-        for (let i = 0; i < frames.length; i++) if (frames[i] === window) return i;
-        return -1;
-        """
+    if (window === window.top || window.parent !== window.top) return -1;
+    const frames = window.top.frames;
+    for (let i = 0; i < frames.length; i++) if (frames[i] === window) return i;
+    return -1;
+    """
 
     /// In the page: whether its frame at `index` is an iframe from `origin`
     /// with publickey-credentials-get allowed for it.
     static let delegationScript = """
-        const target = window.frames[index];
-        if (!target) return false;
-        const frame = Array.from(document.querySelectorAll("iframe[allow]")).find(f => f.contentWindow === target);
-        if (!frame) return false;
-        let from;
-        try { from = new URL(frame.getAttribute("src") || "", document.baseURI).origin; } catch (e) { return false; }
-        if (from !== origin) return false;
-        // The feature alone is the frame's own origin ('src'); a list must
-        // name it, or everyone. Words that aren't origins are left out.
-        return (frame.getAttribute("allow") || "").split(";").some(part => {
-          const words = part.trim().split(/\\s+/);
-          if (words[0] !== "publickey-credentials-get") return false;
-          const list = words.slice(1);
-          return list.length === 0 || list.some(word => {
-            const lower = word.toLowerCase();
-            if (lower === "*" || lower === "'src'") return true;
-            try { return new URL(word).origin === origin; } catch (e) { return false; }
-          });
-        });
-        """
+    const target = window.frames[index];
+    if (!target) return false;
+    const frame = Array.from(document.querySelectorAll("iframe[allow]")).find(f => f.contentWindow === target);
+    if (!frame) return false;
+    let from;
+    try { from = new URL(frame.getAttribute("src") || "", document.baseURI).origin; } catch (e) { return false; }
+    if (from !== origin) return false;
+    // The feature alone is the frame's own origin ('src'); a list must
+    // name it, or everyone. Words that aren't origins are left out.
+    return (frame.getAttribute("allow") || "").split(";").some(part => {
+      const words = part.trim().split(/\\s+/);
+      if (words[0] !== "publickey-credentials-get") return false;
+      const list = words.slice(1);
+      return list.length === 0 || list.some(word => {
+        const lower = word.toLowerCase();
+        if (lower === "*" || lower === "'src'") return true;
+        try { return new URL(word).origin === origin; } catch (e) { return false; }
+      });
+    });
+    """
 
     private func refuse(_ answer: ([String: Any]) -> Void, _ name: String, _ message: String) {
         Passkeys.log.notice("refused: \(message, privacy: .public)")
@@ -712,18 +842,39 @@ final class Passkeys: NSObject {
         ["error": name, "message": message]
     }
 
-    static func assertionReply(id: Data, clientData: Data, authenticatorData: Data, signature: Data, user: Data?, attachment: String) -> [String: Any] {
+    static func assertionReply(
+        id: Data,
+        clientData: Data,
+        authenticatorData: Data,
+        signature: Data,
+        user: Data?,
+        attachment: String
+    ) -> [String: Any] {
         [
-            "kind": "get", "id": text(id), "clientDataJSON": text(clientData),
-            "authenticatorData": text(authenticatorData), "signature": text(signature),
-            "userHandle": user.map(text) ?? NSNull(), "attachment": attachment,
+            "kind": "get",
+            "id": text(id),
+            "clientDataJSON": text(clientData),
+            "authenticatorData": text(authenticatorData),
+            "signature": text(signature),
+            "userHandle": user.map(text) ?? NSNull(),
+            "attachment": attachment,
         ]
     }
 
-    static func registrationReply(id: Data, clientData: Data, attestation: Data, transports: [String], attachment: String) -> [String: Any] {
+    static func registrationReply(
+        id: Data,
+        clientData: Data,
+        attestation: Data,
+        transports: [String],
+        attachment: String
+    ) -> [String: Any] {
         var reply: [String: Any] = [
-            "kind": "create", "id": text(id), "clientDataJSON": text(clientData),
-            "attestationObject": text(attestation), "transports": transports, "attachment": attachment,
+            "kind": "create",
+            "id": text(id),
+            "clientDataJSON": text(clientData),
+            "attestationObject": text(attestation),
+            "transports": transports,
+            "attachment": attachment,
         ]
         if let data = authenticatorData(inAttestation: attestation) {
             reply["authenticatorData"] = text(data)
@@ -739,23 +890,46 @@ final class Passkeys: NSObject {
 
     /// For a test run: a credential in the shape the sheet gives, made up
     /// from the request — a P-256 key and all, with nothing signed.
-    private static func rehearsal(_ kind: String, rp: String, origin: String, challenge: Data, key: Bool = false) -> [String: Any] {
-        let client = Data(#"{"type":"webauthn.\#(kind)","challenge":"\#(text(challenge))","origin":"\#(origin)","crossOrigin":false}"#.utf8)
+    private static func rehearsal(
+        _ kind: String,
+        rp: String,
+        origin: String,
+        challenge: Data,
+        key: Bool = false
+    ) -> [String: Any] {
+        let client = Data(
+            #"{"type":"webauthn.\#(kind)","challenge":"\#(text(challenge))","origin":"\#(origin)","crossOrigin":false}"#
+                .utf8
+        )
         let id = rehearsalID
         // Where the relying party's hash would be, then the flags and the count.
         var auth = Data(count: 32) + Data([kind == "get" ? 0x05 : 0x45]) + Data(count: 4)
         guard kind == "create" else {
-            return assertionReply(id: id, clientData: client, authenticatorData: auth, signature: Data([0x30, 0]), user: Data("user".utf8),
-                                  attachment: key ? "cross-platform" : "platform")
+            return assertionReply(
+                id: id,
+                clientData: client,
+                authenticatorData: auth,
+                signature: Data([0x30, 0]),
+                user: Data("user".utf8),
+                attachment: key ? "cross-platform" : "platform"
+            )
         }
         auth += Data(count: 16) + Data([0, UInt8(id.count)]) + id
         auth += Data([0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]) + Data(repeating: 1, count: 32)
         auth += Data([0x22, 0x58, 0x20]) + Data(repeating: 2, count: 32)
         var object = Data([0xA3, 0x63]) + Data("fmt".utf8) + Data([0x64]) + Data("none".utf8)
         object += Data([0x67]) + Data("attStmt".utf8) + Data([0xA0])
-        object += Data([0x68]) + Data("authData".utf8) + Data([0x59, UInt8(auth.count >> 8), UInt8(auth.count & 0xFF)]) + auth
-        return registrationReply(id: id, clientData: client, attestation: object, transports: key ? ["usb"] : ["hybrid", "internal"],
-                                 attachment: key ? "cross-platform" : "platform")
+        object += Data([0x68]) + Data("authData".utf8) + Data(
+            [0x59, UInt8(auth.count >> 8), UInt8(auth.count & 0xFF)]
+        ) +
+            auth
+        return registrationReply(
+            id: id,
+            clientData: client,
+            attestation: object,
+            transports: key ? ["usb"] : ["hybrid", "internal"],
+            attachment: key ? "cross-platform" : "platform"
+        )
     }
 
     // MARK: - checks
@@ -773,7 +947,10 @@ final class Passkeys: NSObject {
     /// Whether an origin is the page's own: the same scheme, host and port,
     /// a port left out being the scheme's own (an origin's 0, a URL's nil).
     nonisolated static func isPage(scheme: String, host: String, port: Int, of page: URL?) -> Bool {
-        guard let page, let pageScheme = page.scheme?.lowercased(), let pageHost = page.host()?.lowercased() else { return false }
+        guard
+            let page,
+            let pageScheme = page.scheme?.lowercased(),
+            let pageHost = page.host()?.lowercased() else { return false }
         let bare = { (name: String) in name.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
         let standard = pageScheme == "https" ? 443 : pageScheme == "http" ? 80 : 0
         return pageScheme == scheme.lowercased() && bare(pageHost) == bare(host)
@@ -794,7 +971,10 @@ final class Passkeys: NSObject {
     /// Private to CFNetwork: without it, a page's own host is the only
     /// relying party it gets.
     nonisolated static let publicSuffix: (@convention(c) (CFString) -> Bool)? = {
-        guard let symbol = dlsym(dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_NOW), "_CFHostIsDomainTopLevel")
+        guard let symbol = dlsym(
+            dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_NOW),
+            "_CFHostIsDomainTopLevel"
+        )
         else { return nil }
         return unsafeBitCast(symbol, to: (@convention(c) (CFString) -> Bool).self)
     }()
@@ -815,22 +995,31 @@ final class Passkeys: NSObject {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    fileprivate static func descriptors(_ value: Any?) -> [(id: Data, transports: [ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport])] {
+    fileprivate static func descriptors(_ value: Any?) -> [(
+        id: Data,
+        transports: [ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport]
+    )] {
         (value as? [[String: Any]] ?? []).compactMap { item in
             guard let id = data(item["id"]) else { return nil }
-            let named = (item["transports"] as? [String] ?? []).compactMap { name -> ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport? in
-                switch name {
-                case "usb": return .usb
-                case "nfc": return .nfc
-                case "ble": return .bluetooth
-                default: return nil
+            let named = (item["transports"] as? [String] ?? [])
+                .compactMap { name -> ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport? in
+                    switch name {
+                    case "usb": return .usb
+                    case "nfc": return .nfc
+                    case "ble": return .bluetooth
+                    default: return nil
+                    }
                 }
-            }
-            return (id, named.isEmpty ? ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported : named)
+            return (
+                id,
+                named.isEmpty ? ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported : named
+            )
         }
     }
 
-    fileprivate static func verification(_ value: Any?) -> ASAuthorizationPublicKeyCredentialUserVerificationPreference {
+    fileprivate static func verification(_ value: Any?)
+        -> ASAuthorizationPublicKeyCredentialUserVerificationPreference
+    {
         switch value as? String {
         case "required": return .required
         case "discouraged": return .discouraged
@@ -894,8 +1083,33 @@ final class Passkeys: NSObject {
         case (2, 1):
             guard let x, x.count == 32, let y = fields[-3] as? [UInt8], y.count == 32 else { return (algorithm, nil) }
             let head: [UInt8] = [
-                0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01,
-                0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+                0x30,
+                0x59,
+                0x30,
+                0x13,
+                0x06,
+                0x07,
+                0x2A,
+                0x86,
+                0x48,
+                0xCE,
+                0x3D,
+                0x02,
+                0x01,
+                0x06,
+                0x08,
+                0x2A,
+                0x86,
+                0x48,
+                0xCE,
+                0x3D,
+                0x03,
+                0x01,
+                0x07,
+                0x03,
+                0x42,
+                0x00,
+                0x04,
             ]
             return (algorithm, Data(head + x + y))
         case (1, 6):
@@ -912,18 +1126,27 @@ extension Passkeys: ASAuthorizationControllerDelegate, ASAuthorizationController
         anchor ?? NSApp.keyWindow ?? NSApp.windows.first ?? NSWindow()
     }
 
-    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+    func authorizationController(
+        controller: ASAuthorizationController,
+        didCompleteWithAuthorization authorization: ASAuthorization
+    ) {
         guard controller === self.controller else { return }
         let credential = authorization.credential
         if let got = credential as? ASAuthorizationPublicKeyCredentialAssertion {
             let attachment = (credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion)?.attachment
             Passkeys.log.notice("signed in")
             var reply = Passkeys.assertionReply(
-                id: got.credentialID, clientData: got.rawClientDataJSON, authenticatorData: got.rawAuthenticatorData,
-                signature: got.signature, user: got.userID,
+                id: got.credentialID,
+                clientData: got.rawClientDataJSON,
+                authenticatorData: got.rawAuthenticatorData,
+                signature: got.signature,
+                user: got.userID,
                 attachment: attachment == .platform ? "platform" : "cross-platform"
             )
-            if #available(macOS 15.0, *), let prf = (credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion)?.prf {
+            if
+                #available(macOS 15.0, *),
+                let prf = (credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion)?.prf
+            {
                 reply["prf"] = Passkeys.prfReply(enabled: nil, first: prf.first, second: prf.second, for: prfKey)
             }
             if let blob = (credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion)?.largeBlob {
@@ -938,12 +1161,19 @@ extension Passkeys: ASAuthorizationControllerDelegate, ASAuthorizationController
             let platform = credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration
             Passkeys.log.notice("made one")
             var reply = Passkeys.registrationReply(
-                id: made.credentialID, clientData: made.rawClientDataJSON, attestation: made.rawAttestationObject ?? Data(),
+                id: made.credentialID,
+                clientData: made.rawClientDataJSON,
+                attestation: made.rawAttestationObject ?? Data(),
                 transports: platform == nil ? ["usb"] : ["hybrid", "internal"],
                 attachment: platform?.attachment == .platform ? "platform" : "cross-platform"
             )
             if #available(macOS 15.0, *), let prf = platform?.prf {
-                reply["prf"] = Passkeys.prfReply(enabled: prf.isSupported, first: prf.first, second: prf.second, for: prfKey)
+                reply["prf"] = Passkeys.prfReply(
+                    enabled: prf.isSupported,
+                    first: prf.first,
+                    second: prf.second,
+                    for: prfKey
+                )
             }
             if let blob = platform?.largeBlob { reply["largeBlob"] = ["supported": blob.isSupported] }
             finish(reply)
@@ -958,7 +1188,10 @@ extension Passkeys: ASAuthorizationControllerDelegate, ASAuthorizationController
         // A credential it already holds is what a site is told; anything else
         // — no, the sheet closed, the time ran out — a site may not tell apart.
         if (error as NSError).domain == ASAuthorizationError.errorDomain, (error as NSError).code == 1006 {
-            finish(Passkeys.failure("InvalidStateError", "The authenticator already holds a credential for this account."))
+            finish(Passkeys.failure(
+                "InvalidStateError",
+                "The authenticator already holds a credential for this account."
+            ))
         } else {
             finish(Passkeys.failure("NotAllowedError", "The operation either timed out or was not allowed."))
         }

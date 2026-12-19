@@ -10,7 +10,12 @@ final class FilterRulesWebKitMatchTests: XCTestCase {
         var seen: [String] = []
         func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
             seen.append(task.request.url?.absoluteString ?? "")
-            let response = URLResponse(url: task.request.url!, mimeType: "text/plain", expectedContentLength: 0, textEncodingName: nil)
+            let response = URLResponse(
+                url: task.request.url!,
+                mimeType: "text/plain",
+                expectedContentLength: 0,
+                textEncodingName: nil
+            )
             task.didReceive(response)
             task.didFinish()
         }
@@ -26,7 +31,10 @@ final class FilterRulesWebKitMatchTests: XCTestCase {
         let result = FilterRules.convert(text)
         XCTAssertEqual(result.skipped, 0)
         let data = try JSONSerialization.data(withJSONObject: try XCTUnwrap(result.chunks.first))
-        let list = try await store.compileContentRuleList(forIdentifier: "match", encodedContentRuleList: String(decoding: data, as: UTF8.self))
+        let list = try await store.compileContentRuleList(
+            forIdentifier: "match",
+            encodedContentRuleList: String(decoding: data, as: UTF8.self)
+        )
         let recorder = Recorder()
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(recorder, forURLScheme: "probe")
@@ -44,39 +52,84 @@ final class FilterRulesWebKitMatchTests: XCTestCase {
 
     @MainActor
     func testDomainOnlyBlockRuleInWebKit() async throws {
-        let blocked = ["probe://ads.example.invalid/a", "probe://sub.ads.example.invalid/b",
-                       "probe://ads.example.invalid:8443/c", "probe://ADS.Example.invalid/d",
-                       "probe://user@ads.example.invalid/e", "probe://user:pw@ads.example.invalid/f",
-                       // Made up to look like the host with a port: blocked too, by design (FilterRules).
-                       "probe://ads.example.invalid:123@evil.invalid/k"]
-        let allowed = ["probe://notads.example.invalid/g", "probe://ads.example.invalid.evil.invalid/h",
-                       "probe://example.invalid/ads.example.invalid/i", "probe://ads.example.invalid@evil.invalid/j"]
-        let seen = try await loaded(rules: "||ads.example.invalid^", page: "probe://page.invalid/", requests: blocked + allowed)
-        for url in blocked { XCTAssertFalse(seen.contains { $0.hasSuffix(String(url.suffix(2))) }, "should be blocked: \(url) seen: \(seen.sorted())") }
-        for url in allowed { XCTAssertTrue(seen.contains { $0.hasSuffix(String(url.suffix(2))) }, "should load: \(url)") }
+        let blocked = [
+            "probe://ads.example.invalid/a",
+            "probe://sub.ads.example.invalid/b",
+            "probe://ads.example.invalid:8443/c",
+            "probe://ADS.Example.invalid/d",
+            "probe://user@ads.example.invalid/e",
+            "probe://user:pw@ads.example.invalid/f",
+            // Made up to look like the host with a port: blocked too, by design (FilterRules).
+            "probe://ads.example.invalid:123@evil.invalid/k",
+        ]
+        let allowed = [
+            "probe://notads.example.invalid/g",
+            "probe://ads.example.invalid.evil.invalid/h",
+            "probe://example.invalid/ads.example.invalid/i",
+            "probe://ads.example.invalid@evil.invalid/j",
+        ]
+        let seen = try await loaded(
+            rules: "||ads.example.invalid^",
+            page: "probe://page.invalid/",
+            requests: blocked + allowed
+        )
+        for url in blocked { XCTAssertFalse(
+            seen.contains { $0.hasSuffix(String(url.suffix(2))) },
+            "should be blocked: \(url) seen: \(seen.sorted())"
+        ) }
+        for url in allowed {
+            XCTAssertTrue(seen.contains { $0.hasSuffix(String(url.suffix(2))) }, "should load: \(url)")
+        }
     }
 
     @MainActor
     func testDomainOnlyExceptionDoesNotReachIntoUserinfo() async throws {
-        let seen = try await loaded(rules: "||tracker.invalid^\n@@||good.invalid^", page: "probe://page.invalid/",
-                                    requests: ["probe://good.invalid:x@tracker.invalid/m", "probe://good.invalid/n"])
+        let seen = try await loaded(
+            rules: "||tracker.invalid^\n@@||good.invalid^",
+            page: "probe://page.invalid/",
+            requests: ["probe://good.invalid:x@tracker.invalid/m", "probe://good.invalid/n"]
+        )
         XCTAssertTrue(seen.contains { $0.hasSuffix("/n") })
-        XCTAssertFalse(seen.contains { $0.hasSuffix("/m") }, "exception for good.invalid let tracker.invalid through: \(seen.sorted())")
+        XCTAssertFalse(
+            seen.contains { $0.hasSuffix("/m") },
+            "exception for good.invalid let tracker.invalid through: \(seen.sorted())"
+        )
     }
 
     @MainActor
     func testDomainOptionReachesSubdomainsInWebKit() async throws {
-        let blocked = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://www.site.invalid/",
-                                       requests: ["probe://ads.invalid/a"])
-        XCTAssertFalse(blocked.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should block on www.site.invalid: \(blocked.sorted())")
-        let bare = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://site.invalid/",
-                                    requests: ["probe://ads.invalid/a"])
-        XCTAssertFalse(bare.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should block on site.invalid itself: \(bare.sorted())")
-        let other = try await loaded(rules: "||ads.invalid^$domain=site.invalid", page: "probe://notsite.invalid/",
-                                     requests: ["probe://ads.invalid/a"])
+        let blocked = try await loaded(
+            rules: "||ads.invalid^$domain=site.invalid",
+            page: "probe://www.site.invalid/",
+            requests: ["probe://ads.invalid/a"]
+        )
+        XCTAssertFalse(
+            blocked.contains { $0.hasSuffix("/a") },
+            "$domain=site.invalid should block on www.site.invalid: \(blocked.sorted())"
+        )
+        let bare = try await loaded(
+            rules: "||ads.invalid^$domain=site.invalid",
+            page: "probe://site.invalid/",
+            requests: ["probe://ads.invalid/a"]
+        )
+        XCTAssertFalse(
+            bare.contains { $0.hasSuffix("/a") },
+            "$domain=site.invalid should block on site.invalid itself: \(bare.sorted())"
+        )
+        let other = try await loaded(
+            rules: "||ads.invalid^$domain=site.invalid",
+            page: "probe://notsite.invalid/",
+            requests: ["probe://ads.invalid/a"]
+        )
         XCTAssertTrue(other.contains { $0.hasSuffix("/a") }, "$domain=site.invalid should not block on notsite.invalid")
-        let excepted = try await loaded(rules: "||ads.invalid^$domain=~site.invalid", page: "probe://www.site.invalid/",
-                                        requests: ["probe://ads.invalid/a"])
-        XCTAssertTrue(excepted.contains { $0.hasSuffix("/a") }, "$domain=~site.invalid should not block on www.site.invalid")
+        let excepted = try await loaded(
+            rules: "||ads.invalid^$domain=~site.invalid",
+            page: "probe://www.site.invalid/",
+            requests: ["probe://ads.invalid/a"]
+        )
+        XCTAssertTrue(
+            excepted.contains { $0.hasSuffix("/a") },
+            "$domain=~site.invalid should not block on www.site.invalid"
+        )
     }
 }

@@ -74,8 +74,10 @@ struct UserScriptPattern: Equatable, Sendable {
         while i < bytes.count {
             if bytes[i] == 0x25, i + 2 < bytes.count, let hi = hex(bytes[i + 1]), let lo = hex(bytes[i + 2]) {
                 let c = hi << 4 | lo
-                if (0x30...0x39).contains(c) || (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c)
-                    || c == 0x2D || c == 0x5F || c == 0x7E {
+                if
+                    (0x30...0x39).contains(c) || (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c)
+                    || c == 0x2D || c == 0x5F || c == 0x7E
+                {
                     out.append(c)
                     i += 3
                     continue
@@ -91,9 +93,11 @@ struct UserScriptPattern: Equatable, Sendable {
     /// Only `http`, `https`, and `*` (meaning `http` or `https`) schemes are allowed.
     static func match(_ raw: String) -> UserScriptPattern? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              !trimmed.contains("\r"), !trimmed.contains("\n"),
-              let schemeEnd = trimmed.range(of: "://")
+        guard
+            !trimmed.isEmpty,
+            !trimmed.contains("\r"),
+            !trimmed.contains("\n"),
+            let schemeEnd = trimmed.range(of: "://")
         else { return nil }
 
         let schemePart = trimmed[..<schemeEnd.lowerBound].lowercased()
@@ -154,9 +158,11 @@ struct UserScriptPattern: Equatable, Sendable {
     }
 
     private static func validHost(_ host: String) -> Bool {
-        guard !host.isEmpty,
-              !host.hasPrefix("."), !host.hasSuffix("."),
-              !host.contains("..")
+        guard
+            !host.isEmpty,
+            !host.hasPrefix("."),
+            !host.hasSuffix("."),
+            !host.contains("..")
         else { return false }
         return host.unicodeScalars.allSatisfy { scalar in
             (scalar >= "a" && scalar <= "z")
@@ -325,8 +331,12 @@ final class UserScript: Identifiable {
     /// later can't change the answer. `deferred`: the check runs now (document
     /// start) and the script itself at DOMContentLoaded, for page-world
     /// scripts that asked for document-end or -idle.
-    nonisolated static func wrap(_ source: String, matches: [UserScriptPattern], excludes: [UserScriptPattern],
-                                 deferred: Bool = false) -> String {
+    nonisolated static func wrap(
+        _ source: String,
+        matches: [UserScriptPattern],
+        excludes: [UserScriptPattern],
+        deferred: Bool = false
+    ) -> String {
         let matchJSON = jsonArray(matches.map(\.regexPattern))
         let excludeJSON = jsonArray(excludes.map(\.regexPattern))
         return """
@@ -368,9 +378,10 @@ final class UserScript: Identifiable {
         """
     }
 
-    nonisolated private static func jsonArray(_ items: [String]) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: items, options: []),
-              let json = String(data: data, encoding: .utf8)
+    private nonisolated static func jsonArray(_ items: [String]) -> String {
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: items, options: []),
+            let json = String(data: data, encoding: .utf8)
         else { return "[]" }
         return json
             .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
@@ -504,9 +515,10 @@ final class UserScripts: ObservableObject {
                 continue
             }
 
-            guard let data = try? Data(contentsOf: resolved),
-                  data.count <= sizeLimit,
-                  let source = String(data: data, encoding: .utf8)
+            guard
+                let data = try? Data(contentsOf: resolved),
+                data.count <= sizeLimit,
+                let source = String(data: data, encoding: .utf8)
             else {
                 skipped.append(Skipped(id: name, reason: "Couldn't read as UTF-8 text"))
                 continue
@@ -522,8 +534,10 @@ final class UserScripts: ObservableObject {
         }
         if scripts.count > fileLimit {
             let more = scripts.count - fileLimit
-            skipped.append(Skipped(id: "\(more) more file\(more == 1 ? "" : "s")",
-                                   reason: "Only the first \(fileLimit) scripts are read"))
+            skipped.append(Skipped(
+                id: "\(more) more file\(more == 1 ? "" : "s")",
+                reason: "Only the first \(fileLimit) scripts are read"
+            ))
         }
         return (found, skipped)
     }
@@ -559,7 +573,9 @@ struct UserScriptsControl: View {
             }
             if prefs.userScripts {
                 if scripts.loaded.isEmpty, scripts.skipped.isEmpty {
-                    Caption("No scripts found. Put .js files with a // @match header in the Scripts folder, then Reload.")
+                    Caption(
+                        "No scripts found. Put .js files with a // @match header in the Scripts folder, then Reload."
+                    )
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(scripts.loaded) { item in

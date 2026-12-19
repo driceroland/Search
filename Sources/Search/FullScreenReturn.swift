@@ -33,7 +33,7 @@ import WebKit
 @MainActor
 enum FullScreenReturn {
     /// WebKit's full-screen window, key as the app was left.
-    private static weak var left: NSWindow?
+    private weak static var left: NSWindow?
     private static var watches: [NSObjectProtocol] = []
     /// When a full-screen window was last brought back on a landing.
     private static var lastBounce: TimeInterval = -.infinity
@@ -64,9 +64,16 @@ enum FullScreenReturn {
                 }
             },
             // The Space of a browser's window that is already key come into view.
-            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
                 MainActor.assumeIsolated {
-                    guard NSApp.isActive, let window = NSApp.keyWindow, Browsers.browser(for: window) != nil else { return }
+                    guard
+                        NSApp.isActive,
+                        let window = NSApp.keyWindow,
+                        Browsers.browser(for: window) != nil else { return }
                     let clicked = mouseDown(in: window)
                     DispatchQueue.main.async { MainActor.assumeIsolated { landed(on: window, clicked: clicked) } }
                 }
@@ -77,8 +84,9 @@ enum FullScreenReturn {
     /// Whether the event in hand is a mouse-down in `window`, just now: a
     /// click made it key. One left over from long ago is no click.
     static func mouseDown(in window: NSWindow) -> Bool {
-        guard let event = NSApp.currentEvent,
-              [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        guard
+            let event = NSApp.currentEvent,
+            [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
         else { return false }
         return event.window === window && ProcessInfo.processInfo.systemUptime - event.timestamp < 1
     }
@@ -87,14 +95,22 @@ enum FullScreenReturn {
     /// it has its page in WebKit's full-screen window, that window key and
     /// front again (`landing`). Never in a test run.
     static func landed(on window: NSWindow, clicked: Bool) {
-        guard !Store.testing, let browser = Browsers.browser(for: window),
-              NSApp.keyWindow === window, let tab = browser.active
+        guard
+            !Store.testing,
+            let browser = Browsers.browser(for: window),
+            NSApp.keyWindow === window,
+            let tab = browser.active
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard let full = landing(front: tab.built?.window, key: window, clicked: clicked,
-                                 keepsWindow: browser.prefs.keepsWindow,
-                                 fullScreenInWindow: browser.prefs.fullScreenInWindow && InWindowFullScreen.available,
-                                 sinceLast: now - lastBounce, fills: holdsFullScreenPage)
+        guard let full = landing(
+            front: tab.built?.window,
+            key: window,
+            clicked: clicked,
+            keepsWindow: browser.prefs.keepsWindow,
+            fullScreenInWindow: browser.prefs.fullScreenInWindow && InWindowFullScreen.available,
+            sinceLast: now - lastBounce,
+            fills: holdsFullScreenPage
+        )
         else { return }
         lastBounce = now
         full.makeKeyAndOrderFront(nil)
@@ -107,9 +123,15 @@ enum FullScreenReturn {
     /// be a click (`clicked`), the window not one kept beside the video
     /// (`keepsWindow`), and the last such return at least `gap` ago
     /// (`sinceLast`). Whole-window fullscreen skips the return.
-    static func landing(front: NSWindow?, key: NSWindow?, clicked: Bool, keepsWindow: Bool,
-                        fullScreenInWindow: Bool = false,
-                        sinceLast: TimeInterval, fills: (NSWindow) -> Bool) -> NSWindow? {
+    static func landing(
+        front: NSWindow?,
+        key: NSWindow?,
+        clicked: Bool,
+        keepsWindow: Bool,
+        fullScreenInWindow: Bool = false,
+        sinceLast: TimeInterval,
+        fills: (NSWindow) -> Bool
+    ) -> NSWindow? {
         guard !keepsWindow, !fullScreenInWindow, sinceLast >= gap else { return nil }
         return returning(left: front, key: key, clicked: clicked, fills: fills)
     }
@@ -123,10 +145,14 @@ enum FullScreenReturn {
     /// again. Never in a test run, whose windows stay off every screen.
     static func back() {
         defer { left = nil }
-        guard !Store.testing,
-              let window = returning(left: left, key: NSApp.keyWindow,
-                                     clicked: NSEvent.pressedMouseButtons != 0,
-                                     fills: holdsFullScreenPage)
+        guard
+            !Store.testing,
+            let window = returning(
+                left: left,
+                key: NSApp.keyWindow,
+                clicked: NSEvent.pressedMouseButtons != 0,
+                fills: holdsFullScreenPage
+            )
         else { return }
         window.makeKeyAndOrderFront(nil)
     }
@@ -141,8 +167,12 @@ enum FullScreenReturn {
     /// pressed in the full-screen window itself. A test run never fronts.
     @discardableResult
     static func front(_ tab: Tab) -> Bool {
-        guard let window = returning(left: tab.built?.window, key: NSApp.keyWindow,
-                                     clicked: false, fills: holdsFullScreenPage)
+        guard let window = returning(
+            left: tab.built?.window,
+            key: NSApp.keyWindow,
+            clicked: false,
+            fills: holdsFullScreenPage
+        )
         else { return false }
         if !Store.testing { window.makeKeyAndOrderFront(nil) }
         return true
@@ -152,8 +182,12 @@ enum FullScreenReturn {
     /// `left`, the window key as the app was left, if it still holds a page in
     /// full screen (`fills`), is still on screen, and isn't already key; and
     /// the app wasn't brought back by a click (`clicked`).
-    static func returning(left: NSWindow?, key: NSWindow?, clicked: Bool,
-                          fills: (NSWindow) -> Bool) -> NSWindow? {
+    static func returning(
+        left: NSWindow?,
+        key: NSWindow?,
+        clicked: Bool,
+        fills: (NSWindow) -> Bool
+    ) -> NSWindow? {
         guard !clicked, let left, left !== key, left.isVisible, fills(left) else { return nil }
         return left
     }

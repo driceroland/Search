@@ -13,13 +13,19 @@ final class FullScreenTransitionTests: XCTestCase {
 
     private final class Fake: NSObject, NSWindowDelegate {
         var askedToClose = 0
-        func windowShouldClose(_ sender: NSWindow) -> Bool { askedToClose += 1; return false }
+        func windowShouldClose(_ sender: NSWindow) -> Bool { askedToClose += 1
+            return false
+        }
     }
 
     private func window() -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 600, height: 400),
-                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 600, height: 400),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         return window
     }
@@ -74,12 +80,14 @@ final class FullScreenTransitionTests: XCTestCase {
         FullScreenTransition.adopt(window)
         let transition = window.delegate as? FullScreenTransition
         XCTAssertNotNil(transition)
-        for name in ["customWindowsToEnterFullScreenForWindow:",
-                     "customWindowsToEnterFullScreenForWindow:onScreen:",
-                     "customWindowsToExitFullScreenForWindow:",
-                     "window:startCustomAnimationToEnterFullScreenWithDuration:",
-                     "window:startCustomAnimationToEnterFullScreenOnScreen:withDuration:",
-                     "window:startCustomAnimationToExitFullScreenWithDuration:"] {
+        for name in [
+            "customWindowsToEnterFullScreenForWindow:",
+            "customWindowsToEnterFullScreenForWindow:onScreen:",
+            "customWindowsToExitFullScreenForWindow:",
+            "window:startCustomAnimationToEnterFullScreenWithDuration:",
+            "window:startCustomAnimationToEnterFullScreenOnScreen:withDuration:",
+            "window:startCustomAnimationToExitFullScreenWithDuration:",
+        ] {
             XCTAssertFalse(transition?.responds(to: NSSelectorFromString(name)) ?? true, name)
         }
     }

@@ -53,8 +53,11 @@ final class ScrollKeeper: NSView {
         if let wheel { NSEvent.removeMonitor(wheel) }
         wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             let took = MainActor.assumeIsolated {
-                guard let self, let scroll = self.enclosingScrollView, event.window === self.window,
-                      scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
+                guard
+                    let self,
+                    let scroll = self.enclosingScrollView,
+                    event.window === self.window,
+                    scroll.bounds.contains(scroll.convert(event.locationInWindow, from: nil)) else { return false }
                 return self.glider.take(event)
             }
             return took ? nil : event
@@ -80,7 +83,9 @@ final class ScrollKeeper: NSView {
         self.clip = clip
         clip.postsBoundsChangedNotifications = true
         watching = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+            forName: NSView.boundsDidChangeNotification,
+            object: clip,
+            queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.clipMoved() }
         }
@@ -93,9 +98,14 @@ final class ScrollKeeper: NSView {
 
     /// Back to the place kept, as far as the content now reaches.
     func restore() {
-        guard let wanted = pending, let clip, let scroll = enclosingScrollView,
-              let document = scroll.documentView else { return }
-        guard wanted > 0 else { pending = nil; return }
+        guard
+            let wanted = pending,
+            let clip,
+            let scroll = enclosingScrollView,
+            let document = scroll.documentView else { return }
+        guard wanted > 0 else { pending = nil
+            return
+        }
         let reach = max(0, document.frame.height - clip.bounds.height)
         guard reach > 0 else { return }
         restoring = true

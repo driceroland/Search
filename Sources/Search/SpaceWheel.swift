@@ -57,8 +57,16 @@ struct WheelSteps {
     /// sideways (Shift, a tilt wheel) is the run's own as it was; past the
     /// run, over the dot, the plus or the empty bar, the wheel still brings
     /// spaces.
-    static func sideways(dx: CGFloat, dy: CGFloat, precise: Bool, phase: NSEvent.Phase, momentum: NSEvent.Phase,
-                         sidebar: Bool, overflowing: Bool, overRun: Bool) -> Bool {
+    static func sideways(
+        dx: CGFloat,
+        dy: CGFloat,
+        precise: Bool,
+        phase: NSEvent.Phase,
+        momentum: NSEvent.Phase,
+        sidebar: Bool,
+        overflowing: Bool,
+        overRun: Bool
+    ) -> Bool {
         !sidebar && overflowing && overRun && dy != 0 && abs(dy) > abs(dx)
             && isWheel(precise: precise, phase: phase, momentum: momentum)
     }
@@ -99,7 +107,9 @@ struct WheelSteps {
         let way: CGFloat = along < 0 ? 1 : -1
         let rested = now - lastAt > Self.turn
         if pen {
-            if rested { spent = false; gathered = 0 }
+            if rested { spent = false
+                gathered = 0
+            }
             lastAt = now
             guard !spent else { return 0 }
             if gathered * way < 0 { gathered = 0 }

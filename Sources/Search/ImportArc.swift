@@ -22,7 +22,10 @@ struct ArcSidebar: Equatable {
         var url: URL
         var name: String? = nil
     }
-    struct Folder: Equatable { var title: String; var items: [Node]; var color: Int? }
+    struct Folder: Equatable { var title: String
+        var items: [Node]
+        var color: Int?
+    }
     indirect enum Node: Equatable { case item(Item), folder(Folder) }
     struct Space: Equatable {
         var name: String
@@ -48,7 +51,9 @@ struct ArcSidebar: Equatable {
         /// a Search spaces file brings these (see SpacesExport).
         var open: [Open] = []
     }
-    struct Open: Equatable { var item: Item; var group: String? }
+    struct Open: Equatable { var item: Item
+        var group: String?
+    }
     /// The icons at the top, shared by every space of their profile.
     var favorites: [Item]
     /// The same, by the profile they belong to ("Default", "Profile 1"),
@@ -81,11 +86,12 @@ enum Arc {
     /// else read from it. Empty when it can't be read.
     static func profileNames() -> [String: String] {
         let state = Chromium.base.appendingPathComponent("Arc/User Data/Local State")
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: state.path))?[.size] as? NSNumber,
-              size.intValue <= 16 << 20,
-              let data = try? Data(contentsOf: state),
-              let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let cache = (top["profile"] as? [String: Any])?["info_cache"] as? [String: Any]
+        guard
+            let size = (try? FileManager.default.attributesOfItem(atPath: state.path))?[.size] as? NSNumber,
+            size.intValue <= 16 << 20,
+            let data = try? Data(contentsOf: state),
+            let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let cache = (top["profile"] as? [String: Any])?["info_cache"] as? [String: Any]
         else { return [:] }
         var names: [String: String] = [:]
         for (folder, info) in cache {
@@ -99,9 +105,10 @@ enum Arc {
     /// Arc's sidebar for one profile ("Default", "Profile 1"), or for every
     /// one when nil. Nil when there is no file or it doesn't read.
     static func sidebar(profile: String?) -> ArcSidebar? {
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
-              size.intValue <= 32 << 20,
-              let data = try? Data(contentsOf: file)
+        guard
+            let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber,
+            size.intValue <= 32 << 20,
+            let data = try? Data(contentsOf: file)
         else { return nil }
         return parse(data, profile: profile)
     }
@@ -112,9 +119,10 @@ enum Arc {
     }
 
     static func parse(_ data: Data, profile wanted: String?) -> ArcSidebar? {
-        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let containers = (top["sidebar"] as? [String: Any])?["containers"] as? [Any],
-              let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] != nil })
+        guard
+            let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let containers = (top["sidebar"] as? [String: Any])?["containers"] as? [Any],
+            let main = containers.compactMap({ $0 as? [String: Any] }).first(where: { $0["spaces"] != nil })
         else { return nil }
 
         var items: [String: [String: Any]] = [:]
@@ -130,9 +138,12 @@ enum Arc {
         func nodes(under id: String, depth: Int) -> [ArcSidebar.Node] {
             guard depth < 64, let children = items[id]?["childrenIds"] as? [Any] else { return [] }
             return children.compactMap { child -> ArcSidebar.Node? in
-                guard let childID = child as? String, total < 5000,
-                      taken.insert(childID).inserted, let item = items[childID],
-                      let data = item["data"] as? [String: Any]
+                guard
+                    let childID = child as? String,
+                    total < 5000,
+                    taken.insert(childID).inserted,
+                    let item = items[childID],
+                    let data = item["data"] as? [String: Any]
                 else { return nil }
                 if let tab = data["tab"] as? [String: Any] {
                     guard let url = page(tab["savedURL"] as? String) else { return nil }
@@ -163,8 +174,13 @@ enum Arc {
             let arcIcon = iconType?["icon"] as? String
             let pinned = container("pinned", in: space["newContainerIDs"] as? [Any])
                 ?? container("pinned", in: space["containerIDs"] as? [Any])
-            spaces.append(.init(name: name, emoji: emoji, symbol: symbol(emoji: emoji, arcIcon: arcIcon, name: name), profile: profile,
-                                pinned: pinned.map { nodes(under: $0, depth: 0) } ?? []))
+            spaces.append(.init(
+                name: name,
+                emoji: emoji,
+                symbol: symbol(emoji: emoji, arcIcon: arcIcon, name: name),
+                profile: profile,
+                pinned: pinned.map { nodes(under: $0, depth: 0) } ?? []
+            ))
         }
 
         // The favourites: a profile followed by its container's id.
@@ -205,8 +221,11 @@ enum Arc {
 
     /// A web address, with any password in it left behind.
     static func page(_ text: String?) -> URL? {
-        guard let text, var parts = URLComponents(string: text),
-              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https"
+        guard
+            let text,
+            var parts = URLComponents(string: text),
+            let scheme = parts.scheme?.lowercased(),
+            scheme == "http" || scheme == "https"
         else { return nil }
         parts.user = nil
         parts.password = nil
@@ -246,7 +265,9 @@ enum Arc {
         // word here, not the middle of "maison".
         let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         for (symbol, keys) in byWord
-        where keys.contains(where: { key in words.contains { $0 == key || (key.count >= 4 && $0.hasPrefix(key)) } }) {
+            where keys
+            .contains(where: { key in words.contains { $0 == key || (key.count >= 4 && $0.hasPrefix(key)) } })
+        {
             return symbol
         }
         return "briefcase"
@@ -276,7 +297,10 @@ enum Arc {
             ("briefcase", ["briefcase", "inbox", "mail", "stats-chart", "time", "call", "chat"]),
             ("paintpalette", ["brush", "palette", "shapes"]),
             ("camera", ["image"]),
-            ("chevron.left.forwardslash.chevron.right", ["bug", "code", "logo-github", "extension-puzzle", "build", "construct"]),
+            (
+                "chevron.left.forwardslash.chevron.right",
+                ["bug", "code", "logo-github", "extension-puzzle", "build", "construct"]
+            ),
             ("terminal", ["terminal"]),
             ("cup.and.saucer", ["cafe", "cutlery", "fast-food", "pizza", "egg", "ice-cream"]),
             ("gamecontroller", ["game-controller"]),

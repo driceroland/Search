@@ -52,7 +52,9 @@ final class DeveloperSourceTabs: ObservableObject {
         guard let session, session.sourceResource != resource else { return }
         if resource.type == "Snippet" {
             let name = String(resource.url.dropFirst("snippet:///".count))
-            guard let snippet = DeveloperSnippets.shared.snippet(named: name) else { close(resource); return }
+            guard let snippet = DeveloperSnippets.shared.snippet(named: name) else { close(resource)
+                return
+            }
             session.openSnippet(snippet.name, text: snippet.text)
             return
         }
@@ -94,8 +96,10 @@ final class DeveloperSourceTabs: ObservableObject {
     /// The file's document: the one kept for it when its text is the same
     /// (or still loading), else a new one.
     func document(for resource: SourceResource, text: String?) -> SourceDocument? {
-        if let cached = documents[resource.url],
-           text == nil || cached.originalText == text || cached.editedText != nil {
+        if
+            let cached = documents[resource.url],
+            text == nil || cached.originalText == text || cached.editedText != nil
+        {
             return cached
         }
         guard let text else { return nil }
@@ -205,9 +209,14 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
     @ViewBuilder private var code: some View {
         // A file served from Local Overrides shows as saved there; one
         // mapped to a workspace folder, as the file on disk has it.
-        if let resource = session.sourceResource,
-           let document = tabs.document(for: resource, text: overrides.activeContent(for: resource.url)
-                                        ?? workspaceContent(resource) ?? session.source) {
+        if
+            let resource = session.sourceResource,
+            let document = tabs.document(
+                for: resource,
+                text: overrides.activeContent(for: resource.url)
+                    ?? workspaceContent(resource) ?? session.source
+            )
+        {
             // A view per document: switching tabs brings back that file's place.
             DeveloperSourcePane(session: session, document: document)
                 .id(ObjectIdentifier(document))
@@ -219,8 +228,10 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
             .contentShape(Rectangle())
             // A folder dropped here joins the page's workspace, as in Chrome.
             .dropDestination(for: URL.self) { urls, _ in
-                guard !DevHost.isPrivate(session.web),
-                      let origin = session.address.flatMap({ DeveloperWorkspace.origin(of: $0.absoluteString) }) else {
+                guard
+                    !DevHost.isPrivate(session.web),
+                    let origin = session.address.flatMap({ DeveloperWorkspace.origin(of: $0.absoluteString) })
+                else {
                     session.message = "Only http and https pages can have a workspace."
                     return false
                 }
@@ -257,12 +268,16 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                     ForEach(tabs.tabs) { resource in
                         DeveloperSourceTab(
-                            resource: resource, selected: session.sourceResource == resource,
+                            resource: resource,
+                            selected: session.sourceResource == resource,
                             unsaved: tabs.unsaved.contains(resource.url),
-                            select: { tabs.select(resource) }, close: { tabs.close(resource) },
-                            closeOthers: { tabs.closeOthers(resource) }, closeToRight: { tabs.closeToRight(of: resource) },
-                            closeAll: { tabs.closeAll() })
-                            .id(resource.id)
+                            select: { tabs.select(resource) },
+                            close: { tabs.close(resource) },
+                            closeOthers: { tabs.closeOthers(resource) },
+                            closeToRight: { tabs.closeToRight(of: resource) },
+                            closeAll: { tabs.closeAll() }
+                        )
+                        .id(resource.id)
                     }
                 }
                 .padding(.horizontal, DeveloperToolsStyle.gutter)
@@ -293,7 +308,8 @@ private struct DeveloperSourceTab: View {
     @State private var hovering = false
 
     private var title: String {
-        resource.type == "Snippet" ? String(resource.url.dropFirst("snippet:///".count)) : SourceTree.fileName(resource.url)
+        resource.type == "Snippet" ? String(resource.url.dropFirst("snippet:///".count)) : SourceTree
+            .fileName(resource.url)
     }
 
     private var icon: String {
@@ -370,8 +386,11 @@ private struct DeveloperMiddleClick: NSViewRepresentable {
                 guard event.buttonNumber == 2 else { return event }
                 let hit = MainActor.assumeIsolated { () -> Bool in
                     for item in Self.catchers {
-                        guard let view = item.view, view.window === event.window, !view.isHiddenOrHasHiddenAncestor,
-                              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { continue }
+                        guard
+                            let view = item.view,
+                            view.window === event.window,
+                            !view.isHiddenOrHasHiddenAncestor,
+                            view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { continue }
                         view.action?()
                         return true
                     }
@@ -416,9 +435,11 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
         /// The Sources panel's key, wherever the keyboard is in its window
         /// (but not in the page itself).
         @MainActor static func take(_ event: NSEvent) -> Bool {
-            guard let window = event.window,
-                  let anchor = anchors.lazy.compactMap(\.view).first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }),
-                  let tabs = anchor.tabs else { return false }
+            guard
+                let window = event.window,
+                let anchor = anchors.lazy.compactMap(\.view)
+                    .first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }),
+                let tabs = anchor.tabs else { return false }
             let responder = window.firstResponder as? NSView
             var view = responder
             while let current = view {
@@ -426,7 +447,8 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
                 view = current.superview
             }
             // Only with the keyboard in DevTools: not the address field's.
-            guard DeveloperToolsKeys.host(of: responder) != nil
+            guard
+                DeveloperToolsKeys.host(of: responder) != nil
                 || DeveloperToolsWindow.shared.host(in: window) != nil else { return false }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             let key = event.charactersIgnoringModifiers?.lowercased() ?? ""

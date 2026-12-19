@@ -15,7 +15,10 @@ final class ChromeThemeTests: XCTestCase {
             try Data(manifest.utf8).write(to: at.appendingPathComponent("manifest.json"))
             return at
         }
-        let theme = try folder("theme", #"{"manifest_version": 3, "name": "Ocean", "version": "1", "theme": {"colors": {"frame": [10, 40, 90], "toolbar": [20, 60, 120]}}}"#)
+        let theme = try folder(
+            "theme",
+            #"{"manifest_version": 3, "name": "Ocean", "version": "1", "theme": {"colors": {"frame": [10, 40, 90], "toolbar": [20, 60, 120]}}}"#
+        )
         let ext = try folder("ext", #"{"manifest_version": 3, "name": "Tool", "version": "1", "action": {}}"#)
         XCTAssertTrue(Crx.isTheme(theme))
         XCTAssertFalse(Crx.isTheme(ext))

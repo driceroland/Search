@@ -135,8 +135,12 @@ struct SplitTabItem: View {
     /// side: each line then shows where its page is (SplitMap). Pages side
     /// by side read in the column's order, as they always did.
     private var layout: TabSplit? {
-        guard stacked, !oneLine, let pair = pages.first.flatMap(browser.split(for:)),
-              !pair.isRow, pair.tabs == pages.map(\.id) else { return nil }
+        guard
+            stacked,
+            !oneLine,
+            let pair = pages.first.flatMap(browser.split(for:)),
+            !pair.isRow,
+            pair.tabs == pages.map(\.id) else { return nil }
         return pair
     }
 
@@ -227,7 +231,9 @@ private struct SplitTabHalf: View {
     /// With room for the site's name beside its lock and port; else the
     /// title stands in for it. A warning is said however little room.
     private var rest: AtRest? {
-        guard focused && !editing && !narrow, let said = AtRest.said(tab.restAddress, always: prefs.showsAddress) else { return nil }
+        guard
+            focused && !editing && !narrow,
+            let said = AtRest.said(tab.restAddress, always: prefs.showsAddress) else { return nil }
         guard let titleRoom, !said.warns else { return said }
         return titleRoom - AtRestLine.besideName(said, size: 12) >= Metrics.tabTitleRoom ? said : nil
     }
@@ -240,7 +246,10 @@ private struct SplitTabHalf: View {
             .padding(.trailing, stacked ? 7 : 4)
             .frame(height: stacked ? height : Self.pillHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { ground.animation(Motion.quick, value: stacked && focused).animation(Motion.quick, value: joined) }
+            .background { ground.animation(Motion.quick, value: stacked && focused).animation(
+                Motion.quick,
+                value: joined
+            ) }
             .frame(height: height)
             .contentShape(Rectangle())
     }
@@ -248,7 +257,10 @@ private struct SplitTabHalf: View {
     private var handled: some View {
         laidOut
             .modifier(OneClick(double: false) {
-                guard interactive, !stacked || !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+                guard
+                    interactive,
+                    !stacked || !selectedOnPress,
+                    TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
                 browser.clearTabSelection()
                 if focused { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) }
                 else { browser.focusPane(tab) }
@@ -278,21 +290,29 @@ private struct SplitTabHalf: View {
                     SplitDropZone(browser: browser, tab: tab, kind: .strip)
                 }
             }
-            .overlay { if interactive && stacked && browser.prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) } }
+            .overlay {
+                if interactive && stacked && browser.prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) }
+            }
     }
 
     var body: some View {
         handled
             .accessibilityElement(children: editing ? .contain : .ignore)
             .accessibilityLabel(title)
-            .accessibilityValue([focused ? "Focused page" : nil, editing ? nil : tab.pullRequestStatus?.label]
-                .compactMap { $0 }.joined(separator: ", "))
+            .accessibilityValue(
+                [focused ? "Focused page" : nil, editing ? nil : tab.pullRequestStatus?.label]
+                    .compactMap { $0 }.joined(separator: ", ")
+            )
             .accessibilityHint(interactive ? "Click to focus this page; right-click for tab actions" : "")
             .accessibilityAction(named: "Focus page") { browser.focusPane(tab) }
             .accessibilityAction(named: "Close tab") { if interactive { browser.close(tab) } }
             .help(title)
-            .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing && !narrow,
-                            hovering: hovering, memory: $memory)
+            .tabMemoryTitle(
+                tab,
+                enabled: prefs.showsTabMemory && interactive && !editing && !narrow,
+                hovering: hovering,
+                memory: $memory
+            )
     }
 
     /// The grey's shape: round, but square on the side it shares with the
@@ -338,7 +358,11 @@ private struct SplitTabHalf: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: stacked ? height : 16)
                 .contentShape(Rectangle())
-                .modifier(TabPress(enabled: stacked && interactive && !editing && !browser.isPickedAmongOthers(tab), active: focused, selected: $selectedOnPress) {
+                .modifier(TabPress(
+                    enabled: stacked && interactive && !editing && !browser.isPickedAmongOthers(tab),
+                    active: focused,
+                    selected: $selectedOnPress
+                ) {
                     browser.clearTabSelection()
                     browser.focusPane(tab)
                 })
@@ -372,9 +396,14 @@ private struct SplitTabHalf: View {
         } else {
             HStack(spacing: stacked ? 8 : 5) {
                 if prefs.glyph == .icons || !tab.isBlank || narrow {
-                    Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: stacked ? 15 : 13, dim: tab.looksAsleep)
-                        .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
-                        .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
+                    Mark(
+                        icon: prefs.glyph == .icons ? tab.icon : nil,
+                        letter: tab.monogram,
+                        size: stacked ? 15 : 13,
+                        dim: tab.looksAsleep
+                    )
+                    .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
+                    .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
                 }
                 if tab.shy {
                     Image(systemName: "eye.slash")
@@ -393,11 +422,21 @@ private struct SplitTabHalf: View {
                         .accessibilityLabel("Asking a question")
                 }
                 if !narrow {
-                    TitleAtRest(label: title, rest: rest, shown: atRest, hovering: hovering,
-                                size: stacked ? prefs.sideTitle : 12,
-                                colour: focused || prefs.highContrastText ? Palette.ink : hovering ? Palette.ink.opacity(0.7) : greys.muted,
-                                roomy: stacked, dim: dim, record: stacked ? nil : tab.id, memory: memory,
-                                pullRequestStatus: tab.pullRequestStatus, badgeSpacing: stacked ? 8 : 5)
+                    TitleAtRest(
+                        label: title,
+                        rest: rest,
+                        shown: atRest,
+                        hovering: hovering,
+                        size: stacked ? prefs.sideTitle : 12,
+                        colour: focused || prefs.highContrastText ? Palette.ink : hovering ? Palette.ink
+                            .opacity(0.7) : greys.muted,
+                        roomy: stacked,
+                        dim: dim,
+                        record: stacked ? nil : tab.id,
+                        memory: memory,
+                        pullRequestStatus: tab.pullRequestStatus,
+                        badgeSpacing: stacked ? 8 : 5
+                    )
                 }
             }
         }

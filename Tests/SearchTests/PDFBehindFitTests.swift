@@ -16,8 +16,12 @@ final class PDFBehindFitTests: XCTestCase {
     }
 
     private func window(_ size: NSSize) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: size.width, height: size.height),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -6000, y: -6000, width: size.width, height: size.height),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         return window
     }
@@ -44,7 +48,8 @@ final class PDFBehindFitTests: XCTestCase {
         for y in stride(from: 0, to: rep.pixelsHigh, by: 6) {
             for x in stride(from: 0, to: rep.pixelsWide, by: 3) {
                 if let colour = rep.colorAt(x: x, y: y), colour.brightnessComponent < 0.2 {
-                    low = min(low, x); high = max(high, x)
+                    low = min(low, x)
+                    high = max(high, x)
                 }
             }
         }
@@ -56,8 +61,10 @@ final class PDFBehindFitTests: XCTestCase {
         let size = NSSize(width: 1000, height: 700)
         let shown = window(size)
         defer { shown.close() }
-        let page = PageView(frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
-                            configuration: WKWebViewConfiguration())
+        let page = PageView(
+            frame: NSRect(origin: .zero, size: NSSize(width: 10, height: 10)),
+            configuration: WKWebViewConfiguration()
+        )
         shown.contentView?.addSubview(page)
         page.frame = NSRect(origin: .zero, size: size)
         XCTAssertEqual(PageView.lastSize, size)

@@ -136,7 +136,9 @@ final class DeveloperTools: ObservableObject {
     static let shared = DeveloperTools()
     private static let dockKey = "developerTools.dock"
     @Published private(set) var session: DeveloperToolsSession?
-    @Published var dockPosition = DevDefaults.store.string(forKey: dockKey).flatMap(DeveloperDockPosition.init) ?? .bottom {
+    @Published var dockPosition = DevDefaults.store.string(forKey: dockKey)
+        .flatMap(DeveloperDockPosition.init) ?? .bottom
+    {
         didSet {
             DevDefaults.store.set(dockPosition.rawValue, forKey: Self.dockKey)
             FullPlugin.current?.host?.invalidate()
@@ -147,12 +149,16 @@ final class DeveloperTools: ObservableObject {
     /// The panel's size along the window, kept apart for the bottom and
     /// the sides, as Chrome keeps them.
     func dockSize(vertical: Bool) -> Double {
-        let kept = DevDefaults.store.double(forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
+        let kept = DevDefaults.store
+            .double(forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
         return kept > 0 ? kept : (vertical ? 338 : 485)
     }
 
     func setDockSize(_ size: Double, vertical: Bool) {
-        DevDefaults.store.set(max(vertical ? 182 : 270, size), forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width")
+        DevDefaults.store.set(
+            max(vertical ? 182 : 270, size),
+            forKey: vertical ? "developerTools.dock.height" : "developerTools.dock.width"
+        )
         FullPlugin.current?.host?.invalidate()
     }
 
@@ -200,6 +206,8 @@ final class DeveloperTools: ObservableObject {
 
     /// ⌃⇧⌘D: the next side, bottom, right, left.
     func toggleDockSide() {
-        dockPosition = switch dockPosition { case .bottom: .right; case .right: .left; default: .bottom }
+        dockPosition = switch dockPosition { case .bottom: .right
+        case .right: .left
+        default: .bottom }
     }
 }

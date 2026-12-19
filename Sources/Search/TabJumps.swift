@@ -28,7 +28,8 @@ struct TabJumps {
     /// stays where it was. Going to the tab found is then no new visit: it
     /// is already where the trail is.
     mutating func step(back: Bool, usable: (UUID) -> Bool) -> UUID? {
-        let ahead = back ? Array(trail.indices.prefix(max(index, 0)).reversed()) : Array(trail.indices.dropFirst(index + 1))
+        let ahead = back ? Array(trail.indices.prefix(max(index, 0)).reversed()) :
+            Array(trail.indices.dropFirst(index + 1))
         guard let at = ahead.first(where: { usable(trail[$0]) }) else { return nil }
         index = at
         return trail[at]

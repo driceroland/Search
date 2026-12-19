@@ -43,7 +43,10 @@ final class GroupPeekTests: XCTestCase {
     func testLookedFirstOrders() {
         let (a, b, c, d, e) = (UUID(), UUID(), UUID(), UUID(), UUID())
         let t = Date(timeIntervalSinceReferenceDate: 0)
-        XCTAssertEqual(PinTree.lookedFirst([(a, t), (b, nil), (c, t.addingTimeInterval(60)), (d, nil), (e, t)]), [c, a, e, b, d])
+        XCTAssertEqual(
+            PinTree.lookedFirst([(a, t), (b, nil), (c, t.addingTimeInterval(60)), (d, nil), (e, t)]),
+            [c, a, e, b, d]
+        )
     }
 
     func testAFoldedGroupPeeksWithTabsOnTop() throws {
@@ -81,8 +84,15 @@ final class GroupPeekTests: XCTestCase {
         XCTAssertEqual(FolderPeek.refusal(group, in: browser), "not a folded folder")
 
         browser.toggleTabGroup(group)
-        XCTAssertFalse(browser.visibleTabIDs.contains(one.id) || browser.visibleTabIDs.contains(two.id), "none on screen, so touched decides")
-        XCTAssertEqual(browser.groupPeek(group).map(\.id), [two.id, one.id], "the group's own, not the third, the last touched first")
+        XCTAssertFalse(
+            browser.visibleTabIDs.contains(one.id) || browser.visibleTabIDs.contains(two.id),
+            "none on screen, so touched decides"
+        )
+        XCTAssertEqual(
+            browser.groupPeek(group).map(\.id),
+            [two.id, one.id],
+            "the group's own, not the third, the last touched first"
+        )
         XCTAssertEqual(FolderPeek.listed(group, in: browser).count, 2)
         XCTAssertEqual(FolderPeek.refusal(group, in: browser), "window not in front")
     }

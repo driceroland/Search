@@ -157,7 +157,11 @@ final class FetchEntry: ObservableObject, Identifiable {
         }
     }
 
-    func record(_ progress: Progress, trackFile: Bool = true, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    func record(
+        _ progress: Progress,
+        trackFile: Bool = true,
+        at time: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         // Set only on a change: each one draws the download's row again.
         let completed = max(0, progress.completedUnitCount)
         let total = max(0, progress.totalUnitCount)
@@ -181,10 +185,13 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// claimed during active progress; never claim an unknown path here.
     func recordTerminal(_ progress: Progress) {
         record(progress, trackFile: false)
-        guard destinationWasAbsent == true, let destination,
-              let expected = partialFileVersion,
-              let current = Self.partialFileVersion(at: destination),
-              current.volume == expected.volume, current.inode == expected.inode else { return }
+        guard
+            destinationWasAbsent == true,
+            let destination,
+            let expected = partialFileVersion,
+            let current = Self.partialFileVersion(at: destination),
+            current.volume == expected.volume,
+            current.inode == expected.inode else { return }
         partialFileVersion = current
     }
 
@@ -204,9 +211,11 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// observed during that transfer. Discard paths only while that identity,
     /// size and modification time still match.
     func discardOwnedPartialFile() {
-        guard destinationWasAbsent == true, let destination,
-              let expected = partialFileVersion,
-              Self.partialFileVersion(at: destination) == expected else { return }
+        guard
+            destinationWasAbsent == true,
+            let destination,
+            let expected = partialFileVersion,
+            Self.partialFileVersion(at: destination) == expected else { return }
         try? FileManager.default.removeItem(at: destination)
     }
 
@@ -308,8 +317,13 @@ final class FetchEntry: ObservableObject, Identifiable {
     static func failedWritingFile(_ error: Error) -> Bool {
         let error = error as NSError
         guard error.domain == NSURLErrorDomain else { return false }
-        return [NSURLErrorCannotCreateFile, NSURLErrorCannotOpenFile, NSURLErrorCannotWriteToFile,
-                NSURLErrorCannotMoveFile, NSURLErrorCannotRemoveFile].contains(error.code)
+        return [
+            NSURLErrorCannotCreateFile,
+            NSURLErrorCannotOpenFile,
+            NSURLErrorCannotWriteToFile,
+            NSURLErrorCannotMoveFile,
+            NSURLErrorCannotRemoveFile,
+        ].contains(error.code)
     }
 
     /// The folder said no: WebKit's "Cannot create file" (the Networking
@@ -320,11 +334,19 @@ final class FetchEntry: ObservableObject, Identifiable {
         var error: NSError? = error as NSError
         while let found = error {
             switch found.domain {
-            case NSURLErrorDomain where [NSURLErrorCannotCreateFile, NSURLErrorCannotOpenFile,
-                                         NSURLErrorNoPermissionsToReadFile].contains(found.code):
+            case NSURLErrorDomain where [
+                NSURLErrorCannotCreateFile,
+                NSURLErrorCannotOpenFile,
+                NSURLErrorNoPermissionsToReadFile,
+            ].contains(found.code):
                 return true
-            case NSCocoaErrorDomain where [NSFileWriteNoPermissionError, NSFileNoSuchFileError,
-                                           NSFileWriteVolumeReadOnlyError, NSFileWriteUnknownError].contains(found.code):
+            case NSCocoaErrorDomain where [
+                NSFileWriteNoPermissionError,
+                NSFileNoSuchFileError,
+                NSFileWriteVolumeReadOnlyError,
+                NSFileWriteUnknownError,
+            ]
+            .contains(found.code):
                 return true
             case NSPOSIXErrorDomain where [Int(EPERM), Int(EACCES), Int(EROFS)].contains(found.code):
                 return true
@@ -341,21 +363,27 @@ final class FetchEntry: ObservableObject, Identifiable {
     }
 
     private func trackPartialFile() {
-        guard completedBytes > 0, destinationWasAbsent == true, let destination,
-              let current = Self.partialFileVersion(at: destination) else { return }
-        if let previous = partialFileVersion,
-           (previous.volume != current.volume || previous.inode != current.inode) {
+        guard
+            completedBytes > 0,
+            destinationWasAbsent == true,
+            let destination,
+            let current = Self.partialFileVersion(at: destination) else { return }
+        if
+            let previous = partialFileVersion,
+            (previous.volume != current.volume || previous.inode != current.inode)
+        {
             return
         }
         partialFileVersion = current
     }
 
     private static func partialFileVersion(at url: URL) -> PartialFileVersion? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let volume = (attributes[.systemNumber] as? NSNumber)?.uint64Value,
-              let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
-              let size = (attributes[.size] as? NSNumber)?.uint64Value,
-              let modified = attributes[.modificationDate] as? Date else { return nil }
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            let volume = (attributes[.systemNumber] as? NSNumber)?.uint64Value,
+            let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
+            let size = (attributes[.size] as? NSNumber)?.uint64Value,
+            let modified = attributes[.modificationDate] as? Date else { return nil }
         return PartialFileVersion(volume: volume, inode: inode, size: size, modified: modified)
     }
 }
@@ -475,8 +503,14 @@ final class Fetches: ObservableObject {
     /// on the address as the Completed list keeps it (no password, never a
     /// blob: or data: one), so a file whose address went with the history
     /// is never matched. `besides`: the download asking, never its own twin.
-    static func twice(of url: URL?, profile: UUID, besides own: FetchEntry?, entries: [FetchEntry], kept: [Keep],
-                      exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Twice? {
+    static func twice(
+        of url: URL?,
+        profile: UUID,
+        besides own: FetchEntry?,
+        entries: [FetchEntry],
+        kept: [Keep],
+        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Twice? {
         guard let address = Keep.address(of: url) else { return nil }
         if let going = entries.first(where: { entry in
             entry !== own && entry.profile == profile && !entry.addressForgotten && entry.state != .failed
@@ -573,8 +607,11 @@ final class Fetches: ObservableObject {
     }
 
     func beginStop(_ entry: FetchEntry, action: FetchEntry.StopAction) -> StopOperation? {
-        guard entry.state == .downloading, let download = entry.download,
-              let item = running[ObjectIdentifier(download)], item.entry === entry else { return nil }
+        guard
+            entry.state == .downloading,
+            let download = entry.download,
+            let item = running[ObjectIdentifier(download)],
+            item.entry === entry else { return nil }
         let token = entry.preparingToStop(action)
         item.stopAction = action
         item.operationID = token
@@ -603,11 +640,14 @@ final class Fetches: ObservableObject {
     /// attempt after the user has already resumed or retried it.
     func stopped(_ operation: StopOperation, resumeData: Data?) -> Ended? {
         let key = ObjectIdentifier(operation.download)
-        guard let item = running[key], item.operationID == operation.operationID,
-              let action = item.stopAction else { return nil }
+        guard
+            let item = running[key],
+            item.operationID == operation.operationID,
+            let action = item.stopAction else { return nil }
         if let entry = operation.entry {
-            guard entry.operationID == operation.operationID,
-                  entry.pendingStop == action else { return nil }
+            guard
+                entry.operationID == operation.operationID,
+                entry.pendingStop == action else { return nil }
             catchUp()
             entry.recordTerminal(operation.download.progress)
             if action == .cancel { entry.discardOwnedPartialFile() }
@@ -627,7 +667,14 @@ final class Fetches: ObservableObject {
         }
         let (webView, helper) = Self.view(for: entry, store: store)
         let token = entry.preparingToStart()
-        return StartOperation(entry: entry, webView: webView, helper: helper, request: entry.request, resumeData: data, operationID: token)
+        return StartOperation(
+            entry: entry,
+            webView: webView,
+            helper: helper,
+            request: entry.request,
+            resumeData: data,
+            operationID: token
+        )
     }
 
     /// `destination` is asked for once the partial file is let go, so a
@@ -639,7 +686,14 @@ final class Fetches: ObservableObject {
         let token = entry.preparingToStart(destination: destination())
         entry.resumeData = nil
         entry.resetProgress()
-        return StartOperation(entry: entry, webView: webView, helper: helper, request: request, resumeData: nil, operationID: token)
+        return StartOperation(
+            entry: entry,
+            webView: webView,
+            helper: helper,
+            request: request,
+            resumeData: nil,
+            operationID: token
+        )
     }
 
     /// The page's view while its tab is open; once it has closed, a view of
@@ -673,8 +727,11 @@ final class Fetches: ObservableObject {
     /// Turn an in-flight pause into a discard while keeping the original
     /// cancel completion token, which is the reliable cleanup callback.
     func upgradeStopToCancel(_ entry: FetchEntry) -> Bool {
-        guard entry.state == .pausing, let download = entry.download,
-              let item = running[ObjectIdentifier(download)], item.entry === entry else { return false }
+        guard
+            entry.state == .pausing,
+            let download = entry.download,
+            let item = running[ObjectIdentifier(download)],
+            item.entry === entry else { return false }
         entry.pendingStop = .cancel
         item.stopAction = .cancel
         return true
@@ -688,7 +745,8 @@ final class Fetches: ObservableObject {
         guard let ended = take(download) else { return nil }
         if let file {
             DistributedNotificationCenter.default().post(
-                name: Notification.Name("com.apple.DownloadFileFinished"), object: file.path
+                name: Notification.Name("com.apple.DownloadFileFinished"),
+                object: file.path
             )
         }
         settle(ended.profile, succeeded: true)
@@ -891,8 +949,11 @@ struct FetchDoor: View {
         // button: an arrow at rest, the circle while a file comes in.
         if Self.shows(gauge, prefs, hanging: browser.downloadsHanging) {
             Button { browser.showDownloads(toggles: true) } label: {
-                FetchGlyph(gauge: gauge, rest: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
-                           check: checking)
+                FetchGlyph(
+                    gauge: gauge,
+                    rest: hovering ? Palette.ink.opacity(0.7) : Palette.muted,
+                    check: checking
+                )
                 // A quick file's ring is gone before anyone looks, and people
                 // click again. A timeline rather than a state set and set back:
                 // it rests at 1 however it ends, a second download only takes

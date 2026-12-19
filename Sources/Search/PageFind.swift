@@ -14,12 +14,19 @@ final class PageFind {
         let gliding: Bool
 
         init?(_ value: Any?) {
-            guard let box = value as? [String: Double],
-                  let x = box["x"], let y = box["y"],
-                  let width = box["width"], let height = box["height"],
-                  let offsetX = box["offsetX"], let offsetY = box["offsetY"],
-                  let scale = box["scale"],
-                  box.values.allSatisfy(\.isFinite), width > 0, height > 0, scale > 0 else { return nil }
+            guard
+                let box = value as? [String: Double],
+                let x = box["x"],
+                let y = box["y"],
+                let width = box["width"],
+                let height = box["height"],
+                let offsetX = box["offsetX"],
+                let offsetY = box["offsetY"],
+                let scale = box["scale"],
+                box.values.allSatisfy(\.isFinite),
+                width > 0,
+                height > 0,
+                scale > 0 else { return nil }
             rect = CGRect(x: x, y: y, width: width, height: height)
             viewportOffset = CGPoint(x: offsetX, y: offsetY)
             viewportScale = scale
@@ -92,23 +99,40 @@ final class PageFind {
             if status == "pdf" || status == "cut" {
                 guard !wholeWords else {
                     return Result(
-                        count: nil, index: nil, more: false, found: false, nativeFallback: true,
-                        wholeWordsAvailable: false, available: true, stale: false
+                        count: nil,
+                        index: nil,
+                        more: false,
+                        found: false,
+                        nativeFallback: true,
+                        wholeWordsAvailable: false,
+                        available: true,
+                        stale: false
                     )
                 }
                 let found = await nativeFind(
-                    query, on: web, matchCase: matchCase, forward: steps >= 0
+                    query,
+                    on: web,
+                    matchCase: matchCase,
+                    forward: steps >= 0
                 )
                 guard generation >= newestGeneration else { return Self.staleResult }
                 return Result(
-                    count: nil, index: nil, more: false, found: found, nativeFallback: true,
-                    wholeWordsAvailable: false, available: true, stale: false
+                    count: nil,
+                    index: nil,
+                    more: false,
+                    found: found,
+                    nativeFallback: true,
+                    wholeWordsAvailable: false,
+                    available: true,
+                    stale: false
                 )
             }
 
-            guard status == "ok",
-                  let count = result["count"] as? Int,
-                  let index = result["index"] as? Int else {
+            guard
+                status == "ok",
+                let count = result["count"] as? Int,
+                let index = result["index"] as? Int
+            else {
                 return Self.unavailableResult
             }
             return Result(
@@ -176,16 +200,34 @@ final class PageFind {
     }
 
     private static let emptyResult = Result(
-        count: 0, index: nil, more: false, found: false, nativeFallback: false,
-        wholeWordsAvailable: true, available: true, stale: false
+        count: 0,
+        index: nil,
+        more: false,
+        found: false,
+        nativeFallback: false,
+        wholeWordsAvailable: true,
+        available: true,
+        stale: false
     )
     private static let unavailableResult = Result(
-        count: nil, index: nil, more: false, found: false, nativeFallback: false,
-        wholeWordsAvailable: true, available: false, stale: false
+        count: nil,
+        index: nil,
+        more: false,
+        found: false,
+        nativeFallback: false,
+        wholeWordsAvailable: true,
+        available: false,
+        stale: false
     )
     private static let staleResult = Result(
-        count: nil, index: nil, more: false, found: false, nativeFallback: false,
-        wholeWordsAvailable: true, available: false, stale: true
+        count: nil,
+        index: nil,
+        more: false,
+        found: false,
+        nativeFallback: false,
+        wholeWordsAvailable: true,
+        available: false,
+        stale: true
     )
 
     /// `callAsyncJavaScript` supplies these names as arguments; the query is

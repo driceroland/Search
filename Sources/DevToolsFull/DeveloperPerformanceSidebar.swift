@@ -160,8 +160,10 @@ struct DeveloperPerformanceSidebar: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if annotations.isEmpty {
-                    Text("No annotations yet. Choose a range or an event and click Add annotation, or right-click an entry and choose Link entries.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+                    Text(
+                        "No annotations yet. Choose a range or an event and click Add annotation, or right-click an entry and choose Link entries."
+                    )
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
                 }
                 ForEach(annotations.sorted { $0.range.lowerBound < $1.range.lowerBound }) { annotation in
                     annotationRow(annotation)

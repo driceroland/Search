@@ -24,9 +24,12 @@ final class LaunchFocusTests: XCTestCase {
         tab.go(to: URL(string: "about:blank")!)
         XCTAssertFalse(browser.fieldShowing)
 
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
@@ -36,7 +39,10 @@ final class LaunchFocusTests: XCTestCase {
             window.close()
         }
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(window.firstResponder === tab.web, "first responder: \(String(describing: window.firstResponder))")
+        XCTAssertTrue(
+            window.firstResponder === tab.web,
+            "first responder: \(String(describing: window.firstResponder))"
+        )
     }
 
     /// A blank tab's field keeps them: it is what the window opened for.
@@ -49,9 +55,12 @@ final class LaunchFocusTests: XCTestCase {
         browser.newTab()
         XCTAssertTrue(browser.fieldShowing)
 
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
@@ -61,6 +70,9 @@ final class LaunchFocusTests: XCTestCase {
             window.close()
         }
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(window.firstResponder is NSTextView, "first responder: \(String(describing: window.firstResponder))")
+        XCTAssertTrue(
+            window.firstResponder is NSTextView,
+            "first responder: \(String(describing: window.firstResponder))"
+        )
     }
 }

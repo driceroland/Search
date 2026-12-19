@@ -34,8 +34,12 @@ enum BlockedPopups {
     /// never opened — run outside the page that made them, they are either
     /// nothing (about:blank, written into by its opener) or a way in.
     static func openable(_ url: URL?) -> URL? {
-        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host(), !host.isEmpty else { return nil }
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            ["http", "https"].contains(scheme),
+            let host = url.host(),
+            !host.isEmpty else { return nil }
         return url
     }
 
@@ -57,8 +61,10 @@ enum BlockedPopups {
     /// page or a frame of the same site. An opaque (sandboxed) frame has no
     /// site and never qualifies.
     static func allows(_ sites: Set<String>, top: URL?, frameScheme: String, frameHost: String) -> Bool {
-        guard let site = site(of: top), sites.contains(site),
-              let asker = self.site(scheme: frameScheme, host: frameHost) else { return false }
+        guard
+            let site = site(of: top),
+            sites.contains(site),
+            let asker = self.site(scheme: frameScheme, host: frameHost) else { return false }
         return asker == site
     }
 
@@ -93,8 +99,12 @@ extension Browser {
     /// Whether a window this tab's page asks for with no click just before
     /// opens all the same (see the top of this file).
     func popupsAllowed(_ tab: Tab, from frame: WKFrameInfo, top: URL?) -> Bool {
-        BlockedPopups.allows(prefs.popupSites.union(tab.popupSites), top: top,
-                             frameScheme: frame.securityOrigin.protocol, frameHost: frame.securityOrigin.host)
+        BlockedPopups.allows(
+            prefs.popupSites.union(tab.popupSites),
+            top: top,
+            frameScheme: frame.securityOrigin.protocol,
+            frameHost: frame.securityOrigin.host
+        )
     }
 
     /// Open from the sign: a tab of its own beside this one, in front, as a
@@ -146,8 +156,10 @@ struct PopupSign: View {
                     .foregroundStyle(hovering || showing || shown ? Palette.ink : colour.opacity(0.75))
                     .symbolEffect(.bounce, value: tab.blockedPopups.last?.id)
                     .frame(width: 17, height: 15)
-                    .background(Palette.ink.opacity(hovering || showing || shown ? 0.07 : 0),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(
+                        Palette.ink.opacity(hovering || showing || shown ? 0.07 : 0),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -196,8 +208,11 @@ struct BlockedPopupsMenu: View {
             }
             if let site {
                 Divider().overlay(Palette.hairline)
-                Item(symbol: "checkmark.circle",
-                     title: tab.shy ? "Allow Pop-ups from \(site) in This Tab" : "Always Allow Pop-ups from \(site)", lines: 2) {
+                Item(
+                    symbol: "checkmark.circle",
+                    title: tab.shy ? "Allow Pop-ups from \(site) in This Tab" : "Always Allow Pop-ups from \(site)",
+                    lines: 2
+                ) {
                     browser.allowPopups(from: tab)
                     done()
                 }
@@ -219,7 +234,8 @@ struct BlockedPopupsMenu: View {
         var body: some View {
             HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Palette.muted).frame(width: 14)
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Palette.ink).lineLimit(lines).truncationMode(.middle)
+                Text(title).font(.system(size: 12.5)).foregroundStyle(Palette.ink).lineLimit(lines)
+                    .truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: lines > 1)
                 Spacer(minLength: 0)
             }

@@ -53,16 +53,19 @@ final class SharedSignIns {
 
         init?(_ cookie: HTTPCookie, at now: Date = Date()) {
             let properties = cookie.properties
-            guard !cookie.name.isEmpty,
-                  properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
-                  properties?[HTTPCookiePropertyKey("Partitioned")] == nil
+            guard
+                !cookie.name.isEmpty,
+                properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
+                properties?[HTTPCookiePropertyKey("Partitioned")] == nil
             else { return nil }
             // A cookie past its expiry is not one a page would be sent.
             if let expires = cookie.expiresDate, expires <= now { return nil }
             self.cookie = cookie
-            id = ID(name: cookie.name,
-                    domain: cookie.domain.lowercased(),
-                    path: cookie.path.isEmpty ? "/" : cookie.path)
+            id = ID(
+                name: cookie.name,
+                domain: cookie.domain.lowercased(),
+                path: cookie.path.isEmpty ? "/" : cookie.path
+            )
             value = cookie.value
             secure = cookie.isSecure
             httpOnly = cookie.isHTTPOnly
@@ -136,8 +139,10 @@ final class SharedSignIns {
     static func sites(of profile: UUID) -> [String] {
         let key = prefix + profile.uuidString.lowercased()
         let saved = Store.settings.stringArray(forKey: key) ?? []
-        return Set(saved.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-            .filter { !$0.isEmpty }).sorted()
+        return Set(
+            saved.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+        ).sorted()
     }
 
     static func isShared(_ site: String, of profile: UUID) -> Bool {
@@ -434,8 +439,12 @@ final class SharedSignIns {
     /// A page is about to load: the sites this store doesn't have yet, from
     /// the profile's store. The stores' restores have finished before this is
     /// asked (beforeLoad).
-    private func seedBeforeLoad(_ store: WKWebsiteDataStore, key: StoreKey, profile: UUID,
-                                sites: [String]) async {
+    private func seedBeforeLoad(
+        _ store: WKWebsiteDataStore,
+        key: StoreKey,
+        profile: UUID,
+        sites: [String]
+    ) async {
         let needed = sites.filter { slots[Slot(store: key, site: $0)]?.seeded != true }
         guard !needed.isEmpty else { return }
         for site in needed {
@@ -451,8 +460,11 @@ final class SharedSignIns {
     /// The first sign-in for SITE there is: the space in front, the profile's
     /// own store, then the other signed-out spaces in their order, open or
     /// not. With none, nil.
-    private func source(for site: String, in store: WKWebsiteDataStore,
-                        profile: UUID) async -> (WKWebsiteDataStore, [Cookie])? {
+    private func source(
+        for site: String,
+        in store: WKWebsiteDataStore,
+        profile: UUID
+    ) async -> (WKWebsiteDataStore, [Cookie])? {
         let canonical = Profiles.store(profile)
         await Self.restored(store)
         let inFront = Self.cookies(await store.httpCookieStore.allCookies(), in: site)
@@ -533,17 +545,27 @@ final class SharedSignIns {
     /// the question is put away, so a list that moved the row at once can put
     /// it back. `then` says whether they were separated, so the page can read
     /// the stores again.
-    static func askToUnshare(_ site: String, of profile: UUID, preferring space: UUID?,
-                             cancelled: (@MainActor () -> Void)? = nil,
-                             then: @escaping (Bool) -> Void = { _ in }) {
+    static func askToUnshare(
+        _ site: String,
+        of profile: UUID,
+        preferring space: UUID?,
+        cancelled: (@MainActor () -> Void)? = nil,
+        then: @escaping (Bool) -> Void = { _ in }
+    ) {
         Task { @MainActor in
             let keeper = await keeperName(for: site, of: profile, preferring: space)
             var options = ["Stop Sharing"]
             if keeper != nil { options.append("Separate Spaces") }
             options.append("Cancel")
-            Ask.choose("Stop sharing \(site)?", detail: unshareDetail(keeper), options: options,
-                       destructive: keeper != nil ? 1 : nil) { choice in
-                guard let choice else { cancelled?(); return }
+            Ask.choose(
+                "Stop sharing \(site)?",
+                detail: unshareDetail(keeper),
+                options: options,
+                destructive: keeper != nil ? 1 : nil
+            ) { choice in
+                guard let choice else { cancelled?()
+                    return
+                }
                 switch choice {
                 case 0:
                     unshare(site, profile: profile)
@@ -602,9 +624,12 @@ final class SharedSignIns {
     private static func allStores(of profile: UUID) async -> [StoreInfo] {
         let canonical = Profiles.store(profile)
         await restored(canonical)
-        var stores = [StoreInfo(key: .profile(profile), store: canonical,
-                                name: "Signed-in spaces",
-                                cookies: await canonical.httpCookieStore.allCookies())]
+        var stores = [StoreInfo(
+            key: .profile(profile),
+            store: canonical,
+            name: "Signed-in spaces",
+            cookies: await canonical.httpCookieStore.allCookies()
+        )]
         // The saved order first, then any space this run knows that the file
         // hasn't been written with yet (a test's, or one being made).
         var spaces = Spaces.read(profile: profile)
@@ -613,14 +638,21 @@ final class SharedSignIns {
         for space in spaces where Spaces.ownsStore(space.id) {
             let store = Spaces.store(for: space.id)
             await restored(store)
-            stores.append(StoreInfo(key: .space(space.id), store: store, name: space.name,
-                                    cookies: await store.httpCookieStore.allCookies()))
+            stores.append(StoreInfo(
+                key: .space(space.id),
+                store: store,
+                name: space.name,
+                cookies: await store.httpCookieStore.allCookies()
+            ))
         }
         return stores
     }
 
-    private static func keeper(for site: String, in stores: [StoreInfo],
-                               preferring space: UUID?) -> (info: StoreInfo, cookies: [Cookie])? {
+    private static func keeper(
+        for site: String,
+        in stores: [StoreInfo],
+        preferring space: UUID?
+    ) -> (info: StoreInfo, cookies: [Cookie])? {
         if let space, let preferred = stores.first(where: { $0.key == .space(space) }) {
             let held = cookies(preferred.cookies, in: site)
             if !held.isEmpty { return (preferred, held) }

@@ -29,7 +29,12 @@ final class SyncDefaultTests: XCTestCase {
 
     private func sync(available: Bool = true, engine given: ICloudSyncTests.FakeEngine? = nil) -> ICloudSync {
         let engine = given ?? ICloudSyncTests.FakeEngine()
-        let sync = ICloudSync(local: ICloudSyncTests.FakeMac(), defaults: store, file: nil, available: available) { owner, _ in
+        let sync = ICloudSync(
+            local: ICloudSyncTests.FakeMac(),
+            defaults: store,
+            file: nil,
+            available: available
+        ) { owner, _ in
             engine.sync = owner
             return engine
         }
@@ -40,8 +45,12 @@ final class SyncDefaultTests: XCTestCase {
     /// Where the welcome's switches start at this launch.
     private func starts(ranBefore: Bool = false) -> (sync: Bool, handoff: Bool) {
         SyncDefault.settle(store, ranBefore: ranBefore)
-        return SyncDefault.starts(new: SyncDefault.isNew(store), welcomed: store.bool(forKey: "welcomed"),
-                                  syncOn: store.bool(forKey: ICloudSync.onKey), handoffOn: store.bool(forKey: "handoff"))
+        return SyncDefault.starts(
+            new: SyncDefault.isNew(store),
+            welcomed: store.bool(forKey: "welcomed"),
+            syncOn: store.bool(forKey: ICloudSync.onKey),
+            handoffOn: store.bool(forKey: "handoff")
+        )
     }
 
     // MARK: - new or not
@@ -135,7 +144,9 @@ final class SyncDefaultTests: XCTestCase {
 
         let prefs = Shared.prefs
         let handoff = prefs.handoff
-        defer { prefs.handoff = handoff; icloud.turnOff() }
+        defer { prefs.handoff = handoff
+            icloud.turnOff()
+        }
         prefs.handoff = false
         SyncDefault.welcomeLeft(sync: true, handoff: true, prefs: prefs, icloud: icloud)
         XCTAssertTrue(icloud.on)
@@ -167,8 +178,10 @@ final class SyncDefaultTests: XCTestCase {
         XCTAssertFalse(icloud.isScheduled)
         XCTAssertNil(icloud.engine)
         XCTAssertNil(icloud.problem)
-        XCTAssertTrue(["Needs a build of Search signed for iCloud", "Off in a test run"]
-            .contains(icloud.summary(otherwise: "off")))
+        XCTAssertTrue(
+            ["Needs a build of Search signed for iCloud", "Off in a test run"]
+                .contains(icloud.summary(otherwise: "off"))
+        )
         // And it can be turned off again.
         icloud.turnOff()
         XCTAssertFalse(icloud.on)

@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 // What another browser exported to a file, brought in: the way in from a
 // browser Search can't read directly, from another Mac, or from Safari,
@@ -36,7 +36,8 @@ enum ImportFile {
                 // (Not ours to signal still means it is there.)
                 if pid == getpid() || kill(pid, 0) == 0 || errno == EPERM { continue }
             } else {
-                let made = (try? files.attributesOfItem(atPath: folder.path)[.modificationDate] as? Date) ?? .distantPast
+                let made = (try? files.attributesOfItem(atPath: folder.path)[.modificationDate] as? Date) ??
+                    .distantPast
                 guard Date().timeIntervalSince(made) > 86_400 else { continue }
             }
             try? files.removeItem(at: folder)
@@ -192,31 +193,51 @@ enum ImportFile {
     /// Files directly in the folder and in its immediate child folders.
     /// Each directory listing is one level only, so deeper folders are never
     /// visited.
-    private static func collect(in folder: URL, into found: inout Found, control: Control, counter: ProgressCounter) throws {
+    private static func collect(
+        in folder: URL,
+        into found: inout Found,
+        control: Control,
+        counter: ProgressCounter
+    ) throws {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .isHiddenKey]
         let root = folder.standardizedFileURL
-        guard let rootValues = try? root.resourceValues(forKeys: keys),
-              rootValues.isDirectory == true, rootValues.isSymbolicLink != true
+        guard
+            let rootValues = try? root.resourceValues(forKeys: keys),
+            rootValues.isDirectory == true,
+            rootValues.isSymbolicLink != true
         else { return }
 
         control.report(Progress(message: "\(root.lastPathComponent): Scanning folders", completed: counter.value))
         var files: [URL] = []
-        let rootItems = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
+        let rootItems = (try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        )) ?? []
         try control.checkCancellation()
         for item in rootItems {
             try control.checkCancellation()
             guard let values = try? item.resourceValues(forKeys: keys) else { continue }
-            guard values.isHidden != true, values.isSymbolicLink != true,
-                  item.lastPathComponent.hasPrefix(".") == false else { continue }
+            guard
+                values.isHidden != true,
+                values.isSymbolicLink != true,
+                item.lastPathComponent.hasPrefix(".") == false else { continue }
             if values.isDirectory == true {
-                let children = (try? FileManager.default.contentsOfDirectory(at: item, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
+                let children = (try? FileManager.default.contentsOfDirectory(
+                    at: item,
+                    includingPropertiesForKeys: Array(keys),
+                    options: [.skipsHiddenFiles]
+                )) ?? []
                 try control.checkCancellation()
                 for child in children {
                     try control.checkCancellation()
-                    guard let childValues = try? child.resourceValues(forKeys: keys),
-                          childValues.isHidden != true, childValues.isSymbolicLink != true,
-                          child.lastPathComponent.hasPrefix(".") == false,
-                          childValues.isRegularFile == true, isImportFile(child)
+                    guard
+                        let childValues = try? child.resourceValues(forKeys: keys),
+                        childValues.isHidden != true,
+                        childValues.isSymbolicLink != true,
+                        child.lastPathComponent.hasPrefix(".") == false,
+                        childValues.isRegularFile == true,
+                        isImportFile(child)
                     else { continue }
                     files.append(child)
                 }
@@ -256,7 +277,13 @@ enum ImportFile {
         return relative
     }
 
-    private static func take(_ file: URL, relativeTo root: URL?, into found: inout Found, control: Control, counter: ProgressCounter) throws {
+    private static func take(
+        _ file: URL,
+        relativeTo root: URL?,
+        into found: inout Found,
+        control: Control,
+        counter: ProgressCounter
+    ) throws {
         try control.checkCancellation()
         let label = label(for: file, relativeTo: root)
         switch file.pathExtension.lowercased() {
@@ -292,14 +319,20 @@ enum ImportFile {
     /// often. The first steps of a redirect, and pages that failed to load,
     /// are left out: they aren't places anyone meant to go.
     /// Nil for a file that isn't Safari's history at all.
-    private static func history(in file: URL, control: Control, counter: ProgressCounter, label: String) throws -> [Chromium.Place]? {
+    private static func history(
+        in file: URL,
+        control: Control,
+        counter: ProgressCounter,
+        label: String
+    ) throws -> [Chromium.Place]? {
         let data = try readData(file, control: control) { completed, total in
             control.report(Progress(message: "\(label): Reading history", completed: completed, total: total))
         }
         try control.checkCancellation()
-        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              (top["metadata"] as? [String: Any])?["data_type"] as? String == "history",
-              let entries = top["history"] as? [[String: Any]]
+        guard
+            let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            (top["metadata"] as? [String: Any])?["data_type"] as? String == "history",
+            let entries = top["history"] as? [[String: Any]]
         else { return nil }
         try control.checkCancellation()
 
@@ -308,17 +341,29 @@ enum ImportFile {
         control.report(Progress(message: "\(label): Parsing history", completed: 0, total: entries.count))
         for (index, entry) in entries.enumerated() {
             try control.checkCancellation()
-            if entry["destination_url"] == nil,
-               entry["latest_visit_was_load_failure"] as? Bool != true,
-               let text = entry["url"] as? String, let url = URL(string: text),
-               url.scheme == "http" || url.scheme == "https" {
+            if
+                entry["destination_url"] == nil,
+                entry["latest_visit_was_load_failure"] as? Bool != true,
+                let text = entry["url"] as? String,
+                let url = URL(string: text),
+                url.scheme == "http" || url.scheme == "https"
+            {
                 let stamp = (entry["time_usec"] as? NSNumber)?.doubleValue ?? 0
                 let last = stamp > 0 ? Date(timeIntervalSince1970: stamp / 1_000_000) : Date()
                 let count = (entry["visits_count"] as? NSNumber)?.intValue ?? 1
-                places.append(Chromium.Place(url: url, title: entry["title"] as? String ?? "", count: max(1, count), last: last))
+                places.append(Chromium.Place(
+                    url: url,
+                    title: entry["title"] as? String ?? "",
+                    count: max(1, count),
+                    last: last
+                ))
             }
             if index % 64 == 63 || index == entries.count - 1 {
-                control.report(Progress(message: "\(label): Parsing history", completed: index + 1, total: entries.count))
+                control.report(Progress(
+                    message: "\(label): Parsing history",
+                    completed: index + 1,
+                    total: entries.count
+                ))
             }
         }
         try control.checkCancellation()

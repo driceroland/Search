@@ -1,7 +1,7 @@
+import CommonCrypto
 import Foundation
 import Security
 import SQLite3
-import CommonCrypto
 
 // Reading what another browser on this Mac already holds.
 //
@@ -59,14 +59,19 @@ enum Chromium {
             var inside: [URL] = []
             var error: Error?
             do {
-                inside = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
+                inside = try FileManager.default.contentsOfDirectory(
+                    at: root,
+                    includingPropertiesForKeys: nil,
+                    options: .skipsHiddenFiles
+                )
             } catch let failure {
                 error = failure
             }
             let found = ([root] + inside).filter { folder in
                 guard contains(folder, in: root) else { return false }
                 if folder != root {
-                    guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return false }
+                    guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                    else { return false }
                     do {
                         _ = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
                     } catch let failure {
@@ -123,15 +128,17 @@ enum Chromium {
         /// folder used last — "last_used", or failing that the first of
         /// "last_active_profiles".
         var localState: (names: [String: String], last: [String]) {
-            guard let data = try? data("Local State"),
-                  let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let profile = top["profile"] as? [String: Any]
+            guard
+                let data = try? data("Local State"),
+                let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let profile = top["profile"] as? [String: Any]
             else { return ([:], []) }
             var names: [String: String] = [:]
             for (folder, info) in profile["info_cache"] as? [String: Any] ?? [:] {
                 if let name = (info as? [String: Any])?["name"] as? String, !name.isEmpty { names[folder] = name }
             }
-            let last = [profile["last_used"] as? String].compactMap { $0 } + (profile["last_active_profiles"] as? [String] ?? [])
+            let last = [profile["last_used"] as? String]
+                .compactMap { $0 } + (profile["last_active_profiles"] as? [String] ?? [])
             return (names, last)
         }
 
@@ -146,37 +153,147 @@ enum Chromium {
 
     static let known: [Source] = [
         Source(name: "Dia", folder: "Dia/User Data", service: "Dia Safe Storage", account: "Dia", app: "Dia.app"),
-        Source(name: "Chrome", folder: "Google/Chrome", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome.app"),
-        Source(name: "ego lite", folder: "Citro Labs/ego lite", service: "", account: "", app: "ego lite.app", importsPasswords: false),
+        Source(
+            name: "Chrome",
+            folder: "Google/Chrome",
+            service: "Chrome Safe Storage",
+            account: "Chrome",
+            app: "Google Chrome.app"
+        ),
+        Source(
+            name: "ego lite",
+            folder: "Citro Labs/ego lite",
+            service: "",
+            account: "",
+            app: "ego lite.app",
+            importsPasswords: false
+        ),
         Source(name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"),
-        Source(name: "Brave", folder: "BraveSoftware/Brave-Browser", service: "Brave Safe Storage", account: "Brave", app: "Brave Browser.app"),
-        Source(name: "Edge", folder: "Microsoft Edge", service: "Microsoft Edge Safe Storage", account: "Microsoft Edge", app: "Microsoft Edge.app"),
-        Source(name: "Vivaldi", folder: "Vivaldi", service: "Vivaldi Safe Storage", account: "Vivaldi", app: "Vivaldi.app"),
-        Source(name: "Chromium", folder: "Chromium", service: "Chromium Safe Storage", account: "Chromium", app: "Chromium.app"),
+        Source(
+            name: "Brave",
+            folder: "BraveSoftware/Brave-Browser",
+            service: "Brave Safe Storage",
+            account: "Brave",
+            app: "Brave Browser.app"
+        ),
+        Source(
+            name: "Edge",
+            folder: "Microsoft Edge",
+            service: "Microsoft Edge Safe Storage",
+            account: "Microsoft Edge",
+            app: "Microsoft Edge.app"
+        ),
+        Source(
+            name: "Vivaldi",
+            folder: "Vivaldi",
+            service: "Vivaldi Safe Storage",
+            account: "Vivaldi",
+            app: "Vivaldi.app"
+        ),
+        Source(
+            name: "Chromium",
+            folder: "Chromium",
+            service: "Chromium Safe Storage",
+            account: "Chromium",
+            app: "Chromium.app"
+        ),
         // Chrome's other channels keep their own data, and share Chrome's key.
-        Source(name: "Chrome Beta", folder: "Google/Chrome Beta", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Beta.app"),
-        Source(name: "Chrome Dev", folder: "Google/Chrome Dev", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Dev.app"),
-        Source(name: "Chrome Canary", folder: "Google/Chrome Canary", service: "Chrome Safe Storage", account: "Chrome", app: "Google Chrome Canary.app"),
+        Source(
+            name: "Chrome Beta",
+            folder: "Google/Chrome Beta",
+            service: "Chrome Safe Storage",
+            account: "Chrome",
+            app: "Google Chrome Beta.app"
+        ),
+        Source(
+            name: "Chrome Dev",
+            folder: "Google/Chrome Dev",
+            service: "Chrome Safe Storage",
+            account: "Chrome",
+            app: "Google Chrome Dev.app"
+        ),
+        Source(
+            name: "Chrome Canary",
+            folder: "Google/Chrome Canary",
+            service: "Chrome Safe Storage",
+            account: "Chrome",
+            app: "Google Chrome Canary.app"
+        ),
         // Opera keeps its one profile in its own folder, not in one inside it.
-        Source(name: "Opera", folder: "com.operasoftware.Opera", service: "Opera Safe Storage", account: "Opera", app: "Opera.app"),
-        Source(name: "Opera GX", folder: "com.operasoftware.OperaGX", service: "Opera Safe Storage", account: "Opera", app: "Opera GX.app"),
-        Source(name: "Helium", folder: "net.imput.helium", service: "Helium Storage Key", account: "Helium", app: "Helium.app"),
+        Source(
+            name: "Opera",
+            folder: "com.operasoftware.Opera",
+            service: "Opera Safe Storage",
+            account: "Opera",
+            app: "Opera.app"
+        ),
+        Source(
+            name: "Opera GX",
+            folder: "com.operasoftware.OperaGX",
+            service: "Opera Safe Storage",
+            account: "Opera",
+            app: "Opera GX.app"
+        ),
+        Source(
+            name: "Helium",
+            folder: "net.imput.helium",
+            service: "Helium Storage Key",
+            account: "Helium",
+            app: "Helium.app"
+        ),
         Source(name: "Comet", folder: "Comet", service: "Comet Safe Storage", account: "Comet", app: "Comet.app"),
-        Source(name: "Thorium", folder: "Thorium", service: "Thorium Safe Storage", account: "Thorium", app: "Thorium.app"),
-        Source(name: "Naver Whale", folder: "Naver/Whale", service: "Whale Safe Storage", account: "Whale", app: "Whale.app"),
+        Source(
+            name: "Thorium",
+            folder: "Thorium",
+            service: "Thorium Safe Storage",
+            account: "Thorium",
+            app: "Thorium.app"
+        ),
+        Source(
+            name: "Naver Whale",
+            folder: "Naver/Whale",
+            service: "Whale Safe Storage",
+            account: "Whale",
+            app: "Whale.app"
+        ),
         Source(name: "Island", folder: "Island", service: "Island Safe Storage", account: "Island", app: "Island.app"),
-        Source(name: "Sidekick", folder: "Sidekick", service: "Sidekick Safe Storage", account: "Sidekick", app: "Sidekick.app"),
+        Source(
+            name: "Sidekick",
+            folder: "Sidekick",
+            service: "Sidekick Safe Storage",
+            account: "Sidekick",
+            app: "Sidekick.app"
+        ),
         // Yandex keeps its passwords in a store of its own ("Ya Passman
         // Data", behind a second key), and ChatGPT Atlas keeps its key where
         // only OpenAI's apps may read it: their bookmarks, history and open
         // tabs still come. Atlas's profiles are "user-…" folders.
-        Source(name: "Yandex", folder: "Yandex/YandexBrowser", service: "", account: "", app: "Yandex.app", importsPasswords: false),
-        Source(name: "ChatGPT Atlas", folder: "com.openai.atlas/browser-data/host", service: "", account: "", app: "ChatGPT Atlas.app",
-               importsPasswords: false),
+        Source(
+            name: "Yandex",
+            folder: "Yandex/YandexBrowser",
+            service: "",
+            account: "",
+            app: "Yandex.app",
+            importsPasswords: false
+        ),
+        Source(
+            name: "ChatGPT Atlas",
+            folder: "com.openai.atlas/browser-data/host",
+            service: "",
+            account: "",
+            app: "ChatGPT Atlas.app",
+            importsPasswords: false
+        ),
         // Arc-like browsers on Chromium, each with its spaces in files of
         // its own beside its Chromium folder (ImportSidebars.swift). Yab
         // keeps its passwords in keychain items of its own, not Chromium's.
-        Source(name: "Ardia", folder: "com.ardia.browser/Chromium", service: "Ardia Safe Storage", account: "Ardia", app: "Ardia.app"),
+        Source(
+            name: "Ardia",
+            folder: "com.ardia.browser/Chromium",
+            service: "Ardia Safe Storage",
+            account: "Ardia",
+            app: "Ardia.app"
+        ),
         Source(name: "Yab", folder: "Yab/Chromium", service: "", account: "", app: "Yab.app", importsPasswords: false),
     ]
 
@@ -327,7 +444,11 @@ enum Chromium {
     /// when there was no profile to read, or a bookmark file didn't read
     /// cleanly. A profile with no bookmark file reads cleanly. Replace
     /// takes nothing out unless this is true (#375).
-    static func bookmarkRead(in source: Source, profile: String? = nil, decryptEncrypted: Bool = true) -> (nodes: [Bookmark], complete: Bool) {
+    static func bookmarkRead(
+        in source: Source,
+        profile: String? = nil,
+        decryptEncrypted: Bool = true
+    ) -> (nodes: [Bookmark], complete: Bool) {
         func bookmarkRoots(_ data: Data) -> [String: Any]? {
             let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             return top?["roots"] as? [String: Any]
@@ -345,19 +466,26 @@ enum Chromium {
                 // A missing file is normal. An unreadable file or a link
                 // rejected by source.data must leave Replace incomplete.
                 if lstat(path, &info) == 0 || errno != ENOENT {
-                    if let data = try? source.data(encryptedBookmarks, in: profile),
-                       let key, let json = unwrap(data, key: key) {
+                    if
+                        let data = try? source.data(encryptedBookmarks, in: profile),
+                        let key,
+                        let json = unwrap(data, key: key)
+                    {
                         roots = bookmarkRoots(Data(json.utf8))
                     }
                     if roots == nil { complete = false }
                 }
             }
             if roots == nil {
-                guard let marks = source.file("Bookmarks", in: profile) else { complete = false; continue }
+                guard let marks = source.file("Bookmarks", in: profile) else { complete = false
+                    continue
+                }
                 guard FileManager.default.fileExists(atPath: marks.path) else { continue }
                 if let data = try? source.data("Bookmarks", in: profile) { roots = bookmarkRoots(data) }
             }
-            guard let roots else { complete = false; continue }
+            guard let roots else { complete = false
+                continue
+            }
             if let bar = roots["bookmark_bar"] as? [String: Any] {
                 out += nodes(in: bar["children"] as? [[String: Any]] ?? [])
             }
@@ -378,8 +506,10 @@ enum Chromium {
             case "folder":
                 return .folder(name, nodes(in: entry["children"] as? [[String: Any]] ?? []))
             case "url":
-                guard let text = entry["url"] as? String, let url = URL(string: text),
-                      url.scheme == "http" || url.scheme == "https"
+                guard
+                    let text = entry["url"] as? String,
+                    let url = URL(string: text),
+                    url.scheme == "http" || url.scheme == "https"
                 else { return nil }
                 return .site(name, url)
             default:
@@ -403,8 +533,10 @@ enum Chromium {
         guard !wanted.isEmpty else { return out }
 
         for profile in source.profiles(only: profile) {
-            guard let icons = source.file("Favicons", in: profile), FileManager.default.fileExists(atPath: icons.path),
-                  let copy = try? Snapshot(of: icons)
+            guard
+                let icons = source.file("Favicons", in: profile),
+                FileManager.default.fileExists(atPath: icons.path),
+                let copy = try? Snapshot(of: icons)
             else { continue }
             let temp = copy.file
             defer { withExtendedLifetime(copy) {} }
@@ -430,7 +562,9 @@ enum Chromium {
                 for door in doors {
                     sqlite3_reset(statement)
                     sqlite3_bind_text(statement, 1, door, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-                    guard sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { continue }
+                    guard
+                        sqlite3_step(statement) == SQLITE_ROW,
+                        let bytes = sqlite3_column_blob(statement, 0) else { continue }
                     let count = Int(sqlite3_column_bytes(statement, 0))
                     guard count > 60 else { continue }
                     out[host] = Data(bytes: bytes, count: count)
@@ -455,7 +589,9 @@ enum Chromium {
     static func places(in source: Source, profile: String? = nil, limit: Int = 3000) -> [Place] {
         var out: [Place] = []
         for profile in source.profiles(only: profile) {
-            guard let history = source.file("History", in: profile), FileManager.default.fileExists(atPath: history.path) else { continue }
+            guard
+                let history = source.file("History", in: profile),
+                FileManager.default.fileExists(atPath: history.path) else { continue }
             out += (try? placeRows(in: history, limit: limit)) ?? []
         }
         return Array(out.sorted { $0.last > $1.last }.prefix(limit))
@@ -486,8 +622,10 @@ enum Chromium {
 
         var out: [Place] = []
         while sqlite3_step(statement) == SQLITE_ROW {
-            guard let raw = sqlite3_column_text(statement, 0), let url = URL(string: String(cString: raw)),
-                  url.scheme == "http" || url.scheme == "https"
+            guard
+                let raw = sqlite3_column_text(statement, 0),
+                let url = URL(string: String(cString: raw)),
+                url.scheme == "http" || url.scheme == "https"
             else { continue }
             let title = sqlite3_column_text(statement, 1).map { String(cString: $0) } ?? ""
             let count = Int(sqlite3_column_int(statement, 2))
@@ -515,12 +653,16 @@ enum Chromium {
             """, in: history)
         }
         let passwords = source.files(only: profile).reduce(0) { sum, file in
-            sum + count("SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0 AND length(password_value) > 0", in: file)
+            sum + count(
+                "SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0 AND length(password_value) > 0",
+                in: file
+            )
         }
         return ImportSource.Preview(
             bookmarks: Bookmarks.count(bookmarkRead(in: source, profile: profile, decryptEncrypted: false).nodes),
             hasEncryptedBookmarks: files.contains { folder in
-                source.file(encryptedBookmarks, in: folder).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+                source.file(encryptedBookmarks, in: folder)
+                    .map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             },
             places: min(limit, places),
             passwords: passwords,
@@ -555,9 +697,10 @@ enum Chromium {
         for folder in source.profiles(only: profile) {
             var settings: [String: [String: Any]] = [:]
             for name in ["Preferences", "Secure Preferences"] {
-                guard let data = try? source.data(name, in: folder),
-                      let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let all = (top["extensions"] as? [String: Any])?["settings"] as? [String: Any]
+                guard
+                    let data = try? source.data(name, in: folder),
+                    let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let all = (top["extensions"] as? [String: Any])?["settings"] as? [String: Any]
                 else { continue }
                 for (id, entry) in all {
                     guard let entry = entry as? [String: Any] else { continue }
@@ -571,9 +714,10 @@ enum Chromium {
             } else {
                 ids = settings.compactMap { id, entry in
                     // Location 1 is Chromium's "internal": added by the person.
-                    guard entry["location"] as? Int == 1 || entry["from_webstore"] as? Bool == true,
-                          entry["was_installed_by_default"] as? Bool != true,
-                          entry["was_installed_by_oem"] as? Bool != true
+                    guard
+                        entry["location"] as? Int == 1 || entry["from_webstore"] as? Bool == true,
+                        entry["was_installed_by_default"] as? Bool != true,
+                        entry["was_installed_by_oem"] as? Bool != true
                     else { return nil }
                     let manifest = entry["manifest"] as? [String: Any] ?? [:]
                     guard manifest["theme"] == nil else { return nil }
@@ -599,7 +743,7 @@ enum Chromium {
 
     /// How many times the key was asked for, for the bench to see that
     /// counting never does.
-    static private(set) var keyAsks = 0
+    private(set) static var keyAsks = 0
 
     private static func safeStorage(_ source: Source) -> String? {
         keyAsks += 1
@@ -617,8 +761,11 @@ enum Chromium {
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ] as CFDictionary, &out)
-        guard status == errSecSuccess, let data = out as? Data,
-              let text = String(data: data, encoding: .utf8), !text.isEmpty
+        guard
+            status == errSecSuccess,
+            let data = out as? Data,
+            let text = String(data: data, encoding: .utf8),
+            !text.isEmpty
         else { return nil }
         return text
     }
@@ -640,10 +787,14 @@ enum Chromium {
             salt.withUnsafeBufferPointer { s in
                 _ = CCKeyDerivationPBKDF(
                     CCPBKDFAlgorithm(kCCPBKDF2),
-                    UnsafeRawPointer(p.baseAddress!).assumingMemoryBound(to: Int8.self), pass.count,
-                    s.baseAddress!, salt.count,
-                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1), 1003,
-                    &key, key.count
+                    UnsafeRawPointer(p.baseAddress!).assumingMemoryBound(to: Int8.self),
+                    pass.count,
+                    s.baseAddress!,
+                    salt.count,
+                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA1),
+                    1003,
+                    &key,
+                    key.count
                 )
             }
         }
@@ -662,10 +813,17 @@ enum Chromium {
         var out = [UInt8](repeating: 0, count: body.count + kCCBlockSizeAES128)
         var moved = 0
         let status = CCCrypt(
-            CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES128), CCOptions(kCCOptionPKCS7Padding),
-            key, key.count, iv,
-            body, body.count,
-            &out, out.count, &moved
+            CCOperation(kCCDecrypt),
+            CCAlgorithm(kCCAlgorithmAES128),
+            CCOptions(kCCOptionPKCS7Padding),
+            key,
+            key.count,
+            iv,
+            body,
+            body.count,
+            &out,
+            out.count,
+            &moved
         )
         guard status == kCCSuccess else { return nil }
         let plain = Data(out.prefix(moved))
@@ -759,7 +917,11 @@ enum Mozilla {
                 let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
                 let direct = root.appendingPathComponent("places.sqlite")
                 if FileManager.default.fileExists(atPath: direct.path) { out.append(direct) }
-                let inside = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles)) ?? []
+                let inside = (try? FileManager.default.contentsOfDirectory(
+                    at: root,
+                    includingPropertiesForKeys: [.contentModificationDateKey],
+                    options: .skipsHiddenFiles
+                )) ?? []
                 for sub in inside {
                     let places = sub.appendingPathComponent("places.sqlite")
                     if FileManager.default.fileExists(atPath: places.path) { out.append(places) }
@@ -773,8 +935,10 @@ enum Mozilla {
                 let key = stat(file.path, &info) == 0 ? "\(info.st_dev):\(info.st_ino)" : file.path
                 return seen.insert(key).inserted
             }.sorted { a, b in
-                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]))?
+                    .contentModificationDate ?? .distantPast
                 return da > db
             }
         }
@@ -796,7 +960,9 @@ enum Mozilla {
             var marked: String?
             for folder in folders {
                 let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
-                for file in [root, root.deletingLastPathComponent()].map({ $0.appendingPathComponent("profiles.ini") }) {
+                for file in [root, root.deletingLastPathComponent()]
+                    .map({ $0.appendingPathComponent("profiles.ini") })
+                {
                     guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
                     var section = ""
                     var fields: [String: String] = [:]
@@ -932,8 +1098,10 @@ enum Mozilla {
             guard depth < 64 else { return [] }
             return (byParent[parent] ?? []).compactMap { item in
                 if item.type == 1 {
-                    guard let raw = item.url, let url = URL(string: raw),
-                          url.scheme == "http" || url.scheme == "https"
+                    guard
+                        let raw = item.url,
+                        let url = URL(string: raw),
+                        url.scheme == "http" || url.scheme == "https"
                     else { return nil }
                     return .site(item.title, url)
                 }
@@ -972,8 +1140,9 @@ enum Mozilla {
 
         for file in source.files(only: profile) {
             let favicons = file.deletingLastPathComponent().appendingPathComponent("favicons.sqlite")
-            guard FileManager.default.fileExists(atPath: favicons.path),
-                  let copy = try? Snapshot(of: favicons)
+            guard
+                FileManager.default.fileExists(atPath: favicons.path),
+                let copy = try? Snapshot(of: favicons)
             else { continue }
             let temp = copy.file
             defer { withExtendedLifetime(copy) {} }
@@ -1000,7 +1169,9 @@ enum Mozilla {
                 for door in doors {
                     sqlite3_reset(statement)
                     sqlite3_bind_text(statement, 1, door, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-                    guard sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { continue }
+                    guard
+                        sqlite3_step(statement) == SQLITE_ROW,
+                        let bytes = sqlite3_column_blob(statement, 0) else { continue }
                     let count = Int(sqlite3_column_bytes(statement, 0))
                     guard count > 60 else { continue }
                     out[host] = Data(bytes: bytes, count: count)
@@ -1047,8 +1218,10 @@ enum Mozilla {
 
         var out: [Chromium.Place] = []
         while sqlite3_step(statement) == SQLITE_ROW {
-            guard let raw = sqlite3_column_text(statement, 0), let url = URL(string: String(cString: raw)),
-                  url.scheme == "http" || url.scheme == "https"
+            guard
+                let raw = sqlite3_column_text(statement, 0),
+                let url = URL(string: String(cString: raw)),
+                url.scheme == "http" || url.scheme == "https"
             else { continue }
             let title = sqlite3_column_text(statement, 1).map { String(cString: $0) } ?? ""
             let count = Int(sqlite3_column_int(statement, 2))
@@ -1087,16 +1260,19 @@ enum Mozilla {
             let profile = file.deletingLastPathComponent()
             let key4 = profile.appendingPathComponent("key4.db")
             let store = profile.appendingPathComponent("logins.json")
-            guard FileManager.default.fileExists(atPath: key4.path),
-                  FileManager.default.fileExists(atPath: store.path)
+            guard
+                FileManager.default.fileExists(atPath: key4.path),
+                FileManager.default.fileExists(atPath: store.path)
             else { continue }
             let key: [UInt8]
             do { key = try masterKey(in: key4) }
-            catch Trouble.primaryPassword { locked = true; continue }
-            catch { continue }
+            catch Trouble.primaryPassword { locked = true
+                continue
+            } catch { continue }
             readAny = true
-            guard let data = try? Data(contentsOf: store),
-                  let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard
+                let data = try? Data(contentsOf: store),
+                let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
             for host in (doc["disabledHosts"] as? [String]) ?? [] {
                 let clean = Vault.host(of: host)
@@ -1109,11 +1285,13 @@ enum Mozilla {
                     skipped += 1
                     continue
                 }
-                guard let userB64 = entry["encryptedUsername"] as? String,
-                      let passB64 = entry["encryptedPassword"] as? String
+                guard
+                    let userB64 = entry["encryptedUsername"] as? String,
+                    let passB64 = entry["encryptedPassword"] as? String
                 else { continue }
-                guard let user = decryptLogin(userB64, master: key),
-                      let password = decryptLogin(passB64, master: key)
+                guard
+                    let user = decryptLogin(userB64, master: key),
+                    let password = decryptLogin(passB64, master: key)
                 else {
                     undecrypted += 1
                     continue
@@ -1144,9 +1322,10 @@ enum Mozilla {
             AND (url LIKE 'http:%' OR url LIKE 'https:%')
             """, in: file)
             let folder = file.deletingLastPathComponent()
-            guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("key4.db").path),
-                  let data = try? Data(contentsOf: folder.appendingPathComponent("logins.json")),
-                  let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard
+                FileManager.default.fileExists(atPath: folder.appendingPathComponent("key4.db").path),
+                let data = try? Data(contentsOf: folder.appendingPathComponent("logins.json")),
+                let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
             passwords += ((doc["logins"] as? [[String: Any]]) ?? []).filter {
                 $0["hostname"] is String && ($0["encryptedPassword"] as? String)?.isEmpty == false
@@ -1179,16 +1358,20 @@ enum Mozilla {
         var globalSalt: [UInt8] = []
         var item2: [UInt8] = []
         var meta: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT item1, item2 FROM metaData WHERE id = 'password'", -1, &meta, nil) == SQLITE_OK,
-           sqlite3_step(meta) == SQLITE_ROW {
+        if
+            sqlite3_prepare_v2(db, "SELECT item1, item2 FROM metaData WHERE id = 'password'", -1, &meta, nil) ==
+            SQLITE_OK,
+            sqlite3_step(meta) == SQLITE_ROW
+        {
             globalSalt = blob(meta, 0)
             item2 = blob(meta, 1)
         }
         sqlite3_finalize(meta)
         guard !globalSalt.isEmpty, !item2.isEmpty else { throw Trouble.unreadable }
         let password: [UInt8] = []
-        guard let check = unwrap(item2, globalSalt: globalSalt, password: password),
-              check.starts(with: Array("password-check".utf8))
+        guard
+            let check = unwrap(item2, globalSalt: globalSalt, password: password),
+            check.starts(with: Array("password-check".utf8))
         else { throw Trouble.primaryPassword }
 
         // The wrapped key, in the nssPrivate row NSS marks with a fixed id.
@@ -1197,7 +1380,9 @@ enum Mozilla {
         var priv: OpaquePointer?
         if sqlite3_prepare_v2(db, "SELECT a11, a102 FROM nssPrivate", -1, &priv, nil) == SQLITE_OK {
             while sqlite3_step(priv) == SQLITE_ROW {
-                if blob(priv, 1) == wantedID { a11 = blob(priv, 0); break }
+                if blob(priv, 1) == wantedID { a11 = blob(priv, 0)
+                    break
+                }
             }
         }
         sqlite3_finalize(priv)
@@ -1223,9 +1408,21 @@ enum Mozilla {
         let plain: [UInt8]?
         if oid(cipher[0].body) == "2.16.840.1.101.3.4.1.42" {
             let realIV = iv.count == 14 ? [0x04, 0x0e] + iv : iv
-            plain = decryptCBC(ct, algorithm: kCCAlgorithmAES128, key: master, iv: realIV, blockSize: kCCBlockSizeAES128)
+            plain = decryptCBC(
+                ct,
+                algorithm: kCCAlgorithmAES128,
+                key: master,
+                iv: realIV,
+                blockSize: kCCBlockSizeAES128
+            )
         } else {
-            plain = decryptCBC(ct, algorithm: kCCAlgorithm3DES, key: Array(master.prefix(24)), iv: iv, blockSize: kCCBlockSize3DES)
+            plain = decryptCBC(
+                ct,
+                algorithm: kCCAlgorithm3DES,
+                key: Array(master.prefix(24)),
+                iv: iv,
+                blockSize: kCCBlockSize3DES
+            )
         }
         return plain.flatMap { String(bytes: $0, encoding: .utf8) }
     }
@@ -1262,7 +1459,13 @@ enum Mozilla {
             let ck = sha256(globalSalt + password)
             guard let key = pbkdf2SHA256(ck, salt: entrySalt, rounds: rounds, length: 32) else { return nil }
             let iv = [0x04, 0x0e] + enc[1].body
-            return decryptCBC(ciphertext, algorithm: kCCAlgorithmAES128, key: key, iv: iv, blockSize: kCCBlockSizeAES128)
+            return decryptCBC(
+                ciphertext,
+                algorithm: kCCAlgorithmAES128,
+                key: key,
+                iv: iv,
+                blockSize: kCCBlockSizeAES128
+            )
         }
         if algoOid == "1.2.840.113549.1.12.5.1.3" {
             // PBE-SHA1-3DES. A chain of SHA-1 and HMAC-SHA-1 over the salts
@@ -1272,12 +1475,19 @@ enum Mozilla {
             let hp = sha1(globalSalt + password)
             let chp = sha1(hp + entrySalt)
             var pes = entrySalt
-            if pes.count < 20 { pes += [UInt8](repeating: 0, count: 20 - pes.count) } else { pes = Array(pes.prefix(20)) }
+            if pes.count < 20 { pes += [UInt8](repeating: 0, count: 20 - pes.count) }
+            else { pes = Array(pes.prefix(20)) }
             let k1 = hmacSHA1(chp, pes + entrySalt)
             let tk = hmacSHA1(chp, pes)
             let k2 = hmacSHA1(chp, tk + entrySalt)
             let k = k1 + k2
-            return decryptCBC(ciphertext, algorithm: kCCAlgorithm3DES, key: Array(k.prefix(24)), iv: Array(k.suffix(8)), blockSize: kCCBlockSize3DES)
+            return decryptCBC(
+                ciphertext,
+                algorithm: kCCAlgorithm3DES,
+                key: Array(k.prefix(24)),
+                iv: Array(k.suffix(8)),
+                blockSize: kCCBlockSize3DES
+            )
         }
         return nil
     }
@@ -1290,14 +1500,17 @@ enum Mozilla {
         guard i + 1 < b.count else { return nil }
         let tag = b[i]
         var j = i + 1
-        var len = Int(b[j]); j += 1
+        var len = Int(b[j])
+        j += 1
         if len & 0x80 != 0 {
             // At most four bytes of length: nothing in key4.db is longer,
             // and more would overflow what they add up to.
             let n = len & 0x7f
             guard n > 0, n <= 4, j + n <= b.count else { return nil }
             len = 0
-            for _ in 0..<n { len = (len << 8) | Int(b[j]); j += 1 }
+            for _ in 0..<n { len = (len << 8) | Int(b[j])
+                j += 1
+            }
         }
         guard len >= 0, j + len <= b.count else { return nil }
         return (tag, Array(b[j..<j + len]), j + len)
@@ -1307,7 +1520,9 @@ enum Mozilla {
     private static func items(_ body: [UInt8]) -> [(tag: UInt8, body: [UInt8])] {
         var out: [(UInt8, [UInt8])] = []
         var i = 0
-        while let one = tlv(body, i) { out.append((one.tag, one.body)); i = one.next }
+        while let one = tlv(body, i) { out.append((one.tag, one.body))
+            i = one.next
+        }
         return out
     }
 
@@ -1318,7 +1533,9 @@ enum Mozilla {
         var value = 0
         for byte in body.dropFirst() {
             value = (value << 7) | Int(byte & 0x7f)
-            if byte & 0x80 == 0 { parts.append(value); value = 0 }
+            if byte & 0x80 == 0 { parts.append(value)
+                value = 0
+            }
         }
         return parts.map(String.init).joined(separator: ".")
     }
@@ -1353,10 +1570,14 @@ enum Mozilla {
             salt.withUnsafeBufferPointer { s in
                 CCKeyDerivationPBKDF(
                     CCPBKDFAlgorithm(kCCPBKDF2),
-                    UnsafeRawPointer(p.baseAddress!).assumingMemoryBound(to: Int8.self), pass.count,
-                    s.baseAddress!, salt.count,
-                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(rounds),
-                    &out, length
+                    UnsafeRawPointer(p.baseAddress!).assumingMemoryBound(to: Int8.self),
+                    pass.count,
+                    s.baseAddress!,
+                    salt.count,
+                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256),
+                    UInt32(rounds),
+                    &out,
+                    length
                 )
             }
         }
@@ -1364,16 +1585,29 @@ enum Mozilla {
     }
 
     /// CBC decryption with PKCS#7 padding stripped, for AES-256 or 3DES.
-    private static func decryptCBC(_ data: [UInt8], algorithm: Int, key: [UInt8], iv: [UInt8], blockSize: Int) -> [UInt8]? {
+    private static func decryptCBC(
+        _ data: [UInt8],
+        algorithm: Int,
+        key: [UInt8],
+        iv: [UInt8],
+        blockSize: Int
+    ) -> [UInt8]? {
         // CommonCrypto reads a whole block of IV, whatever the array holds.
         guard !data.isEmpty, iv.count == blockSize else { return nil }
         var out = [UInt8](repeating: 0, count: data.count + blockSize)
         var moved = 0
         let status = CCCrypt(
-            CCOperation(kCCDecrypt), CCAlgorithm(algorithm), CCOptions(kCCOptionPKCS7Padding),
-            key, key.count, iv,
-            data, data.count,
-            &out, out.count, &moved
+            CCOperation(kCCDecrypt),
+            CCAlgorithm(algorithm),
+            CCOptions(kCCOptionPKCS7Padding),
+            key,
+            key.count,
+            iv,
+            data,
+            data.count,
+            &out,
+            out.count,
+            &moved
         )
         guard status == kCCSuccess else { return nil }
         return Array(out.prefix(moved))
@@ -1540,7 +1774,8 @@ enum ImportSource: Identifiable, Hashable {
             if let last = s.localState.last.first(where: ids.contains) { return last }
             func touched(_ folder: URL) -> Date {
                 ["History", "Bookmarks", "Login Data"].compactMap {
-                    (try? folder.appendingPathComponent($0).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                    (try? folder.appendingPathComponent($0).resourceValues(forKeys: [.contentModificationDateKey]))?
+                        .contentModificationDate
                 }.max() ?? .distantPast
             }
             return s.profiles.filter { ids.contains($0.lastPathComponent) }
@@ -1603,8 +1838,10 @@ enum ImportRead {
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         do {
             var info = stat()
-            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                  info.st_size >= 0 else { throw Chromium.Trouble.unreadable }
+            guard
+                fstat(fd, &info) == 0,
+                info.st_mode & S_IFMT == S_IFREG,
+                info.st_size >= 0 else { throw Chromium.Trouble.unreadable }
             if let limit, info.st_size > limit { throw Chromium.Trouble.unreadable }
             if let root {
                 var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))

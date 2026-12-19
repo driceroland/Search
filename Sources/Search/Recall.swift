@@ -99,9 +99,12 @@ struct HistoryPanel: View {
                                                 // open for the page after it;
                                                 // with ⇧ too, in front, as a
                                                 // link's ⇧⌘-click is.
-                                                browser.open(trace.url, foreground: front,
-                                                            from: browser.pageTab(.history) ?? browser.active,
-                                                            mayWait: true)
+                                                browser.open(
+                                                    trace.url,
+                                                    foreground: front,
+                                                    from: browser.pageTab(.history) ?? browser.active,
+                                                    mayWait: true
+                                                )
                                             },
                                             forget: {
                                                 browser.history.forget(trace.key)
@@ -251,15 +254,22 @@ struct HistoryPanel: View {
                             .fixedSize()
                         }
                         if clearsSpan == .custom {
-                            DatePicker("Start date and time", selection: $customStart, in: ...Date(),
-                                       displayedComponents: [.date, .hourAndMinute])
-                                .labelsHidden()
-                                .fixedSize()
+                            DatePicker(
+                                "Start date and time",
+                                selection: $customStart,
+                                in: ...Date(),
+                                displayedComponents: [.date, .hourAndMinute]
+                            )
+                            .labelsHidden()
+                            .fixedSize()
                         }
                     }
                     Pill("Clear") {
-                        browser.clearHistory(in: scopes.contains { $0.space == clearsIn } ? clearsIn : nil,
-                                             span: clearsSpan, since: clearsSpan == .custom ? customStart : nil)
+                        browser.clearHistory(
+                            in: scopes.contains { $0.space == clearsIn } ? clearsIn : nil,
+                            span: clearsSpan,
+                            since: clearsSpan == .custom ? customStart : nil
+                        )
                         clearsIn = nil
                         refresh()
                         withAnimation(Motion.settle) { browser.recallMode = .history }
@@ -340,8 +350,14 @@ struct HistoryPanel: View {
         func path(in rect: CGRect) -> Path {
             let radius: CGFloat = 11 - inset
             let top = first ? radius : 0, bottom = last ? radius : 0
-            return UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-                .path(in: rect.insetBy(dx: inset, dy: inset))
+            return UnevenRoundedRectangle(
+                topLeadingRadius: top,
+                bottomLeadingRadius: bottom,
+                bottomTrailingRadius: bottom,
+                topTrailingRadius: top,
+                style: .continuous
+            )
+            .path(in: rect.insetBy(dx: inset, dy: inset))
         }
 
         func inset(by amount: CGFloat) -> Slice {
@@ -374,8 +390,11 @@ struct HistoryPanel: View {
                         .frame(width: 16, height: 16)
                         .accessibilityHidden(true)
                 }
-                Mark(icon: Favicons.shared.cached(for: trace.url),
-                     letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
+                Mark(
+                    icon: Favicons.shared.cached(for: trace.url),
+                    letter: trace.address.first.map { String($0).uppercased() } ?? "•",
+                    size: 16
+                )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
                         .font(.system(size: 13))
@@ -485,10 +504,12 @@ struct DownloadsPanel: View {
             list
         } foot: {
             HStack {
-                Text(loot.kept.isEmpty ? "Files land in \(browser.downloadsFolder.lastPathComponent)"
-                     : "Clearing the list leaves the files where they are")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.muted)
+                Text(
+                    loot.kept.isEmpty ? "Files land in \(browser.downloadsFolder.lastPathComponent)"
+                        : "Clearing the list leaves the files where they are"
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.muted)
                 Spacer()
                 if !loot.kept.isEmpty {
                     Pill("Clear list") { loot.forgetAll() }
@@ -580,7 +601,9 @@ struct DownloadsPanel: View {
                     .background(GeometryReader { list in
                         let frame = list.frame(in: .named(Self.space))
                         Color.clear
-                            .onAppear { end = frame.maxY; start = frame.minY }
+                            .onAppear { end = frame.maxY
+                                start = frame.minY
+                            }
                             .onChange(of: frame.maxY) { _, new in end = new }
                             .onChange(of: frame.minY) { _, new in start = new }
                     })
@@ -595,13 +618,19 @@ struct DownloadsPanel: View {
             })
             .mask {
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [.black.opacity(1 - min(1, max(0, -start) / fade)), .black],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: fade)
+                    LinearGradient(
+                        colors: [.black.opacity(1 - min(1, max(0, -start) / fade)), .black],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: fade)
                     Rectangle()
-                    LinearGradient(colors: [.black, .black.opacity(1 - min(1, max(0, end - height) / fade))],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: fade)
+                    LinearGradient(
+                        colors: [.black, .black.opacity(1 - min(1, max(0, end - height) / fade))],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: fade)
                 }
             }
         }

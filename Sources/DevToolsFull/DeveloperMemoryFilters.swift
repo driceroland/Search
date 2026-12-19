@@ -59,8 +59,12 @@ extension DeveloperHeapSnapshot {
         for (index, (value, nodes)) in shared.enumerated() {
             let sorted = nodes.sorted { retained[$0] != retained[$1] ? retained[$0] > retained[$1] : $0 < $1 }
             classes.append(DeveloperHeapClass(
-                name: Self.quoted(value), index: index, count: nodes.count,
-                shallowSize: nodes.reduce(0) { $0 + sizes[$1] }, retainedSize: nodes.reduce(0) { $0 + retained[$1] }))
+                name: Self.quoted(value),
+                index: index,
+                count: nodes.count,
+                shallowSize: nodes.reduce(0) { $0 + sizes[$1] },
+                retainedSize: nodes.reduce(0) { $0 + retained[$1] }
+            ))
             instances.append(sorted)
         }
         return DeveloperHeapGrouping(classes: classes, instances: instances)
@@ -105,9 +109,15 @@ extension DeveloperHeapSnapshot {
     /// Summary's classes and instances for the objects `including` keeps.
     private func grouping(_ including: (Int) -> Bool) -> DeveloperHeapGrouping {
         let mask = (0..<nodeCount).map(including)
-        let (classes, instances) = Self.summarize(classIndexes: classIndexes, names: classNames, sizes: sizes,
-                                                  retained: retained, dominators: dominators, root: root,
-                                                  including: mask)
+        let (classes, instances) = Self.summarize(
+            classIndexes: classIndexes,
+            names: classNames,
+            sizes: sizes,
+            retained: retained,
+            dominators: dominators,
+            root: root,
+            including: mask
+        )
         return DeveloperHeapGrouping(classes: classes, instances: instances)
     }
 }

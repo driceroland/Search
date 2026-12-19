@@ -13,7 +13,10 @@ enum DeveloperRequestKind: String, CaseIterable, Identifiable {
             self = .wasm
             return
         }
-        if mime.hasPrefix("application/manifest+json") || URL(string: request.url)?.pathExtension.lowercased() == "webmanifest" {
+        if
+            mime.hasPrefix("application/manifest+json") || URL(string: request.url)?.pathExtension
+                .lowercased() == "webmanifest"
+        {
             self = .manifest
             return
         }
@@ -119,8 +122,12 @@ struct DeveloperNetworkTiming {
     static func segments(for request: DeveloperToolsSession.Request) -> [Segment] {
         guard let start = request.started, start.isFinite else { return [] }
         let finished = request.ended.flatMap { $0.isFinite && $0 >= start ? $0 : nil }
-        guard let response = request.received, response.isFinite, response >= start,
-              response <= (finished ?? response) else {
+        guard
+            let response = request.received,
+            response.isFinite,
+            response >= start,
+            response <= (finished ?? response)
+        else {
             return [Segment(phase: .total, start: start, end: finished ?? start)]
         }
         var segments: [Segment] = []

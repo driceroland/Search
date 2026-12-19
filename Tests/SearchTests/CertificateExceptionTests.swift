@@ -15,7 +15,10 @@ final class CertificateExceptionTests: XCTestCase {
         let der = try XCTUnwrap(Data(base64Encoded: base64))
         let cert = try XCTUnwrap(SecCertificateCreateWithData(nil, der as CFData))
         var trust: SecTrust?
-        XCTAssertEqual(SecTrustCreateWithCertificates(cert, SecPolicyCreateSSL(true, "bad.test" as CFString), &trust), errSecSuccess)
+        XCTAssertEqual(
+            SecTrustCreateWithCertificates(cert, SecPolicyCreateSSL(true, "bad.test" as CFString), &trust),
+            errSecSuccess
+        )
         return try XCTUnwrap(trust)
     }
 
@@ -27,8 +30,14 @@ final class CertificateExceptionTests: XCTestCase {
 
         // Continue Anyway on A.
         Dialogs.excused.insert(Dialogs.excuse("bad.test", a))
-        XCTAssertTrue(Dialogs.excused.contains(Dialogs.excuse("bad.test", try trust(Self.a))), "A again: not asked again this launch")
-        XCTAssertFalse(Dialogs.excused.contains(Dialogs.excuse("bad.test", b)), "another bad certificate on the same name: asked again")
+        XCTAssertTrue(
+            Dialogs.excused.contains(Dialogs.excuse("bad.test", try trust(Self.a))),
+            "A again: not asked again this launch"
+        )
+        XCTAssertFalse(
+            Dialogs.excused.contains(Dialogs.excuse("bad.test", b)),
+            "another bad certificate on the same name: asked again"
+        )
         XCTAssertFalse(Dialogs.excused.contains(Dialogs.excuse("other.test", a)), "A on another name: asked again")
         XCTAssertFalse(Dialogs.excused.contains("bad.test"), "the name alone is never what is trusted")
     }

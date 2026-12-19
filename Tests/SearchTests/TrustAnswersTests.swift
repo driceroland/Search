@@ -32,7 +32,10 @@ final class TrustAnswersTests: XCTestCase {
         // Another site still asks.
         XCTAssertTrue(answers.join("b.example|1", tab: tab, now: now.addingTimeInterval(1)) { _ in })
         // Later, a load you start yourself asks again.
-        XCTAssertTrue(answers.join("a.example|1", tab: tab, now: now.addingTimeInterval(TrustAnswers.lingers + 1)) { _ in })
+        XCTAssertTrue(
+            answers.join("a.example|1", tab: tab, now: now.addingTimeInterval(TrustAnswers.lingers + 1)) { _ in
+            }
+        )
     }
 
     func testContinueAnywayIsForTheCertificateShownOnly() {

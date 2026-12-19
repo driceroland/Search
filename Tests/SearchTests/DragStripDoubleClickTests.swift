@@ -62,8 +62,10 @@ final class DragStripDoubleClickTests: XCTestCase {
             window.close()
         }
         windows.removeAll()
-        if let originalIsActive,
-           let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) {
+        if
+            let originalIsActive,
+            let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive))
+        {
             method_setImplementation(method, originalIsActive)
             self.originalIsActive = nil
         }
@@ -126,7 +128,11 @@ final class DragStripDoubleClickTests: XCTestCase {
     func testDecision() {
         typealias D = DragStrip.DoubleClick
         for system in [nil, "Maximize", "Minimize", "None"] {
-            XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: false, system: system), .newTab, "\(system ?? "unset")")
+            XCTAssertEqual(
+                D.decide(onTabRow: true, likeTitleBar: false, system: system),
+                .newTab,
+                "\(system ?? "unset")"
+            )
         }
         XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: nil), .zoom)
         XCTAssertEqual(D.decide(onTabRow: true, likeTitleBar: true, system: "Maximize"), .zoom)
@@ -165,7 +171,11 @@ final class DragStripDoubleClickTests: XCTestCase {
         // Maximize and Fill all zoom (DoubleClick.decide), as the title
         // bar does.
         let system = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
-        XCTAssertEqual(window.zoomCalls, system == "Minimize" || system == "None" ? 0 : 1, "it does what the title bar does")
+        XCTAssertEqual(
+            window.zoomCalls,
+            system == "Minimize" || system == "None" ? 0 : 1,
+            "it does what the title bar does"
+        )
     }
 
     // MARK: - harness
@@ -200,10 +210,12 @@ final class DragStripDoubleClickTests: XCTestCase {
         window.contentView?.addSubview(strip)
 
         // Match ContentView.dress + Lights.place: 52 pt titlebar container above contentView.
-        if let close = window.standardWindowButton(.closeButton),
-           let container = close.superview?.superview,
-           let content = window.contentView,
-           let frame = content.superview {
+        if
+            let close = window.standardWindowButton(.closeButton),
+            let container = close.superview?.superview,
+            let content = window.contentView,
+            let frame = content.superview
+        {
             var rect = container.frame
             rect.size.height = 52
             rect.origin.y = window.frame.height - 52
@@ -233,7 +245,13 @@ final class DragStripDoubleClickTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
     }
 
-    private func send(_ type: NSEvent.EventType, at point: NSPoint, clicks: Int, time: TimeInterval, in window: NSWindow) {
+    private func send(
+        _ type: NSEvent.EventType,
+        at point: NSPoint,
+        clicks: Int,
+        time: TimeInterval,
+        in window: NSWindow
+    ) {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type,

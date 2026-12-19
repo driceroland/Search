@@ -42,7 +42,10 @@ extension View {
         textFieldStyle(.plain)
             .padding(.horizontal, 6)
             .frame(height: DeveloperToolsStyle.controlHeight)
-            .background(DeveloperToolsStyle.raised, in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+            .background(
+                DeveloperToolsStyle.raised,
+                in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+            )
     }
 }
 
@@ -72,7 +75,10 @@ struct DeveloperToolsView: View {
             header
             Divider()
             // Lighthouse and the Recorder don't need WebKit's inspector.
-            if extensionPanels.selection != nil || session.ready || session.panel == .lighthouse || session.panel == .recorder {
+            if
+                extensionPanels.selection != nil || session.ready || session.panel == .lighthouse || session
+                    .panel == .recorder
+            {
                 GeometryReader { space in
                     VStack(spacing: 0) {
                         Panels(owner: self)
@@ -147,13 +153,20 @@ struct DeveloperToolsView: View {
 
     private var header: some View {
         HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            icon("cursorarrow.rays", session.picking ? "Stop picking an element" : "Select an element in the page to inspect it",
-                 active: session.picking) {
+            icon(
+                "cursorarrow.rays",
+                session.picking ? "Stop picking an element" : "Select an element in the page to inspect it",
+                active: session.picking
+            ) {
                 session.select(.elements)
                 session.togglePicker()
             }
-            icon("iphone", viewportEnabled ? "Hide device toolbar (⌃⇧⌘M)" : "Toggle device toolbar (⌃⇧⌘M)",
-                 active: viewportEnabled, action: toggleViewport)
+            icon(
+                "iphone",
+                viewportEnabled ? "Hide device toolbar (⌃⇧⌘M)" : "Toggle device toolbar (⌃⇧⌘M)",
+                active: viewportEnabled,
+                action: toggleViewport
+            )
             Divider().frame(height: 15)
             tabStrip
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,15 +212,21 @@ struct DeveloperToolsView: View {
                 if !closed.isEmpty {
                     Divider()
                     ForEach(closed) { panel in
-                        Button { shell.panels.closed.remove(panel); session.select(panel) } label: {
+                        Button { shell.panels.closed.remove(panel)
+                            session.select(panel)
+                        } label: {
                             Label(panel.rawValue, systemImage: panel.icon)
                         }
                     }
                 }
             }
             Divider()
-            Button("Settings  F1") { shell.settingsSection = .preferences; shell.settingsShown = true }
-            Button("Shortcuts") { shell.settingsSection = .shortcuts; shell.settingsShown = true }
+            Button("Settings  F1") { shell.settingsSection = .preferences
+                shell.settingsShown = true
+            }
+            Button("Shortcuts") { shell.settingsSection = .shortcuts
+                shell.settingsShown = true
+            }
             Menu("Help") {
                 Button("Documentation") {
                     if let url = URL(string: "https://developer.chrome.com/docs/devtools/") { DevHost.open(url) }
@@ -236,8 +255,12 @@ struct DeveloperToolsView: View {
         let tabs = context.strip
         let selected = tabs.firstIndex(of: context.currentTab)
         let widths = tabs.map { tabWidths[$0] ?? 80 }
-        let split = DeveloperTabStrip.overflow(widths: widths, available: stripWidth, selected: selected,
-                                               chevron: DeveloperToolsStyle.controlHeight)
+        let split = DeveloperTabStrip.overflow(
+            widths: widths,
+            available: stripWidth,
+            selected: selected,
+            chevron: DeveloperToolsStyle.controlHeight
+        )
         return HStack(spacing: 2) {
             ForEach(split.shown.sorted().map { tabs[$0] }, id: \.self) { tab in tabButton(tab) }
             if !split.hidden.isEmpty { overflowMenu(split.hidden.map { tabs[$0] }) }
@@ -373,19 +396,35 @@ struct DeveloperToolsView: View {
         if counts.errors > 0 || counts.warnings > 0 {
             HStack(spacing: 6) {
                 if counts.errors > 0 {
-                    counter("xmark.circle.fill", counts.errors, ConsoleTheme.errorText,
-                            counts.errors == 1 ? "1 error" : "\(counts.errors) errors", level: .errors)
+                    counter(
+                        "xmark.circle.fill",
+                        counts.errors,
+                        ConsoleTheme.errorText,
+                        counts.errors == 1 ? "1 error" : "\(counts.errors) errors",
+                        level: .errors
+                    )
                 }
                 if counts.warnings > 0 {
-                    counter("exclamationmark.triangle.fill", counts.warnings, ConsoleTheme.warningIcon,
-                            counts.warnings == 1 ? "1 warning" : "\(counts.warnings) warnings", level: .warnings)
+                    counter(
+                        "exclamationmark.triangle.fill",
+                        counts.warnings,
+                        ConsoleTheme.warningIcon,
+                        counts.warnings == 1 ? "1 warning" : "\(counts.warnings) warnings",
+                        level: .warnings
+                    )
                 }
             }
             .padding(.horizontal, 4)
         }
     }
 
-    private func counter(_ symbol: String, _ count: Int, _ color: Color, _ label: String, level: ConsoleLevel) -> some View {
+    private func counter(
+        _ symbol: String,
+        _ count: Int,
+        _ color: Color,
+        _ label: String,
+        level: ConsoleLevel
+    ) -> some View {
         Button {
             session.consoleStore.levels = [level]
             session.select(.console)
@@ -414,18 +453,26 @@ struct DeveloperToolsView: View {
                 .onHover { over in
                     if over { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
                 }
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                    .onChanged { value in
-                        if drawerDragStart == nil { drawerDragStart = height }
-                        shell.drawerHeight = DeveloperDrawerLayout.height((drawerDragStart ?? height) - value.translation.height,
-                                                                          in: available)
-                    }
-                    .onEnded { _ in drawerDragStart = nil })
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .onChanged { value in
+                            if drawerDragStart == nil { drawerDragStart = height }
+                            shell.drawerHeight = DeveloperDrawerLayout.height(
+                                (drawerDragStart ?? height) - value.translation.height,
+                                in: available
+                            )
+                        }
+                        .onEnded { _ in drawerDragStart = nil }
+                )
                 .accessibilityLabel("Resize drawer")
-            DeveloperDrawerView(session: session, shell: shell, extensionPanelShown: extensionPanels.selection != nil) { panel in
+            DeveloperDrawerView(
+                session: session,
+                shell: shell,
+                extensionPanelShown: extensionPanels.selection != nil
+            ) { panel in
                 builtInPanel(panel)
             }
-                .frame(height: height - 5)
+            .frame(height: height - 5)
         }
     }
 
@@ -476,10 +523,16 @@ struct DeveloperToolsView: View {
         case .memory: return AnyView(DeveloperMemoryView(session: session, memory: .store(for: session)))
         // Lite's, the same code in both packages (Shared/).
         case .lighthouse:
-            guard let web = session.web, let tools = FullPlugin.current?.sharedSession(web, making: DeveloperTools.shared.session === session) else { return AnyView(EmptyView()) }
+            guard let web = session.web, let tools = FullPlugin.current?.sharedSession(
+                web,
+                making: DeveloperTools.shared.session === session
+            ) else { return AnyView(EmptyView()) }
             return AnyView(LighthousePanel(model: tools.lighthouse))
         case .recorder:
-            guard let web = session.web, let tools = FullPlugin.current?.sharedSession(web, making: DeveloperTools.shared.session === session) else { return AnyView(EmptyView()) }
+            guard let web = session.web, let tools = FullPlugin.current?.sharedSession(
+                web,
+                making: DeveloperTools.shared.session === session
+            ) else { return AnyView(EmptyView()) }
             return AnyView(RecorderPanel(recorder: tools.recorder))
         }
     }
@@ -489,23 +542,36 @@ struct DeveloperToolsView: View {
     private var sources: some View {
         VStack(spacing: 0) {
             toolbar {
-                icon("sidebar.left", shell.sourcesNavigatorHidden ? "Show navigator (⇧⌘Y)" : "Hide navigator (⇧⌘Y)",
-                     active: !shell.sourcesNavigatorHidden) { shell.sourcesNavigatorHidden.toggle() }
+                icon(
+                    "sidebar.left",
+                    shell.sourcesNavigatorHidden ? "Show navigator (⇧⌘Y)" : "Hide navigator (⇧⌘Y)",
+                    active: !shell.sourcesNavigatorHidden
+                ) { shell.sourcesNavigatorHidden.toggle() }
                 icon("arrow.clockwise", "Refresh loaded sources", action: session.refresh)
                 search("Filter sources")
                 Divider().frame(height: 14)
-                icon(session.paused ? "play.fill" : "pause.fill", session.paused ? "Resume script execution (F8, ⌘\\)" : "Pause script execution (F8, ⌘\\)", active: session.paused) {
+                icon(
+                    session.paused ? "play.fill" : "pause.fill",
+                    session.paused ? "Resume script execution (F8, ⌘\\)" : "Pause script execution (F8, ⌘\\)",
+                    active: session.paused
+                ) {
                     session.debug(session.paused ? "resume" : "pause")
                 }
-                icon("arrow.turn.down.right", "Step over next function call (F10, ⌘')") { session.debug("stepOver") }.disabled(!session.paused)
-                icon("arrow.down.to.line", "Step into next function call (F11, ⌘;)") { session.debug("stepInto") }.disabled(!session.paused)
-                icon("arrow.up.to.line", "Step out of current function (⇧F11, ⇧⌘;)") { session.debug("stepOut") }.disabled(!session.paused)
+                icon("arrow.turn.down.right", "Step over next function call (F10, ⌘')") { session.debug("stepOver") }
+                    .disabled(!session.paused)
+                icon("arrow.down.to.line", "Step into next function call (F11, ⌘;)") { session.debug("stepInto") }
+                    .disabled(!session.paused)
+                icon("arrow.up.to.line", "Step out of current function (⇧F11, ⇧⌘;)") { session.debug("stepOut") }
+                    .disabled(!session.paused)
                 icon("arrow.right.to.line", "Step (F9)") { session.debug("stepNext") }.disabled(!session.paused)
                 DeveloperDeactivateBreakpointsButton(debugger: session.debugger)
                 Spacer()
                 if session.paused { Text("Paused").foregroundStyle(DeveloperToolsStyle.tint) }
-                icon("sidebar.right", shell.sourcesDebuggerHidden ? "Show debugger (⇧⌘H)" : "Hide debugger (⇧⌘H)",
-                     active: !shell.sourcesDebuggerHidden) { shell.sourcesDebuggerHidden.toggle() }
+                icon(
+                    "sidebar.right",
+                    shell.sourcesDebuggerHidden ? "Show debugger (⇧⌘H)" : "Hide debugger (⇧⌘H)",
+                    active: !shell.sourcesDebuggerHidden
+                ) { shell.sourcesDebuggerHidden.toggle() }
             }
             GeometryReader { space in
                 let wide = space.size.width >= 640
@@ -527,8 +593,11 @@ struct DeveloperToolsView: View {
                     VSplitView {
                         HSplitView {
                             if !shell.sourcesNavigatorHidden {
-                                sourceList.frame(minWidth: wide ? 125 : 110, idealWidth: wide ? 167 : 150,
-                                                 maxWidth: wide ? 230 : 200)
+                                sourceList.frame(
+                                    minWidth: wide ? 125 : 110,
+                                    idealWidth: wide ? 167 : 150,
+                                    maxWidth: wide ? 230 : 200
+                                )
                             }
                             sourceEditor.frame(minWidth: wide ? 200 : 160)
                         }
@@ -552,11 +621,14 @@ struct DeveloperToolsView: View {
                             Spacer(minLength: 0)
                             if session.paused {
                                 Menu("Call Stack") {
-                                    ForEach(Array(session.callStack.enumerated()), id: \.offset) { _, name in Text(name) }
+                                    ForEach(Array(session.callStack.enumerated()), id: \.offset) { _, name in
+                                        Text(name)
+                                    }
                                 }.fixedSize()
                             }
                         }
-                        .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
+                        .padding(.horizontal, DeveloperToolsStyle.gutter)
+                        .frame(height: DeveloperToolsStyle.toolbarHeight)
                         .background(DeveloperToolsStyle.chrome)
                         Divider()
                         VSplitView {
@@ -609,7 +681,7 @@ struct DeveloperToolsView: View {
                     .padding(.horizontal, DeveloperToolsStyle.gutter)
                     .frame(height: DeveloperToolsStyle.toolbarHeight)
             }.scrollIndicators(.never)
-            .background(DeveloperToolsStyle.chrome)
+                .background(DeveloperToolsStyle.chrome)
             Divider()
         }
     }
@@ -622,7 +694,12 @@ struct DeveloperToolsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func icon(_ image: String, _ label: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+    private func icon(
+        _ image: String,
+        _ label: String,
+        active: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
         DeveloperPanelIcon(symbol: image, title: label, active: active, action: action)
     }
 }

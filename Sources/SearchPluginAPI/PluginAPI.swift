@@ -114,6 +114,10 @@ public protocol SearchDevToolsPlugin: NSObjectProtocol {
 
     /// A tool driven by name, for tests and automation; the answer is a
     /// property list.
-    func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
-                 completion: @escaping ([String: Any]) -> Void)
+    func perform(
+        _ command: String,
+        arguments: [String: Any],
+        webView: WKWebView?,
+        completion: @escaping ([String: Any]) -> Void
+    )
 }

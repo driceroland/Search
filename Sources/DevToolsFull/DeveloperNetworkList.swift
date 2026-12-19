@@ -41,8 +41,11 @@ enum DeveloperNetworkInitiators {
     static let depth = 10
 
     /// The addresses that led to `request`, the first page first.
-    static func ancestors(of request: DeveloperToolsSession.Request, initiator: String? = nil,
-                          in all: [DeveloperToolsSession.Request]) -> [String] {
+    static func ancestors(
+        of request: DeveloperToolsSession.Request,
+        initiator: String? = nil,
+        in all: [DeveloperToolsSession.Request]
+    ) -> [String] {
         let parents = parentsByURL(all)
         var ancestors: [String] = []
         var next = initiator ?? request.initiatorURL
@@ -55,8 +58,11 @@ enum DeveloperNetworkInitiators {
 
     /// As Chrome's Initiator tab draws it: the requests that led here, this
     /// one, then the requests it started.
-    static func chain(for request: DeveloperToolsSession.Request, initiator: String? = nil,
-                      in all: [DeveloperToolsSession.Request]) -> [(url: String, depth: Int, current: Bool)] {
+    static func chain(
+        for request: DeveloperToolsSession.Request,
+        initiator: String? = nil,
+        in all: [DeveloperToolsSession.Request]
+    ) -> [(url: String, depth: Int, current: Bool)] {
         let ancestors = ancestors(of: request, initiator: initiator, in: all)
         var chain = ancestors.enumerated().map { (url: $1, depth: $0, current: false) }
         chain.append((url: request.url, depth: ancestors.count, current: true))
@@ -68,8 +74,10 @@ enum DeveloperNetworkInitiators {
     /// Shift-hover in Chrome's list: the requests on `request`'s initiator
     /// chain (green), and every request it led to, directly or through
     /// others (red). The request itself is in neither.
-    static func graph(for request: DeveloperToolsSession.Request,
-                      in all: [DeveloperToolsSession.Request]) -> (initiators: Set<String>, initiated: Set<String>) {
+    static func graph(
+        for request: DeveloperToolsSession.Request,
+        in all: [DeveloperToolsSession.Request]
+    ) -> (initiators: Set<String>, initiated: Set<String>) {
         let parents = parentsByURL(all)
         let up = Set(ancestors(of: request, in: all))
         var initiators = Set<String>()

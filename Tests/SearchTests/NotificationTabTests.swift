@@ -82,7 +82,12 @@ final class NotificationTabTests: XCTestCase {
         let first = try tab(in: browser, at: "https://chat.example/one")
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        let info = PageNotifications.info(id: 1, origin: site, web: WKWebView(frame: .zero, configuration: configuration), among: browsers)
+        let info = PageNotifications.info(
+            id: 1,
+            origin: site,
+            web: WKWebView(frame: .zero, configuration: configuration),
+            among: browsers
+        )
         XCTAssertEqual(info[SiteNotifications.senderKey] as? String, "")
         XCTAssertTrue(SiteNotifications.tabToBringForward(info, from: first.store, among: browsers)?.1 === first)
     }
@@ -162,7 +167,10 @@ final class NotificationTabTests: XCTestCase {
         // is fixed: WebKit keeps a folder per id outside the test world, so
         // runs share one rather than leave a new one each.
         let id = try XCTUnwrap(UUID(uuidString: "07760776-0776-4776-8776-077607760776"))
-        let sender = Search.Tab(bench: true, configuration: Web.configuration(store: WKWebsiteDataStore(forIdentifier: id)))
+        let sender = Search.Tab(
+            bench: true,
+            configuration: Web.configuration(store: WKWebsiteDataStore(forIdentifier: id))
+        )
         browser.receive(sender)
         try go(sender, to: "https://chat.example/two")
         XCTAssertFalse(first.store === sender.store)

@@ -16,10 +16,18 @@ final class BookmarkIconArrivalTests: XCTestCase {
     func testAnArrivingIconIsAnnounced() async throws {
         _ = NSApplication.shared
         let icons = Favicons()
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
-                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                                 isPlanar: false, colorSpaceName: .deviceRGB,
-                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 16,
+            pixelsHigh: 16,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         var told = 0
         let watch = icons.arrivals.objectWillChange.sink { told += 1 }

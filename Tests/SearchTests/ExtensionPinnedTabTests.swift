@@ -18,7 +18,12 @@ final class ExtensionPinnedTabTests: XCTestCase {
     private func context() async throws -> (URL, WKWebExtensionContext) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ext-pinned-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let manifest: [String: Any] = ["manifest_version": 3, "name": "Pins a tab", "version": "1", "permissions": ["tabs"]]
+        let manifest: [String: Any] = [
+            "manifest_version": 3,
+            "name": "Pins a tab",
+            "version": "1",
+            "permissions": ["tabs"],
+        ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         return (folder, WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: folder)))
     }

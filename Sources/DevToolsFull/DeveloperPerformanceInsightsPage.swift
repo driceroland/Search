@@ -9,8 +9,18 @@ import Foundation
 enum DeveloperPerformanceInsightsPage {
     /// The page's keys, as DeveloperPerformancePageTimings copies them into
     /// the recording.
-    static let keys = ["viewport", "devicePixelRatio", "pageImages", "fontFaces", "lcpTag", "lcpLoading",
-                       "lcpFetchPriority", "lcpPreloaded", "lcpInitiator", "charsetMeta"]
+    static let keys = [
+        "viewport",
+        "devicePixelRatio",
+        "pageImages",
+        "fontFaces",
+        "lcpTag",
+        "lcpLoading",
+        "lcpFetchPriority",
+        "lcpPreloaded",
+        "lcpInitiator",
+        "charsetMeta",
+    ]
     /// The longest a value can be and be kept.
     static let limit = 400_000
 
@@ -54,8 +64,13 @@ enum DeveloperPerformanceInsightsPage {
         let list = json(info["pageImages"]) as? [[String: Any]] ?? []
         return list.compactMap { item in
             guard let src = item["src"] as? String, !src.isEmpty else { return nil }
-            return Image(src: src, naturalWidth: number(item["nw"]), naturalHeight: number(item["nh"]),
-                         displayedWidth: number(item["dw"]), displayedHeight: number(item["dh"]))
+            return Image(
+                src: src,
+                naturalWidth: number(item["nw"]),
+                naturalHeight: number(item["nh"]),
+                displayedWidth: number(item["dw"]),
+                displayedHeight: number(item["dh"])
+            )
         }
     }
 
@@ -71,8 +86,10 @@ enum DeveloperPerformanceInsightsPage {
     /// .some(nil) when it has none.
     static func charsetMeta(_ info: [String: String]) -> CharsetMeta?? {
         guard let raw = info["charsetMeta"] else { return nil }
-        guard let item = json(raw) as? [String: Any], let charset = item["charset"] as? String,
-              !charset.trimmingCharacters(in: .whitespaces).isEmpty else { return .some(nil) }
+        guard
+            let item = json(raw) as? [String: Any],
+            let charset = item["charset"] as? String,
+            !charset.trimmingCharacters(in: .whitespaces).isEmpty else { return .some(nil) }
         let end = (item["end"] as? NSNumber)?.intValue ?? -1
         return .some(CharsetMeta(charset: charset.trimmingCharacters(in: .whitespaces), end: end))
     }
@@ -98,8 +115,11 @@ enum DeveloperPerformanceInsightsPage {
         return list.map { item in
             let display = (item["display"] as? String)?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
             let family = (item["family"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
-            return FontFace(family: family, display: display.isEmpty ? "auto" : display,
-                            urls: item["urls"] as? [String] ?? [])
+            return FontFace(
+                family: family,
+                display: display.isEmpty ? "auto" : display,
+                urls: item["urls"] as? [String] ?? []
+            )
         }
     }
 }
@@ -127,15 +147,25 @@ extension DeveloperPerformanceInsights {
         let early = found.map { $0.end <= charsetPrescanBytes } ?? false
         let declared = header != nil || early
         var rows: [Row] = []
-        rows.append(Row(id: 0, label: "Content-Type header", value: header ?? "No charset",
-                        detail: document?.contentType, failing: !declared))
+        rows.append(Row(
+            id: 0,
+            label: "Content-Type header",
+            value: header ?? "No charset",
+            detail: document?.contentType,
+            failing: !declared
+        ))
         if meta != nil {
             var detail: String?
             if let found, found.end > charsetPrescanBytes {
                 detail = "Ends at byte \(found.end.formatted()), past the first \(charsetPrescanBytes.formatted()) bytes"
             }
-            rows.append(Row(id: 1, label: "<meta charset>", value: found?.charset ?? "Missing", detail: detail,
-                            failing: !declared))
+            rows.append(Row(
+                id: 1,
+                label: "<meta charset>",
+                value: found?.charset ?? "Missing",
+                detail: detail,
+                failing: !declared
+            ))
         }
         let headline: String
         if header != nil {
@@ -147,11 +177,16 @@ extension DeveloperPerformanceInsights {
         } else {
             headline = "No character set declared"
         }
-        return Insight(kind: .characterSet, title: "Declare a character set", verdict: declared ? .pass : .fail,
-                       explanation: "Declare the document's character encoding in the Content-Type response header, "
-                           + "or with a <meta charset> tag within the first 1,024 bytes of the HTML. Without it the "
-                           + "browser may have to guess the encoding, re-parse the page, or show its text garbled.",
-                       headline: headline, rows: rows,
-                       ranges: document.map { [$0.start...$0.end] } ?? [])
+        return Insight(
+            kind: .characterSet,
+            title: "Declare a character set",
+            verdict: declared ? .pass : .fail,
+            explanation: "Declare the document's character encoding in the Content-Type response header, "
+                + "or with a <meta charset> tag within the first 1,024 bytes of the HTML. Without it the "
+                + "browser may have to guess the encoding, re-parse the page, or show its text garbled.",
+            headline: headline,
+            rows: rows,
+            ranges: document.map { [$0.start...$0.end] } ?? []
+        )
     }
 }

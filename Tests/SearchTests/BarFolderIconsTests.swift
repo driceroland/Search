@@ -18,7 +18,9 @@ final class BarFolderIconsTests: XCTestCase {
         let host = "bar-folder-1644.example"
         let done = expectation(description: "adopted")
         let data = icon()
-        Task { await Favicons.shared.adopt(data, for: host); done.fulfill() }
+        Task { await Favicons.shared.adopt(data, for: host)
+            done.fulfill()
+        }
         wait(for: [done], timeout: 5)
 
         let visited = Bookmark(title: "Visited", url: "https://\(host)/", children: nil)
@@ -58,8 +60,18 @@ final class BarFolderIconsTests: XCTestCase {
     }
 
     private func icon() -> Data {
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4,
-                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 64,
+            pixelsHigh: 64,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )!
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         NSColor.systemOrange.setFill()

@@ -13,15 +13,32 @@ final class PullRequestStatusTests: XCTestCase {
     private let base = "https://github.com/owner/Repo/pull/42"
 
     func testOnlyGitHubPullRequestViewsShareAnIdentity() {
-        for suffix in ["", "/", "/commits", "/files/", "/changes", "/checks",
-                       "/commits/031fd42128dadb663dc394d10e2788d057d1b79f", "?w=1#discussion"] {
+        for suffix in [
+            "",
+            "/",
+            "/commits",
+            "/files/",
+            "/changes",
+            "/checks",
+            "/commits/031fd42128dadb663dc394d10e2788d057d1b79f",
+            "?w=1#discussion",
+        ] {
             XCTAssertEqual(PullRequestStatus.path(for: URL(string: base + suffix)), "/owner/repo/pull/42")
         }
-        for url in ["http://github.com/a/b/pull/1", "https://github.com.example/a/b/pull/1",
-                    "https://github.com:8443/a/b/pull/1", "https://github.com/a/b/issues/42",
-                    "https://github.com/a/b", "https://github.com/login", "https://github.com/a/b/pull/new",
-                    "https://github.com/a/b/pull/0", base + ".diff", base + "/unrelated",
-                    "https://github.com/a/b%2Fpull/42", "https://github.com/a/b/pull//42"] {
+        for url in [
+            "http://github.com/a/b/pull/1",
+            "https://github.com.example/a/b/pull/1",
+            "https://github.com:8443/a/b/pull/1",
+            "https://github.com/a/b/issues/42",
+            "https://github.com/a/b",
+            "https://github.com/login",
+            "https://github.com/a/b/pull/new",
+            "https://github.com/a/b/pull/0",
+            base + ".diff",
+            base + "/unrelated",
+            "https://github.com/a/b%2Fpull/42",
+            "https://github.com/a/b/pull//42",
+        ] {
             XCTAssertNil(PullRequestStatus.path(for: URL(string: url)), url)
         }
     }
@@ -46,20 +63,30 @@ final class PullRequestStatusTests: XCTestCase {
         </div>
         """
         let cases: [(String, PullRequestStatus?)] = [
-            (header("pullOpened"), .open), (header("draft"), .draft),
-            (header("pullMerged"), .merged), (header("pullClosed"), .closed),
-            (filesHeader, .merged), (header("approved"), nil),
+            (header("pullOpened"), .open),
+            (header("draft"), .draft),
+            (header("pullMerged"), .merged),
+            (header("pullClosed"), .closed),
+            (filesHeader, .merged),
+            (header("approved"), nil),
             (header("pullMerged", path: "/other/Repo/pull/42"), nil),
             (filesHeader.replacingOccurrences(of: "/42/", with: "/43/"), nil),
             ("<form>Sign in</form>", nil),
             ("<article><span data-component='StateLabel' data-status='pullMerged'>Merged</span></article>", nil),
         ]
         for (html, expected) in cases {
-            _ = try await web.callAsyncJavaScript("document.body.innerHTML = html", arguments: ["html": html],
-                                                  in: nil, contentWorld: .page)
-            let value = try await web.callAsyncJavaScript(PullRequestStatus.readHeader,
-                                                          arguments: ["path": "/owner/repo/pull/42"],
-                                                          in: nil, contentWorld: Web.world)
+            _ = try await web.callAsyncJavaScript(
+                "document.body.innerHTML = html",
+                arguments: ["html": html],
+                in: nil,
+                contentWorld: .page
+            )
+            let value = try await web.callAsyncJavaScript(
+                PullRequestStatus.readHeader,
+                arguments: ["path": "/owner/repo/pull/42"],
+                in: nil,
+                contentWorld: Web.world
+            )
             XCTAssertEqual(value as? String, expected?.rawValue, html)
         }
     }
@@ -88,8 +115,12 @@ final class PullRequestStatusTests: XCTestCase {
         _ = try await web.evaluateJavaScript("history.pushState({}, '', '43/commits')")
         try await until { tab.address?.path.hasSuffix("/43/commits") == true && tab.pullRequestStatus == nil }
         let next = header("draft", path: "/owner/Repo/pull/43")
-        _ = try await web.callAsyncJavaScript("document.body.innerHTML = html", arguments: ["html": next],
-                                              in: nil, contentWorld: .page)
+        _ = try await web.callAsyncJavaScript(
+            "document.body.innerHTML = html",
+            arguments: ["html": next],
+            in: nil,
+            contentWorld: .page
+        )
         try await until { tab.pullRequestStatus == .draft }
         _ = try await web.evaluateJavaScript("history.pushState({}, '', 'files')")
         try await until { tab.address?.path.hasSuffix("/43/files") == true && tab.pullRequestStatus == .draft }
@@ -123,8 +154,12 @@ final class PullRequestStatusTests: XCTestCase {
         // the badge. A headerless PR makes that work observable in WebKit.
         _ = try await web.evaluateJavaScript("document.body.replaceChildren()")
         func waitingForHeader() async throws -> Bool {
-            let value = try await web.callAsyncJavaScript("return typeof window.__searchCancelPRRead === 'function'",
-                                                          arguments: [:], in: nil, contentWorld: Web.world)
+            let value = try await web.callAsyncJavaScript(
+                "return typeof window.__searchCancelPRRead === 'function'",
+                arguments: [:],
+                in: nil,
+                contentWorld: Web.world
+            )
             return try XCTUnwrap(value as? Bool)
         }
         prefs.showsPullRequestStatus = true
@@ -162,7 +197,10 @@ final class PullRequestStatusTests: XCTestCase {
         prefs.showsAddress = false
         let tab = try XCTUnwrap(browser.active)
         let url = try XCTUnwrap(URL(string: base))
-        tab.web.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>A long PR title in the left pane</title>" + header("pullMerged"))
+        tab.web.loadSimulatedRequest(
+            URLRequest(url: url),
+            responseHTML: "<title>A long PR title in the left pane</title>" + header("pullMerged")
+        )
         try await until { tab.pullRequestStatus == .merged }
         browser.newTab()
         var pages = [tab, try XCTUnwrap(browser.active)]
@@ -177,12 +215,21 @@ final class PullRequestStatusTests: XCTestCase {
             let column: Bool
 
             var body: some View {
-                SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages, width: column ? nil : width, height: 36,
-                             live: true, focusedID: pages[0].id, interactive: true, pill: pill,
-                             hovered: hover ? pages[0].id : nil)
-                    .environment(\.tabShortcutNumbers, held ? [pages[0].id: 1] : [:])
-                    .frame(width: width)
-                    .background(Color.white)
+                SplitTabItem(
+                    browser: browser,
+                    prefs: browser.prefs,
+                    pages: pages,
+                    width: column ? nil : width,
+                    height: 36,
+                    live: true,
+                    focusedID: pages[0].id,
+                    interactive: true,
+                    pill: pill,
+                    hovered: hover ? pages[0].id : nil
+                )
+                .environment(\.tabShortcutNumbers, held ? [pages[0].id: 1] : [:])
+                .frame(width: width)
+                .background(Color.white)
             }
         }
         // The purple ink is unique to the fixture's merge mark. Inspect the
@@ -216,10 +263,25 @@ final class PullRequestStatusTests: XCTestCase {
 
     func testVisibleAddressMemoryAndSidebarCrossKeepTheirRoom() throws {
         let rest = try XCTUnwrap(AtRest.of(URL(string: base)))
-        func badge(_ width: CGFloat, address: Bool = false, memory: String? = nil, clearance: CGFloat = 0) throws -> Bool {
-            let line = TitleAtRest(label: "A much longer underlying pull request title", rest: address ? rest : nil,
-                                   shown: address, hovering: !address, size: 13, colour: .black, roomy: true,
-                                   memory: memory, pullRequestStatus: .merged, badgeSpacing: 8, badgeClearance: clearance)
+        func badge(
+            _ width: CGFloat,
+            address: Bool = false,
+            memory: String? = nil,
+            clearance: CGFloat = 0
+        ) throws -> Bool {
+            let line = TitleAtRest(
+                label: "A much longer underlying pull request title",
+                rest: address ? rest : nil,
+                shown: address,
+                hovering: !address,
+                size: 13,
+                colour: .black,
+                roomy: true,
+                memory: memory,
+                pullRequestStatus: .merged,
+                badgeSpacing: 8,
+                badgeClearance: clearance
+            )
             return try hasMergeInk(line.frame(width: width, alignment: .leading), width: width)
         }
         XCTAssertTrue(try badge(65))
@@ -241,7 +303,8 @@ final class PullRequestStatusTests: XCTestCase {
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
                 guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                if c.alphaComponent > 0.5 && c.blueComponent - c.greenComponent > 0.25
+                if
+                    c.alphaComponent > 0.5 && c.blueComponent - c.greenComponent > 0.25
                     && c.blueComponent - c.redComponent > 0.15 { return true }
             }
         }
@@ -253,8 +316,10 @@ final class PullRequestStatusTests: XCTestCase {
     func testTabGlyphsMatchTheSmallOcticonsAtBothDisplayScales() async throws {
         let web = WKWebView()
         let icons: [(PullRequestStatus, String)] = [
-            (.open, "git-pull-request"), (.draft, "git-pull-request-draft"),
-            (.merged, "git-merge"), (.closed, "git-pull-request-closed"),
+            (.open, "git-pull-request"),
+            (.draft, "git-pull-request-draft"),
+            (.merged, "git-merge"),
+            (.closed, "git-pull-request-closed"),
         ]
         for (state, name) in icons {
             let svg = try XCTUnwrap(Octicons.svg[state], name)
@@ -271,16 +336,16 @@ final class PullRequestStatusTests: XCTestCase {
                 }
 
                 let value = try await web.callAsyncJavaScript("""
-                    const canvas = document.createElement('canvas');
-                    canvas.width = canvas.height = pixels;
-                    const img = new Image();
-                    img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace(
-                      'width="16" height="16"', `width="${pixels}" height="${pixels}"`));
-                    await img.decode();
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0);
-                    return Array.from(ctx.getImageData(0, 0, pixels, pixels).data.filter((_, i) => i % 4 === 3));
-                    """, arguments: ["svg": svg, "pixels": pixels], in: nil, contentWorld: .page)
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = pixels;
+                const img = new Image();
+                img.src = 'data:image/svg+xml,' + encodeURIComponent(svg.replace(
+                  'width="16" height="16"', `width="${pixels}" height="${pixels}"`));
+                await img.decode();
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                return Array.from(ctx.getImageData(0, 0, pixels, pixels).data.filter((_, i) => i % 4 === 3));
+                """, arguments: ["svg": svg, "pixels": pixels], in: nil, contentWorld: .page)
                 let expected = try XCTUnwrap(value as? [Int])
                 XCTAssertEqual(expected.count, pixels * pixels)
                 var common: CGFloat = 0, total: CGFloat = 0

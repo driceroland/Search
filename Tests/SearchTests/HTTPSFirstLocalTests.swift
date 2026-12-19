@@ -4,9 +4,20 @@ import XCTest
 /// Try HTTPS first leaves the home network as asked (umbrel.local, 27 Nov).
 final class HTTPSFirstLocalTests: XCTestCase {
     func testLocalNamesAreLeftAsAsked() {
-        for address in ["http://umbrel.local", "http://Umbrel.LOCAL/x", "http://umbrel.lan", "http://nas.home:5000",
-                        "http://router.home.arpa", "http://pi.localdomain", "http://umbrel", "http://192.168.1.5",
-                        "http://[::1]:3000", "http://localhost:3000", "http://app.localhost", "http://x.test"] {
+        for address in [
+            "http://umbrel.local",
+            "http://Umbrel.LOCAL/x",
+            "http://umbrel.lan",
+            "http://nas.home:5000",
+            "http://router.home.arpa",
+            "http://pi.localdomain",
+            "http://umbrel",
+            "http://192.168.1.5",
+            "http://[::1]:3000",
+            "http://localhost:3000",
+            "http://app.localhost",
+            "http://x.test",
+        ] {
             XCTAssertTrue(HTTPSFirst.local(URL(string: address)!), address)
         }
     }

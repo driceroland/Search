@@ -16,7 +16,10 @@ final class LastTabNewTabTests: XCTestCase {
     func testOnAsItComes() {
         let store = Store.settings
         let saved = store.object(forKey: "tabs.newAfterLast")
-        defer { if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") } }
+        defer {
+            if let saved { store.set(saved, forKey: "tabs.newAfterLast") }
+            else { store.removeObject(forKey: "tabs.newAfterLast") }
+        }
         store.removeObject(forKey: "tabs.newAfterLast")
         XCTAssertTrue(Preferences().newTabAfterLast)
         store.set(false, forKey: "tabs.newAfterLast")
@@ -151,7 +154,8 @@ final class LastTabNewTabTests: XCTestCase {
         defer {
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
             browser.closeAll()
-            if let saved { store.set(saved, forKey: "tabs.newAfterLast") } else { store.removeObject(forKey: "tabs.newAfterLast") }
+            if let saved { store.set(saved, forKey: "tabs.newAfterLast") }
+            else { store.removeObject(forKey: "tabs.newAfterLast") }
             prefs.newTabAfterLast = Preferences().newTabAfterLast
         }
         prefs.newTabAfterLast = newTabAfterLast

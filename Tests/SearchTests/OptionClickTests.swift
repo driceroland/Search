@@ -30,7 +30,9 @@ final class OptionClickTests: XCTestCase {
 
     override func tearDown() async throws {
         TabClick.forget()
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers {
             browser.window = nil
             browser.cancelTabEdit()
@@ -188,7 +190,11 @@ final class OptionClickTests: XCTestCase {
     }
 
     private func makeColumn(_ browser: Browser) -> NSWindow {
-        let window = makeWindow(root: SideBar(browser: browser, prefs: browser.prefs), width: browser.prefs.sideWidth, height: 500)
+        let window = makeWindow(
+            root: SideBar(browser: browser, prefs: browser.prefs),
+            width: browser.prefs.sideWidth,
+            height: 500
+        )
         browser.window = window
         return window
     }
@@ -200,8 +206,12 @@ final class OptionClickTests: XCTestCase {
     }
 
     private func makeWindow<V: View>(root: V, width: CGFloat, height: CGFloat) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: root)
         window.orderFrontRegardless()
@@ -227,9 +237,14 @@ final class OptionClickTests: XCTestCase {
     private func click(_ point: NSPoint, in window: NSWindow, option: Bool) async throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: option ? .option : [],
+                with: type,
+                location: point,
+                modifierFlags: option ? .option : [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
             ))
             NSApp.sendEvent(event)

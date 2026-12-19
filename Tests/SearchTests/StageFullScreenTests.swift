@@ -56,8 +56,12 @@ final class StageFullScreenTests: XCTestCase {
         stage.anyPageAway = { [weak self] in
             self?.tabs.contains { $0.fullscreenState != .notInFullscreen } ?? false
         }
-        let window = TestWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 500),
-                                styleMask: .borderless, backing: .buffered, defer: false)
+        let window = TestWindow(
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 500),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = stage
         window.orderFrontRegardless()

@@ -28,9 +28,9 @@ final class SmartZoomTests: XCTestCase {
         page.pageZoom = zoom
         // With the two 12px margins the column fits at exactly 2×.
         page.loadHTMLString("""
-            <!doctype html><style>body{margin:0} main{margin-left:162px;width:476px;height:4000px;background:teal}</style>
-            <main></main><script>scrollTo(0, 1000)</script>
-            """, baseURL: nil)
+        <!doctype html><style>body{margin:0} main{margin-left:162px;width:476px;height:4000px;background:teal}</style>
+        <main></main><script>scrollTo(0, 1000)</script>
+        """, baseURL: nil)
         for _ in 0..<200 {
             if (try? await page.evaluateJavaScript("scrollY") as? Int) == 1000 {
                 try await check(page)
@@ -81,8 +81,11 @@ final class SmartZoomTests: XCTestCase {
 
     func testPageZoomAndTakingThePageOutOfItsWindow() async throws {
         try await withPage(zoom: 1.25) { page in
-            try await move(page, from: CGRect(x: 0, y: 0, width: 1, height: 1),
-                           to: CGRect(x: 0.1875, y: 0.09375, width: 0.625, height: 0.625))
+            try await move(
+                page,
+                from: CGRect(x: 0, y: 0, width: 1, height: 1),
+                to: CGRect(x: 0.1875, y: 0.09375, width: 0.625, height: 0.625)
+            )
             XCTAssertEqual(page.magnification, 1.6, accuracy: 0.001)
             XCTAssertEqual(page.pageZoom, 1.25)
             page.removeFromSuperview()

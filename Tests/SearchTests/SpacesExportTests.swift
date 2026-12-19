@@ -60,7 +60,11 @@ final class SpacesExportTests: XCTestCase {
         let shared = Session.Entry(url: "https://example.org/", title: "Shared", groupID: group.id, twinID: UUID())
         let pin = Session.Entry(url: "https://mail.example.org/", title: "Mail", pin: "M")
         let one = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "First")], active: 1, groups: [group])
-        let two = Session.Shape(tabs: [pin, shared, .init(url: shared.url, title: "Second")], active: 1, groups: [group])
+        let two = Session.Shape(
+            tabs: [pin, shared, .init(url: shared.url, title: "Second")],
+            active: 1,
+            groups: [group]
+        )
         let exported = SpacesExport.gather(space, rows: [one, two])
         XCTAssertEqual(exported.tabs.map(\.title), ["Shared", "First", "Second"])
         XCTAssertEqual(exported.groups.map(\.id), [group.id.uuidString])
@@ -94,13 +98,25 @@ final class SpacesExportTests: XCTestCase {
             .init(title: "Deep row", url: "https://example.com/deep", listed: true, folder: "F2"),
             .init(title: "Top row \"quoted\"", url: "https://example.com/top?a=1&b=2", listed: true, folder: "F1"),
         ]
-        work.folders = [.init(id: "F1", name: "Projects", color: 2), .init(id: "F2", name: "Inner", parent: "F1", color: 5)]
+        work.folders = [
+            .init(id: "F1", name: "Projects", color: 2),
+            .init(id: "F2", name: "Inner", parent: "F1", color: 5),
+        ]
         work.groups = [.init(id: "G1", name: "Research")]
-        work.tabs = [.init(title: "Open one", url: "https://example.org/1"),
-                     .init(title: "Grouped", url: "https://example.org/2", group: "G1")]
-        let home = SpacesExport.Space(name: "Home", pins: [.init(title: "News", url: "https://news.example.com/", listed: true)])
+        work.tabs = [
+            .init(title: "Open one", url: "https://example.org/1"),
+            .init(title: "Grouped", url: "https://example.org/2", group: "G1"),
+        ]
+        let home = SpacesExport.Space(
+            name: "Home",
+            pins: [.init(title: "News", url: "https://news.example.com/", listed: true)]
+        )
         return SpacesExport.Bundle(profiles: [
-            .init(name: "Personal", everySpace: [.init(title: "Calendar", url: "https://cal.example.com/")], spaces: [work, home]),
+            .init(
+                name: "Personal",
+                everySpace: [.init(title: "Calendar", url: "https://cal.example.com/")],
+                spaces: [work, home]
+            ),
         ])
     }
 
@@ -136,8 +152,10 @@ final class SpacesExportTests: XCTestCase {
     func testAFolderWhoseParentIsGoneAndAFolderInItselfStillCome() {
         var space = SpacesExport.Space(name: "Odd")
         space.folders = [.init(id: "A", name: "Orphan", parent: "missing"), .init(id: "B", name: "Self", parent: "B")]
-        space.pins = [.init(title: "In orphan", url: "https://example.com/a", listed: true, folder: "A"),
-                      .init(title: "Lost", url: "https://example.com/b", listed: true, folder: "nowhere")]
+        space.pins = [
+            .init(title: "In orphan", url: "https://example.com/a", listed: true, folder: "A"),
+            .init(title: "Lost", url: "https://example.com/b", listed: true, folder: "nowhere"),
+        ]
         let roots = BookmarksFile.parse(SpacesExport.html(.init(profiles: [.init(name: "P", spaces: [space])])))
         let odd = roots.first?.children ?? []
         XCTAssertEqual(odd.map(\.title), ["Orphan", "Lost"])
@@ -146,10 +164,16 @@ final class SpacesExportTests: XCTestCase {
 
     func testSeveralProfilesNameTheirSharedFolders() {
         var bundle = sample()
-        bundle.profiles.append(.init(name: "Club", everySpace: [.init(title: "Chat", url: "https://chat.example.com/")],
-                                     spaces: [.init(name: "Games")]))
+        bundle.profiles.append(.init(
+            name: "Club",
+            everySpace: [.init(title: "Chat", url: "https://chat.example.com/")],
+            spaces: [.init(name: "Games")]
+        ))
         let roots = BookmarksFile.parse(SpacesExport.html(bundle))
-        XCTAssertEqual(roots.map(\.title), ["Every Space (Personal)", "Every Space (Club)", "Work & <Play>", "Home", "Games"])
+        XCTAssertEqual(
+            roots.map(\.title),
+            ["Every Space (Personal)", "Every Space (Club)", "Work & <Play>", "Home", "Games"]
+        )
     }
 
     // MARK: - Search's own file
@@ -159,7 +183,13 @@ final class SpacesExportTests: XCTestCase {
         let read = try XCTUnwrap(SpacesExport.bundle(SpacesExport.json(bundle)))
         XCTAssertEqual(read.profiles, bundle.profiles)
         XCTAssertNil(SpacesExport.bundle(Data(#"{"history": []}"#.utf8)))
-        XCTAssertNil(SpacesExport.bundle(Data(#"{"format": "other", "version": 1, "exported": "2026-01-01T00:00:00Z", "profiles": []}"#.utf8)))
+        XCTAssertNil(
+            SpacesExport
+                .bundle(Data(
+                    #"{"format": "other", "version": 1, "exported": "2026-01-01T00:00:00Z", "profiles": []}"#
+                        .utf8
+                ))
+        )
     }
 
     func testAFolderColorThatDoesntReadLeavesTheFileReadable() throws {
@@ -187,15 +217,21 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertEqual(PinTree.fromArc(work.pinned, into: []).folders.map(\.color), [2, 5])
         guard case .folder(let inner) = try XCTUnwrap(projects.items.first) else { return XCTFail("its folder first") }
         XCTAssertEqual(inner.items, [.item(.init(title: "Deep row", url: URL(string: "https://example.com/deep")!))])
-        XCTAssertEqual(work.pinned.last, .item(.init(title: "Loose row", url: URL(string: "https://example.com/loose")!)))
+        XCTAssertEqual(
+            work.pinned.last,
+            .item(.init(title: "Loose row", url: URL(string: "https://example.com/loose")!))
+        )
         XCTAssertEqual(work.open.map(\.item.title), ["Open one", "Grouped"])
         XCTAssertEqual(work.open.map(\.group), [nil, "Research"])
     }
 
     func testAnotherProfilesSharedPinsBecomeEachOfItsSpacesPins() {
         var bundle = sample()
-        bundle.profiles.append(.init(name: "Club", everySpace: [.init(title: "Chat", url: "https://chat.example.com/")],
-                                     spaces: [.init(name: "Games")]))
+        bundle.profiles.append(.init(
+            name: "Club",
+            everySpace: [.init(title: "Chat", url: "https://chat.example.com/")],
+            spaces: [.init(name: "Games")]
+        ))
         let sidebar = SpacesExport.sidebar(bundle)
         let games = sidebar.spaces.first { $0.name == "Games" }
         XCTAssertEqual(games?.profile, "Profile 1")

@@ -34,16 +34,23 @@ final class AccountListKeysTests: XCTestCase {
 
     private func list(on tab: UUID, offer: Bool = false) -> Browser.Suggesting {
         var list = Browser.Suggesting(
-            tab: tab, spot: CGRect(x: 40, y: 120, width: 280, height: 30),
+            tab: tab,
+            spot: CGRect(x: 40, y: 120, width: 280, height: 30),
             logins: [Kept(host: "mail.example.com", user: "ann"), Kept(host: "example.com", user: "bob")],
-            host: "mail.example.com", clear: false, appleOffer: offer ? "example.com" : nil)
+            host: "mail.example.com",
+            clear: false,
+            appleOffer: offer ? "example.com" : nil
+        )
         list.shown = Date().addingTimeInterval(-1)
         return list
     }
 
     func testTheRowsInTheOrderTheyAreDrawn() {
         var list = list(on: UUID(), offer: true)
-        list.apple = [AppleLogin(user: "cat", sites: ["mail.example.com"]), AppleLogin(user: "dan", sites: ["example.com"])]
+        list.apple = [
+            AppleLogin(user: "cat", sites: ["mail.example.com"]),
+            AppleLogin(user: "dan", sites: ["example.com"]),
+        ]
         list.appleHost = "mail.example.com"
         XCTAssertEqual(list.choices, [
             .login(Kept(host: "mail.example.com", user: "ann")),
@@ -69,12 +76,24 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(list.rows.othersFrom, 2)
         let apple = AppleLogin(user: "cat", sites: [list.host])
         list.apple = [apple, dan, other]
-        XCTAssertEqual(list.choices, [.passkey(cat), .passkey(ann), .apple(dan),
-                                      .login(list.logins[1]), .apple(other), .openApp])
+        XCTAssertEqual(list.choices, [
+            .passkey(cat),
+            .passkey(ann),
+            .apple(dan),
+            .login(list.logins[1]),
+            .apple(other),
+            .openApp,
+        ])
         XCTAssertEqual(list.rows.othersFrom, 3)
         list.passkeys = []
-        XCTAssertEqual(list.choices, [.login(list.logins[0]), .apple(apple), .apple(dan),
-                                      .login(list.logins[1]), .apple(other), .openApp])
+        XCTAssertEqual(list.choices, [
+            .login(list.logins[0]),
+            .apple(apple),
+            .apple(dan),
+            .login(list.logins[1]),
+            .apple(other),
+            .openApp,
+        ])
     }
 
     func testAPasskeyArrivingUnderTheHighlightNeverChangesWhatReturnPicks() throws {
@@ -102,10 +121,19 @@ final class AccountListKeysTests: XCTestCase {
         let keys = ["", prefix + "y", "ann"].enumerated().map {
             Passkeys.Offered(id: Data([UInt8($0.offset)]), name: $0.element, provider: nil)
         }
-        let list = Browser.Suggesting(tab: UUID(), spot: .zero, logins: logins,
-                                      passkeys: keys, host: host, clear: false)
+        let list = Browser.Suggesting(
+            tab: UUID(),
+            spot: .zero,
+            logins: logins,
+            passkeys: keys,
+            host: host,
+            clear: false
+        )
         XCTAssertEqual(keys.map(\.label), ["Passkey", prefix, "ann"])
-        XCTAssertEqual(list.choices, keys.map(Browser.Suggesting.Choice.passkey) + logins.map(Browser.Suggesting.Choice.login))
+        XCTAssertEqual(
+            list.choices,
+            keys.map(Browser.Suggesting.Choice.passkey) + logins.map(Browser.Suggesting.Choice.login)
+        )
         XCTAssertNil(list.rows.othersFrom)
     }
 
@@ -118,8 +146,15 @@ final class AccountListKeysTests: XCTestCase {
         list.appleOpen = true
         XCTAssertEqual(list.choices.last, .openApp)
         XCTAssertEqual(list.choices.count, 4)
-        var alone = Browser.Suggesting(tab: UUID(), spot: .zero, logins: [], host: "auth.example.com", clear: false,
-                                       appleHost: "auth.example.com", appleOpen: true)
+        var alone = Browser.Suggesting(
+            tab: UUID(),
+            spot: .zero,
+            logins: [],
+            host: "auth.example.com",
+            clear: false,
+            appleHost: "auth.example.com",
+            appleOpen: true
+        )
         alone.shown = Date().addingTimeInterval(-1)
         XCTAssertEqual(alone.choices, [.openApp], "a site with nothing kept still gets the row")
     }
@@ -134,8 +169,15 @@ final class AccountListKeysTests: XCTestCase {
         browser.applePasswords = ApplePasswords(makeLink: { link })
         let tab = UUID()
         browser.activeID = tab
-        var up = Browser.Suggesting(tab: tab, spot: CGRect(x: 40, y: 120, width: 280, height: 30), logins: [],
-                                    host: "auth.example.com", clear: false, appleHost: "auth.example.com", appleOpen: true)
+        var up = Browser.Suggesting(
+            tab: tab,
+            spot: CGRect(x: 40, y: 120, width: 280, height: 30),
+            logins: [],
+            host: "auth.example.com",
+            clear: false,
+            appleHost: "auth.example.com",
+            appleOpen: true
+        )
         up.shown = Date()
         browser.testSuggest(up)
         XCTAssertTrue(browser.moveChoice(by: 1))
@@ -176,7 +218,9 @@ final class AccountListKeysTests: XCTestCase {
 
     func testReturnTakesTheRowLit() async throws {
         let browser = browser()
-        defer { browser.closeAll(); browser.prefs.applePasswords = false }
+        defer { browser.closeAll()
+            browser.prefs.applePasswords = false
+        }
         browser.prefs.applePasswords = false
         let tab = UUID()
         browser.activeID = tab
@@ -217,15 +261,20 @@ final class AccountListKeysTests: XCTestCase {
 
     func testTypingNarrowsTheRows() {
         var list = list(on: UUID(), offer: true)
-        list.apple = [AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"]),
-                      AppleLogin(user: "dan", sites: ["example.com"])]
+        list.apple = [
+            AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"]),
+            AppleLogin(user: "dan", sites: ["example.com"]),
+        ]
         list.appleHost = "mail.example.com"
         XCTAssertEqual(list.choices.count, 5, "nothing typed: every account")
         list.typed = "b"
         XCTAssertEqual(list.choices, [.login(Kept(host: "example.com", user: "bob")), .offer])
         list.typed = "cat@"
-        XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
-                       "whatever the case")
+        XCTAssertEqual(
+            list.choices,
+            [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
+            "whatever the case"
+        )
         list.typed = "at"
         XCTAssertEqual(list.choices, [.offer], "the start of the name, not anywhere in it")
         list.typed = "  "

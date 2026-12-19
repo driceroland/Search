@@ -61,8 +61,12 @@ enum HistoryExport {
         for history in histories {
             history.settleLoad()
             for trace in history.everything() {
-                let entry = Entry(url: trace.url.absoluteString, title: trace.title,
-                                  visitsCount: trace.count, timeUsec: microseconds(trace.last))
+                let entry = Entry(
+                    url: trace.url.absoluteString,
+                    title: trace.title,
+                    visitsCount: trace.count,
+                    timeUsec: microseconds(trace.last)
+                )
                 guard let old = byKey[trace.key] else {
                     byKey[trace.key] = entry
                     continue

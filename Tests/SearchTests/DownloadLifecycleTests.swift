@@ -124,7 +124,10 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertFalse(browser.fetches.entries.contains { $0.id == originalID })
         XCTAssertEqual(try Data(contentsOf: destination), fixture.expectedBytes())
         XCTAssertTrue(fixture.ranges("/failure.bin").contains { Self.rangeOffset($0) > 0 })
-        XCTAssertTrue(fixture.cookies("/failure.bin").allSatisfy { $0?.contains("download-session=fixture-cookie") == true })
+        XCTAssertTrue(
+            fixture.cookies("/failure.bin")
+                .allSatisfy { $0?.contains("download-session=fixture-cookie") == true }
+        )
     }
 
     func testPauseResumeKeepsBytesAndDestination() async throws {
@@ -153,11 +156,17 @@ final class DownloadLifecycleTests: XCTestCase {
         // counts the bytes on disk.
         var ring: Double?
         let watching = browser.gauge.$fraction.sink { if let value = $0, ring == nil { ring = value } }
-        try await waitUntil { entry.completedBytes > 0 && ring != nil || browser.loot.kept.contains { $0.path == destination.path } }
+        try await waitUntil {
+            entry.completedBytes > 0 && ring != nil || browser.loot.kept.contains { $0.path == destination.path }
+        }
         watching.cancel()
         XCTAssertGreaterThanOrEqual(entry.completedBytes, pausedBytes, "the row started over after the resume")
         if let ring, entry.totalBytes > 0 {
-            XCTAssertGreaterThanOrEqual(ring, Double(pausedBytes) / Double(entry.totalBytes) - 0.02, "the ring started over after the resume")
+            XCTAssertGreaterThanOrEqual(
+                ring,
+                Double(pausedBytes) / Double(entry.totalBytes) - 0.02,
+                "the ring started over after the resume"
+            )
         }
         XCTAssertEqual(entry.id, originalID)
         XCTAssertEqual(entry.destination, destination)
@@ -166,7 +175,10 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertFalse(browser.fetches.entries.contains { $0.id == originalID })
         XCTAssertEqual(try Data(contentsOf: destination), fixture.expectedBytes())
         XCTAssertTrue(fixture.ranges("/range.bin").contains { Self.rangeOffset($0) > 0 })
-        XCTAssertTrue(fixture.cookies("/range.bin").allSatisfy { $0?.contains("download-session=fixture-cookie") == true })
+        XCTAssertTrue(
+            fixture.cookies("/range.bin")
+                .allSatisfy { $0?.contains("download-session=fixture-cookie") == true }
+        )
     }
 
     func testFailureWithoutResumeDataKeepsReasonAndCanRetryFromStart() async throws {
@@ -190,7 +202,10 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: keep.url), fixture.expectedBytes())
         XCTAssertEqual(fixture.count("/retry.bin"), 2)
         XCTAssertTrue(fixture.ranges("/retry.bin").allSatisfy { $0 == nil })
-        XCTAssertTrue(fixture.cookies("/retry.bin").allSatisfy { $0?.contains("download-session=fixture-cookie") == true })
+        XCTAssertTrue(
+            fixture.cookies("/retry.bin")
+                .allSatisfy { $0?.contains("download-session=fixture-cookie") == true }
+        )
     }
 
     /// Downloads refused by macOS (Don't Allow at its Downloads prompt):
@@ -204,7 +219,9 @@ final class DownloadLifecycleTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: refused.path)
         Browser.checksFolderForTest = { _ in true }
         var asked = 0
-        Browser.picksForTest = { name in asked += 1; return picked.appendingPathComponent(name) }
+        Browser.picksForTest = { name in asked += 1
+            return picked.appendingPathComponent(name)
+        }
         // The stand-ins are cleared in tearDown, after its downloads are
         // cancelled: cleared here, a download still running when a wait
         // timed out would reach the real save panel.
@@ -356,7 +373,10 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertTrue(browser.fetches.entries.isEmpty)
         XCTAssertTrue(browser.loot.kept.isEmpty)
         XCTAssertFalse(browser.history.everything(matching: "127.0.0.1").contains { $0.url == fixture.url("/page") })
-        XCTAssertTrue(fixture.cookies("/private.bin").contains { $0?.contains("download-session=fixture-cookie") == true })
+        XCTAssertTrue(
+            fixture.cookies("/private.bin")
+                .contains { $0?.contains("download-session=fixture-cookie") == true }
+        )
     }
 
     func testPDFSavedFromPrivatePageIsAnnouncedButNeverListed() async throws {
@@ -365,14 +385,24 @@ final class DownloadLifecycleTests: XCTestCase {
 
         // The list is what these two stay out of, so an ordinary tab must still reach it.
         let ordinary = try await openFixturePage()
-        browser.webView(ordinary.web, saveDataToFile: pdf, suggestedFilename: "kept.pdf",
-                        mimeType: "application/pdf", originatingURL: address)
+        browser.webView(
+            ordinary.web,
+            saveDataToFile: pdf,
+            suggestedFilename: "kept.pdf",
+            mimeType: "application/pdf",
+            originatingURL: address
+        )
         XCTAssertEqual(browser.loot.kept.map(\.name), ["kept.pdf"])
         browser.loot.forgetAll()
 
         let shy = browser.open(URL(string: "about:blank")!, foreground: true, from: Tab(shy: true))
-        browser.webView(shy.web, saveDataToFile: pdf, suggestedFilename: "shy.pdf",
-                        mimeType: "application/pdf", originatingURL: address)
+        browser.webView(
+            shy.web,
+            saveDataToFile: pdf,
+            suggestedFilename: "shy.pdf",
+            mimeType: "application/pdf",
+            originatingURL: address
+        )
         XCTAssertEqual(browser.announcement, "Saved shy.pdf")
         XCTAssertTrue(FileManager.default.fileExists(atPath: downloadFolder.appendingPathComponent("shy.pdf").path))
         XCTAssertTrue(browser.loot.kept.isEmpty, "a private tab's PDF left its name and host in downloads.json")
@@ -382,8 +412,13 @@ final class DownloadLifecycleTests: XCTestCase {
         // A page in a store that isn't kept, though no private tab holds it.
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
-        browser.webView(WKWebView(frame: .zero, configuration: configuration), saveDataToFile: pdf,
-                        suggestedFilename: "unkept.pdf", mimeType: "application/pdf", originatingURL: address)
+        browser.webView(
+            WKWebView(frame: .zero, configuration: configuration),
+            saveDataToFile: pdf,
+            suggestedFilename: "unkept.pdf",
+            mimeType: "application/pdf",
+            originatingURL: address
+        )
         XCTAssertEqual(browser.announcement, "Saved unkept.pdf")
         XCTAssertTrue(browser.loot.kept.isEmpty, "a PDF from a store that isn't kept was listed")
     }
@@ -427,15 +462,24 @@ final class DownloadLifecycleTests: XCTestCase {
         let tab = try await openFixturePage()
         let host = NSHostingView(rootView: DownloadsPanel(browser: browser, loot: browser.loot))
         host.frame = NSRect(x: 0, y: 0, width: 560, height: 680)
-        let offscreen = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 560, height: 680),
-                                 styleMask: [.borderless], backing: .buffered, defer: false)
+        let offscreen = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 560, height: 680),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         offscreen.isReleasedWhenClosed = false
         offscreen.contentView = host
         defer { offscreen.close() }
 
         let old = Keep(name: "old.zip", from: "example.test", path: "/tmp/old.zip", date: Date())
-        let done = Keep(name: "done.zip", from: "example.test", path: "/tmp/done.zip", date: Date(),
-                        address: "https://example.test/done.zip")
+        let done = Keep(
+            name: "done.zip",
+            from: "example.test",
+            path: "/tmp/done.zip",
+            date: Date(),
+            address: "https://example.test/done.zip"
+        )
         browser.loot.add(old)
         browser.loot.add(done)
         try await waitUntil { rowMenus(in: host) == [["Copy Address"]] }
@@ -454,8 +498,13 @@ final class DownloadLifecycleTests: XCTestCase {
     func testSavedPDFKeepsItsAddress() async throws {
         let address = URL(string: "https://example.test/paper.pdf")
         let tab = try await openFixturePage()
-        browser.webView(tab.web, saveDataToFile: Data("%PDF".utf8), suggestedFilename: "paper.pdf",
-                        mimeType: "application/pdf", originatingURL: address)
+        browser.webView(
+            tab.web,
+            saveDataToFile: Data("%PDF".utf8),
+            suggestedFilename: "paper.pdf",
+            mimeType: "application/pdf",
+            originatingURL: address
+        )
         XCTAssertEqual(browser.loot.kept.first?.address, address?.absoluteString)
     }
 
@@ -480,7 +529,12 @@ final class DownloadLifecycleTests: XCTestCase {
         line: UInt = #line
     ) async throws -> FetchEntry {
         let started = await requestDownload(path, from: tab.web, timeout: timeout)
-        let (download, entry) = try XCTUnwrap(started, "WebKit didn't start \(path) within \(timeout)s", file: file, line: line)
+        let (download, entry) = try XCTUnwrap(
+            started,
+            "WebKit didn't start \(path) within \(timeout)s",
+            file: file,
+            line: line
+        )
         return try XCTUnwrap(entry, "\(path) started but never got an entry (\(download))", file: file, line: line)
     }
 
@@ -499,7 +553,9 @@ final class DownloadLifecycleTests: XCTestCase {
                 // destination or failure callback can be lost on a cold runner.
                 self.browser.keep(download, from: webView)
                 let entry = self.browser.fetches.entry(for: download)
-                guard once.claim() else { download.cancel { _ in }; return }
+                guard once.claim() else { download.cancel { _ in }
+                    return
+                }
                 continuation.resume(returning: (download, entry))
             }
             // Off the main queue: a timer waiting there changed WebKit's
@@ -512,8 +568,8 @@ final class DownloadLifecycleTests: XCTestCase {
 
     // A loaded machine (the whole suite, a build alongside) can take many
     // seconds to start WebKit's download service; hosted runners more.
-    nonisolated private static let onCI = ProcessInfo.processInfo.environment["CI"] == "true"
-    nonisolated private static let startTimeout: TimeInterval = onCI ? 60 : 30
+    private nonisolated static let onCI = ProcessInfo.processInfo.environment["CI"] == "true"
+    private nonisolated static let startTimeout: TimeInterval = onCI ? 60 : 30
 
     /// What a right-click offers anywhere down the panel: the question AppKit
     /// asks when the button goes down, without a menu coming up.
@@ -521,8 +577,16 @@ final class DownloadLifecycleTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         return Set(stride(from: 0, to: host.bounds.height, by: 10).compactMap { y -> [String]? in
             let event = NSEvent.mouseEvent(
-                with: .rightMouseDown, location: NSPoint(x: host.bounds.midX, y: y), modifierFlags: [], timestamp: 0,
-                windowNumber: host.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                with: .rightMouseDown,
+                location: NSPoint(x: host.bounds.midX, y: y),
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: host.window?.windowNumber ?? 0,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
             return event.flatMap { host.menu(for: $0) }?.items.map(\.title)
         })
     }
@@ -557,7 +621,9 @@ final class DownloadLifecycleTests: XCTestCase {
     private func nothingShown(file: StaticString = #filePath, line: UInt = #line) throws {
         let shown = NSApp.windows.filter(\.isVisible)
         guard !shown.isEmpty || NSApp.isActive else { return }
-        for window in NSApp.windows { window.orderOut(nil); window.close() }
+        for window in NSApp.windows { window.orderOut(nil)
+            window.close()
+        }
         NSApp.hide(nil)
         XCTFail("a window was shown or the app came forward: \(shown)", file: file, line: line)
         throw WaitError.timedOut
@@ -578,12 +644,19 @@ final class DownloadLifecycleTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let entries = browser.fetches.entries.map { "\($0.name): \($0.state), \($0.completedBytes) bytes" }
-        XCTFail("Timed out waiting for the download state; entries: \(entries); completed: \(browser.loot.kept.map(\.name))", file: file, line: line)
+        XCTFail(
+            "Timed out waiting for the download state; entries: \(entries); completed: \(browser.loot.kept.map(\.name))",
+            file: file,
+            line: line
+        )
         throw WaitError.timedOut
     }
 
     private static func rangeOffset(_ header: String?) -> Int {
-        guard let header, let equals = header.firstIndex(of: "="), let dash = header.firstIndex(of: "-") else { return 0 }
+        guard
+            let header,
+            let equals = header.firstIndex(of: "="),
+            let dash = header.firstIndex(of: "-") else { return 0 }
         return Int(header[header.index(after: equals)..<dash]) ?? 0
     }
 
@@ -592,7 +665,8 @@ final class DownloadLifecycleTests: XCTestCase {
         private let lock = NSLock()
         private var done = false
         func claim() -> Bool {
-            lock.lock(); defer { lock.unlock() }
+            lock.lock()
+            defer { lock.unlock() }
             if done { return false }
             done = true
             return true

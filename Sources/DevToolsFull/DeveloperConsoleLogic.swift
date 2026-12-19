@@ -56,14 +56,24 @@ enum ConsoleErrorStack {
             place = line
         }
         if place == "[native code]" || place == "native" {
-            return ConsoleCallFrame(functionName: name.isEmpty ? "[native code]" : name, url: "", lineNumber: 0, columnNumber: 0)
+            return ConsoleCallFrame(
+                functionName: name.isEmpty ? "[native code]" : name,
+                url: "",
+                lineNumber: 0,
+                columnNumber: 0
+            )
         }
         guard let location = location(place) else { return nil }
         // JavaScriptCore names top-level code "global code" and module
         // bodies "module code"; Chrome shows both as (anonymous).
         if name == "global code" || name == "module code" || name == "eval code" { name = "" }
         if name.hasPrefix("async ") { name = String(name.dropFirst(6)) }
-        return ConsoleCallFrame(functionName: name, url: location.url, lineNumber: location.line, columnNumber: location.column)
+        return ConsoleCallFrame(
+            functionName: name,
+            url: location.url,
+            lineNumber: location.line,
+            columnNumber: location.column
+        )
     }
 
     /// `url:line:column` or `url:line`; anything else is not a frame.
@@ -99,7 +109,8 @@ struct ConsoleLink: Equatable {
 enum ConsoleLinks {
     private static let pattern = try! NSRegularExpression(
         pattern: #"\b(?:https?|file|wss?|ftp|chrome-extension|safari-web-extension|webkit-masked-url)://[^\s"'<>`{}|\\^]+"#,
-        options: [.caseInsensitive])
+        options: [.caseInsensitive]
+    )
 
     static func find(in text: String) -> [ConsoleLink] {
         guard text.contains("://") else { return [] }
@@ -147,8 +158,11 @@ enum ConsoleLinks {
             var components = URLComponents()
             components.scheme = "search-console"
             components.host = "source"
-            components.queryItems = [URLQueryItem(name: "url", value: link.url), URLQueryItem(name: "line", value: String(line)),
-                                     URLQueryItem(name: "column", value: link.column.map(String.init))]
+            components.queryItems = [
+                URLQueryItem(name: "url", value: link.url),
+                URLQueryItem(name: "line", value: String(line)),
+                URLQueryItem(name: "column", value: link.column.map(String.init)),
+            ]
             return components.url
         }
         return URL(string: link.url)
@@ -156,10 +170,12 @@ enum ConsoleLinks {
 
     /// The file and line of a `search-console://source` link.
     static func source(_ url: URL) -> (url: String, line: Int)? {
-        guard url.scheme == "search-console", url.host() == "source",
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let address = items.first(where: { $0.name == "url" })?.value,
-              let line = items.first(where: { $0.name == "line" })?.value.flatMap({ Int($0) }) else { return nil }
+        guard
+            url.scheme == "search-console",
+            url.host() == "source",
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+            let address = items.first(where: { $0.name == "url" })?.value,
+            let line = items.first(where: { $0.name == "line" })?.value.flatMap({ Int($0) }) else { return nil }
         return (address, line)
     }
 }
@@ -174,7 +190,7 @@ enum ConsoleHistory {
     static let limit = 300
 
     /// This run's, shared by the sessions of tabs that aren't private.
-    nonisolated(unsafe) private static var kept: [String] = []
+    private nonisolated(unsafe) static var kept: [String] = []
 
     static func load() -> [String] { kept }
 
@@ -182,7 +198,9 @@ enum ConsoleHistory {
 
     static func appending(_ expression: String, to history: [String]) -> [String] {
         let entry = String(expression.prefix(20_000))
-        guard !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, history.last != entry else { return history }
+        guard
+            !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            history.last != entry else { return history }
         return Array((history + [entry]).suffix(limit))
     }
 }
@@ -216,8 +234,11 @@ enum ConsoleFind {
         guard !query.isEmpty else { return [] }
         var output = [Range<String.Index>]()
         var start = text.startIndex
-        while start < text.endIndex, output.count < 1000,
-              let found = text.range(of: query, options: [.caseInsensitive], range: start..<text.endIndex) {
+        while
+            start < text.endIndex,
+            output.count < 1000,
+            let found = text.range(of: query, options: [.caseInsensitive], range: start..<text.endIndex)
+        {
             output.append(found)
             start = found.isEmpty ? text.index(after: found.lowerBound) : found.upperBound
         }
@@ -228,7 +249,10 @@ enum ConsoleFind {
         guard !query.isEmpty else { return [] }
         var output = [ConsoleFindMatch]()
         for row in rows {
-            for index in ranges(of: query, in: row.text).indices { output.append(ConsoleFindMatch(row: row.id, occurrence: index)) }
+            for index in ranges(of: query, in: row.text).indices { output.append(ConsoleFindMatch(
+                row: row.id,
+                occurrence: index
+            )) }
             if output.count >= 10_000 { break }
         }
         return output
@@ -254,8 +278,11 @@ enum ConsolePropertyPath {
             } else if isIdentifier(name) {
                 output += output.isEmpty ? name : "." + name
             } else {
-                let data = (try? JSONSerialization.data(withJSONObject: [name], options: [.withoutEscapingSlashes])) ?? Data()
-                let quoted = String(data: data, encoding: .utf8).map { String($0.dropFirst().dropLast()) } ?? "\"\(name)\""
+                let data = (try? JSONSerialization.data(withJSONObject: [name], options: [.withoutEscapingSlashes])) ??
+                    Data()
+                let quoted = String(data: data, encoding: .utf8).map { String(
+                    $0.dropFirst().dropLast()
+                ) } ?? "\"\(name)\""
                 output += "[" + quoted + "]"
             }
         }
@@ -263,8 +290,9 @@ enum ConsolePropertyPath {
     }
 
     static func isIdentifier(_ name: String) -> Bool {
-        guard let first = name.unicodeScalars.first,
-              CharacterSet.letters.contains(first) || first == "_" || first == "$" else { return false }
+        guard
+            let first = name.unicodeScalars.first,
+            CharacterSet.letters.contains(first) || first == "_" || first == "$" else { return false }
         return name.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "$" }
     }
 }
@@ -281,7 +309,13 @@ extension ConsoleFormat {
         let whole = seconds.rounded(.down)
         let parts = calendar.dateComponents([.hour, .minute, .second], from: Date(timeIntervalSince1970: whole))
         let milliseconds = min(999, max(0, Int(((seconds - whole) * 1000).rounded())))
-        return String(format: "%02d:%02d:%02d.%03d", parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0, milliseconds)
+        return String(
+            format: "%02d:%02d:%02d.%03d",
+            parts.hour ?? 0,
+            parts.minute ?? 0,
+            parts.second ?? 0,
+            milliseconds
+        )
     }
 }
 
@@ -304,8 +338,17 @@ struct ConsoleExecutionContext: Identifiable, Equatable, Hashable {
     /// The worker's script address.
     var url = ""
 
-    init(contextID: Int, targetID: String?, name: String, frameName: String, isTop: Bool, isContentScript: Bool, depth: Int,
-         isWorker: Bool = false, url: String = "") {
+    init(
+        contextID: Int,
+        targetID: String?,
+        name: String,
+        frameName: String,
+        isTop: Bool,
+        isContentScript: Bool,
+        depth: Int,
+        isWorker: Bool = false,
+        url: String = ""
+    ) {
         self.contextID = contextID
         self.targetID = targetID
         self.name = name
@@ -399,8 +442,22 @@ struct ConsoleNodeTree: Equatable {
 enum ConsoleNodeMarkup {
     enum Kind: Equatable { case punctuation, tag, attribute, value, text, comment }
 
-    static let voidElements: Set<String> = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
-                                            "param", "source", "track", "wbr"]
+    static let voidElements: Set<String> = [
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    ]
 
     static func opening(_ node: ConsoleNodeSummary, open: Bool) -> [(String, Kind)] {
         switch node.type {

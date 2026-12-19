@@ -13,7 +13,8 @@ enum HistoryPick {
         guard let end = order.firstIndex(of: key) else { return }
         if shift {
             picking = true
-            let startKey = anchor ?? picked.min(by: { (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0) }) ?? key
+            let startKey = anchor ?? picked
+                .min(by: { (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0) }) ?? key
             let start = order.firstIndex(of: startKey) ?? end
             let span = Set(order[min(start, end)...max(start, end)])
             picked = command ? picked.union(span) : span
@@ -61,8 +62,10 @@ enum HistoryPickKeys {
                 handlers.cancel()
                 return nil
             }
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-               event.charactersIgnoringModifiers?.lowercased() == "a" {
+            if
+                event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
+                event.charactersIgnoringModifiers?.lowercased() == "a"
+            {
                 handlers.selectAll()
                 return nil
             }

@@ -35,14 +35,19 @@ final class SiteDataReloadTests: XCTestCase {
         let web = view(in: .nonPersistent())
         var prompts = 0
         for _ in 0..<2 {
-            SiteDataReload.run(site: "example.com", in: web.configuration.websiteDataStore, over: web,
-                               stillThere: { true }, reload: { XCTFail("A cancelled reset reloaded the page") },
-                               present: { alert, _, reply in
-                prompts += 1
-                XCTAssertEqual(alert.messageText, "Clear data for example.com and reload?")
-                XCTAssertFalse(alert.showsSuppressionButton)
-                reply(.alertSecondButtonReturn)
-            })
+            SiteDataReload.run(
+                site: "example.com",
+                in: web.configuration.websiteDataStore,
+                over: web,
+                stillThere: { true },
+                reload: { XCTFail("A cancelled reset reloaded the page") },
+                present: { alert, _, reply in
+                    prompts += 1
+                    XCTAssertEqual(alert.messageText, "Clear data for example.com and reload?")
+                    XCTAssertFalse(alert.showsSuppressionButton)
+                    reply(.alertSecondButtonReturn)
+                }
+            )
         }
         XCTAssertEqual(prompts, 2)
     }
@@ -63,10 +68,10 @@ final class SiteDataReloadTests: XCTestCase {
         try await open(otherStore, at: address)
         for web in [target, otherSite, otherStore] {
             _ = try await web.evaluateJavaScript("""
-                localStorage.setItem('kept', 'yes');
-                sessionStorage.setItem('kept', 'yes');
-                document.cookie = 'searchTest=kept; path=/';
-                """)
+            localStorage.setItem('kept', 'yes');
+            sessionStorage.setItem('kept', 'yes');
+            document.cookie = 'searchTest=kept; path=/';
+            """)
             let hasData = try await data(in: web)
             XCTAssertEqual(hasData, "yes|yes|searchTest=kept")
         }
@@ -74,10 +79,16 @@ final class SiteDataReloadTests: XCTestCase {
         let delegate = Navigation { loaded.fulfill() }
         target.navigationDelegate = delegate
         let site = try XCTUnwrap(SiteDataReload.site(at: address))
-        SiteDataReload.run(site: site, in: store, over: target, stillThere: { true },
-                           reload: { target.reloadFromOrigin() }, present: { _, _, reply in
-            reply(.alertFirstButtonReturn)
-        })
+        SiteDataReload.run(
+            site: site,
+            in: store,
+            over: target,
+            stillThere: { true },
+            reload: { target.reloadFromOrigin() },
+            present: { _, _, reply in
+                reply(.alertFirstButtonReturn)
+            }
+        )
         await fulfillment(of: [loaded], timeout: 10)
         withExtendedLifetime(delegate) {}
         let reset = try await data(in: target)
@@ -131,7 +142,10 @@ final class SiteDataReloadTests: XCTestCase {
     }
 
     private func data(in web: WKWebView) async throws -> String? {
-        try await web.evaluateJavaScript("[localStorage.getItem('kept'), sessionStorage.getItem('kept'), document.cookie].join('|')") as? String
+        try await web
+            .evaluateJavaScript(
+                "[localStorage.getItem('kept'), sessionStorage.getItem('kept'), document.cookie].join('|')"
+            ) as? String
     }
 
     private final class Navigation: NSObject, WKNavigationDelegate {

@@ -35,7 +35,11 @@ final class SharedPinReuseTests: XCTestCase {
         try await withSharedPlayer { scene in
             let (browser, window, pin, web) = (scene.browser, scene.window, scene.pin, scene.web)
             browser.switchSpace(to: scene.second)
-            XCTAssertEqual(browser.activeID, scene.other, "The second space keeps its own tab in front; \(front(scene))")
+            XCTAssertEqual(
+                browser.activeID,
+                scene.other,
+                "The second space keeps its own tab in front; \(front(scene))"
+            )
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
             browser.select(pin)
             XCTAssertTrue(browser.active === pin, front(scene))
@@ -43,7 +47,8 @@ final class SharedPinReuseTests: XCTestCase {
             try await waitFor { web.superview is StageView && web.window === window }
             let stage = try XCTUnwrap(web.superview as? StageView, "The pin's page is on the window's stage")
 
-            _ = try await web.evaluateJavaScript("window.pauses = 0; v.addEventListener('pause', () => window.pauses++); true")
+            _ = try await web
+                .evaluateJavaScript("window.pauses = 0; v.addEventListener('pause', () => window.pauses++); true")
             let before = try await web.evaluateJavaScript("v.currentTime") as? Double
             let time = try XCTUnwrap(before)
             XCTAssertGreaterThan(time, 0)
@@ -67,7 +72,8 @@ final class SharedPinReuseTests: XCTestCase {
             XCTAssertFalse(scene.loadedAgain(), "Nothing loads again when the space is switched or the pin picked")
             XCTAssertNil(browser.floating)
             XCTAssertNil(browser.pictured)
-            let intact = try await web.evaluateJavaScript("marker === 73 && location.pathname === '/watch' && scrollY === 180 && !v.paused")
+            let intact = try await web
+                .evaluateJavaScript("marker === 73 && location.pathname === '/watch' && scrollY === 180 && !v.paused")
             XCTAssertEqual(intact as? Bool, true, "The same document, where it was scrolled to, still playing")
         }
     }
@@ -112,12 +118,12 @@ final class SharedPinReuseTests: XCTestCase {
             // presentation changes as WebKit's would, and nothing more (as
             // FloatUnseenTests has it).
             _ = try await inPage(web, """
-                Object.defineProperties(document.querySelector('video'), {
-                    webkitPresentationMode: {value: 'inline', writable: true},
-                    webkitSupportsPresentationMode: {value: function () { return true; }},
-                    webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
-                }); true;
-                """)
+            Object.defineProperties(document.querySelector('video'), {
+                webkitPresentationMode: {value: 'inline', writable: true},
+                webkitSupportsPresentationMode: {value: function () { return true; }},
+                webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
+            }); true;
+            """)
             pin.noisy = true
             browser.switchSpace(to: scene.second)
             XCTAssertEqual(browser.activeID, scene.other, front(scene))
@@ -131,13 +137,17 @@ final class SharedPinReuseTests: XCTestCase {
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page came along to the second space")
 
             browser.switchSpace(to: scene.first)
-            XCTAssertTrue(browser.active === pin, "The first space still has the pin in front, with its page; \(front(scene))")
+            XCTAssertTrue(
+                browser.active === pin,
+                "The first space still has the pin in front, with its page; \(front(scene))"
+            )
             XCTAssertNil(browser.pictured)
             try await waitFor { try await self.presentation(web) == "inline" }
             let mode = try await presentation(web)
             XCTAssertEqual(mode, "inline", "The video is back in its page")
             XCTAssertFalse(scene.loadedAgain())
-            let intact = try await web.evaluateJavaScript("marker === 73 && location.pathname === '/watch' && !v.paused")
+            let intact = try await web
+                .evaluateJavaScript("marker === 73 && location.pathname === '/watch' && !v.paused")
             XCTAssertEqual(intact as? Bool, true)
         }
     }
@@ -168,13 +178,23 @@ final class SharedPinReuseTests: XCTestCase {
     /// on one Mac and another on the next. Every setting the scene stands on
     /// is set here and put back after, whatever the Mac or an earlier test
     /// left it at.
-    private func withSharedPlayer(floats: Bool = false, style: FloatStyle = .search,
-                                  _ body: (Scene) async throws -> Void) async throws {
+    private func withSharedPlayer(
+        floats: Bool = false,
+        style: FloatStyle = .search,
+        _ body: (Scene) async throws -> Void
+    ) async throws {
         let browser = Browser(record: WindowRecord())
         browser.leaveFiles()
         let prefs = browser.prefs
         let saved = (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView)
-        let player = (prefs.sidebar, prefs.showsPlayer, prefs.sideIcons, prefs.narrowed, prefs.iconsOpened, prefs.iconsTurnedByFold)
+        let player = (
+            prefs.sidebar,
+            prefs.showsPlayer,
+            prefs.sideIcons,
+            prefs.narrowed,
+            prefs.iconsOpened,
+            prefs.iconsTurnedByFold
+        )
         prefs.sidebar = true
         prefs.showsPlayer = true
         prefs.sideIcons = false
@@ -193,8 +213,12 @@ final class SharedPinReuseTests: XCTestCase {
         Float.benchAway = NSPoint(x: -30000, y: -30000)
         Players.benchHosts.insert("shared-pin-reuse.invalid")
         let first = browser.spaceID
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 550),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 550),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer {
             if browser.floating != nil { browser.land(covering: false) }
@@ -208,7 +232,14 @@ final class SharedPinReuseTests: XCTestCase {
             Float.benchAway = floatPosition
             Players.benchHosts = hosts
             prefs.floatStyle = floatStyle
-            (prefs.sidebar, prefs.showsPlayer, prefs.sideIcons, prefs.narrowed, prefs.iconsOpened, prefs.iconsTurnedByFold) = player
+            (
+                prefs.sidebar,
+                prefs.showsPlayer,
+                prefs.sideIcons,
+                prefs.narrowed,
+                prefs.iconsOpened,
+                prefs.iconsTurnedByFold
+            ) = player
             (prefs.usesSpaces, prefs.sharesPins, prefs.pinsSameTab, prefs.floatsOnLeave, prefs.splitView) = saved
         }
 
@@ -238,15 +269,15 @@ final class SharedPinReuseTests: XCTestCase {
         let home = try XCTUnwrap(URL(string: "https://shared-pin-reuse.invalid/home"))
         try await waitFor { !web.isLoading }
         web.loadHTMLString("""
-            <style>body{height:4000px}video{width:640px;height:360px}</style><video muted playsinline></video>
-            <script>
-            const v = document.querySelector('video'), c = document.createElement('canvas');
-            let n = 0;
-            setInterval(() => { const g = c.getContext('2d'); g.fillStyle = n++ % 2 ? 'red' : 'blue';
-                               g.fillRect(0, 0, 100, 100); }, 40);
-            v.srcObject = c.captureStream(25); v.play();
-            </script>
-            """, baseURL: home)
+        <style>body{height:4000px}video{width:640px;height:360px}</style><video muted playsinline></video>
+        <script>
+        const v = document.querySelector('video'), c = document.createElement('canvas');
+        let n = 0;
+        setInterval(() => { const g = c.getContext('2d'); g.fillStyle = n++ % 2 ? 'red' : 'blue';
+                           g.fillRect(0, 0, 100, 100); }, 40);
+        v.srcObject = c.captureStream(25); v.play();
+        </script>
+        """, baseURL: home)
         try await waitFor { try await web.evaluateJavaScript("v.currentTime > 0") as? Bool == true }
         let started = try await web.evaluateJavaScript("v.currentTime > 0") as? Bool
         // Not a failure of the same tab: on a Mac whose WebKit plays no
@@ -257,14 +288,23 @@ final class SharedPinReuseTests: XCTestCase {
         browser.shareEverywhere(pin)
         XCTAssertTrue(pin.everywhere, "The pin is one every space shows")
         XCTAssertEqual(pin.home, home)
-        _ = try await web.evaluateJavaScript("history.pushState({}, '', '/watch'); window.marker = 73; scrollTo(0,180); true")
+        _ = try await web
+            .evaluateJavaScript("history.pushState({}, '', '/watch'); window.marker = 73; scrollTo(0,180); true")
         var loadedAgain = false
         let navigation = web.observe(\.isLoading, options: [.new]) { _, change in
             if change.newValue == true { loadedAgain = true }
         }
         defer { navigation.invalidate() }
-        try await body(Scene(browser: browser, window: window, pin: pin, web: web, first: first, second: second.id,
-                             other: other, loadedAgain: { loadedAgain }))
+        try await body(Scene(
+            browser: browser,
+            window: window,
+            pin: pin,
+            web: web,
+            first: first,
+            second: second.id,
+            other: other,
+            loadedAgain: { loadedAgain }
+        ))
     }
 
     /// What is in front, for a failure to say: two tab ids that differ tell
@@ -314,18 +354,24 @@ final class SharedPinReuseTests: XCTestCase {
     /// after it, hears of the same change right behind.
     private func hearThenMute(_ web: WKWebView) async throws {
         _ = try await inPage(web, """
-            window.__testToldVolume = false;
-            document.addEventListener('volumechange', function () { window.__testToldVolume = true; }, true);
-            document.querySelector('video').muted = false; true;
-            """)
+        window.__testToldVolume = false;
+        document.addEventListener('volumechange', function () { window.__testToldVolume = true; }, true);
+        document.querySelector('video').muted = false; true;
+        """)
         try await waitFor {
-            try await self.inPage(web, "var v = document.querySelector('video'); !v.paused && !v.muted && window.__testToldVolume") as? Bool == true
+            try await self.inPage(
+                web,
+                "var v = document.querySelector('video'); !v.paused && !v.muted && window.__testToldVolume"
+            ) as? Bool == true
         }
         _ = try await inPage(web, "document.querySelector('video').muted = true; true;")
         try await waitFor {
             try await self.inPage(web, "var v = document.querySelector('video'); !v.paused && v.muted") as? Bool == true
         }
-        let heard = try await inPage(web, "var v = document.querySelector('video'); v.muted && window.__officeFloatHeard(v)") as? Bool
+        let heard = try await inPage(
+            web,
+            "var v = document.querySelector('video'); v.muted && window.__officeFloatHeard(v)"
+        ) as? Bool
         XCTAssertEqual(heard, true, "The video was heard before it was muted")
     }
 

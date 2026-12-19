@@ -25,12 +25,17 @@ enum SourceOutline {
                 while k < u.count {
                     for name in ["script", "style"] {
                         let open = Array("<\(name)".utf16)
-                        guard k + open.count < u.count, zip(open, u[k..<(k + open.count)]).allSatisfy({ $0 == ($1 | (($1 >= 65 && $1 <= 90) ? 0x20 : 0)) }) else { continue }
+                        guard
+                            k + open.count < u.count,
+                            zip(open, u[k..<(k + open.count)])
+                                .allSatisfy({ $0 == ($1 | (($1 >= 65 && $1 <= 90) ? 0x20 : 0)) }) else { continue }
                         var body = k + open.count
                         while body < u.count, u[body] != 62 { body += 1 }
                         body += 1
                         let end = SourceHighlighter.rawTextEnd(u, from: min(body, u.count), name: name)
-                        if body < end { symbols += name == "script" ? javascript(u, body, end) : cssRange(u, body, end) }
+                        if
+                            body <
+                            end { symbols += name == "script" ? javascript(u, body, end) : cssRange(u, body, end) }
                         k = end
                     }
                     k += 1
@@ -49,7 +54,9 @@ enum SourceOutline {
         let all = JSLexer.lex(u, start: start, end: end)
         let lexemes = all.filter { !$0.isComment }
         var symbols: [SourceSymbol] = []
-        func text(_ n: Int) -> String? { n >= 0 && n < lexemes.count ? string(u, lexemes[n].start, lexemes[n].end) : nil }
+        func text(_ n: Int) -> String? { n >= 0 && n < lexemes
+            .count ? string(u, lexemes[n].start, lexemes[n].end) : nil
+        }
         func isWord(_ n: Int) -> Bool { n >= 0 && n < lexemes.count && lexemes[n].kind == .identifier }
         /// The parameters from the `(` at `n`, run together: "(a, b)". And
         /// the index just past the `)`.
@@ -81,7 +88,7 @@ enum SourceOutline {
                 }
             } else if lexemes[n].kind == .keyword, t == "class", isWord(n + 1) {
                 symbols.append(SourceSymbol(name: "class " + text(n + 1)!, offset: lexemes[n + 1].start))
-            } else if isWord(n) || (lexemes[n].kind == .keyword && n > 0 && (text(n - 1) == "." )) {
+            } else if isWord(n) || (lexemes[n].kind == .keyword && n > 0 && (text(n - 1) == ".")) {
                 let next = text(n + 1)
                 // name = function (…), name: function (…), name = (…) =>, name = x =>
                 if next == "=" || next == ":" {
@@ -101,12 +108,21 @@ enum SourceOutline {
                     if let params {
                         // a.b.c = function …: the whole name.
                         var first = n
-                        while first >= 2, text(first - 1) == ".", lexemes[first - 2].kind == .identifier || lexemes[first - 2].kind == .keyword { first -= 2 }
+                        while
+                            first >= 2,
+                            text(first - 1) == ".",
+                            lexemes[first - 2].kind == .identifier || lexemes[first - 2]
+                                .kind == .keyword { first -= 2 }
                         let name = (first..<(n + 1)).compactMap(text).joined()
                         symbols.append(SourceSymbol(name: name + params, offset: lexemes[first].start))
                     }
-                } else if next == "(", let previous = text(n - 1), ["{", "}", ";", "static", "async", "get", "set", "*"].contains(previous),
-                          let (params, after) = parameters(n + 1), text(after) == "{" {
+                } else if
+                    next == "(",
+                    let previous = text(n - 1),
+                    ["{", "}", ";", "static", "async", "get", "set", "*"].contains(previous),
+                    let (params, after) = parameters(n + 1),
+                    text(after) == "{"
+                {
                     // A method in a class or an object.
                     symbols.append(SourceSymbol(name: t + params, offset: lexemes[n].start))
                 }
@@ -130,12 +146,16 @@ enum SourceOutline {
                 if statement == k - 2 || statement >= k - 2 { statement = k }
                 continue
             }
-            if c == 34 || c == 39 { k = SourceHighlighter.cssStringEnd(u, k, end); continue }
+            if c == 34 || c == 39 { k = SourceHighlighter.cssStringEnd(u, k, end)
+                continue
+            }
             if c == 123 || c == 125 || c == 59 {
                 if c == 123 {
-                    let words = string(u, statement, k).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+                    let words = string(u, statement, k).split(whereSeparator: { $0.isWhitespace })
+                        .joined(separator: " ")
                     // Strip a comment that sat before the selector.
-                    let name = words.replacingOccurrences(of: #"/\*.*?\*/"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+                    let name = words.replacingOccurrences(of: #"/\*.*?\*/"#, with: "", options: .regularExpression)
+                        .trimmingCharacters(in: .whitespaces)
                     if !name.isEmpty {
                         var at = statement
                         while at < k, SourceLexing.isSpace(u[at]) || SourceLexing.isNewline(u[at]) { at += 1 }
@@ -168,7 +188,11 @@ enum QuickOpenMatch {
             if found == previous + 1 { points += 5 }
             if found == 0 { points += 8 } else {
                 let before = original[found - 1]
-                if "/._-?=&".unicodeScalars.contains(before) || (CharacterSet.uppercaseLetters.contains(original[found]) && CharacterSet.lowercaseLetters.contains(before)) { points += 4 }
+                if
+                    "/._-?=&".unicodeScalars
+                        .contains(before) ||
+                        (CharacterSet.uppercaseLetters.contains(original[found]) && CharacterSet.lowercaseLetters
+                            .contains(before)) { points += 4 }
             }
             score += points
             previous = found
@@ -296,32 +320,56 @@ final class SourceQuickOpenView: NSView, NSTextFieldDelegate, NSTableViewDataSou
     func refresh() {
         let text = field.stringValue
         if text.hasPrefix(":") {
-            let parts = text.dropFirst().split(separator: ":", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let parts = text.dropFirst().split(separator: ":", omittingEmptySubsequences: false)
+                .map { Int($0.trimmingCharacters(in: .whitespaces)) }
             field.placeholderString = nil
             if let line = parts.first ?? nil {
                 let column = parts.count > 1 ? (parts[1] ?? 1) : 1
                 let clamped = min(max(line, 1), lineCount())
-                rows = [Row(title: parts.count > 1 ? "Go to line \(clamped) and column \(column)." : "Go to line \(clamped).", detail: "") { [weak self] in
+                rows = [Row(
+                    title: parts.count > 1 ? "Go to line \(clamped) and column \(column)." : "Go to line \(clamped).",
+                    detail: ""
+                ) { [weak self] in
                     self?.goToLine(clamped, column)
                 }]
             } else {
-                rows = [Row(title: "Current line: \(currentLine()). Type a line number between 1 and \(lineCount()) to navigate to.", detail: "") {}]
+                rows = [Row(
+                    title: "Current line: \(currentLine()). Type a line number between 1 and \(lineCount()) to navigate to.",
+                    detail: ""
+                ) {}]
             }
         } else if text.hasPrefix("@") {
             let query = String(text.dropFirst())
             let found = symbols()
-            let scored = query.isEmpty ? found.map { ($0, 0) } : found.compactMap { symbol in QuickOpenMatch.score(query, symbol.name).map { (symbol, $0) } }.sorted { $0.1 > $1.1 }
-            rows = scored.prefix(500).map { symbol, _ in Row(title: symbol.name, detail: "") { [weak self] in self?.goToOffset(symbol.offset) } }
-            if rows.isEmpty { rows = [Row(title: found.isEmpty ? "No symbols in this file" : "No results found", detail: "") {}] }
+            let scored = query.isEmpty ? found.map { ($0, 0) } : found.compactMap { symbol in QuickOpenMatch.score(
+                query,
+                symbol.name
+            ).map { (symbol, $0) } }.sorted { $0.1 > $1.1 }
+            rows = scored.prefix(500)
+                .map { symbol, _ in Row(title: symbol.name, detail: "") { [weak self] in
+                    self?.goToOffset(symbol.offset)
+                } }
+            if rows.isEmpty { rows = [Row(
+                title: found.isEmpty ? "No symbols in this file" : "No results found",
+                detail: ""
+            ) {}] }
         } else {
             let location = QuickOpenMatch.location(text.trimmingCharacters(in: .whitespaces))
             let query = location.name
             let found = files()
             let scored = query.isEmpty ? found.map { ($0, 0) } : found.compactMap { file in
-                (QuickOpenMatch.score(query, file.name) ?? QuickOpenMatch.score(query, file.detail + file.name).map { $0 / 2 }).map { (file, $0) }
+                (QuickOpenMatch.score(query, file.name) ?? QuickOpenMatch.score(query, file.detail + file.name)
+                    .map { $0 / 2 }).map { (
+                    file,
+                    $0
+                ) }
             }.sorted { $0.1 > $1.1 }
             rows = scored.prefix(500).map { file, _ in
-                Row(title: file.name, detail: file.detail) { [weak self] in self?.openFile(file.id, location.line, location.column) }
+                Row(title: file.name, detail: file.detail) { [weak self] in self?.openFile(
+                    file.id,
+                    location.line,
+                    location.column
+                ) }
             }
             if rows.isEmpty { rows = [Row(title: "No results found", detail: "") {}] }
         }
@@ -335,9 +383,15 @@ final class SourceQuickOpenView: NSView, NSTextFieldDelegate, NSTableViewDataSou
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let label = NSTextField(labelWithString: "")
         let item = rows[row]
-        let title = NSMutableAttributedString(string: item.title, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor])
+        let title = NSMutableAttributedString(
+            string: item.title,
+            attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor]
+        )
         if !item.detail.isEmpty {
-            title.append(NSAttributedString(string: "  " + item.detail, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+            title.append(NSAttributedString(
+                string: "  " + item.detail,
+                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+            ))
         }
         label.attributedStringValue = title
         label.lineBreakMode = .byTruncatingMiddle

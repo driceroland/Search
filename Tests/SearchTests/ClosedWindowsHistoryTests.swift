@@ -33,7 +33,10 @@ final class ClosedWindowsHistoryTests: XCTestCase {
 
     func testClosedWindowCountsEveryTab() {
         let profile = UUID()
-        ClosedWindows.remember(record(row(["https://a.example", "https://b.example"], pinned: ["https://a.example"])), profileID: profile)
+        ClosedWindows.remember(
+            record(row(["https://a.example", "https://b.example"], pinned: ["https://a.example"])),
+            profileID: profile
+        )
         let entries = ClosedWindows.all(profileID: profile)
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.tabCount, 2, "pinned and ordinary tabs both count toward Multiple Tabs (N)")
@@ -44,8 +47,14 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         let someoneElses = UUID()
         ClosedWindows.remember(record(row(["https://mine.example"])), profileID: mine)
         ClosedWindows.remember(record(row(["https://theirs.example"])), profileID: someoneElses)
-        XCTAssertEqual(ClosedWindows.all(profileID: mine).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://mine.example"])
-        XCTAssertEqual(ClosedWindows.all(profileID: someoneElses).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url), ["https://theirs.example"])
+        XCTAssertEqual(
+            ClosedWindows.all(profileID: mine).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url),
+            ["https://mine.example"]
+        )
+        XCTAssertEqual(
+            ClosedWindows.all(profileID: someoneElses).map(\.record.rows[Space.firstID.uuidString]?.tabs.first?.url),
+            ["https://theirs.example"]
+        )
     }
 
     func testNewestFirst() {
@@ -54,7 +63,10 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         ClosedWindows.remember(record(row(["https://second.example"])), profileID: profile)
         let entries = ClosedWindows.all(profileID: profile)
         XCTAssertEqual(entries.map(\.tabCount), [1, 1])
-        XCTAssertGreaterThanOrEqual(entries[0].closedAt.timeIntervalSince1970, entries[1].closedAt.timeIntervalSince1970)
+        XCTAssertGreaterThanOrEqual(
+            entries[0].closedAt.timeIntervalSince1970,
+            entries[1].closedAt.timeIntervalSince1970
+        )
     }
 
     /// The store side of restoring, with no window opened (`restore(_:)`
@@ -68,8 +80,10 @@ final class ClosedWindowsHistoryTests: XCTestCase {
         }
         let taken = ClosedWindows.take(id)
         XCTAssertEqual(taken?.id, id)
-        XCTAssertTrue(ClosedWindows.all(profileID: profile).isEmpty,
-                      "taken once: not offered again by both History and ⇧⌘T")
+        XCTAssertTrue(
+            ClosedWindows.all(profileID: profile).isEmpty,
+            "taken once: not offered again by both History and ⇧⌘T"
+        )
         XCTAssertNil(ClosedWindows.take(id), "a second take finds nothing left to take")
     }
 
@@ -111,8 +125,11 @@ final class ClosedWindowsHistoryTests: XCTestCase {
             return XCTFail("expected a closed window to restore")
         }
         let restored = Browser(record: entry.record)
-        XCTAssertEqual(restored.tabs.filter { $0.address?.absoluteString == "https://pinned.example" }.count, 1,
-                        "the pinned tab comes back once, pinned — not again as a plain tab")
+        XCTAssertEqual(
+            restored.tabs.filter { $0.address?.absoluteString == "https://pinned.example" }.count,
+            1,
+            "the pinned tab comes back once, pinned — not again as a plain tab"
+        )
         XCTAssertEqual(restored.tabs.first { $0.address?.absoluteString == "https://pinned.example" }?.pin, "p")
     }
 }

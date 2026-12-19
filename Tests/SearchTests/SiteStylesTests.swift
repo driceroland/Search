@@ -61,10 +61,14 @@ final class SiteStylesTests: XCTestCase {
 
         let room = CGSize(width: 1200, height: 900)
         // Left and down: larger; right and up: smaller, never under the least.
-        XCTAssertEqual(StylePanel.pulled(StylePanel.first, by: CGSize(width: -180, height: 200), room: room),
-                       CGSize(width: 600, height: 420))
-        XCTAssertEqual(StylePanel.pulled(StylePanel.first, by: CGSize(width: 500, height: -500), room: room),
-                       StylePanel.least)
+        XCTAssertEqual(
+            StylePanel.pulled(StylePanel.first, by: CGSize(width: -180, height: 200), room: room),
+            CGSize(width: 600, height: 420)
+        )
+        XCTAssertEqual(
+            StylePanel.pulled(StylePanel.first, by: CGSize(width: 500, height: -500), room: room),
+            StylePanel.least
+        )
         // Never past the window.
         let most = StylePanel.most(in: room)
         XCTAssertEqual(StylePanel.pulled(StylePanel.first, by: CGSize(width: -5000, height: 5000), room: room), most)
@@ -83,8 +87,10 @@ final class SiteStylesTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(host.fittingSize.width, 600, accuracy: 1)
         XCTAssertGreaterThan(host.fittingSize.height, 420)
-        if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-           let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        if
+            let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+            let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+        {
             host.cacheDisplay(in: host.bounds, to: picture)
             try picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: out).appendingPathComponent("site-style-600x420.png"))

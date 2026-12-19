@@ -30,8 +30,12 @@ extension Browser {
     func toggleWebInspector() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard
+                let self,
+                let tab,
+                tab === self.active,
+                tab.isWeb,
+                let inspector = Self.inspector(of: tab.web) else { return }
             if Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "close")
             } else {
@@ -61,8 +65,12 @@ extension Browser {
     func showWebConsole() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard
+                let self,
+                let tab,
+                tab === self.active,
+                tab.isWeb,
+                let inspector = Self.inspector(of: tab.web) else { return }
             Self.send(inspector, "showConsole")
             self.watch(inspector, tries: 12)
         }
@@ -78,8 +86,12 @@ extension Browser {
     func inspectWebElement() {
         guard let tab = active, tab.isWeb else { return }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard let self, let tab, tab === self.active, tab.isWeb,
-                  let inspector = Self.inspector(of: tab.web) else { return }
+            guard
+                let self,
+                let tab,
+                tab === self.active,
+                tab.isWeb,
+                let inspector = Self.inspector(of: tab.web) else { return }
             if !Self.asks(inspector, "isVisible") { Self.send(inspector, "show") }
             Self.send(inspector, "toggleElementSelection")
             self.watch(inspector, tries: 12)
@@ -133,8 +145,10 @@ extension Browser {
     static func closeWebInspectors() {
         for browser in Browsers.all {
             for tab in browser.tabs {
-                guard let web = tab.built, let inspector = Self.inspector(of: web),
-                      Self.asks(inspector, "isVisible") else { continue }
+                guard
+                    let web = tab.built,
+                    let inspector = Self.inspector(of: web),
+                    Self.asks(inspector, "isVisible") else { continue }
                 Self.send(inspector, "close")
             }
         }

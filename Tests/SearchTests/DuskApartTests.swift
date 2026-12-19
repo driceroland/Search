@@ -25,7 +25,7 @@ final class DuskApartTests: XCTestCase {
         tab.go(to: URL(string: "https://under.example/")!)
         browser.peek(URL(string: "https://peek.example/story")!, from: tab)
         let peek = try XCTUnwrap(browser.peekTab)
-        let page = peek.web  // made as the peek is drawn
+        let page = peek.web // made as the peek is drawn
 
         XCTAssertNil(browser.anyTab(for: page), "no tab of the row's: why it was missed")
         XCTAssertTrue(browser.popupTab(for: page) === peek, "found as its page draws and comes in")

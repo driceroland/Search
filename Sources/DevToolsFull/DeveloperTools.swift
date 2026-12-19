@@ -198,7 +198,8 @@ final class DeveloperToolsSession: ObservableObject {
                     repeat {
                         try await Task.sleep(for: .milliseconds(Self.pumpSlice))
                         waited += Self.pumpSlice
-                    } while waited < (self.map { Self.pumpInterval(afterIdleDrains: $0.idleDrains) } ?? 0)
+                    } while
+                        waited < (self.map { Self.pumpInterval(afterIdleDrains: $0.idleDrains) } ?? 0)
                     guard let self else { return }
                     guard self.web != nil else {
                         _ = self.disconnect()
@@ -271,22 +272,20 @@ final class DeveloperToolsSession: ObservableObject {
         }
     }
 
-
     /// Puts Search's bridge and Console scripts in the frontend; the
     /// capabilities it then answers with, once it says it is ready.
-    private func installScripts(in frontend: WKWebView,
-                                capabilities: () async throws -> Any?) async -> [String: Any]? {
+    private func installScripts(
+        in frontend: WKWebView,
+        capabilities: () async throws -> Any?
+    ) async -> [String: Any]? {
         let status = try? await frontend.evaluateJavaScript(DeveloperToolsBridgeScript.source)
         _ = try? await frontend.evaluateJavaScript(DeveloperConsoleScript.source)
-        guard status as? Bool == true,
-              let state = try? await capabilities() as? [String: Any],
-              state["ready"] as? Bool == true else { return nil }
+        guard
+            status as? Bool == true,
+            let state = try? await capabilities() as? [String: Any],
+            state["ready"] as? Bool == true else { return nil }
         return state
     }
-
-
-
-
 
     func disconnect() -> Task<Void, Never> {
         if let disconnectTask { return disconnectTask }
@@ -295,7 +294,7 @@ final class DeveloperToolsSession: ObservableObject {
         DeveloperIssuesModel.closed(self)
         DeveloperLiveMetricsModel.closed(self)
         DeveloperSessionModels.closed(self)
-        sourceMaps.stop()  // no map parses for tools that have closed
+        sourceMaps.stop() // no map parses for tools that have closed
         stopPicking(clearHighlight: false)
         pump?.cancel()
         operations?.cancel()
@@ -373,11 +372,22 @@ final class DeveloperToolsSession: ObservableObject {
             Task { @MainActor [weak self] in
                 let outcome: Result<Any?, Swift.Error>
                 do {
-                    outcome = .success(try await frontend.callAsyncJavaScript(source, arguments: arguments, in: nil, contentWorld: .page))
+                    outcome = .success(try await frontend.callAsyncJavaScript(
+                        source,
+                        arguments: arguments,
+                        in: nil,
+                        contentWorld: .page
+                    ))
                 } catch let error as NSError where error.userInfo["WKJavaScriptExceptionMessage"] != nil {
                     // WebKit's own wording is "A JavaScript exception occurred";
                     // the exception's message says which.
-                    outcome = .failure(Error.script(error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription))
+                    outcome = .failure(
+                        Error
+                            .script(
+                                error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? error
+                                    .localizedDescription
+                            )
+                    )
                 } catch {
                     outcome = .failure(error)
                 }
@@ -411,8 +421,10 @@ final class DeveloperToolsSession: ObservableObject {
                     try await self.callFrontend("return searchInspector.capabilities();", [:])
                 }) {
                     _ = try? await current.evaluateJavaScript(DeveloperNetworkBridgeScript.source)
-                    _ = try? await callFrontend("return await searchNetwork.setBlocking(options);",
-                                                ["options": networkTools.blockingOptions])
+                    _ = try? await callFrontend(
+                        "return await searchNetwork.setBlocking(options);",
+                        ["options": networkTools.blockingOptions]
+                    )
                     domTargetID = state["domTargetId"] as? String
                     runtimeTargetID = state["runtimeTargetId"] as? String
                     _ = try await callFrontend("searchInspector.setDomains(domains);", [
@@ -434,7 +446,11 @@ final class DeveloperToolsSession: ObservableObject {
         try await bridge(source, arguments)
     }
 
-    func command(_ method: String, _ params: [String: Any] = [:], targetID: String? = nil) async throws -> [String: Any] {
+    func command(
+        _ method: String,
+        _ params: [String: Any] = [:],
+        targetID: String? = nil
+    ) async throws -> [String: Any] {
         // The user is doing something: drain at the quick pace again.
         idleDrains = 0
         if method == "DOM.highlightNode" || method == "DOM.highlightSelector" || method == "DOM.hideHighlight" {
@@ -442,7 +458,10 @@ final class DeveloperToolsSession: ObservableObject {
             shownHighlight = .unknown
         }
         let arguments: [String: Any] = ["method": method, "params": params, "target": targetID as Any? ?? NSNull()]
-        return try await bridge("return await searchInspector.command(method, params, target);", arguments) as? [String: Any] ?? [:]
+        return try await bridge(
+            "return await searchInspector.command(method, params, target);",
+            arguments
+        ) as? [String: Any] ?? [:]
     }
 
     func select(_ panel: DeveloperPanel) {
@@ -508,7 +527,10 @@ final class DeveloperToolsSession: ObservableObject {
         return domains
     }
 
-    func run(inCurrentDocument: Bool = false, _ action: @escaping @MainActor (DeveloperToolsSession) async throws -> Void) {
+    func run(
+        inCurrentDocument: Bool = false,
+        _ action: @escaping @MainActor (DeveloperToolsSession) async throws -> Void
+    ) {
         guard ready else { return }
         let previous = operations
         let revision = domRevision
@@ -556,7 +578,9 @@ final class DeveloperToolsSession: ObservableObject {
         var inspectedObject: String?
         var domStorageChanged = false
         for event in events {
-            guard let method = event["method"] as? String, let params = event["params"] as? [String: Any] else { continue }
+            guard
+                let method = event["method"] as? String,
+                let params = event["params"] as? [String: Any] else { continue }
             let targetID = event["targetId"] as? String
             if method.hasPrefix("DOM."), let targetID, let domTargetID, targetID != domTargetID { continue }
             debugger.handle(method, params: params, targetID: targetID)
@@ -588,16 +612,22 @@ final class DeveloperToolsSession: ObservableObject {
             case "Heap.trackingStart", "Heap.trackingComplete", "Heap.garbageCollected":
                 memory.handle(method, params: params, targetID: targetID)
             case "Page.frameNavigated":
-                guard let frame = params["frame"] as? [String: Any],
-                      (frame["parentId"] as? String)?.isEmpty != false else { continue }
+                guard
+                    let frame = params["frame"] as? [String: Any],
+                    (frame["parentId"] as? String)?.isEmpty != false else { continue }
                 let id = frame["loaderId"] as? String
                 if navigationID != id {
                     navigationID = id
                     memory.invalidateObjectIDs()
                     documentChanged = true
                     navigated = true
-                    if !preserveConsoleLog { logs.removeAll(); consoleStore.reset() }
-                    else if let url = frame["url"] as? String { logs.append(ConsoleLine(level: "info", text: "Navigated to " + url, details: ConsoleMessageDetails(type: "navigation"))) }
+                    if !preserveConsoleLog { logs.removeAll()
+                        consoleStore.reset()
+                    } else if let url = frame["url"] as? String { logs.append(ConsoleLine(
+                        level: "info",
+                        text: "Navigated to " + url,
+                        details: ConsoleMessageDetails(type: "navigation")
+                    )) }
                     remainingCapabilityChecks = 8
                     workersChanged = true
                     DeveloperIssuesModel.navigated(self)
@@ -638,9 +668,12 @@ final class DeveloperToolsSession: ObservableObject {
                 }
                 // Content scripts are not in the resource tree; their source
                 // comes from the debugger by script id.
-                guard params["isContentScript"] as? Bool == true, let id = params["scriptId"] as? String,
-                      let url = params["url"] as? String ?? params["sourceURL"] as? String, !url.isEmpty,
-                      !contentScripts.contains(where: { $0.url == url }) else { continue }
+                guard
+                    params["isContentScript"] as? Bool == true,
+                    let id = params["scriptId"] as? String,
+                    let url = params["url"] as? String ?? params["sourceURL"] as? String,
+                    !url.isEmpty,
+                    !contentScripts.contains(where: { $0.url == url }) else { continue }
                 contentScripts.append(Resource(frame: id, url: url, type: "ContentScript"))
             case "Debugger.globalObjectCleared":
                 if let targetID, workerIDs.contains(targetID) { continue }
@@ -688,8 +721,10 @@ final class DeveloperToolsSession: ObservableObject {
             runtimeTargetID = capabilities?["runtimeTargetId"] as? String
             remainingCapabilityChecks = 8
             requestInterception = capabilities?["requestInterception"] as? Bool == true
-            if throttle != .unrestricted,
-               capabilities?["networkConditionsTargetId"] as? String != capabilities?["networkTargetId"] as? String {
+            if
+                throttle != .unrestricted,
+                capabilities?["networkConditionsTargetId"] as? String != capabilities?["networkTargetId"] as? String
+            {
                 _ = try await bridge("return await searchInspector.networkConditions();")
                 throttle = .unrestricted
                 message = "Network conditions reset when the page moved to a new process."
@@ -741,12 +776,19 @@ final class DeveloperToolsSession: ObservableObject {
     // type checker never meets the whole switch at once.
 
     /// The DOM mirror's tree events, applied to `dom`.
-    private static func applyTreeEvent(_ method: String, _ params: [String: Any], to dom: inout [Int: DOMNode],
-                                       changed changedNodes: inout Set<Int>, edited editedTree: inout Bool) {
+    private static func applyTreeEvent(
+        _ method: String,
+        _ params: [String: Any],
+        to dom: inout [Int: DOMNode],
+        changed changedNodes: inout Set<Int>,
+        edited editedTree: inout Bool
+    ) {
         switch method {
         case "DOM.setChildNodes":
-            guard let parent = params["parentId"] as? Int, let children = params["nodes"] as? [[String: Any]],
-                  dom[parent] != nil else { return }
+            guard
+                let parent = params["parentId"] as? Int,
+                let children = params["nodes"] as? [[String: Any]],
+                dom[parent] != nil else { return }
             let childrenIDs = Self.addNodes(children, into: &dom, parent: parent)
             // ::before, the shadow root and the rest stay beside them.
             let extras = (dom[parent]?.children ?? []).filter { dom[$0]?.isExtraChild ?? false }
@@ -758,16 +800,20 @@ final class DeveloperToolsSession: ObservableObject {
             changedNodes.formUnion(childrenIDs)
             editedTree = true
         case "DOM.childNodeCountUpdated":
-            guard let id = params["nodeId"] as? Int, let count = params["childNodeCount"] as? Int,
-                  let node = dom[id] else { return }
+            guard
+                let id = params["nodeId"] as? Int,
+                let count = params["childNodeCount"] as? Int,
+                let node = dom[id] else { return }
             let extra = DOMNode.extraCount(node.children, in: dom)
             dom[id]?.count = count + extra
             editedTree = true
         case "DOM.childNodeInserted":
-            guard let parent = params["parentNodeId"] as? Int, var container = dom[parent],
-                  let child = params["node"] as? [String: Any],
-                  let id = Self.addNodes([child], into: &dom, parent: parent).first,
-                  !container.children.contains(id) else { return }
+            guard
+                let parent = params["parentNodeId"] as? Int,
+                var container = dom[parent],
+                let child = params["node"] as? [String: Any],
+                let id = Self.addNodes([child], into: &dom, parent: parent).first,
+                !container.children.contains(id) else { return }
             let previous = (params["previousNodeId"] as? Int).flatMap { container.children.firstIndex(of: $0) }
             container.children.insert(id, at: previous.map { $0 + 1 } ?? 0)
             container.children = DOMNode.treeOrder(container.children, in: dom)
@@ -779,11 +825,13 @@ final class DeveloperToolsSession: ObservableObject {
             // A shadow root attached, or a ::before that now has content.
             let parentKey = method == "DOM.shadowRootPushed" ? "hostId" : "parentId"
             let childKey = method == "DOM.shadowRootPushed" ? "root" : "pseudoElement"
-            guard let parent = params[parentKey] as? Int, var container = dom[parent],
-                  let child = params[childKey] as? [String: Any],
-                  DeveloperElementsSettings.showUserAgentShadowDOM || child["shadowRootType"] as? String != "user-agent",
-                  let id = Self.addNodes([child], into: &dom, parent: parent).first,
-                  !container.children.contains(id) else { return }
+            guard
+                let parent = params[parentKey] as? Int,
+                var container = dom[parent],
+                let child = params[childKey] as? [String: Any],
+                DeveloperElementsSettings.showUserAgentShadowDOM || child["shadowRootType"] as? String != "user-agent",
+                let id = Self.addNodes([child], into: &dom, parent: parent).first,
+                !container.children.contains(id) else { return }
             container.children = DOMNode.treeOrder(container.children + [id], in: dom)
             container.count += 1
             dom[parent] = container
@@ -792,16 +840,22 @@ final class DeveloperToolsSession: ObservableObject {
         case "DOM.shadowRootPopped", "DOM.pseudoElementRemoved":
             let parentKey = method == "DOM.shadowRootPopped" ? "hostId" : "parentId"
             let childKey = method == "DOM.shadowRootPopped" ? "rootId" : "pseudoElementId"
-            guard let parent = params[parentKey] as? Int, var container = dom[parent],
-                  let id = params[childKey] as? Int, container.children.contains(id) else { return }
+            guard
+                let parent = params[parentKey] as? Int,
+                var container = dom[parent],
+                let id = params[childKey] as? Int,
+                container.children.contains(id) else { return }
             container.children.removeAll { $0 == id }
             container.count = max(container.children.count, container.count - 1)
             dom[parent] = container
             Self.removeNode(id, from: &dom)
             editedTree = true
         case "DOM.childNodeRemoved":
-            guard let parent = params["parentNodeId"] as? Int, var container = dom[parent],
-                  let id = params["nodeId"] as? Int, container.children.contains(id) else { return }
+            guard
+                let parent = params["parentNodeId"] as? Int,
+                var container = dom[parent],
+                let id = params["nodeId"] as? Int,
+                container.children.contains(id) else { return }
             container.children.removeAll { $0 == id }
             container.count = max(container.children.count, container.count - 1)
             dom[parent] = container
@@ -814,15 +868,23 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     /// Console messages, results and clears, applied to `logs`.
-    private func applyConsoleEvent(_ method: String, _ params: [String: Any], targetID: String?,
-                                   to logs: inout [ConsoleLine]) {
+    private func applyConsoleEvent(
+        _ method: String,
+        _ params: [String: Any],
+        targetID: String?,
+        to logs: inout [ConsoleLine]
+    ) {
         switch method {
         case "Console.messageAdded":
             guard let item = params["message"] as? [String: Any] else { return }
-            logs.append(ConsoleLine(level: Self.consoleLevel(item), text: item["text"] as? String ?? "",
-                                    url: item["url"] as? String, line: item["line"] as? Int,
-                                    repeatCount: max(1, item["repeatCount"] as? Int ?? 1),
-                                    details: ConsoleMessageDetails(message: item, targetID: targetID)))
+            logs.append(ConsoleLine(
+                level: Self.consoleLevel(item),
+                text: item["text"] as? String ?? "",
+                url: item["url"] as? String,
+                line: item["line"] as? Int,
+                repeatCount: max(1, item["repeatCount"] as? Int ?? 1),
+                details: ConsoleMessageDetails(message: item, targetID: targetID)
+            ))
         case "Search.evaluated":
             if let token = params["token"] as? String, let line = awaitingConsoleResults.removeValue(forKey: token) {
                 logs.append(line)
@@ -836,7 +898,11 @@ final class DeveloperToolsSession: ObservableObject {
             if params["reason"] as? String == "console-api" {
                 logs.removeAll()
                 consoleStore.reset()
-                logs.append(ConsoleLine(level: "log", text: "Console was cleared", details: ConsoleMessageDetails(type: "clear")))
+                logs.append(ConsoleLine(
+                    level: "log",
+                    text: "Console was cleared",
+                    details: ConsoleMessageDetails(type: "clear")
+                ))
             }
         default: break
         }
@@ -867,11 +933,20 @@ final class DeveloperToolsSession: ObservableObject {
             if let start = trackStart, let end = params["endTime"] as? Double, end >= start {
                 record.append(Timing(type: "RecordingBounds", start: start, end: end))
                 record += trackNetwork.timings(from: start, to: end)
-                if let page = trackPage,
-                   let sync = DeveloperPerformancePageTimings.merge(page, into: &record, bounds: start...end),
-                   let shots = trackShots, let date = trackPageDate, let now = DeveloperMeasure.finite(page["now"]) {
-                    record += DeveloperPerformancePageTimings.screenshots(shots.images, pageNow: now, pageDate: date,
-                                                                          sync: sync, bounds: start...end)
+                if
+                    let page = trackPage,
+                    let sync = DeveloperPerformancePageTimings.merge(page, into: &record, bounds: start...end),
+                    let shots = trackShots,
+                    let date = trackPageDate,
+                    let now = DeveloperMeasure.finite(page["now"])
+                {
+                    record += DeveloperPerformancePageTimings.screenshots(
+                        shots.images,
+                        pageNow: now,
+                        pageDate: date,
+                        sync: sync,
+                        bounds: start...end
+                    )
                 }
                 record = Self.withinRecording(record, from: start)
             }
@@ -881,16 +956,25 @@ final class DeveloperToolsSession: ObservableObject {
             trackPageDate = nil
             trackShots = nil
         case "Memory.trackingUpdate":
-            guard let sample = params["event"] as? [String: Any],
-                  let categories = sample["categories"] as? [[String: Any]],
-                  let bytes = categories.first(where: { $0["type"] as? String == "javascript" })?["size"] as? NSNumber else { return }
+            guard
+                let sample = params["event"] as? [String: Any],
+                let categories = sample["categories"] as? [[String: Any]],
+                let bytes = categories.first(where: { $0["type"] as? String == "javascript" })?["size"] as? NSNumber
+            else { return }
             if heapPreview { heapTotal = bytes.doubleValue }
-            guard capturingTracks, recordingTimelineMemory, let start = trackStart,
-                  let time = sample["timestamp"] as? Double, time >= start else { return }
+            guard
+                capturingTracks,
+                recordingTimelineMemory,
+                let start = trackStart,
+                let time = sample["timestamp"] as? Double,
+                time >= start else { return }
             record.append(Timing(type: "JSHeapSample", start: time, end: time, data: ["bytes": bytes.stringValue]))
         case "CPUProfiler.trackingUpdate":
-            guard capturingTracks, let start = trackStart, let event = params["event"] as? [String: Any],
-                  let sample = DeveloperPerformanceCPU.timing(event, since: start) else { return }
+            guard
+                capturingTracks,
+                let start = trackStart,
+                let event = params["event"] as? [String: Any],
+                let sample = DeveloperPerformanceCPU.timing(event, since: start) else { return }
             record.append(sample)
         case "ScriptProfiler.trackingComplete":
             guard collectingScriptSamples else { return }
@@ -934,8 +1018,10 @@ final class DeveloperToolsSession: ObservableObject {
         expanded = [id]
         syncNodes(Set(tree.keys))
         syncFlags(Set(tree.keys))
-        if let html = tree[id]?.children.first(where: { tree[$0]?.type == 1 && tree[$0]?.name == "html" }),
-           let node = tree[html] {
+        if
+            let html = tree[id]?.children.first(where: { tree[$0]?.type == 1 && tree[$0]?.name == "html" }),
+            let node = tree[html]
+        {
             expand(node)
         }
         let path = reselectPath ?? "body"
@@ -966,7 +1052,10 @@ final class DeveloperToolsSession: ObservableObject {
             if parent.type == 9 {
                 return ([":root"] + steps.reversed()).joined(separator: " > ")
             }
-            guard parent.type == 1, parent.shadowRootType == nil, parent.children.count >= parent.count else { return nil }
+            guard
+                parent.type == 1,
+                parent.shadowRootType == nil,
+                parent.children.count >= parent.count else { return nil }
             let elements = parent.children.filter { nodes[$0].map { $0.type == 1 && $0.pseudoType == nil } == true }
             guard let index = elements.firstIndex(of: current) else { return nil }
             steps.append("*:nth-child(\(index + 1))")
@@ -989,8 +1078,11 @@ final class DeveloperToolsSession: ObservableObject {
 
     static func addNodes(_ raw: [[String: Any]], into tree: inout [Int: DOMNode], parent: Int?) -> [Int] {
         raw.prefix(800).compactMap { node in
-            guard let id = node["nodeId"] as? Int, id > 0, tree[id] != nil || tree.count < Self.mirrorLimit,
-                  !Self.isSearchOverlay(node) else { return nil }
+            guard
+                let id = node["nodeId"] as? Int,
+                id > 0,
+                tree[id] != nil || tree.count < Self.mirrorLimit,
+                !Self.isSearchOverlay(node) else { return nil }
             let existing = tree[id]
             // Some payloads (a projected event, a partial mirror entry) leave
             // out the name or value; keep what is known rather than blank it.
@@ -1004,8 +1096,18 @@ final class DeveloperToolsSession: ObservableObject {
             let flags = (node["layoutFlags"] as? [String]).map { Array($0.prefix(12)) } ?? existing?.flags ?? []
             // The node itself first, so its rows can be ranked by kind.
             if tree[id] == nil {
-                tree[id] = DOMNode(id: id, parent: parent, type: type, name: name, text: "", attributes: [],
-                                   children: [], count: 0, pseudoType: pseudoType, shadowRootType: shadowRootType)
+                tree[id] = DOMNode(
+                    id: id,
+                    parent: parent,
+                    type: type,
+                    name: name,
+                    text: "",
+                    attributes: [],
+                    children: [],
+                    count: 0,
+                    pseudoType: pseudoType,
+                    shadowRootType: shadowRootType
+                )
             }
             let light = (node["children"] as? [[String: Any]]).map { addNodes($0, into: &tree, parent: id) }
             // What WebKit sends beside the children, as raw protocol nodes.
@@ -1029,11 +1131,19 @@ final class DeveloperToolsSession: ObservableObject {
             if value.isEmpty, let known = existing?.text { value = known }
             let extraCount = node["extraChildCount"] as? Int ?? DOMNode.extraCount(children, in: tree)
             let lightCount = children.filter { !(tree[$0]?.isExtraChild ?? false) }.count
-            tree[id] = DOMNode(id: id, parent: parent, type: type,
-                               name: name, text: String(value.prefix(300)),
-                               attributes: attributes, children: children,
-                               count: (node["childNodeCount"] as? Int ?? lightCount) + extraCount,
-                               pseudoType: pseudoType, shadowRootType: shadowRootType, flags: flags)
+            tree[id] = DOMNode(
+                id: id,
+                parent: parent,
+                type: type,
+                name: name,
+                text: String(value.prefix(300)),
+                attributes: attributes,
+                children: children,
+                count: (node["childNodeCount"] as? Int ?? lightCount) + extraCount,
+                pseudoType: pseudoType,
+                shadowRootType: shadowRootType,
+                flags: flags
+            )
             return id
         }
     }
@@ -1045,14 +1155,18 @@ final class DeveloperToolsSession: ObservableObject {
     static func extraPayloads(of node: [String: Any]) -> [[String: Any]]? {
         var output: [[String: Any]] = []
         var found = false
-        if let pseudo = node["pseudoElements"] as? [[String: Any]] { output += pseudo; found = true }
+        if let pseudo = node["pseudoElements"] as? [[String: Any]] { output += pseudo
+            found = true
+        }
         if let shadows = node["shadowRoots"] as? [[String: Any]] {
             let browsers = DeveloperElementsSettings.showUserAgentShadowDOM
             output += shadows.filter { browsers || $0["shadowRootType"] as? String != "user-agent" }
             found = true
         }
         for key in ["templateContent", "contentDocument"] {
-            if let item = node[key] as? [String: Any] { output.append(item); found = true }
+            if let item = node[key] as? [String: Any] { output.append(item)
+                found = true
+            }
         }
         return found ? output : nil
     }
@@ -1084,10 +1198,14 @@ final class DeveloperToolsSession: ObservableObject {
                 // The Elements mirror: what the backend sent this connection,
                 // with attributes and text, else the frontend's own model.
                 let children = try await session.elementsBridge("return await searchElements.children(node, target);", [
-                    "node": node.id, "target": target as Any? ?? NSNull(),
+                    "node": node.id,
+                    "target": target as Any? ?? NSNull(),
                 ]) as? [[String: Any]]
-                guard session.domRevision == revision, let current = session.nodes[node.id],
-                      let children, children.count > current.children.count else { return }
+                guard
+                    session.domRevision == revision,
+                    let current = session.nodes[node.id],
+                    let children,
+                    children.count > current.children.count else { return }
                 var tree = session.nodes
                 let ids = Self.addNodes(children, into: &tree, parent: node.id)
                 tree[node.id]?.children = ids
@@ -1108,7 +1226,8 @@ final class DeveloperToolsSession: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             let raw = try? await self.elementsBridge("return searchElements.flags(ids, target);", [
-                "ids": asked, "target": target,
+                "ids": asked,
+                "target": target,
             ]) as? [String: [String]]
             guard self.domRevision == revision, let raw else { return }
             var tree = self.nodes
@@ -1172,9 +1291,14 @@ final class DeveloperToolsSession: ObservableObject {
                 // The parent's too, for the hints on declarations its
                 // layout makes inactive (flex-grow outside a flex container).
                 async let parentComputed = self.parentComputedStyle(of: id, targetID: target)
-                async let matched = self.elementsBridge("return await searchElements.styles(node, target, ancestors);", [
-                    "node": id, "target": target as Any? ?? NSNull(), "ancestors": ancestors,
-                ])
+                async let matched = self.elementsBridge(
+                    "return await searchElements.styles(node, target, ancestors);",
+                    [
+                        "node": id,
+                        "target": target as Any? ?? NSNull(),
+                        "ancestors": ancestors,
+                    ]
+                )
                 async let attributes = self.optionalCommand("DOM.getAttributes", ["nodeId": id], targetID: target)
                 if self.nodes[id] == nil {
                     try? await self.addPath(to: id, target: target, revision: revision)
@@ -1201,8 +1325,11 @@ final class DeveloperToolsSession: ObservableObject {
                 // An HTML document names its HTML elements in capitals; a
                 // lowercase name is SVG's (or MathML's), sized while inline.
                 self.layoutContext = DeveloperInactiveCSS.Context(
-                    tag: nodeName, svgShape: nodeName != nodeName.uppercased(),
-                    computed: ownValues, parent: parentValues)
+                    tag: nodeName,
+                    svgShape: nodeName != nodeName.uppercased(),
+                    computed: ownValues,
+                    parent: parentValues
+                )
                 let rules = (try? await matched) as? [[String: Any]] ?? []
                 guard current() else { return }
                 self.matchedStyles = StyleRule.cascade(rules.enumerated().compactMap { StyleRule(raw: $1, id: $0) })
@@ -1222,12 +1349,15 @@ final class DeveloperToolsSession: ObservableObject {
         var parent: Int?
         var steps = 0
         while let at = current, steps < 8, let node = nodes[at], node.type != 9 {
-            if node.type == 1 { parent = at; break }
+            if node.type == 1 { parent = at
+                break
+            }
             current = node.parent
             steps += 1
         }
-        guard let parent,
-              let result = await optionalCommand("CSS.getComputedStyleForNode", ["nodeId": parent], targetID: targetID)
+        guard
+            let parent,
+            let result = await optionalCommand("CSS.getComputedStyleForNode", ["nodeId": parent], targetID: targetID)
         else { return [:] }
         var values: [String: String] = [:]
         for entry in result["computedStyle"] as? [[String: String]] ?? [] {
@@ -1244,8 +1374,10 @@ final class DeveloperToolsSession: ObservableObject {
     /// A rule's declarations written back, changed: a value edited, one
     /// switched off or on, one added (element.style's too) or taken out.
     func editRule(_ ruleID: Int, properties: [Detail]) {
-        guard let selected = selectedNode, let rule = matchedStyles.first(where: { $0.id == ruleID }),
-              let style = rule.style else { return }
+        guard
+            let selected = selectedNode,
+            let rule = matchedStyles.first(where: { $0.id == ruleID }),
+            let style = rule.style else { return }
         let text = properties.map(\.text).joined(separator: " ")
         if let index = matchedStyles.firstIndex(where: { $0.id == ruleID }) {
             matchedStyles[index].properties = properties
@@ -1261,7 +1393,8 @@ final class DeveloperToolsSession: ObservableObject {
     /// One "name: value" typed into a rule, split as DevTools splits it.
     static func declarations(from typed: String) -> [Detail] {
         typed.split(separator: ";").compactMap { part in
-            let pair = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let pair = part.split(separator: ":", maxSplits: 1)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard pair.count == 2, !pair[0].isEmpty, !pair[1].isEmpty else { return nil }
             var value = pair[1]
             var important = false
@@ -1275,16 +1408,25 @@ final class DeveloperToolsSession: ObservableObject {
 
     func loadListeners() {
         listenersShown = true
-        guard let selected = selectedNode, nodes[selected]?.type == 1 else { listeners = []; return }
+        guard let selected = selectedNode, nodes[selected]?.type == 1 else { listeners = []
+            return
+        }
         let ancestors = listenerAncestors
         let framework = listenerFramework
         run(inCurrentDocument: true) { session in
-            let raw = try await session.bridge("return await searchInspector.eventListeners(node, target, ancestors, framework);", [
-                "node": selected, "target": session.domTargetID as Any? ?? NSNull(), "ancestors": ancestors,
-                "framework": framework,
-            ]) as? [[String: Any]] ?? []
-            guard session.selectedNode == selected, session.listenerAncestors == ancestors,
-                  session.listenerFramework == framework else { return }
+            let raw = try await session.bridge(
+                "return await searchInspector.eventListeners(node, target, ancestors, framework);",
+                [
+                    "node": selected,
+                    "target": session.domTargetID as Any? ?? NSNull(),
+                    "ancestors": ancestors,
+                    "framework": framework,
+                ]
+            ) as? [[String: Any]] ?? []
+            guard
+                session.selectedNode == selected,
+                session.listenerAncestors == ancestors,
+                session.listenerFramework == framework else { return }
             session.listeners = raw.compactMap(EventListener.init)
         }
     }
@@ -1293,8 +1435,11 @@ final class DeveloperToolsSession: ObservableObject {
         guard id > 0 else { return }
         if let index = listeners.firstIndex(where: { $0.id == id }) { listeners[index].disabled = disabled }
         run(inCurrentDocument: true) { session in
-            _ = try await session.command("DOM.setEventListenerDisabled", ["eventListenerId": id, "disabled": disabled],
-                                          targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.setEventListenerDisabled",
+                ["eventListenerId": id, "disabled": disabled],
+                targetID: session.domTargetID
+            )
         }
     }
 
@@ -1302,10 +1447,14 @@ final class DeveloperToolsSession: ObservableObject {
         // WebKit may already have sent the ancestors to its built-in
         // frontend before our local tree started collecting events.
         let path = try await bridge("return searchInspector.nodePath(node, target);", [
-            "node": id, "target": target as Any? ?? NSNull(),
+            "node": id,
+            "target": target as Any? ?? NSNull(),
         ]) as? [[String: Any]]
-        guard domRevision == revision, selectedNode == id, let path,
-              path.first?["nodeId"] as? Int == root else { return }
+        guard
+            domRevision == revision,
+            selectedNode == id,
+            let path,
+            path.first?["nodeId"] as? Int == root else { return }
         var tree = nodes
         var parent: Int?
         for node in path {
@@ -1360,7 +1509,8 @@ final class DeveloperToolsSession: ObservableObject {
     func highlightNode(_ id: Int, config: DeveloperHighlight) {
         showHighlight(.node(id, config)) { session, target in
             _ = try await session.command("DOM.highlightNode", [
-                "nodeId": id, "highlightConfig": config.protocolValue,
+                "nodeId": id,
+                "highlightConfig": config.protocolValue,
             ], targetID: target)
             await session.showRulers(true, target: target)
         }
@@ -1378,7 +1528,8 @@ final class DeveloperToolsSession: ObservableObject {
         }
         showHighlight(.selector(selector, config)) { session, target in
             _ = try await session.command("DOM.highlightSelector", [
-                "selectorString": selector, "highlightConfig": config.protocolValue,
+                "selectorString": selector,
+                "highlightConfig": config.protocolValue,
             ], targetID: target)
             await session.showRulers(true, target: target)
         }
@@ -1428,8 +1579,10 @@ final class DeveloperToolsSession: ObservableObject {
     /// tree's rows sends only where the pointer stops, a hide between two
     /// rows is cancelled by the next row's highlight, and the highlight
     /// already on the page is not sent again.
-    private func showHighlight(_ wanted: ShownHighlight,
-                               _ send: @escaping @MainActor (DeveloperToolsSession, String?) async throws -> Void) {
+    private func showHighlight(
+        _ wanted: ShownHighlight,
+        _ send: @escaping @MainActor (DeveloperToolsSession, String?) async throws -> Void
+    ) {
         highlight?.cancel()
         highlight = nil
         guard ready, !picking, wanted != shownHighlight else { return }
@@ -1450,7 +1603,11 @@ final class DeveloperToolsSession: ObservableObject {
         let revision = domRevision
         run(inCurrentDocument: true) { session in
             let target = session.domTargetID
-            _ = try await session.command("DOM.setAttributeValue", ["nodeId": selectedNode, "name": name, "value": value], targetID: target)
+            _ = try await session.command(
+                "DOM.setAttributeValue",
+                ["nodeId": selectedNode, "name": name, "value": value],
+                targetID: target
+            )
             let reply = try await session.command("DOM.getAttributes", ["nodeId": selectedNode], targetID: target)
             guard session.domRevision == revision else { return }
             if let values = reply["attributes"] as? [String] {
@@ -1486,7 +1643,9 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     func togglePicker() {
-        guard ready else { pickWhenReady.toggle(); return }
+        guard ready else { pickWhenReady.toggle()
+            return
+        }
         if picking {
             stopPicking()
             return
@@ -1539,10 +1698,13 @@ final class DeveloperToolsSession: ObservableObject {
             stopPicking()
             return true
         }
-        guard event.type == .mouseMoved || event.type == .leftMouseDown,
-              let content = window.contentView,
-              let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
-              hit === web || hit.isDescendant(of: web) else {
+        guard
+            event.type == .mouseMoved || event.type == .leftMouseDown,
+            let content = window.contentView,
+            let hit = content
+                .hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
+            hit === web || hit.isDescendant(of: web)
+        else {
             if event.type == .mouseMoved, highlightedPick != nil { previewPick(nil) }
             return false
         }
@@ -1561,8 +1723,10 @@ final class DeveloperToolsSession: ObservableObject {
         let local = web.convert(windowPoint, from: nil)
         let bounds = web.bounds
         let zoom = max(web.pageZoom, 0.01)
-        return NSPoint(x: (local.x - bounds.minX) / zoom,
-                       y: (web.isFlipped ? local.y - bounds.minY : bounds.maxY - local.y) / zoom)
+        return NSPoint(
+            x: (local.x - bounds.minX) / zoom,
+            y: (web.isFlipped ? local.y - bounds.minY : bounds.maxY - local.y) / zoom
+        )
     }
 
     /// Lights the element under the pointer as the mouse moves. One
@@ -1588,7 +1752,8 @@ final class DeveloperToolsSession: ObservableObject {
         var object: [String: Any]?
         if let point {
             object = (try? await command("Runtime.evaluate", [
-                "expression": Self.hitTest(point), "objectGroup": "search-picker",
+                "expression": Self.hitTest(point),
+                "objectGroup": "search-picker",
             ], targetID: target))?["result"] as? [String: Any]
         }
         guard picking else { return }
@@ -1602,7 +1767,8 @@ final class DeveloperToolsSession: ObservableObject {
         if let id {
             // The same boxes and label as a hover in the tree.
             _ = try? await command("DOM.highlightNode", [
-                "objectId": id, "highlightConfig": DeveloperHighlight.chrome.protocolValue,
+                "objectId": id,
+                "highlightConfig": DeveloperHighlight.chrome.protocolValue,
             ], targetID: domTargetID)
         } else {
             _ = try? await command("DOM.hideHighlight", targetID: domTargetID)
@@ -1628,7 +1794,9 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     func inspect(at point: NSPoint) {
-        guard ready else { pendingPick = point; return }
+        guard ready else { pendingPick = point
+            return
+        }
         guard point.x.isFinite, point.y.isFinite else { return }
         run(inCurrentDocument: true) { session in
             if let id = try await session.node(at: point) { session.selectNode(id) }
@@ -1640,7 +1808,9 @@ final class DeveloperToolsSession: ObservableObject {
     private func node(at point: NSPoint) async throws -> Int? {
         let target = runtimeTargetID
         let result = try await command("Runtime.evaluate", ["expression": Self.hitTest(point)], targetID: target)
-        guard let object = result["result"] as? [String: Any], let id = object["objectId"] as? String else { return nil }
+        guard
+            let object = result["result"] as? [String: Any],
+            let id = object["objectId"] as? String else { return nil }
         let node = try? await command("DOM.requestNode", ["objectId": id], targetID: domTargetID)
         _ = try? await command("Runtime.releaseObject", ["objectId": id], targetID: target)
         guard let nodeID = node?["nodeId"] as? Int, nodeID > 0 else { return nil }
@@ -1651,25 +1821,36 @@ final class DeveloperToolsSession: ObservableObject {
 
     func evaluate(_ expression: String) {
         guard !expression.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if ready { evaluateInConsole(expression); return }
+        if ready { evaluateInConsole(expression)
+            return
+        }
         let target = runtimeTargetID
         run(inCurrentDocument: true) { session in
             session.commandNumber += 1
             let group = "search-console-\(session.commandNumber)"
             session.appendConsole("command", expression)
             let reply = try await session.command("Runtime.evaluate", [
-                "expression": expression, "objectGroup": group, "includeCommandLineAPI": true, "generatePreview": true,
+                "expression": expression,
+                "objectGroup": group,
+                "includeCommandLineAPI": true,
+                "generatePreview": true,
             ], targetID: target)
             if let object = reply["result"] as? [String: Any] {
-                session.appendConsole(reply["wasThrown"] as? Bool == true ? "error" : "result",
-                                      object["description"] as? String ?? object["value"].map { String(describing: $0) } ?? "undefined")
+                session.appendConsole(
+                    reply["wasThrown"] as? Bool == true ? "error" : "result",
+                    object["description"] as? String ?? object["value"]
+                        .map { String(describing: $0) } ?? "undefined"
+                )
             }
             _ = try? await session.command("Runtime.releaseObjectGroup", ["objectGroup": group], targetID: target)
         }
     }
 
     private func appendConsole(_ level: String, _ text: String) {
-        console = Array((console + [ConsoleLine(level: level, text: String(text.prefix(8_192)))]).suffix(Self.consoleLimit))
+        console = Array(
+            (console + [ConsoleLine(level: level, text: String(text.prefix(8_192)))])
+                .suffix(Self.consoleLimit)
+        )
     }
 
     func appendConsoleLine(_ line: ConsoleLine) {
@@ -1722,15 +1903,23 @@ final class DeveloperToolsSession: ObservableObject {
     private func updateRequest(_ method: String, params: [String: Any], in network: inout [Request]) {
         guard let id = params["requestId"] as? String else { return }
         let at = params["timestamp"] as? Double
-        if method == "Network.requestWillBeSent" || method == "Network.requestServedFromMemoryCache"
-            || method == "Network.webSocketCreated" {
+        if
+            method == "Network.requestWillBeSent" || method == "Network.requestServedFromMemoryCache"
+            || method == "Network.webSocketCreated"
+        {
             let data = params["request"] as? [String: Any] ?? params["resource"] as? [String: Any] ?? params
             guard let url = data["url"] as? String else { return }
             let initiator = params["initiator"] as? [String: Any]
             let type = method == "Network.webSocketCreated"
                 ? "WebSocket" : (params["type"] ?? data["type"]) as? String ?? "Other"
-            var request = Request(id: id, url: url, method: data["method"] as? String ?? "GET",
-                                  type: type, loader: params["loaderId"] as? String, started: at)
+            var request = Request(
+                id: id,
+                url: url,
+                method: data["method"] as? String ?? "GET",
+                type: type,
+                loader: params["loaderId"] as? String,
+                started: at
+            )
             request.wallStarted = params["walltime"] as? Double
             request.documentURL = params["documentURL"] as? String
             request.referrerPolicy = data["referrerPolicy"] as? String
@@ -1812,13 +2001,14 @@ final class DeveloperToolsSession: ObservableObject {
 
     func reload() { web?.reload() }
 
-
-
     // MARK: Sources, Storage, Performance
 
     /// Events after which the page may have more files for Sources.
     private static let resourceEvents: Set<String> = [
-        "Page.domContentEventFired", "Page.loadEventFired", "Network.loadingFinished", "Debugger.scriptParsed",
+        "Page.domContentEventFired",
+        "Page.loadEventFired",
+        "Network.loadingFinished",
+        "Debugger.scriptParsed",
     ]
     private var resourceRead: Task<Void, Never>?
 
@@ -1848,7 +2038,10 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     static func addResources(_ tree: [String: Any], to list: inout [Resource]) {
-        guard list.count < 1_000, let frame = tree["frame"] as? [String: Any], let id = frame["id"] as? String else { return }
+        guard
+            list.count < 1_000,
+            let frame = tree["frame"] as? [String: Any],
+            let id = frame["id"] as? String else { return }
         if let url = frame["url"] as? String { list.append(Resource(frame: id, url: url, type: "Document")) }
         for item in (tree["resources"] as? [[String: Any]] ?? []).prefix(300) {
             // WebKit names stylesheets "StyleSheet"; the panels say "Stylesheet".
@@ -1863,8 +2056,16 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     private static func addFrames(_ tree: [String: Any], parent: String?, to frames: inout [ResourceFrame]) {
-        guard frames.count < 200, let frame = tree["frame"] as? [String: Any], let id = frame["id"] as? String else { return }
-        frames.append(ResourceFrame(id: id, parent: parent, url: frame["url"] as? String ?? "", name: frame["name"] as? String ?? ""))
+        guard
+            frames.count < 200,
+            let frame = tree["frame"] as? [String: Any],
+            let id = frame["id"] as? String else { return }
+        frames.append(ResourceFrame(
+            id: id,
+            parent: parent,
+            url: frame["url"] as? String ?? "",
+            name: frame["name"] as? String ?? ""
+        ))
         for child in tree["childFrames"] as? [[String: Any]] ?? [] { addFrames(child, parent: id, to: &frames) }
     }
 
@@ -1917,8 +2118,10 @@ final class DeveloperToolsSession: ObservableObject {
                 }
                 let listed = workers + self.resources + self.contentScripts + self.sourceMaps.authoredResources
                     + self.workerScripts
-                if let resource = listed.first(where: { $0.url == url })
-                    ?? listed.first(where: { DeveloperDebugger.sameScript($0.url, url) }) {
+                if
+                    let resource = listed.first(where: { $0.url == url })
+                    ?? listed.first(where: { DeveloperDebugger.sameScript($0.url, url) })
+                {
                     if self.sourceResource != resource { self.openSource(resource) }
                     return
                 }
@@ -1956,11 +2159,17 @@ final class DeveloperToolsSession: ObservableObject {
             }
             return
         }
-        if resource.type == DeveloperWorker.scriptType, let place = DeveloperWorker.parse(resourceFrame: resource.frame) {
+        if
+            resource.type == DeveloperWorker.scriptType,
+            let place = DeveloperWorker.parse(resourceFrame: resource.frame)
+        {
             // A worker's script: from the worker's own debugger, by script id.
             run { session in
-                let result = try await session.command("Debugger.getScriptSource", ["scriptId": place.script],
-                                                       targetID: place.target)
+                let result = try await session.command(
+                    "Debugger.getScriptSource",
+                    ["scriptId": place.script],
+                    targetID: place.target
+                )
                 guard session.sourceResource == resource else { return }
                 session.source = result["scriptSource"] as? String ?? "This script has no source."
                 session.updateBreakpoints()
@@ -1978,9 +2187,9 @@ final class DeveloperToolsSession: ObservableObject {
         }
         run { session in
             let content = try await session.bridge("""
-                const result = await searchInspector.command("Page.getResourceContent", resource);
-                return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
-                """, ["resource": ["frameId": resource.frame, "url": resource.url]]) as? String
+            const result = await searchInspector.command("Page.getResourceContent", resource);
+            return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
+            """, ["resource": ["frameId": resource.frame, "url": resource.url]]) as? String
             guard session.sourceResource == resource else { return }
             session.source = content ?? "This resource has no text preview."
             session.updateBreakpoints()
@@ -2021,8 +2230,11 @@ final class DeveloperToolsSession: ObservableObject {
         if list != workers { workers = list }
         let scripts = list.flatMap { worker in
             worker.scripts.map {
-                Resource(frame: DeveloperWorker.resourceFrame(target: worker.id, script: $0.id), url: $0.url,
-                         type: DeveloperWorker.scriptType)
+                Resource(
+                    frame: DeveloperWorker.resourceFrame(target: worker.id, script: $0.id),
+                    url: $0.url,
+                    type: DeveloperWorker.scriptType
+                )
             }
         }
         if scripts != workerScripts { workerScripts = scripts }
@@ -2034,8 +2246,10 @@ final class DeveloperToolsSession: ObservableObject {
     func debug(_ name: String) {
         Task { [weak self] in
             guard let self, self.ready else { return }
-            do { _ = try await self.command("Debugger.\(name)", targetID: self.debugger.pause?.targetID ?? self.pausedTargetID) }
-            catch { if self.ready { self.message = error.localizedDescription } }
+            do { _ = try await self.command(
+                "Debugger.\(name)",
+                targetID: self.debugger.pause?.targetID ?? self.pausedTargetID
+            ) } catch { if self.ready { self.message = error.localizedDescription } }
         }
     }
 
@@ -2052,11 +2266,21 @@ final class DeveloperToolsSession: ObservableObject {
         guard let resource = sourceResource, line > 0 else { return }
         let kind: DeveloperDebugger.Breakpoint.Kind
         let expression: String
-        if let log, !log.isEmpty { kind = .logpoint; expression = log }
-        else if let condition, !condition.isEmpty { kind = .conditional; expression = condition }
-        else { kind = .regular; expression = "" }
-        debugger.setBreakpoint(url: resource.url, line: line, column: column, kind: kind, expression: expression,
-                               snippet: snippet(line))
+        if let log, !log.isEmpty { kind = .logpoint
+            expression = log
+        } else if let condition, !condition.isEmpty { kind = .conditional
+            expression = condition
+        } else { kind = .regular
+            expression = ""
+        }
+        debugger.setBreakpoint(
+            url: resource.url,
+            line: line,
+            column: column,
+            kind: kind,
+            expression: expression,
+            snippet: snippet(line)
+        )
         updateBreakpoints()
     }
 
@@ -2067,21 +2291,28 @@ final class DeveloperToolsSession: ObservableObject {
 
     /// The open file's breakpoints, kept by the debugger sidebar.
     func updateBreakpoints() {
-        guard let sourceResource else { breakpoints = []; columnBreakpoints = []; return }
+        guard let sourceResource else { breakpoints = []
+            columnBreakpoints = []
+            return
+        }
         breakpoints = debugger.lines(in: sourceResource.url)
         columnBreakpoints = debugger.columns(in: sourceResource.url)
     }
 
     /// A line of a loaded script as a protocol location, for Continue to here.
     func scriptLocation(url: String, line: Int, targetID: String?) async throws -> [String: Any]? {
-        try await bridge("return searchInspector.scriptLocation(url, line, target);",
-                         ["url": url, "line": line, "target": targetID as Any? ?? NSNull()]) as? [String: Any]
+        try await bridge(
+            "return searchInspector.scriptLocation(url, line, target);",
+            ["url": url, "line": line, "target": targetID as Any? ?? NSNull()]
+        ) as? [String: Any]
     }
 
     /// Sets the frontend's exception breakpoints; false when it has none.
     func pauseOnExceptions(uncaught: Bool, caught: Bool) async throws -> Bool {
-        try await bridge("return searchInspector.pauseOnExceptions(uncaught, caught) != null;",
-                         ["uncaught": uncaught, "caught": caught]) as? Bool ?? false
+        try await bridge(
+            "return searchInspector.pauseOnExceptions(uncaught, caught) != null;",
+            ["uncaught": uncaught, "caught": caught]
+        ) as? Bool ?? false
     }
 
     /// A recording opened from a file (Performance › Load profile, ⌘O),
@@ -2098,8 +2329,11 @@ final class DeveloperToolsSession: ObservableObject {
         return parameters.isEmpty && message["type"] as? String ?? "log" == "log" ? "info" : level
     }
 
-    func loadTimeline(_ timings: [Timing], annotations: [DeveloperPerformanceAnnotation] = [],
-                      scripts: [DeveloperPerformanceScript]? = nil) {
+    func loadTimeline(
+        _ timings: [Timing],
+        annotations: [DeveloperPerformanceAnnotation] = [],
+        scripts: [DeveloperPerformanceScript]? = nil
+    ) {
         guard !recordingTimeline else { return }
         // Nothing of a recording left unfinished applies to the file.
         collectingScriptSamples = false
@@ -2188,7 +2422,9 @@ final class DeveloperToolsSession: ObservableObject {
                 // The CPU and Animations tracks' instruments; WebKit refuses
                 // the whole list over an instrument it doesn't know.
                 for extra in [["CPU", "Animation"], ["CPU"], []] {
-                    if (try? await session.command("Timeline.setInstruments", ["instruments": instruments + extra])) != nil { break }
+                    if
+                        (try? await session.command("Timeline.setInstruments", ["instruments": instruments + extra])) !=
+                        nil { break }
                 }
                 // The page's metrics script watches its shifts throughout.
                 session.trackPage = nil
@@ -2211,7 +2447,10 @@ final class DeveloperToolsSession: ObservableObject {
                 await DeveloperLiveMetricsModel.hold(web, false)
             }
             do {
-                _ = try await session.command(start ? "Timeline.start" : "Timeline.stop", start ? ["maxCallStackDepth": 5] : [:])
+                _ = try await session.command(
+                    start ? "Timeline.start" : "Timeline.stop",
+                    start ? ["maxCallStackDepth": 5] : [:]
+                )
             } catch {
                 session.capturingTracks = false
                 session.recordingTimelineMemory = false
@@ -2228,7 +2467,8 @@ final class DeveloperToolsSession: ObservableObject {
                     session.trackShots = shots
                 }
                 session.scriptProfilerStarted = !DeveloperPerformanceCapture.jsSamplesDisabled
-                    ? (try? await session.command("ScriptProfiler.startTracking", ["includeSamples": true])) != nil : false
+                    ? (try? await session.command("ScriptProfiler.startTracking", ["includeSamples": true])) != nil :
+                    false
                 session.collectingScriptSamples = session.scriptProfilerStarted
                 if memory, !session.heapPreview { _ = try? await session.command("Memory.startTracking") }
                 _ = try? await session.command("CPUProfiler.startTracking")
@@ -2260,8 +2500,13 @@ final class DeveloperToolsSession: ObservableObject {
     /// kind with its own budget: sampled JavaScript frames, network bars,
     /// heap readings and the recording's bounds.
     private nonisolated static let derivedTimingLimits = [
-        "JavaScriptFrame": 10_000, "NetworkRequest": 4_000, "JSHeapSample": 10_000, "RecordingBounds": 1,
-        "PageTiming": 2_000, "LayoutShift": 2_000, DeveloperPerformanceCPU.type: DeveloperPerformanceCPU.limit,
+        "JavaScriptFrame": 10_000,
+        "NetworkRequest": 4_000,
+        "JSHeapSample": 10_000,
+        "RecordingBounds": 1,
+        "PageTiming": 2_000,
+        "LayoutShift": 2_000,
+        DeveloperPerformanceCPU.type: DeveloperPerformanceCPU.limit,
         DeveloperPerformanceAnimationTrack.type: DeveloperPerformanceAnimationTrack.limit,
         DeveloperPerformanceExtensions.type: DeveloperPerformanceExtensions.limit,
     ]
@@ -2282,9 +2527,17 @@ final class DeveloperToolsSession: ObservableObject {
             }
         }
         var result = Array(own.suffix(timelineLimit))
-        for type in ["RecordingBounds", "NetworkRequest", "JSHeapSample", DeveloperPerformanceCPU.type,
-                     DeveloperPerformanceAnimationTrack.type, "PageTiming", DeveloperPerformanceExtensions.type, "LayoutShift",
-                     "JavaScriptFrame"] {
+        for type in [
+            "RecordingBounds",
+            "NetworkRequest",
+            "JSHeapSample",
+            DeveloperPerformanceCPU.type,
+            DeveloperPerformanceAnimationTrack.type,
+            "PageTiming",
+            DeveloperPerformanceExtensions.type,
+            "LayoutShift",
+            "JavaScriptFrame",
+        ] {
             result += derived[type] ?? []
         }
         return result
@@ -2317,8 +2570,15 @@ final class DeveloperToolsSession: ObservableObject {
                 else if let number = value as? NSNumber { data[key] = number.stringValue }
             }
             let stack = (event["stackTrace"] as? [[String: Any]] ?? []).prefix(5).map(Timing.frame)
-            result.append(Timing(type: type, start: start, end: end, depth: depth, data: data, stack: Array(stack),
-                                 frames: Timing.frames(event["stackTrace"])))
+            result.append(Timing(
+                type: type,
+                start: start,
+                end: end,
+                depth: depth,
+                data: data,
+                stack: Array(stack),
+                frames: Timing.frames(event["stackTrace"])
+            ))
             childDepth = depth + 1
         }
         guard depth < 32 else { return }
@@ -2358,7 +2618,9 @@ extension DeveloperToolsSession {
     /// A rule's declarations replaced, as Styles edits them.
     func setStyleText(_ style: StyleID, _ text: String) async throws {
         _ = try await bridge("return await searchInspector.setStyleText(style, text, target);", [
-            "style": style.protocolValue, "text": text, "target": domTargetID as Any? ?? NSNull(),
+            "style": style.protocolValue,
+            "text": text,
+            "target": domTargetID as Any? ?? NSNull(),
         ])
     }
 }

@@ -57,11 +57,13 @@ struct DeveloperNetworkOverviewWindow: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Overview time selection")
-        .accessibilityValue(window.map { range in
-            let from = (range.lowerBound - timing.origin) * 1_000
-            let to = (range.upperBound - timing.origin) * 1_000
-            return "\(Int(from.rounded())) ms to \(Int(to.rounded())) ms"
-        } ?? "Whole recording")
+        .accessibilityValue(
+            window.map { range in
+                let from = (range.lowerBound - timing.origin) * 1_000
+                let to = (range.upperBound - timing.origin) * 1_000
+                return "\(Int(from.rounded())) ms to \(Int(to.rounded())) ms"
+            } ?? "Whole recording"
+        )
         .accessibilityAction(named: "Show whole recording") { window = nil }
     }
 

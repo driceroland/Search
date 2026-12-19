@@ -29,8 +29,15 @@ final class MarkdownRoutingTests: XCTestCase {
 
     func testRemotePreviewRequiresASuccessfulMarkdownResponse() throws {
         func accepts(_ address: String, type: String, status: Int = 200, bytes: Int = 512) throws -> Bool {
-            let response = try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(URL(string: address)), statusCode: status,
-                httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": String(bytes)]))
+            let response = try XCTUnwrap(HTTPURLResponse(
+                url: XCTUnwrap(URL(string: address)),
+                statusCode: status,
+                httpVersion: "HTTP/1.1",
+                headerFields: [
+                    "Content-Type": type,
+                    "Content-Length": String(bytes),
+                ]
+            ))
             return RemoteMarkdown.accepts(response)
         }
         let note = "https://example.org/note.markdown?rev=2"
@@ -48,7 +55,10 @@ final class MarkdownRoutingTests: XCTestCase {
     func testRemoteMarkdownUsesLoadedResponseAndNeverOpensEditor() async throws {
         let path = "/api/sessions/sample/outputs/warehouse-access.MD"
         let server = try LocalPageServer([
-            path: .init(type: "text/plain; charset=utf-8", body: "# Café\n\n[Details](details)\n\n<script>bad()</script>"),
+            path: .init(
+                type: "text/plain; charset=utf-8",
+                body: "# Café\n\n[Details](details)\n\n<script>bad()</script>"
+            ),
             "/notes": .init(type: "text/markdown; charset=utf-8", body: "# Notes"),
             "/login.md": .init(type: "text/html", body: "<title>Sign in</title><pre># Sign in</pre>"),
         ])
@@ -56,7 +66,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let tab = browser.open(server.url(path + "?revision=2#café"), foreground: true)
 
         func waitForTitle(_ title: String) async throws {
@@ -98,7 +110,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -194,7 +208,9 @@ final class MarkdownRoutingTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).markdown")
         try Data("# Café\n".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -239,7 +255,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
         let bytes = Data([255, 0, 128])
         try bytes.write(to: file)
@@ -258,7 +276,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -293,7 +313,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let wasEnabled = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = wasEnabled; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = wasEnabled
+            browser.closeAll()
+        }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -323,7 +345,9 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original; browser.closeAll() }
+        defer { browser.prefs.localMarkdown = original
+            browser.closeAll()
+        }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
         try Data("before".utf8).write(to: file)
         let tab = browser.open(file, foreground: true)

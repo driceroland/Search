@@ -5,10 +5,27 @@ import Foundation
 /// `-`, with Invert flipping every one of them.
 struct DeveloperNetworkFilter {
     static let keys = [
-        "cookie-domain", "cookie-name", "cookie-path", "cookie-value", "domain", "has-overrides",
-        "has-request-header", "has-response-header", "is", "larger-than", "method", "mime-type", "mixed-content",
-        "priority", "resource-type", "scheme", "set-cookie-domain", "set-cookie-name", "set-cookie-value",
-        "status-code", "url",
+        "cookie-domain",
+        "cookie-name",
+        "cookie-path",
+        "cookie-value",
+        "domain",
+        "has-overrides",
+        "has-request-header",
+        "has-response-header",
+        "is",
+        "larger-than",
+        "method",
+        "mime-type",
+        "mixed-content",
+        "priority",
+        "resource-type",
+        "scheme",
+        "set-cookie-domain",
+        "set-cookie-name",
+        "set-cookie-value",
+        "status-code",
+        "url",
     ]
 
     struct Clause {
@@ -44,7 +61,10 @@ struct DeveloperNetworkFilter {
             if body.first == "/", let close = Self.regexEnd(body) {
                 let source = String(body[body.index(after: body.startIndex)..<close])
                 rest = body[body.index(after: close)...]
-                if let regex = try? NSRegularExpression(pattern: source, options: [.caseInsensitive, .anchorsMatchLines]) {
+                if let regex = try? NSRegularExpression(
+                    pattern: source,
+                    options: [.caseInsensitive, .anchorsMatchLines]
+                ) {
                     clauses.append(Clause(text: source, regex: regex, negative: negative))
                 } else {
                     clauses.append(Clause(text: "/\(source)/", negative: negative))
@@ -106,7 +126,9 @@ struct DeveloperNetworkFilter {
     /// An insecure resource on a secure page: http or ws from an https
     /// document, as Chrome's mixed-content: reads it.
     static func mixedContent(_ request: DeveloperToolsSession.Request) -> Bool {
-        guard let document = request.documentURL, URL(string: document)?.scheme?.lowercased() == "https" else { return false }
+        guard
+            let document = request.documentURL,
+            URL(string: document)?.scheme?.lowercased() == "https" else { return false }
         let scheme = URL(string: request.url)?.scheme?.lowercased()
         return scheme == "http" || scheme == "ws"
     }
@@ -117,8 +139,11 @@ struct DeveloperNetworkFilter {
         ["image", "media"].contains(request.type.lowercased())
     }
 
-    private static func test(_ clause: Clause, _ request: DeveloperToolsSession.Request,
-                             _ extra: DeveloperNetworkTools.Extra) -> Bool {
+    private static func test(
+        _ clause: Clause,
+        _ request: DeveloperToolsSession.Request,
+        _ extra: DeveloperNetworkTools.Extra
+    ) -> Bool {
         let value = clause.text
         func contains(_ haystack: String, _ needle: String) -> Bool {
             haystack.range(of: needle, options: .caseInsensitive) != nil
@@ -132,7 +157,8 @@ struct DeveloperNetworkFilter {
             if URL(string: value)?.scheme != nil, value.contains(":") { return contains(request.url, value) }
             return contains(withoutScheme(request.url), value)
         case "domain":
-            let pattern = "^" + value.components(separatedBy: "*").map(NSRegularExpression.escapedPattern).joined(separator: ".*") + "$"
+            let pattern = "^" + value.components(separatedBy: "*").map(NSRegularExpression.escapedPattern)
+                .joined(separator: ".*") + "$"
             return domain(request.url).range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
         case "has-response-header": return extra.responseHeaders.contains(value.lowercased())
         case "has-request-header": return extra.requestHeaders.contains(value.lowercased())
@@ -146,9 +172,13 @@ struct DeveloperNetworkFilter {
         case "larger-than":
             var text = value.lowercased()
             var multiplier = 1.0
-            if text.hasSuffix("k") { multiplier = 1_000; text.removeLast() }
-            else if text.hasSuffix("m") { multiplier = 1_000_000; text.removeLast() }
-            guard let quantity = Double(text) else { return contains(withoutScheme(request.url), "larger-than:" + value) }
+            if text.hasSuffix("k") { multiplier = 1_000
+                text.removeLast()
+            } else if text.hasSuffix("m") { multiplier = 1_000_000
+                text.removeLast()
+            }
+            guard let quantity = Double(text)
+            else { return contains(withoutScheme(request.url), "larger-than:" + value) }
             return Double(request.bytes ?? 0) >= quantity * multiplier
         case "method": return request.method == value
         case "mime-type": return request.mimeType == value
@@ -215,12 +245,16 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    static func value(_ column: Self, _ request: DeveloperToolsSession.Request,
-                      _ extra: DeveloperNetworkTools.Extra?) -> String {
+    static func value(
+        _ column: Self,
+        _ request: DeveloperToolsSession.Request,
+        _ extra: DeveloperNetworkTools.Extra?
+    ) -> String {
         switch column {
         case .name: return request.name
         case .path: return URLComponents(string: request.url).map {
-            $0.percentEncodedPath + ($0.percentEncodedQuery.map { "?" + $0 } ?? "") } ?? request.url
+                $0.percentEncodedPath + ($0.percentEncodedQuery.map { "?" + $0 } ?? "")
+            } ?? request.url
         case .url: return request.url
         case .connection: return extra?.connection ?? ""
         case .method: return request.method
@@ -248,8 +282,10 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     /// the first paint (a script may be async or deferred); ones a script
     /// added don't.
     static func renderBlocking(_ request: DeveloperToolsSession.Request) -> String {
-        guard !["XHR", "Fetch"].contains(request.type),
-              DeveloperPerformanceInsights.isRenderBlockingType(type: request.type, mimeType: request.mimeType) else { return "" }
+        guard
+            !["XHR", "Fetch"].contains(request.type),
+            DeveloperPerformanceInsights.isRenderBlockingType(type: request.type, mimeType: request.mimeType)
+        else { return "" }
         guard request.initiatorType == "parser" else { return "Non-blocking dynamic" }
         let style = request.type.lowercased() == "stylesheet" || (request.mimeType ?? "").lowercased().contains("css")
         return style ? "Blocking" : "Potentially blocking"
@@ -269,9 +305,13 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
 
     /// Sorted as Chrome sorts the column: numbers by value, text by text,
     /// the waterfall by the time its header menu's Waterfall chose.
-    static func sort(_ rows: [DeveloperToolsSession.Request], by column: Self, ascending: Bool,
-                     extras: [String: DeveloperNetworkTools.Extra],
-                     waterfall: DeveloperNetworkWaterfallSort = .startTime) -> [DeveloperToolsSession.Request] {
+    static func sort(
+        _ rows: [DeveloperToolsSession.Request],
+        by column: Self,
+        ascending: Bool,
+        extras: [String: DeveloperNetworkTools.Extra],
+        waterfall: DeveloperNetworkWaterfallSort = .startTime
+    ) -> [DeveloperToolsSession.Request] {
         func number(_ request: DeveloperToolsSession.Request) -> Double {
             switch column {
             case .status: return Double(request.status ?? -1)
@@ -296,9 +336,14 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Ties keep the order the requests were made in, either way round.
-    static func stableSort(_ rows: [DeveloperToolsSession.Request], ascending: Bool,
-                           by compare: (DeveloperToolsSession.Request, DeveloperToolsSession.Request) -> ComparisonResult)
-        -> [DeveloperToolsSession.Request] {
+    static func stableSort(
+        _ rows: [DeveloperToolsSession.Request],
+        ascending: Bool,
+        by compare: (DeveloperToolsSession.Request, DeveloperToolsSession.Request)
+            -> ComparisonResult
+    )
+        -> [DeveloperToolsSession.Request]
+    {
         rows.enumerated().sorted { left, right in
             let order = compare(left.element, right.element)
             if order == .orderedSame { return left.offset < right.offset }
@@ -356,12 +401,25 @@ enum DeveloperNetworkListColumn: Hashable, Identifiable {
 
     /// The response headers Chrome's header menu offers as columns.
     static let responseHeaders = [
-        "cache-control", "connection", "content-encoding", "content-length", "etag", "keep-alive",
-        "last-modified", "server", "vary",
+        "cache-control",
+        "connection",
+        "content-encoding",
+        "content-length",
+        "etag",
+        "keep-alive",
+        "last-modified",
+        "server",
+        "vary",
     ]
     /// The request headers the header menu's Request headers always offers.
     static let requestHeaders = [
-        "accept", "accept-encoding", "accept-language", "cache-control", "content-type", "origin", "referer",
+        "accept",
+        "accept-encoding",
+        "accept-language",
+        "cache-control",
+        "content-type",
+        "origin",
+        "referer",
         "user-agent",
     ]
 
@@ -409,8 +467,11 @@ enum DeveloperNetworkListColumn: Hashable, Identifiable {
             .joined(separator: "-")
     }
 
-    static func value(_ column: Self, _ request: DeveloperToolsSession.Request,
-                      _ extra: DeveloperNetworkTools.Extra?) -> String {
+    static func value(
+        _ column: Self,
+        _ request: DeveloperToolsSession.Request,
+        _ extra: DeveloperNetworkTools.Extra?
+    ) -> String {
         switch column {
         case .standard(let standard): DeveloperNetworkColumn.value(standard, request, extra)
         case .header(let name): extra?.responseHeaderValues[name] ?? ""
@@ -418,12 +479,22 @@ enum DeveloperNetworkListColumn: Hashable, Identifiable {
         }
     }
 
-    static func sort(_ rows: [DeveloperToolsSession.Request], by column: Self, ascending: Bool,
-                     extras: [String: DeveloperNetworkTools.Extra],
-                     waterfall: DeveloperNetworkWaterfallSort = .startTime) -> [DeveloperToolsSession.Request] {
+    static func sort(
+        _ rows: [DeveloperToolsSession.Request],
+        by column: Self,
+        ascending: Bool,
+        extras: [String: DeveloperNetworkTools.Extra],
+        waterfall: DeveloperNetworkWaterfallSort = .startTime
+    ) -> [DeveloperToolsSession.Request] {
         switch column {
         case .standard(let standard):
-            return DeveloperNetworkColumn.sort(rows, by: standard, ascending: ascending, extras: extras, waterfall: waterfall)
+            return DeveloperNetworkColumn.sort(
+                rows,
+                by: standard,
+                ascending: ascending,
+                extras: extras,
+                waterfall: waterfall
+            )
         case .header, .requestHeader:
             return DeveloperNetworkColumn.stableSort(rows, ascending: ascending) { left, right in
                 value(column, left, extras[left.id]).localizedStandardCompare(value(column, right, extras[right.id]))
@@ -451,8 +522,12 @@ extension DeveloperNetworkFilter {
     /// FilterSuggestionBuilder does: keys while it has no colon, then the
     /// values seen in the log for that key. Each suggestion is the whole
     /// word, `-` kept, to replace the last one with (see `complete`).
-    static func suggestions(for query: String, requests: [DeveloperToolsSession.Request],
-                            extras: [String: DeveloperNetworkTools.Extra], limit: Int = 50) -> [String] {
+    static func suggestions(
+        for query: String,
+        requests: [DeveloperToolsSession.Request],
+        extras: [String: DeveloperNetworkTools.Extra],
+        limit: Int = 50
+    ) -> [String] {
         guard let range = lastWord(query) else { return [] }
         var word = query[range]
         var sign = ""
@@ -488,8 +563,11 @@ extension DeveloperNetworkFilter {
     }
 
     /// The values seen in the log for `key`, sorted as Chrome lists them.
-    static func values(for key: String, requests: [DeveloperToolsSession.Request],
-                       extras: [String: DeveloperNetworkTools.Extra]) -> [String] {
+    static func values(
+        for key: String,
+        requests: [DeveloperToolsSession.Request],
+        extras: [String: DeveloperNetworkTools.Extra]
+    ) -> [String] {
         var found = Set<String>()
         func each(_ read: (DeveloperToolsSession.Request, DeveloperNetworkTools.Extra) -> [String]) {
             for request in requests {

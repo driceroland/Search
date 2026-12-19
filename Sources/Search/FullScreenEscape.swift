@@ -145,7 +145,10 @@ final class FullScreenEscape {
             if heldKept { keepKeyUp() }
             return false
         }
-        Self.log.notice("Escape at \(now, privacy: .public), \(waiting ? "the second" : "a first", privacy: .public) press: wait until \(self.deadline, privacy: .public), same window \(self.window === window, privacy: .public), same page \(self.page === page, privacy: .public)")
+        Self.log
+            .notice(
+                "Escape at \(now, privacy: .public), \(waiting ? "the second" : "a first", privacy: .public) press: wait until \(self.deadline, privacy: .public), same window \(self.window === window, privacy: .public), same page \(self.page === page, privacy: .public)"
+            )
         // On its way out already: there is nothing left to guard.
         if page.fullscreenState == .exitingFullscreen {
             disarm()
@@ -177,7 +180,10 @@ final class FullScreenEscape {
         decided = (event, false)
         let now = event.timestamp
         let waiting = self.window === window && page == nil && now < deadline
-        Self.log.notice("Escape at \(now, privacy: .public) in the window's full screen, \(waiting ? "the second" : "a first", privacy: .public) press: wait until \(self.deadline, privacy: .public)")
+        Self.log
+            .notice(
+                "Escape at \(now, privacy: .public) in the window's full screen, \(waiting ? "the second" : "a first", privacy: .public) press: wait until \(self.deadline, privacy: .public)"
+            )
         keepKeyUp()
         if waiting {
             disarm()
@@ -265,9 +271,13 @@ final class FullScreenEscape {
     private func watch(_ window: NSWindow) {
         unwatchWindow()
         for name in [NSWindow.willExitFullScreenNotification, NSWindow.willCloseNotification] {
-            windowWatch.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.disarm() }
-            })
+            windowWatch
+                .append(
+                    NotificationCenter.default
+                        .addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                            MainActor.assumeIsolated { self?.disarm() }
+                        }
+                )
         }
     }
 
@@ -365,8 +375,12 @@ private final class ReminderPanel: NSPanel {
     private let content = NSHostingView(rootView: ReminderView())
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 36),
-                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 36),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
         becomesKeyOnlyIfNeeded = true
         hidesOnDeactivate = false
         ignoresMouseEvents = true
@@ -389,8 +403,12 @@ private final class ReminderPanel: NSPanel {
         let size = content.fittingSize
         let over = window.frame
         content.frame = NSRect(origin: .zero, size: size)
-        setFrame(NSRect(x: (over.midX - size.width / 2).rounded(), y: over.maxY - Self.fromTop - size.height,
-                        width: size.width, height: size.height), display: false)
+        setFrame(NSRect(
+            x: (over.midX - size.width / 2).rounded(),
+            y: over.maxY - Self.fromTop - size.height,
+            width: size.width,
+            height: size.height
+        ), display: false)
     }
 }
 
@@ -406,8 +424,10 @@ private struct ReminderView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 6)
                 .frame(height: 20)
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                )
             Text("again to exit full screen")
         }
         .font(.system(size: 14, weight: .medium))

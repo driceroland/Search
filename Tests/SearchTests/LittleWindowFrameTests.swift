@@ -93,8 +93,12 @@ final class LittleWindowFrameTests: XCTestCase {
         // Made key later, by the person going to it: closing leaves Search be.
         LittleWindow.browserWindowBecameKey(now: now + StayBehind.window + 1)
         XCTAssertNil(little.cameOver)
-        XCTAssertNil(LittleWindow.handBack(cameOver: little.cameOver, own: ProcessInfo.processInfo.processIdentifier,
-                                           inUse: true, othersShown: false))
+        XCTAssertNil(LittleWindow.handBack(
+            cameOver: little.cameOver,
+            own: ProcessInfo.processInfo.processIdentifier,
+            inUse: true,
+            othersShown: false
+        ))
     }
 
     /// Brought forward alone (idea 1675): the app's activation brought
@@ -113,7 +117,9 @@ final class LittleWindowFrameTests: XCTestCase {
         window.isReleasedWhenClosed = false
         browser.window = window
         Browsers.register(browser)
-        defer { Browsers.discard(browser); browser.window = nil }
+        defer { Browsers.discard(browser)
+            browser.window = nil
+        }
 
         let prefs = browser.prefs
         let saved = (prefs.linksFindTabs, prefs.littleLinks, prefs.asksSpaceForLinks)
@@ -182,8 +188,10 @@ final class LittleWindowFrameTests: XCTestCase {
         XCTAssertEqual(restored.frame, wanted)
         first.close()
 
-        for frame in [NSRect(x: -30000, y: -30000, width: 650, height: 480),
-                      NSRect(x: 60, y: 70, width: 10, height: 10)] {
+        for frame in [
+            NSRect(x: -30000, y: -30000, width: 650, height: 480),
+            NSRect(x: 60, y: 70, width: 10, height: 10),
+        ] {
             Store.settings.set(NSStringFromRect(frame), forKey: "little.frame")
             let (little, window) = try preview(for: browser)
             XCTAssertEqual(window.frame.size, NSSize(width: 900, height: 640))

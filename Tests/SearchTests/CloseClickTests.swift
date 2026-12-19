@@ -89,8 +89,10 @@ final class CloseClickTests: XCTestCase {
             window.close()
         }
         windows.removeAll()
-        if let originalIsActive,
-           let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) {
+        if
+            let originalIsActive,
+            let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive))
+        {
             method_setImplementation(method, originalIsActive)
             self.originalIsActive = nil
         }
@@ -119,7 +121,10 @@ final class CloseClickTests: XCTestCase {
         log.heard = []
         // Straight after, elsewhere on the tab: the cross's click is over.
         click(at: NSPoint(x: 40, y: 16), in: window)
-        XCTAssertTrue(log.heard.contains("press") || log.heard.contains("click"), "the tab still answers a click on itself: \(log.heard)")
+        XCTAssertTrue(
+            log.heard.contains("press") || log.heard.contains("click"),
+            "the tab still answers a click on itself: \(log.heard)"
+        )
         XCTAssertFalse(log.heard.contains("close"))
     }
 
@@ -129,7 +134,10 @@ final class CloseClickTests: XCTestCase {
         log.heard = []
         click(at: NSPoint(x: 240 - 7 - 7.5, y: 16), in: window)
         XCTAssertFalse(log.heard.contains("close"), "a cross not shown closes nothing")
-        XCTAssertTrue(log.heard.contains("press") || log.heard.contains("click"), "the click is the tab's: \(log.heard)")
+        XCTAssertTrue(
+            log.heard.contains("press") || log.heard.contains("click"),
+            "the click is the tab's: \(log.heard)"
+        )
     }
 
     /// What the tab's gestures ask, step by step.
@@ -181,12 +189,23 @@ final class CloseClickTests: XCTestCase {
         return window
     }
 
-    private func event(_ type: NSEvent.EventType, at point: NSPoint, time: TimeInterval, window: NSWindow? = nil) -> NSEvent {
+    private func event(
+        _ type: NSEvent.EventType,
+        at point: NSPoint,
+        time: TimeInterval,
+        window: NSWindow? = nil
+    ) -> NSEvent {
         eventNumber += 1
         return NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: time,
-            windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: eventNumber,
-            clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: time,
+            windowNumber: window?.windowNumber ?? 0,
+            context: nil,
+            eventNumber: eventNumber,
+            clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1
         )!
     }
 
@@ -204,7 +223,12 @@ final class CloseClickTests: XCTestCase {
     }
 
     private func pump() {
-        while let next = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+        while let next = NSApp.nextEvent(
+            matching: .any,
+            until: Date(timeIntervalSinceNow: 0.05),
+            inMode: .default,
+            dequeue: true
+        ) {
             NSApp.sendEvent(next)
         }
     }

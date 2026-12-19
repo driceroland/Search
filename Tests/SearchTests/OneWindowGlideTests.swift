@@ -7,7 +7,9 @@ import XCTest
 /// of the same profile's do (SpaceSwipe.arrive).
 @MainActor
 final class OneWindowGlideTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     private var opened: [Browser] = []
     private var motion: Bool?
@@ -55,7 +57,11 @@ final class OneWindowGlideTests: XCTestCase {
 
     func testGoToAnotherProfilesSpaceSlidesItsRowsIn() throws {
         let next = try goToAnotherProfile(reduced: false)
-        XCTAssertEqual(next.spaceSwipe, SpaceSwipe.page(next) * SpaceSwipe.profileGap, "a part of a page over, on the side of the step")
+        XCTAssertEqual(
+            next.spaceSwipe,
+            SpaceSwipe.page(next) * SpaceSwipe.profileGap,
+            "a part of a page over, on the side of the step"
+        )
         let done = expectation(description: "the rows in place")
         func check() {
             if next.spaceSwipe == 0 { return done.fulfill() }

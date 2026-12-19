@@ -62,7 +62,8 @@ extension Browser {
             still.disablesAnimations = true
             withTransaction(still) { self.leavingOnGlass = on }
         }
-        if delay <= 0 { set() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } } }
+        if delay <= 0 { set() }
+        else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } } }
     }
 
     /// Whether the window should be marked opaque to the window server.
@@ -86,7 +87,8 @@ extension Browser {
     /// edge for a frame.
     func paintGround(_ window: NSWindow?, maxRefreshRate: Int? = nil) {
         guard let window else { return }
-        let rate = maxRefreshRate ?? window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 60
+        let rate = maxRefreshRate ?? window.screen?.maximumFramesPerSecond ?? NSScreen.main?
+            .maximumFramesPerSecond ?? 60
         let inFullScreen = fullScreen || window.styleMask.contains(.fullScreen)
         let opaque = Self.prefersOpaqueBacking(glassy: glassy, fullScreen: inFullScreen, maxRefreshRate: rate)
         if window.isOpaque != opaque { window.isOpaque = opaque }
@@ -179,7 +181,11 @@ struct GlassGround: View {
         case .gradient(let gradient)?:
             GeometryReader { geo in
                 WindowGradient(gradient: gradient, frame: geo.frame(in: .global)) { ends in
-                    LinearGradient(stops: gradient.stops(strength: strength, dark: dark), startPoint: ends.start, endPoint: ends.end)
+                    LinearGradient(
+                        stops: gradient.stops(strength: strength, dark: dark),
+                        startPoint: ends.start,
+                        endPoint: ends.end
+                    )
                 }
             }
             .id(gradient)
@@ -317,8 +323,12 @@ final class GlassPanes: NSView {
     static func report(_ window: NSWindow?) -> [[String: Any]] {
         all.allObjects.filter { $0.window === window }.map { glass in
             let box = { (r: CGRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-            return ["bounds": box(glass.bounds), "hole": glass.hole.map(box) ?? [], "why": why,
-                    "panes": glass.panes.map { box($0.frame) }]
+            return [
+                "bounds": box(glass.bounds),
+                "hole": glass.hole.map(box) ?? [],
+                "why": why,
+                "panes": glass.panes.map { box($0.frame) },
+            ]
         }
     }
 
@@ -366,9 +376,13 @@ final class GlassPanes: NSView {
     }
 
     private func cut() {
-        guard let found = Self.opaquePage(in: window, under: self) else { whole(); return }
+        guard let found = Self.opaquePage(in: window, under: self) else { whole()
+            return
+        }
         let rect = found.insetBy(dx: Self.inset, dy: Self.inset).intersection(bounds)
-        guard rect.width > 40, rect.height > 40 else { whole(); return }
+        guard rect.width > 40, rect.height > 40 else { whole()
+            return
+        }
         hole = rect
         // Top and bottom the whole width; left and right between them.
         panes[0].frame = CGRect(x: 0, y: 0, width: bounds.width, height: rect.minY)
@@ -385,8 +399,11 @@ final class GlassPanes: NSView {
 
     static func opaquePage(in window: NSWindow?, under view: NSView) -> CGRect? {
         why = "no window"
-        guard let window, !window.styleMask.contains(.fullScreen), let content = window.contentView,
-              let mine = view.layer else { return nil }
+        guard
+            let window,
+            !window.styleMask.contains(.fullScreen),
+            let content = window.contentView,
+            let mine = view.layer else { return nil }
         // The window's stage holds a slot (a StageView) for each page on
         // show: one, unless two are side by side in Split View.
         var stages: [StageView] = []
@@ -399,16 +416,24 @@ final class GlassPanes: NSView {
         }
         walk(content)
         why = "\(stages.count) stages"
-        guard stages.count == 1, let stage = stages.first, !stage.isHiddenOrHasHiddenAncestor,
-              stage.layer?.mask == nil, let stageLayer = stage.layer else { return nil }
+        guard
+            stages.count == 1,
+            let stage = stages.first,
+            !stage.isHiddenOrHasHiddenAncestor,
+            stage.layer?.mask == nil,
+            let stageLayer = stage.layer else { return nil }
         why = "page"
         let pages = stage.subviews.compactMap { $0 as? WKWebView }.filter { !$0.isHidden && $0.alphaValue >= 1 }
-        guard let page = pages.last, page.frame.contains(stage.bounds.insetBy(dx: 1, dy: 1)),
-              page.value(forKey: "drawsBackground") as? Bool != false else { return nil }
+        guard
+            let page = pages.last,
+            page.frame.contains(stage.bounds.insetBy(dx: 1, dy: 1)),
+            page.value(forKey: "drawsBackground") as? Bool != false else { return nil }
         // Seen fully: nothing between it and the window faded.
         var layer: CALayer? = stageLayer
         while let at = layer {
-            if at.opacity < 1 || at.isHidden { why = "faded \(type(of: at.delegate as Any))"; return nil }
+            if at.opacity < 1 || at.isHidden { why = "faded \(type(of: at.delegate as Any))"
+                return nil
+            }
             layer = at.superlayer
         }
         why = ""

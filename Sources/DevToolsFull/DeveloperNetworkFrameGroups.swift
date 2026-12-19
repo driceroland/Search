@@ -39,8 +39,16 @@ enum DeveloperNetworkFrameGroups {
     }
 
     private static func add(_ tree: [String: Any], parent: String?, to frames: inout [Frame]) {
-        guard frames.count < 200, let frame = tree["frame"] as? [String: Any], let id = frame["id"] as? String else { return }
-        frames.append(Frame(id: id, parent: parent, url: frame["url"] as? String ?? "", name: frame["name"] as? String ?? ""))
+        guard
+            frames.count < 200,
+            let frame = tree["frame"] as? [String: Any],
+            let id = frame["id"] as? String else { return }
+        frames.append(Frame(
+            id: id,
+            parent: parent,
+            url: frame["url"] as? String ?? "",
+            name: frame["name"] as? String ?? ""
+        ))
         for child in tree["childFrames"] as? [[String: Any]] ?? [] { add(child, parent: id, to: &frames) }
     }
 
@@ -70,8 +78,12 @@ enum DeveloperNetworkFrameGroups {
             }
             guard placed.insert(frame).inserted else { continue }
             let open = expanded.contains(frame)
-            entries.append(.frame(Group(id: frame, title: title(frame, frames: frames, requests: group),
-                                        count: group.count, expanded: open)))
+            entries.append(.frame(Group(
+                id: frame,
+                title: title(frame, frames: frames, requests: group),
+                count: group.count,
+                expanded: open
+            )))
             if open { entries += group.map { .request($0) } }
         }
         return entries

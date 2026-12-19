@@ -36,9 +36,16 @@ struct PopupGesture {
     private var serial = 0
     private var made: (serial: Int, tab: UUID)?
 
-    mutating func record(origin: String?, kind: String, mainFrame: Bool = false, command: Bool = false, shift: Bool = false,
-                         pointer: Bool = false, link: URL? = nil,
-                         now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    mutating func record(
+        origin: String?,
+        kind: String,
+        mainFrame: Bool = false,
+        command: Bool = false,
+        shift: Bool = false,
+        pointer: Bool = false,
+        link: URL? = nil,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         // A press of the middle button is an input like any other; it only
         // says where the window it grants goes.
         let pressedMiddle = kind == "middle"
@@ -47,7 +54,9 @@ struct PopupGesture {
         // grant a second window after the first event already opened one,
         // even when the button was held for most of the activation window.
         if kind != "input", input, self.origin == origin, now >= time, now - time <= 5 {
-            if kind == "menu" { menu = true; self.pointer = false }
+            if kind == "menu" { menu = true
+                self.pointer = false
+            }
             if self.link == nil { self.link = link }
             return
         }
@@ -67,13 +76,21 @@ struct PopupGesture {
         self.link = link
     }
 
-    mutating func take(origin: String?, mainFrame: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+    mutating func take(
+        origin: String?,
+        mainFrame: Bool = false,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
         // Activation in an iframe also activates its top-level document.
         // It does not activate an unrelated third-party sibling frame.
         // Opaque origins have no tuple to compare. They can activate the
         // top-level document, never another opaque (or named) subframe.
-        guard recorded, (mainFrame || (origin != nil && self.origin == origin)),
-              !consumed, now >= time, now - time <= 5 else { return false }
+        guard
+            recorded,
+            (mainFrame || (origin != nil && self.origin == origin)),
+            !consumed,
+            now >= time,
+            now - time <= 5 else { return false }
         consumed = true
         return true
     }
@@ -103,8 +120,13 @@ struct PopupGesture {
     /// click in another of the page's frames. Once per interaction, and
     /// apart from the one window it grants (take()).
     mutating func takeHandOff(origin: String?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        guard recorded, origin != nil, self.origin == origin || onPage,
-              !handed, now >= time, now - time <= 5 else { return false }
+        guard
+            recorded,
+            origin != nil,
+            self.origin == origin || onPage,
+            !handed,
+            now >= time,
+            now - time <= 5 else { return false }
         handed = true
         return true
     }
@@ -149,8 +171,12 @@ struct PopupGesture {
     /// the window refused (idea 1200, Teams' "sign in again" banner did
     /// nothing). A reload or a POST to the same address is a new document.
     nonisolated static func leavesDocument(to url: URL?, from current: URL?, reload: Bool, method: String?) -> Bool {
-        guard !reload, (method ?? "GET").uppercased() == "GET",
-              let url, let current, url.fragment != nil else { return true }
+        guard
+            !reload,
+            (method ?? "GET").uppercased() == "GET",
+            let url,
+            let current,
+            url.fragment != nil else { return true }
         func bare(_ u: URL) -> String? {
             var parts = URLComponents(url: u, resolvingAgainstBaseURL: false)
             parts?.fragment = nil
@@ -244,11 +270,15 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
 
     /// "input", or "input+cmd+shift" with the keys held (#1888), "+mouse"
     /// for a press of the mouse, and the link it was on after a line break.
-    nonisolated static func read(_ body: String) -> (kind: String, command: Bool, shift: Bool, mouse: Bool, link: URL?)? {
+    nonisolated static func read(_ body: String)
+        -> (kind: String, command: Bool, shift: Bool, mouse: Bool, link: URL?)?
+    {
         let lines = body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         let parts = (lines.first.map(String.init) ?? "").split(separator: "+").map(String.init)
-        guard let kind = parts.first, ["input", "middle", "click", "menu"].contains(kind),
-              Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse"]) else { return nil }
+        guard
+            let kind = parts.first,
+            ["input", "middle", "click", "menu"].contains(kind),
+            Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse"]) else { return nil }
         let link = lines.count > 1 ? URL(string: String(lines[1])) : nil
         return (kind, parts.contains("cmd"), parts.contains("shift"), parts.contains("mouse"), link)
     }
@@ -260,10 +290,15 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
             if press.kind == "menu", let page = webView as? PageView {
                 page.menuLink = Shared.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
             }
-            tab.popupGesture.record(origin: PopupGesture.origin(message.frameInfo), kind: press.kind,
-                                     mainFrame: message.frameInfo.isMainFrame,
-                                     command: press.command, shift: press.shift,
-                                     pointer: press.mouse, link: press.link)
+            tab.popupGesture.record(
+                origin: PopupGesture.origin(message.frameInfo),
+                kind: press.kind,
+                mainFrame: message.frameInfo.isMainFrame,
+                command: press.command,
+                shift: press.shift,
+                pointer: press.mouse,
+                link: press.link
+            )
         }
     }
 }

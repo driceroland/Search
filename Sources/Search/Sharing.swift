@@ -26,8 +26,10 @@ extension Browser {
     }
 
     private func shareURLs(_ urls: [URL], page: NSView?, atPointer: Bool) {
-        guard let window = self.window ?? Links.window,
-              let view = (atPointer ? window.contentView : page.flatMap({ $0.window === window ? $0 : nil }) ?? window.contentView)
+        guard
+            let window = self.window ?? Links.window,
+            let view = (atPointer ? window.contentView : page.flatMap({ $0.window === window ? $0 : nil }) ?? window
+                .contentView)
         else { return }
         let inset: CGFloat = 12
         let anchor: NSRect

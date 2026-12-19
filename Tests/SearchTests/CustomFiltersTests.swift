@@ -6,10 +6,17 @@ import XCTest
 @MainActor
 final class CustomFiltersTests: XCTestCase {
     func testOnlyAcceptsHTTPSSubscriptionURLs() {
-        XCTAssertEqual(CustomFilters.subscriptionURL(" HTTPS://EXAMPLE.COM:443/a?b=1#part ")?.absoluteString,
-                       "https://example.com/a?b=1")
-        for value in ["http://example.com/", "file:///filters", "https:///file",
-                      "https://name:pass@example.com/", "example.com"] {
+        XCTAssertEqual(
+            CustomFilters.subscriptionURL(" HTTPS://EXAMPLE.COM:443/a?b=1#part ")?.absoluteString,
+            "https://example.com/a?b=1"
+        )
+        for value in [
+            "http://example.com/",
+            "file:///filters",
+            "https:///file",
+            "https://name:pass@example.com/",
+            "example.com",
+        ] {
             XCTAssertNil(CustomFilters.subscriptionURL(value), value)
         }
     }
@@ -172,7 +179,10 @@ final class CustomFiltersTests: XCTestCase {
         XCTAssertEqual(preparations, 1)
 
         // Even the same-size replacement invalidates the manifest.
-        let modified = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)
+        let modified = try XCTUnwrap(
+            FileManager.default
+                .attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        )
         try Data("subscription-two.js".utf8).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: file.path)
         third.start()

@@ -79,7 +79,10 @@ final class PDFExportTests: XCTestCase {
         XCTAssertEqual(values[0] as? String, "auto")
         XCTAssertEqual((values[1] as? NSNumber)?.intValue, 120)
         XCTAssertEqual(values[2] as? String, "flex:1;overflow-y:auto")
-        XCTAssertEqual(values[3] as? String, "position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column")
+        XCTAssertEqual(
+            values[3] as? String,
+            "position:absolute;top:0;bottom:0;left:0;right:0;display:flex;flex-direction:column"
+        )
         XCTAssertEqual(values[4] as? Bool, true)
         XCTAssertEqual(values[5] as? String, "undefined", "the page saw what Search kept")
     }
@@ -162,15 +165,24 @@ final class PDFExportTests: XCTestCase {
         // page was replaced by about:blank a moment later.
         let opened = Date().addingTimeInterval(15)
         while tab.web.url?.absoluteString != "about:blank" || tab.web.isLoading {
-            guard Date() < opened else { throw NSError(domain: "PDFExportTests", code: 2, userInfo: [NSLocalizedDescriptionKey: "about:blank never opened"]) }
+            guard Date() < opened else { throw NSError(
+                domain: "PDFExportTests",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "about:blank never opened"]
+            ) }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        tab.web.loadHTMLString(html ?? "<html><body><h1>\(text)</h1></body></html>", baseURL: URL(string: "https://example.invalid/"))
+        tab.web.loadHTMLString(
+            html ?? "<html><body><h1>\(text)</h1></body></html>",
+            baseURL: URL(string: "https://example.invalid/")
+        )
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if !tab.web.isLoading,
-               let body = try? await tab.web.evaluateJavaScript("document.body.innerText"),
-               (body as? String)?.contains(text) == true {
+            if
+                !tab.web.isLoading,
+                let body = try? await tab.web.evaluateJavaScript("document.body.innerText"),
+                (body as? String)?.contains(text) == true
+            {
                 XCTAssertFalse(tab.isBlank)
                 return tab
             }

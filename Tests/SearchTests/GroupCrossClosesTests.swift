@@ -17,7 +17,9 @@ final class GroupCrossClosesTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
-        defer { browser.closeAll(); browser.prefs.usesTabGroups = saved }
+        defer { browser.closeAll()
+            browser.prefs.usesTabGroups = saved
+        }
         browser.prefs.usesTabGroups = true
         for number in 1...3 {
             if number > 1 { browser.newTab() }
@@ -35,7 +37,7 @@ final class GroupCrossClosesTests: XCTestCase {
     func testTheCrossClosesAGroupedTabAtOnce() {
         withGroup { browser, a, _ in
             XCTAssertNotNil(browser.group(of: a))
-            browser.close(a)   // what the row's cross, middle click and menu run
+            browser.close(a) // what the row's cross, middle click and menu run
             XCTAssertFalse(browser.tabs.contains { $0.id == a.id }, "gone, not left as a row")
         }
     }

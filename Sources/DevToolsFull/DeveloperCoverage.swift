@@ -121,9 +121,27 @@ enum DeveloperCoverageMath {
             func word(_ lexeme: JSLexeme) -> String {
                 String(decoding: UnsafeBufferPointer(rebasing: u[lexeme.start..<lexeme.end]), as: UTF16.self)
             }
-            let control: Set<String> = ["if", "for", "while", "switch", "catch", "with", "return", "typeof",
-                                        "await", "yield", "in", "of", "new", "delete", "void", "throw", "case", "do",
-                                        "else"]
+            let control: Set<String> = [
+                "if",
+                "for",
+                "while",
+                "switch",
+                "catch",
+                "with",
+                "return",
+                "typeof",
+                "await",
+                "yield",
+                "in",
+                "of",
+                "new",
+                "delete",
+                "void",
+                "throw",
+                "case",
+                "do",
+                "else",
+            ]
             var parens: [Int] = []
             var opening: [Int: Int] = [:]
             var braces: [Int?] = []
@@ -149,10 +167,18 @@ enum DeveloperCoverageMath {
                             let name = before.kind == .identifier || before.kind == .keyword ? word(before) : ""
                             if name == "function" {
                                 start = before.start
-                            } else if opener > 1, lexemes[opener - 2].kind == .keyword, word(lexemes[opener - 2]) == "function" {
+                            } else if
+                                opener > 1,
+                                lexemes[opener - 2].kind == .keyword,
+                                word(lexemes[opener - 2]) == "function"
+                            {
                                 start = lexemes[opener - 2].start
-                            } else if opener > 2, punctuator(lexemes[opener - 2], "*"),
-                                      lexemes[opener - 3].kind == .keyword, word(lexemes[opener - 3]) == "function" {
+                            } else if
+                                opener > 2,
+                                punctuator(lexemes[opener - 2], "*"),
+                                lexemes[opener - 3].kind == .keyword,
+                                word(lexemes[opener - 3]) == "function"
+                            {
                                 start = lexemes[opener - 3].start
                             } else if !name.isEmpty, !control.contains(name) {
                                 start = before.start
@@ -161,7 +187,10 @@ enum DeveloperCoverageMath {
                     }
                     braces.append(start)
                 } else if punctuator(lexeme, "}") {
-                    if let entry = braces.popLast(), let start = entry { found.append(Function(start: start, end: lexeme.end)) }
+                    if let entry = braces.popLast(), let start = entry { found.append(Function(
+                        start: start,
+                        end: lexeme.end
+                    )) }
                 }
             }
             return found.sorted { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }
@@ -197,8 +226,11 @@ enum DeveloperCoverageMath {
     }
 
     static func exportEntry(url: String, text: String, ranges: [Range]) -> ExportEntry {
-        ExportEntry(url: url, ranges: ranges.filter(\.used).map { ExportEntry.Span(start: $0.start, end: $0.end) },
-                    text: text)
+        ExportEntry(
+            url: url,
+            ranges: ranges.filter(\.used).map { ExportEntry.Span(start: $0.start, end: $0.end) },
+            text: text
+        )
     }
 
     /// Chrome's "Export…" file: a JSON array of `{url, ranges, text}`.
@@ -223,7 +255,9 @@ enum DeveloperCoverageMath {
         var offset = 0
         for unit in text.utf16 {
             defer { offset += 1 }
-            if unit == 10 { line += 1; continue }
+            if unit == 10 { line += 1
+                continue
+            }
             if unit == 32 || unit == 9 || unit == 13 { continue }
             while current < ranges.count && ranges[current].end <= offset { current += 1 }
             guard current < ranges.count else { break }
@@ -258,11 +292,18 @@ enum DeveloperCoverageMath {
 
     static func cssRules(_ raw: [[String: Any]]) -> [CSSRule] {
         raw.compactMap { item in
-            guard let kind = (item["kind"] as? String).flatMap(CSSRule.Kind.init(rawValue:)),
-                  let length = item["length"] as? Int, length >= 0 else { return nil }
-            return CSSRule(kind: kind, length: length, matched: item["matched"] as? Bool ?? false,
-                           media: item["media"] as? Bool ?? true, name: item["name"] as? String,
-                           references: (item["refs"] as? [String]) ?? [])
+            guard
+                let kind = (item["kind"] as? String).flatMap(CSSRule.Kind.init(rawValue:)),
+                let length = item["length"] as? Int,
+                length >= 0 else { return nil }
+            return CSSRule(
+                kind: kind,
+                length: length,
+                matched: item["matched"] as? Bool ?? false,
+                media: item["media"] as? Bool ?? true,
+                name: item["name"] as? String,
+                references: (item["refs"] as? [String]) ?? []
+            )
         }
     }
 
@@ -274,8 +315,10 @@ enum DeveloperCoverageMath {
         func key(_ name: String) -> String {
             name.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ").union(.whitespacesAndNewlines)).lowercased()
         }
-        let referenced = Set(rules.filter { $0.kind == .style && $0.matched && $0.media }
-            .flatMap(\.references).map(key))
+        let referenced = Set(
+            rules.filter { $0.kind == .style && $0.matched && $0.media }
+                .flatMap(\.references).map(key)
+        )
         var used = 0, total = 0
         for rule in rules {
             total += rule.length
@@ -419,8 +462,11 @@ final class DeveloperCoverage: ObservableObject {
             let url = [params["url"], params["sourceURL"]].compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
             // WebKit names scripts injected into the page world, the browser's
             // own and extensions', user-script:N; Chrome lists neither.
-            guard !url.isEmpty, !url.hasPrefix("data:"), !url.hasPrefix("javascript:"),
-                  !url.hasPrefix("user-script:") else { return }
+            guard
+                !url.isEmpty,
+                !url.hasPrefix("data:"),
+                !url.hasPrefix("javascript:"),
+                !url.hasPrefix("user-script:") else { return }
             let script = Script(id: id, url: url, target: targetID, startLine: params["startLine"] as? Int ?? 0)
             if recording { scripts[(targetID ?? "") + "\n" + id] = script }
             if lighthouseScripts != nil { lighthouseScripts?[(targetID ?? "") + "\n" + id] = script }
@@ -466,15 +512,26 @@ final class DeveloperCoverage: ObservableObject {
     func endLighthouseCapture() async -> [Entry] {
         let found = lighthouseScripts ?? [:]
         lighthouseScripts = nil
-        guard let session, session.ready else { lighthouseProfiler = false; return [] }
+        guard let session, session.ready else { lighthouseProfiler = false
+            return []
+        }
         var byURL: [String: Entry] = [:]
         for script in found.values.prefix(400) {
-            guard let source = (try? await session.command("Debugger.getScriptSource", ["scriptId": script.id],
-                                                           targetID: script.target))?["scriptSource"] as? String,
-                  let reply = try? await session.command("Runtime.getBasicBlocks", ["sourceID": script.id],
-                                                         targetID: script.target) else { continue }
-            let ranges = DeveloperCoverageMath.ranges(DeveloperCoverageMath.blocks(reply["basicBlocks"] as? [[String: Any]] ?? []),
-                                                      length: source.utf16.count)
+            guard
+                let source = (try? await session.command(
+                    "Debugger.getScriptSource",
+                    ["scriptId": script.id],
+                    targetID: script.target
+                ))?["scriptSource"] as? String,
+                let reply = try? await session.command(
+                    "Runtime.getBasicBlocks",
+                    ["sourceID": script.id],
+                    targetID: script.target
+                ) else { continue }
+            let ranges = DeveloperCoverageMath.ranges(
+                DeveloperCoverageMath.blocks(reply["basicBlocks"] as? [[String: Any]] ?? []),
+                length: source.utf16.count
+            )
             guard let total = ranges.last?.end, total > 0 else { continue }
             byURL[script.url, default: Entry(url: script.url, kind: .javaScript, total: 0, unused: 0)].total += total
             byURL[script.url]?.unused += total - DeveloperCoverageMath.usedBytes(ranges)
@@ -581,13 +638,20 @@ final class DeveloperCoverage: ObservableObject {
         for key in Array(scripts.keys) {
             guard var script = scripts[key] else { continue }
             if script.source == nil {
-                let reply = try? await session.command("Debugger.getScriptSource", ["scriptId": script.id],
-                                                       targetID: script.target)
+                let reply = try? await session.command(
+                    "Debugger.getScriptSource",
+                    ["scriptId": script.id],
+                    targetID: script.target
+                )
                 script.source = reply?["scriptSource"] as? String
             }
-            guard script.source != nil,
-                  let reply = try? await session.command("Runtime.getBasicBlocks", ["sourceID": script.id],
-                                                         targetID: script.target) else { continue }
+            guard
+                script.source != nil,
+                let reply = try? await session.command(
+                    "Runtime.getBasicBlocks",
+                    ["sourceID": script.id],
+                    targetID: script.target
+                ) else { continue }
             script.blocks = DeveloperCoverageMath.blocks(reply["basicBlocks"] as? [[String: Any]] ?? [])
             refresh(&script)
             // Cleared, or the page navigated, while this was being read.
@@ -615,7 +679,9 @@ final class DeveloperCoverage: ObservableObject {
             let functions = script.functions ?? DeveloperCoverageMath.functions(source)
             script.functions = functions
             ranges = DeveloperCoverageMath.ranges(
-                DeveloperCoverageMath.functionBlocks(script.blocks, functions: functions, length: length), length: length)
+                DeveloperCoverageMath.functionBlocks(script.blocks, functions: functions, length: length),
+                length: length
+            )
         }
         if ranges != script.ranges {
             script.ranges = ranges
@@ -629,7 +695,8 @@ final class DeveloperCoverage: ObservableObject {
         scripts.values.filter { !$0.ranges.isEmpty }
             .sorted { $0.url != $1.url ? $0.url < $1.url : $0.startLine < $1.startLine }
             .compactMap { script in
-                script.source.map { DeveloperCoverageMath.exportEntry(url: script.url, text: $0, ranges: script.ranges) }
+                script.source
+                    .map { DeveloperCoverageMath.exportEntry(url: script.url, text: $0, ranges: script.ranges) }
             }
     }
 
@@ -688,10 +755,13 @@ final class DeveloperCoverage: ObservableObject {
 
     /// Each same-origin stylesheet's rules, read and matched in the page.
     private func readStyleSheets(_ session: DeveloperToolsSession) async -> (entries: [Entry], skipped: Int)? {
-        guard let reply = try? await session.command("Runtime.evaluate", [
-            "expression": Self.styleSheetScript, "returnByValue": true,
-            "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
-        ], targetID: session.runtimeTargetID),
+        guard
+            let reply = try? await session.command("Runtime.evaluate", [
+                "expression": Self.styleSheetScript,
+                "returnByValue": true,
+                "doNotPauseOnExceptionsAndMuteConsole": true,
+                "includeCommandLineAPI": false,
+            ], targetID: session.runtimeTargetID),
             reply["wasThrown"] as? Bool != true,
             let value = (reply["result"] as? [String: Any])?["value"] as? [String: Any],
             let sheets = value["sheets"] as? [[String: Any]] else { return nil }
@@ -699,7 +769,8 @@ final class DeveloperCoverage: ObservableObject {
         var order: [String] = []
         for sheet in sheets {
             guard let url = sheet["url"] as? String, !url.isEmpty else { continue }
-            let usage = DeveloperCoverageMath.cssUsage(DeveloperCoverageMath.cssRules(sheet["rules"] as? [[String: Any]] ?? []))
+            let usage = DeveloperCoverageMath
+                .cssUsage(DeveloperCoverageMath.cssRules(sheet["rules"] as? [[String: Any]] ?? []))
             if byURL[url] == nil { order.append(url) }
             byURL[url, default: (0, 0)].used += usage.used
             byURL[url, default: (0, 0)].total += usage.total

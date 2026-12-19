@@ -9,10 +9,18 @@ import XCTest
 @MainActor
 final class PictureMenuTests: XCTestCase {
     private let picture = URL(string: "https://example.com/p.png")!
-    private let link = ["WKMenuItemIdentifierOpenLink", "WKMenuItemIdentifierOpenLinkInNewWindow",
-                        "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierCopyLink"]
-    private let image = ["WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage",
-                         "WKMenuItemIdentifierCopyImage", "WKMenuItemIdentifierShareMenu"]
+    private let link = [
+        "WKMenuItemIdentifierOpenLink",
+        "WKMenuItemIdentifierOpenLinkInNewWindow",
+        "WKMenuItemIdentifierDownloadLinkedFile",
+        "WKMenuItemIdentifierCopyLink",
+    ]
+    private let image = [
+        "WKMenuItemIdentifierOpenImageInNewWindow",
+        "WKMenuItemIdentifierDownloadImage",
+        "WKMenuItemIdentifierCopyImage",
+        "WKMenuItemIdentifierShareMenu",
+    ]
 
     private func menu(_ ids: [String]) -> NSMenu {
         let menu = NSMenu()
@@ -34,15 +42,26 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertFalse(PictureMenu.replaces(link + image, keep: false))
         let shown = menu(link + image)
         var retargeted: [String] = []
-        let replaced = PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { retargeted.append($0.title) })
+        let replaced = PictureMenu.shape(
+            shown,
+            picture: picture,
+            keep: false,
+            items: own,
+            retarget: { retargeted.append($0.title) }
+        )
         XCTAssertFalse(replaced)
         XCTAssertEqual(shown.items.map(\.title), link + withAddress, "Open Link in New Tab and the rest stay")
         XCTAssertEqual(Set(retargeted), ["WKMenuItemIdentifierDownloadImage", "WKMenuItemIdentifierCopyImage"])
     }
 
     private var withAddress: [String] {
-        ["WKMenuItemIdentifierOpenImageInNewWindow", "WKMenuItemIdentifierDownloadImage",
-         "WKMenuItemIdentifierCopyImage", "Copy Image Address", "WKMenuItemIdentifierShareMenu"]
+        [
+            "WKMenuItemIdentifierOpenImageInNewWindow",
+            "WKMenuItemIdentifierDownloadImage",
+            "WKMenuItemIdentifierCopyImage",
+            "Copy Image Address",
+            "WKMenuItemIdentifierShareMenu",
+        ]
     }
 
     func testCopyImageAddressCopiesThePicturesAddress() throws {
@@ -67,7 +86,10 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertTrue(PictureMenu.replaces(image, keep: false))
         let shown = menu(image)
         XCTAssertTrue(PictureMenu.shape(shown, picture: picture, keep: false, items: own, retarget: { _ in }))
-        XCTAssertEqual(shown.items.map(\.title), ["Open Image in New Tab", "Copy Image", "Download Image", "Copy Image Address"])
+        XCTAssertEqual(
+            shown.items.map(\.title),
+            ["Open Image in New Tab", "Copy Image", "Download Image", "Copy Image Address"]
+        )
     }
 
     func testAnExtensionsItemsKeepWebKitsMenu() {
@@ -82,7 +104,13 @@ final class PictureMenuTests: XCTestCase {
         XCTAssertFalse(PictureMenu.replaces(["WKMenuItemIdentifierReload"], keep: false))
         let shown = menu(image)
         var retargeted = 0
-        XCTAssertFalse(PictureMenu.shape(shown, picture: nil, keep: false, items: own, retarget: { _ in retargeted += 1 }))
+        XCTAssertFalse(PictureMenu.shape(
+            shown,
+            picture: nil,
+            keep: false,
+            items: own,
+            retarget: { _ in retargeted += 1 }
+        ))
         XCTAssertEqual(shown.items.map(\.title), image)
         XCTAssertEqual(retargeted, 0)
     }

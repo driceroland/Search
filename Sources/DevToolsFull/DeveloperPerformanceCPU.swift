@@ -33,8 +33,11 @@ enum DeveloperPerformanceCPU {
     /// A CPUProfiler.trackingUpdate's `event` as a record, or nil for one
     /// from before the recording began or without a reading.
     static func timing(_ event: [String: Any], since start: Double = -.infinity) -> Timing? {
-        guard let time = DeveloperMeasure.finite(event["timestamp"]), time >= start,
-              let usage = DeveloperMeasure.finite(event["usage"]), usage >= 0 else { return nil }
+        guard
+            let time = DeveloperMeasure.finite(event["timestamp"]),
+            time >= start,
+            let usage = DeveloperMeasure.finite(event["usage"]),
+            usage >= 0 else { return nil }
         var data = ["usage": String(usage)]
         if let threads = event["threads"] as? [[String: Any]], !threads.isEmpty {
             var main = 0.0, workers = 0.0, webkit = 0.0, other = 0.0
@@ -71,8 +74,15 @@ enum DeveloperPerformanceCPU {
             guard let value = data[key].flatMap({ Double($0) }), value.isFinite else { return nil }
             return max(0, value)
         }
-        return Sample(time: time, usage: usage, main: share("main"), workers: share("workers"), webkit: share("webkit"),
-                      other: share("other"), workerCount: data["workerCount"].flatMap { Int($0) } ?? 0)
+        return Sample(
+            time: time,
+            usage: usage,
+            main: share("main"),
+            workers: share("workers"),
+            webkit: share("webkit"),
+            other: share("other"),
+            workerCount: data["workerCount"].flatMap { Int($0) } ?? 0
+        )
     }
 
     /// At most `limit` samples, thinned evenly across the recording, so a

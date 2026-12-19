@@ -54,9 +54,17 @@ final class SummonHeldTests: XCTestCase {
     /// Makes NSApp.currentEvent an event with these keys down, as the menu's
     /// click or ⌘K's key would be while summon() runs.
     private func becomeCurrent(modifiers: NSEvent.ModifierFlags) {
-        let event = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: modifiers,
-                                       timestamp: 0, windowNumber: 0, context: nil,
-                                       subtype: 0, data1: 0, data2: 0)!
+        let event = NSEvent.otherEvent(
+            with: .applicationDefined,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            subtype: 0,
+            data1: 0,
+            data2: 0
+        )!
         NSApp.postEvent(event, atStart: true)
         _ = NSApp.nextEvent(matching: .applicationDefined, until: .distantPast, inMode: .default, dequeue: true)
         XCTAssertEqual(NSApp.currentEvent?.modifierFlags.contains(.command), modifiers.contains(.command))

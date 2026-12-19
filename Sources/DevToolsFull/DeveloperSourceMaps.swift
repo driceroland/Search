@@ -97,8 +97,14 @@ struct DeveloperSourceMap: Equatable {
 
     /// `known` finds a source already named, by an earlier section or entry,
     /// without a search through `sources`: a map can name thousands.
-    private mutating func add(_ json: [String: Any], base: String?, line: Int, column: Int, depth: Int,
-                              known: inout [String: Int]) throws {
+    private mutating func add(
+        _ json: [String: Any],
+        base: String?,
+        line: Int,
+        column: Int,
+        depth: Int,
+        known: inout [String: Int]
+    ) throws {
         if let version = json["version"] as? Int, version != 3 { throw ParseError.unsupportedVersion }
         if let sections = json["sections"] as? [[String: Any]] {
             // An index map: each section a map of its own, placed at an
@@ -112,9 +118,14 @@ struct DeveloperSourceMap: Equatable {
                 // A position past 32 bits is no real file's, and adding one
                 // up could stop the app: the map is refused.
                 guard Self.fits(offsetLine), Self.fits(offsetColumn) else { throw ParseError.badMappings }
-                try add(map, base: base, line: line + offsetLine,
-                        column: offsetLine == 0 ? column + offsetColumn : offsetColumn,
-                        depth: depth + 1, known: &known)
+                try add(
+                    map,
+                    base: base,
+                    line: line + offsetLine,
+                    column: offsetLine == 0 ? column + offsetColumn : offsetColumn,
+                    depth: depth + 1,
+                    known: &known
+                )
             }
             return
         }
@@ -222,8 +233,13 @@ struct DeveloperSourceMap: Equatable {
                 source += fields[1]
                 originalLine += fields[2]
                 originalColumn += fields[3]
-                var mapping = Mapping(generatedLine: line, generatedColumn: column, source: source,
-                                      originalLine: originalLine, originalColumn: originalColumn)
+                var mapping = Mapping(
+                    generatedLine: line,
+                    generatedColumn: column,
+                    source: source,
+                    originalLine: originalLine,
+                    originalColumn: originalColumn
+                )
                 if fields.count == 5 {
                     name += fields[4]
                     mapping.name = name
@@ -282,8 +298,12 @@ struct DeveloperSourceMap: Equatable {
         }
         let item = mappings[index]
         guard let source = item.source, sources.indices.contains(source) else { return nil }
-        return Original(url: sources[source], line: item.originalLine, column: item.originalColumn,
-                        name: item.name.flatMap { names.indices.contains($0) ? names[$0] : nil })
+        return Original(
+            url: sources[source],
+            line: item.originalLine,
+            column: item.originalColumn,
+            name: item.name.flatMap { names.indices.contains($0) ? names[$0] : nil }
+        )
     }
 
     /// Where an authored line went in the compiled file: one position per
@@ -312,7 +332,8 @@ struct DeveloperSourceMap: Equatable {
             if !after.isEmpty { segments = after }
         }
         var first: [Int: Int] = [:]
-        for item in segments { first[item.generatedLine] = min(first[item.generatedLine] ?? .max, item.generatedColumn) }
+        for item in segments { first[item.generatedLine] = min(first[item.generatedLine] ?? .max, item.generatedColumn)
+        }
         return first.keys.sorted().map { Generated(line: $0, column: first[$0]!) }
     }
 
@@ -340,7 +361,12 @@ struct DeveloperSourceMap: Equatable {
                 if start == nil { start = place(item) }
             } else if let from = start {
                 let to = place(item)
-                if (to.line, to.column) > (from.line, from.column) { ranges.append([from.line, from.column, to.line, to.column]) }
+                if (to.line, to.column) > (from.line, from.column) { ranges.append([
+                    from.line,
+                    from.column,
+                    to.line,
+                    to.column,
+                ]) }
                 start = nil
             }
         }
@@ -365,8 +391,9 @@ enum DeveloperSourceMapURL {
             while cursor > text.startIndex, [" ", "\t"].contains(text[text.index(before: cursor)]) {
                 cursor = text.index(before: cursor)
             }
-            guard let start = text.index(cursor, offsetBy: -3, limitedBy: text.startIndex),
-                  ["//#", "//@", "/*#", "/*@"].contains(String(text[start..<cursor])) else { continue }
+            guard
+                let start = text.index(cursor, offsetBy: -3, limitedBy: text.startIndex),
+                ["//#", "//@", "/*#", "/*@"].contains(String(text[start..<cursor])) else { continue }
             var value = text[found.upperBound...].prefix { !$0.isWhitespace && !$0.isNewline }
             if let close = value.range(of: "*/") { value = value[..<close.lowerBound] }
             let address = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
@@ -583,15 +610,26 @@ final class DeveloperSourceMaps {
     func handle(_ method: String, params: [String: Any], targetID: String?) {
         switch method {
         case "Debugger.scriptParsed":
-            guard let id = params["scriptId"] as? String,
-                  let url = [params["url"], params["sourceURL"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }),
-                  let map = params["sourceMapURL"] as? String, !map.isEmpty else { return }
-            let script = Script(id: id, url: url, targetID: targetID, mapURL: map,
-                                startLine: params["startLine"] as? Int ?? 0, startColumn: params["startColumn"] as? Int ?? 0)
+            guard
+                let id = params["scriptId"] as? String,
+                let url = [params["url"], params["sourceURL"]].compactMap({ $0 as? String })
+                    .first(where: { !$0.isEmpty }),
+                let map = params["sourceMapURL"] as? String,
+                !map.isEmpty else { return }
+            let script = Script(
+                id: id,
+                url: url,
+                targetID: targetID,
+                mapURL: map,
+                startLine: params["startLine"] as? Int ?? 0,
+                startColumn: params["startColumn"] as? Int ?? 0
+            )
             scripts[(targetID ?? "") + "\n" + id] = script
             if Self.javaScriptEnabled { load(script) }
         case "Page.frameNavigated":
-            guard let frame = params["frame"] as? [String: Any], (frame["parentId"] as? String)?.isEmpty != false else { return }
+            guard
+                let frame = params["frame"] as? [String: Any],
+                (frame["parentId"] as? String)?.isEmpty != false else { return }
             // A new document: its scripts parse again and bring their maps.
             stop()
             attached = [:]
@@ -622,26 +660,34 @@ final class DeveloperSourceMaps {
         let generation = generation
         Task { [weak self] in
             let found = try? await session.evaluateInFrontend("""
-                const out = [];
-                for (const url of urls) {
-                    let scripts = [];
-                    try { scripts = WI.debuggerManager?.scriptsForURL?.(url, WI.mainTarget) ?? []; } catch {}
-                    for (const script of scripts.slice(0, 8)) {
-                        // WI.Script keeps the comment's address as sourceMappingURL.
-                        const map = script?.sourceMappingURL ?? script?.sourceMapURL;
-                        if (typeof map === "string" && map && map.length <= 67108864)
-                            out.push({scriptId: String(script.id), url, sourceMapURL: map,
-                                      startLine: script.range?.startLine ?? 0, startColumn: script.range?.startColumn ?? 0});
-                    }
+            const out = [];
+            for (const url of urls) {
+                let scripts = [];
+                try { scripts = WI.debuggerManager?.scriptsForURL?.(url, WI.mainTarget) ?? []; } catch {}
+                for (const script of scripts.slice(0, 8)) {
+                    // WI.Script keeps the comment's address as sourceMappingURL.
+                    const map = script?.sourceMappingURL ?? script?.sourceMapURL;
+                    if (typeof map === "string" && map && map.length <= 67108864)
+                        out.push({scriptId: String(script.id), url, sourceMapURL: map,
+                                  startLine: script.range?.startLine ?? 0, startColumn: script.range?.startColumn ?? 0});
                 }
-                return out;
-                """, ["urls": Array(urls)]) as? [[String: Any]]
+            }
+            return out;
+            """, ["urls": Array(urls)]) as? [[String: Any]]
             guard let self, self.generation == generation else { return }
             for item in found ?? [] {
-                guard let id = item["scriptId"] as? String, let url = item["url"] as? String,
-                      let map = item["sourceMapURL"] as? String else { continue }
-                let script = Script(id: id, url: url, targetID: nil, mapURL: map,
-                                    startLine: item["startLine"] as? Int ?? 0, startColumn: item["startColumn"] as? Int ?? 0)
+                guard
+                    let id = item["scriptId"] as? String,
+                    let url = item["url"] as? String,
+                    let map = item["sourceMapURL"] as? String else { continue }
+                let script = Script(
+                    id: id,
+                    url: url,
+                    targetID: nil,
+                    mapURL: map,
+                    startLine: item["startLine"] as? Int ?? 0,
+                    startColumn: item["startColumn"] as? Int ?? 0
+                )
                 if self.scripts.values.contains(where: { $0.url == url }) { continue }
                 self.scripts["\n" + id] = script
                 self.load(script)
@@ -653,14 +699,16 @@ final class DeveloperSourceMaps {
     /// names, for one the debugger didn't report (a stylesheet).
     func noteSource(_ resource: SourceResource, text: String) {
         let css = resource.type == "Stylesheet"
-        guard css ? Self.cssEnabled : (resource.type == "Script" && Self.javaScriptEnabled),
-              attached[Self.key(resource.url)] == nil, !loading.contains(Self.key(resource.url)) else { return }
+        guard
+            css ? Self.cssEnabled : (resource.type == "Script" && Self.javaScriptEnabled),
+            attached[Self.key(resource.url)] == nil,
+            !loading.contains(Self.key(resource.url)) else { return }
         let generation = generation
         reads.append(Task { [weak self] in
             // Off the main thread, but not behind the page's maps on their queue.
             guard let reference = await Task.detached(priority: .userInitiated, operation: {
-                      DeveloperSourceMapURL.comment(in: String(text.suffix(4_000_000)))
-                  }).value, let self, self.generation == generation else { return }
+                DeveloperSourceMapURL.comment(in: String(text.suffix(4_000_000)))
+            }).value, let self, self.generation == generation else { return }
             self.load(url: resource.url, reference: reference, css: css, startLine: 0, startColumn: 0)
         })
     }
@@ -676,8 +724,13 @@ final class DeveloperSourceMaps {
         let script = scripts.values.first { Self.key($0.url) == key }
         if attached.removeValue(forKey: key) != nil { changed() }
         loading.remove(key)
-        load(url: url, reference: reference, css: css, startLine: script?.startLine ?? 0,
-             startColumn: script?.startColumn ?? 0)
+        load(
+            url: url,
+            reference: reference,
+            css: css,
+            startLine: script?.startLine ?? 0,
+            startColumn: script?.startColumn ?? 0
+        )
     }
 
     private func load(_ script: Script) {
@@ -689,20 +742,36 @@ final class DeveloperSourceMaps {
             guard attached[key] == nil, !loading.contains(key), let session else { return }
             let generation = generation
             reads.append(Task { [weak self] in
-                let reply = try? await session.command("Debugger.getScriptSource", ["scriptId": script.id],
-                                                       targetID: script.targetID)
-                guard let self, self.generation == generation,
-                      let text = reply?["scriptSource"] as? String else { return }
+                let reply = try? await session.command(
+                    "Debugger.getScriptSource",
+                    ["scriptId": script.id],
+                    targetID: script.targetID
+                )
+                guard
+                    let self,
+                    self.generation == generation,
+                    let text = reply?["scriptSource"] as? String else { return }
                 // The script is as large as the map it carries, so it's read off the main thread.
                 guard let reference = await DeveloperSourceMapQueue.shared.run({
-                          Task.isCancelled ? nil : DeveloperSourceMapURL.comment(in: String(text.suffix(64 << 20)))
-                      }), self.generation == generation else { return }
-                self.load(url: script.url, reference: reference, css: false,
-                          startLine: script.startLine, startColumn: script.startColumn)
+                    Task.isCancelled ? nil : DeveloperSourceMapURL.comment(in: String(text.suffix(64 << 20)))
+                }), self.generation == generation else { return }
+                self.load(
+                    url: script.url,
+                    reference: reference,
+                    css: false,
+                    startLine: script.startLine,
+                    startColumn: script.startColumn
+                )
             })
             return
         }
-        load(url: script.url, reference: script.mapURL, css: false, startLine: script.startLine, startColumn: script.startColumn)
+        load(
+            url: script.url,
+            reference: script.mapURL,
+            css: false,
+            startLine: script.startLine,
+            startColumn: script.startColumn
+        )
     }
 
     private func load(url: String, reference: String, css: Bool, startLine: Int, startColumn: Int) {
@@ -711,8 +780,11 @@ final class DeveloperSourceMaps {
         let generation = generation
         // An inline map's address is the whole map, so only its scheme is lowercased.
         let isData = reference.prefix(5).lowercased() == "data:"
-        let record = resourceLog.begin(url: isData ? reference : DeveloperSourceMapURL.resolve(reference, against: url),
-                                       initiator: url, kind: .sourceMap)
+        let record = resourceLog.begin(
+            url: isData ? reference : DeveloperSourceMapURL.resolve(reference, against: url),
+            initiator: url,
+            kind: .sourceMap
+        )
         reads.append(Task { [weak self] in
             guard let self else { return }
             defer { if self.generation == generation { self.loading.remove(key) } }
@@ -727,10 +799,15 @@ final class DeveloperSourceMaps {
                     guard self.generation == generation else { return }
                 }
                 // Decoded and parsed off the main thread, one map at a time.
-                let decoded = await DeveloperSourceMapQueue.shared.run { [fetched, mapURL] () -> (String, Result<DeveloperSourceMap, Error>)? in
+                let decoded = await DeveloperSourceMapQueue.shared.run { [fetched, mapURL] () -> (
+                    String,
+                    Result<DeveloperSourceMap, Error>
+                )? in
                     // A page that navigated cancelled this read: its map isn't wanted.
-                    guard !Task.isCancelled, let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
-                          !Task.isCancelled else { return nil }
+                    guard
+                        !Task.isCancelled,
+                        let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
+                        !Task.isCancelled else { return nil }
                     return (text, Result { try DeveloperSourceMap(text: text, mapURL: mapURL, scriptURL: url) })
                 }
                 // The page may have navigated while it parsed.
@@ -749,12 +826,24 @@ final class DeveloperSourceMaps {
                 let keep = !css && self.retainedExportBytes + bytes <= DeveloperPerformanceScript.byteLimit
                 let exportText = keep ? text : nil
                 if keep { self.retainedExportBytes += bytes }
-                self.attached[key] = Attached(url: url, css: css, startLine: startLine, startColumn: startColumn,
-                                              map: map, exportText: exportText, mapURL: mapURL)
+                self.attached[key] = Attached(
+                    url: url,
+                    css: css,
+                    startLine: startLine,
+                    startColumn: startColumn,
+                    map: map,
+                    exportText: exportText,
+                    mapURL: mapURL
+                )
                 self.changed()
                 self.session?.debugger.sourceMapLoaded(Set(map.sources))
                 // Its third-party and ignore-listed sources are stepped over.
-                if !css { self.session?.debugger.scriptMapLoaded(url: url, map: map, startLine: startLine, startColumn: startColumn) }
+                if !css { self.session?.debugger.scriptMapLoaded(
+                    url: url,
+                    map: map,
+                    startLine: startLine,
+                    startColumn: startColumn
+                ) }
             } catch {
                 self.resourceLog.fail(record, error: error.localizedDescription, bytes: read)
                 // A map that won't load leaves the compiled file as it is;
@@ -774,8 +863,12 @@ final class DeveloperSourceMaps {
     /// (DeveloperResourceRequest): never through the page, never with its
     /// cookies.
     private func fetch(_ address: String) async throws -> String {
-        guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              url.user == nil, url.password == nil else {
+        guard
+            let url = URL(string: address),
+            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+            url.user == nil,
+            url.password == nil
+        else {
             throw DeveloperDebugger.DebuggerError("\(address) can’t be loaded.")
         }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
@@ -832,8 +925,14 @@ final class DeveloperSourceMaps {
     /// stack traces give them) moved to its authored file, as Chrome's
     /// links read; unchanged when the script has no map.
     func linked(url: String, line: Int?, column: Int?) -> (url: String, line: Int?) {
-        guard let line, line > 0,
-              let original = original(url: url, line: line - 1, column: max(0, (column ?? 1) - 1)) else { return (url, line) }
+        guard
+            let line,
+            line > 0,
+            let original = original(url: url, line: line - 1, column: max(0, (column ?? 1) - 1))
+        else { return (
+            url,
+            line
+        ) }
         return (original.url, original.line + 1)
     }
 
@@ -842,7 +941,11 @@ final class DeveloperSourceMaps {
     func generated(url: String, line: Int, column: Int? = nil) -> (url: String, line: Int, column: Int)? {
         for entry in entries(forOriginal: url) where !entry.css {
             guard let first = entry.map.generated(source: url, line: line, column: column).first else { continue }
-            return (entry.url, first.line + entry.startLine, first.line == 0 ? first.column + entry.startColumn : first.column)
+            return (
+                entry.url,
+                first.line + entry.startLine,
+                first.line == 0 ? first.column + entry.startColumn : first.column
+            )
         }
         return nil
     }
@@ -855,7 +958,11 @@ final class DeveloperSourceMaps {
     /// JavaScript insights: none for a stylesheet's, or an inline script's,
     /// whose lines aren't the file's.
     func scriptMap(for url: String) -> DeveloperSourceMap? {
-        guard let entry = entry(forGenerated: url), !entry.css, entry.startLine == 0, entry.startColumn == 0 else { return nil }
+        guard
+            let entry = entry(forGenerated: url),
+            !entry.css,
+            entry.startLine == 0,
+            entry.startColumn == 0 else { return nil }
         return entry.map
     }
 

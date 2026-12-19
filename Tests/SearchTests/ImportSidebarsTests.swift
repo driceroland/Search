@@ -1,7 +1,7 @@
-import Foundation
-import XCTest
-import SQLite3
 import CommonCrypto
+import Foundation
+import SQLite3
+import XCTest
 @testable import Search
 
 /// Ardia's, Yab's and Dia's spaces, pins and folders, read from files made
@@ -22,20 +22,60 @@ final class ImportSidebarsTests: XCTestCase {
             ],
             "windows": [["id": "w1", "tabIds": ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]]],
             "tabs": [
-                ["id": "t1", "profileId": "default", "pin": ["as": "tile"], "pinnedUrl": "https://mail.example.com/", "url": "https://mail.example.com/x", "title": "Mail"],
-                ["id": "t2", "profileId": "default", "pin": ["as": "row"], "pinnedUrl": "https://docs.example.com/", "title": "Docs", "customTitle": "My docs"],
+                [
+                    "id": "t1",
+                    "profileId": "default",
+                    "pin": ["as": "tile"],
+                    "pinnedUrl": "https://mail.example.com/",
+                    "url": "https://mail.example.com/x",
+                    "title": "Mail",
+                ],
+                [
+                    "id": "t2",
+                    "profileId": "default",
+                    "pin": ["as": "row"],
+                    "pinnedUrl": "https://docs.example.com/",
+                    "title": "Docs",
+                    "customTitle": "My docs",
+                ],
                 ["id": "t3", "profileId": "default", "url": "https://deep.example.com/", "title": "Deep"],
                 ["id": "t4", "profileId": "default", "url": "https://today.example.com/", "title": "Not pinned"],
-                ["id": "t5", "profileId": "p-work", "pin": ["as": "row"], "url": "javascript:alert(1)", "title": "Dropped"],
-                ["id": "t6", "profileId": "p-work", "pin": ["as": "row"], "url": "https://user:pw@jira.example.com/", "title": "Jira"],
-                ["id": "t7", "profileId": "default", "pin": ["as": "row"], "url": "https://top.example.com/", "title": "In top"],
+                [
+                    "id": "t5",
+                    "profileId": "p-work",
+                    "pin": ["as": "row"],
+                    "url": "javascript:alert(1)",
+                    "title": "Dropped",
+                ],
+                [
+                    "id": "t6",
+                    "profileId": "p-work",
+                    "pin": ["as": "row"],
+                    "url": "https://user:pw@jira.example.com/",
+                    "title": "Jira",
+                ],
+                [
+                    "id": "t7",
+                    "profileId": "default",
+                    "pin": ["as": "row"],
+                    "url": "https://top.example.com/",
+                    "title": "In top",
+                ],
             ],
             "groups": [
                 ["id": "g1", "name": "Reading", "pinned": true, "tabIds": ["t3", "t7"]],
                 ["id": "g2", "name": "Deeper", "pinned": true, "parentId": "g1", "tabIds": ["t3"]],
             ],
-            "parkedPins": ["p-side": ["tabs": [["id": "s1", "pin": ["as": "row"], "url": "https://side.example.com/", "title": "Side pin", "groupId": "pg"]],
-                                      "groups": [["id": "pg", "name": "Parked folder", "pinned": true]]]],
+            "parkedPins": ["p-side": [
+                "tabs": [[
+                    "id": "s1",
+                    "pin": ["as": "row"],
+                    "url": "https://side.example.com/",
+                    "title": "Side pin",
+                    "groupId": "pg",
+                ]],
+                "groups": [["id": "pg", "name": "Parked folder", "pinned": true]],
+            ]],
         ]
         let sidebar = try XCTUnwrap(Ardia.parse(session, profile: nil))
         XCTAssertEqual(sidebar.spaces.map(\.name), ["Home", "Work", "Side"])
@@ -47,7 +87,10 @@ final class ImportSidebarsTests: XCTestCase {
         XCTAssertEqual(home.pinned, [
             .item(.init(title: "My docs", url: url("https://docs.example.com/"))),
             .folder(.init(title: "Reading", items: [
-                .folder(.init(title: "Deeper", items: [.item(.init(title: "Deep", url: url("https://deep.example.com/")))])),
+                .folder(.init(
+                    title: "Deeper",
+                    items: [.item(.init(title: "Deep", url: url("https://deep.example.com/")))]
+                )),
                 .item(.init(title: "In top", url: url("https://top.example.com/"))),
             ])),
         ])
@@ -58,7 +101,13 @@ final class ImportSidebarsTests: XCTestCase {
         XCTAssertEqual(sidebar.profileNames?["Profile p-work"], "Work")
         // A profile with no window keeps its pins parked; it signs in with the first.
         XCTAssertEqual(sidebar.spaces[2].profile, "Default")
-        XCTAssertEqual(sidebar.spaces[2].pinned, [.folder(.init(title: "Parked folder", items: [.item(.init(title: "Side pin", url: url("https://side.example.com/")))]))])
+        XCTAssertEqual(
+            sidebar.spaces[2].pinned,
+            [.folder(.init(
+                title: "Parked folder",
+                items: [.item(.init(title: "Side pin", url: url("https://side.example.com/")))]
+            ))]
+        )
         // One profile: only its spaces.
         XCTAssertEqual(Ardia.parse(session, profile: "Profile p-work")?.spaces.map(\.name), ["Work"])
         XCTAssertNil(Ardia.parse(["tabs": []], profile: nil))
@@ -69,13 +118,30 @@ final class ImportSidebarsTests: XCTestCase {
     func testYabBringsItsSpacesWithTilesKeptTabsAndFolderPaths() throws {
         let files: [String: [[String: Any]]] = [
             "session.json": [
-                ["pin": "tile", "home": "https://mail.example.com/", "url": "https://mail.example.com/inbox", "homeTitle": "Mail"],
-                ["kept": true, "home": "https://a.example.com/", "homeTitle": "A", "folder": "f2", "folderName": "Inner",
-                 "folderPath": [["id": "f1", "name": "Outer"]]],
+                [
+                    "pin": "tile",
+                    "home": "https://mail.example.com/",
+                    "url": "https://mail.example.com/inbox",
+                    "homeTitle": "Mail",
+                ],
+                [
+                    "kept": true,
+                    "home": "https://a.example.com/",
+                    "homeTitle": "A",
+                    "folder": "f2",
+                    "folderName": "Inner",
+                    "folderPath": [["id": "f1", "name": "Outer"]],
+                ],
                 ["kept": true, "url": "https://b.example.com/", "title": "B", "name": "Bee"],
                 ["url": "https://today.example.com/", "title": "Today"],
             ],
-            "session-AAAA.json": [["kept": true, "url": "https://w.example.com/", "title": "W", "folder": "f9", "folderName": "Tools"]],
+            "session-AAAA.json": [[
+                "kept": true,
+                "url": "https://w.example.com/",
+                "title": "W",
+                "folder": "f9",
+                "folderName": "Tools",
+            ]],
             "session-\(Yab.sharedID).json": [["pin": "tile", "url": "https://shared.example.com/", "title": "Shared"]],
         ]
         let spaces: [[String: Any]] = [
@@ -83,8 +149,14 @@ final class ImportSidebarsTests: XCTestCase {
             ["id": "aaaa", "name": "Work", "icon": "terminal", "ownSignIns": true, "paint": ["swatch": "coral"]],
         ]
         func parse(everySpace: Bool, profile: String? = nil) -> ArcSidebar? {
-            Yab.parse(spaces, profile: profile, tabs: { files[$0] ?? [] }, everySpace: everySpace,
-                      sharedFolder: "space-SHARED", ownFolder: { $0 == "AAAA" ? "space-AAAA" : nil })
+            Yab.parse(
+                spaces,
+                profile: profile,
+                tabs: { files[$0] ?? [] },
+                everySpace: everySpace,
+                sharedFolder: "space-SHARED",
+                ownFolder: { $0 == "AAAA" ? "space-AAAA" : nil }
+            )
         }
         let own = try XCTUnwrap(parse(everySpace: false))
         XCTAssertEqual(own.spaces.map(\.name), ["Personal", "Work"])
@@ -93,7 +165,13 @@ final class ImportSidebarsTests: XCTestCase {
         XCTAssertEqual(personal.symbol, "house")
         XCTAssertEqual(personal.favorites, [.init(title: "Mail", url: url("https://mail.example.com/"))])
         XCTAssertEqual(personal.pinned, [
-            .folder(.init(title: "Outer", items: [.folder(.init(title: "Inner", items: [.item(.init(title: "A", url: url("https://a.example.com/")))]))])),
+            .folder(.init(
+                title: "Outer",
+                items: [.folder(.init(
+                    title: "Inner",
+                    items: [.item(.init(title: "A", url: url("https://a.example.com/")))]
+                ))]
+            )),
             .item(.init(title: "Bee", url: url("https://b.example.com/"))),
         ])
         let work = own.spaces[1]
@@ -118,8 +196,10 @@ final class ImportSidebarsTests: XCTestCase {
         // Worked out separately (Python's hashlib/hmac) for a made-up secret.
         let root = Chromium.stretchedKey("search-test-secret")
         XCTAssertEqual(Data(root).map { String(format: "%02x", $0) }.joined(), "d61adb8cd8f7eed84c98a8af0b0d6849")
-        XCTAssertEqual(DiaTabs.key(root: root, profile: "Default").map { String(format: "%02x", $0) }.joined(),
-                       "dece82845ecdfca52e785ce3ea956c43b7decc959e11ac9ad53e53d0c6c022f2")
+        XCTAssertEqual(
+            DiaTabs.key(root: root, profile: "Default").map { String(format: "%02x", $0) }.joined(),
+            "dece82845ecdfca52e785ce3ea956c43b7decc959e11ac9ad53e53d0c6c022f2"
+        )
     }
 
     func testDiasSidebarDecryptsAndReadsWithItsSpacesFavouritesPinsAndFolders() throws {
@@ -133,7 +213,8 @@ final class ImportSidebarsTests: XCTestCase {
     }
 
     private func checkDia(wal: Bool) throws {
-        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("search-dia-test-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("search-dia-test-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         let scratchRoot = scratch.resolvingSymlinksInPath()
@@ -144,7 +225,10 @@ final class ImportSidebarsTests: XCTestCase {
         let encrypted = scratchRoot.appendingPathComponent("tabs.db")
         try Self.encrypt(Data(contentsOf: plainFile), key: key).write(to: encrypted)
 
-        XCTAssertNil(DiaTabs.decrypt(encrypted, inside: scratchRoot, key: Data(repeating: 7, count: 32)), "a wrong key opens nothing")
+        XCTAssertNil(
+            DiaTabs.decrypt(encrypted, inside: scratchRoot, key: Data(repeating: 7, count: 32)),
+            "a wrong key opens nothing"
+        )
         let plain = try XCTUnwrap(DiaTabs.decrypt(encrypted, inside: scratchRoot, key: key))
         let spaces = try XCTUnwrap(DiaTabs.read(plain, profile: "Default"))
         XCTAssertEqual(spaces.map(\.name), ["Home", "Work"])
@@ -157,7 +241,10 @@ final class ImportSidebarsTests: XCTestCase {
             .folder(.init(title: "Reading", items: [
                 .item(.init(title: "Left", url: url("https://left.example.com/"))),
                 .item(.init(title: "Right", url: url("https://right.example.com/"))),
-                .folder(.init(title: "Deep", items: [.item(.init(title: "Deep read", url: url("https://deep.example.com/")))])),
+                .folder(.init(
+                    title: "Deep",
+                    items: [.item(.init(title: "Deep read", url: url("https://deep.example.com/")))]
+                )),
             ])),
         ])
         XCTAssertEqual(spaces[1].pinned, [.item(.init(title: "CI", url: url("https://ci.example.com/")))])
@@ -196,7 +283,11 @@ final class ImportSidebarsTests: XCTestCase {
           ('p6', 'https://gone.example.com/', 'Deleted'), ('p7', 'https://ci.example.com/', 'CI'), ('p8', 'https://open.example.com/', 'Open');
         """
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
-            throw NSError(domain: "sqlite", code: 1, userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(db))])
+            throw NSError(
+                domain: "sqlite",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: String(cString: sqlite3_errmsg(db))]
+            )
         }
     }
 
@@ -215,10 +306,24 @@ final class ImportSidebarsTests: XCTestCase {
             let iv = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
             var cipher = Data(count: body.count)
             var moved = 0
-            let status = cipher.withUnsafeMutableBytes { o in body.withUnsafeBytes { i in key.withUnsafeBytes { k in iv.withUnsafeBytes { v in
-                CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), 0, k.baseAddress, key.count, v.baseAddress,
-                        i.baseAddress, body.count, o.baseAddress, body.count, &moved)
-            } } } }
+            let status = cipher
+                .withUnsafeMutableBytes { o in body.withUnsafeBytes { i in key.withUnsafeBytes { k in
+                    iv.withUnsafeBytes { v in
+                        CCCrypt(
+                            CCOperation(kCCEncrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            0,
+                            k.baseAddress,
+                            key.count,
+                            v.baseAddress,
+                            i.baseAddress,
+                            body.count,
+                            o.baseAddress,
+                            body.count,
+                            &moved
+                        )
+                    }
+                } } }
             XCTAssertEqual(status, CCCryptorStatus(kCCSuccess))
             if first { out += Data(repeating: 0x5A, count: 16) }
             out += cipher + iv + Data(repeating: 0, count: reserve - 16)

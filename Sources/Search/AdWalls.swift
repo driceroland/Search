@@ -47,13 +47,15 @@ enum AdWalls {
     }
 
     static let sites: [Site] = [
-        Site(hosts: ["youmath.it"],
-             answered: [
-                 "https://htlb.casalemedia.com/openrtb/pbjs",
-                 "https://fastlane.rubiconproject.com/a/api/fastlane.json",
-                 "https://eus.rubiconproject.com/usync.html",
-             ],
-             google: true),
+        Site(
+            hosts: ["youmath.it"],
+            answered: [
+                "https://htlb.casalemedia.com/openrtb/pbjs",
+                "https://fastlane.rubiconproject.com/a/api/fastlane.json",
+                "https://eus.rubiconproject.com/usync.html",
+            ],
+            google: true
+        ),
         Site(hosts: ["chimica-online.it"], answered: [], google: true),
     ]
 

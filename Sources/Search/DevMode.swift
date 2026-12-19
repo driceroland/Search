@@ -66,8 +66,12 @@ final class DevMode: ObservableObject {
 
     /// The host as kept: lowercased, without IPv6's brackets.
     static func host(of url: URL?) -> String? {
-        guard let url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              var host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            var host = url.host(percentEncoded: false)?.lowercased(),
+            !host.isEmpty
         else { return nil }
         if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
         return host
@@ -85,7 +89,10 @@ final class DevMode: ObservableObject {
         // 127.0.0.0/8, written out in full.
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts[0] == "127"
-            && parts.allSatisfy { part in !part.isEmpty && part.count <= 3 && part.allSatisfy(\.isASCII) && UInt8(part) != nil }
+            && parts
+            .allSatisfy { part in
+                !part.isEmpty && part.count <= 3 && part.allSatisfy(\.isASCII) && UInt8(part) != nil
+            }
     }
 
     /// Whether the page at `url` is in Developer Mode.
@@ -147,7 +154,10 @@ final class DevMode: ObservableObject {
             return
         }
         if on { reach.insert(host) } else { reach.remove(host) }
-        if reach.isEmpty { store.removeObject(forKey: Self.reachKey) } else { store.set(reach.sorted(), forKey: Self.reachKey) }
+        if reach.isEmpty { store.removeObject(forKey: Self.reachKey) } else { store.set(
+            reach.sorted(),
+            forKey: Self.reachKey
+        ) }
     }
 
     /// For a tab's site. On, the page is loaded again: what lets it through
@@ -238,42 +248,63 @@ struct DevBar: View {
                     .fill(Palette.hairline)
                     .frame(width: 1, height: 16)
                     .padding(.horizontal, 4)
-                tool(.inspector, symbol: "hammer", activeSymbol: "hammer.fill",
-                     title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
-                     detail: inspectorOpen ? "Put the inspector away"
-                                           : "Inspect elements, styles and scripts",
-                     keys: "view.inspector", on: inspectorOpen) {
+                tool(
+                    .inspector,
+                    symbol: "hammer",
+                    activeSymbol: "hammer.fill",
+                    title: inspectorOpen ? "Close Web Inspector" : "Web Inspector",
+                    detail: inspectorOpen ? "Put the inspector away"
+                        : "Inspect elements, styles and scripts",
+                    keys: "view.inspector",
+                    on: inspectorOpen
+                ) {
                     inspectorOpen.toggle()
                     inspectorHoldUntil = Date().addingTimeInterval(0.8)
                     browser.toggleWebInspector()
                 }
-                tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
-                     detail: "Load once fresh from the server", keys: "view.reloadOrigin",
-                     spinCount: spin?.count ?? 0,
-                     spinAt: spin?.at ?? .distantPast) {
+                tool(
+                    .reload,
+                    symbol: "arrow.clockwise",
+                    title: "Reload Ignoring Cache",
+                    detail: "Load once fresh from the server",
+                    keys: "view.reloadOrigin",
+                    spinCount: spin?.count ?? 0,
+                    spinAt: spin?.at ?? .distantPast
+                ) {
                     mode.spinReload(tab.id)
                     tab.reload(fromOrigin: true)
                 }
-                tool(.cache,
-                     symbol: "externaldrive.badge.xmark",
-                     activeSymbol: "externaldrive.fill.badge.xmark",
-                     title: noCache ? "Cache Off for This Site" : "Keep Cache Off",
-                     detail: noCache ? "Reloads skip the cache — turn it back on"
-                                     : "Skip the cache for this site's reloads",
-                     on: noCache) {
+                tool(
+                    .cache,
+                    symbol: "externaldrive.badge.xmark",
+                    activeSymbol: "externaldrive.fill.badge.xmark",
+                    title: noCache ? "Cache Off for This Site" : "Keep Cache Off",
+                    detail: noCache ? "Reloads skip the cache — turn it back on"
+                        : "Skip the cache for this site's reloads",
+                    on: noCache
+                ) {
                     mode.setSkipsCache(!noCache, for: url)
                 }
-                tool(.close, symbol: "xmark", title: "Turn Off Developer Mode",
-                     detail: "Hide this bar for this site", keys: "view.developerMode",
-                     danger: true) {
+                tool(
+                    .close,
+                    symbol: "xmark",
+                    title: "Turn Off Developer Mode",
+                    detail: "Hide this bar for this site",
+                    keys: "view.developerMode",
+                    danger: true
+                ) {
                     mode.set(false, for: url, shy: tab.shy)
                 }
             }
             .padding(.horizontal, 4)
             .frame(height: 34)
             .background(Palette.ground, in: Capsule())
-            .overlay(Capsule().strokeBorder(barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
-                                            lineWidth: 1))
+            .overlay(
+                Capsule().strokeBorder(
+                    barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
+                    lineWidth: 1
+                )
+            )
             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
             .padding(10)
             .onHover { inside in
@@ -356,21 +387,27 @@ struct DevBar: View {
             .frame(height: 26)
             .padding(.leading, 6)
             .padding(.trailing, 4)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hot ? Palette.wash : .clear))
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(hot ? Palette.wash : .clear)
+            )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(DevPress(scale: 0.985))
         .accessibilityLabel(copied ? "Copied" : "Copy address")
-        .accessibilityHint(copied ? "The full address is on the clipboard"
-                                  : "Copy the full address to the clipboard")
+        .accessibilityHint(
+            copied ? "The full address is on the clipboard"
+                : "Copy the full address to the clipboard"
+        )
         .onHover { inside in hover(.copy, inside) }
         .overlay(alignment: .topTrailing) {
             if tipShown && hot {
                 DevTipAnchor {
-                    DevTip(title: copied ? "Copied" : "Copy Address",
-                           detail: copied ? "The full address is on the clipboard"
-                                          : "Copy the full address to the clipboard")
+                    DevTip(
+                        title: copied ? "Copied" : "Copy Address",
+                        detail: copied ? "The full address is on the clipboard"
+                            : "Copy the full address to the clipboard"
+                    )
                 }
                 .transition(.devTip)
             }
@@ -378,16 +415,34 @@ struct DevBar: View {
         .animation(DevMotion.hover, value: copied)
     }
 
-    private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
-                      title: String, detail: String? = nil,
-                      keys: String? = nil, on: Bool = false,
-                      spinCount: Int = 0, spinAt: Date = .distantPast,
-                      danger: Bool = false, action: @escaping () -> Void) -> some View {
-        DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
-                      keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
-                      danger: danger, hovered: hoveredTool == kind,
-                      tipShown: tipShown && hoveredTool == kind, action: action)
-            .onHover { inside in hover(kind, inside) }
+    private func tool(
+        _ kind: DevTool,
+        symbol: String,
+        activeSymbol: String? = nil,
+        title: String,
+        detail: String? = nil,
+        keys: String? = nil,
+        on: Bool = false,
+        spinCount: Int = 0,
+        spinAt: Date = .distantPast,
+        danger: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        DevToolButton(
+            symbol: symbol,
+            activeSymbol: activeSymbol,
+            title: title,
+            detail: detail,
+            keys: keys,
+            on: on,
+            spinCount: spinCount,
+            spinAt: spinAt,
+            danger: danger,
+            hovered: hoveredTool == kind,
+            tipShown: tipShown && hoveredTool == kind,
+            action: action
+        )
+        .onHover { inside in hover(kind, inside) }
     }
 }
 
@@ -410,9 +465,16 @@ private struct DevToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
-                        foreground: foreground, fill: fill, shape: shape,
-                        spinCount: spinCount, spinAt: spinAt)
+            DevToolIcon(
+                symbol: symbol,
+                activeSymbol: activeSymbol,
+                on: on,
+                foreground: foreground,
+                fill: fill,
+                shape: shape,
+                spinCount: spinCount,
+                spinAt: spinAt
+            )
         }
         .buttonStyle(DevPress())
         .accessibilityLabel(title)
@@ -420,8 +482,11 @@ private struct DevToolButton: View {
         .overlay(alignment: .topTrailing) {
             if tipShown {
                 DevTipAnchor {
-                    DevTip(title: title, detail: detail,
-                           keys: keys.flatMap { ShortcutStore.shared.display($0) })
+                    DevTip(
+                        title: title,
+                        detail: detail,
+                        keys: keys.flatMap { ShortcutStore.shared.display($0) }
+                    )
                 }
                 .transition(.devTip)
             }
@@ -434,9 +499,13 @@ private struct DevToolButton: View {
     /// corners round further to nest inside the bar's capsule end.
     private var shape: AnyShape {
         if danger {
-            return AnyShape(UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7,
-                                                   bottomTrailingRadius: 12, topTrailingRadius: 12,
-                                                   style: .continuous))
+            return AnyShape(UnevenRoundedRectangle(
+                topLeadingRadius: 7,
+                bottomLeadingRadius: 7,
+                bottomTrailingRadius: 12,
+                topTrailingRadius: 12,
+                style: .continuous
+            ))
         }
         return AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
@@ -485,8 +554,10 @@ private struct DevTipContent: View {
                         .foregroundStyle(Palette.ground.opacity(0.86))
                         .padding(.horizontal, 4.5)
                         .padding(.vertical, 1.5)
-                        .background(Palette.ground.opacity(0.16),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(
+                            Palette.ground.opacity(0.16),
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
                 }
             }
             if let detail {
@@ -562,8 +633,10 @@ private struct DevTip: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .background(Palette.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Palette.ground.opacity(0.10), lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Palette.ground.opacity(0.10), lineWidth: 1)
+            )
             .shadow(color: .black.opacity(0.22), radius: 10, y: 3)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -627,8 +700,10 @@ private struct DevAddressFit: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin,
-                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+        subviews.first?.place(
+            at: bounds.origin,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+        )
     }
 }
 
@@ -687,8 +762,12 @@ struct DevAddress: Equatable {
 
     init(_ url: URL) {
         let raw = url.absoluteString
-        guard let parts = URLComponents(string: raw), parts.string == raw,
-              let host = parts.rangeOfHost, !host.isEmpty, let whole = parts.string
+        guard
+            let parts = URLComponents(string: raw),
+            parts.string == raw,
+            let host = parts.rangeOfHost,
+            !host.isEmpty,
+            let whole = parts.string
         else {
             // Never the whole address as the "host": cut at its start, its
             // path could end in another site's name. Only the host, if any.
@@ -711,8 +790,11 @@ struct DevAddress: Equatable {
         }
         // The lead ends where the user name starts, so "user:pw@" is dropped.
         let leadEnd = parts.rangeOfUser?.lowerBound ?? parts.rangeOfPassword?.lowerBound ?? start
-        self.init(lead: String(whole[..<min(leadEnd, start)]), host: String(whole[start..<stop]),
-                  rest: String(whole[stop...]))
+        self.init(
+            lead: String(whole[..<min(leadEnd, start)]),
+            host: String(whole[start..<stop]),
+            rest: String(whole[stop...])
+        )
     }
 
     /// The address as the bar shows it: the copied one without its user name.

@@ -7,8 +7,13 @@ enum PullRequestStatus: String {
 
     /// The conversation path identifies the PR across GitHub's tabbed views.
     static func path(for url: URL?) -> String? {
-        guard let url, url.scheme?.lowercased() == "https", url.host()?.lowercased() == "github.com",
-              url.port == nil || url.port == 443, url.user == nil, url.password == nil else { return nil }
+        guard
+            let url,
+            url.scheme?.lowercased() == "https",
+            url.host()?.lowercased() == "github.com",
+            url.port == nil || url.port == 443,
+            url.user == nil,
+            url.password == nil else { return nil }
         let path = url.path(percentEncoded: true)
         let route = #/(?<pr>/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)(?:/(?:checks|(?:files|changes|commits)(?:/[0-9a-fA-F]{40})?))?/?/#
         guard let match = path.wholeMatch(of: route) else { return nil }
@@ -77,8 +82,12 @@ extension View {
     /// Fit inside the title's actual share, after numbers, buttons and other
     /// signs have taken theirs. The fallback is the original title alone.
     @ViewBuilder
-    func pullRequestSign(_ state: PullRequestStatus?, spacing: CGFloat, idealTitleWidth: CGFloat? = Metrics.tabTitleRoom,
-                         trailingClearance: CGFloat = 0) -> some View {
+    func pullRequestSign(
+        _ state: PullRequestStatus?,
+        spacing: CGFloat,
+        idealTitleWidth: CGFloat? = Metrics.tabTitleRoom,
+        trailingClearance: CGFloat = 0
+    ) -> some View {
         if let state {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: spacing) {

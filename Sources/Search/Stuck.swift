@@ -33,9 +33,11 @@ enum Stuck {
         weak let gone = web
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated {
-                guard let end = cpu(pid), end >= start,
-                      Double(end - start) / 1e9 >= wait * busy,
-                      isPage(pid) else { return }
+                guard
+                    let end = cpu(pid),
+                    end >= start,
+                    Double(end - start) / 1e9 >= wait * busy,
+                    isPage(pid) else { return }
                 // A page a link opened can share its opener's process; that
                 // one is still somebody's.
                 let shared = Web.pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }

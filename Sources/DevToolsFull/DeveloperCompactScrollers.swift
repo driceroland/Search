@@ -39,8 +39,11 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
             stop()
             guard window != nil else { return }
             burst()
-            observer = NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification,
-                                                              object: nil, queue: .main) { [weak self] _ in
+            observer = NotificationCenter.default.addObserver(
+                forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.schedule() }
             }
         }
@@ -129,7 +132,8 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
             if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
             if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
             for scroller in [scroll.verticalScroller, scroll.horizontalScroller].compactMap({ $0 })
-            where scroller.controlSize != .small {
+                where scroller.controlSize != .small
+            {
                 scroller.controlSize = .small
             }
         }

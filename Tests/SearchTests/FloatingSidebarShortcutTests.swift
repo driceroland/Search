@@ -21,8 +21,12 @@ final class FloatingSidebarShortcutTests: XCTestCase {
         Motion.testReduceMotion = false
         let browser = Browser(record: WindowRecord())
         try XCTUnwrap(browser.active).show(InternalPage(.history))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -41,11 +45,24 @@ final class FloatingSidebarShortcutTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(ContentView.keyHooks[id])
-        func key(_ code: UInt16, _ characters: String, flags: NSEvent.ModifierFlags = [],
-                 repeating: Bool = false) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: characters, charactersIgnoringModifiers: characters, isARepeat: repeating, keyCode: code))
+        func key(
+            _ code: UInt16,
+            _ characters: String,
+            flags: NSEvent.ModifierFlags = [],
+            repeating: Bool = false
+        ) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: repeating,
+                keyCode: code
+            ))
         }
         let flags: NSEvent.ModifierFlags = [.command, .control]
         let shortcut = try key(5, "g", flags: flags)

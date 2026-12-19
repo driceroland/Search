@@ -84,8 +84,12 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
         let requests = session.requests
         guard let offset = Self.clockOffset(requests) else { return }
         let now = Date().timeIntervalSince1970 - offset
-        guard Self.shouldCapture(count: frames.count, last: frames.last?.time, now: now,
-                                 loading: Self.loading(requests, now: now)) else { return }
+        guard Self.shouldCapture(
+            count: frames.count,
+            last: frames.last?.time,
+            now: now,
+            loading: Self.loading(requests, now: now)
+        ) else { return }
         capturing = true
         defer { capturing = false }
         let configuration = WKSnapshotConfiguration()
@@ -104,10 +108,20 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return image }
         let height = max(1, Int((size.height / size.width * CGFloat(width)).rounded()))
-        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
-                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return image }
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: width,
+                pixelsHigh: height,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ),
+            let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return image }
         bitmap.size = NSSize(width: width, height: height)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
@@ -170,8 +184,10 @@ struct DeveloperNetworkFilmstripView: View {
                 .frame(maxHeight: Self.height - 26)
                 .overlay {
                     RoundedRectangle(cornerRadius: 2)
-                        .strokeBorder(chosen ? DeveloperToolsStyle.tint : DeveloperToolsStyle.rule.opacity(0.6),
-                                      lineWidth: chosen ? 2 : 1)
+                        .strokeBorder(
+                            chosen ? DeveloperToolsStyle.tint : DeveloperToolsStyle.rule.opacity(0.6),
+                            lineWidth: chosen ? 2 : 1
+                        )
                 }
             Text(label(frame))
                 .font(.system(size: 9, design: .monospaced))

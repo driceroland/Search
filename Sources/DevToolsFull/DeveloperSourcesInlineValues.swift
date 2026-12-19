@@ -37,7 +37,9 @@ enum SourceInlineValues {
                 }
                 let shadows = SourceInlineValues.shadows(lexemes, in: source, paused: paused)
 
-                for (index, lexeme) in lexemes.enumerated() where lexeme.kind == .identifier || lexeme.kind == .keyword {
+                for (index, lexeme) in lexemes.enumerated()
+                    where lexeme.kind == .identifier || lexeme.kind == .keyword
+                {
                     while line < throughLine, lineStarts[line] <= lexeme.start {
                         if !text.isEmpty { annotations[line] = text }
                         line += 1
@@ -48,9 +50,12 @@ enum SourceInlineValues {
                     guard !full, !token(index - 1, is: "."), !token(index - 1, is: "?.") else { continue }
                     if token(index + 1, is: ":"), token(index - 1, is: "{") || token(index - 1, is: ",") { continue }
                     let name = String(decoding: source[lexeme.start..<lexeme.end], as: UTF16.self)
-                    if shadows.contains(where: { $0.range.contains(lexeme.start) && $0.names.contains(name) }) { continue }
-                    guard let binding = bindings[name]?.first(where: { $0.start <= lexeme.start }),
-                          names.insert(name).inserted else { continue }
+                    if
+                        shadows
+                            .contains(where: { $0.range.contains(lexeme.start) && $0.names.contains(name) }) { continue }
+                    guard
+                        let binding = bindings[name]?.first(where: { $0.start <= lexeme.start }),
+                        names.insert(name).inserted else { continue }
                     let value = binding.value.components(separatedBy: .newlines).joined(separator: " ")
                     let addition = (text.isEmpty ? "" : ", ") + name + " = " + value
                     if text.count + addition.count > 80 {
@@ -68,8 +73,11 @@ enum SourceInlineValues {
 
     /// Functions nested in the lexed range, with their parameter names:
     /// inside one, those names are its own, not the paused frame's.
-    static func shadows(_ lexemes: [JSLexeme], in source: UnsafeBufferPointer<UInt16>,
-                        paused: Int?) -> [(names: Set<String>, range: Range<Int>)] {
+    static func shadows(
+        _ lexemes: [JSLexeme],
+        in source: UnsafeBufferPointer<UInt16>,
+        paused: Int?
+    ) -> [(names: Set<String>, range: Range<Int>)] {
         func token(_ index: Int, is punctuator: String) -> Bool {
             guard lexemes.indices.contains(index), lexemes[index].kind == .punctuator else { return false }
             return source[lexemes[index].start..<lexemes[index].end].elementsEqual(punctuator.utf16)
@@ -80,7 +88,10 @@ enum SourceInlineValues {
         for index in lexemes.indices where lexemes[index].kind == .punctuator {
             if token(index, is: "(") || token(index, is: "{") || token(index, is: "[") {
                 open.append(index)
-            } else if token(index, is: ")") || token(index, is: "}") || token(index, is: "]"), let first = open.popLast() {
+            } else if
+                token(index, is: ")") || token(index, is: "}") || token(index, is: "]"),
+                let first = open.popLast()
+            {
                 partner[first] = index
                 partner[index] = first
             }
@@ -90,8 +101,10 @@ enum SourceInlineValues {
             let params: ClosedRange<Int>
             let body: Int
             let kind = lexemes[index].kind
-            if kind == .keyword || kind == .identifier,
-               source[lexemes[index].start..<lexemes[index].end].elementsEqual("function".utf16) {
+            if
+                kind == .keyword || kind == .identifier,
+                source[lexemes[index].start..<lexemes[index].end].elementsEqual("function".utf16)
+            {
                 var paren = index + 1
                 if lexemes.indices.contains(paren), lexemes[paren].kind == .identifier { paren += 1 }
                 guard token(paren, is: "("), partner[paren] > paren else { continue }
@@ -118,8 +131,12 @@ enum SourceInlineValues {
                 last = partner[body]
             } else {
                 var next = body
-                while lexemes.indices.contains(next), !token(next, is: ","), !token(next, is: ";"),
-                      partner[next] < 0 || partner[next] > next {
+                while
+                    lexemes.indices.contains(next),
+                    !token(next, is: ","),
+                    !token(next, is: ";"),
+                    partner[next] < 0 || partner[next] > next
+                {
                     last = max(next, partner[next])
                     next = last + 1
                 }
@@ -141,10 +158,15 @@ enum SourceInlineValues {
     /// The editor's request for the top frame's values while `document`
     /// shows the file it is paused in: names from the local scope's start
     /// through the paused line, each with the nearest scope's value.
-    @MainActor static func request(for document: SourceDocument, debugger: DeveloperDebugger,
-                                   sourceMaps: DeveloperSourceMaps) -> Request? {
-        guard !document.formatting, let frame = debugger.pause?.frames.first,
-              !debugger.inlineScopes.isEmpty else { return nil }
+    @MainActor static func request(
+        for document: SourceDocument,
+        debugger: DeveloperDebugger,
+        sourceMaps: DeveloperSourceMaps
+    ) -> Request? {
+        guard
+            !document.formatting,
+            let frame = debugger.pause?.frames.first,
+            !debugger.inlineScopes.isEmpty else { return nil }
         let url = document.url
         let location: SourceBreakpoint
         let authored: Bool
@@ -170,8 +192,9 @@ enum SourceInlineValues {
             guard let start, start.scriptID == nil || start.scriptID == frame.scriptID else { return nil }
             var place = start.position
             if authored {
-                guard let original = sourceMaps.original(url: frame.url, line: place.line - 1, column: place.column),
-                      DeveloperDebugger.sameScript(original.url, url) else { return nil }
+                guard
+                    let original = sourceMaps.original(url: frame.url, line: place.line - 1, column: place.column),
+                    DeveloperDebugger.sameScript(original.url, url) else { return nil }
                 place = SourceBreakpoint(line: original.line + 1, column: original.column)
             }
             // JSC's scope location can point into the scope's first line
@@ -196,8 +219,14 @@ enum SourceInlineValues {
         if let names { bindings = Self.authored(bindings, names: names) }
         let jsx: Bool
         if case .javascript(_, let acceptsJSX) = document.language { jsx = acceptsJSX } else { jsx = false }
-        return .init(displayID: display.id, start: start, throughLine: line, jsx: jsx, bindings: bindings,
-                     paused: document.shownOffset(forOriginal: location.line, column: location.column))
+        return .init(
+            displayID: display.id,
+            start: start,
+            throughLine: line,
+            jsx: jsx,
+            bindings: bindings,
+            paused: document.shownOffset(forOriginal: location.line, column: location.column)
+        )
     }
 
     // MARK: Source-mapped names
@@ -207,23 +236,34 @@ enum SourceInlineValues {
     /// end of `throughLine` (0-based, in `source`): the compiled text at a
     /// segment is the new name, the segment's name the authored one. An
     /// authored name that became two different ones maps to "", unknown.
-    static func authoredNames(map: DeveloperSourceMap, generated text: String, source: String,
-                              from start: (line: Int, column: Int), throughLine: Int) -> [String: String] {
+    static func authoredNames(
+        map: DeveloperSourceMap,
+        generated text: String,
+        source: String,
+        from start: (line: Int, column: Int),
+        throughLine: Int
+    ) -> [String: String] {
         guard let source = map.sources.firstIndex(of: source) else { return [:] }
         let units = Array(text.utf16)
         let lineStarts = SourceLexing.lineStarts(text)
         var names: [String: String] = [:]
         for item in map.mappings {
-            guard item.source == source, let name = item.name, map.names.indices.contains(name),
-                  (item.originalLine, item.originalColumn) >= (start.line, start.column), item.originalLine <= throughLine,
-                  lineStarts.indices.contains(item.generatedLine) else { continue }
+            guard
+                item.source == source,
+                let name = item.name,
+                map.names.indices.contains(name),
+                (item.originalLine, item.originalColumn) >= (start.line, start.column),
+                item.originalLine <= throughLine,
+                lineStarts.indices.contains(item.generatedLine) else { continue }
             let first = lineStarts[item.generatedLine] + item.generatedColumn
             guard first < units.count, SourceLexing.isIDStart(units[first]) else { continue }
             var end = first + 1
             while end < units.count, SourceLexing.isIDPart(units[end]) { end += 1 }
             let generated = String(decoding: units[first..<end], as: UTF16.self)
             let authored = map.names[name]
-            if let known = names[authored], known != generated { names[authored] = "" } else { names[authored] = generated }
+            if
+                let known = names[authored],
+                known != generated { names[authored] = "" } else { names[authored] = generated }
         }
         return names
     }
@@ -259,7 +299,9 @@ extension SourceTextView {
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: Self.codeFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
+            .font: Self.codeFont,
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .paragraphStyle: style,
         ]
         for index in first...last {
             // Not on a line folded away.

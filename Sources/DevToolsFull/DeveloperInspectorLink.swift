@@ -26,8 +26,10 @@ final class DeveloperInspectorLink {
     /// The page's inspector, if this WebKit has every name asked for.
     init?(_ web: WKWebView) {
         let get = NSSelectorFromString("_inspector")
-        guard web.responds(to: get), let inspector = web.perform(get)?.takeUnretainedValue() as? NSObject,
-              Self.needed.allSatisfy({ inspector.responds(to: NSSelectorFromString($0)) }) else { return nil }
+        guard
+            web.responds(to: get),
+            let inspector = web.perform(get)?.takeUnretainedValue() as? NSObject,
+            Self.needed.allSatisfy({ inspector.responds(to: NSSelectorFromString($0)) }) else { return nil }
         self.inspector = inspector
     }
 
@@ -57,9 +59,11 @@ final class DeveloperInspectorLink {
     /// WebKit's hidden inspector page, once it has loaded.
     func frontend(besides web: WKWebView?) -> WKWebView? {
         let selector = NSSelectorFromString("inspectorWebView")
-        guard inspector.responds(to: selector),
-              let view = inspector.perform(selector)?.takeUnretainedValue() as? WKWebView,
-              view !== web, Self.isInspectorPage(view.url) else { return nil }
+        guard
+            inspector.responds(to: selector),
+            let view = inspector.perform(selector)?.takeUnretainedValue() as? WKWebView,
+            view !== web,
+            Self.isInspectorPage(view.url) else { return nil }
         return view
     }
 

@@ -34,20 +34,24 @@ final class SleepTypedTests: XCTestCase {
     }
 
     func testOnlyGoogleDocsSheetsAndSlidesSaveByThemselves() {
-        for yes in ["https://docs.google.com/document/d/abc/edit",
-                    "https://docs.google.com/spreadsheets/d/abc/edit#gid=0",
-                    "https://docs.google.com/presentation/d/abc/edit",
-                    "https://docs.google.com/a/example.com/document/d/abc/edit",
-                    "https://docs.google.com/document/u/1/d/abc/edit",
-                    "https://DOCS.google.com/document/d/abc"] {
+        for yes in [
+            "https://docs.google.com/document/d/abc/edit",
+            "https://docs.google.com/spreadsheets/d/abc/edit#gid=0",
+            "https://docs.google.com/presentation/d/abc/edit",
+            "https://docs.google.com/a/example.com/document/d/abc/edit",
+            "https://docs.google.com/document/u/1/d/abc/edit",
+            "https://DOCS.google.com/document/d/abc",
+        ] {
             XCTAssertTrue(Browser.savesByItself(URL(string: yes)), yes)
         }
-        for no in ["https://docs.google.com/forms/d/abc/viewform",
-                   "https://docs.google.com/",
-                   "http://docs.google.com/document/d/abc",
-                   "https://drive.google.com/document/d/abc",
-                   "https://docs.google.com.example/document/d/abc",
-                   "https://example.com/document/d/abc"] {
+        for no in [
+            "https://docs.google.com/forms/d/abc/viewform",
+            "https://docs.google.com/",
+            "http://docs.google.com/document/d/abc",
+            "https://drive.google.com/document/d/abc",
+            "https://docs.google.com.example/document/d/abc",
+            "https://example.com/document/d/abc",
+        ] {
             XCTAssertFalse(Browser.savesByItself(URL(string: no)), no)
         }
         XCTAssertFalse(Browser.savesByItself(nil))
@@ -152,7 +156,8 @@ final class SleepTypedTests: XCTestCase {
     private func type(in tab: Tab) async throws {
         _ = try await tab.web.evaluateJavaScript(
             "const box = document.querySelector('textarea'); box.focus(); document.execCommand('insertText', false, 'draft'); box.value",
-            contentWorld: .page)
+            contentWorld: .page
+        )
         for _ in 0..<20 {
             let held = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
             if held { return }

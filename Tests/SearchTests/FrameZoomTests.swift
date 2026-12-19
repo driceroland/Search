@@ -155,7 +155,9 @@ final class FrameZoomTests: XCTestCase {
         /// With `sheet`, the frame adopts one of its own, which makes its
         /// box a pixel taller.
         static func frame(_ id: String, sheet: Bool = false) -> String {
-            let own = sheet ? "var mine = new CSSStyleSheet(); mine.replaceSync('#b{height:41px}'); document.adoptedStyleSheets = [mine];" : ""
+            let own = sheet ?
+                "var mine = new CSSStyleSheet(); mine.replaceSync('#b{height:41px}'); document.adoptedStyleSheets = [mine];" :
+                ""
             let doc = """
             <!doctype html><style>html,body{margin:0}#b{width:\(Int(box))px;height:40px;background:#00aa00}</style><div id=b></div><script>
             \(own)
@@ -207,11 +209,16 @@ final class FrameZoomTests: XCTestCase {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             config.userContentController.addUserScript(
-                Armed.script(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world))
+                Armed.script(FrameZoom.script, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+            )
             web = WKWebView(frame: NSRect(x: 0, y: 0, width: 880, height: 900), configuration: config)
             // A window it is never shown in: a view in none lays nothing out.
-            window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 880, height: 900),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+            window = NSWindow(
+                contentRect: NSRect(x: -4000, y: -4000, width: 880, height: 900),
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
             window.contentView = web
             web.pageZoom = zoom
             web.loadHTMLString(Page.html, baseURL: URL(string: "https://frames.example/"))
@@ -288,21 +295,29 @@ final class FrameZoomTests: XCTestCase {
         /// points of the view.
         func drawnWidth(of id: String) async throws -> Double {
             let text = try await web.evaluateJavaScript(
-                "(function(){var b=document.getElementById('\(id)').getBoundingClientRect();return JSON.stringify([b.left, b.top + 20])})()") as? String ?? "[]"
+                "(function(){var b=document.getElementById('\(id)').getBoundingClientRect();return JSON.stringify([b.left, b.top + 20])})()"
+            ) as? String ??
+                "[]"
             let at = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Double] ?? []
             guard at.count == 2 else { throw XCTSkip("no place for \(id)") }
             let image: NSImage = try await withCheckedThrowingContinuation { done in
                 web.takeSnapshot(with: nil) { image, error in
-                    if let image { done.resume(returning: image) } else { done.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
+                    if let image { done.resume(returning: image) }
+                    else { done.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
                 }
             }
-            guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { throw XCTSkip("no picture") }
+            guard
+                let tiff = image.tiffRepresentation,
+                let rep = NSBitmapImageRep(data: tiff) else { throw XCTSkip("no picture") }
             let zoom = Double(web.pageZoom), scale = Double(rep.pixelsWide) / Double(web.bounds.width)
             let y = min(rep.pixelsHigh - 1, Int(at[1] * zoom * scale))
             var green = 0
             for x in Int(at[0] * zoom * scale)..<rep.pixelsWide {
-                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                      c.greenComponent > 0.5, c.redComponent < 0.25, c.blueComponent < 0.25 else { break }
+                guard
+                    let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                    c.greenComponent > 0.5,
+                    c.redComponent < 0.25,
+                    c.blueComponent < 0.25 else { break }
                 green += 1
             }
             return Double(green) / scale

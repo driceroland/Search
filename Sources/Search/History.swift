@@ -39,7 +39,9 @@ struct Suggestion: Identifiable, Equatable {
         /// Not a place either: something the app itself does.
         case command(AddressCommand)
 
-        var isCommand: Bool { if case .command = self { return true }; return false }
+        var isCommand: Bool { if case .command = self { return true }
+            return false
+        }
         /// A page to go to, rather than words to search for or a command.
         var isPlace: Bool {
             switch self {
@@ -190,7 +192,7 @@ final class History: ObservableObject {
     private var weights: [String: Double] = [:]
     private let epoch = Date()
     /// Frecency's month, in seconds.
-    nonisolated private static let fading = 30.0 * 86_400
+    private nonisolated static let fading = 30.0 * 86_400
     /// A name the app merely knows: under one fresh visit.
     private static let knownWeight = log(1.5)
     private var visitedHosts: Set<String> = []
@@ -250,7 +252,7 @@ final class History: ObservableObject {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "")
     }
 
-    nonisolated private static func pageText(for url: URL, title: String = "") -> PageText {
+    private nonisolated static func pageText(for url: URL, title: String = "") -> PageText {
         var shownURL = url
         if var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             parts.fragment = nil
@@ -271,7 +273,7 @@ final class History: ObservableObject {
         )
     }
 
-    nonisolated private static func trail(of searchable: String) -> [String] {
+    private nonisolated static func trail(of searchable: String) -> [String] {
         let own = searchable.hasSuffix("/") ? String(searchable.dropLast()) : searchable
         let path = own.prefix { $0 != "?" && $0 != "#" }
         var trail = path.indices.filter { path[$0] == "/" }.map { String(path[..<$0]) }
@@ -316,13 +318,15 @@ final class History: ObservableObject {
     private func forgetText(for key: String) {
         if let old = pageText[key] { credit(old, by: -old.weight) }
         let host = pageText.removeValue(forKey: key)?.host
-        guard let host, !host.isEmpty,
-              !pageText.values.contains(where: { $0.host == host })
+        guard
+            let host,
+            !host.isEmpty,
+            !pageText.values.contains(where: { $0.host == host })
         else { return }
         visitedHosts.remove(host)
     }
 
-    nonisolated private static func homepage(of url: URL) -> URL? {
+    private nonisolated static func homepage(of url: URL) -> URL? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         parts.user = nil
         parts.password = nil
@@ -348,7 +352,11 @@ final class History: ObservableObject {
         if !text.homepage, let homeURL = History.homepage(of: url) {
             let root = History.identity(for: homeURL)
             var home = visits[root] ?? Visit(
-                url: homeURL.absoluteString, key: root, title: "", count: 0, last: now
+                url: homeURL.absoluteString,
+                key: root,
+                title: "",
+                count: 0,
+                last: now
             )
             home.count = min(History.mostVisits, home.count + 1)
             home.last = now
@@ -422,7 +430,13 @@ final class History: ObservableObject {
             visits[key] = seen
             remember(seen, url: url)
         } else {
-            let visit = Visit(url: url.absoluteString, key: key, title: title, count: min(max(count, 0), History.mostVisits), last: last)
+            let visit = Visit(
+                url: url.absoluteString,
+                key: key,
+                title: title,
+                count: min(max(count, 0), History.mostVisits),
+                last: last
+            )
             visits[key] = visit
             remember(visit, url: url)
         }
@@ -467,7 +481,14 @@ final class History: ObservableObject {
         visits[key] = seen
         recentCache = cached?.map { trace in
             trace.key == key
-                ? Trace(key: key, address: trace.address, title: title, url: trace.url, last: trace.last, count: trace.count)
+                ? Trace(
+                    key: key,
+                    address: trace.address,
+                    title: title,
+                    url: trace.url,
+                    last: trace.last,
+                    count: trace.count
+                )
                 : trace
         }
         remember(seen)
@@ -513,7 +534,8 @@ final class History: ObservableObject {
                 return calendar.startOfDay(for: now)
             case .todayAndYesterday:
                 let startOfToday = calendar.startOfDay(for: now)
-                return calendar.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday.addingTimeInterval(-86_400)
+                return calendar.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday
+                    .addingTimeInterval(-86_400)
             case .lastDay:
                 return now.addingTimeInterval(-86_400)
             case .lastWeek:
@@ -633,8 +655,14 @@ final class History: ObservableObject {
             if newest.count > 8 { newest.removeLast() }
         }
         let made = newest.map { visit, url in
-            Trace(key: visit.key, address: pageText[visit.key]?.address ?? visit.key, title: visit.title,
-                  url: url, last: visit.last, count: visit.count)
+            Trace(
+                key: visit.key,
+                address: pageText[visit.key]?.address ?? visit.key,
+                title: visit.title,
+                url: url,
+                last: visit.last,
+                count: visit.count
+            )
         }
         recentCache = made
         return made
@@ -671,25 +699,33 @@ final class History: ObservableObject {
         func visited(_ visit: Visit, _ text: PageText, _ fit: Double) {
             let popularity = max(0, (text.trail.last.flatMap { weights[$0] } ?? 0) * fade)
             offer(text.address, fit * log(2 + popularity)) {
-                URL(string: visit.url).map { Suggestion(key: text.address, title: visit.title, url: $0, kind: .visited) }
+                URL(string: visit.url)
+                    .map { Suggestion(key: text.address, title: visit.title, url: $0, kind: .visited) }
             }
         }
         func known(_ site: (host: String, title: String, findable: String), _ fit: Double) {
             offer(site.host, fit * History.knownWeight) {
-                URL(string: "https://" + site.host).map { Suggestion(key: site.host, title: site.title, url: $0, kind: .known) }
+                URL(string: "https://" + site.host).map { Suggestion(
+                    key: site.host,
+                    title: site.title,
+                    url: $0,
+                    kind: .known
+                ) }
             }
         }
 
         for (key, text) in pageText {
-            guard History.holds(words, text.findable),
-                  let fit = History.fit(bytes, words, address: text.searchable, findable: text.findable),
-                  let visit = visits[key]
+            guard
+                History.holds(words, text.findable),
+                let fit = History.fit(bytes, words, address: text.searchable, findable: text.findable),
+                let visit = visits[key]
             else { continue }
             visited(visit, text, fit)
         }
         for site in History.knownText where !visitedHosts.contains(site.host) {
-            guard History.holds(words, site.findable),
-                  let fit = History.fit(bytes, words, address: site.host, findable: site.findable)
+            guard
+                History.holds(words, site.findable),
+                let fit = History.fit(bytes, words, address: site.host, findable: site.findable)
             else { continue }
             known(site, fit)
         }
@@ -710,7 +746,7 @@ final class History: ObservableObject {
     }
 
     /// Every word somewhere in the page.
-    nonisolated private static func holds(_ words: [[UInt8]], _ findable: String) -> Bool {
+    private nonisolated static func holds(_ words: [[UInt8]], _ findable: String) -> Bool {
         var findable = findable
         return findable.withUTF8 { text in words.allSatisfy { Fuzzy.contains(text, $0) } }
     }
@@ -718,11 +754,17 @@ final class History: ObservableObject {
     /// 4 address starts with it, 3 a word of the host does, 2 every word
     /// starts a word of title or address, 1 found inside a word. Title and
     /// path from three letters: "ui" is in nearly every page.
-    nonisolated private static func fit(_ needle: [UInt8], _ words: [[UInt8]], address: String, findable: String) -> Double? {
+    private nonisolated static func fit(
+        _ needle: [UInt8],
+        _ words: [[UInt8]],
+        address: String,
+        findable: String
+    ) -> Double? {
         var address = address, findable = findable
         if let named = address.withUTF8({ text -> Double? in
             if text.starts(with: needle) { return 4 }
-            let end = text.firstIndex { [UInt8(ascii: "/"), UInt8(ascii: "?"), UInt8(ascii: "#")].contains($0) } ?? text.endIndex
+            let end = text.firstIndex { [UInt8(ascii: "/"), UInt8(ascii: "?"), UInt8(ascii: "#")].contains($0) } ?? text
+                .endIndex
             return Fuzzy.startsWord(needle, in: UnsafeBufferPointer(rebasing: text[..<end])) ? 3 : nil
         }) {
             return named
@@ -773,8 +815,9 @@ final class History: ObservableObject {
                 let prefix = String(key.prefix(typed.count))
                 guard prefix.caseInsensitiveCompare(typed) == .orderedSame else { continue }
                 let rest = String(key.dropFirst(typed.count))
-                guard let completed = Address.url(from: typed + rest),
-                      History.identity(for: completed) == target
+                guard
+                    let completed = Address.url(from: typed + rest),
+                    History.identity(for: completed) == target
                 else { continue }
                 return rest.isEmpty ? nil : rest
             }
@@ -810,16 +853,19 @@ final class History: ObservableObject {
     /// scheme, the port and the path's case still have to come out the same.
     private static func endings(of option: Suggestion) -> [(String, String)] {
         var found = [(option.key, identity(for: option.url))]
-        if option.key.lowercased().hasPrefix("www."),
-           var parts = URLComponents(url: option.url, resolvingAgainstBaseURL: false),
-           let host = parts.host, host.lowercased().hasPrefix("www.") {
+        if
+            option.key.lowercased().hasPrefix("www."),
+            var parts = URLComponents(url: option.url, resolvingAgainstBaseURL: false),
+            let host = parts.host,
+            host.lowercased().hasPrefix("www.")
+        {
             parts.host = String(host.dropFirst(4))
             if let bare = parts.url { found.append((String(option.key.dropFirst(4)), identity(for: bare))) }
         }
         return found
     }
 
-    nonisolated private static func score(_ visit: Visit, now: Date) -> Double {
+    private nonisolated static func score(_ visit: Visit, now: Date) -> Double {
         let days = max(0, now.timeIntervalSince(visit.last) / 86_400)
         return Double(visit.count) * exp(-days / 30)
     }
@@ -840,7 +886,12 @@ final class History: ObservableObject {
         }
     }
 
-    nonisolated private static func read(_ file: URL, epoch: Date, mostVisits: Int, read: (URL) -> Data?) -> LoadedHistory {
+    private nonisolated static func read(
+        _ file: URL,
+        epoch: Date,
+        mostVisits: Int,
+        read: (URL) -> Data?
+    ) -> LoadedHistory {
         var result = LoadedHistory()
         guard let data = read(file) else { return result }
         guard let list = try? JSONDecoder().decode([Visit].self, from: data) else {
@@ -882,7 +933,9 @@ final class History: ObservableObject {
         guard loading === job else { return }
         let result = job.result()
         loading = nil
-        guard !retired else { duringLoad = []; return }
+        guard !retired else { duringLoad = []
+            return
+        }
         if result.corrupt { Store.quarantine(file) }
         publishingLoad = true
         pageText = result.pageText
@@ -903,7 +956,7 @@ final class History: ObservableObject {
 
     /// The same page twice: its visits added up, the latest date, and a
     /// title if either had one.
-    nonisolated private static func merged(_ a: Visit, _ b: Visit, mostVisits: Int) -> Visit {
+    private nonisolated static func merged(_ a: Visit, _ b: Visit, mostVisits: Int) -> Visit {
         var kept = a.last >= b.last ? a : b
         kept.count = min(mostVisits, a.count.addingReportingOverflow(b.count).overflow ? mostVisits : a.count + b.count)
         if kept.title.isEmpty { kept.title = a.last >= b.last ? b.title : a.title }
@@ -915,26 +968,33 @@ final class History: ObservableObject {
     /// credit, with no title and nothing else on its own origin, moves to the
     /// front door its pages actually used: left where it was, it would be
     /// offered next to the one new visits credit, the same site twice.
-    nonisolated private static func rehomeCredits(_ visits: inout [String: Visit], mostVisits: Int) {
+    private nonisolated static func rehomeCredits(_ visits: inout [String: Visit], mostVisits: Int) {
         // Visits per front door, by host without www, from the deeper pages.
         var doors: [String: [String: Int]] = [:]
         for visit in visits.values {
-            guard let url = URL(string: visit.url), let host = url.host()?.lowercased(),
-                  !(url.path().isEmpty || url.path() == "/"),
-                  let home = homepage(of: url)
+            guard
+                let url = URL(string: visit.url),
+                let host = url.host()?.lowercased(),
+                !(url.path().isEmpty || url.path() == "/"),
+                let home = homepage(of: url)
             else { continue }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             doors[bare, default: [:]][identity(for: home), default: 0] += visit.count
         }
         for (key, credit) in visits {
-            guard credit.title.isEmpty,
-                  let url = URL(string: credit.url),
-                  url.scheme == "https", url.port == nil, url.query() == nil,
-                  url.path().isEmpty || url.path() == "/",
-                  let host = url.host()?.lowercased(), !host.hasPrefix("www."),
-                  let used = doors[host], used[key] == nil,
-                  let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
-                  let doorURL = URL(string: door)
+            guard
+                credit.title.isEmpty,
+                let url = URL(string: credit.url),
+                url.scheme == "https",
+                url.port == nil,
+                url.query() == nil,
+                url.path().isEmpty || url.path() == "/",
+                let host = url.host()?.lowercased(),
+                !host.hasPrefix("www."),
+                let used = doors[host],
+                used[key] == nil,
+                let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
+                let doorURL = URL(string: door)
             else { continue }
             visits[key] = nil
             let moved = Visit(url: doorURL.absoluteString, key: door, title: "", count: credit.count, last: credit.last)
@@ -981,7 +1041,10 @@ final class History: ObservableObject {
         // by score on its own.
         let snapshot = visits
         Disk.write(file, now: now) {
-            let list = Array(snapshot.values.sorted { History.score($0, now: date) > History.score($1, now: date) }.prefix(History.cap))
+            let list = Array(
+                snapshot.values.sorted { History.score($0, now: date) > History.score($1, now: date) }
+                    .prefix(History.cap)
+            )
             return try? JSONEncoder().encode(list)
         }
     }
@@ -990,26 +1053,53 @@ final class History: ObservableObject {
     /// on. Ranked below anything actually visited, and dropped from the list
     /// the moment you have been there yourself.
     private static let known: [(String, String)] = [
-        ("google.com", "Google"), ("mail.google.com", "Gmail"),
-        ("drive.google.com", "Google Drive"), ("calendar.google.com", "Google Calendar"),
-        ("maps.google.com", "Google Maps"), ("youtube.com", "YouTube"),
-        ("github.com", "GitHub"), ("figma.com", "Figma"), ("vercel.com", "Vercel"),
-        ("notion.so", "Notion"), ("linear.app", "Linear"), ("slack.com", "Slack"),
-        ("discord.com", "Discord"), ("x.com", "X"), ("linkedin.com", "LinkedIn"),
-        ("instagram.com", "Instagram"), ("reddit.com", "Reddit"),
-        ("news.ycombinator.com", "Hacker News"), ("stackoverflow.com", "Stack Overflow"),
-        ("claude.ai", "Claude"), ("chatgpt.com", "ChatGPT"),
-        ("dribbble.com", "Dribbble"), ("behance.net", "Behance"),
-        ("awwwards.com", "Awwwards"), ("mobbin.com", "Mobbin"),
-        ("siteinspire.com", "SiteInspire"), ("are.na", "Are.na"),
-        ("pinterest.com", "Pinterest"), ("framer.com", "Framer"),
-        ("webflow.com", "Webflow"), ("developer.apple.com", "Apple Developer"),
-        ("swift.org", "Swift"), ("npmjs.com", "npm"), ("supabase.com", "Supabase"),
-        ("stripe.com", "Stripe"), ("shopify.com", "Shopify"),
-        ("cloudflare.com", "Cloudflare"), ("netlify.com", "Netlify"),
-        ("apple.com", "Apple"), ("spotify.com", "Spotify"), ("netflix.com", "Netflix"),
-        ("wikipedia.org", "Wikipedia"), ("deepl.com", "DeepL"), ("loom.com", "Loom"),
-        ("amazon.fr", "Amazon"), ("leboncoin.fr", "leboncoin"), ("lemonde.fr", "Le Monde"),
+        ("google.com", "Google"),
+        ("mail.google.com", "Gmail"),
+        ("drive.google.com", "Google Drive"),
+        ("calendar.google.com", "Google Calendar"),
+        ("maps.google.com", "Google Maps"),
+        ("youtube.com", "YouTube"),
+        ("github.com", "GitHub"),
+        ("figma.com", "Figma"),
+        ("vercel.com", "Vercel"),
+        ("notion.so", "Notion"),
+        ("linear.app", "Linear"),
+        ("slack.com", "Slack"),
+        ("discord.com", "Discord"),
+        ("x.com", "X"),
+        ("linkedin.com", "LinkedIn"),
+        ("instagram.com", "Instagram"),
+        ("reddit.com", "Reddit"),
+        ("news.ycombinator.com", "Hacker News"),
+        ("stackoverflow.com", "Stack Overflow"),
+        ("claude.ai", "Claude"),
+        ("chatgpt.com", "ChatGPT"),
+        ("dribbble.com", "Dribbble"),
+        ("behance.net", "Behance"),
+        ("awwwards.com", "Awwwards"),
+        ("mobbin.com", "Mobbin"),
+        ("siteinspire.com", "SiteInspire"),
+        ("are.na", "Are.na"),
+        ("pinterest.com", "Pinterest"),
+        ("framer.com", "Framer"),
+        ("webflow.com", "Webflow"),
+        ("developer.apple.com", "Apple Developer"),
+        ("swift.org", "Swift"),
+        ("npmjs.com", "npm"),
+        ("supabase.com", "Supabase"),
+        ("stripe.com", "Stripe"),
+        ("shopify.com", "Shopify"),
+        ("cloudflare.com", "Cloudflare"),
+        ("netlify.com", "Netlify"),
+        ("apple.com", "Apple"),
+        ("spotify.com", "Spotify"),
+        ("netflix.com", "Netflix"),
+        ("wikipedia.org", "Wikipedia"),
+        ("deepl.com", "DeepL"),
+        ("loom.com", "Loom"),
+        ("amazon.fr", "Amazon"),
+        ("leboncoin.fr", "leboncoin"),
+        ("lemonde.fr", "Le Monde"),
     ]
 
     /// The same, prepared once for the looser search.

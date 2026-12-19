@@ -43,7 +43,9 @@ final class FullScreenReveal: NSObject {
     /// to another browser (the profiles trading windows) takes that one's
     /// view, and a second reveal would put a second accessory in the title
     /// bar. The entry holds the reveal and not the window.
-    private struct Entry { weak var window: NSWindow?; let reveal: FullScreenReveal }
+    private struct Entry { weak var window: NSWindow?
+        let reveal: FullScreenReveal
+    }
     private static var kept: [ObjectIdentifier: Entry] = [:]
 
     /// The reveal for `window`, made on first ask. Asked again for another
@@ -60,8 +62,11 @@ final class FullScreenReveal: NSObject {
         if let reveal = kept[ObjectIdentifier(window)]?.reveal {
             // Unless another window's reveal follows it now: after a trade
             // the browser that left this window is in the other one.
-            if let old = reveal.browser, old !== browser,
-               !kept.values.contains(where: { $0.reveal !== reveal && $0.reveal.browser === old }) {
+            if
+                let old = reveal.browser,
+                old !== browser,
+                !kept.values.contains(where: { $0.reveal !== reveal && $0.reveal.browser === old })
+            {
                 old.revealInset = 0
             }
             reveal.browser = browser
@@ -132,8 +137,12 @@ final class FullScreenReveal: NSObject {
         browser?.revealInset = 0
     }
 
-    override nonisolated func observeValue(forKeyPath keyPath: String?, of object: Any?,
-                                           change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+    override nonisolated func observeValue(
+        forKeyPath keyPath: String?,
+        of object: Any?,
+        change: [NSKeyValueChangeKey: Any]?,
+        context: UnsafeMutableRawPointer?
+    ) {
         guard keyPath == Self.revealKey else { return }
         MainActor.assumeIsolated { measure() }
     }
@@ -147,9 +156,11 @@ final class FullScreenReveal: NSObject {
     /// in the content is no good. Then walk up from our accessory, to the
     /// outermost title bar view short of a window's root or content.
     var container: NSView? {
-        if let window, let content = window.contentView,
-           let asked = window.standardWindowButton(.closeButton)?.superview?.superview,
-           !asked.isDescendant(of: content) { return asked }
+        if
+            let window,
+            let content = window.contentView,
+            let asked = window.standardWindowButton(.closeButton)?.superview?.superview,
+            !asked.isDescendant(of: content) { return asked }
         guard var view = accessory?.view else { return nil }
         while let parent = view.superview {
             // Stop below a window's root or its content: the container sits in one.
@@ -167,9 +178,13 @@ final class FullScreenReveal: NSObject {
         watched = bar
         guard let bar else { return }
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            moves.append(NotificationCenter.default.addObserver(forName: name, object: bar, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.measure() }
-            })
+            moves
+                .append(
+                    NotificationCenter.default
+                        .addObserver(forName: name, object: bar, queue: .main) { [weak self] _ in
+                            MainActor.assumeIsolated { self?.measure() }
+                        }
+                )
         }
     }
 
@@ -213,14 +228,16 @@ final class FullScreenReveal: NSObject {
             if barWindow !== window { follow(barWindow) }
             let contentTop = window.convertToScreen(content.convert(content.bounds, to: nil)).maxY
             let barBottom = barWindow.convertToScreen(bar.convert(bar.bounds, to: nil)).minY
-            let amount = sliding ? (accessory?.value(forKey: Self.revealKey) as? NSNumber).map { CGFloat($0.doubleValue) } : nil
+            let amount = sliding ? (accessory?.value(forKey: Self.revealKey) as? NSNumber)
+                .map { CGFloat($0.doubleValue) } : nil
             inset = FullScreenReveal.inset(
                 fullScreen: true,
                 shown: barWindow.isVisible && barWindow.alphaValue > 0.01 && !bar.isHiddenOrHasHiddenAncestor,
                 inContent: bar.isDescendant(of: content),
                 revealAmount: amount,
                 contentTop: contentTop,
-                barBottom: barBottom)
+                barBottom: barBottom
+            )
         }
         // Set only when it moves: each set redraws the whole window and
         // rebuilds its menus, and the layout rect changes at every step of
@@ -235,8 +252,14 @@ final class FullScreenReveal: NSObject {
     /// themselves), with the title bar away, or before it has begun to slide.
     /// Nothing from a bar in the content either (`inContent`). The push moves
     /// that bar, so each measure would add to the last (#2135).
-    nonisolated static func inset(fullScreen: Bool, shown: Bool, inContent: Bool, revealAmount: CGFloat?,
-                                  contentTop: CGFloat, barBottom: CGFloat) -> CGFloat {
+    nonisolated static func inset(
+        fullScreen: Bool,
+        shown: Bool,
+        inContent: Bool,
+        revealAmount: CGFloat?,
+        contentTop: CGFloat,
+        barBottom: CGFloat
+    ) -> CGFloat {
         guard fullScreen, shown, !inContent else { return 0 }
         if let revealAmount, revealAmount <= 0 { return 0 }
         return max(0, (contentTop - barBottom).rounded())

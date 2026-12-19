@@ -18,7 +18,14 @@ struct DeveloperWorker: Identifiable, Hashable {
     let paused: Bool
     let scripts: [Script]
 
-    init(id: String, url: String, name: String = "", parentID: String? = nil, paused: Bool = false, scripts: [Script] = []) {
+    init(
+        id: String,
+        url: String,
+        name: String = "",
+        parentID: String? = nil,
+        paused: Bool = false,
+        scripts: [Script] = []
+    ) {
         self.id = id
         self.url = url
         self.name = name
@@ -76,7 +83,10 @@ extension DeveloperToolsSession {
     /// Application › Frames › Web workers: "Reveal in Sources panel".
     func revealWorker(_ worker: DeveloperWorker) {
         guard ready else { return }
-        let script = workerScripts.first { $0.frame.hasPrefix(worker.id + "|") && DeveloperDebugger.sameScript($0.url, worker.url) }
+        let script = workerScripts.first { $0.frame.hasPrefix(worker.id + "|") && DeveloperDebugger.sameScript(
+            $0.url,
+            worker.url
+        ) }
             ?? workerScripts.first { $0.frame.hasPrefix(worker.id + "|") }
         select(.sources)
         if let script { openSource(script) } else if !worker.url.isEmpty { revealSource(url: worker.url, line: 1) }

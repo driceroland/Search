@@ -52,7 +52,8 @@ final class UserScriptsTests: XCTestCase {
         XCTAssertTrue(header.noFrames)
         XCTAssertEqual(header.world, .page)
 
-        let minimal = UserScript.parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n")
+        let minimal = UserScript
+            .parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n")
         XCTAssertNil(minimal.name)
         XCTAssertEqual(minimal.runAt, .documentEnd)
         XCTAssertFalse(minimal.noFrames)
@@ -137,14 +138,24 @@ final class UserScriptsTests: XCTestCase {
         globalThis.__ran = (globalThis.__ran || 0) + 1;
         """
         let header = UserScript.parseHeader(from: source)
-        let script = UserScript(id: "esc.js", file: tempDir.appendingPathComponent("esc.js"), header: header, source: source)
-        XCTAssertEqual(UserScriptPattern.normalized(URL(string: "https://example.com/%61dmin/x?q=%61")!),
-                       "https://example.com/admin/x?q=%61")
+        let script = UserScript(
+            id: "esc.js",
+            file: tempDir.appendingPathComponent("esc.js"),
+            header: header,
+            source: source
+        )
+        XCTAssertEqual(
+            UserScriptPattern.normalized(URL(string: "https://example.com/%61dmin/x?q=%61")!),
+            "https://example.com/admin/x?q=%61"
+        )
         XCTAssertEqual(UserScriptPattern.unescapingUnreserved("/a%2Fb%20c%7e%2D%zz%4"), "/a%2Fb%20c~-%zz%4")
         let wrapped = UserScript.wrap(source, matches: header.matches, excludes: header.excludes)
         func guardRuns(_ path: String) -> Bool {
             let ctx = JSContext()!
-            ctx.evaluateScript("var location = { protocol: 'https:', hostname: 'example.com', pathname: \(SiteStyles.literal(path)), search: '' }; var __ran = 0;")
+            ctx
+                .evaluateScript(
+                    "var location = { protocol: 'https:', hostname: 'example.com', pathname: \(SiteStyles.literal(path)), search: '' }; var __ran = 0;"
+                )
             ctx.evaluateScript(wrapped)
             return ctx.evaluateScript("__ran")?.toInt32() == 1
         }
@@ -184,20 +195,38 @@ final class UserScriptsTests: XCTestCase {
         """.write(to: scriptsFolder.appendingPathComponent("02-hook.js"), atomically: true, encoding: .utf8)
 
         // Missing @match rule -> skipped.
-        try "console.log('no header');".write(to: scriptsFolder.appendingPathComponent("03-no-match.js"), atomically: true, encoding: .utf8)
+        try "console.log('no header');".write(
+            to: scriptsFolder.appendingPathComponent("03-no-match.js"),
+            atomically: true,
+            encoding: .utf8
+        )
 
         // Oversized script (> 1 MiB) -> skipped.
-        let huge = "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n//" + String(repeating: "a", count: UserScripts.sizeLimit)
+        let huge = "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n//" + String(
+            repeating: "a",
+            count: UserScripts.sizeLimit
+        )
         try huge.write(to: scriptsFolder.appendingPathComponent("04-huge.js"), atomically: true, encoding: .utf8)
 
         // Symlink escaping Scripts folder -> skipped.
         let outside = tempDir.appendingPathComponent("outside.js")
-        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(to: outside, atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(at: scriptsFolder.appendingPathComponent("05-escape.js"), withDestinationURL: outside)
+        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(
+            to: outside,
+            atomically: true,
+            encoding: .utf8
+        )
+        try FileManager.default.createSymbolicLink(
+            at: scriptsFolder.appendingPathComponent("05-escape.js"),
+            withDestinationURL: outside
+        )
 
         // Non-.js and hidden files -> ignored silently.
         try "readme".write(to: scriptsFolder.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
-        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(to: scriptsFolder.appendingPathComponent(".hidden.js"), atomically: true, encoding: .utf8)
+        try "// ==UserScript==\n// @match *://*/*\n// ==/UserScript==\n".write(
+            to: scriptsFolder.appendingPathComponent(".hidden.js"),
+            atomically: true,
+            encoding: .utf8
+        )
 
         let store = UserScripts(folder: scriptsFolder)
         let url = URL(string: "https://example.com/page")!
@@ -277,17 +306,31 @@ final class UserScriptsTests: XCTestCase {
         }
 
         XCTAssertEqual(run(protocol: "https:", host: "www.example.com", path: "/watch", search: "?v=42"), 1)
-        XCTAssertEqual(run(protocol: "https:", host: "example.com", path: "/watch/blocked"), 0, "excluded path must not run")
-        XCTAssertEqual(run(protocol: "https:", host: "checkout.stripe.com", path: "/watch"), 0, "cross-origin subframe must not run")
-        XCTAssertEqual(run(protocol: "search:", host: "example.com", path: "/watch"), 0, "internal protocol must not run")
+        XCTAssertEqual(
+            run(protocol: "https:", host: "example.com", path: "/watch/blocked"),
+            0,
+            "excluded path must not run"
+        )
+        XCTAssertEqual(
+            run(protocol: "https:", host: "checkout.stripe.com", path: "/watch"),
+            0,
+            "cross-origin subframe must not run"
+        )
+        XCTAssertEqual(
+            run(protocol: "search:", host: "example.com", path: "/watch"),
+            0,
+            "internal protocol must not run"
+        )
     }
 
     func testPageWorldScriptsStayInTheMainFrameUnlessAtDocumentStart() {
         func header(_ lines: String) -> UserScript.Header {
-            UserScript.parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n\(lines)// ==/UserScript==\n")
+            UserScript
+                .parseHeader(from: "// ==UserScript==\n// @match https://example.com/*\n\(lines)// ==/UserScript==\n")
         }
         func script(_ lines: String) -> WKUserScript {
-            UserScript(id: "t.js", file: tempDir.appendingPathComponent("t.js"), header: header(lines), source: "1;").script
+            UserScript(id: "t.js", file: tempDir.appendingPathComponent("t.js"), header: header(lines), source: "1;")
+                .script
         }
         // Page world: main frame only at document-end or -idle, every frame at start.
         XCTAssertTrue(script("// @inject-into page\n").isForMainFrameOnly)
@@ -342,7 +385,10 @@ final class UserScriptsTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for n in 1...(UserScripts.fileLimit + 5) {
             try "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n".write(
-                to: folder.appendingPathComponent(String(format: "s%03d.js", n)), atomically: true, encoding: .utf8)
+                to: folder.appendingPathComponent(String(format: "s%03d.js", n)),
+                atomically: true,
+                encoding: .utf8
+            )
         }
         XCTAssertEqual(UserScripts.fileLimit, 100)
         let (found, skipped) = await Task.detached { UserScripts.scan(folder) }.value
@@ -366,7 +412,10 @@ final class UserScriptsTests: XCTestCase {
         let folder = tempDir.appendingPathComponent("Scripts", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try "// ==UserScript==\n// @match https://example.com/*\n// ==/UserScript==\n".write(
-            to: folder.appendingPathComponent("a.js"), atomically: true, encoding: .utf8)
+            to: folder.appendingPathComponent("a.js"),
+            atomically: true,
+            encoding: .utf8
+        )
         let store = UserScripts(folder: folder)
         var seen: [Int] = []
         let watch = store.changed.sink { seen.append(store.loaded.count) }

@@ -103,8 +103,10 @@ struct ThemesPage: View {
         let upper = t.fieldPosition == .upper
         return shape.fill(Palette.ground.opacity(1 - t.fieldClarity * 0.7))
             .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
-            .overlay(Text("Search or enter address")
-                .font(.system(size: 11 * s)).foregroundStyle(Palette.muted))
+            .overlay(
+                Text("Search or enter address")
+                    .font(.system(size: 11 * s)).foregroundStyle(Palette.muted)
+            )
             .frame(width: 220 * s, height: 30 * s)
             .padding(.top, upper ? bar + (size.height - bar) * 0.24 : 0)
             .frame(maxHeight: .infinity, alignment: upper ? .top : .center)
@@ -165,8 +167,11 @@ struct ThemesPage: View {
     }
 
     private func grid(_ cards: [some View]) -> some View {
-        LazyVGrid(columns: width >= 470 ? columns : fewer, // Wraps when narrow
-                   alignment: .leading, spacing: 14) {
+        LazyVGrid(
+            columns: width >= 470 ? columns : fewer, // Wraps when narrow
+            alignment: .leading,
+            spacing: 14
+        ) {
             ForEach(cards.indices, id: \.self) { cards[$0] }
         }
     }
@@ -177,10 +182,15 @@ struct ThemesPage: View {
                 preview
                     .frame(width: thumb.width, height: thumb.height)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(
+                        Palette.hairline,
+                        lineWidth: 1
+                    ))
                     .padding(3)
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2.5)
+                    )
                 Text(title)
                     .font(.system(size: 11.5, weight: on ? .medium : .regular))
                     .foregroundStyle(on ? Palette.ink : Palette.muted)
@@ -203,15 +213,21 @@ struct ThemesPage: View {
                     prefs.homeTheme = .solid
                 } label: {
                     Circle().fill(Color(hex: hex)).frame(width: 24, height: 24)
-                        .overlay(Circle().strokeBorder(prefs.homeTuning.solid == hex && prefs.homeTheme == .solid
-                                                       ? Palette.ink : Palette.hairline, lineWidth: 1.5))
+                        .overlay(Circle().strokeBorder(
+                            prefs.homeTuning.solid == hex && prefs.homeTheme == .solid
+                                ? Palette.ink : Palette.hairline,
+                            lineWidth: 1.5
+                        ))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Colour \(hex)")
             }
             ColorPicker("Colour", selection: Binding(
                 get: { Color(hex: prefs.homeTuning.solid) },
-                set: { prefs.homeTuning.solid = $0.hex; prefs.homeTheme = .solid }), supportsOpacity: false)
+                set: { prefs.homeTuning.solid = $0.hex
+                    prefs.homeTheme = .solid
+                }
+            ), supportsOpacity: false)
         }
     }
 
@@ -220,10 +236,12 @@ struct ThemesPage: View {
             grid(GradientPreset.allCases.map { preset in
                 var t = prefs.homeTuning
                 (t.gradientA, t.gradientB, t.angle) = preset.colours
-                return card(preset.title,
-                            on: prefs.homeTheme == .gradient && prefs.homeTuning.gradientA == preset.colours.a
-                                && prefs.homeTuning.gradientB == preset.colours.b,
-                            preview: preview(.gradient, t)) {
+                return card(
+                    preset.title,
+                    on: prefs.homeTheme == .gradient && prefs.homeTuning.gradientA == preset.colours.a
+                        && prefs.homeTuning.gradientB == preset.colours.b,
+                    preview: preview(.gradient, t)
+                ) {
                     (prefs.homeTuning.gradientA, prefs.homeTuning.gradientB, prefs.homeTuning.angle) = preset.colours
                     prefs.homeTheme = .gradient
                 }
@@ -231,10 +249,16 @@ struct ThemesPage: View {
             HStack(spacing: 16) {
                 ColorPicker("From", selection: Binding(
                     get: { Color(hex: prefs.homeTuning.gradientA) },
-                    set: { prefs.homeTuning.gradientA = $0.hex; prefs.homeTheme = .gradient }), supportsOpacity: false)
+                    set: { prefs.homeTuning.gradientA = $0.hex
+                        prefs.homeTheme = .gradient
+                    }
+                ), supportsOpacity: false)
                 ColorPicker("To", selection: Binding(
                     get: { Color(hex: prefs.homeTuning.gradientB) },
-                    set: { prefs.homeTuning.gradientB = $0.hex; prefs.homeTheme = .gradient }), supportsOpacity: false)
+                    set: { prefs.homeTuning.gradientB = $0.hex
+                        prefs.homeTheme = .gradient
+                    }
+                ), supportsOpacity: false)
             }
             ThemeSlider(title: "Angle", value: prefs.homeTuning.angle, range: 0...360, unit: "°") {
                 prefs.homeTuning.angle = $0
@@ -247,7 +271,12 @@ struct ThemesPage: View {
         HStack(alignment: .top, spacing: 16) {
             Group {
                 if HomeBackground.load(prefs.homeThemeImage) != nil {
-                    HomeBackground(theme: .custom, tuning: prefs.homeTuning, image: prefs.homeThemeImage, thumbnail: true)
+                    HomeBackground(
+                        theme: .custom,
+                        tuning: prefs.homeTuning,
+                        image: prefs.homeThemeImage,
+                        thumbnail: true
+                    )
                 } else {
                     Palette.wash.overlay(Image(systemName: "photo").foregroundStyle(Palette.muted))
                 }
@@ -308,8 +337,13 @@ struct ThemesPage: View {
                 Text("L").tag(FieldSize.large).accessibilityLabel("Large")
             }
             .help("The field's size")
-            ThemeSlider(title: "Field transparency", value: prefs.homeTuning.fieldClarity * 100, range: 0...100,
-                        unit: "%", showsTitle: false) {
+            ThemeSlider(
+                title: "Field transparency",
+                value: prefs.homeTuning.fieldClarity * 100,
+                range: 0...100,
+                unit: "%",
+                showsTitle: false
+            ) {
                 prefs.homeTuning.fieldClarity = $0 / 100
             }
             .help("How much of the background shows through the field")

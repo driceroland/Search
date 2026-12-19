@@ -62,8 +62,10 @@ final class YouTubeAdsTests: XCTestCase {
     func testNestedPlayerResponseAndArraysOfThem() {
         let c = context(host: "m.youtube.com")
         c.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
-        c.setObject("[{\"playerResponse\":\(answer)},{\"response\":{\"responseContext\":{},\"adSlots\":[1]}}]",
-                    forKeyedSubscript: "answer" as NSString)
+        c.setObject(
+            "[{\"playerResponse\":\(answer)},{\"response\":{\"responseContext\":{},\"adSlots\":[1]}}]",
+            forKeyedSubscript: "answer" as NSString
+        )
         XCTAssertEqual(run(c, "'adPlacements' in JSON.parse(answer)[0].playerResponse").toBool(), false)
         XCTAssertEqual(run(c, "'streamingData' in JSON.parse(answer)[0].playerResponse").toBool(), true)
     }
@@ -84,7 +86,10 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "JSON.parse('{\"adSlots\":[1],\"x\":1}').adSlots.length").toInt32(), 1)
         XCTAssertEqual(run(c, "JSON.parse('[1,2]').length").toInt32(), 2)
         XCTAssertEqual(run(c, "JSON.parse('\"s\"')").toString(), "s")
-        XCTAssertEqual(run(c, "JSON.parse('{\"a\":2}', function (k, v) { return k === 'a' ? v * 2 : v; }).a").toInt32(), 4)
+        XCTAssertEqual(
+            run(c, "JSON.parse('{\"a\":2}', function (k, v) { return k === 'a' ? v * 2 : v; }).a").toInt32(),
+            4
+        )
         var threw = run(c, "try { JSON.parse('{'); false } catch (e) { e instanceof SyntaxError }").toBool()
         XCTAssertTrue(threw)
         // The function keeps a native one's shape.
@@ -95,7 +100,10 @@ final class YouTubeAdsTests: XCTestCase {
         let other = context(host: "example.com")
         other.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
         XCTAssertEqual(run(other, "JSON.parse === nativeParse").toBool(), true)
-        XCTAssertEqual(run(other, "Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse') === undefined").toBool(), true)
+        XCTAssertEqual(
+            run(other, "Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse') === undefined").toBool(),
+            true
+        )
         let lookalike = context(host: "accounts.youtube.com")
         lookalike.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
         XCTAssertEqual(run(lookalike, "JSON.parse === nativeParse").toBool(), true)
@@ -132,9 +140,16 @@ final class YouTubeAdsTests: XCTestCase {
         // under 40% of its length a blocker (#1752).
         XCTAssertEqual(run(c, "v.muted + ' ' + v.playbackRate").toString(), "true 1")
         c.evaluateScript("shown['ad-showing'] = false; v.playbackRate = 1.5; fire('playing', v)")
-        XCTAssertEqual(run(c, "v.muted + ' ' + v.playbackRate").toString(), "false 1.5", "the video's own sound and speed")
+        XCTAssertEqual(
+            run(c, "v.muted + ' ' + v.playbackRate").toString(),
+            "false 1.5",
+            "the video's own sound and speed"
+        )
         // Muted before the ad: still muted after.
-        c.evaluateScript("v.muted = true; shown['ad-showing'] = true; fire('playing', v); shown['ad-showing'] = false; fire('playing', v)")
+        c
+            .evaluateScript(
+                "v.muted = true; shown['ad-showing'] = true; fire('playing', v); shown['ad-showing'] = false; fire('playing', v)"
+            )
         XCTAssertEqual(run(c, "v.muted").toBool(), true)
         // A video outside YouTube's player is never touched.
         c.evaluateScript("var w = new HTMLVideoElement(); fire('playing', w)")
@@ -195,7 +210,10 @@ final class YouTubeAdsTests: XCTestCase {
         """)
         XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
         // No pre-roll taken out: nothing to start again.
-        c.evaluateScript("location.search = '?v=z'; shown = 'z'; video = { paused: false, readyState: 0, currentTime: 0 }; JSON.parse(answer('z', false)); wait(3000);")
+        c
+            .evaluateScript(
+                "location.search = '?v=z'; shown = 'z'; video = { paused: false, readyState: 0, currentTime: 0 }; JSON.parse(answer('z', false)); wait(3000);"
+            )
         XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
         // A playlist's video: loadVideoById would lose the list.
         c.evaluateScript("location.search = '?v=w&list=PL1'; shown = 'w'; JSON.parse(answer('w', true)); wait(3000);")
@@ -214,13 +232,22 @@ final class YouTubeAdsTests: XCTestCase {
         """)
         XCTAssertEqual(run(c, "loads.length").toInt32(), 1)
         // Held, no t: started where YouTube would start it, not at 0.
-        c.evaluateScript("location.search = '?v=r'; shown = 'r'; video = { paused: false, readyState: 0, currentTime: 0 }; loads2 = []; player.loadVideoById = function (a) { loads2.push(typeof a === 'object' ? 'obj:' + a.videoId : a); }; JSON.parse(answer('r', true)); wait(2500);")
+        c
+            .evaluateScript(
+                "location.search = '?v=r'; shown = 'r'; video = { paused: false, readyState: 0, currentTime: 0 }; loads2 = []; player.loadVideoById = function (a) { loads2.push(typeof a === 'object' ? 'obj:' + a.videoId : a); }; JSON.parse(answer('r', true)); wait(2500);"
+            )
         XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:r")
         // A live stream is never started again.
-        c.evaluateScript("location.search = '?v=l'; shown = 'l'; loads2 = []; JSON.parse(JSON.stringify({ responseContext: {}, adPlacements: [1], videoDetails: { videoId: 'l', isLive: true } })); wait(3000);")
+        c
+            .evaluateScript(
+                "location.search = '?v=l'; shown = 'l'; loads2 = []; JSON.parse(JSON.stringify({ responseContext: {}, adPlacements: [1], videoDetails: { videoId: 'l', isLive: true } })); wait(3000);"
+            )
         XCTAssertEqual(run(c, "loads2.length").toInt32(), 0)
         // A throw from the player mid-way doesn't end the watch.
-        c.evaluateScript("location.search = '?v=e'; shown = 'e'; var flaky = 3; var good = player.getVideoData; player.getVideoData = function () { if (flaky-- > 0) throw 1; return { video_id: 'e' }; }; JSON.parse(answer('e', true)); wait(3000); player.getVideoData = good;")
+        c
+            .evaluateScript(
+                "location.search = '?v=e'; shown = 'e'; var flaky = 3; var good = player.getVideoData; player.getVideoData = function () { if (flaky-- > 0) throw 1; return { video_id: 'e' }; }; JSON.parse(answer('e', true)); wait(3000); player.getVideoData = good;"
+            )
         XCTAssertEqual(run(c, "loads2.join()").toString(), "obj:e")
     }
 
@@ -260,7 +287,10 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
         c.evaluateScript("wait(400);")
         XCTAssertEqual(run(c, "loads.join()").toString(), "obj:next")
-        c.evaluateScript("location.pathname = '/shorts/live'; shown = 'live'; loads = []; video = { paused: false, readyState: 4, currentTime: 2 }; JSON.parse(answer('live', true)); wait(3000);")
+        c
+            .evaluateScript(
+                "location.pathname = '/shorts/live'; shown = 'live'; loads = []; video = { paused: false, readyState: 4, currentTime: 2 }; JSON.parse(answer('live', true)); wait(3000);"
+            )
         XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
     }
 
@@ -306,7 +336,11 @@ final class YouTubeAdsTests: XCTestCase {
         JSON.parse(answer('clicked4'));
         wait(1500);
         """)
-        XCTAssertEqual(run(c, "loads.join()").toString(), "clicked4", "4th video clicked past 3 prefetches must not be dropped")
+        XCTAssertEqual(
+            run(c, "loads.join()").toString(),
+            "clicked4",
+            "4th video clicked past 3 prefetches must not be dropped"
+        )
 
         // 2. Related click reuses <video>: briefly holds previous video's readyState=4 & currentTime=12 before emptying to black.
         c.evaluateScript("""
@@ -318,7 +352,11 @@ final class YouTubeAdsTests: XCTestCase {
         video = { paused: false, readyState: 0, currentTime: 0, videoWidth: 0 };
         wait(1500);
         """)
-        XCTAssertEqual(run(c, "loads.join()").toString(), "rel1", "transient previous-video state on related click must not abort watch")
+        XCTAssertEqual(
+            run(c, "loads.join()").toString(),
+            "rel1",
+            "transient previous-video state on related click must not abort watch"
+        )
 
         // 3. Video prefetched 20s ago (past the 15s watch window), then clicked via SPA navigation (yt-navigate-finish).
         c.evaluateScript("""
@@ -331,7 +369,11 @@ final class YouTubeAdsTests: XCTestCase {
         emit('yt-navigate-finish');
         wait(1500);
         """)
-        XCTAssertEqual(run(c, "loads.join()").toString(), "cached1", "cached prefetch navigated to >15s later must still restart")
+        XCTAssertEqual(
+            run(c, "loads.join()").toString(),
+            "cached1",
+            "cached prefetch navigated to >15s later must still restart"
+        )
 
         // 4. Black video with readyState=4 & currentTime>0 but videoWidth===0 (no decoded picture) still restarts.
         c.evaluateScript("""
@@ -341,7 +383,11 @@ final class YouTubeAdsTests: XCTestCase {
         JSON.parse(answer('blackpic'));
         wait(1500);
         """)
-        XCTAssertEqual(run(c, "loads.join()").toString(), "blackpic", "zero-width black video must not count as playing")
+        XCTAssertEqual(
+            run(c, "loads.join()").toString(),
+            "blackpic",
+            "zero-width black video must not count as playing"
+        )
     }
 
     /// A video the person paused is theirs: neither the watch after a click
@@ -413,12 +459,19 @@ final class YouTubeAdsTests: XCTestCase {
         window.ytcfg.set('EMERGENCY_BASE_URL', '/error_204');
         ytcfg.set({"WEB_PLAYER_CONTEXT_CONFIGS":{"WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH":{"serializedExperimentFlags":"a=true&html5_enable_t1_enf_on_sabr=true&b=1","jsUrl":"/s/player/x/base.js"}},"EXPERIMENT_FLAGS":{"html5_enable_t1_enf_on_sabr":true,"kept":true}});
         """)
-        let flags = run(c, "ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS').WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH.serializedExperimentFlags").toString()
+        let flags = run(
+            c,
+            "ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS').WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH.serializedExperimentFlags"
+        ).toString()
         XCTAssertEqual(flags, "a=true&html5_enable_t1_enf_on_sabr=false&b=1")
         XCTAssertEqual(run(c, "ytcfg.get('EXPERIMENT_FLAGS').html5_enable_t1_enf_on_sabr").toBool(), false)
         XCTAssertEqual(run(c, "ytcfg.get('EXPERIMENT_FLAGS').kept").toBool(), true)
         XCTAssertEqual(run(c, "ytcfg.get('EMERGENCY_BASE_URL')").toString(), "/error_204")
-        XCTAssertEqual(run(c, "ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS').WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH.jsUrl").toString(), "/s/player/x/base.js")
+        XCTAssertEqual(
+            run(c, "ytcfg.get('WEB_PLAYER_CONTEXT_CONFIGS').WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH.jsUrl")
+                .toString(),
+            "/s/player/x/base.js"
+        )
         XCTAssertEqual(run(c, "ytcfg.get('missing', 7)").toInt32(), 7)
 
         // Not YouTube: the page's own ytcfg is its own.
@@ -492,9 +545,18 @@ final class YouTubeAdsTests: XCTestCase {
         XCTAssertEqual(run(c, "sent.length").toInt32(), 1)
         c.evaluateScript("var body = JSON.parse(sent[0].body);")
         XCTAssertEqual(run(c, "body.params").toString(), YouTubeAds.askParams)
-        XCTAssertEqual(run(c, "body.playbackContext.contentPlaybackContext.referer").toString(), "https://www.youtube.com/watch?v=a#reloadxhr")
-        XCTAssertEqual(run(c, "body.videoId + ',' + body.context.client.clientName + ',' + body.racyCheckOk + ',' + body.playbackContext.contentPlaybackContext.html5Preference").toString(),
-                       "v1,WEB,true,HTML5_PREF_WANTS")
+        XCTAssertEqual(
+            run(c, "body.playbackContext.contentPlaybackContext.referer").toString(),
+            "https://www.youtube.com/watch?v=a#reloadxhr"
+        )
+        XCTAssertEqual(
+            run(
+                c,
+                "body.videoId + ',' + body.context.client.clientName + ',' + body.racyCheckOk + ',' + body.playbackContext.contentPlaybackContext.html5Preference"
+            )
+            .toString(),
+            "v1,WEB,true,HTML5_PREF_WANTS"
+        )
         XCTAssertEqual(run(c, "sent[0].method + ',' + sent[0].signal").toString(), "POST,s", "init's other fields kept")
         XCTAssertEqual(run(c, "got.status").toInt32(), 200)
 
@@ -508,7 +570,14 @@ final class YouTubeAdsTests: XCTestCase {
         """)
         // (A player request is looked at before it goes, so the others may pass it.)
         XCTAssertEqual(run(c, "sent.length").toInt32(), 5)
-        XCTAssertEqual(run(c, "sent.slice(1).map(function (r) { return r.body === music ? 'm' : r.body === embed ? 'e' : r.body === next ? 'n' : '?'; }).sort().join('')").toString(), "emnn")
+        XCTAssertEqual(
+            run(
+                c,
+                "sent.slice(1).map(function (r) { return r.body === music ? 'm' : r.body === embed ? 'e' : r.body === next ? 'n' : '?'; }).sort().join('')"
+            )
+            .toString(),
+            "emnn"
+        )
     }
 
     /// A clip's, a Short's or a preview's own params are kept: the ask's
@@ -531,13 +600,20 @@ final class YouTubeAdsTests: XCTestCase {
     /// again. Nothing is reloaded.
     func testUnplayableAnswerResendsThatRequestAsItCame() {
         let c = askingContext()
-        c.evaluateScript("answers = [reply(200, 'LOGIN_REQUIRED'), reply(200, 'LOGIN_REQUIRED')]; var gated = request('WEB', 'g'); ask(gated);")
+        c
+            .evaluateScript(
+                "answers = [reply(200, 'LOGIN_REQUIRED'), reply(200, 'LOGIN_REQUIRED')]; var gated = request('WEB', 'g'); ask(gated);"
+            )
         XCTAssertEqual(run(c, "sent.length").toInt32(), 2)
         XCTAssertEqual(run(c, "JSON.parse(sent[0].body).params").toString(), YouTubeAds.askParams)
         XCTAssertEqual(run(c, "sent[1].body === gated").toBool(), true)
         XCTAssertEqual(run(c, "JSON.parse(got.text_).playabilityStatus.status").toString(), "LOGIN_REQUIRED")
         c.evaluateScript("ask(request('WEB', 'v'));")
-        XCTAssertEqual(run(c, "JSON.parse(sent[2].body).params").toString(), YouTubeAds.askParams, "per request, not per page")
+        XCTAssertEqual(
+            run(c, "JSON.parse(sent[2].body).params").toString(),
+            YouTubeAds.askParams,
+            "per request, not per page"
+        )
         XCTAssertEqual(run(c, "sent.length").toInt32(), 3)
     }
 
@@ -586,8 +662,15 @@ final class YouTubeAdsTests: XCTestCase {
         """)
         XCTAssertEqual(run(c, "sent.length").toInt32(), 1)
         c.evaluateScript("var gw = JSON.parse(sent[0].body);")
-        XCTAssertEqual(run(c, "gw.playerRequest.params").toString(), "8gEBYaABAaIGAS4%3D", "percent-encoded params keep their encoding with ask appended")
-        XCTAssertEqual(run(c, "gw.playerRequest.playbackContext.contentPlaybackContext.referer").toString(), "https://www.youtube.com/watch?v=a#reloadxhr")
+        XCTAssertEqual(
+            run(c, "gw.playerRequest.params").toString(),
+            "8gEBYaABAaIGAS4%3D",
+            "percent-encoded params keep their encoding with ask appended"
+        )
+        XCTAssertEqual(
+            run(c, "gw.playerRequest.playbackContext.contentPlaybackContext.referer").toString(),
+            "https://www.youtube.com/watch?v=a#reloadxhr"
+        )
         XCTAssertEqual(run(c, "gw.watchNextRequest.videoId").toString(), "gw1")
         // Unplayable get_watch response resends the original request untouched.
         c.evaluateScript("""
@@ -631,11 +714,18 @@ final class YouTubeAdsTests: XCTestCase {
         """)
         c.evaluateScript(YouTubeAds.page(hosts: YouTubeAds.hosts))
         c.evaluateScript("JSON.parse(answer('p2')); wait(1500);")
-        XCTAssertEqual(run(c, "playedAt.join(',')").toString(), "1", "held playlist item restarts with playVideoAt(idx)")
+        XCTAssertEqual(
+            run(c, "playedAt.join(',')").toString(),
+            "1",
+            "held playlist item restarts with playVideoAt(idx)"
+        )
         XCTAssertEqual(run(c, "loads.length").toInt32(), 0, "loadVideoById is never called on a playlist")
 
         // With ?t= set, playVideoAt would lose the timestamp: skipped.
-        c.evaluateScript("location.search = '?v=p3&list=PL1&t=30'; shown = 'p3'; idx = 2; JSON.parse(answer('p3')); wait(1500);")
+        c
+            .evaluateScript(
+                "location.search = '?v=p3&list=PL1&t=30'; shown = 'p3'; idx = 2; JSON.parse(answer('p3')); wait(1500);"
+            )
         XCTAssertEqual(run(c, "playedAt.join(',')").toString(), "1")
         XCTAssertEqual(run(c, "loads.length").toInt32(), 0)
     }
@@ -648,25 +738,38 @@ final class YouTubeAdsTests: XCTestCase {
         func blocked(_ url: String) -> Bool {
             patterns.contains { $0.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil }
         }
-        for url in ["https://www.youtube.com/api/stats/ads?ver=2", "https://www.youtube.com/pagead/adview?x",
-                    "https://www.youtube.com/ptracking?pltype=adhost", "https://www.youtube.com/get_midroll_info?ei=1",
-                    "https://www.youtube.com/youtubei/v1/player/ad_break?key=1", "https://www.youtube.com/pcs/activeview?x",
-                    "https://s.youtube.com/api/stats/qoe?event=streamingstats&adformat=15_2",
-                    "https://www.google.com/pagead/lvz?x", "https://imasdk.googleapis.com/js/sdkloader/ima3.js"] {
+        for url in [
+            "https://www.youtube.com/api/stats/ads?ver=2",
+            "https://www.youtube.com/pagead/adview?x",
+            "https://www.youtube.com/ptracking?pltype=adhost",
+            "https://www.youtube.com/get_midroll_info?ei=1",
+            "https://www.youtube.com/youtubei/v1/player/ad_break?key=1",
+            "https://www.youtube.com/pcs/activeview?x",
+            "https://s.youtube.com/api/stats/qoe?event=streamingstats&adformat=15_2",
+            "https://www.google.com/pagead/lvz?x",
+            "https://imasdk.googleapis.com/js/sdkloader/ima3.js",
+        ] {
             XCTAssertTrue(blocked(url), url)
         }
-        for url in ["https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1&itag=18",
-                    "https://www.youtube.com/youtubei/v1/player?key=1", "https://www.youtube.com/youtubei/v1/next?key=1",
-                    "https://www.youtube.com/api/stats/watchtime?x", "https://www.youtube.com/api/stats/playback?x",
-                    "https://s.youtube.com/api/stats/qoe?event=streamingstats&fmt=18",
-                    "https://www.youtube.com/watch?v=pagead", "https://i.ytimg.com/vi/x/hqdefault.jpg",
-                    "https://example.com/api/stats/ads", "https://notyoutube.com/pagead/x"] {
+        for url in [
+            "https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1&itag=18",
+            "https://www.youtube.com/youtubei/v1/player?key=1",
+            "https://www.youtube.com/youtubei/v1/next?key=1",
+            "https://www.youtube.com/api/stats/watchtime?x",
+            "https://www.youtube.com/api/stats/playback?x",
+            "https://s.youtube.com/api/stats/qoe?event=streamingstats&fmt=18",
+            "https://www.youtube.com/watch?v=pagead",
+            "https://i.ytimg.com/vi/x/hqdefault.jpg",
+            "https://example.com/api/stats/ads",
+            "https://notyoutube.com/pagead/x",
+        ] {
             XCTAssertFalse(blocked(url), url)
         }
     }
 
     func testSponsoredTilesAreHiddenOnlyOnYouTube() throws {
-        let hiding = YouTubeAds.rules.filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
+        let hiding = YouTubeAds.rules
+            .filter { ($0["action"] as? [String: Any])?["type"] as? String == "css-display-none" }
         XCTAssertEqual(hiding.count, 1)
         let rule = try XCTUnwrap(hiding.first)
         let sites = try XCTUnwrap((rule["trigger"] as? [String: Any])?["if-domain"] as? [String])
@@ -735,7 +838,9 @@ final class YouTubeAdsTests: XCTestCase {
         let shield = Shield.shared
         let was = shield.enabled
         let paused = shield.isPaused(on: "youtube.com")
-        defer { shield.enabled = was; shield.pause("youtube.com", paused) }
+        defer { shield.enabled = was
+            shield.pause("youtube.com", paused)
+        }
         shield.enabled = true
         shield.pause("youtube.com", false)
         XCTAssertEqual(YouTubeAds.scripts(for: "youtube.com").count, 2)

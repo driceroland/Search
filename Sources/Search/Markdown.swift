@@ -44,8 +44,10 @@ enum Markdown {
         // The first heading of the top level is the title, if it comes
         // before any section does. It may sit below a skip link or a note to
         // agents; it still names the page.
-        if let first = blocks.firstIndex(where: { if case .heading = $0 { return true } else { return false } }),
-           case .heading(1, let text) = blocks[first] {
+        if
+            let first = blocks.firstIndex(where: { if case .heading = $0 { return true } else { return false } }),
+            case .heading(1, let text) = blocks[first]
+        {
             if local == nil {
                 title = plain(text)
                 blocks.remove(at: first)
@@ -73,12 +75,14 @@ enum Markdown {
     /// YAML at the very top, between two lines of dashes: what the site
     /// publishes about the page. Only its title is of any use here.
     private static func frontMatter(_ lines: inout [Substring]) -> String? {
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
-              lines.count > 1, lines[1].contains(":"),
-              let end = lines.dropFirst().firstIndex(where: {
-                  let line = $0.trimmingCharacters(in: .whitespaces)
-                  return line == "---" || line == "..."
-              }) else { return nil }
+        guard
+            lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+            lines.count > 1,
+            lines[1].contains(":"),
+            let end = lines.dropFirst().firstIndex(where: {
+                let line = $0.trimmingCharacters(in: .whitespaces)
+                return line == "---" || line == "..."
+            }) else { return nil }
         let head = lines[1..<end]
         lines.removeSubrange(0...end)
         for line in head where line.hasPrefix("title:") {
@@ -97,7 +101,12 @@ enum Markdown {
         var found: [String: (String, String?)] = [:]
         var fence: String?
         lines.removeAll { line in
-            if local && (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    ")) { return false }
+            if
+                local &&
+                (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    "))
+            {
+                return false
+            }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if local {
                 // A README can quote a fenced example inside a longer fence.
@@ -170,10 +179,11 @@ enum Markdown {
         if raw.hasPrefix("#") { return raw }
         let url = URL(string: raw, relativeTo: base)
             ?? raw.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["#", "%"]))
-                .flatMap { URL(string: $0, relativeTo: base) }
-        guard let url = url?.absoluteURL,
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https", "mailto"].contains(scheme) else { return nil }
+            .flatMap { URL(string: $0, relativeTo: base) }
+        guard
+            let url = url?.absoluteURL,
+            let scheme = url.scheme?.lowercased(),
+            ["http", "https", "mailto"].contains(scheme) else { return nil }
         return url.absoluteString
     }
 
@@ -299,8 +309,12 @@ private struct Parser {
                         var rest = bare.dropFirst()
                         if rest.first == " " { rest = rest.dropFirst() }
                         inner.append(Substring(rest))
-                    } else if !bare.isEmpty, let last = inner.last, !last.trimmingCharacters(in: .whitespaces).isEmpty,
-                              !Self.starts(bare) {
+                    } else if
+                        !bare.isEmpty,
+                        let last = inner.last,
+                        !last.trimmingCharacters(in: .whitespaces).isEmpty,
+                        !Self.starts(bare)
+                    {
                         // A paragraph carried on without its marker.
                         inner.append(Substring(bare))
                     } else {
@@ -357,8 +371,14 @@ private struct Parser {
                 if local != nil, next.utf8.count > Markdown.LocalRendering.maxInlineBytes { break }
                 let bare = next.trimmingCharacters(in: .whitespaces)
                 if bare.isEmpty { break }
-                if !bare.isEmpty, bare.allSatisfy({ $0 == "=" }) { setext = 1; i += 1; break }
-                if bare.count >= 2, bare.allSatisfy({ $0 == "-" }) { setext = 2; i += 1; break }
+                if !bare.isEmpty, bare.allSatisfy({ $0 == "=" }) { setext = 1
+                    i += 1
+                    break
+                }
+                if bare.count >= 2, bare.allSatisfy({ $0 == "-" }) { setext = 2
+                    i += 1
+                    break
+                }
                 if Self.starts(bare) || Self.interrupts(next) { break }
                 if bare.contains("|"), i + 1 < lines.endIndex, Self.delimiters(lines[i + 1]) != nil { break }
                 text.append(String(next.drop(while: { $0 == " " })))
@@ -491,8 +511,13 @@ private struct Parser {
                 continue
             }
             let indent = line.prefix(while: { $0 == " " }).count
-            if let item = Self.marker(line), item.ordered == first.ordered, item.sign == first.sign,
-               indent < content, !Self.isRule(bare) {
+            if
+                let item = Self.marker(line),
+                item.ordered == first.ordered,
+                item.sign == first.sign,
+                indent < content,
+                !Self.isRule(bare)
+            {
                 if !items.isEmpty || !current.isEmpty {
                     if blank { loose = true }
                     items.append(current)
@@ -758,7 +783,10 @@ private struct Inline {
                     if let source {
                         let plain = Markdown.plain(alt, depth: depth + 1, bounded: bounded)
                         let caption = title.map { " title=\"\(Markdown.escape($0))\"" } ?? ""
-                        out += keep("<img src=\"\(Markdown.escape(source))\" alt=\"\(Markdown.escape(plain))\"\(caption) loading=\"lazy\">")
+                        out +=
+                            keep(
+                                "<img src=\"\(Markdown.escape(source))\" alt=\"\(Markdown.escape(plain))\"\(caption) loading=\"lazy\">"
+                            )
                     } else if local != nil {
                         out += keep(Markdown.escape(alt))
                     }
@@ -816,9 +844,14 @@ private struct Inline {
                 // An entity written into the text is already HTML: &amp;,
                 // &copy;, &#8212; go through as they are.
                 let window = scanner.rest.prefix(12)
-                if let end = window.firstIndex(of: ";"),
-                   case let entity = String(window[...end]),
-                   entity.range(of: #"^&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});$"#, options: .regularExpression) != nil {
+                if
+                    let end = window.firstIndex(of: ";"),
+                    case let entity = String(window[...end]),
+                    entity.range(
+                        of: #"^&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});$"#,
+                        options: .regularExpression
+                    ) != nil
+                {
                     flush()
                     out += keep(entity)
                     scanner.position += entity.count
@@ -858,7 +891,10 @@ private struct Inline {
         var text = text
         for (pattern, template) in emphases {
             text = pattern.stringByReplacingMatches(
-                in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: template
+            )
         }
         return text
     }
@@ -937,15 +973,24 @@ private struct Inline {
         let text = String(rest.prefix(2000))
         if let range = text.range(of: #"^<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>"#, options: .regularExpression) {
             let inner = String(text[range].dropFirst().dropLast())
-            guard let target = Markdown.address(inner, base: base) else { return (Markdown.escape(inner), text[range].count) }
+            guard let target = Markdown.address(inner, base: base) else { return (
+                Markdown.escape(inner),
+                text[range].count
+            ) }
             return ("<a href=\"\(Markdown.escape(target))\">\(Markdown.escape(inner))</a>", text[range].count)
         }
-        if let range = text.range(of: #"^<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>"#, options: .regularExpression) {
+        if let range = text.range(
+            of: #"^<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>"#,
+            options: .regularExpression
+        ) {
             let inner = String(text[range].dropFirst().dropLast())
             return ("<a href=\"mailto:\(Markdown.escape(inner))\">\(Markdown.escape(inner))</a>", text[range].count)
         }
         if text.hasPrefix("<!--"), let end = text.range(of: "-->") {
-            return (local == nil ? "" : Markdown.escape(text[..<end.upperBound]), text.distance(from: text.startIndex, to: end.upperBound))
+            return (
+                local == nil ? "" : Markdown.escape(text[..<end.upperBound]),
+                text.distance(from: text.startIndex, to: end.upperBound)
+            )
         }
         if let range = text.range(of: Self.tagPattern, options: .regularExpression) {
             if local != nil { return (Markdown.escape(text[range]), text[range].count) }
@@ -958,9 +1003,15 @@ private struct Inline {
     /// or www. to the next space, less the punctuation that ends a sentence.
     private func bare(_ rest: [Character]) -> (String, Int)? {
         let text = String(rest.prefix(2000))
-        guard let range = text.range(of: #"^(https?://|www\.)[^\s<>]+"#, options: .regularExpression) else { return nil }
+        guard let range = text.range(of: #"^(https?://|www\.)[^\s<>]+"#, options: .regularExpression)
+        else { return nil }
         var found = String(text[range])
-        while let last = found.last, ".,:;!?\"'*_~".contains(last) || (last == ")" && found.filter({ $0 == "(" }).count < found.filter({ $0 == ")" }).count) {
+        while
+            let last = found.last,
+            ".,:;!?\"'*_~"
+                .contains(last) ||
+                (last == ")" && found.filter({ $0 == "(" }).count < found.filter({ $0 == ")" }).count)
+        {
             found.removeLast()
         }
         guard found.count > 7 else { return nil }
@@ -977,20 +1028,62 @@ private struct Inline {
 
     /// Tags drawn as themselves, with the attributes each may keep.
     private static let kept: [String: Set<String>] = [
-        "a": ["href", "title"], "img": ["src", "alt", "title"], "br": [],
-        "em": [], "i": [], "strong": [], "b": [], "u": [], "s": [], "del": [], "ins": [],
-        "code": [], "kbd": [], "mark": [], "sub": [], "sup": [], "small": [], "abbr": ["title"],
-        "details": [], "summary": [], "figure": [], "figcaption": [],
-        "table": [], "thead": [], "tbody": [], "tr": [], "th": ["align"], "td": ["align"],
-        "blockquote": [], "hr": [], "p": [], "pre": [],
-        "ul": [], "ol": ["start"], "li": [],
-        "h1": [], "h2": [], "h3": [], "h4": [], "h5": [], "h6": [],
+        "a": ["href", "title"],
+        "img": ["src", "alt", "title"],
+        "br": [],
+        "em": [],
+        "i": [],
+        "strong": [],
+        "b": [],
+        "u": [],
+        "s": [],
+        "del": [],
+        "ins": [],
+        "code": [],
+        "kbd": [],
+        "mark": [],
+        "sub": [],
+        "sup": [],
+        "small": [],
+        "abbr": ["title"],
+        "details": [],
+        "summary": [],
+        "figure": [],
+        "figcaption": [],
+        "table": [],
+        "thead": [],
+        "tbody": [],
+        "tr": [],
+        "th": ["align"],
+        "td": ["align"],
+        "blockquote": [],
+        "hr": [],
+        "p": [],
+        "pre": [],
+        "ul": [],
+        "ol": ["start"],
+        "li": [],
+        "h1": [],
+        "h2": [],
+        "h3": [],
+        "h4": [],
+        "h5": [],
+        "h6": [],
     ]
 
     /// The callouts docs sites write as components — a note, a tip, a
     /// warning — drawn as a quote, which is what they are to a reader.
     private static let callouts: Set<String> = [
-        "note", "tip", "info", "warning", "caution", "danger", "check", "callout", "aside", "admonition",
+        "note",
+        "tip",
+        "info",
+        "warning",
+        "caution",
+        "danger",
+        "check",
+        "callout",
+        "aside",
+        "admonition",
     ]
 
     /// Tags from the source, rebuilt: a known one with its safe attributes,
@@ -1049,7 +1142,8 @@ private struct Inline {
         return html + ">"
     }
 
-    private static let attributeExpression = try! NSRegularExpression(pattern: #"([^\s=>/"']+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`{}]+))"#)
+    private static let attributeExpression =
+        try! NSRegularExpression(pattern: #"([^\s=>/"']+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`{}]+))"#)
 
     private static func attributes(_ source: String) -> [String: String] {
         var found: [String: String] = [:]

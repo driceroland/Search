@@ -53,10 +53,23 @@ struct DeveloperFlameHides: Equatable {
         }
         var laidOut = events.map { event in
             DeveloperPerformanceEvent(
-                id: event.id, type: event.type, title: event.title, detail: event.detail, category: event.category,
-                start: event.start, end: event.end, row: rows[event.id], parent: parents[event.id],
-                children: [], selfTime: 0, data: event.data, stack: event.stack,
-                isHidden: hidden[event.id], hidesChildren: hasHidden[event.id], frames: event.frames)
+                id: event.id,
+                type: event.type,
+                title: event.title,
+                detail: event.detail,
+                category: event.category,
+                start: event.start,
+                end: event.end,
+                row: rows[event.id],
+                parent: parents[event.id],
+                children: [],
+                selfTime: 0,
+                data: event.data,
+                stack: event.stack,
+                isHidden: hidden[event.id],
+                hidesChildren: hasHidden[event.id],
+                frames: event.frames
+            )
         }
         for event in laidOut where !event.isHidden {
             if let parent = event.parent { laidOut[parent].children.append(event.id) }

@@ -227,9 +227,10 @@ enum SidebarDefault {
     static func settle(_ store: UserDefaults, testing: Bool, ranBefore: Bool) {
         guard !store.bool(forKey: settledKey) else { return }
         store.set(true, forKey: settledKey)
-        guard fresh(testing: testing),
-              store.object(forKey: "sidebar") == nil,
-              store.object(forKey: "manner") == nil
+        guard
+            fresh(testing: testing),
+            store.object(forKey: "sidebar") == nil,
+            store.object(forKey: "manner") == nil
         else { return }
         if ranBefore || traces.contains(where: { store.object(forKey: $0) != nil }) {
             store.set(false, forKey: "sidebar")
@@ -285,33 +286,88 @@ enum Retired {
     }
 
     static let switches: [Switch] = [
-        .init(key: "tabs.undoReopens", icon: "arrow.uturn.backward.circle", title: "⌘Z reopens a closed tab", builtIn: true),
+        .init(
+            key: "tabs.undoReopens",
+            icon: "arrow.uturn.backward.circle",
+            title: "⌘Z reopens a closed tab",
+            builtIn: true
+        ),
         .init(key: "video.keys", icon: "space", title: "Space and arrow keys control videos", builtIn: true),
-        .init(key: "tabs.popupWindows", icon: "macwindow.on.rectangle", title: "Open sized pop-ups in small windows", builtIn: true),
-        .init(key: "tabs.frontBeside", icon: "arrow.turn.down.right", title: "Links opened in front go beside their page", builtIn: true),
-        .init(key: "tabs.swipeBackCloses", icon: "xmark.circle", title: "Swipe back closes a tab a link opened", builtIn: true),
-        .init(key: "reader.follows", icon: "circle.righthalf.filled", title: "Reading mode follows light and dark", builtIn: true),
+        .init(
+            key: "tabs.popupWindows",
+            icon: "macwindow.on.rectangle",
+            title: "Open sized pop-ups in small windows",
+            builtIn: true
+        ),
+        .init(
+            key: "tabs.frontBeside",
+            icon: "arrow.turn.down.right",
+            title: "Links opened in front go beside their page",
+            builtIn: true
+        ),
+        .init(
+            key: "tabs.swipeBackCloses",
+            icon: "xmark.circle",
+            title: "Swipe back closes a tab a link opened",
+            builtIn: true
+        ),
+        .init(
+            key: "reader.follows",
+            icon: "circle.righthalf.filled",
+            title: "Reading mode follows light and dark",
+            builtIn: true
+        ),
         .init(key: "pages.capture", icon: "camera.viewfinder", title: "Capture pages", builtIn: true),
         .init(key: "sites.styles", icon: "paintbrush", title: "Your own style for a site", builtIn: true),
-        .init(key: "home.grid", icon: "square.grid.4x3.fill", title: "Show the Home bookmarks on a new tab", builtIn: true),
+        .init(
+            key: "home.grid",
+            icon: "square.grid.4x3.fill",
+            title: "Show the Home bookmarks on a new tab",
+            builtIn: true
+        ),
         .init(key: "motion.light", icon: "leaf", title: "Save power in Low Power Mode", builtIn: true),
         .init(key: "float.minimize", icon: "minus.circle", title: "Minimize the floating video", builtIn: true),
         .init(key: "pins.folders", icon: "folder", title: "Folders in pinned rows", builtIn: true),
         .init(key: "pins.keep", icon: "pin.circle", title: "Pins keep their site", builtIn: true),
         .init(key: "pins.preview", icon: "rectangle.on.rectangle", title: "Preview pins on hover", builtIn: true),
         .init(key: "commandbar", icon: "chevron.right.square", title: "Address bar commands", builtIn: true),
-        .init(key: "newtab.recent", icon: "clock.arrow.circlepath", title: "Recent places in the new tab", builtIn: true),
+        .init(
+            key: "newtab.recent",
+            icon: "clock.arrow.circlepath",
+            title: "Recent places in the new tab",
+            builtIn: true
+        ),
         .init(key: "sidebar.player", icon: "play.circle", title: "What's playing in other tabs", builtIn: true),
         .init(key: "tabs.pinCounts", icon: "app.badge", title: "Show counts on pins", builtIn: true),
-        .init(key: "tabs.newAfterLast", icon: "plus.rectangle.on.rectangle", title: "Leave a new tab when the last tab closes", builtIn: true),
-        .init(key: "meet.pip", icon: "person.2.crop.square.stack", title: "Google Meet's own mini window", builtIn: true),
+        .init(
+            key: "tabs.newAfterLast",
+            icon: "plus.rectangle.on.rectangle",
+            title: "Leave a new tab when the last tab closes",
+            builtIn: true
+        ),
+        .init(
+            key: "meet.pip",
+            icon: "person.2.crop.square.stack",
+            title: "Google Meet's own mini window",
+            builtIn: true
+        ),
         .init(key: "swipe.history", icon: "hand.draw", title: "Hold a swipe to pick from history", builtIn: true),
         .init(key: "update.notice", icon: "arrow.down.circle", title: "Show when an update is ready", builtIn: true),
-        .init(key: "tabs.reading", icon: "text.line.first.and.arrowtriangle.forward", title: "Show how far you've read", builtIn: false),
+        .init(
+            key: "tabs.reading",
+            icon: "text.line.first.and.arrowtriangle.forward",
+            title: "Show how far you've read",
+            builtIn: false
+        ),
         .init(key: "tabs.give", icon: "hand.point.up.left", title: "Tabs give when pressed", builtIn: false),
         .init(key: "reader.twins", icon: "doc.text", title: "Read the site's own Markdown", builtIn: false),
         .init(key: "field.hidesPage", icon: "rectangle.fill", title: "Hide the page behind the field", builtIn: false),
-        .init(key: "tabs.clickAddressOnly", icon: "character.cursor.ibeam", title: "Clicking the tab you're on edits its address only", builtIn: false),
+        .init(
+            key: "tabs.clickAddressOnly",
+            icon: "character.cursor.ibeam",
+            title: "Clicking the tab you're on edits its address only",
+            builtIn: false
+        ),
         .init(key: "pages.bounce", icon: "arrow.up.and.down", title: "Bounce at the top and bottom", builtIn: false),
     ]
 
@@ -464,8 +520,13 @@ final class Preferences: ObservableObject {
     /// The side panel's width, as you last left it (see SidePanel.swift).
     @Published var sidePanelWidth: CGFloat {
         didSet {
-            let kept = min(max(sidePanelWidth, Preferences.sidePanelWidths.lowerBound), Preferences.sidePanelWidths.upperBound)
-            if kept != sidePanelWidth { sidePanelWidth = kept; return }
+            let kept = min(
+                max(sidePanelWidth, Preferences.sidePanelWidths.lowerBound),
+                Preferences.sidePanelWidths.upperBound
+            )
+            if kept != sidePanelWidth { sidePanelWidth = kept
+                return
+            }
             store.set(Double(sidePanelWidth), forKey: "sidepanel.width")
         }
     }
@@ -806,7 +867,9 @@ final class Preferences: ObservableObject {
     /// across the top there is no page-top address to show.
     func toggleToolbar() {
         guard sidebar else { return }
-        if toolbar { addressLine = false } else { addressPlace = .page; addressLine = true }
+        if toolbar { addressLine = false } else { addressPlace = .page
+            addressLine = true
+        }
     }
     var extensionsAtAddressShown: Bool { extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar }
     /// The ground the card and the column sit on as glass: what is behind
@@ -952,8 +1015,11 @@ final class Preferences: ObservableObject {
     /// The buttons at the column's foot (and the strip's end), each hidden on
     /// its own: the extensions' puzzle, bookmarks and the profile (idea 426).
     /// Shown unless hidden. A pinned extension keeps its button.
-    @Published var hidesExtensionsDoor: Bool { didSet { store.set(hidesExtensionsDoor, forKey: "foot.extensions.hidden") } }
-    @Published var hidesBookmarksDoor: Bool { didSet { store.set(hidesBookmarksDoor, forKey: "foot.bookmarks.hidden") } }
+    @Published var hidesExtensionsDoor: Bool {
+        didSet { store.set(hidesExtensionsDoor, forKey: "foot.extensions.hidden") }
+    }
+    @Published var hidesBookmarksDoor: Bool { didSet { store.set(hidesBookmarksDoor, forKey: "foot.bookmarks.hidden") }
+    }
     @Published var hidesProfileDoor: Bool { didSet { store.set(hidesProfileDoor, forKey: "foot.profile.hidden") } }
     /// The New tab row under the column's tabs, for whoever opens them with
     /// ⌘T or a double-click below the tabs (#1846). Shown unless hidden.
@@ -1319,7 +1385,9 @@ final class Preferences: ObservableObject {
     static var entitledToPasskeys: Bool {
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         let value = SecTaskCopyValueForEntitlement(
-            task, "com.apple.developer.web-browser.public-key-credential" as CFString, nil
+            task,
+            "com.apple.developer.web-browser.public-key-credential" as CFString,
+            nil
         )
         return (value as? Bool) == true
     }
@@ -1347,12 +1415,17 @@ final class Preferences: ObservableObject {
     private var downloadChoices: [DownloadScope: (base: URL, folder: URL)] = [:]
 
     func downloadPanelFolder(for scope: DownloadScope?, defaultFolder: URL) -> URL {
-        guard asksWhereToSave, remembersDownloadFolder, let scope,
-              let choice = downloadChoices[scope] else { return defaultFolder }
+        guard
+            asksWhereToSave,
+            remembersDownloadFolder,
+            let scope,
+            let choice = downloadChoices[scope] else { return defaultFolder }
         var directory: ObjCBool = false
-        guard choice.base == defaultFolder,
-              FileManager.default.fileExists(atPath: choice.folder.path, isDirectory: &directory),
-              directory.boolValue else {
+        guard
+            choice.base == defaultFolder,
+            FileManager.default.fileExists(atPath: choice.folder.path, isDirectory: &directory),
+            directory.boolValue
+        else {
             downloadChoices[scope] = nil
             return defaultFolder
         }
@@ -1737,7 +1810,8 @@ final class Preferences: ObservableObject {
     /// already made stands. Before anything else in init writes a line.
     nonisolated static func settleLittleLinks(in store: UserDefaults) {
         guard store.object(forKey: littleKey) == nil else { return }
-        let before = ["welcomed", "glyph", "passkeys.for", "passkeys.entitled"].contains { store.object(forKey: $0) != nil }
+        let before = ["welcomed", "glyph", "passkeys.for", "passkeys.entitled"]
+            .contains { store.object(forKey: $0) != nil }
         store.set(!before, forKey: littleKey)
     }
     /// The webmail email links open in (see Webmail.swift). None unless
@@ -2167,7 +2241,9 @@ final class Preferences: ObservableObject {
         didSet {
             // Never on in a build without it (AI.shipped); a test run's
             // bench may still turn it on to exercise the code.
-            if ai, !AI.shipped, !Store.testing { ai = false; return }
+            if ai, !AI.shipped, !Store.testing { ai = false
+                return
+            }
             store.set(ai, forKey: "ai")
         }
     }
@@ -2190,7 +2266,9 @@ final class Preferences: ObservableObject {
     func setAIModel(_ model: String, for provider: AIProvider) {
         let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let looksLikeKey = ["sk-", "AIza", "AQ.", "gsk_", "hf_"].contains { name.hasPrefix($0) } || name.count > 100
-        guard name.isEmpty || (!looksLikeKey && name.range(of: #"^[A-Za-z0-9._:/@\-]+$"#, options: .regularExpression) != nil)
+        guard
+            name
+                .isEmpty || (!looksLikeKey && name.range(of: #"^[A-Za-z0-9._:/@\-]+$"#, options: .regularExpression) != nil)
         else { return }
         aiModels[provider.rawValue] = name
     }
@@ -2367,8 +2445,10 @@ final class Preferences: ObservableObject {
         // rather than `NSApp`: on macOS 14 SwiftUI builds this before it has
         // made the application, and `NSApp` is still nil here.
         NSApplication.shared.appearance = chosen.appearance
-        sidePanelWidth = min(max(CGFloat(store.object(forKey: "sidepanel.width") as? Double ?? 380),
-                                 Preferences.sidePanelWidths.lowerBound), Preferences.sidePanelWidths.upperBound)
+        sidePanelWidth = min(max(
+            CGFloat(store.object(forKey: "sidepanel.width") as? Double ?? 380),
+            Preferences.sidePanelWidths.lowerBound
+        ), Preferences.sidePanelWidths.upperBound)
         SidebarDefault.settle(store, testing: Store.testing, ranBefore: SidebarDefault.ranBefore(in: Store.folder))
         sidebar = store.object(forKey: "sidebar") as? Bool
             ?? store.string(forKey: "manner").map { $0 == "side" }
@@ -2463,7 +2543,8 @@ final class Preferences: ObservableObject {
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         newTabAfterLast = Retired.on("tabs.newAfterLast", store)
         keepWindowAfterLast = store.bool(forKey: "tabs.keepWindow")
-        closesWindowWithLastPage = store.bool(forKey: "tabs.closeWindowWithPage") && !store.bool(forKey: "tabs.keepWindow")
+        closesWindowWithLastPage = store.bool(forKey: "tabs.closeWindowWithPage") && !store
+            .bool(forKey: "tabs.keepWindow")
         closeUnderField = store.bool(forKey: "tabs.closeUnderField")
         closesGroupedTabs = store.bool(forKey: "tabs.closeGroupedTabs")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
@@ -2474,8 +2555,10 @@ final class Preferences: ObservableObject {
         homeTiles = store.bool(forKey: "home.tiles")
         switcherBehindFirst = store.bool(forKey: "tabs.switcherBehindFirst")
         switcherLeavesOutPins = store.bool(forKey: "tabs.switcherLeavesOutPins")
-        tabKeyPins = TabKeyPins(saved: store.string(forKey: TabKeyPins.key),
-                               leavesOutPins: store.bool(forKey: TabKeyPins.legacyKey))
+        tabKeyPins = TabKeyPins(
+            saved: store.string(forKey: TabKeyPins.key),
+            leavesOutPins: store.bool(forKey: TabKeyPins.legacyKey)
+        )
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         frontLinksBeside = Retired.on("tabs.frontBeside", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -2563,11 +2646,13 @@ final class Preferences: ObservableObject {
         // macOS stop it to ask for access, with a dialog on the screen of
         // whoever is working beside it.
         let testDownloads = Store.folder.appendingPathComponent("Downloads", isDirectory: true)
-        if Store.testing { try? FileManager.default.createDirectory(at: testDownloads, withIntermediateDirectories: true) }
+        if
+            Store
+                .testing { try? FileManager.default.createDirectory(at: testDownloads, withIntermediateDirectories: true) }
         downloads = Store.testing
             ? testDownloads
             : (store.string(forKey: "downloads")).map { URL(fileURLWithPath: $0) }
-                ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+            ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         asksWhereToSave = store.bool(forKey: "downloads.ask")
         remembersDownloadFolder = store.bool(forKey: "downloads.rememberFolder")
         warnsDownloadingTwice = store.object(forKey: "downloads.twice") as? Bool ?? true
@@ -2624,7 +2709,8 @@ final class Preferences: ObservableObject {
         launcher = store.bool(forKey: "launcher.on")
         launcherLittle = store.bool(forKey: "launcher.little")
         launcherInSearch = store.bool(forKey: "launcher.inSearch")
-        launcherKey = store.data(forKey: "launcher.key").flatMap { try? JSONDecoder().decode(LauncherKey.self, from: $0) }
+        launcherKey = store.data(forKey: "launcher.key")
+            .flatMap { try? JSONDecoder().decode(LauncherKey.self, from: $0) }
         recentInNewTab = Retired.on("newtab.recent", store)
         arcTabPopup = store.bool(forKey: "newtab.arc")
         returnTakesTop = store.bool(forKey: "field.top")
@@ -2831,18 +2917,36 @@ final class Preferences: ObservableObject {
         take(\.homeThemeBehindSidebar, store.bool(forKey: "home.theme.behindSidebar"))
         take(\.navigationLeft, store.bool(forKey: "toolbar.left"))
         take(\.compactStrip, store.bool(forKey: "tabs.compact"))
-        take(\.sidebar, "sidebar", store.object(forKey: "sidebar") as? Bool,
-             or: store.string(forKey: "manner").map { $0 == "side" } ?? SidebarDefault.fresh(testing: Store.testing))
-        take(\.sidePosition, "sidebar.position", store.string(forKey: "sidebar.position").flatMap(SidebarPosition.init),
-             or: .left)
+        take(
+            \.sidebar,
+            "sidebar",
+            store.object(forKey: "sidebar") as? Bool,
+            or: store.string(forKey: "manner").map { $0 == "side" } ?? SidebarDefault.fresh(testing: Store.testing)
+        )
+        take(
+            \.sidePosition,
+            "sidebar.position",
+            store.string(forKey: "sidebar.position").flatMap(SidebarPosition.init),
+            or: .left
+        )
         take(\.sideHides, store.bool(forKey: "sidebar.hides"))
         take(\.slidesColumn, store.bool(forKey: Motion.slidesKey))
         take(\.roomyTabs, store.bool(forKey: "sidebar.roomy"))
         take(\.showsGroupColourBelowTabs, store.bool(forKey: "tabs.groupColourBelow"))
         take(\.peekMissionControl, store.bool(forKey: "links.peek.mission"))
         take(\.roomySquares, "sidebar.roomy.squares", store.object(forKey: "sidebar.roomy.squares") as? Bool, or: true)
-        take(\.pinCorner, Preferences.pinCornerKey, store.string(forKey: Preferences.pinCornerKey).flatMap(PinCorner.init), or: .rounded)
-        take(\.pinSize, Preferences.pinSizeKey, store.string(forKey: Preferences.pinSizeKey).flatMap(PinSize.init), or: .compact)
+        take(
+            \.pinCorner,
+            Preferences.pinCornerKey,
+            store.string(forKey: Preferences.pinCornerKey).flatMap(PinCorner.init),
+            or: .rounded
+        )
+        take(
+            \.pinSize,
+            Preferences.pinSizeKey,
+            store.string(forKey: Preferences.pinSizeKey).flatMap(PinSize.init),
+            or: .compact
+        )
         take(\.doorsUp, store.bool(forKey: "sidebar.doorsUp"))
         take(\.evenHelm, store.bool(forKey: "sidebar.evenHelm"))
         take(\.columnStill, store.bool(forKey: "sidebar.still"))
@@ -2862,11 +2966,26 @@ final class Preferences: ObservableObject {
         take(\.stripHelm, store.bool(forKey: "sidebar.narrowIcons.helm"))
         take(\.narrowed, store.bool(forKey: "sidebar.narrowed"))
         take(\.showsSpotifyPlayer, store.bool(forKey: SpotifyPlayer.settingKey))
-        take(\.spotifyRowStyle, SpotifyRowStyle.key, store.string(forKey: SpotifyRowStyle.key).flatMap(SpotifyRowStyle.init), or: .thin)
-        take(\.sideWidth, "sidebar.width", (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
-            .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil }, or: Metrics.side)
-        take(\.sidePanelWidth, "sidepanel.width", (store.object(forKey: "sidepanel.width") as? Double).map { CGFloat($0) }
-            .flatMap { Preferences.sidePanelWidths.contains($0) ? $0 : nil }, or: 380)
+        take(
+            \.spotifyRowStyle,
+            SpotifyRowStyle.key,
+            store.string(forKey: SpotifyRowStyle.key).flatMap(SpotifyRowStyle.init),
+            or: .thin
+        )
+        take(
+            \.sideWidth,
+            "sidebar.width",
+            (store.object(forKey: "sidebar.width") as? Double).map { CGFloat($0) }
+                .flatMap { (Metrics.sideMin...Metrics.sideMax).contains($0) ? $0 : nil },
+            or: Metrics.side
+        )
+        take(
+            \.sidePanelWidth,
+            "sidepanel.width",
+            (store.object(forKey: "sidepanel.width") as? Double).map { CGFloat($0) }
+                .flatMap { Preferences.sidePanelWidths.contains($0) ? $0 : nil },
+            or: 380
+        )
         take(\.cards, "layout.cards", store.object(forKey: "layout.cards") as? Bool, or: true)
         take(\.cardsInFullScreen, store.bool(forKey: "layout.cardsFullScreen"))
         take(\.floatingColumn, store.bool(forKey: "sidebar.floating"))
@@ -2881,13 +3000,38 @@ final class Preferences: ObservableObject {
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
         take(\.floatingAddressOnClick, store.bool(forKey: "address.floatingOnClick"))
         take(\.scrollbarsFade, store.bool(forKey: "scrollbars.fade"))
-        take(\.addressWidth, "address.width", store.string(forKey: "address.width").flatMap(AddressWidth.init), or: .small)
-        take(\.addressPlace, "address.place", store.string(forKey: "address.place").flatMap(AddressPlace.init), or: .side)
+        take(
+            \.addressWidth,
+            "address.width",
+            store.string(forKey: "address.width").flatMap(AddressWidth.init),
+            or: .small
+        )
+        take(
+            \.addressPlace,
+            "address.place",
+            store.string(forKey: "address.place").flatMap(AddressPlace.init),
+            or: .side
+        )
         take(\.glass, store.bool(forKey: "window.glass"))
         take(\.glassPages, store.bool(forKey: "window.glass.pages"))
-        take(\.glassGrain, "window.glass.grain", (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) }, or: 0.2)
-        take(\.glassClear, "window.glass.clear", (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) }, or: 0.5)
-        take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
+        take(
+            \.glassGrain,
+            "window.glass.grain",
+            (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) },
+            or: 0.2
+        )
+        take(
+            \.glassClear,
+            "window.glass.clear",
+            (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) },
+            or: 0.5
+        )
+        take(
+            \.glassStyle,
+            "window.glass.style",
+            store.string(forKey: "window.glass.style").flatMap(GlassStyle.init),
+            or: .frosted
+        )
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.liquidPins, store.object(forKey: "tabs.liquid.pins") as? Bool ?? true)
         take(\.bounces, Retired.off("pages.bounce", store))
@@ -2922,8 +3066,12 @@ final class Preferences: ObservableObject {
     /// setting and the line as they are: launch falls back to the default for
     /// it, but written back the default would take that choice from the newer
     /// build as well.
-    private func take<T: Equatable>(_ setting: ReferenceWritableKeyPath<Preferences, T>, _ key: String, _ read: T?,
-                                    or fallback: T) {
+    private func take<T: Equatable>(
+        _ setting: ReferenceWritableKeyPath<Preferences, T>,
+        _ key: String,
+        _ read: T?,
+        or fallback: T
+    ) {
         if let read { return take(setting, read) }
         guard store.object(forKey: key) == nil, self[keyPath: setting] != fallback else { return }
         self[keyPath: setting] = fallback
@@ -2963,7 +3111,8 @@ final class Preferences: ObservableObject {
 
     /// The Mac's own "Show inline predictive text", on unless turned off.
     static var macPredicts: Bool {
-        UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[inlinePredictionsKey] as? Bool ?? true
+        UserDefaults.standard
+            .persistentDomain(forName: UserDefaults.globalDomain)?[inlinePredictionsKey] as? Bool ?? true
     }
 
     /// Once WebKit has read the default it keeps its own copy, for every

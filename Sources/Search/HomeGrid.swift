@@ -37,8 +37,12 @@ struct HomeGrid: View {
         // The switches first: off, the bookmarks aren't walked at each key.
         if prefs.homeTiles {
             HomeTiles(browser: browser)
-        } else if prefs.homeGrid, Self.showsSites(browser, preview: preview),
-           case let sites = browser.bookmarks.homeSites, !sites.isEmpty {
+        } else if
+            prefs.homeGrid,
+            Self.showsSites(browser, preview: preview),
+            case let sites = browser.bookmarks.homeSites,
+            !sites.isEmpty
+        {
             // Hang the grid under the field at its width.
             GeometryReader { page in
                 let tuning = Omnibox.themedTuning(prefs, high: !prefs.splitView && prefs.newTabFieldHigh)

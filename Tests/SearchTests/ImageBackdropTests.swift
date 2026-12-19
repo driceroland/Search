@@ -24,7 +24,13 @@ final class ImageBackdropTests: XCTestCase {
     private func background(of file: URL) async throws -> String {
         let config = WKWebViewConfiguration()
         config.userContentController.addUserScript(
-            WKUserScript(source: ImageBackdrop.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            WKUserScript(
+                source: ImageBackdrop.script,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true,
+                in: .page
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 300, height: 300), configuration: config)
         let loaded = expectation(description: "loaded")
         let delegate = Done { loaded.fulfill() }
@@ -32,7 +38,8 @@ final class ImageBackdropTests: XCTestCase {
         web.loadFileURL(file, allowingReadAccessTo: dir)
         await fulfillment(of: [loaded], timeout: 20)
         withExtendedLifetime(delegate) {}
-        return try await web.evaluateJavaScript("getComputedStyle(document.documentElement).backgroundColor") as? String ?? ""
+        return try await web
+            .evaluateJavaScript("getComputedStyle(document.documentElement).backgroundColor") as? String ?? ""
     }
 
     private final class Done: NSObject, WKNavigationDelegate {
@@ -42,7 +49,10 @@ final class ImageBackdropTests: XCTestCase {
     }
 
     func testPictureOnItsOwnIsGrey() async throws {
-        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        let png =
+            Data(
+                base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            )!
         let file = dir.appendingPathComponent("p.png")
         try png.write(to: file)
         let bg = try await background(of: file)

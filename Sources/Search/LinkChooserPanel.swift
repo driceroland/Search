@@ -135,8 +135,12 @@ final class LinkChooserPanel: ObservableObject {
     /// in front.
     private func listSpaces() {
         rows = Self.allRows
-        marked = LinkChooser.preselected(site: site, rows: rows, memory: Shared.prefs.linkChoices,
-                                         front: Browsers.frontBrowser.spaceID)
+        marked = LinkChooser.preselected(
+            site: site,
+            rows: rows,
+            memory: Shared.prefs.linkChoices,
+            front: Browsers.frontBrowser.spaceID
+        )
     }
 
     /// A row for every space of every profile, in the Spaces menu's order.
@@ -178,8 +182,12 @@ final class LinkChooserPanel: ObservableObject {
     /// The app the links came from in front again: while it runs, an app
     /// with windows, never Search itself. Unknown or gone, Search stays.
     private static func handBack(to pid: pid_t?) {
-        guard let pid, pid != getpid(), let app = NSRunningApplication(processIdentifier: pid),
-              !app.isTerminated, app.activationPolicy == .regular
+        guard
+            let pid,
+            pid != getpid(),
+            let app = NSRunningApplication(processIdentifier: pid),
+            !app.isTerminated,
+            app.activationPolicy == .regular
         else { return }
         app.activate()
     }
@@ -368,9 +376,13 @@ private struct LinkChooserView: View {
                         .truncationMode(.middle)
                 }
             }
-            Text(chooser.alwaysShown ? "1–0 or Return opens · Space: Always · Esc cancels" : "1–0 or Return opens · Esc cancels")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Palette.muted)
+            Text(
+                chooser
+                    .alwaysShown ? "1–0 or Return opens · Space: Always · Esc cancels" :
+                    "1–0 or Return opens · Esc cancels"
+            )
+            .font(.system(size: 10.5))
+            .foregroundStyle(Palette.muted)
         }
         .padding(.horizontal, 12)
         .padding(.top, 9)
@@ -396,7 +408,10 @@ private struct SpaceRow: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(row.tint ?? Palette.muted)
                 .frame(width: SpaceDot.width, height: SpaceDot.width)
-                .background(row.tint?.opacity(0.14) ?? .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(
+                    row.tint?.opacity(0.14) ?? .clear,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
             Text(row.name)
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.ink)
@@ -410,8 +425,10 @@ private struct SpaceRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
-        .background(marked ? Palette.wash : hovering ? Palette.hover : .clear,
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(
+            marked ? Palette.wash : hovering ? Palette.hover : .clear,
+            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+        )
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
     }

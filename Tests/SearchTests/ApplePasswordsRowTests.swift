@@ -40,7 +40,9 @@ final class ApplePasswordsRowTests: XCTestCase {
 
     func testAnEntitledCopyStoppedAtLaunchSaysSoAndIsNotRetried() async {
         var made = 0
-        let apple = ApplePasswords(makeLink: { made += 1; return KilledHelper() }, entitled: true)
+        let apple = ApplePasswords(makeLink: { made += 1
+            return KilledHelper()
+        }, entitled: true)
         await apple.connect()
         XCTAssertTrue(apple.refused)
         XCTAssertEqual(apple.state, .idle)
@@ -75,7 +77,12 @@ final class ApplePasswordsRowTests: XCTestCase {
         let program = folder.appendingPathComponent("helper")
         try "#!/bin/sh\nkill -9 $$\n".write(to: program, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let apple = ApplePasswords(makeLink: { HelperLink(program: program) }, connectingAfter: 60, goneAtOnce: 60, entitled: true)
+        let apple = ApplePasswords(
+            makeLink: { HelperLink(program: program) },
+            connectingAfter: 60,
+            goneAtOnce: 60,
+            entitled: true
+        )
         let (watch, seen) = titles(of: apple)
         await apple.connect()
         watch.cancel()

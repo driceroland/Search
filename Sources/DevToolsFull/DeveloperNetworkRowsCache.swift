@@ -61,12 +61,21 @@ final class DeveloperNetworkRowsCache {
     private var selectionValue: Request?
 
     /// The requests the filters let through, sorted as the list is.
-    func shown(_ requests: [Request], options: DeveloperNetworkView.Options,
-               extras: [String: DeveloperNetworkTools.Extra], extrasRevision: Int,
-               page: String) -> [Request] {
+    func shown(
+        _ requests: [Request],
+        options: DeveloperNetworkView.Options,
+        extras: [String: DeveloperNetworkTools.Extra],
+        extrasRevision: Int,
+        page: String
+    ) -> [Request] {
         let filters = Filters(options)
-        if let key = shownKey, key.extras == extrasRevision, key.page == page,
-           key.filters == filters, key.requests == requests {
+        if
+            let key = shownKey,
+            key.extras == extrasRevision,
+            key.page == page,
+            key.filters == filters,
+            key.requests == requests
+        {
             return shownValue
         }
         shownValue = compute(requests, filters: filters, extras: extras, page: page)
@@ -102,8 +111,12 @@ final class DeveloperNetworkRowsCache {
         return selectionValue
     }
 
-    private func compute(_ requests: [Request], filters: Filters,
-                         extras: [String: DeveloperNetworkTools.Extra], page: String) -> [Request] {
+    private func compute(
+        _ requests: [Request],
+        filters: Filters,
+        extras: [String: DeveloperNetworkTools.Extra],
+        page: String
+    ) -> [Request] {
         let filter = DeveloperNetworkFilter(filters.query, invert: filters.invert)
         let pageSite = filters.thirdPartyOnly ? Self.site(page) : ""
         let rows = requests.filter { row in
@@ -119,8 +132,13 @@ final class DeveloperNetworkRowsCache {
             return filter.isEmpty || filter.matches(row, extra: extras[row.id])
         }
         guard let sort = filters.sort else { return rows }
-        return DeveloperNetworkListColumn.sort(rows, by: sort, ascending: filters.ascending, extras: extras,
-                                               waterfall: filters.waterfallSort)
+        return DeveloperNetworkListColumn.sort(
+            rows,
+            by: sort,
+            ascending: filters.ascending,
+            extras: extras,
+            waterfall: filters.waterfallSort
+        )
     }
 
     private func parse(_ row: Request) -> Parsed {

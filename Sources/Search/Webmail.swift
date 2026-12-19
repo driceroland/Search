@@ -35,7 +35,8 @@ enum Webmail: String, CaseIterable, Identifiable {
     }
 
     private func compose(exactly draft: MailDraft) -> URL? {
-        let to = draft.to.joined(separator: ","), cc = draft.cc.joined(separator: ","), bcc = draft.bcc.joined(separator: ",")
+        let to = draft.to.joined(separator: ","), cc = draft.cc.joined(separator: ","),
+            bcc = draft.bcc.joined(separator: ",")
         func query(_ pairs: [(String, String)]) -> String {
             pairs.filter { !$0.1.isEmpty }.map { "\($0.0)=\(MailDraft.encode($0.1))" }.joined(separator: "&")
         }
@@ -80,7 +81,11 @@ struct MailDraft: Equatable {
     static let maxLength = 8000
 
     init(to: [String] = [], cc: [String] = [], bcc: [String] = [], subject: String = "", body: String = "") {
-        self.to = to; self.cc = cc; self.bcc = bcc; self.subject = subject; self.body = body
+        self.to = to
+        self.cc = cc
+        self.bcc = bcc
+        self.subject = subject
+        self.body = body
     }
 
     init?(_ url: URL) { self.init(string: url.absoluteString) }
@@ -114,7 +119,11 @@ struct MailDraft: Equatable {
         cc = Array(cc.prefix(MailDraft.maxRecipients))
         bcc = Array(bcc.prefix(MailDraft.maxRecipients))
         // One line: a subject has no line breaks to keep.
-        self.subject = String((subject ?? "").replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines).joined(separator: " ").prefix(MailDraft.maxSubject))
+        self
+            .subject = String(
+                (subject ?? "").replacingOccurrences(of: "\r\n", with: "\n")
+                    .components(separatedBy: .newlines).joined(separator: " ").prefix(MailDraft.maxSubject)
+            )
         // Line breaks come as CRLF (%0D%0A); a webmail's text box wants \n.
         self.body = (body ?? "").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
@@ -126,7 +135,9 @@ struct MailDraft: Equatable {
         if !cc.isEmpty { fields.append("cc=" + MailDraft.encode(cc.joined(separator: ","), keeping: "@,+")) }
         if !bcc.isEmpty { fields.append("bcc=" + MailDraft.encode(bcc.joined(separator: ","), keeping: "@,+")) }
         if !subject.isEmpty { fields.append("subject=" + MailDraft.encode(subject)) }
-        if !body.isEmpty { fields.append("body=" + MailDraft.encode(body.replacingOccurrences(of: "\n", with: "\r\n"))) }
+        if
+            !body
+                .isEmpty { fields.append("body=" + MailDraft.encode(body.replacingOccurrences(of: "\n", with: "\r\n"))) }
         return "mailto:" + MailDraft.encode(to.joined(separator: ","), keeping: "@,+")
             + (fields.isEmpty ? "" : "?" + fields.joined(separator: "&"))
     }
@@ -143,7 +154,9 @@ struct MailDraft: Equatable {
             let mid = (low + high) / 2
             var trial = self
             trial.body = String(body.prefix(mid))
-            if fits(trial) { best = trial; low = mid + 1 } else { high = mid - 1 }
+            if fits(trial) { best = trial
+                low = mid + 1
+            } else { high = mid - 1 }
         }
         return best
     }
@@ -206,7 +219,8 @@ enum Mail {
         let ours = Bundle.main.bundleIdentifier ?? "com.officecommun.search"
         func isOurs(_ app: URL) -> Bool {
             app.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
-                || Bundle(url: app)?.bundleIdentifier.map { $0 == ours || $0.hasPrefix("com.officecommun.search") } == true
+                || Bundle(url: app)?.bundleIdentifier
+                .map { $0 == ours || $0.hasPrefix("com.officecommun.search") } == true
         }
         if let first = NSWorkspace.shared.urlForApplication(toOpen: url), !isOurs(first) { return first }
         let others = NSWorkspace.shared.urlsForApplications(toOpen: url).filter { !isOurs($0) }
@@ -232,7 +246,9 @@ enum Mail {
     /// macOS asks the person to confirm, and the answer comes through
     /// `done`, on the main thread. Never from a test run.
     static func becomeDefault(_ done: @escaping @MainActor (Bool) -> Void) {
-        guard !Store.testing else { done(false); return }
+        guard !Store.testing else { done(false)
+            return
+        }
         NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
             DispatchQueue.main.async { MainActor.assumeIsolated { done(error == nil) } }
         }

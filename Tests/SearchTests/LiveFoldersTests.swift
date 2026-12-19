@@ -61,7 +61,10 @@ final class LiveFoldersTests: XCTestCase {
           <item><title>Script</title><link>javascript:alert(1)</link></item>
         </channel></rss>
         """)
-        XCTAssertEqual(read.items.map(\.link.absoluteString), ["https://blog.example/posts/1", "https://blog.example/feeds/two.html"])
+        XCTAssertEqual(
+            read.items.map(\.link.absoluteString),
+            ["https://blog.example/posts/1", "https://blog.example/feeds/two.html"]
+        )
     }
 
     func testAtomReadsTheAlternateLinkAndHTMLTitles() throws {
@@ -97,12 +100,16 @@ final class LiveFoldersTests: XCTestCase {
     }
 
     func testAFeedWithNoNameIsCalledByItsSite() throws {
-        let read = try read(#"<rss version="2.0"><channel><item><title>A</title><link>https://x.example/a</link></item></channel></rss>"#)
+        let read =
+            try read(
+                #"<rss version="2.0"><channel><item><title>A</title><link>https://x.example/a</link></item></channel></rss>"#
+            )
         XCTAssertEqual(read.title, "blog.example")
     }
 
     func testAtMostTwelveAndNoRepeats() throws {
-        let items = (1...30).map { "<item><title>P\($0)</title><link>https://x.example/\($0 == 2 ? 1 : $0)</link></item>" }.joined()
+        let items = (1...30)
+            .map { "<item><title>P\($0)</title><link>https://x.example/\($0 == 2 ? 1 : $0)</link></item>" }.joined()
         let read = try read("<rss version=\"2.0\"><channel><title>T</title>\(items)</channel></rss>")
         XCTAssertEqual(read.items.count, LiveFolders.most)
         XCTAssertEqual(read.items.prefix(2).map(\.title), ["P1", "P3"])
@@ -111,7 +118,10 @@ final class LiveFoldersTests: XCTestCase {
     func testAPageOrBrokenXMLIsNoFeedButKeepsWhatWasRead() throws {
         XCTAssertNil(Feed.parse(Data("<!doctype html><html><head><title>x</title></head></html>".utf8), url: base))
         XCTAssertNil(Feed.parse(Data("not xml at all".utf8), url: base))
-        let broken = try read("<rss version=\"2.0\"><channel><title>T</title><item><title>Kept</title><link>https://x.example/k</link></item><item><title>Bad &nbsp; entity")
+        let broken =
+            try read(
+                "<rss version=\"2.0\"><channel><title>T</title><item><title>Kept</title><link>https://x.example/k</link></item><item><title>Bad &nbsp; entity"
+            )
         XCTAssertEqual(broken.items.map(\.title), ["Kept"])
     }
 
@@ -127,8 +137,14 @@ final class LiveFoldersTests: XCTestCase {
         <link rel="alternate" type="application/rss+xml" href="/rss.xml">
         </head></html>
         """
-        XCTAssertEqual(Feed.discover(Data(html.utf8), page: page)?.absoluteString, "https://site.example/blog/atom.xml?a=1&b=2")
-        XCTAssertNil(Feed.discover(Data("<html><link rel=alternate type=application/rss+xml href=\"javascript:x\"></html>".utf8), page: page))
+        XCTAssertEqual(
+            Feed.discover(Data(html.utf8), page: page)?.absoluteString,
+            "https://site.example/blog/atom.xml?a=1&b=2"
+        )
+        XCTAssertNil(Feed.discover(
+            Data("<html><link rel=alternate type=application/rss+xml href=\"javascript:x\"></html>".utf8),
+            page: page
+        ))
         XCTAssertNil(Feed.discover(Data("<html><head></head></html>".utf8), page: page))
     }
 
@@ -143,8 +159,10 @@ final class LiveFoldersTests: XCTestCase {
 
     func testARefetchKeepsEachPostsIDByLink() {
         let old = [FeedItem(id: UUID(), title: "A", link: URL(string: "https://x.example/a")!)]
-        let fresh = [FeedItem(id: UUID(), title: "B", link: URL(string: "https://x.example/b")!),
-                     FeedItem(id: UUID(), title: "A", link: URL(string: "https://x.example/a")!)]
+        let fresh = [
+            FeedItem(id: UUID(), title: "B", link: URL(string: "https://x.example/b")!),
+            FeedItem(id: UUID(), title: "A", link: URL(string: "https://x.example/a")!),
+        ]
         let kept = Feed.keepingIDs(fresh, from: old)
         XCTAssertEqual(kept[1], old[0])
         XCTAssertEqual(kept[0], fresh[0])
@@ -153,8 +171,13 @@ final class LiveFoldersTests: XCTestCase {
     // MARK: - the file
 
     private func liveFolder(_ name: String = "Feed", in parent: UUID? = nil) -> PinFolder {
-        PinFolder(id: UUID(), name: name, parent: parent, feed: URL(string: "https://x.example/feed")!,
-                  items: [FeedItem(id: UUID(), title: "Post", link: URL(string: "https://x.example/p")!)])
+        PinFolder(
+            id: UUID(),
+            name: name,
+            parent: parent,
+            feed: URL(string: "https://x.example/feed")!,
+            items: [FeedItem(id: UUID(), title: "Post", link: URL(string: "https://x.example/p")!)]
+        )
     }
 
     func testALiveFolderRoundTripsAndAPlainOneIsWrittenAsBefore() throws {

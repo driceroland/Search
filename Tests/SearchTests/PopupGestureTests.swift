@@ -166,9 +166,14 @@ final class PopupGestureTests: XCTestCase {
         XCTAssertNil(PopupGesture.originKey(scheme: "", host: "", port: 0))
         XCTAssertNil(PopupGesture.originKey(scheme: "data", host: "", port: 0))
         XCTAssertNil(PopupGesture.originKey(scheme: "file", host: "", port: 0))
-        XCTAssertEqual(PopupGesture.originKey(scheme: "https", host: "example.com", port: 443), "https://example.com:443")
-        XCTAssertNotEqual(PopupGesture.originKey(scheme: "http", host: "example.com", port: 80),
-                          PopupGesture.originKey(scheme: "http", host: "example.com", port: 8080))
+        XCTAssertEqual(
+            PopupGesture.originKey(scheme: "https", host: "example.com", port: 443),
+            "https://example.com:443"
+        )
+        XCTAssertNotEqual(
+            PopupGesture.originKey(scheme: "http", host: "example.com", port: 80),
+            PopupGesture.originKey(scheme: "http", host: "example.com", port: 8080)
+        )
     }
 
     func testDelayedClickDoesNotRearmConsumedMousedown() {
@@ -274,8 +279,10 @@ final class PopupGestureTests: XCTestCase {
         listeners.mousedown({ type: 'mousedown', button: 0, isTrusted: true, composedPath: function () { return [span]; } });
         listeners.keydown({ type: 'keydown', key: 'Enter', isTrusted: true, composedPath: function () { return [link]; } });
         """)
-        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
-                       #"["input+mouse\nhttps://other.example/x","input+mouse","input\nhttps://other.example/x"]"#)
+        XCTAssertEqual(
+            context.evaluateScript("JSON.stringify(sent)")?.toString(),
+            #"["input+mouse\nhttps://other.example/x","input+mouse","input\nhttps://other.example/x"]"#
+        )
         context.evaluateScript("""
         sent = [];
         function menu() { listeners.contextmenu({ type: 'contextmenu', isTrusted: true, composedPath: function () { return [span, link]; } }); }
@@ -283,17 +290,30 @@ final class PopupGestureTests: XCTestCase {
         link.href += 'x'.repeat(2000);
         menu();
         """)
-        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
-                       #"["menu+mouse\nhttps://other.example/x","menu+mouse"]"#)
+        XCTAssertEqual(
+            context.evaluateScript("JSON.stringify(sent)")?.toString(),
+            #"["menu+mouse\nhttps://other.example/x","menu+mouse"]"#
+        )
         XCTAssertNil(context.exception)
     }
 
     /// What PopUnders refuses: another site's page in a window with no
     /// size, not the page's site, the frame's or the pressed link's.
     func testPopUndersRefuseOnlyAnotherSitesUnsizedTab() {
-        func refuses(_ target: String, link: String? = nil, frame: String = "video.example", sized: Bool = false) -> Bool {
-            PopUnders.refuses(target: URL(string: target), page: URL(string: "https://www.video.example/watch"),
-                              frameScheme: "https", frameHost: frame, link: link.flatMap(URL.init(string:)), sized: sized)
+        func refuses(
+            _ target: String,
+            link: String? = nil,
+            frame: String = "video.example",
+            sized: Bool = false
+        ) -> Bool {
+            PopUnders.refuses(
+                target: URL(string: target),
+                page: URL(string: "https://www.video.example/watch"),
+                frameScheme: "https",
+                frameHost: frame,
+                link: link.flatMap(URL.init(string:)),
+                sized: sized
+            )
         }
         XCTAssertTrue(refuses("https://worncalmy.cfd/x"))
         XCTAssertFalse(refuses("https://cdn.video.example/more"))
@@ -323,8 +343,10 @@ final class PopupGestureTests: XCTestCase {
         listeners.mousedown({ type: 'mousedown', button: 1, shiftKey: true, isTrusted: true });
         listeners.mousedown({ type: 'mousedown', button: 0, metaKey: true, isTrusted: false });
         """)
-        XCTAssertEqual(context.evaluateScript("JSON.stringify(sent)")?.toString(),
-                       #"["input+cmd","input+cmd+shift","input+cmd+mouse","middle+shift+mouse"]"#)
+        XCTAssertEqual(
+            context.evaluateScript("JSON.stringify(sent)")?.toString(),
+            #"["input+cmd","input+cmd+shift","input+cmd+mouse","middle+shift+mouse"]"#
+        )
         XCTAssertNil(context.exception)
     }
 
@@ -372,10 +394,17 @@ final class PopupGestureTests: XCTestCase {
         XCTAssertFalse(leaves("https://teams.example/v2/#signin", false, nil))
         XCTAssertTrue(leaves("https://teams.example/v2/#signin", true, "GET"), "a reload is a new document")
         XCTAssertTrue(leaves("https://teams.example/v2/#signin", false, "POST"), "a POST is a new document")
-        XCTAssertTrue(leaves("https://teams.example/v2/", false, "GET"), "the same address without a fragment loads it again")
+        XCTAssertTrue(
+            leaves("https://teams.example/v2/", false, "GET"),
+            "the same address without a fragment loads it again"
+        )
         XCTAssertTrue(leaves("https://teams.example/other#signin", false, "GET"))
         XCTAssertTrue(leaves("https://login.example/#signin", false, "GET"))
-        XCTAssertTrue(PopupGesture.leavesDocument(to: URL(string: "https://teams.example/v2/#a"), from: nil, reload: false, method: "GET"))
+        XCTAssertTrue(PopupGesture.leavesDocument(
+            to: URL(string: "https://teams.example/v2/#a"),
+            from: nil,
+            reload: false,
+            method: "GET"
+        ))
     }
-
 }

@@ -38,7 +38,10 @@ final class SpaceRoutesTests: XCTestCase {
     }
 
     func testSubdomainsMatchAndTheMostSpecificWins() {
-        let routes = [SpaceRoute(site: "google.com", space: home.id), SpaceRoute(site: "docs.google.com", space: work.id)]
+        let routes = [
+            SpaceRoute(site: "google.com", space: home.id),
+            SpaceRoute(site: "docs.google.com", space: work.id),
+        ]
         XCTAssertEqual(SpaceRoutes.match(url("https://google.com/"), in: routes)?.space, home.id)
         XCTAssertEqual(SpaceRoutes.match(url("https://mail.google.com/x"), in: routes)?.space, home.id)
         XCTAssertEqual(SpaceRoutes.match(url("https://docs.google.com/d/1"), in: routes)?.space, work.id)
@@ -61,8 +64,10 @@ final class SpaceRoutesTests: XCTestCase {
         let link = url("https://www.figma.com/file/1")
         XCTAssertEqual(SpaceRoutes.space(for: link, routes: routes, on: true, spaces: spaces), work)
         XCTAssertNil(SpaceRoutes.space(for: link, routes: routes, on: false, spaces: spaces))
-        XCTAssertNil(SpaceRoutes.space(for: url("https://gone.example/"), routes: routes, on: true, spaces: spaces),
-                     "a rule whose space has gone is passed over")
+        XCTAssertNil(
+            SpaceRoutes.space(for: url("https://gone.example/"), routes: routes, on: true, spaces: spaces),
+            "a rule whose space has gone is passed over"
+        )
         XCTAssertNil(SpaceRoutes.space(for: url("https://other.example/"), routes: routes, on: true, spaces: spaces))
     }
 
@@ -77,8 +82,10 @@ final class SpaceRoutesTests: XCTestCase {
         XCTAssertNil(outside("https://example.com/", other: home.id, on: false))
         XCTAssertNil(outside("https://example.com/", other: UUID()), "a space that has gone is passed over")
         XCTAssertNil(outside("mailto:me@example.com", other: home.id), "web links only")
-        XCTAssertNil(SpaceRoutes.space(for: url("https://example.com/"), routes: routes, on: true, spaces: spaces),
-                     "a page's new-tab links with no rule stay in its space")
+        XCTAssertNil(
+            SpaceRoutes.space(for: url("https://example.com/"), routes: routes, on: true, spaces: spaces),
+            "a page's new-tab links with no rule stay in its space"
+        )
     }
 
     func testKeptAsPlainSettings() {
@@ -102,7 +109,14 @@ final class SpaceRoutesTests: XCTestCase {
         XCTAssertNil(prefs.spaceForOtherLinks)
         prefs.spaceForOtherLinks = home.id
         XCTAssertEqual(Preferences().spaceForOtherLinks, home.id)
-        for words in ["send links", "air traffic control", "open in space", "routing", "default space", "everything else"] {
+        for words in [
+            "send links",
+            "air traffic control",
+            "open in space",
+            "routing",
+            "default space",
+            "everything else",
+        ] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == "spaces.links" }, words)
         }
         XCTAssertEqual(SettingsIndex.item("spaces.links")?.page, .spaces)

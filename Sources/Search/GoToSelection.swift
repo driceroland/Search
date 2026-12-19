@@ -107,7 +107,8 @@ enum SelectedAddress {
 
     /// The one address among the words, found as Mail and Notes find them.
     private static func within(_ text: String) -> URL? {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let found = detector.matches(in: text, options: [], range: range).compactMap { match -> URL? in
             guard let url = match.url else { return nil }
@@ -138,29 +139,51 @@ enum SelectedAddress {
     /// address, taken off its ends. A closing bracket stays when the
     /// address opened one (en.wikipedia.org/wiki/Swift_(language)).
     static func trimmed(_ text: String) -> String {
-        let pairs: [Character: Character] = ["(": ")", "[": "]", "<": ">", "{": "}", "\"": "\"", "'": "'",
-                                             "\u{201C}": "\u{201D}", "\u{2018}": "\u{2019}", "\u{00AB}": "\u{00BB}"]
+        let pairs: [Character: Character] = [
+            "(": ")",
+            "[": "]",
+            "<": ">",
+            "{": "}",
+            "\"": "\"",
+            "'": "'",
+            "\u{201C}": "\u{201D}",
+            "\u{2018}": "\u{2019}",
+            "\u{00AB}": "\u{00BB}",
+        ]
         var s = Substring(text)
         var changed = true
         while changed, !s.isEmpty {
             changed = false
             if let first = s.first, let last = s.last, let close = pairs[first], last == close, s.count > 1 {
-                s = s.dropFirst().dropLast(); changed = true; continue
+                s = s.dropFirst().dropLast()
+                changed = true
+                continue
             }
             if let last = s.last, ".,;:!?".contains(last) {
-                s = s.dropLast(); changed = true; continue
+                s = s.dropLast()
+                changed = true
+                continue
             }
             if let last = s.last, [")", "]", ">", "}", "\"", "'", "\u{201D}", "\u{2019}", "\u{00BB}"].contains(last) {
                 let open = pairs.first { $0.value == last }?.key
                 let opens = open.map { o in s.filter { $0 == o }.count } ?? 0
                 let closes = s.filter { $0 == last }.count
-                if open == last ? closes % 2 == 1 : closes > opens { s = s.dropLast(); changed = true; continue }
+                if open == last ? closes % 2 == 1 : closes > opens { s = s.dropLast()
+                    changed = true
+                    continue
+                }
             }
-            if let first = s.first, ["(", "[", "<", "{", "\"", "'", "\u{201C}", "\u{2018}", "\u{00AB}"].contains(first) {
+            if
+                let first = s.first,
+                ["(", "[", "<", "{", "\"", "'", "\u{201C}", "\u{2018}", "\u{00AB}"].contains(first)
+            {
                 let close = pairs[first]!
                 let opens = s.filter { $0 == first }.count
                 let closes = s.filter { $0 == close }.count
-                if close == first ? opens % 2 == 1 : opens > closes { s = s.dropFirst(); changed = true; continue }
+                if close == first ? opens % 2 == 1 : opens > closes { s = s.dropFirst()
+                    changed = true
+                    continue
+                }
             }
         }
         return String(s)
@@ -168,7 +191,10 @@ enum SelectedAddress {
 
     /// Only an address on the web or this Mac's network.
     private static func web(_ url: URL?) -> URL? {
-        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty == false else { return nil }
+        guard
+            let url,
+            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+            url.host()?.isEmpty == false else { return nil }
         return url
     }
 

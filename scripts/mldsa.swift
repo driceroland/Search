@@ -12,7 +12,7 @@
 import CryptoKit
 import Foundation
 
-let context = Data("com.officecommun.search.appcast".utf8)  // = Updater.postQuantumContext
+let context = Data("com.officecommun.search.appcast".utf8) // = Updater.postQuantumContext
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("mldsa: \(message)\n".utf8))
@@ -45,8 +45,12 @@ case ("keygen", 2):
     let key = try MLDSA65.PrivateKey()
     let text = Data((key.integrityCheckedRepresentation.base64EncodedString() + "\n").utf8)
     let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-    do { try handle.write(contentsOf: text); try handle.synchronize(); try handle.close() }
-    catch { unlink(path); fail("can't write \(path)") }
+    do { try handle.write(contentsOf: text)
+        try handle.synchronize()
+        try handle.close()
+    } catch { unlink(path)
+        fail("can't write \(path)")
+    }
     print(key.publicKey.rawRepresentation.base64EncodedString())
 case ("sign", 4):
     let feed = read(args[args.startIndex + 1])
@@ -58,7 +62,8 @@ case ("sign", 4):
     guard key.publicKey.rawRepresentation == expected.rawRepresentation
     else { fail("this private key isn't the one for Updater.postQuantumKey — not signing") }
     let signature = try key.signature(for: feed, context: context)
-    guard expected.isValidSignature(signature, for: feed, context: context) else { fail("the signature doesn't check out") }
+    guard expected.isValidSignature(signature, for: feed, context: context)
+    else { fail("the signature doesn't check out") }
     guard FileManager.default.createFile(atPath: args[args.startIndex + 2], contents: signature)
     else { fail("can't write \(args[args.startIndex + 2])") }
 case ("verify", 4):
@@ -67,5 +72,7 @@ case ("verify", 4):
     guard publicKey(args[args.startIndex + 3]).isValidSignature(signature, for: feed, context: context)
     else { fail("\(args[args.startIndex + 1]): the ML-DSA-65 signature doesn't hold up") }
 default:
-    fail("usage: mldsa.swift keygen <file> | sign <feed> <signature> <public key> | verify <feed> <signature> <public key>")
+    fail(
+        "usage: mldsa.swift keygen <file> | sign <feed> <signature> <public key> | verify <feed> <signature> <public key>"
+    )
 }

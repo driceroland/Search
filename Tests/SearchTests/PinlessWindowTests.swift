@@ -20,7 +20,10 @@ final class PinlessWindowTests: XCTestCase {
             Store.settings.removeObject(forKey: "tabs.outPinless")
             XCTAssertFalse(Preferences().tabsOutPinless, "off unless turned on")
             XCTAssertFalse(browser.offersPinless, "nobody who never turned it on sees Hide Pins")
-            XCTAssertFalse(browser.newWindowRecord().pinless == true, "a dragged-out window keeps its pins with the switch off")
+            XCTAssertFalse(
+                browser.newWindowRecord().pinless == true,
+                "a dragged-out window keeps its pins with the switch off"
+            )
             prefs.tabsOutPinless = true
             XCTAssertTrue(browser.offersPinless)
             XCTAssertEqual(browser.newWindowRecord().pinless, true)

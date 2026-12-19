@@ -83,9 +83,14 @@ enum SyncMerge {
     /// build can read: only those can be found missing and deleted.
     /// `joining`: this Mac's first pass with a folder other Macs already
     /// use — its items are stamped 0, so theirs win where both have one.
-    static func stamp(current: [String: String], base: [String: SyncEntry], device: String, now: Double,
-                      joining: Bool = false,
-                      understood: (String, String) -> Bool = { _, _ in true }) -> [String: SyncEntry] {
+    static func stamp(
+        current: [String: String],
+        base: [String: SyncEntry],
+        device: String,
+        now: Double,
+        joining: Bool = false,
+        understood: (String, String) -> Bool = { _, _ in true }
+    ) -> [String: SyncEntry] {
         // Later than anything seen, whatever this Mac's clock says.
         let clock = joining ? 0 : max(now, (base.values.map(\.t).max() ?? 0) + 0.001)
         var out = base
@@ -101,8 +106,11 @@ enum SyncMerge {
         })
         for (kind, with) in lostWith where lost.contains(with) { lost.insert(kind) }
         for (key, entry) in base {
-            guard let value = entry.v, current[key] == nil, understood(key, value),
-                  !lost.contains(where: { key.hasPrefix($0) }) else { continue }
+            guard
+                let value = entry.v,
+                current[key] == nil,
+                understood(key, value),
+                !lost.contains(where: { key.hasPrefix($0) }) else { continue }
             out[key] = SyncEntry(v: nil, t: clock, d: device)
         }
         return out
@@ -112,11 +120,22 @@ enum SyncMerge {
     /// base (nil before its first pass), merged with the other Macs' maps,
     /// old deletions forgotten. What comes back is the new base, this Mac's
     /// file, and — its live items — what this Mac should now have.
-    static func pass(current: [String: String], base: [String: SyncEntry]?, theirs: [[String: SyncEntry]],
-                     device: String, now: Double,
-                     understood: (String, String) -> Bool = { _, _ in true }) -> [String: SyncEntry] {
-        let mine = stamp(current: current, base: base ?? [:], device: device, now: now,
-                         joining: base == nil && !theirs.isEmpty, understood: understood)
+    static func pass(
+        current: [String: String],
+        base: [String: SyncEntry]?,
+        theirs: [[String: SyncEntry]],
+        device: String,
+        now: Double,
+        understood: (String, String) -> Bool = { _, _ in true }
+    ) -> [String: SyncEntry] {
+        let mine = stamp(
+            current: current,
+            base: base ?? [:],
+            device: device,
+            now: now,
+            joining: base == nil && !theirs.isEmpty,
+            understood: understood
+        )
         return prune(merge([mine] + theirs), now: now)
     }
 
@@ -143,8 +162,11 @@ enum SyncMerge {
     /// damaged, foreign, other-format and wrong-folder files are nil, and an
     /// entry with a stamp that is not a number is left out.
     static func decode(_ data: Data, scope: String) -> SyncFile? {
-        guard var file = try? JSONDecoder().decode(SyncFile.self, from: data),
-              file.format == format, file.scope == scope, !file.device.isEmpty
+        guard
+            var file = try? JSONDecoder().decode(SyncFile.self, from: data),
+            file.format == format,
+            file.scope == scope,
+            !file.device.isEmpty
         else { return nil }
         file.items = file.items.filter { $0.value.t.isFinite && $0.value.t >= 0 && !$0.value.d.isEmpty }
         return file
@@ -261,11 +283,17 @@ enum SyncItems {
         var out: [String: String] = [:]
         for space in list {
             let agreed = base[spaceKey(space.id)].flatMap { SyncMerge.value(SyncedSpace.self, $0) }
-            let synced = SyncedSpace(name: space.name, colour: space.colour, icon: space.icon,
-                                     sharesSignIns: agreed.map(\.sharesSignIns) ?? space.sharesSignIns)
+            let synced = SyncedSpace(
+                name: space.name,
+                colour: space.colour,
+                icon: space.icon,
+                sharesSignIns: agreed.map(\.sharesSignIns) ?? space.sharesSignIns
+            )
             out[spaceKey(space.id)] = SyncMerge.text(synced)
             if let gradient = space.gradient, gradient.usable { out[gradientKey(space.id)] = SyncMerge.text(gradient) }
-            if let strength = space.strength, strength != .subtle { out[strengthKey(space.id)] = SyncMerge.text(strength) }
+            if
+                let strength = space.strength,
+                strength != .subtle { out[strengthKey(space.id)] = SyncMerge.text(strength) }
         }
         if !list.isEmpty { out[spacesOrder] = SyncMerge.text(list.map(\.id.uuidString)) }
         return out
@@ -279,13 +307,18 @@ enum SyncItems {
     static func applySpaces(_ live: [String: String], to local: [Space], profile: UUID, home: UUID) -> [Space] {
         var found: [String: SyncedSpace] = [:]
         for (key, text) in live where key.hasPrefix("space:") {
-            guard UUID(uuidString: String(key.dropFirst(6))) != nil, let space = SyncMerge.value(SyncedSpace.self, text) else { continue }
+            guard
+                UUID(uuidString: String(key.dropFirst(6))) != nil,
+                let space = SyncMerge.value(SyncedSpace.self, text) else { continue }
             found[String(key.dropFirst(6))] = space
         }
         var ids = Set(found.keys)
         // A space this Mac has that the items don't read (never: the stamp
         // put each in) stays; the home always does.
-        for space in local where space.id == home || live[spaceKey(space.id)].map({ SyncMerge.value(SyncedSpace.self, $0) == nil }) == true {
+        for space in local where space.id == home || live[spaceKey(space.id)].map({ SyncMerge.value(
+            SyncedSpace.self,
+            $0
+        ) == nil }) == true {
             ids.insert(space.id.uuidString)
         }
         let order = live[spacesOrder].flatMap { SyncMerge.value([String].self, $0) } ?? []
@@ -299,7 +332,8 @@ enum SyncItems {
                 space.colour = synced.colour
                 space.icon = synced.icon
                 if !local.contains(where: { $0.id == id }) { space.sharesSignIns = synced.sharesSignIns }
-                space.gradient = live[gradientKey(id)].flatMap { SyncMerge.value(SpaceGradient.self, $0) }.flatMap { $0.usable ? $0 : nil }
+                space.gradient = live[gradientKey(id)].flatMap { SyncMerge.value(SpaceGradient.self, $0) }
+                    .flatMap { $0.usable ? $0 : nil }
                 space.strength = live[strengthKey(id)].flatMap(SyncItems.strength).flatMap { $0 == .subtle ? nil : $0 }
             }
             if space.name.isEmpty { space.name = "Space" }
@@ -335,7 +369,12 @@ enum SyncItems {
         var out: [String: String] = [:]
         func add(_ defs: [PinDef], _ space: String, folders: Bool) {
             for def in defs {
-                out[pinKey(space, def.id)] = SyncMerge.text(SyncedPin(letter: def.letter, home: def.home, name: def.name, listed: def.listed))
+                out[pinKey(space, def.id)] = SyncMerge.text(SyncedPin(
+                    letter: def.letter,
+                    home: def.home,
+                    name: def.name,
+                    listed: def.listed
+                ))
                 out[pinTitle(def.id)] = base[pinTitle(def.id)] ?? SyncMerge.text(def.title)
                 if folders, let folder = def.folder { out[inFolderKey(def.id)] = SyncMerge.text(folder.uuidString) }
             }
@@ -353,7 +392,8 @@ enum SyncItems {
     /// leaves the pin where it was here.
     static func folder(of id: UUID, _ live: [String: String], local: PinDef?) -> UUID? {
         guard let text = live[inFolderKey(id)] else { return nil }
-        guard let folder = SyncMerge.value(String.self, text).flatMap(UUID.init(uuidString:)) else { return local?.folder }
+        guard let folder = SyncMerge.value(String.self, text).flatMap(UUID.init(uuidString:))
+        else { return local?.folder }
         return folder
     }
 
@@ -362,7 +402,8 @@ enum SyncItems {
     /// while edited on another) is shared. Titles: the one agreed, else the
     /// one this Mac had, else the page's address.
     static func applyPins(_ live: [String: String], spaces: [UUID], local: [UUID: [PinDef]], localShared: [PinDef])
-        -> (bySpace: [UUID: [PinDef]], shared: [PinDef]) {
+        -> (bySpace: [UUID: [PinDef]], shared: [PinDef])
+    {
         let known = (Array(local.values).flatMap { $0 } + localShared)
         func defs(_ space: String, fallback: [PinDef]) -> [PinDef] {
             let prefix = "pin:\(space):"
@@ -373,16 +414,24 @@ enum SyncItems {
                 found[id] = pin
             }
             let order = live[pinOrder(space)].flatMap { SyncMerge.value([String].self, $0) } ?? []
-            return SyncMerge.ordered(Set(found.keys), order: order, fallback: fallback.map(\.id.uuidString)).compactMap { text in
-                guard let id = UUID(uuidString: text), let pin = found[text] else { return nil }
-                let title = live[pinTitle(id)].flatMap { SyncMerge.value(String.self, $0) }
-                    ?? known.first { $0.id == id }?.title ?? pin.home
-                var def = PinDef(id: id, letter: pin.letter, home: pin.home, title: title, name: pin.name, listed: pin.listed)
-                if space != sharedSpace { def.folder = folder(of: id, live, local: known.first { $0.id == id }) }
-                // Its title the pin's own here, it stays so (see PinDef.titled).
-                def.titled = known.first { $0.id == id }?.titled
-                return def
-            }
+            return SyncMerge.ordered(Set(found.keys), order: order, fallback: fallback.map(\.id.uuidString))
+                .compactMap { text in
+                    guard let id = UUID(uuidString: text), let pin = found[text] else { return nil }
+                    let title = live[pinTitle(id)].flatMap { SyncMerge.value(String.self, $0) }
+                        ?? known.first { $0.id == id }?.title ?? pin.home
+                    var def = PinDef(
+                        id: id,
+                        letter: pin.letter,
+                        home: pin.home,
+                        title: title,
+                        name: pin.name,
+                        listed: pin.listed
+                    )
+                    if space != sharedSpace { def.folder = folder(of: id, live, local: known.first { $0.id == id }) }
+                    // Its title the pin's own here, it stays so (see PinDef.titled).
+                    def.titled = known.first { $0.id == id }?.titled
+                    return def
+                }
         }
         let shared = defs(sharedSpace, fallback: localShared)
         let sharedIDs = Set(shared.map(\.id))
@@ -408,7 +457,12 @@ enum SyncItems {
         var out: [String: String] = [:]
         for (space, folders) in bySpace where !folders.isEmpty {
             for folder in folders {
-                let value = SyncedPinFolder(name: folder.name, parent: folder.parent, feed: folder.feed, color: folder.color)
+                let value = SyncedPinFolder(
+                    name: folder.name,
+                    parent: folder.parent,
+                    feed: folder.feed,
+                    color: folder.color
+                )
                 out[pinFolderKey(space, folder.id)] = SyncMerge.text(value)
             }
             out[pinFoldersOrder(space)] = SyncMerge.text(folders.map(\.id.uuidString))
@@ -426,18 +480,27 @@ enum SyncItems {
         var found: [String: SyncedPinFolder] = [:]
         for (key, text) in live where key.hasPrefix(prefix) {
             let id = String(key.dropFirst(prefix.count))
-            guard UUID(uuidString: id) != nil, let folder = SyncMerge.value(SyncedPinFolder.self, text) else { continue }
+            guard
+                UUID(uuidString: id) != nil,
+                let folder = SyncMerge.value(SyncedPinFolder.self, text) else { continue }
             found[id] = folder
         }
         let order = live[pinFoldersOrder(space)].flatMap { SyncMerge.value([String].self, $0) } ?? []
-        return SyncMerge.ordered(Set(found.keys), order: order, fallback: local.map(\.id.uuidString)).compactMap { text in
-            guard let id = UUID(uuidString: text), let synced = found[text] else { return nil }
-            let mine = local.first { $0.id == id }
-            var folder = PinFolder(id: id, name: synced.name, parent: synced.parent, collapsed: mine?.collapsed ?? false,
-                                   feed: synced.feed, color: synced.color)
-            folder.items = synced.feed != nil && mine?.feed == synced.feed ? mine?.items : nil
-            return folder
-        }
+        return SyncMerge.ordered(Set(found.keys), order: order, fallback: local.map(\.id.uuidString))
+            .compactMap { text in
+                guard let id = UUID(uuidString: text), let synced = found[text] else { return nil }
+                let mine = local.first { $0.id == id }
+                var folder = PinFolder(
+                    id: id,
+                    name: synced.name,
+                    parent: synced.parent,
+                    collapsed: mine?.collapsed ?? false,
+                    feed: synced.feed,
+                    color: synced.color
+                )
+                folder.items = synced.feed != nil && mine?.feed == synced.feed ? mine?.items : nil
+                return folder
+            }
     }
 
     // MARK: bookmarks
@@ -490,7 +553,12 @@ enum SyncItems {
         for id in nodes.keys.sorted() where !placed.contains(id) {
             guard let node = nodes[id], let uuid = UUID(uuidString: id) else { continue }
             placed.insert(id)
-            roots.append(Bookmark(id: uuid, title: node.title, url: node.url, children: node.url == nil ? build(id) : nil))
+            roots.append(Bookmark(
+                id: uuid,
+                title: node.title,
+                url: node.url,
+                children: node.url == nil ? build(id) : nil
+            ))
         }
         return roots
     }

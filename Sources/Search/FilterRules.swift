@@ -6,10 +6,18 @@ enum FilterRules {
     private static let maxChunks = 8
     private static let selectorsPerRule = 1_000
     private static let resourceTypes = [
-        "script": ["script"], "image": ["image"], "stylesheet": ["style-sheet"],
-        "font": ["font"], "media": ["media"], "xmlhttprequest": ["raw", "fetch"],
-        "xhr": ["raw", "fetch"], "subdocument": ["child-document"], "popup": ["popup"],
-        "websocket": ["websocket"], "other": ["other"], "ping": ["ping"],
+        "script": ["script"],
+        "image": ["image"],
+        "stylesheet": ["style-sheet"],
+        "font": ["font"],
+        "media": ["media"],
+        "xmlhttprequest": ["raw", "fetch"],
+        "xhr": ["raw", "fetch"],
+        "subdocument": ["child-document"],
+        "popup": ["popup"],
+        "websocket": ["websocket"],
+        "other": ["other"],
+        "ping": ["ping"],
     ]
 
     // Order matters because an exception resets everything before it in the
@@ -40,8 +48,12 @@ enum FilterRules {
                 if hasResponses, line.contains("$") { responses.consider(line) }
                 continue
             }
-            if !isUnsupportedCosmetic(line), !line.contains("##"),
-               let (kind, rules, _) = network(line), rules.count < chunkLimit - exceptions {
+            if
+                !isUnsupportedCosmetic(line),
+                !line.contains("##"),
+                let (kind, rules, _) = network(line),
+                rules.count < chunkLimit - exceptions
+            {
                 groups[kind.rawValue].append(contentsOf: rules)
                 exceptions += rules.count
                 if hasResponses, kind == .exception, let trigger = rules.first?["trigger"] as? Rule {
@@ -56,7 +68,8 @@ enum FilterRules {
         let limit = capacity * maxChunks
         for raw in lines {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("@@")
+            if
+                line.isEmpty || line.hasPrefix("!") || line.hasPrefix("@@")
                 || (line.hasPrefix("[") && line.lowercased().hasPrefix("[adblock")) { continue }
             guard count < limit || (!generic.isEmpty && generic.count < selectorsPerRule) else {
                 skipped += 1
@@ -67,7 +80,9 @@ enum FilterRules {
             } else if let separator = line.range(of: "##") {
                 let sites = String(line[..<separator.lowerBound])
                 let selector = String(line[separator.upperBound...]).trimmingCharacters(in: .whitespaces)
-                guard supportedSelector(selector) else { skipped += 1; continue }
+                guard supportedSelector(selector) else { skipped += 1
+                    continue
+                }
                 if sites.isEmpty {
                     if generic.count == selectorsPerRule {
                         groups[Kind.generic.rawValue].append(cosmetic(generic.joined(separator: ", ")))
@@ -81,8 +96,10 @@ enum FilterRules {
                 } else {
                     skipped += 1
                 }
-            } else if let (kind, rules, pattern) = network(hasResponses ? responses.block(for: line) : line),
-                      rules.count <= limit - count {
+            } else if
+                let (kind, rules, pattern) = network(hasResponses ? responses.block(for: line) : line),
+                rules.count <= limit - count
+            {
                 groups[kind.rawValue].append(contentsOf: rules)
                 count += rules.count
                 if hasResponses { responses.installed(line, pattern: pattern, rules: rules) }
@@ -124,9 +141,20 @@ enum FilterRules {
     }
 
     private static func supportedSelector(_ selector: String) -> Bool {
-        let unsupported = [":has-text(", ":contains(", ":matches-", ":upward(", ":xpath(",
-                           ":min-text-length(", ":watch-attr(", ":remove(", ":style(",
-                           ":nth-ancestor(", ":contains-", ":-abp-"]
+        let unsupported = [
+            ":has-text(",
+            ":contains(",
+            ":matches-",
+            ":upward(",
+            ":xpath(",
+            ":min-text-length(",
+            ":watch-attr(",
+            ":remove(",
+            ":style(",
+            ":nth-ancestor(",
+            ":contains-",
+            ":-abp-",
+        ]
         return !selector.isEmpty && !selector.hasPrefix("+js") && !selector.hasPrefix("^")
             && !unsupported.contains(where: selector.lowercased().contains)
     }
@@ -163,7 +191,8 @@ enum FilterRules {
         let optionStart = filter[splitFrom...].firstIndex(of: "$")
         let pattern = filter[..<(optionStart ?? filter.endIndex)]
         let options = optionStart.map { filter[filter.index(after: $0)...].lowercased()
-            .split(separator: ",", omittingEmptySubsequences: false) } ?? []
+            .split(separator: ",", omittingEmptySubsequences: false)
+        } ?? []
         return (pattern, options)
     }
 
@@ -193,8 +222,10 @@ enum FilterRules {
                 scope = option == "document" ? .exception
                     : (option == "elemhide" ? .cosmeticException : .genericException)
             case let value where value.hasPrefix("domain="):
-                guard trigger["if-domain"] == nil, trigger["unless-domain"] == nil,
-                      let domains = domains(String(value.dropFirst(7)), separator: "|") else { return nil }
+                guard
+                    trigger["if-domain"] == nil,
+                    trigger["unless-domain"] == nil,
+                    let domains = domains(String(value.dropFirst(7)), separator: "|") else { return nil }
                 trigger.merge(domains) { current, _ in current }
             default:
                 guard let mapped = resourceTypes[String(option)] else { return nil }
@@ -205,8 +236,11 @@ enum FilterRules {
         let action = ["type": exception ? "ignore-previous-rules" : "block"]
         if let scope {
             // WebKit accepts only one top-level URL/domain condition.
-            guard types.isEmpty, trigger["if-domain"] == nil, trigger["unless-domain"] == nil,
-                  trigger["load-type"] == nil else { return nil }
+            guard
+                types.isEmpty,
+                trigger["if-domain"] == nil,
+                trigger["unless-domain"] == nil,
+                trigger["load-type"] == nil else { return nil }
             if trigger.removeValue(forKey: "url-filter-is-case-sensitive") != nil {
                 trigger["top-url-filter-is-case-sensitive"] = true
             }
@@ -235,8 +269,9 @@ enum FilterRules {
         if rest.hasPrefix("||") {
             rest = rest.dropFirst(2)
             let host = rest.prefix { $0.isLetter || $0.isNumber || ".-_*".contains($0) }
-            guard host.contains(where: { $0.isLetter || $0.isNumber }),
-                  validDomain(Substring(host.replacingOccurrences(of: "*", with: "x"))) else { return nil }
+            guard
+                host.contains(where: { $0.isLetter || $0.isNumber }),
+                validDomain(Substring(host.replacingOccurrences(of: "*", with: "x"))) else { return nil }
             hostLength = host.count
             // A block for a whole domain (`||host^`) takes a short pattern:
             // with ~1M of them WebKit compiles and matches the long one far
@@ -289,8 +324,10 @@ enum FilterRules {
         // classes and quantifiers, and anchors at the ends only.
         let atom = #"(?:\\[\\./\[\]{}()*+?$^\-|]|[^\[\]\\(){}|^$*+?]|\[\^?(?:[A-Za-z0-9_.:/?=&%#@]|-)+\])"#
         let subset = #"^\^?(?:"# + atom + #"[?+*]?)+\$?$"#
-        guard regex.utf8.count <= 512, regex.range(of: subset, options: .regularExpression) != nil,
-              let expression = try? NSRegularExpression(pattern: regex) else { return false }
+        guard
+            regex.utf8.count <= 512,
+            regex.range(of: subset, options: .regularExpression) != nil,
+            let expression = try? NSRegularExpression(pattern: regex) else { return false }
         return expression.firstMatch(in: "", range: NSRange(location: 0, length: 0)) == nil
     }
 }

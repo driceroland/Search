@@ -86,7 +86,8 @@ final class HelperLink: AppleLink {
         }
         pipe.onTerminated = { [weak self] note in
             let lived = Int(Date().timeIntervalSince(self?.started ?? Date()))
-            ApplePasswords.log.notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
+            ApplePasswords.log
+                .notice("Helper process ended: \(note, privacy: .public), after \(lived, privacy: .public)s")
         }
     }
 
@@ -122,12 +123,19 @@ enum AppleHelper {
     static func isApples(_ bundle: URL) -> Bool {
         var code: SecStaticCode?
         var requirement: SecRequirement?
-        guard FileManager.default.fileExists(atPath: bundle.path),
-              SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
-              SecRequirementCreateWithString("identifier \"\(identifier)\" and anchor apple" as CFString, [], &requirement) == errSecSuccess,
-              let requirement
+        guard
+            FileManager.default.fileExists(atPath: bundle.path),
+            SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess,
+            let code,
+            SecRequirementCreateWithString(
+                "identifier \"\(identifier)\" and anchor apple" as CFString,
+                [],
+                &requirement
+            ) == errSecSuccess,
+            let requirement
         else { return false }
-        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirement) == errSecSuccess
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirement) ==
+            errSecSuccess
     }
 }
 
@@ -247,12 +255,19 @@ final class ApplePasswords: ObservableObject {
         let errorDescription: String?
     }
 
-    init(makeLink: (() throws -> AppleLink)? = nil, prefs: Preferences? = nil,
-         pairings: PairingStore? = nil, findKept: (() async -> KeptLink?)? = nil,
-         keeps: (() -> Bool)? = nil, pickUpRetryFor: TimeInterval = 5, identifyWithin: TimeInterval = 10,
-         keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
-         connectingAfter: TimeInterval = 0.4, goneAtOnce: TimeInterval = 1,
-         entitled: Bool = ApplePasswords.holdsBrowserEntitlement) {
+    init(
+        makeLink: (() throws -> AppleLink)? = nil,
+        prefs: Preferences? = nil,
+        pairings: PairingStore? = nil,
+        findKept: (() async -> KeptLink?)? = nil,
+        keeps: (() -> Bool)? = nil,
+        pickUpRetryFor: TimeInterval = 5,
+        identifyWithin: TimeInterval = 10,
+        keepAliveEvery: TimeInterval = ApplePasswords.keepAliveEvery,
+        connectingAfter: TimeInterval = 0.4,
+        goneAtOnce: TimeInterval = 1,
+        entitled: Bool = ApplePasswords.holdsBrowserEntitlement
+    ) {
         self.keepAliveEvery = keepAliveEvery
         self.connectingAfter = connectingAfter
         self.goneAtOnce = goneAtOnce
@@ -269,7 +284,8 @@ final class ApplePasswords: ObservableObject {
             // A test run never runs Apple's helper: it would put its window
             // on the screen of whoever is working beside it, and ask their
             // real Passwords app. Tests hand in a helper of their own.
-            guard !Store.testing else { throw Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test") }
+            guard !Store.testing
+            else { throw Unavailable(errorDescription: "Apple's Passwords helper isn't run in a test") }
             guard #available(macOS 15.4, *) else { throw Unavailable(errorDescription: "Needs macOS 15.4 or later") }
             guard let program = AppleHelper.program() else {
                 throw Unavailable(errorDescription: "Apple's Passwords helper isn't on this Mac")
@@ -313,7 +329,10 @@ final class ApplePasswords: ObservableObject {
         heard = false
         let began = Date()
         if let lastEnd {
-            Self.log.notice("Pairing again: the last pairing ended \(Int(began.timeIntervalSince(lastEnd.at)), privacy: .public)s ago because \(lastEnd.why, privacy: .public)")
+            Self.log
+                .notice(
+                    "Pairing again: the last pairing ended \(Int(began.timeIntervalSince(lastEnd.at)), privacy: .public)s ago because \(lastEnd.why, privacy: .public)"
+                )
         } else {
             Self.log.notice("Pairing: no pairing before this one since Search started")
         }
@@ -344,11 +363,23 @@ final class ApplePasswords: ObservableObject {
         } catch {
             // Gone at once, before a word: macOS stopped it as it started
             // (a launch constraint violation, signal 9 after 0s).
-            if case ApplePasswordsError.gone? = error as? ApplePasswordsError, !heard,
-               Date().timeIntervalSince(began) < goneAtOnce, entitled {
-                Self.log.notice("The helper was stopped as it started: its launch constraint doesn't admit Search on this macOS")
+            if
+                case ApplePasswordsError.gone? = error as? ApplePasswordsError,
+                !heard,
+                Date().timeIntervalSince(began) < goneAtOnce,
+                entitled
+            {
+                Self.log
+                    .notice(
+                        "The helper was stopped as it started: its launch constraint doesn't admit Search on this macOS"
+                    )
                 refused = true
-                fail(Unavailable(errorDescription: "Apple's Passwords helper isn't available to Search on this version of macOS"), stop: true)
+                fail(
+                    Unavailable(
+                        errorDescription: "Apple's Passwords helper isn't available to Search on this version of macOS"
+                    ),
+                    stop: true
+                )
                 return
             }
             fail(error, stop: true)
@@ -362,7 +393,11 @@ final class ApplePasswords: ObservableObject {
 
     nonisolated static let holdsBrowserEntitlement: Bool = {
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
-        let value = SecTaskCopyValueForEntitlement(task, "com.apple.developer.web-browser.public-key-credential" as CFString, nil)
+        let value = SecTaskCopyValueForEntitlement(
+            task,
+            "com.apple.developer.web-browser.public-key-credential" as CFString,
+            nil
+        )
         return (value as? Bool) == true
     }()
 
@@ -410,7 +445,10 @@ final class ApplePasswords: ObservableObject {
         // pairing. Going on would forget it and end its keeper under it.
         if link == nil, state == .idle, resuming != nil {
             cancelledWhilePickingUp += 1
-            Self.log.notice("Disconnect while the kept pairing is being picked up: left to the pick-up (\(why, privacy: .public))")
+            Self.log
+                .notice(
+                    "Disconnect while the kept pairing is being picked up: left to the pick-up (\(why, privacy: .public))"
+                )
             return
         }
         if link != nil || state != .idle {
@@ -439,11 +477,21 @@ final class ApplePasswords: ObservableObject {
     /// keychain to keep it in, or the switch since turned off, the keeper
     /// ends with Search, as a pairing always did.
     private func keepForNextLaunch() {
-        guard let pairings, keeps(), let link = link as? KeptLink, !link.helperID.isEmpty,
-              let client, let key else { return }
-        let pairing = KeptPairing(helper: link.helperID, tid: client.tid, base64: client.base64,
-                                  secret: key.withUnsafeBytes { Data($0) }, fillsCodes: fillsCodes,
-                                  keeper: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+        guard
+            let pairings,
+            keeps(),
+            let link = link as? KeptLink,
+            !link.helperID.isEmpty,
+            let client,
+            let key else { return }
+        let pairing = KeptPairing(
+            helper: link.helperID,
+            tid: client.tid,
+            base64: client.base64,
+            secret: key.withUnsafeBytes { Data($0) },
+            fillsCodes: fillsCodes,
+            keeper: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        )
         guard pairings.save(pairing) else { return }
         link.keep(pairing.keeper)
         kept = true
@@ -457,7 +505,10 @@ final class ApplePasswords: ObservableObject {
         guard state == .paired else { return }
         guard let link = link as? KeptLink else {
             if keeps() {
-                Self.log.notice("Stay connected turned on while paired through Search's own helper: this pairing ends with Search, the next Connect is kept")
+                Self.log
+                    .notice(
+                        "Stay connected turned on while paired through Search's own helper: this pairing ends with Search, the next Connect is kept"
+                    )
             }
             return
         }
@@ -546,7 +597,10 @@ final class ApplePasswords: ObservableObject {
         // The same helper, held by the keeper the pairing Search started:
         // known by the secret it was given, as its program may be gone.
         guard let found, holds == saved.helper, found.proves(saved.keeper) else {
-            Self.log.notice("The kept pairing's helper is gone, or its keeper can't show it is the one: Connect asks for a code")
+            Self.log
+                .notice(
+                    "The kept pairing's helper is gone, or its keeper can't show it is the one: Connect asks for a code"
+                )
             found?.stop()
             pairings.clear()
             return
@@ -588,13 +642,20 @@ final class ApplePasswords: ObservableObject {
 
     /// The names the helper keeps for `host` (the page's own host, www and
     /// all). Usernames only; nothing secret.
-    func logins(for host: String, tab: UUID, forSaving: Bool = false, wanted: @MainActor () -> Bool = { true }) async -> [AppleLogin] {
+    func logins(
+        for host: String,
+        tab: UUID,
+        forSaving: Bool = false,
+        wanted: @MainActor () -> Bool = { true }
+    ) async -> [AppleLogin] {
         guard state == .paired else { return [] }
         do {
             return try await exclusive {
                 guard wanted(), let client, let key else { return [] }
                 let reply = try await request(
-                    AppleMessages.loginNames(host: host, tab: number(of: tab), client: client, key: key), timeout: 8)
+                    AppleMessages.loginNames(host: host, tab: number(of: tab), client: client, key: key),
+                    timeout: 8
+                )
                 let answer = try AppleMessages.readSealed(reply, client, key: key)
                 if forSaving { return try AppleMessages.readSaveLogins(answer, explicitSites: true) }
                 return try AppleMessages.readLoginNames(answer)
@@ -613,7 +674,9 @@ final class ApplePasswords: ObservableObject {
             return try await exclusive {
                 guard let client, let key else { return nil }
                 let reply = try await request(
-                    AppleMessages.password(user: user, host: host, tab: number(of: tab), client: client, key: key), timeout: 120)
+                    AppleMessages.password(user: user, host: host, tab: number(of: tab), client: client, key: key),
+                    timeout: 120
+                )
                 return try AppleMessages.readPassword(AppleMessages.readSealed(reply, client, key: key), user: user)
                     .map { ($0.password, $0.sites) }
             }
@@ -630,10 +693,20 @@ final class ApplePasswords: ObservableObject {
     /// Recheck the site's accounts immediately before writing, under the
     /// same queue and pairing. A new-account offer never authorizes a
     /// replacement, and a change offer never authorizes a new account.
-    func saveLogin(user: String, password: String, origin: String, tab: UUID, updating: Bool = false,
-                   wanted: @MainActor () -> Bool = { true }) async throws -> SaveResult {
-        guard let url = URL(string: origin), Self.saveOrigin(for: url) == origin,
-              let host = url.host(), !user.isEmpty, !password.isEmpty
+    func saveLogin(
+        user: String,
+        password: String,
+        origin: String,
+        tab: UUID,
+        updating: Bool = false,
+        wanted: @MainActor () -> Bool = { true }
+    ) async throws -> SaveResult {
+        guard
+            let url = URL(string: origin),
+            Self.saveOrigin(for: url) == origin,
+            let host = url.host(),
+            !user.isEmpty,
+            !password.isEmpty
         else { throw Unavailable(errorDescription: "Saving to Apple Passwords needs a username and an HTTPS site") }
         let pairing = dropped
         do {
@@ -644,7 +717,9 @@ final class ApplePasswords: ObservableObject {
                 guard wanted() else { throw CancellationError() }
                 let number = number(of: tab)
                 let lookup = try await request(
-                    AppleMessages.loginNames(host: host, tab: number, client: client, key: key), timeout: 8)
+                    AppleMessages.loginNames(host: host, tab: number, client: client, key: key),
+                    timeout: 8
+                )
                 let names = try AppleMessages.readSealed(lookup, client, key: key)
                 let logins = try AppleMessages.readSaveLogins(names, explicitSites: updating)
                 if updating {
@@ -652,8 +727,14 @@ final class ApplePasswords: ObservableObject {
                 } else if logins.contains(where: { $0.user == user }) { return .alreadyExists }
                 guard pairing == dropped, wanted() else { throw CancellationError() }
 
-                let message = try AppleMessages.savePassword((user, password), origin: origin,
-                                                             tab: number, updating: updating, client: client, key: key)
+                let message = try AppleMessages.savePassword(
+                    (user, password),
+                    origin: origin,
+                    tab: number,
+                    updating: updating,
+                    client: client,
+                    key: key
+                )
                 savingTab = number
                 defer { savingTab = nil }
                 let reply: [String: Any]
@@ -666,7 +747,14 @@ final class ApplePasswords: ObservableObject {
                     return .unconfirmed
                 }
                 guard pairing == dropped else { return .unconfirmed }
-                let confirmed = try AppleMessages.confirmsSave(reply, user: user, host: host, updating: updating, client: client, key: key)
+                let confirmed = try AppleMessages.confirmsSave(
+                    reply,
+                    user: user,
+                    host: host,
+                    updating: updating,
+                    client: client,
+                    key: key
+                )
                 return confirmed ? .saved : .unconfirmed
             }
         } catch ApplePasswordsError.status(7) {
@@ -684,7 +772,9 @@ final class ApplePasswords: ObservableObject {
             return try await exclusive {
                 guard wanted(), let client, let key else { return [] }
                 let reply = try await request(
-                    AppleMessages.codes(host: host, tab: number(of: tab), client: client, key: key), timeout: 8)
+                    AppleMessages.codes(host: host, tab: number(of: tab), client: client, key: key),
+                    timeout: 8
+                )
                 return try AppleMessages.readCodes(AppleMessages.readSealed(reply, client, key: key))
             }
         } catch {
@@ -701,7 +791,9 @@ final class ApplePasswords: ObservableObject {
             return try await exclusive {
                 guard let client, let key else { return nil }
                 let reply = try await request(
-                    AppleMessages.code(host: host, tab: number(of: tab), client: client, key: key), timeout: 120)
+                    AppleMessages.code(host: host, tab: number(of: tab), client: client, key: key),
+                    timeout: 120
+                )
                 return try AppleMessages.readCode(AppleMessages.readSealed(reply, client, key: key), for: wanted)
             }
         } catch {
@@ -720,7 +812,10 @@ final class ApplePasswords: ObservableObject {
             try link.send(AppleMessages.openApp(searching: host))
             return true
         } catch {
-            Self.log.notice("Open Passwords App didn't reach the helper (\(String(describing: error), privacy: .public)): \(self.context, privacy: .public)")
+            Self.log
+                .notice(
+                    "Open Passwords App didn't reach the helper (\(String(describing: error), privacy: .public)): \(self.context, privacy: .public)"
+                )
             return false
         }
     }
@@ -772,7 +867,9 @@ final class ApplePasswords: ObservableObject {
         switch command {
         case AppleCommand.passwordsDisabled.rawValue, AppleCommand.reloginNeeded.rawValue:
             // iCloud Keychain turned off, or signed out: the pairing is over.
-            disconnect(because: "the helper said \(command == AppleCommand.passwordsDisabled.rawValue ? "passwords are off" : "sign in again")")
+            disconnect(
+                because: "the helper said \(command == AppleCommand.passwordsDisabled.rawValue ? "passwords are off" : "sign in again")"
+            )
             trouble = "Apple Passwords needs you to sign in again"
         case AppleCommand.loginNames.rawValue where savingTab != nil && message["tabId"] as? Int == savingTab:
             resolve(AppleCommand.savePassword.rawValue, with: .success(message))
@@ -857,7 +954,10 @@ final class ApplePasswords: ObservableObject {
         do {
             try link.send(AppleMessages.tabEvent(tab: lastTab))
         } catch {
-            Self.log.notice("The \(why, privacy: .public) nudge didn't reach the helper (\(String(describing: error), privacy: .public)): \(self.context, privacy: .public)")
+            Self.log
+                .notice(
+                    "The \(why, privacy: .public) nudge didn't reach the helper (\(String(describing: error), privacy: .public)): \(self.context, privacy: .public)"
+                )
         }
     }
 
@@ -882,7 +982,10 @@ final class ApplePasswords: ObservableObject {
             disconnect(because: "a request failed (\(String(describing: error)))")
             trouble = "Apple Passwords was disconnected. Connect again to use it."
         default:
-            Self.log.notice("A request failed, pairing kept: \(String(describing: error), privacy: .public), \(self.context, privacy: .public)")
+            Self.log
+                .notice(
+                    "A request failed, pairing kept: \(String(describing: error), privacy: .public), \(self.context, privacy: .public)"
+                )
         }
     }
 
@@ -912,8 +1015,12 @@ final class ApplePasswords: ObservableObject {
     /// Whether a page may be offered Apple Passwords at all: an ordinary
     /// tab, an https page, a host to ask about.
     nonisolated static func offers(on url: URL?, privateTab: Bool) -> String? {
-        guard !privateTab, let url, url.scheme?.lowercased() == "https",
-              let host = url.host()?.lowercased(), !host.isEmpty
+        guard
+            !privateTab,
+            let url,
+            url.scheme?.lowercased() == "https",
+            let host = url.host()?.lowercased(),
+            !host.isEmpty
         else { return nil }
         return host
     }
@@ -923,8 +1030,10 @@ final class ApplePasswords: ObservableObject {
     nonisolated static func updateAccounts(_ names: [AppleLogin], origin: String) -> [String] {
         let counts = Dictionary(grouping: names, by: \.user)
         return names.compactMap { account in
-            guard !account.user.isEmpty, counts[account.user]?.count == 1,
-                  matchesOrigin(account, origin: origin) else { return nil }
+            guard
+                !account.user.isEmpty,
+                counts[account.user]?.count == 1,
+                matchesOrigin(account, origin: origin) else { return nil }
             return account.user
         }
     }
@@ -933,7 +1042,7 @@ final class ApplePasswords: ObservableObject {
         updateAccounts(names, origin: origin).contains { $0.utf8.elementsEqual(user.utf8) }
     }
 
-    nonisolated private static func matchesOrigin(_ account: AppleLogin, origin: String) -> Bool {
+    private nonisolated static func matchesOrigin(_ account: AppleLogin, origin: String) -> Bool {
         account.sites.contains { site in
             let address = site.contains("://") ? site : "https://" + site
             return saveOrigin(for: URL(string: address)) == origin
@@ -942,8 +1051,10 @@ final class ApplePasswords: ObservableObject {
 
     /// Keep only the submitting page's origin, including a non-default port.
     nonisolated static func saveOrigin(for url: URL?) -> String? {
-        guard let url, offers(on: url, privateTab: false) != nil,
-              url.port.map({ (1...65535).contains($0) }) ?? true
+        guard
+            let url,
+            offers(on: url, privateTab: false) != nil,
+            url.port.map({ (1...65535).contains($0) }) ?? true
         else { return nil }
         return Tab.origin(of: url)
     }
@@ -952,8 +1063,12 @@ final class ApplePasswords: ObservableObject {
     /// host, or anything sharing its registrable domain. The helper may know
     /// wider ties (a company's several domains); those are not offered.
     /// `wide` false: the host alone, for a box that only might be a sign-in's.
-    nonisolated static func belongs(_ sites: [String], to host: String, wide: Bool = true,
-                                    registrable: (String) -> String = Vault.registrable) -> Bool {
+    nonisolated static func belongs(
+        _ sites: [String],
+        to host: String,
+        wide: Bool = true,
+        registrable: (String) -> String = Vault.registrable
+    ) -> Bool {
         let domain = registrable(bare(host))
         return sites.contains { site in
             let site = bare(Vault.host(of: site).isEmpty ? site : Vault.host(of: site))
@@ -969,9 +1084,15 @@ final class ApplePasswords: ObservableObject {
     /// the spot, so it gets a narrower scope than an account's name does.
     /// Never above a public suffix, nor for an address; without the suffix
     /// list, the host alone.
-    nonisolated static func codeBelongs(_ domain: String, to host: String, wide: Bool = true,
-                                        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix.map { test in { test($0 as CFString) } })
-        -> Bool {
+    nonisolated static func codeBelongs(
+        _ domain: String,
+        to host: String,
+        wide: Bool = true,
+        isSuffix: ((String) -> Bool)? = Passkeys.publicSuffix
+            .map { test in { test($0 as CFString) } }
+    )
+        -> Bool
+    {
         let site = bare(Vault.host(of: domain).isEmpty ? domain : Vault.host(of: domain))
         let page = bare(host)
         if !site.isEmpty, site == page { return true }
@@ -982,8 +1103,12 @@ final class ApplePasswords: ObservableObject {
 
     /// The accounts kept for the host itself first, then the site's others
     /// (admin.example.com's own before admin-qa's).
-    nonisolated static func exactFirst(_ logins: [AppleLogin], to host: String, wide: Bool = true,
-                                       registrable: (String) -> String = Vault.registrable) -> [AppleLogin] {
+    nonisolated static func exactFirst(
+        _ logins: [AppleLogin],
+        to host: String,
+        wide: Bool = true,
+        registrable: (String) -> String = Vault.registrable
+    ) -> [AppleLogin] {
         let site = logins.filter { belongs($0.sites, to: host, wide: wide, registrable: registrable) }
         let own = site.filter { belongs($0.sites, to: host, wide: false, registrable: registrable) }
         return own + site.filter { !own.contains($0) }
@@ -993,8 +1118,13 @@ final class ApplePasswords: ObservableObject {
     /// site's accounts in exactFirst's order, less a name Search's own list
     /// already has. Every one of them, however many: the list scrolls
     /// (#1215), and a cap left the sixth account out of reach (#1525).
-    nonisolated static func offered(_ logins: [AppleLogin], to host: String, wide: Bool = true, besides mine: [Kept],
-                                    registrable: (String) -> String = Vault.registrable) -> [AppleLogin] {
+    nonisolated static func offered(
+        _ logins: [AppleLogin],
+        to host: String,
+        wide: Bool = true,
+        besides mine: [Kept],
+        registrable: (String) -> String = Vault.registrable
+    ) -> [AppleLogin] {
         exactFirst(logins, to: host, wide: wide, registrable: registrable)
             .filter { theirs in !mine.contains { $0.user.caseInsensitiveCompare(theirs.user) == .orderedSame } }
     }
@@ -1005,10 +1135,13 @@ final class ApplePasswords: ObservableObject {
     nonisolated static func noteNoneOffered(_ found: [AppleLogin], offered: Int, wide: Bool) {
         guard !found.isEmpty, offered == 0 else { return }
         let bare = found.filter { $0.sites.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty } }.count
-        log.notice("Login names: the helper gave \(found.count, privacy: .public), none offered (\(bare, privacy: .public) with no site, wide \(wide, privacy: .public))")
+        log
+            .notice(
+                "Login names: the helper gave \(found.count, privacy: .public), none offered (\(bare, privacy: .public) with no site, wide \(wide, privacy: .public))"
+            )
     }
 
-    nonisolated private static func bare(_ host: String) -> String {
+    private nonisolated static func bare(_ host: String) -> String {
         let host = host.lowercased()
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }

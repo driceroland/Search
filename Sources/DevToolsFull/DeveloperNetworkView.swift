@@ -88,7 +88,8 @@ struct DeveloperNetworkView: View {
         private static let screenshotsKey = "developerTools.network.captureScreenshots"
 
         static func savedColumns() -> Set<DeveloperNetworkColumn> {
-            guard let names = DevDefaults.store.stringArray(forKey: columnsKey) else { return Set(DeveloperNetworkColumn.defaults) }
+            guard let names = DevDefaults.store.stringArray(forKey: columnsKey)
+            else { return Set(DeveloperNetworkColumn.defaults) }
             return Set(names.compactMap(DeveloperNetworkColumn.init) + [.name])
         }
 
@@ -215,8 +216,11 @@ private struct DeveloperNetworkPanel: View {
             filters.zIndex(1)
             if options.showOverview { overview(shown, timing: whole) }
             if options.captureScreenshots {
-                DeveloperNetworkFilmstripView(filmstrip: tools.filmstrip, origin: whole.origin,
-                                              selected: $options.filmstripTime)
+                DeveloperNetworkFilmstripView(
+                    filmstrip: tools.filmstrip,
+                    origin: whole.origin,
+                    selected: $options.filmstripTime
+                )
             }
             HStack(spacing: 0) {
                 if options.searchShown { searchPane(requests) }
@@ -293,8 +297,12 @@ private struct DeveloperNetworkPanel: View {
     /// Search across every request's headers and bodies, at the left.
     @ViewBuilder
     private func searchPane(_ requests: [DeveloperToolsSession.Request]) -> some View {
-        DeveloperNetworkSearchView(session: session, tools: tools, requests: requests,
-                                   focusRequest: searchFocus) { id, tab in
+        DeveloperNetworkSearchView(
+            session: session,
+            tools: tools,
+            requests: requests,
+            focusRequest: searchFocus
+        ) { id, tab in
             options.selection = id
             options.detailTab = tab
         } close: {
@@ -304,8 +312,11 @@ private struct DeveloperNetworkPanel: View {
         Rectangle().fill(DeveloperToolsStyle.rule.opacity(0.55)).frame(width: 1)
     }
 
-    private func listAndDetails(_ rows: [DeveloperToolsSession.Request], timing: DeveloperNetworkTiming,
-                                origin: Double) -> some View {
+    private func listAndDetails(
+        _ rows: [DeveloperToolsSession.Request],
+        timing: DeveloperNetworkTiming,
+        origin: Double
+    ) -> some View {
         GeometryReader { (space: GeometryProxy) in
             // As in DevTools: a chosen request narrows the list to its
             // names and the request's tabs take the rest of the room.
@@ -327,7 +338,9 @@ private struct DeveloperNetworkPanel: View {
     }
 
     /// The chosen request among the rows shown.
-    private func chosen(_ selection: String, in rows: [DeveloperToolsSession.Request]) -> DeveloperToolsSession.Request? {
+    private func chosen(_ selection: String, in rows: [DeveloperToolsSession.Request]) -> DeveloperToolsSession
+        .Request?
+    {
         options.filmstripTime == nil ? cache.selected(selection, in: rows) : rows.first(where: { $0.id == selection })
     }
 
@@ -336,10 +349,13 @@ private struct DeveloperNetworkPanel: View {
     /// A .har file dropped on the panel is read in, as in Chrome.
     private func importDropped(_ providers: [NSItemProvider]) -> Bool {
         let type = UTType.fileURL.identifier
-        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) }) else { return false }
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type) })
+        else { return false }
         _ = provider.loadDataRepresentation(forTypeIdentifier: type) { [tools] data, _ in
-            guard let data, let url = URL(dataRepresentation: data, relativeTo: nil),
-                  let contents = try? Data(contentsOf: url) else { return }
+            guard
+                let data,
+                let url = URL(dataRepresentation: data, relativeTo: nil),
+                let contents = try? Data(contentsOf: url) else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     do {
@@ -358,8 +374,13 @@ private struct DeveloperNetworkPanel: View {
     static func site(_ url: String) -> String { DeveloperNetworkRowsCache.site(url) }
 
     private func visible(_ requests: [DeveloperToolsSession.Request]) -> [DeveloperToolsSession.Request] {
-        cache.shown(requests, options: options, extras: tools.extras, extrasRevision: tools.extrasRevision,
-                    page: session.address?.absoluteString ?? "")
+        cache.shown(
+            requests,
+            options: options,
+            extras: tools.extras,
+            extrasRevision: tools.extrasRevision,
+            page: session.address?.absoluteString ?? ""
+        )
     }
 
     // MARK: Toolbar
@@ -370,9 +391,11 @@ private struct DeveloperNetworkPanel: View {
         let shown = DeveloperNetworkToolbar.shown(width: width, conditionLabel: conditionLabel)
         let hidden = DeveloperNetworkToolbar.Item.allCases.filter { !shown.contains($0) }
         return HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            icon(session.recordNetwork ? "record.circle.fill" : "record.circle",
-                 session.recordNetwork ? "Stop recording network log (⌘E)" : "Record network log (⌘E)",
-                 color: session.recordNetwork ? .red : .secondary) { session.recordNetwork.toggle() }
+            icon(
+                session.recordNetwork ? "record.circle.fill" : "record.circle",
+                session.recordNetwork ? "Stop recording network log (⌘E)" : "Record network log (⌘E)",
+                color: session.recordNetwork ? .red : .secondary
+            ) { session.recordNetwork.toggle() }
                 .keyboardShortcut("e", modifiers: .command)
             icon("nosign", "Clear network log", action: clear)
             toolbarRule
@@ -403,8 +426,14 @@ private struct DeveloperNetworkPanel: View {
                             tools.exportHAR(rows, sanitize: true, host: session.host)
                         }
                         .contextMenu {
-                            Button("Export HAR (sanitized)…") { tools.exportHAR(rows, sanitize: true, host: session.host) }
-                            Button("Export HAR (with sensitive data)…") { tools.exportHAR(rows, sanitize: false, host: session.host) }
+                            Button("Export HAR (sanitized)…") {
+                                tools.exportHAR(rows, sanitize: true, host: session.host)
+                            }
+                            Button("Export HAR (with sensitive data)…") { tools.exportHAR(
+                                rows,
+                                sanitize: false,
+                                host: session.host
+                            ) }
                         }
                         blockingIcon
                     }
@@ -417,13 +446,21 @@ private struct DeveloperNetworkPanel: View {
             }
             Spacer(minLength: 0)
             if !hidden.isEmpty { overflowMenu(hidden, rows: rows) }
-            icon("gearshape", "Network settings",
-                 color: options.settingsShown ? DeveloperToolsStyle.tint : .secondary) { options.settingsShown.toggle() }
-                .accessibilityIdentifier("developer-network-settings")
+            icon(
+                "gearshape",
+                "Network settings",
+                color: options.settingsShown ? DeveloperToolsStyle.tint : .secondary
+            ) { options.settingsShown.toggle()
+            }
+            .accessibilityIdentifier("developer-network-settings")
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
-        .frame(maxWidth: .infinity, minHeight: DeveloperToolsStyle.toolbarHeight,
-               maxHeight: DeveloperToolsStyle.toolbarHeight, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: DeveloperToolsStyle.toolbarHeight,
+            maxHeight: DeveloperToolsStyle.toolbarHeight,
+            alignment: .leading
+        )
         .clipped()
         .background(DeveloperToolsStyle.chrome)
     }
@@ -444,14 +481,17 @@ private struct DeveloperNetworkPanel: View {
         DeveloperPanelKeys.network = DeveloperPanelKeys.Network(
             find: { openSearch() },
             detailsOpen: { binding.wrappedValue.selection != nil },
-            closeDetails: { binding.wrappedValue.selection = nil })
+            closeDetails: { binding.wrappedValue.selection = nil }
+        )
     }
 
     /// Chrome's Network settings pane, under the toolbar while the gear is on.
     private var settings: some View {
         HStack(spacing: DeveloperToolsStyle.gutter * 2) {
             checkbox("Big request rows", isOn: $options.bigRows)
-                .help("Show more detail in each row: the path under the name, the status text, the resource size and the latency")
+                .help(
+                    "Show more detail in each row: the path under the name, the status text, the resource size and the latency"
+                )
             checkbox("Group by frame", isOn: $options.groupByFrame)
                 .help("Group requests by the frame that made them")
             checkbox("Show overview", isOn: $options.showOverview)
@@ -461,8 +501,12 @@ private struct DeveloperNetworkPanel: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
-        .frame(maxWidth: .infinity, minHeight: DeveloperToolsStyle.toolbarHeight,
-               maxHeight: DeveloperToolsStyle.toolbarHeight, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            minHeight: DeveloperToolsStyle.toolbarHeight,
+            maxHeight: DeveloperToolsStyle.toolbarHeight,
+            alignment: .leading
+        )
         .background(DeveloperToolsStyle.chrome)
         .overlay(alignment: .top) { horizontalRule.opacity(0.6) }
         .accessibilityIdentifier("developer-network-settings-pane")
@@ -482,8 +526,11 @@ private struct DeveloperNetworkPanel: View {
     }
 
     private var blockingIcon: some View {
-        icon("hand.raised", "Request conditions",
-             color: options.blockingShown || tools.blockingActive ? DeveloperToolsStyle.tint : .secondary) {
+        icon(
+            "hand.raised",
+            "Request conditions",
+            color: options.blockingShown || tools.blockingActive ? DeveloperToolsStyle.tint : .secondary
+        ) {
             options.blockingShown.toggle()
         }
     }
@@ -493,7 +540,10 @@ private struct DeveloperNetworkPanel: View {
     }
 
     /// Chrome's »: what no longer fits, in toolbar order.
-    private func overflowMenu(_ hidden: [DeveloperNetworkToolbar.Item], rows: [DeveloperToolsSession.Request]) -> some View {
+    private func overflowMenu(
+        _ hidden: [DeveloperNetworkToolbar.Item],
+        rows: [DeveloperToolsSession.Request]
+    ) -> some View {
         Menu {
             ForEach(hidden, id: \.self) { item in
                 switch item {
@@ -508,7 +558,11 @@ private struct DeveloperNetworkPanel: View {
                     Divider()
                     Button("Import HAR file…", action: importHAR)
                     Button("Export HAR (sanitized)…") { tools.exportHAR(rows, sanitize: true, host: session.host) }
-                    Button("Export HAR (with sensitive data)…") { tools.exportHAR(rows, sanitize: false, host: session.host) }
+                    Button("Export HAR (with sensitive data)…") { tools.exportHAR(
+                        rows,
+                        sanitize: false,
+                        host: session.host
+                    ) }
                     Toggle("Request conditions", isOn: $options.blockingShown)
                 }
             }
@@ -555,48 +609,56 @@ private struct DeveloperNetworkPanel: View {
 
     @ViewBuilder
     private var conditionItems: some View {
-            Section("Disabled") { conditionButton(.unrestricted) }
-            Section("Presets") {
-                ForEach([DeveloperToolsSession.NetworkCondition.fast4G, .slow4G, .threeG, .offline]) { conditionButton($0) }
-            }
-            Section("Custom") {
-                ForEach(tools.profiles) { profile in
-                    Button {
-                        tools.apply(profile)
-                    } label: {
-                        if tools.activeProfile == profile.id { Label(profile.name, systemImage: "checkmark") }
-                        else { Text(profile.name) }
-                    }
-                    .help(Self.describe(profile))
+        Section("Disabled") { conditionButton(.unrestricted) }
+        Section("Presets") {
+            ForEach([DeveloperToolsSession.NetworkCondition.fast4G, .slow4G, .threeG, .offline]) { conditionButton($0) }
+        }
+        Section("Custom") {
+            ForEach(tools.profiles) { profile in
+                Button {
+                    tools.apply(profile)
+                } label: {
+                    if tools.activeProfile == profile.id { Label(profile.name, systemImage: "checkmark") }
+                    else { Text(profile.name) }
                 }
-                Button("Add…") { addingProfile = true }
-                if !tools.profiles.isEmpty {
-                    Menu("Remove") {
-                        ForEach(tools.profiles) { profile in
-                            Button(profile.name) {
-                                if tools.activeProfile == profile.id { tools.apply(.unrestricted) }
-                                tools.profiles.removeAll { $0.id == profile.id }
-                            }
+                .help(Self.describe(profile))
+            }
+            Button("Add…") { addingProfile = true }
+            if !tools.profiles.isEmpty {
+                Menu("Remove") {
+                    ForEach(tools.profiles) { profile in
+                        Button(profile.name) {
+                            if tools.activeProfile == profile.id { tools.apply(.unrestricted) }
+                            tools.profiles.removeAll { $0.id == profile.id }
                         }
                     }
                 }
             }
-            Divider()
-            Text(tools.bandwidthThrottling ? "Bandwidth limits: WebKit network emulation" : "Latency only: WebKit can’t limit bandwidth here")
+        }
+        Divider()
+        Text(
+            tools
+                .bandwidthThrottling ? "Bandwidth limits: WebKit network emulation" :
+                "Latency only: WebKit can’t limit bandwidth here"
+        )
     }
 
     private func conditionButton(_ condition: DeveloperToolsSession.NetworkCondition) -> some View {
         Button {
             tools.apply(condition)
         } label: {
-            if tools.activeProfile == nil && session.throttle == condition { Label(condition.rawValue, systemImage: "checkmark") }
-            else { Text(condition.rawValue) }
+            if tools.activeProfile == nil && session.throttle == condition { Label(
+                condition.rawValue,
+                systemImage: "checkmark"
+            ) } else { Text(condition.rawValue) }
         }
         .help(condition.detail)
     }
 
     static func describe(_ profile: DeveloperNetworkTools.ThrottlingProfile) -> String {
-        func rate(_ kbps: Double) -> String { kbps <= 0 ? "no limit" : kbps >= 1_000 ? "\(kbps / 1_000) Mbps" : "\(Int(kbps)) kbps" }
+        func rate(_ kbps: Double) -> String { kbps <= 0 ? "no limit" : kbps >= 1_000 ? "\(kbps / 1_000) Mbps" :
+            "\(Int(kbps)) kbps"
+        }
         return "\(profile.name): \(Int(profile.latency)) ms latency, \(rate(profile.download)) down, \(rate(profile.upload)) up"
     }
 
@@ -622,7 +684,10 @@ private struct DeveloperNetworkPanel: View {
             .padding(.horizontal, DeveloperToolsStyle.gutter)
             .frame(minWidth: 90, idealWidth: 240, maxWidth: 280)
             .frame(height: DeveloperToolsStyle.controlHeight)
-            .background(DeveloperToolsStyle.raised, in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+            .background(
+                DeveloperToolsStyle.raised,
+                in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+            )
             if !compact {
                 checkbox("Invert", isOn: $options.invert)
                     .help("Inverts the search filter")
@@ -669,9 +734,14 @@ private struct DeveloperNetworkPanel: View {
     /// Chrome's "More filters" dropdown. Blocked response cookies is left
     /// out: WebKit doesn't report why a cookie was refused.
     private func moreFilters(includesInvert: Bool) -> some View {
-        let count = [options.hideDataURLs, options.hideExtensionURLs, options.blockedOnly, options.thirdPartyOnly,
-                     includesInvert && options.invert]
-            .filter { $0 }.count
+        let count = [
+            options.hideDataURLs,
+            options.hideExtensionURLs,
+            options.blockedOnly,
+            options.thirdPartyOnly,
+            includesInvert && options.invert,
+        ]
+        .filter { $0 }.count
         return Menu {
             if includesInvert {
                 Toggle("Invert", isOn: $options.invert)
@@ -711,8 +781,10 @@ private struct DeveloperNetworkPanel: View {
                 .fixedSize()
                 .padding(.horizontal, 6)
                 .frame(height: DeveloperToolsStyle.controlHeight - 4)
-                .background(active ? DeveloperToolsStyle.selected : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    active ? DeveloperToolsStyle.selected : .clear,
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -742,15 +814,28 @@ private struct DeveloperNetworkPanel: View {
             for (index, row) in rows.enumerated() {
                 let segments = DeveloperNetworkTiming.segments(for: row)
                 let lane = CGFloat(index % 8)
-                draw(segments, timing: timing, context: context,
-                     area: CGRect(x: inset, y: 20 + lane * 5, width: chartWidth, height: 3), failed: row.failed)
+                draw(
+                    segments,
+                    timing: timing,
+                    context: context,
+                    area: CGRect(x: inset, y: 20 + lane * 5, width: chartWidth, height: 3),
+                    failed: row.failed
+                )
             }
-            marks(timing: timing, context: context, area: CGRect(x: inset, y: 17, width: chartWidth, height: size.height - 17))
+            marks(
+                timing: timing,
+                context: context,
+                area: CGRect(x: inset, y: 17, width: chartWidth, height: size.height - 17)
+            )
         }
         .frame(height: 62)
         .overlay {
-            DeveloperNetworkOverviewWindow(window: $options.window, timing: timing,
-                                           inset: DeveloperToolsStyle.gutter, top: 17)
+            DeveloperNetworkOverviewWindow(
+                window: $options.window,
+                timing: timing,
+                inset: DeveloperToolsStyle.gutter,
+                top: 17
+            )
         }
         .background(DeveloperToolsStyle.surface)
         .overlay(alignment: .top) { horizontalRule }
@@ -772,8 +857,13 @@ private struct DeveloperNetworkPanel: View {
 
     /// `origin` is the whole recording's start, which a request's timing
     /// card counts from while the waterfall shows only part of it.
-    private func grid(_ rows: [DeveloperToolsSession.Request], timing: DeveloperNetworkTiming, origin: Double,
-                      width: CGFloat, namesOnly: Bool = false) -> some View {
+    private func grid(
+        _ rows: [DeveloperToolsSession.Request],
+        timing: DeveloperNetworkTiming,
+        origin: Double,
+        width: CGFloat,
+        namesOnly: Bool = false
+    ) -> some View {
         let columns: [DeveloperNetworkListColumn] = namesOnly
             ? [DeveloperNetworkListColumn.standard(.name)] : fitted(width: width)
         let graph: (initiators: Set<String>, initiated: Set<String>)? = shiftGraph()
@@ -788,9 +878,16 @@ private struct DeveloperNetworkPanel: View {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             switch entry {
                             case .request(let row):
-                                requestRow(row, index: index, columns: columns, timing: timing, origin: origin,
-                                           rows: rows, graph: graph)
-                                    .id(row.id)
+                                requestRow(
+                                    row,
+                                    index: index,
+                                    columns: columns,
+                                    timing: timing,
+                                    origin: origin,
+                                    rows: rows,
+                                    graph: graph
+                                )
+                                .id(row.id)
                             case .frame(let group):
                                 frameRow(group)
                                     .id(entry.id)
@@ -867,8 +964,10 @@ private struct DeveloperNetworkPanel: View {
             + options.requestHeaderColumns.map(DeveloperNetworkListColumn.requestHeader)
         if options.columns.contains(.waterfall) { columns.append(.standard(.waterfall)) }
         func used() -> CGFloat { columns.compactMap(columnWidth).reduce(0, +) + 150 }
-        while used() > width,
-              let drop = columns.lastIndex(where: { $0 != .standard(.name) && $0 != .standard(.waterfall) }) {
+        while
+            used() > width,
+            let drop = columns.lastIndex(where: { $0 != .standard(.name) && $0 != .standard(.waterfall) })
+        {
             columns.remove(at: drop)
         }
         if used() > width { columns.removeAll { $0 == .standard(.waterfall) } }
@@ -889,7 +988,9 @@ private struct DeveloperNetworkPanel: View {
     private func header(_ column: DeveloperNetworkListColumn) -> some View {
         Button {
             if options.sort == column {
-                if options.ascending { options.ascending = false } else { options.sort = nil; options.ascending = true }
+                if options.ascending { options.ascending = false } else { options.sort = nil
+                    options.ascending = true
+                }
             } else {
                 options.sort = column
                 options.ascending = true
@@ -909,8 +1010,10 @@ private struct DeveloperNetworkPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(column == .standard(.waterfall) ? "Sort by " + options.waterfallSort.rawValue
-              : "Sort by " + column.title + (column.note.map { "\n" + $0 } ?? ""))
+        .help(
+            column == .standard(.waterfall) ? "Sort by " + options.waterfallSort.rawValue
+                : "Sort by " + column.title + (column.note.map { "\n" + $0 } ?? "")
+        )
         .accessibilityIdentifier("developer-network-column-\(column.title.lowercased())")
     }
 
@@ -924,20 +1027,27 @@ private struct DeveloperNetworkPanel: View {
             .frame(width: 6)
             .contentShape(Rectangle())
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { value in
-                    let start: CGFloat
-                    if let resizing, resizing.key == target.key {
-                        start = resizing.start
-                    } else {
-                        start = columnWidth(target) ?? 0
-                        resizing = Resize(key: target.key, start: start)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        let start: CGFloat
+                        if let resizing, resizing.key == target.key {
+                            start = resizing.start
+                        } else {
+                            start = columnWidth(target) ?? 0
+                            resizing = Resize(key: target.key, start: start)
+                        }
+                        let range = DeveloperNetworkListColumn.widths
+                        options.columnWidths[target.key] = min(
+                            range.upperBound,
+                            max(
+                                range.lowerBound,
+                                start + sign * value.translation.width
+                            )
+                        )
                     }
-                    let range = DeveloperNetworkListColumn.widths
-                    options.columnWidths[target.key] = min(range.upperBound,
-                                                           max(range.lowerBound, start + sign * value.translation.width))
-                }
-                .onEnded { _ in resizing = nil })
+                    .onEnded { _ in resizing = nil }
+            )
             .accessibilityLabel("Resize " + target.title)
     }
 
@@ -957,18 +1067,23 @@ private struct DeveloperNetworkPanel: View {
                     .frame(width: 7)
                     .contentShape(Rectangle())
                     .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { value in
-                            let start: CGFloat
-                            if let resizing, resizing.key == "list" {
-                                start = resizing.start
-                            } else {
-                                start = current
-                                resizing = Resize(key: "list", start: start)
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start: CGFloat
+                                if let resizing, resizing.key == "list" {
+                                    start = resizing.start
+                                } else {
+                                    start = current
+                                    resizing = Resize(key: "list", start: start)
+                                }
+                                options.listWidth = min(
+                                    max(120, start + value.translation.width),
+                                    max(120, total - 200)
+                                )
                             }
-                            options.listWidth = min(max(120, start + value.translation.width), max(120, total - 200))
-                        }
-                        .onEnded { _ in resizing = nil })
+                            .onEnded { _ in resizing = nil }
+                    )
             }
             .zIndex(1)
             .accessibilityLabel("Resize request list")
@@ -979,7 +1094,9 @@ private struct DeveloperNetworkPanel: View {
     /// Up and Down, Page Up and Down, Home and End in the list, as in
     /// Chrome: the selection moves, its tabs follow on the same tab, and
     /// the list scrolls to keep it in view.
-    private func key(_ press: KeyPress, rows: [DeveloperToolsSession.Request], reader: ScrollViewProxy) -> KeyPress.Result {
+    private func key(_ press: KeyPress, rows: [DeveloperToolsSession.Request], reader: ScrollViewProxy) -> KeyPress
+        .Result
+    {
         guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         let move: DeveloperNetworkKeyboard.Move
         switch press.key {
@@ -1016,12 +1133,19 @@ private struct DeveloperNetworkPanel: View {
     /// While Shift is held over a row: its initiators and what it
     /// initiated, as Chrome tints them.
     private func shiftGraph() -> (initiators: Set<String>, initiated: Set<String>)? {
-        guard shift.held, let hovered, let request = session.requests.first(where: { $0.id == hovered }) else { return nil }
+        guard
+            shift.held,
+            let hovered,
+            let request = session.requests.first(where: { $0.id == hovered }) else { return nil }
         return DeveloperNetworkInitiators.graph(for: request, in: session.requests)
     }
 
-    private func rowBackground(_ row: DeveloperToolsSession.Request, index: Int, selected: Bool,
-                               graph: (initiators: Set<String>, initiated: Set<String>)?) -> Color {
+    private func rowBackground(
+        _ row: DeveloperToolsSession.Request,
+        index: Int,
+        selected: Bool,
+        graph: (initiators: Set<String>, initiated: Set<String>)?
+    ) -> Color {
         if selected { return DeveloperToolsStyle.selected }
         if graph?.initiators.contains(row.id) == true { return Self.initiatorTint }
         if graph?.initiated.contains(row.id) == true { return Self.initiatedTint }
@@ -1053,9 +1177,15 @@ private struct DeveloperNetworkPanel: View {
         })
     }
 
-    private func requestRow(_ row: DeveloperToolsSession.Request, index: Int, columns: [DeveloperNetworkListColumn],
-                            timing: DeveloperNetworkTiming, origin: Double, rows: [DeveloperToolsSession.Request],
-                            graph: (initiators: Set<String>, initiated: Set<String>)?) -> some View {
+    private func requestRow(
+        _ row: DeveloperToolsSession.Request,
+        index: Int,
+        columns: [DeveloperNetworkListColumn],
+        timing: DeveloperNetworkTiming,
+        origin: Double,
+        rows: [DeveloperToolsSession.Request],
+        graph: (initiators: Set<String>, initiated: Set<String>)?
+    ) -> some View {
         let selected = row.id == options.selection
         let extra = tools.extras[row.id]
         let height = rowHeight
@@ -1078,8 +1208,15 @@ private struct DeveloperNetworkPanel: View {
         .accessibilityAction { select(row.id) }
         .help(row.url)
         .contextMenu {
-            DeveloperNetworkRowMenu(session: session, tools: tools, options: $options, request: row, rows: rows,
-                                    filtered: rows.count != session.requests.count, columns: columns) {
+            DeveloperNetworkRowMenu(
+                session: session,
+                tools: tools,
+                options: $options,
+                request: row,
+                rows: rows,
+                filtered: rows.count != session.requests.count,
+                columns: columns
+            ) {
                 managingHeaders = true
             }
         }
@@ -1091,7 +1228,12 @@ private struct DeveloperNetworkPanel: View {
     private func groupedEntries(_ rows: [DeveloperToolsSession.Request]) -> [DeveloperNetworkFrameGroups.Entry] {
         guard options.groupByFrame else { return rows.map { .request($0) } }
         let main = DeveloperNetworkFrameGroups.mainFrame(tools.frames, requests: session.requests)
-        return DeveloperNetworkFrameGroups.entries(rows, frames: tools.frames, main: main, expanded: options.expandedFrames)
+        return DeveloperNetworkFrameGroups.entries(
+            rows,
+            frames: tools.frames,
+            main: main,
+            expanded: options.expandedFrames
+        )
     }
 
     /// What the frame names are read again for: the frames requests came from.
@@ -1102,7 +1244,8 @@ private struct DeveloperNetworkPanel: View {
     /// A frame's row, which a click opens or closes, as Chrome's group rows.
     private func frameRow(_ group: DeveloperNetworkFrameGroups.Group) -> some View {
         Button {
-            if group.expanded { options.expandedFrames.remove(group.id) } else { options.expandedFrames.insert(group.id) }
+            if group.expanded { options.expandedFrames.remove(group.id) }
+            else { options.expandedFrames.insert(group.id) }
         } label: {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                 Image(systemName: group.expanded ? "chevron.down" : "chevron.right")
@@ -1128,14 +1271,22 @@ private struct DeveloperNetworkPanel: View {
         .accessibilityValue(group.expanded ? "Expanded" : "Collapsed")
     }
 
-    private func tableCell<Content: View>(_ column: DeveloperNetworkListColumn, height: CGFloat,
-                                          @ViewBuilder content: () -> Content) -> some View {
+    private func tableCell<Content: View>(
+        _ column: DeveloperNetworkListColumn,
+        height: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         let width = columnWidth(column)
         return content()
             .lineLimit(1)
             .padding(.horizontal, DeveloperToolsStyle.gutter)
-            .frame(minWidth: width ?? 0, maxWidth: width ?? .infinity, minHeight: height, maxHeight: height,
-                   alignment: column.numeric ? .trailing : .leading)
+            .frame(
+                minWidth: width ?? 0,
+                maxWidth: width ?? .infinity,
+                minHeight: height,
+                maxHeight: height,
+                alignment: column.numeric ? .trailing : .leading
+            )
             .overlay(alignment: .trailing) { verticalRule }
     }
 
@@ -1156,16 +1307,23 @@ private struct DeveloperNetworkPanel: View {
     }
 
     @ViewBuilder
-    private func cell(_ column: DeveloperNetworkListColumn, row: DeveloperToolsSession.Request,
-                      extra: DeveloperNetworkTools.Extra?, timing: DeveloperNetworkTiming, origin: Double) -> some View {
+    private func cell(
+        _ column: DeveloperNetworkListColumn,
+        row: DeveloperToolsSession.Request,
+        extra: DeveloperNetworkTools.Extra?,
+        timing: DeveloperNetworkTiming,
+        origin: Double
+    ) -> some View {
         switch column {
         case .header, .requestHeader:
-            Text(DeveloperNetworkListColumn.value(column, row, extra)).foregroundStyle(.secondary).truncationMode(.middle)
+            Text(DeveloperNetworkListColumn.value(column, row, extra)).foregroundStyle(.secondary)
+                .truncationMode(.middle)
         case .standard(let standard):
             switch standard {
             case .name:
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                    Image(systemName: extra?.blocked == true ? "nosign" : "doc").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Image(systemName: extra?.blocked == true ? "nosign" : "doc").font(.system(size: 10))
+                        .foregroundStyle(.secondary)
                         .overlay(alignment: .bottomTrailing) {
                             // Chrome's purple dot: served with Local Overrides.
                             if extra?.servedWithOverrides == true {
@@ -1177,19 +1335,32 @@ private struct DeveloperNetworkPanel: View {
                     lines(Text(row.name).truncationMode(.middle), DeveloperNetworkColumn.folder(row.url))
                 }
             case .size:
-                lines(Text(size(row, extra: extra)).monospacedDigit(),
-                      extra?.resourceSize.map(Self.byteCount), trailing: true)
+                lines(
+                    Text(size(row, extra: extra)).monospacedDigit(),
+                    extra?.resourceSize.map(Self.byteCount),
+                    trailing: true
+                )
             case .time:
-                lines(Text(row.time.map(Self.duration) ?? (row.failure == nil ? "(pending)" : "—")).monospacedDigit(),
-                      DeveloperNetworkColumn.latency(row).map(Self.duration), trailing: true)
+                lines(
+                    Text(row.time.map(Self.duration) ?? (row.failure == nil ? "(pending)" : "—")).monospacedDigit(),
+                    DeveloperNetworkColumn.latency(row).map(Self.duration),
+                    trailing: true
+                )
             case .status:
-                lines(Text(DeveloperNetworkColumn.value(.status, row, extra)).monospacedDigit(),
-                      row.failure ?? row.statusText, trailing: true)
-                    .help(row.failure ?? row.statusText ?? "")
+                lines(
+                    Text(DeveloperNetworkColumn.value(.status, row, extra)).monospacedDigit(),
+                    row.failure ?? row.statusText,
+                    trailing: true
+                )
+                .help(row.failure ?? row.statusText ?? "")
             case .initiator:
-                lines(initiator(row, extra: extra), row.initiatorType.map { $0.prefix(1).uppercased() + $0.dropFirst() })
+                lines(
+                    initiator(row, extra: extra),
+                    row.initiatorType.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+                )
             case .path, .domain, .remoteAddress:
-                Text(DeveloperNetworkColumn.value(standard, row, extra)).foregroundStyle(.secondary).truncationMode(.middle)
+                Text(DeveloperNetworkColumn.value(standard, row, extra)).foregroundStyle(.secondary)
+                    .truncationMode(.middle)
             case .waterfall:
                 waterfall(row, extra: extra, timing: timing, origin: origin)
             default:
@@ -1200,8 +1371,12 @@ private struct DeveloperNetworkPanel: View {
 
     /// The waterfall bar. Resting on it shows the request's timing, and a
     /// click opens its Timing tab, as in Chrome.
-    private func waterfall(_ row: DeveloperToolsSession.Request, extra: DeveloperNetworkTools.Extra?,
-                           timing: DeveloperNetworkTiming, origin: Double) -> some View {
+    private func waterfall(
+        _ row: DeveloperToolsSession.Request,
+        extra: DeveloperNetworkTools.Extra?,
+        timing: DeveloperNetworkTiming,
+        origin: Double
+    ) -> some View {
         let segments = DeveloperNetworkTiming.segments(for: row)
         let timingCard = HoverCard.timing(row.id)
         return GeometryReader { space in
@@ -1214,15 +1389,22 @@ private struct DeveloperNetworkPanel: View {
                     context.stroke(line, with: .color(DeveloperToolsStyle.rule.opacity(0.35)), lineWidth: 0.5)
                 }
                 marks(timing: timing, context: context, area: CGRect(origin: .zero, size: size))
-                draw(segments, timing: timing, context: context,
-                     area: CGRect(x: 0, y: (size.height - 6) / 2, width: size.width, height: 6), failed: row.failed,
-                     kind: colorCodeTypes ? DeveloperRequestKind(row) : nil)
+                draw(
+                    segments,
+                    timing: timing,
+                    context: context,
+                    area: CGRect(x: 0, y: (size.height - 6) / 2, width: size.width, height: 6),
+                    failed: row.failed,
+                    kind: colorCodeTypes ? DeveloperRequestKind(row) : nil
+                )
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let point):
-                    if Self.bar(segments, timing: timing, width: space.size.width, contains: point.x) { enter(timingCard) }
+                    if
+                        Self
+                            .bar(segments, timing: timing, width: space.size.width, contains: point.x) { enter(timingCard) }
                     else { leave(timingCard) }
                 case .ended:
                     leave(timingCard)
@@ -1240,10 +1422,17 @@ private struct DeveloperNetworkPanel: View {
     }
 
     /// Whether `x` is on the request's bar, give or take a few points.
-    private static func bar(_ segments: [DeveloperNetworkTiming.Segment], timing: DeveloperNetworkTiming,
-                            width: CGFloat, contains x: CGFloat) -> Bool {
-        guard let first = segments.map(\.start).min(), let last = segments.map(\.end).max(),
-              last >= timing.origin, first <= timing.end else { return false }
+    private static func bar(
+        _ segments: [DeveloperNetworkTiming.Segment],
+        timing: DeveloperNetworkTiming,
+        width: CGFloat,
+        contains x: CGFloat
+    ) -> Bool {
+        guard
+            let first = segments.map(\.start).min(),
+            let last = segments.map(\.end).max(),
+            last >= timing.origin,
+            first <= timing.end else { return false }
         let low = timing.fraction(first) * width
         let high = max(low + 2, timing.fraction(last) * width)
         return x >= low - 3 && x <= high + 3
@@ -1261,8 +1450,11 @@ private struct DeveloperNetworkPanel: View {
         }
     }
 
-    private func initiatorLink(_ row: DeveloperToolsSession.Request, url: String,
-                               extra: DeveloperNetworkTools.Extra?) -> some View {
+    private func initiatorLink(
+        _ row: DeveloperToolsSession.Request,
+        url: String,
+        extra: DeveloperNetworkTools.Extra?
+    ) -> some View {
         typealias Frame = DeveloperRequestDetails.StackFrame
         let frames: [Frame] = extra?.initiatorStack ?? []
         // In the authored file when the script has a source map, as Chrome's column reads.
@@ -1303,8 +1495,11 @@ private struct DeveloperNetworkPanel: View {
 
     // MARK: Summary
 
-    private func status(_ rows: [DeveloperToolsSession.Request], all: [DeveloperToolsSession.Request],
-                        timing: DeveloperNetworkTiming) -> some View {
+    private func status(
+        _ rows: [DeveloperToolsSession.Request],
+        all: [DeveloperToolsSession.Request],
+        timing: DeveloperNetworkTiming
+    ) -> some View {
         func transferred(_ list: [DeveloperToolsSession.Request]) -> Int {
             list.reduce(0) { $0 + ($1.cached ? 0 : max(0, $1.bytes ?? 0)) }
         }
@@ -1316,11 +1511,15 @@ private struct DeveloperNetworkPanel: View {
         return HStack(spacing: DeveloperToolsStyle.gutter) {
             Text(filtered ? "\(rows.count) / \(all.count) requests" : "\(all.count) requests")
             verticalRule.frame(height: 10)
-            Text(filtered ? "\(Self.byteCount(transferred(rows))) / \(Self.byteCount(transferred(all))) transferred"
-                 : "\(Self.byteCount(transferred(all))) transferred")
+            Text(
+                filtered ? "\(Self.byteCount(transferred(rows))) / \(Self.byteCount(transferred(all))) transferred"
+                    : "\(Self.byteCount(transferred(all))) transferred"
+            )
             verticalRule.frame(height: 10)
-            Text(filtered ? "\(Self.byteCount(resources(rows))) / \(Self.byteCount(resources(all))) resources"
-                 : "\(Self.byteCount(resources(all))) resources")
+            Text(
+                filtered ? "\(Self.byteCount(resources(rows))) / \(Self.byteCount(resources(all))) resources"
+                    : "\(Self.byteCount(resources(all))) resources"
+            )
             if let finish, finish >= 0 {
                 verticalRule.frame(height: 10)
                 Text("Finish: " + Self.seconds(finish))
@@ -1372,8 +1571,12 @@ private struct DeveloperNetworkPanel: View {
 
     static func seconds(_ milliseconds: Double) -> String { DeveloperFormat.seconds(milliseconds) }
 
-    private func icon(_ symbol: String, _ label: String, color: Color = .secondary,
-                      action: @escaping () -> Void) -> some View {
+    private func icon(
+        _ symbol: String,
+        _ label: String,
+        color: Color = .secondary,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .medium))
                 .foregroundStyle(color)
@@ -1411,8 +1614,14 @@ private struct DeveloperNetworkPanel: View {
 
     /// A request's bar. With `kind`, the download part (or the whole bar,
     /// when only its recorded time is known) takes the type's colour.
-    private func draw(_ segments: [DeveloperNetworkTiming.Segment], timing: DeveloperNetworkTiming,
-                      context: GraphicsContext, area: CGRect, failed: Bool, kind: DeveloperRequestKind? = nil) {
+    private func draw(
+        _ segments: [DeveloperNetworkTiming.Segment],
+        timing: DeveloperNetworkTiming,
+        context: GraphicsContext,
+        area: CGRect,
+        failed: Bool,
+        kind: DeveloperRequestKind? = nil
+    ) {
         for segment in segments {
             // Outside the span the ruler shows, as when part of the overview
             // is chosen: not drawn, rather than piled at an edge.
@@ -1420,8 +1629,10 @@ private struct DeveloperNetworkPanel: View {
             let x = min(max(0, area.width - 2), timing.fraction(segment.start) * area.width)
             let end = timing.fraction(segment.end) * area.width
             let rect = CGRect(x: area.minX + x, y: area.minY, width: max(2, end - x), height: area.height)
-            context.fill(Path(roundedRect: rect, cornerRadius: 1),
-                         with: .color(failed ? .red.opacity(0.76) : barColor(segment.phase, kind: kind)))
+            context.fill(
+                Path(roundedRect: rect, cornerRadius: 1),
+                with: .color(failed ? .red.opacity(0.76) : barColor(segment.phase, kind: kind))
+            )
         }
     }
 }
@@ -1494,8 +1705,9 @@ private struct DeveloperNetworkRowMenu: View {
                 .disabled(request.url.hasPrefix("blob:"))
             Button("Copy as fetch") { tools.copy(request, as: { DeveloperRequestCopy.fetch($0) }) }
                 .disabled(request.url.hasPrefix("blob:"))
-            Button("Copy as fetch (Node.js)") { tools.copy(request, as: { DeveloperRequestCopy.fetch($0, node: true) }) }
-                .disabled(request.url.hasPrefix("blob:"))
+            Button("Copy as fetch (Node.js)") { tools.copy(request, as: { DeveloperRequestCopy.fetch($0, node: true) })
+            }
+            .disabled(request.url.hasPrefix("blob:"))
             Divider()
             Button("Copy request headers") { tools.copy(request, as: DeveloperRequestCopy.requestHeaders) }
             if request.status != nil {
@@ -1507,7 +1719,8 @@ private struct DeveloperNetworkRowMenu: View {
             Button("Copy stack trace") { tools.copy(request, as: { $0.stack.joined(separator: "\n") }) }
             Divider()
             Button(filtered ? "Copy all listed URLs" : "Copy all URLs") {
-                DeveloperNetworkTools.copy(rows.filter { !$0.url.hasPrefix("blob:") }.map(\.url).joined(separator: "\n"))
+                DeveloperNetworkTools
+                    .copy(rows.filter { !$0.url.hasPrefix("blob:") }.map(\.url).joined(separator: "\n"))
             }
             Button(filtered ? "Copy all listed as cURL" : "Copy all as cURL") {
                 tools.copyAll(rows, separator: " ;\n") { DeveloperRequestCopy.curl($0) }
@@ -1524,7 +1737,10 @@ private struct DeveloperNetworkRowMenu: View {
             Button(filtered ? "Copy all listed as HAR (sanitized)" : "Copy all as HAR (sanitized)") {
                 tools.copyHAR(rows, sanitize: true)
             }
-            Button(filtered ? "Copy all listed as HAR (with sensitive data)" : "Copy all as HAR (with sensitive data)") {
+            Button(
+                filtered ? "Copy all listed as HAR (with sensitive data)" :
+                    "Copy all as HAR (with sensitive data)"
+            ) {
                 tools.copyHAR(rows, sanitize: false)
             }
         }
@@ -1552,7 +1768,8 @@ private struct DeveloperNetworkRowMenu: View {
                     options.sort = column
                     options.ascending = true
                 } label: {
-                    if options.sort == column { Label(column.title, systemImage: "checkmark") } else { Text(column.title) }
+                    if options.sort == column { Label(column.title, systemImage: "checkmark") }
+                    else { Text(column.title) }
                 }
             }
         }

@@ -15,19 +15,20 @@ extension DeveloperToolsSession {
 
     func consoleFunctionDefinition(objectId: String, targetID: String?) async throws -> FunctionDefinition? {
         let reply = try await command("Debugger.getFunctionDetails", ["functionId": objectId], targetID: targetID)
-        guard let details = reply["details"] as? [String: Any],
-              let location = details["location"] as? [String: Any],
-              let scriptID = location["scriptId"] as? String else { return nil }
+        guard
+            let details = reply["details"] as? [String: Any],
+            let location = details["location"] as? [String: Any],
+            let scriptID = location["scriptId"] as? String else { return nil }
         let line = location["lineNumber"] as? Int ?? 0
         let column = location["columnNumber"] as? Int ?? 0
         // The frontend's debugger knows every parsed script by its id.
         let url = try await bridge("""
-            const owner = target == null ? WI.mainTarget
-                : (WI.targetManager?.targetForIdentifier?.(target) ?? WI.mainTarget);
-            const script = WI.debuggerManager?.scriptForIdentifier?.(scriptId, owner)
-                ?? WI.debuggerManager?.scriptForIdentifier?.(scriptId, WI.mainTarget);
-            return script?.url || script?.sourceURL || "";
-            """, ["scriptId": scriptID, "target": targetID as Any? ?? NSNull()]) as? String ?? ""
+        const owner = target == null ? WI.mainTarget
+            : (WI.targetManager?.targetForIdentifier?.(target) ?? WI.mainTarget);
+        const script = WI.debuggerManager?.scriptForIdentifier?.(scriptId, owner)
+            ?? WI.debuggerManager?.scriptForIdentifier?.(scriptId, WI.mainTarget);
+        return script?.url || script?.sourceURL || "";
+        """, ["scriptId": scriptID, "target": targetID as Any? ?? NSNull()]) as? String ?? ""
         guard !url.isEmpty else { return nil }
         if let original = sourceMaps.original(url: url, line: line, column: column) {
             return FunctionDefinition(url: original.url, line: original.line + 1, column: original.column + 1)

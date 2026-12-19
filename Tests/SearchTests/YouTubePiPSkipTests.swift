@@ -50,9 +50,20 @@ final class YouTubePiPSkipTests: XCTestCase {
         context.evaluateScript("visibility = 'hidden'") // Float's own stylesheet
         XCTAssertTrue(context.evaluateScript(available).toBool())
         XCTAssertTrue(context.evaluateScript("key === null").toBool())
-        for condition in ["ad = false", "disabled = true", "laidOut = false", "opacity = '0'", "floated = false",
-                          "occupied = true", "location.hostname = 'accounts.youtube.com'"] {
-            context.evaluateScript("ad = true; disabled = false; laidOut = true; opacity = '1'; floated = true; occupied = false; " + condition)
+        for condition in [
+            "ad = false",
+            "disabled = true",
+            "laidOut = false",
+            "opacity = '0'",
+            "floated = false",
+            "occupied = true",
+            "location.hostname = 'accounts.youtube.com'",
+        ] {
+            context
+                .evaluateScript(
+                    "ad = true; disabled = false; laidOut = true; opacity = '1'; floated = true; occupied = false; " +
+                        condition
+                )
             XCTAssertFalse(context.evaluateScript(arm).toBool(), condition)
         }
         XCTAssertTrue(context.evaluateScript("key === null").toBool())

@@ -37,8 +37,13 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
                 let text = piece.trimmingCharacters(in: .whitespaces)
                 guard !text.isEmpty else { continue }
                 let pair = split(text)
-                cookies.append(DeveloperRequestCookie(id: cookies.count, kind: .request, name: pair.name, value: pair.value,
-                                                      size: text.utf16.count))
+                cookies.append(DeveloperRequestCookie(
+                    id: cookies.count,
+                    kind: .request,
+                    name: pair.name,
+                    value: pair.value,
+                    size: text.utf16.count
+                ))
             }
         }
         return cookies
@@ -96,7 +101,13 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
         guard let first = parts.first else { return nil }
         let pair = split(first.trimmingCharacters(in: .whitespaces))
         guard !pair.name.isEmpty || !pair.value.isEmpty else { return nil }
-        var cookie = DeveloperRequestCookie(id: 0, kind: .response, name: pair.name, value: pair.value, size: line.utf16.count)
+        var cookie = DeveloperRequestCookie(
+            id: 0,
+            kind: .response,
+            name: pair.name,
+            value: pair.value,
+            size: line.utf16.count
+        )
         for part in parts.dropFirst() {
             let attribute = split(part.trimmingCharacters(in: .whitespaces))
             switch attribute.name.lowercased() {
@@ -107,7 +118,8 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
             case "httponly": cookie.httpOnly = true
             case "secure": cookie.secure = true
             case "samesite": cookie.sameSite = normalizedSameSite(attribute.value)
-            case "priority": cookie.priority = attribute.value.prefix(1).uppercased() + attribute.value.dropFirst().lowercased()
+            case "priority": cookie.priority = attribute.value.prefix(1).uppercased() + attribute.value.dropFirst()
+                .lowercased()
             case "partitioned": cookie.partitioned = true
             default: break
             }
@@ -117,8 +129,10 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
 
     private static func split(_ text: String) -> (name: String, value: String) {
         guard let equals = text.firstIndex(of: "=") else { return (text, "") }
-        return (text[..<equals].trimmingCharacters(in: .whitespaces),
-                text[text.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+        return (
+            text[..<equals].trimmingCharacters(in: .whitespaces),
+            text[text.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+        )
     }
 
     private static func normalizedSameSite(_ value: String) -> String {
@@ -159,8 +173,12 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
     }()
 
     private static let httpDates: [DateFormatter] = [
-        "EEE, dd MMM yyyy HH:mm:ss zzz", "EEE, dd-MMM-yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz",
-        "EEE, dd-MMM-yy HH:mm:ss zzz", "EEE MMM d HH:mm:ss yyyy", "dd MMM yyyy HH:mm:ss zzz",
+        "EEE, dd MMM yyyy HH:mm:ss zzz",
+        "EEE, dd-MMM-yyyy HH:mm:ss zzz",
+        "EEEE, dd-MMM-yy HH:mm:ss zzz",
+        "EEE, dd-MMM-yy HH:mm:ss zzz",
+        "EEE MMM d HH:mm:ss yyyy",
+        "dd MMM yyyy HH:mm:ss zzz",
     ].map { format in
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -179,7 +197,6 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
     }
 }
 
-
 /// Chrome's cookie table: Name, Value, Domain, Path, Expires / Max-Age,
 /// Size, HttpOnly, Secure, SameSite and Priority, sortable by any column,
 /// rows selectable and copyable.
@@ -197,13 +214,31 @@ struct DeveloperCookieTable: View {
             TableColumn("Value", value: \DeveloperRequestCookie.value) { cell($0.value) }.width(min: 60, ideal: 160)
             TableColumn("Domain", value: \DeveloperRequestCookie.domain) { cell($0.domain) }.width(min: 40, ideal: 100)
             TableColumn("Path", value: \DeveloperRequestCookie.path) { cell($0.path) }.width(min: 30, ideal: 50)
-            TableColumn("Expires / Max-Age", value: \DeveloperRequestCookie.expiresText) { cell($0.expiresText) }.width(min: 60, ideal: 150)
-            TableColumn("Size", value: \DeveloperRequestCookie.size) { cell("\($0.size)").frame(maxWidth: .infinity, alignment: .trailing) }
-                .width(min: 30, ideal: 40)
-            TableColumn("HttpOnly", value: \DeveloperRequestCookie.httpOnlyText) { cell($0.httpOnlyText) }.width(min: 30, ideal: 55)
-            TableColumn("Secure", value: \DeveloperRequestCookie.secureText) { cell($0.secureText) }.width(min: 30, ideal: 50)
-            TableColumn("SameSite", value: \DeveloperRequestCookie.sameSite) { cell($0.sameSite) }.width(min: 30, ideal: 60)
-            TableColumn("Priority", value: \DeveloperRequestCookie.priority) { cell($0.priority) }.width(min: 30, ideal: 55)
+            TableColumn("Expires / Max-Age", value: \DeveloperRequestCookie.expiresText) { cell($0.expiresText) }.width(
+                min: 60,
+                ideal: 150
+            )
+            TableColumn("Size", value: \DeveloperRequestCookie.size) { cell("\($0.size)").frame(
+                maxWidth: .infinity,
+                alignment: .trailing
+            ) }
+            .width(min: 30, ideal: 40)
+            TableColumn("HttpOnly", value: \DeveloperRequestCookie.httpOnlyText) { cell($0.httpOnlyText) }.width(
+                min: 30,
+                ideal: 55
+            )
+            TableColumn("Secure", value: \DeveloperRequestCookie.secureText) { cell($0.secureText) }.width(
+                min: 30,
+                ideal: 50
+            )
+            TableColumn("SameSite", value: \DeveloperRequestCookie.sameSite) { cell($0.sameSite) }.width(
+                min: 30,
+                ideal: 60
+            )
+            TableColumn("Priority", value: \DeveloperRequestCookie.priority) { cell($0.priority) }.width(
+                min: 30,
+                ideal: 55
+            )
         }
         .contextMenu(forSelectionType: DeveloperRequestCookie.ID.self) { ids in menu(ids) }
         .font(.system(size: 11))

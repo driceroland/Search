@@ -116,8 +116,12 @@ enum DeveloperJSONValue: Equatable, Sendable {
                 }
                 skipSpace()
                 guard index < bytes.count else { return nil }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "}") { index += 1; break }
+                if bytes[index] == UInt8(ascii: ",") { index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "}") { index += 1
+                    break
+                }
                 return nil
             }
             return .object(DeveloperJSONValue.javaScriptOrder(members))
@@ -140,8 +144,12 @@ enum DeveloperJSONValue: Equatable, Sendable {
                 items.append(item)
                 skipSpace()
                 guard index < bytes.count else { return nil }
-                if bytes[index] == UInt8(ascii: ",") { index += 1; continue }
-                if bytes[index] == UInt8(ascii: "]") { index += 1; break }
+                if bytes[index] == UInt8(ascii: ",") { index += 1
+                    continue
+                }
+                if bytes[index] == UInt8(ascii: "]") { index += 1
+                    break
+                }
                 return nil
             }
             return .array(items)
@@ -190,8 +198,12 @@ enum DeveloperJSONValue: Equatable, Sendable {
                 case UInt8(ascii: "u"):
                     guard var unit = hex4() else { return nil }
                     var scalar: Unicode.Scalar?
-                    if (0xD800...0xDBFF).contains(unit), index + 1 < bytes.count,
-                       bytes[index] == UInt8(ascii: "\\"), bytes[index + 1] == UInt8(ascii: "u") {
+                    if
+                        (0xD800...0xDBFF).contains(unit),
+                        index + 1 < bytes.count,
+                        bytes[index] == UInt8(ascii: "\\"),
+                        bytes[index + 1] == UInt8(ascii: "u")
+                    {
                         let save = index
                         index += 2
                         if let low = hex4(), (0xDC00...0xDFFF).contains(low) {
@@ -250,7 +262,9 @@ enum DeveloperJSONValue: Equatable, Sendable {
             }
             if index < bytes.count, bytes[index] == UInt8(ascii: "e") || bytes[index] == UInt8(ascii: "E") {
                 index += 1
-                if index < bytes.count, bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") { index += 1 }
+                if
+                    index < bytes.count,
+                    bytes[index] == UInt8(ascii: "+") || bytes[index] == UInt8(ascii: "-") { index += 1 }
                 guard digits() > 0 else { return nil }
             }
             return .number(String(decoding: bytes[start..<index], as: UTF8.self))
@@ -266,10 +280,13 @@ enum DeveloperJSONValue: Equatable, Sendable {
     }
 
     static func arrayIndex(_ key: String) -> UInt32? {
-        guard let first = key.utf8.first, key.utf8.count <= 10,
-              key.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }),
-              first != UInt8(ascii: "0") || key == "0",
-              let value = UInt64(key), value < 4_294_967_295 else { return nil }
+        guard
+            let first = key.utf8.first,
+            key.utf8.count <= 10,
+            key.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }),
+            first != UInt8(ascii: "0") || key == "0",
+            let value = UInt64(key),
+            value < 4_294_967_295 else { return nil }
         return UInt32(value)
     }
 
@@ -290,7 +307,8 @@ enum DeveloperJSONValue: Equatable, Sendable {
         case .object(let members):
             if members.isEmpty { return "{}" }
             let inner = String(repeating: " ", count: indent + 2)
-            return "{\n" + members.map { inner + DeveloperJSON.quote($0.key) + ": " + $0.value.pretty(indent: indent + 2) }
+            return "{\n" + members
+                .map { inner + DeveloperJSON.quote($0.key) + ": " + $0.value.pretty(indent: indent + 2) }
                 .joined(separator: ",\n") + "\n" + String(repeating: " ", count: indent) + "}"
         }
     }
@@ -347,19 +365,28 @@ enum DeveloperJSONValue: Equatable, Sendable {
         case .bool(let flag): return (flag ? "true" : "false").utf16.count <= limit ? (flag ? "true" : "false") : nil
         case .null: return limit >= 4 ? "null" : nil
         case .array(let items):
-            return Self.concatenate("[", "]", count: items.count, limit: limit) { index, room in items[index].summary(limit: room) }
+            return Self
+                .concatenate("[", "]", count: items.count, limit: limit) { index, room in
+                    items[index].summary(limit: room)
+                }
         case .object(let members):
             return Self.concatenate("{", "}", count: members.count, limit: limit) { index, room in
                 let name = Self.displayKey(members[index].key) + ": "
-                guard room - name.utf16.count >= 0,
-                      let value = members[index].value.summary(limit: room - name.utf16.count) else { return nil }
+                guard
+                    room - name.utf16.count >= 0,
+                    let value = members[index].value.summary(limit: room - name.utf16.count) else { return nil }
                 return name + value
             }
         }
     }
 
-    private static func concatenate(_ prefix: String, _ suffix: String, count: Int, limit: Int,
-                                     item: (Int, Int) -> String?) -> String? {
+    private static func concatenate(
+        _ prefix: String,
+        _ suffix: String,
+        count: Int,
+        limit: Int,
+        item: (Int, Int) -> String?
+    ) -> String? {
         let previewCharacters = 100
         var buffer = prefix
         var length = prefix.utf16.count
@@ -461,8 +488,13 @@ enum DeveloperJSONOutline {
         switch row.content {
         case .value(.object(let members)):
             return members.map { member in
-                Row(id: row.id + "\u{1}k" + member.key, depth: row.depth + 1, name: DeveloperJSONValue.displayKey(member.key),
-                    path: row.path + [.key(member.key)], content: .value(member.value))
+                Row(
+                    id: row.id + "\u{1}k" + member.key,
+                    depth: row.depth + 1,
+                    name: DeveloperJSONValue.displayKey(member.key),
+                    path: row.path + [.key(member.key)],
+                    content: .value(member.value)
+                )
             }
         case .value(.array(let items)):
             return elements(items, lower: 0, upper: items.count - 1, parent: row)
@@ -477,13 +509,23 @@ enum DeveloperJSONOutline {
         guard upper >= lower else { return [] }
         if let ranges = ranges(lower: lower, upper: upper) {
             return ranges.map { range in
-                Row(id: parent.id + "\u{1}r\(range.lower)-\(range.upper)", depth: parent.depth + 1, name: nil,
-                    path: parent.path, content: .range(items, lower: range.lower, upper: range.upper))
+                Row(
+                    id: parent.id + "\u{1}r\(range.lower)-\(range.upper)",
+                    depth: parent.depth + 1,
+                    name: nil,
+                    path: parent.path,
+                    content: .range(items, lower: range.lower, upper: range.upper)
+                )
             }
         }
         return (lower...upper).map { index in
-            Row(id: parent.id + "\u{1}i\(index)", depth: parent.depth + 1, name: String(index),
-                path: parent.path + [.index(index)], content: .value(items[index]))
+            Row(
+                id: parent.id + "\u{1}i\(index)",
+                depth: parent.depth + 1,
+                name: String(index),
+                path: parent.path + [.index(index)],
+                content: .value(items[index])
+            )
         }
     }
 
@@ -542,7 +584,8 @@ enum DeveloperJSONOutline {
     private static func isIdentifier(_ key: String) -> Bool {
         guard let first = key.unicodeScalars.first else { return false }
         let start = CharacterSet.letters.union(CharacterSet(charactersIn: "$_"))
-        let rest = start.union(.decimalDigits).union(.nonBaseCharacters).union(CharacterSet(charactersIn: "\u{200C}\u{200D}"))
+        let rest = start.union(.decimalDigits).union(.nonBaseCharacters)
+            .union(CharacterSet(charactersIn: "\u{200C}\u{200D}"))
         return start.contains(first) && key.unicodeScalars.dropFirst().allSatisfy { rest.contains($0) }
     }
 
@@ -619,7 +662,9 @@ struct DeveloperJSONTree: View {
         if row.expandable {
             Divider()
             Button("Expand recursively") { expanded.formUnion(DeveloperJSONOutline.expandableIDs(under: row)) }
-            Button("Collapse children") { expanded.subtract(DeveloperJSONOutline.expandableIDs(under: row).filter { $0 != row.id }) }
+            Button("Collapse children") {
+                expanded.subtract(DeveloperJSONOutline.expandableIDs(under: row).filter { $0 != row.id })
+            }
         }
     }
 
@@ -654,7 +699,8 @@ struct DeveloperJSONTree: View {
             var text: AttributedString
             switch value {
             case .string(let string):
-                let shown = string.utf16.count > Self.longestString ? String(string.prefix(Self.longestString)) + "\u{2026}" : string
+                let shown = string.utf16.count > Self
+                    .longestString ? String(string.prefix(Self.longestString)) + "\u{2026}" : string
                 text = AttributedString("\"" + shown.replacingOccurrences(of: "\n", with: "\u{21B5}") + "\"")
                 text.foregroundColor = ConsoleTheme.string
             case .number(let raw):

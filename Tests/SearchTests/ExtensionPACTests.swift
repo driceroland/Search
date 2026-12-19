@@ -5,7 +5,6 @@ import XCTest
 /// A PAC script as Search runs it (ExtensionPAC.swift): apart from Search,
 /// with the helpers PAC expects, and stopped by the clock.
 final class ExtensionPACTests: XCTestCase {
-
     /// What Tailchrome sets while its helper's sign-in is still to come:
     /// everything to a port nothing listens on, but its probe to the helper.
     static let tailchrome = #"""
@@ -22,9 +21,15 @@ final class ExtensionPACTests: XCTestCase {
     """#
 
     func testTailchromesPACScript() async throws {
-        let rules = try XCTUnwrap(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": Self.tailchrome, "mandatory": true]]))
+        let rules = try XCTUnwrap(try ExtensionProxyRules.read([
+            "mode": "pac_script",
+            "pacScript": ["data": Self.tailchrome, "mandatory": true],
+        ]))
         XCTAssertTrue(rules.mandatory)
-        var routes = await rules.routes(url: "http://tailchrome-proxy-auth.invalid/", host: "tailchrome-proxy-auth.invalid")
+        var routes = await rules.routes(
+            url: "http://tailchrome-proxy-auth.invalid/",
+            host: "tailchrome-proxy-auth.invalid"
+        )
         XCTAssertEqual(routes, [.http("127.0.0.1", 62351)])
         routes = await rules.routes(url: "https://nas.tail0000.ts.net/", host: "nas.tail0000.ts.net")
         XCTAssertEqual(routes, [.http("127.0.0.1", 1)])
@@ -36,8 +41,14 @@ final class ExtensionPACTests: XCTestCase {
 
     func testABrokenMandatoryScriptStopsEverythingAndAnOptionalOneGoesDirect() async throws {
         let broken = "function FindProxyForURL(url, host) { throw new Error('no'); }"
-        let mandatory = try XCTUnwrap(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": broken, "mandatory": true]]))
-        let optional = try XCTUnwrap(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": broken]]))
+        let mandatory = try XCTUnwrap(try ExtensionProxyRules.read([
+            "mode": "pac_script",
+            "pacScript": ["data": broken, "mandatory": true],
+        ]))
+        let optional = try XCTUnwrap(try ExtensionProxyRules.read([
+            "mode": "pac_script",
+            "pacScript": ["data": broken],
+        ]))
         let none = await mandatory.routes(url: "https://example.com/", host: "example.com")
         let direct = await optional.routes(url: "https://example.com/", host: "example.com")
         XCTAssertEqual(none, [])
@@ -48,7 +59,10 @@ final class ExtensionPACTests: XCTestCase {
     /// a VPN's that hung, and its rules would be gone around.
     func testAnOptionalScriptStoppedByTheClockDoesntGoDirect() async throws {
         let looping = "function FindProxyForURL(url, host) { while (true) {} }"
-        let optional = try XCTUnwrap(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": looping]]))
+        let optional = try XCTUnwrap(try ExtensionProxyRules.read([
+            "mode": "pac_script",
+            "pacScript": ["data": looping],
+        ]))
         let routes = await optional.routes(url: "https://example.com/", host: "example.com")
         XCTAssertEqual(routes, [])
     }
@@ -63,8 +77,10 @@ final class ExtensionPACTests: XCTestCase {
         }
         """)
         let answer = await script.ask(url: "https://a.example.com/x", host: "a.example.com")
-        XCTAssertEqual(answer,
-                       .answer("false,true,true,false,2,true,false,string,true,true"))
+        XCTAssertEqual(
+            answer,
+            .answer("false,true,true,false,2,true,false,string,true,true")
+        )
         let plain = await script.ask(url: "http://www/", host: "www")
         guard case .answer(let text) = plain else { return XCTFail("no answer") }
         XCTAssertEqual(text.prefix(5), "true,")
@@ -76,10 +92,19 @@ final class ExtensionPACTests: XCTestCase {
 
     /// Anything bigger than 1 MB is refused as it is set.
     func testABigPACScriptIsRefused() {
-        let big = "function FindProxyForURL() { return \"DIRECT\"; }\n" + String(repeating: " ", count: PACScript.largest)
+        let big = "function FindProxyForURL() { return \"DIRECT\"; }\n" + String(
+            repeating: " ",
+            count: PACScript.largest
+        )
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": big]]))
-        XCTAssertNoThrow(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": "function FindProxyForURL() { return \"DIRECT\"; }"]]))
-        let address = "data:application/x-ns-proxy-autoconfig;base64," + String(repeating: "A", count: PACScript.largest * 2)
+        XCTAssertNoThrow(try ExtensionProxyRules.read([
+            "mode": "pac_script",
+            "pacScript": ["data": "function FindProxyForURL() { return \"DIRECT\"; }"],
+        ]))
+        let address = "data:application/x-ns-proxy-autoconfig;base64," + String(
+            repeating: "A",
+            count: PACScript.largest * 2
+        )
         XCTAssertThrowsError(try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["url": address]]))
     }
 
@@ -87,11 +112,11 @@ final class ExtensionPACTests: XCTestCase {
     /// with it, and a fresh page answers the next question.
     func testALoopingPACScriptIsStopped() async throws {
         let script = PACScript("""
-            function FindProxyForURL(url, host) {
-              if (host === "loop") { while (true) {} }
-              return "DIRECT";
-            }
-            """)
+        function FindProxyForURL(url, host) {
+          if (host === "loop") { while (true) {} }
+          return "DIRECT";
+        }
+        """)
         let warm = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(warm, .answer("DIRECT"))
         let first = await script.process
@@ -131,12 +156,14 @@ final class ExtensionPACTests: XCTestCase {
     /// often the script asks.
     func testASlowLookupIsGivenUpOn() async throws {
         let script = PACScript("""
-            function FindProxyForURL(url, host) {
-              for (var i = 0; i < 5; i++) { if (dnsResolve("slow.example")) return "PROXY a:1"; }
-              return "DIRECT";
-            }
-            """)
-        script.lookUp = { _ in Thread.sleep(forTimeInterval: 10); return "10.0.0.1" }
+        function FindProxyForURL(url, host) {
+          for (var i = 0; i < 5; i++) { if (dnsResolve("slow.example")) return "PROXY a:1"; }
+          return "DIRECT";
+        }
+        """)
+        script.lookUp = { _ in Thread.sleep(forTimeInterval: 10)
+            return "10.0.0.1"
+        }
         let started = Date()
         let answer = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(answer, .answer("DIRECT"))
@@ -157,13 +184,13 @@ final class ExtensionPACTests: XCTestCase {
     /// can't fetch, frame or navigate anywhere.
     func testThePACScriptRunsApartAndReachesNothing() async throws {
         let script = PACScript("""
-            function FindProxyForURL(url, host) {
-              var reached = [];
-              try { var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:9/", false); x.send(); reached.push("xhr"); } catch (e) {}
-              try { if (typeof importScripts === "function") { importScripts("http://127.0.0.1:9/x.js"); reached.push("import"); } } catch (e) {}
-              return reached.length ? "PROXY leaked:1" : "DIRECT; " + location.href;
-            }
-            """)
+        function FindProxyForURL(url, host) {
+          var reached = [];
+          try { var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:9/", false); x.send(); reached.push("xhr"); } catch (e) {}
+          try { if (typeof importScripts === "function") { importScripts("http://127.0.0.1:9/x.js"); reached.push("import"); } } catch (e) {}
+          return reached.length ? "PROXY leaked:1" : "DIRECT; " + location.href;
+        }
+        """)
         let answer = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(answer, .answer("DIRECT; about:blank"))
         let process = await script.process
@@ -175,15 +202,15 @@ final class ExtensionPACTests: XCTestCase {
     /// server would be a way out of a page that may load nothing.
     func testThePACScriptHasNoPeerConnection() async throws {
         let script = PACScript("""
-            function FindProxyForURL(url, host) {
-              var found = [typeof RTCPeerConnection, typeof webkitRTCPeerConnection];
-              try {
-                var f = document.createElement("iframe"); document.documentElement.appendChild(f);
-                found.push(f.contentWindow ? typeof f.contentWindow.RTCPeerConnection : "none");
-              } catch (e) { found.push("none"); }
-              return "DIRECT; " + found.join(",");
-            }
-            """)
+        function FindProxyForURL(url, host) {
+          var found = [typeof RTCPeerConnection, typeof webkitRTCPeerConnection];
+          try {
+            var f = document.createElement("iframe"); document.documentElement.appendChild(f);
+            found.push(f.contentWindow ? typeof f.contentWindow.RTCPeerConnection : "none");
+          } catch (e) { found.push("none"); }
+          return "DIRECT; " + found.join(",");
+        }
+        """)
         let answer = await script.ask(url: "https://a/", host: "a")
         XCTAssertEqual(answer, .answer("DIRECT; undefined,undefined,undefined"))
     }

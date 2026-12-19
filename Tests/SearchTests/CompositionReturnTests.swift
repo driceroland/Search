@@ -22,25 +22,25 @@ final class CompositionReturnTests: XCTestCase {
         // The page counts what it hears, as Threads' box does: Return with
         // isComposing false is "send".
         _ = try await call(web, """
-            window.sent = 0; window.ups = 0; window.keys = 0;
-            document.getElementById('box').addEventListener('keydown', function (e) {
-              window.keys++;
-              if (e.key === 'Enter' && !e.isComposing) window.sent++;
-            });
-            document.getElementById('box').addEventListener('keyup', function (e) {
-              if (e.key === 'Enter') window.ups++;
-            });
-            window.press = function (type, code, composing) {
-              var e = new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: code, which: code, bubbles: true, cancelable: true, isComposing: !!composing });
-              document.getElementById('box').dispatchEvent(e);
-              return e.defaultPrevented;
-            };
-            window.letter = function () {
-              var e = new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true });
-              document.getElementById('box').dispatchEvent(e);
-            };
-            return true;
-            """)
+        window.sent = 0; window.ups = 0; window.keys = 0;
+        document.getElementById('box').addEventListener('keydown', function (e) {
+          window.keys++;
+          if (e.key === 'Enter' && !e.isComposing) window.sent++;
+        });
+        document.getElementById('box').addEventListener('keyup', function (e) {
+          if (e.key === 'Enter') window.ups++;
+        });
+        window.press = function (type, code, composing) {
+          var e = new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: code, which: code, bubbles: true, cancelable: true, isComposing: !!composing });
+          document.getElementById('box').dispatchEvent(e);
+          return e.defaultPrevented;
+        };
+        window.letter = function () {
+          var e = new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', keyCode: 65, which: 65, bubbles: true });
+          document.getElementById('box').dispatchEvent(e);
+        };
+        return true;
+        """)
 
         // The word's Return: the input method used it (keyCode 229).
         let prevented = try await call(web, "var p = press('keydown', 229); press('keyup', 13); return p;") as? Bool
@@ -63,13 +63,21 @@ final class CompositionReturnTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(
-            WKUserScript(source: CompositionReturn.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: Web.world))
+            WKUserScript(
+                source: CompositionReturn.script,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: Web.world
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
         let loaded = Loaded()
         holding += [loaded, web]
         web.navigationDelegate = loaded
-        web.loadHTMLString("<!doctype html><meta charset=utf-8><body><div id=box contenteditable></div></body>",
-                           baseURL: URL(string: "https://threads.example.test/"))
+        web.loadHTMLString(
+            "<!doctype html><meta charset=utf-8><body><div id=box contenteditable></div></body>",
+            baseURL: URL(string: "https://threads.example.test/")
+        )
         try await loaded.wait()
         return web
     }
@@ -103,7 +111,11 @@ final class CompositionReturnTests: XCTestCase {
             continuation = nil
         }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
             done = true
             continuation?.resume(throwing: error)
             continuation = nil

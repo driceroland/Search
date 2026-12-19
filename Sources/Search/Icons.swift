@@ -54,7 +54,9 @@ final class Favicons {
     private final class Lookup {
         weak var image: NSImage?
         let missing: Bool
-        init(_ image: NSImage?) { self.image = image; missing = image == nil }
+        init(_ image: NSImage?) { self.image = image
+            missing = image == nil
+        }
     }
     private var lookups: [String: Lookup] = [:]
     private var loaded = false
@@ -132,7 +134,8 @@ final class Favicons {
     /// the icons only they wore go from memory.
     func forgetShy() {
         guard !shyPages.isEmpty else { return }
-        for site in shyPages.values { for page in site.values { dropped.formUnion([page.light, page.dark].compactMap { $0 }) } }
+        for site in shyPages
+            .values { for page in site.values { dropped.formUnion([page.light, page.dark].compactMap { $0 }) } }
         shyPages.removeAll()
         shyImages.removeAll()
         save()
@@ -154,7 +157,10 @@ final class Favicons {
     nonisolated static func site(_ url: URL) -> String? {
         guard let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
         let scheme = url.scheme?.lowercased()
-        guard let port = url.port, !(scheme == "http" && port == 80), !(scheme == "https" && port == 443) else { return host }
+        guard
+            let port = url.port,
+            !(scheme == "http" && port == 80),
+            !(scheme == "https" && port == 443) else { return host }
         return "\(host):\(port)"
     }
 
@@ -180,8 +186,10 @@ final class Favicons {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        if let data = try? Data(contentsOf: Favicons.index),
-           let kept = try? JSONDecoder().decode([String: [String: Page]].self, from: data) {
+        if
+            let data = try? Data(contentsOf: Favicons.index),
+            let kept = try? JSONDecoder().decode([String: [String: Page]].self, from: data)
+        {
             pages = kept
             // An index with queries in its keys: each folded into its path.
             var folded = false
@@ -258,7 +266,8 @@ final class Favicons {
         guard !dropped.isEmpty else { return [] }
         var worn = Set<String>()
         for kept in [pages, shyPages] {
-            for site in kept.values { for page in site.values { worn.formUnion([page.light, page.dark].compactMap { $0 }) } }
+            for site in kept
+                .values { for page in site.values { worn.formUnion([page.light, page.dark].compactMap { $0 }) } }
         }
         let gone = dropped.subtracting(worn)
         dropped.removeAll()
@@ -288,11 +297,12 @@ final class Favicons {
     /// http and https), so without this the tab showed the first letter of
     /// the extension's id, which says nothing about it.
     func extensionIcon(for url: URL) -> NSImage? {
-        guard #available(macOS 15.4, *),
-              let scheme = url.scheme?.lowercased(),
-              [Extensions.scheme, Extensions.formerScheme].contains(scheme),
-              let id = url.host()?.lowercased(),
-              let package = Extensions.front.contexts[id]?.webExtension
+        guard
+            #available(macOS 15.4, *),
+            let scheme = url.scheme?.lowercased(),
+            [Extensions.scheme, Extensions.formerScheme].contains(scheme),
+            let id = url.host()?.lowercased(),
+            let package = Extensions.front.contexts[id]?.webExtension
         else { return nil }
         // Per version: an update can bring a new icon.
         let key = id + " " + (package.version ?? "")
@@ -340,7 +350,9 @@ final class Favicons {
         // A host whose pages don't agree on one icon is several apps, and a
         // page of another one is no guide: the letter is truer than a guess.
         let agreed = Set(kept.values.compactMap { dark ? $0.dark ?? $0.light : $0.light ?? $0.dark }).count <= 1
-        for candidate in scored.sorted(by: { $0.shared != $1.shared ? $0.shared > $1.shared : $0.page.seen > $1.page.seen }) {
+        for candidate in scored
+            .sorted(by: { $0.shared != $1.shared ? $0.shared > $1.shared : $0.page.seen > $1.page.seen })
+        {
             guard candidate.shared > 0 || candidate.root || agreed else { continue }
             if let hit = image(candidate.page, dark: dark) { return hit }
         }
@@ -380,7 +392,9 @@ final class Favicons {
     }
 
     private static func fresh(_ ident: String) -> Bool {
-        guard let stamp = try? file(ident).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        guard
+            let stamp = try? file(ident).resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate
         else { return false }
         return Date().timeIntervalSince(stamp) < 7 * 86_400
     }
@@ -437,8 +451,10 @@ final class Favicons {
             if tab.icon !== icon { tab.icon = icon }
             return
         }
-        guard let url = tab.address, let site = Favicons.site(url),
-              url.scheme?.hasPrefix("http") == true
+        guard
+            let url = tab.address,
+            let site = Favicons.site(url),
+            url.scheme?.hasPrefix("http") == true
         else { return }
         load()
 
@@ -447,8 +463,14 @@ final class Favicons {
         // Wearing what its own page drew: that stays until the page changes it.
         if !changed, tab.keepsLiveIcon() { return }
         // Fresh and right for this look: nothing to do.
-        if !changed, let kept = (tab.shy ? shyPages[site]?[page] : nil) ?? pages[site]?[page], kept.seen > 0,
-           let ident = dark ? kept.dark : kept.light, Favicons.fresh(ident), let known = known(ident) {
+        if
+            !changed,
+            let kept = (tab.shy ? shyPages[site]?[page] : nil) ?? pages[site]?[page],
+            kept.seen > 0,
+            let ident = dark ? kept.dark : kept.light,
+            Favicons.fresh(ident),
+            let known = known(ident)
+        {
             tab.icon = known
             return
         }
@@ -474,7 +496,15 @@ final class Favicons {
                 // A failed probe can still fall back to the requested site's favicon.ico.
                 let declared = (result?["icons"] as? [[String: String]]) ?? []
                 let candidates = Favicons.rank(declared, page: url, dark: dark)
-                Task { await self.download(candidates, site: site, page: page, dark: dark, shy: shy, store: store, live: live) }
+                Task { await self.download(
+                    candidates,
+                    site: site,
+                    page: page,
+                    dark: dark,
+                    shy: shy,
+                    store: store,
+                    live: live
+                ) }
             }
         }
     }
@@ -484,9 +514,11 @@ final class Favicons {
     /// already, or it was asked this session and had none. Never for a
     /// private tab, and never because a new tab opened.
     func fetchOnce(for url: URL) {
-        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), cached(for: url) == nil,
-              let site = Favicons.site(url),
-              let root = URL(string: "/favicon.ico", relativeTo: url)?.absoluteURL
+        guard
+            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+            cached(for: url) == nil,
+            let site = Favicons.site(url),
+            let root = URL(string: "/favicon.ico", relativeTo: url)?.absoluteURL
         else { return }
         load()
         let busyKey = site + "/"
@@ -514,8 +546,16 @@ final class Favicons {
     /// `live`: the tab whose page changed its icon, which alone wears what
     /// comes (see Tab.liveIcon).
     /// `store`: the page's, whose way it goes; none for a new tab's tile.
-    func download(_ candidates: [URL], site: String, page: String, dark: Bool, shy: Bool,
-                  store: WKWebsiteDataStore? = nil, again: Bool = true, live: Tab? = nil) async {
+    func download(
+        _ candidates: [URL],
+        site: String,
+        page: String,
+        dark: Bool,
+        shy: Bool,
+        store: WKWebsiteDataStore? = nil,
+        again: Bool = true,
+        live: Tab? = nil
+    ) async {
         let busyKey = Favicons.busyKey(site: site, page: page, live: live)
         defer { busy.remove(busyKey) }
         let session = URLSession(configuration: {
@@ -546,7 +586,15 @@ final class Favicons {
             // fresh: this look is drawn from the same, not asked for again.
             var kept: Data?
             if !shy, Favicons.fresh(other) { kept = try? Data(contentsOf: Favicons.svg(other)) }
-            var answer = kept.map { ($0, URLResponse(url: candidate, mimeType: "image/svg+xml", expectedContentLength: $0.count, textEncodingName: nil)) }
+            var answer = kept.map { (
+                $0,
+                URLResponse(
+                    url: candidate,
+                    mimeType: "image/svg+xml",
+                    expectedContentLength: $0.count,
+                    textEncodingName: nil
+                )
+            ) }
             asked = true
             if answer == nil { answer = try? await Favicons.readIcon(candidate, session: session) }
             // No answer at all is the network, not the site.
@@ -554,8 +602,10 @@ final class Favicons {
                 unanswered.append(candidate)
                 continue
             }
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-                  data.count > 60, data.count < 2_000_000
+            guard
+                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                data.count > 60,
+                data.count < 2_000_000
             else {
                 failed.insert(candidate)
                 continue
@@ -564,8 +614,11 @@ final class Favicons {
             var ident = plain
             // An SVG icon: drawn by WebKit, never by a decoder of this
             // process's own, then read back as the PNG it drew (#680).
-            if decoded == nil, SVGIcons.looksLikeSVG(data, response: response),
-               let png = await (dark ? SVGIcons.dark : SVGIcons.light).png(from: data) {
+            if
+                decoded == nil,
+                SVGIcons.looksLikeSVG(data, response: response),
+                let png = await (dark ? SVGIcons.dark : SVGIcons.light).png(from: data)
+            {
                 decoded = await Favicons.square(png)
                 ident = drawn
             }
@@ -577,8 +630,10 @@ final class Favicons {
             absent.remove(ident)
             let sent = ident == drawn && kept == nil
             if shy {
-                if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-                   let png = rep.representation(using: .png, properties: [:]) { shyImages[ident] = png }
+                if
+                    let tiff = image.tiffRepresentation,
+                    let rep = NSBitmapImageRep(data: tiff),
+                    let png = rep.representation(using: .png, properties: [:]) { shyImages[ident] = png }
             } else { keep(image, for: ident, svg: sent ? data : nil) }
             wear(ident, image, site: site, page: page, dark: dark, shy: shy, live: live)
             return
@@ -590,7 +645,16 @@ final class Favicons {
         if !unanswered.isEmpty {
             if again {
                 try? await Task.sleep(for: .seconds(3))
-                await download(candidates, site: site, page: page, dark: dark, shy: shy, store: store, again: false, live: live)
+                await download(
+                    candidates,
+                    site: site,
+                    page: page,
+                    dark: dark,
+                    shy: shy,
+                    store: store,
+                    again: false,
+                    live: live
+                )
             } else {
                 for candidate in unanswered { unreachable[candidate] = Date() + Favicons.backoff }
             }
@@ -623,8 +687,15 @@ final class Favicons {
         site + page + (live.map { " " + $0.id.uuidString } ?? "")
     }
 
-    private func wear(_ ident: String, _ image: NSImage, site: String, page: String, dark: Bool, shy: Bool,
-                      live: Tab? = nil) {
+    private func wear(
+        _ ident: String,
+        _ image: NSImage,
+        site: String,
+        page: String,
+        dark: Bool,
+        shy: Bool,
+        live: Tab? = nil
+    ) {
         // One that stood for the whole site goes once a page says otherwise.
         let before = (shy ? shyPages : pages)[site]?[page]
         var kept = before.flatMap { $0.seen > 0 ? $0 : nil } ?? Page(seen: 0)
@@ -635,7 +706,11 @@ final class Favicons {
         } else {
             pages[site, default: [:]][page] = kept
             if let before {
-                dropped.formUnion(Set([before.light, before.dark].compactMap { $0 }).subtracting([kept.light, kept.dark].compactMap { $0 }))
+                dropped
+                    .formUnion(
+                        Set([before.light, before.dark].compactMap { $0 })
+                            .subtracting([kept.light, kept.dark].compactMap { $0 })
+                    )
             }
             save()
         }
@@ -655,7 +730,12 @@ final class Favicons {
     /// — a PDF, a TIFF, an icns, PostScript — isn't opened at all: every
     /// kind is one more decoder a site can reach in this process.
     private static let kinds: Set<String> = [
-        "public.png", "com.microsoft.ico", "public.jpeg", "com.compuserve.gif", "org.webmproject.webp", "com.microsoft.bmp",
+        "public.png",
+        "com.microsoft.ico",
+        "public.jpeg",
+        "com.compuserve.gif",
+        "org.webmproject.webp",
+        "com.microsoft.bmp",
     ]
 
     /// Decoded and drawn into a square off the main thread — an .ico can hold
@@ -664,8 +744,13 @@ final class Favicons {
     /// a tab needs.
     private static func square(_ data: Data) async -> NSImage? {
         await Task.detached(priority: .utility) { () -> NSImage? in
-            guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-                  let kind = CGImageSourceGetType(source) as String?, Favicons.kinds.contains(kind)
+            guard
+                let source = CGImageSourceCreateWithData(
+                    data as CFData,
+                    [kCGImageSourceShouldCache: false] as CFDictionary
+                ),
+                let kind = CGImageSourceGetType(source) as String?,
+                Favicons.kinds.contains(kind)
             else { return nil }
             // The frame nearest 64 pixels from above, for an .ico of many.
             var best = 0, bestSide = 0
@@ -675,17 +760,21 @@ final class Favicons {
                 let h = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
                 guard w > 0, h > 0, w <= 4096, h <= 4096 else { continue }
                 let side = max(w, h)
-                if bestSide == 0 || (side >= 64 && (bestSide < 64 || side < bestSide)) || (bestSide < 64 && side > bestSide) {
+                if
+                    bestSide == 0 || (side >= 64 && (bestSide < 64 || side < bestSide)) ||
+                    (bestSide < 64 && side > bestSide)
+                {
                     best = index
                     bestSide = side
                 }
             }
-            guard bestSide > 0,
-                  let decoded = CGImageSourceCreateThumbnailAtIndex(source, best, [
-                      kCGImageSourceCreateThumbnailFromImageAlways: true,
-                      kCGImageSourceThumbnailMaxPixelSize: 128,
-                      kCGImageSourceCreateThumbnailWithTransform: true,
-                  ] as CFDictionary)
+            guard
+                bestSide > 0,
+                let decoded = CGImageSourceCreateThumbnailAtIndex(source, best, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 128,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                ] as CFDictionary)
             else { return nil }
             let image = NSImage(cgImage: decoded, size: NSSize(width: decoded.width, height: decoded.height))
             let side: CGFloat = 64
@@ -707,9 +796,10 @@ final class Favicons {
     }
 
     private func keep(_ image: NSImage, for ident: String, svg: Data? = nil) {
-        guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:])
+        guard
+            let tiff = image.tiffRepresentation,
+            let rep = NSBitmapImageRep(data: tiff),
+            let png = rep.representation(using: .png, properties: [:])
         else { return }
         let file = Favicons.file(ident), source = Favicons.svg(ident)
         let dir = Favicons.folder
@@ -732,10 +822,11 @@ final class Favicons {
         for entry in declared {
             // An icon written into the page itself, as data: (an emoji in an
             // SVG, often) is read the same way, up to a size.
-            guard let href = entry["href"],
-                  let url = href.lowercased().hasPrefix("data:") ? inline(href)
-                      : URL(string: href, relativeTo: page)?.absoluteURL,
-                  url.scheme?.hasPrefix("http") == true || url.scheme == "data"
+            guard
+                let href = entry["href"],
+                let url = href.lowercased().hasPrefix("data:") ? inline(href)
+                : URL(string: href, relativeTo: page)?.absoluteURL,
+                url.scheme?.hasPrefix("http") == true || url.scheme == "data"
             else { continue }
             let rel = entry["rel"] ?? ""
             let sizes = entry["sizes"] ?? ""
@@ -983,10 +1074,17 @@ final class SVGIcons: NSObject, WKNavigationDelegate {
                 done = true
                 answer.resume(returning: png)
             }
-            web.callAsyncJavaScript(SVGIcons.draw, arguments: ["src": source, "side": SVGIcons.side, "dark": dark],
-                                    in: nil, in: .defaultClient) { result in
-                guard case .success(let value) = result, let text = value as? String, text.hasPrefix(prefix),
-                      text.utf8.count < 2_000_000
+            web.callAsyncJavaScript(
+                SVGIcons.draw,
+                arguments: ["src": source, "side": SVGIcons.side, "dark": dark],
+                in: nil,
+                in: .defaultClient
+            ) { result in
+                guard
+                    case .success(let value) = result,
+                    let text = value as? String,
+                    text.hasPrefix(prefix),
+                    text.utf8.count < 2_000_000
                 else { return finish(nil) }
                 finish(Data(base64Encoded: String(text.dropFirst(prefix.count))))
             }
@@ -1035,7 +1133,8 @@ final class SVGIcons: NSObject, WKNavigationDelegate {
             // Nothing can be loaded into it but data: images.
             made.loadHTMLString(
                 "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:\">",
-                baseURL: nil)
+                baseURL: nil
+            )
         }
         await withCheckedContinuation { waiting.append($0) }
         return loaded ? web : nil
@@ -1069,8 +1168,11 @@ final class SVGIcons: NSObject, WKNavigationDelegate {
 
     // MARK: - WKNavigationDelegate
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+    ) {
         // Only the empty page it starts on; never a site.
         decisionHandler(action.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
     }

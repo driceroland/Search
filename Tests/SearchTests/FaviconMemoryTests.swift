@@ -13,13 +13,24 @@ final class FaviconMemoryTests: XCTestCase {
     func testClearingHistoryReleasesItsCachedImagesButNotAnOpenTabs() async throws {
         _ = NSApplication.shared
         let icons = Favicons()
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
-                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                                 isPlanar: false, colorSpaceName: .deviceRGB,
-                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 16,
+            pixelsHigh: 16,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         await icons.adopt(png, for: "favicon-memory.example")
-        let cache = try XCTUnwrap(Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value as? NSCache<NSString, NSImage>)
+        let cache = try XCTUnwrap(Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value as? NSCache<
+            NSString,
+            NSImage
+        >)
         cache.removeAllObjects()
         let tab = Tab(bench: true)
         tab.icon = try XCTUnwrap(icons.cached("favicon-memory.example"))
@@ -48,7 +59,8 @@ final class FaviconMemoryTests: XCTestCase {
         defer { session.invalidateAndCancel() }
         let (small, _) = try await Favicons.readIcon(server.url("/small"), session: session)
         XCTAssertEqual(small.count, 100)
-        let inline = try XCTUnwrap(URL(string: "data:image/png;base64," + Data(repeating: 42, count: 100).base64EncodedString()))
+        let inline =
+            try XCTUnwrap(URL(string: "data:image/png;base64," + Data(repeating: 42, count: 100).base64EncodedString()))
         let (inlineData, _) = try await Favicons.readIcon(inline, session: session)
         XCTAssertEqual(inlineData, Data(repeating: 42, count: 100))
         let (known, _) = try await Favicons.readIcon(server.url("/known"), session: session)
@@ -65,17 +77,28 @@ final class FaviconMemoryTests: XCTestCase {
     func testPrivateIconsStayPrivateAndCanBeRedrawnAfterEviction() async throws {
         _ = NSApplication.shared
         let icons = Favicons()
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
-                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                                 isPlanar: false, colorSpaceName: .deviceRGB,
-                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 16,
+            pixelsHigh: 16,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         let icon = try XCTUnwrap(URL(string: "data:image/png;base64," + png.base64EncodedString()))
         let site = "\(UUID().uuidString.lowercased()).example"
         let page = try XCTUnwrap(URL(string: "https://\(site)/private"))
         await icons.download([icon], site: site, page: "/private", dark: Favicons.dark, shy: true)
         XCTAssertNil(icons.cached(for: page))
-        let cache = try XCTUnwrap(Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value as? NSCache<NSString, NSImage>)
+        let cache = try XCTUnwrap(Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value as? NSCache<
+            NSString,
+            NSImage
+        >)
         XCTAssertEqual(cache.totalCostLimit, 16 * 1024 * 1024)
         cache.removeAllObjects()
         XCTAssertNotNil(icons.cached(for: page, shy: true))

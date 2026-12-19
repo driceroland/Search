@@ -16,8 +16,11 @@ enum Unread {
         var inside = title[title.index(after: title.startIndex)..<close].trimmingCharacters(in: .whitespaces)
         let more = inside.hasSuffix("+")
         if more { inside.removeLast() }
-        guard (1...5).contains(inside.count), inside.allSatisfy({ $0.isASCII && $0.isNumber }),
-              let n = Int(inside), n > 0
+        guard
+            (1...5).contains(inside.count),
+            inside.allSatisfy({ $0.isASCII && $0.isNumber }),
+            let n = Int(inside),
+            n > 0
         else { return nil }
         if n > 99 { return "99+" }
         return more ? "\(n)+" : "\(n)"

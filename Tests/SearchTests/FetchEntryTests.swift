@@ -37,8 +37,13 @@ final class FetchEntryTests: XCTestCase {
     }
 
     func testAnAddressSurvivesTheListsFile() throws {
-        let keep = Keep(name: "a.zip", from: "example.test", path: "/tmp/a.zip", date: Date(timeIntervalSince1970: 0),
-                        address: "https://example.test/a.zip")
+        let keep = Keep(
+            name: "a.zip",
+            from: "example.test",
+            path: "/tmp/a.zip",
+            date: Date(timeIntervalSince1970: 0),
+            address: "https://example.test/a.zip"
+        )
         let read = try JSONDecoder().decode(Keep.self, from: JSONEncoder().encode(keep))
         XCTAssertEqual(read, keep)
     }

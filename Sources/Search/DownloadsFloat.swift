@@ -18,8 +18,8 @@ enum DownloadsFloat {
     /// One on its way out, still fading: taken away at once if another
     /// comes in meanwhile.
     private static var leaving: Panel?
-    private static weak var owner: Browser?
-    private static weak var anchor: NSView?
+    private weak static var owner: Browser?
+    private weak static var anchor: NSView?
     private static var edge: Edge = .bottom
     /// Beside a button in the window's top half: hanging from the button's
     /// top rather than standing on its bottom (see hangs(button:in:)).
@@ -38,13 +38,19 @@ enum DownloadsFloat {
         owner = browser
         anchor = button
         self.edge = edge
-        hanging = hangs(button: window.convertToScreen(button.convert(button.bounds, to: nil)),
-                        in: window.convertToScreen(window.contentLayoutRect))
+        hanging = hangs(
+            button: window.convertToScreen(button.convert(button.bounds, to: nil)),
+            in: window.convertToScreen(window.contentLayoutRect)
+        )
 
         let presence = Presence()
         let host = FirstClick(rootView: content(browser, edge: edge, hanging: hanging, presence: presence))
-        let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                          backing: .buffered, defer: false)
+        let panel = Panel(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.contentView = host
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -66,10 +72,13 @@ enum DownloadsFloat {
         // A download coming in or the list cleared: the card's height
         // follows. Published before the change, so measured after it.
         let relayout: (Any) -> Void = { _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } } }
+            DispatchQueue.main
+                .async { MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } } }
         }
-        listening = [browser.loot.$kept.dropFirst().sink(receiveValue: relayout),
-                     browser.fetches.$entries.dropFirst().sink(receiveValue: relayout)]
+        listening = [
+            browser.loot.$kept.dropFirst().sink(receiveValue: relayout),
+            browser.fetches.$entries.dropFirst().sink(receiveValue: relayout),
+        ]
         // In, from the next frame: the first one draws it as it starts.
         DispatchQueue.main.async {
             guard self.presence === presence else { return }
@@ -99,8 +108,10 @@ enum DownloadsFloat {
                 return nil
             }
             if event.window === panel { return event }
-            if let anchor, event.window === anchor.window,
-               anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) { return event }
+            if
+                let anchor,
+                event.window === anchor.window,
+                anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) { return event }
             owner?.downloadsHanging = false
             return event
         }
@@ -181,8 +192,12 @@ enum DownloadsFloat {
 
     static func insets(_ edge: Edge) -> EdgeInsets {
         let near = nearGap
-        return EdgeInsets(top: edge == .bottom ? near : margin, leading: edge == .trailing ? near : margin,
-                          bottom: edge == .top ? near : margin, trailing: edge == .leading ? near : margin)
+        return EdgeInsets(
+            top: edge == .bottom ? near : margin,
+            leading: edge == .trailing ? near : margin,
+            bottom: edge == .top ? near : margin,
+            trailing: edge == .leading ? near : margin
+        )
     }
 
     /// Beside the button, as wide as the side panel and as tall as what it
@@ -199,11 +214,23 @@ enum DownloadsFloat {
         var room = window.convertToScreen(window.contentLayoutRect).insetBy(dx: gap, dy: gap)
         if let screen = window.screen?.visibleFrame { room = room.intersection(screen) }
         let windowHeight = window.contentLayoutRect.height
-        let widest = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
-                            windowHeight: windowHeight, hanging: hanging)
-        let spot = layout(edge: edge, button: button, room: room, width: owner.prefs.sidePanelWidth,
-                          windowHeight: windowHeight, content: height(of: owner, width: widest.card.width),
-                          hanging: hanging)
+        let widest = layout(
+            edge: edge,
+            button: button,
+            room: room,
+            width: owner.prefs.sidePanelWidth,
+            windowHeight: windowHeight,
+            hanging: hanging
+        )
+        let spot = layout(
+            edge: edge,
+            button: button,
+            room: room,
+            width: owner.prefs.sidePanelWidth,
+            windowHeight: windowHeight,
+            content: height(of: owner, width: widest.card.width),
+            hanging: hanging
+        )
         move(panel, to: spot.window, animated: animated)
     }
 
@@ -225,9 +252,11 @@ enum DownloadsFloat {
 
     /// How tall the card would be to show all it lists, at `width`.
     static func height(of browser: Browser, width: CGFloat) -> CGFloat {
-        let measure = NSHostingView(rootView: card(browser)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true))
+        let measure = NSHostingView(
+            rootView: card(browser)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+        )
         return measure.fittingSize.height
     }
 
@@ -237,9 +266,15 @@ enum DownloadsFloat {
     /// how tall the card would be to show everything (nil: as tall as it
     /// may be). `hanging`: beside the button, level with its top and going
     /// down, instead of level with its bottom and going up.
-    static func layout(edge: Edge, button: NSRect, room: NSRect, width asked: CGFloat,
-                       windowHeight: CGFloat, content: CGFloat? = nil,
-                       hanging: Bool = false) -> (card: NSRect, window: NSRect) {
+    static func layout(
+        edge: Edge,
+        button: NSRect,
+        room: NSRect,
+        width asked: CGFloat,
+        windowHeight: CGFloat,
+        content: CGFloat? = nil,
+        hanging: Bool = false
+    ) -> (card: NSRect, window: NSRect) {
         let gap = nearGap
         let least: CGFloat = 120
         var width = min(asked, max(240, room.width))
@@ -259,19 +294,30 @@ enum DownloadsFloat {
             card.origin.x = max(min(card.minX, room.maxX - width), room.minX)
         case .trailing:
             width = max(least, min(width, room.maxX - button.maxX - gap))
-            card = NSRect(x: button.maxX + gap, y: hanging ? button.maxY - height : button.minY,
-                          width: width, height: height)
+            card = NSRect(
+                x: button.maxX + gap,
+                y: hanging ? button.maxY - height : button.minY,
+                width: width,
+                height: height
+            )
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         case .leading:
             width = max(least, min(width, button.minX - gap - room.minX))
-            card = NSRect(x: button.minX - gap - width, y: hanging ? button.maxY - height : button.minY,
-                          width: width, height: height)
+            card = NSRect(
+                x: button.minX - gap - width,
+                y: hanging ? button.maxY - height : button.minY,
+                width: width,
+                height: height
+            )
             card.origin.y = max(min(card.minY, room.maxY - height), room.minY)
         }
         let edges = insets(edge)
-        let window = NSRect(x: card.minX - edges.leading, y: card.minY - edges.bottom,
-                            width: card.width + edges.leading + edges.trailing,
-                            height: card.height + edges.top + edges.bottom)
+        let window = NSRect(
+            x: card.minX - edges.leading,
+            y: card.minY - edges.bottom,
+            width: card.width + edges.leading + edges.trailing,
+            height: card.height + edges.top + edges.bottom
+        )
         return (card, window)
     }
 
@@ -283,12 +329,16 @@ enum DownloadsFloat {
 
     /// The side panel's Downloads, as a card.
     static func card(_ browser: Browser) -> some View {
-        DownloadsPanel(browser: browser, loot: browser.loot, compact: true,
-                       close: { browser.downloadsHanging = false })
-            // As tall as the card, as the side panel's list is.
-            .environment(\.asTab, true)
-            .background(Palette.ground)
-            .modifier(CardEdge(on: true))
+        DownloadsPanel(
+            browser: browser,
+            loot: browser.loot,
+            compact: true,
+            close: { browser.downloadsHanging = false }
+        )
+        // As tall as the card, as the side panel's list is.
+        .environment(\.asTab, true)
+        .background(Palette.ground)
+        .modifier(CardEdge(on: true))
     }
 
     /// Whether the card is in, for it to grow and fade by.

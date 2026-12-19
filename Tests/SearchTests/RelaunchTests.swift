@@ -23,7 +23,10 @@ final class RelaunchTests: XCTestCase {
             ["/usr/bin/open", "/Applications/Search.app"]
         )
         XCTAssertEqual(
-            Relaunch.open(bundle: "/A/Search App.app", environment: ["SEARCH_PROBE": "w 1", "SEARCH_FEED": "file:///f", "OTHER": "x"]),
+            Relaunch.open(
+                bundle: "/A/Search App.app",
+                environment: ["SEARCH_PROBE": "w 1", "SEARCH_FEED": "file:///f", "OTHER": "x"]
+            ),
             ["/usr/bin/open", "--env", "SEARCH_PROBE=w 1", "--env", "SEARCH_FEED=file:///f", "/A/Search App.app"]
         )
     }
@@ -62,7 +65,11 @@ final class RelaunchTests: XCTestCase {
     /// An app LaunchServices never lists again is opened five times at
     /// most, then the shell gives up.
     func testGivesUpAfterFiveTries() throws {
-        let (status, calls) = try run(pid: try gonePid(), id: "com.officecommun.search.never-\(UUID().uuidString)", failures: 0)
+        let (status, calls) = try run(
+            pid: try gonePid(),
+            id: "com.officecommun.search.never-\(UUID().uuidString)",
+            failures: 0
+        )
         XCTAssertEqual(status, 1)
         XCTAssertEqual(calls.count, 5)
     }
@@ -85,11 +92,11 @@ final class RelaunchTests: XCTestCase {
         let count = folder.appendingPathComponent("count")
         let opener = folder.appendingPathComponent("open")
         try """
-            #!/bin/sh
-            date +%s.%N >> "\(log.path)"
-            n=$(cat "\(count.path)" 2>/dev/null || echo 0); echo $((n+1)) > "\(count.path)"
-            [ "$n" -ge \(failures) ]
-            """.write(to: opener, atomically: true, encoding: .utf8)
+        #!/bin/sh
+        date +%s.%N >> "\(log.path)"
+        n=$(cat "\(count.path)" 2>/dev/null || echo 0); echo $((n+1)) > "\(count.path)"
+        [ "$n" -ge \(failures) ]
+        """.write(to: opener, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")

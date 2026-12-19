@@ -34,7 +34,10 @@ final class ExtensionWakeInjectTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext(virtualMachine: machine))
-        for name in ["frames", "sent", "callIn", "state"] { js.setObject(pages.objectForKeyedSubscript(name), forKeyedSubscript: name as NSString) }
+        for name in ["frames", "sent", "callIn", "state"] { js.setObject(
+            pages.objectForKeyedSubscript(name),
+            forKeyedSubscript: name as NSString
+        ) }
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
         js.evaluateScript(#"""
         const fixture = recoveryFixture(false);
@@ -83,10 +86,16 @@ final class ExtensionWakeInjectTests: XCTestCase {
         let first = try worker()
         first.evaluateScript("inject({ tabId: 1, frameIds: [0] }); inject({ tabId: 1, frameIds: [7] });")
         drain(first)
-        XCTAssertEqual(sent(), #"[{"frames":[0],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"},{"frames":[7],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"}]"#,
-                       "the first start sends them to every frame")
-        XCTAssertEqual(first.evaluateScript("answer")?.toString(), #"[{"frameId":7,"result":"ran content/bootstrap-autofill-overlay.js"}]"#,
-                       "the guard's own answers are taken out, as before")
+        XCTAssertEqual(
+            sent(),
+            #"[{"frames":[0],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"},{"frames":[7],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"}]"#,
+            "the first start sends them to every frame"
+        )
+        XCTAssertEqual(
+            first.evaluateScript("answer")?.toString(),
+            #"[{"frameId":7,"result":"ran content/bootstrap-autofill-overlay.js"}]"#,
+            "the guard's own answers are taken out, as before"
+        )
         clearSent()
 
         // WebKit puts the worker to sleep and starts it again.
@@ -94,15 +103,21 @@ final class ExtensionWakeInjectTests: XCTestCase {
         again.evaluateScript("inject({ tabId: 1, frameIds: [0] });")
         drain(again)
         XCTAssertEqual(sent(), "[]", "nothing sent again to a document that ran it")
-        XCTAssertEqual(again.evaluateScript("answer")?.toString(), #"[{"frameId":0,"documentId":"doc1"}]"#, "still an answer for the frame")
+        XCTAssertEqual(
+            again.evaluateScript("answer")?.toString(),
+            #"[{"frameId":0,"documentId":"doc1"}]"#,
+            "still an answer for the frame"
+        )
 
         // Every frame at once: only the one whose document is new gets them.
         pages.evaluateScript("navigate(7)")
         again.evaluateScript("inject({ tabId: 1, allFrames: true });")
         drain(again)
         XCTAssertEqual(sent(), #"[{"frames":[7],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"}]"#)
-        XCTAssertEqual(again.evaluateScript("answer")?.toString(),
-                       #"[{"frameId":7,"result":"ran content/bootstrap-autofill-overlay.js"},{"frameId":0,"documentId":"doc1"}]"#)
+        XCTAssertEqual(
+            again.evaluateScript("answer")?.toString(),
+            #"[{"frameId":7,"result":"ran content/bootstrap-autofill-overlay.js"},{"frameId":0,"documentId":"doc1"}]"#
+        )
     }
 
     func testAnotherLoadAClickOrLaterStillSendsThem() throws {
@@ -121,7 +136,8 @@ final class ExtensionWakeInjectTests: XCTestCase {
 
         // Its button pressed: a click may mean to run a file once more.
         let clicked = try worker()
-        clicked.evaluateScript("chrome.action.onClicked.addListener(() => inject({ tabId: 1, frameIds: [0] })); click();")
+        clicked
+            .evaluateScript("chrome.action.onClicked.addListener(() => inject({ tabId: 1, frameIds: [0] })); click();")
         drain(clicked)
         XCTAssertEqual(sent(), #"[{"frames":[0],"files":"search-guard.js,content/bootstrap-autofill-overlay.js"}]"#)
         clearSent()

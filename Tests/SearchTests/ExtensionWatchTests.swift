@@ -10,21 +10,34 @@ final class ExtensionWatchTests: XCTestCase {
     @MainActor private final class Context {
         var told: [[String: Any]] = []
         var alive = true
-        lazy var ear = ExtensionEar(extensionID: "test", say: { [unowned self] in told.append($0) }, hears: { [unowned self] in alive })
+        lazy var ear = ExtensionEar(
+            extensionID: "test",
+            say: { [unowned self] in told.append($0) },
+            hears: { [unowned self] in alive }
+        )
     }
 
     // MARK: groups
 
     private func shape(_ id: Int, _ name: String, collapsed: Bool = false) -> GroupWatch.Shape {
-        GroupWatch.Shape(id: UUID(uuid: (UInt8(id), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)), name: name, collapsed: collapsed)
+        GroupWatch.Shape(
+            id: UUID(uuid: (UInt8(id), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)),
+            name: name,
+            collapsed: collapsed
+        )
     }
 
     @MainActor private final class Groups {
         var now: Set<GroupWatch.Shape> = []
         var reads = 0
         var deferred: [() -> Void] = []
-        lazy var watch = GroupWatch(read: { [unowned self] in reads += 1; return now }, soon: { [unowned self] in deferred.append($0) })
-        func run() { let work = deferred; deferred = []; work.forEach { $0() } }
+        lazy var watch = GroupWatch(read: { [unowned self] in reads += 1
+            return now
+        }, soon: { [unowned self] in deferred.append($0) })
+        func run() { let work = deferred
+            deferred = []
+            work.forEach { $0() }
+        }
     }
 
     func testGroupsAreNeitherReadNorScheduledWhileNobodyListens() {
@@ -109,7 +122,8 @@ final class ExtensionWatchTests: XCTestCase {
             signals: { [unowned self] _ in
                 observing += 1
                 return { [unowned self] in stoppedObserving += 1 }
-            })
+            }
+        )
         var pending: [(delay: TimeInterval, work: () -> Void, cancelled: Bool)] { scheduled.filter { !$0.cancelled } }
         /// Time passes to the next look, which is made.
         func tick() { pending.last?.work() }

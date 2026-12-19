@@ -21,12 +21,33 @@ final class DevModeTests: XCTestCase {
     }
 
     func testLocalHosts() {
-        for host in ["localhost", "LOCALHOST", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "app.localhost",
-                     "shop.test", "0.0.0.0", "localhost."] {
+        for host in [
+            "localhost",
+            "LOCALHOST",
+            "127.0.0.1",
+            "127.1.2.3",
+            "::1",
+            "[::1]",
+            "app.localhost",
+            "shop.test",
+            "0.0.0.0",
+            "localhost.",
+        ] {
             XCTAssertTrue(DevMode.isLocal(host), host)
         }
-        for host in ["example.com", "localhost.com", "mytest", "test.example.com", "127.0.0.1.example.com",
-                     "128.0.0.1", "127.0.0", "127.0.0.256", "10.0.0.1", "testing", "contest"] {
+        for host in [
+            "example.com",
+            "localhost.com",
+            "mytest",
+            "test.example.com",
+            "127.0.0.1.example.com",
+            "128.0.0.1",
+            "127.0.0",
+            "127.0.0.256",
+            "10.0.0.1",
+            "testing",
+            "contest",
+        ] {
             XCTAssertFalse(DevMode.isLocal(host), host)
         }
     }
@@ -98,27 +119,40 @@ final class DevModeTests: XCTestCase {
     /// really goes to, whole, and the three pieces are the copied address.
     func testBarAddressHost() {
         func parts(_ raw: String) -> DevAddress { DevAddress(URL(string: raw)!) }
-        XCTAssertEqual(parts("https://paypal.com.evil.example/login?next=/#x"),
-                       DevAddress(lead: "https://", host: "paypal.com.evil.example", rest: "/login?next=/#x"))
+        XCTAssertEqual(
+            parts("https://paypal.com.evil.example/login?next=/#x"),
+            DevAddress(lead: "https://", host: "paypal.com.evil.example", rest: "/login?next=/#x")
+        )
         // A name before an @ is not the site, and is not shown at all.
-        XCTAssertEqual(parts("https://paypal.com@evil.example/"),
-                       DevAddress(lead: "https://", host: "evil.example", rest: "/"))
-        XCTAssertEqual(parts("https://user:pw@evil.example:8443/a"),
-                       DevAddress(lead: "https://", host: "evil.example:8443", rest: "/a"))
+        XCTAssertEqual(
+            parts("https://paypal.com@evil.example/"),
+            DevAddress(lead: "https://", host: "evil.example", rest: "/")
+        )
+        XCTAssertEqual(
+            parts("https://user:pw@evil.example:8443/a"),
+            DevAddress(lead: "https://", host: "evil.example:8443", rest: "/a")
+        )
         XCTAssertEqual(parts("https://:pw@evil.example/").lead, "https://")
         XCTAssertEqual(parts("https://a:b@c.example:1/d?e#f").joined, "https://c.example:1/d?e#f")
         XCTAssertEqual(parts("http://localhost:5173").host, "localhost:5173")
-        XCTAssertEqual(parts("http://localhost:5173"),
-                       DevAddress(lead: "http://", host: "localhost:5173", rest: ""))
+        XCTAssertEqual(
+            parts("http://localhost:5173"),
+            DevAddress(lead: "http://", host: "localhost:5173", rest: "")
+        )
         XCTAssertEqual(parts("http://[::1]:8080/a").host, "[::1]:8080")
         XCTAssertEqual(parts("http://[::1]/a").host, "[::1]")
         // An IDN stays as WebKit has it, punycode, never prettified here.
         XCTAssertEqual(parts("https://xn--pypal-4ve.com/").host, "xn--pypal-4ve.com")
         XCTAssertEqual(parts("https://shop.test?q=a/b").host, "shop.test")
         // Without a user name, the shown address is the copied one exactly.
-        for raw in ["https://paypal.com.evil.example/login?next=/#x", "https://c.example:1/d?e#f",
-                    "http://[::1]:8080/a", "https://xn--pypal-4ve.com/", "http://localhost:5173",
-                    "https://example.com/" + String(repeating: "long/", count: 80)] {
+        for raw in [
+            "https://paypal.com.evil.example/login?next=/#x",
+            "https://c.example:1/d?e#f",
+            "http://[::1]:8080/a",
+            "https://xn--pypal-4ve.com/",
+            "http://localhost:5173",
+            "https://example.com/" + String(repeating: "long/", count: 80),
+        ] {
             let url = URL(string: raw)!
             XCTAssertEqual(DevAddress(url).joined, url.absoluteString, raw)
         }

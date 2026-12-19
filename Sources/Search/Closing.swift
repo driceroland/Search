@@ -80,8 +80,9 @@ extension Browser {
             }
             return
         }
-        guard closeAfter != nil,
-              together.allSatisfy({ lastLeft($0) <= since && stays(because: $0) == nil }) else { return }
+        guard
+            closeAfter != nil,
+            together.allSatisfy({ lastLeft($0) <= since && stays(because: $0) == nil }) else { return }
         for tab in together {
             archive(tab)
             if tabs.contains(where: { $0 === tab }) {
@@ -96,8 +97,9 @@ extension Browser {
     /// It isn't offered to ⇧⌘T, which would reopen it in the space on screen
     /// with that space's sign-ins; History still has it.
     private func closeParked(_ tab: Tab) {
-        guard let space = parked.first(where: { $0.value.tabs.contains { $0 === tab } })?.key,
-              var row = parked[space] else { return }
+        guard
+            let space = parked.first(where: { $0.value.tabs.contains { $0 === tab } })?.key,
+            var row = parked[space] else { return }
         row.tabs.removeAll { $0 === tab }
         row.splits = row.splits.filter { Browser.holds($0, in: row.tabs) }
         if row.active == tab.id {

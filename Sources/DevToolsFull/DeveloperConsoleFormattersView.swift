@@ -30,7 +30,9 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
         var run: [ConsoleSegment] = []
         for segment in segments {
             if case .object(let object, _) = segment, let preview = store.customHeader(object) {
-                if !run.isEmpty { output.append(.text(run)); run = [] }
+                if !run.isEmpty { output.append(.text(run))
+                    run = []
+                }
                 output.append(.custom(preview))
             } else {
                 run.append(segment)
@@ -49,8 +51,14 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
                         case .text(let run):
                             Text(ConsoleText.attributed(run, base: nil)).textSelection(.enabled)
                         case .custom(let preview):
-                            ConsoleCustomHeaderView(session: session, store: store, preview: preview, targetID: targetID,
-                                                    key: key + "/custom\(index)", depth: 0)
+                            ConsoleCustomHeaderView(
+                                session: session,
+                                store: store,
+                                preview: preview,
+                                targetID: targetID,
+                                key: key + "/custom\(index)",
+                                depth: 0
+                            )
                         }
                     }
                 }
@@ -82,19 +90,33 @@ struct ConsoleCustomHeaderView: View {
                 if preview.hasBody, depth < 20 {
                     ConsoleDisclosure(open: open, action: toggle)
                 }
-                ConsoleJsonMLRunsView(session: session, store: store, runs: ConsoleJsonMLLayout.inline(preview.header),
-                                      objects: preview.objects, targetID: targetID, key: key + "/h", depth: depth)
-                    .simultaneousGesture(TapGesture().onEnded { if preview.hasBody, depth < 20 { toggle() } })
+                ConsoleJsonMLRunsView(
+                    session: session,
+                    store: store,
+                    runs: ConsoleJsonMLLayout.inline(preview.header),
+                    objects: preview.objects,
+                    targetID: targetID,
+                    key: key + "/h",
+                    depth: depth
+                )
+                .simultaneousGesture(TapGesture().onEnded { if preview.hasBody, depth < 20 { toggle() } })
             }
             if open, preview.hasBody {
-                ConsoleCustomBodyView(session: session, store: store, preview: preview, targetID: targetID,
-                                      key: key, depth: depth)
-                    .padding(.leading, 14)
+                ConsoleCustomBodyView(
+                    session: session,
+                    store: store,
+                    preview: preview,
+                    targetID: targetID,
+                    key: key,
+                    depth: depth
+                )
+                .padding(.leading, 14)
             }
         }
         .contextMenu {
             Button("Copy object") { session.copyConsoleObject(preview.object, targetID: targetID) }
-            Button("Store as global variable") { session.storeConsoleObjectAsGlobal(preview.object, targetID: targetID) }
+            Button("Store as global variable") { session.storeConsoleObjectAsGlobal(preview.object, targetID: targetID)
+            }
         }
     }
 
@@ -121,9 +143,16 @@ private struct ConsoleCustomBodyView: View {
         if let content = store.customBodies[ConsoleCustomFormatting.key(preview.object, config: preview.config)] {
             VStack(alignment: .leading, spacing: 1) {
                 ForEach(Array(ConsoleJsonMLLayout.lines(content.body).enumerated()), id: \.offset) { index, line in
-                    ConsoleJsonMLRunsView(session: session, store: store, runs: line.runs, objects: content.objects,
-                                          targetID: targetID, key: key + "/b\(index)", depth: depth)
-                        .padding(.leading, line.indent)
+                    ConsoleJsonMLRunsView(
+                        session: session,
+                        store: store,
+                        runs: line.runs,
+                        objects: content.objects,
+                        targetID: targetID,
+                        key: key + "/b\(index)",
+                        depth: depth
+                    )
+                    .padding(.leading, line.indent)
                 }
             }
         } else {
@@ -158,7 +187,9 @@ private struct ConsoleJsonMLRunsView: View {
                 run.append(.text(text, style))
             case .object(let ref, let config):
                 guard let object = objects[ref] else { continue }
-                if !run.isEmpty { output.append(.text(run)); run = [] }
+                if !run.isEmpty { output.append(.text(run))
+                    run = []
+                }
                 output.append(.object(object, config: config.flatMap { objects[$0] }))
             }
         }
@@ -173,8 +204,15 @@ private struct ConsoleJsonMLRunsView: View {
                 case .text(let run):
                     Text(ConsoleText.attributed(run, base: nil)).textSelection(.enabled)
                 case .object(let object, let config):
-                    ConsoleCustomObjectReference(session: session, store: store, object: object, config: config,
-                                                 targetID: targetID, key: key + "/o\(index)", depth: depth + 1)
+                    ConsoleCustomObjectReference(
+                        session: session,
+                        store: store,
+                        object: object,
+                        config: config,
+                        targetID: targetID,
+                        key: key + "/o\(index)",
+                        depth: depth + 1
+                    )
                 }
             }
         }
@@ -201,11 +239,24 @@ private struct ConsoleCustomObjectReference: View {
         if object.objectId == nil || depth > 20 {
             Text(ConsoleText.attributed([.object(object, .plain)], base: nil)).textSelection(.enabled)
         } else if let preview = store.customHeader(object, config: config) {
-            ConsoleCustomHeaderView(session: session, store: store, preview: preview, targetID: targetID,
-                                    key: key, depth: depth)
+            ConsoleCustomHeaderView(
+                session: session,
+                store: store,
+                preview: preview,
+                targetID: targetID,
+                key: key,
+                depth: depth
+            )
         } else if state == ConsoleCustomPreviewState.none || !store.settings.customFormatters {
-            ConsoleValueLine(session: session, store: store, name: nil, object: object, targetID: targetID,
-                             key: key, depth: depth)
+            ConsoleValueLine(
+                session: session,
+                store: store,
+                name: nil,
+                object: object,
+                targetID: targetID,
+                key: key,
+                depth: depth
+            )
         } else {
             Text(ConsoleText.attributed([.object(object, .plain)], base: nil))
                 .onAppear { session.loadConsoleCustomHeader(object, config: config, targetID: targetID) }

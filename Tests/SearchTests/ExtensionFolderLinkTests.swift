@@ -34,7 +34,10 @@ final class ExtensionFolderLinkTests: XCTestCase {
             (try? files.attributesOfItem(atPath: package.appendingPathComponent(name).path)) != nil
         }
         for kept in ["a.js", "in.js", "chain.js", "sub/up.js"] { XCTAssertTrue(present(kept), "\(kept) was taken out") }
-        for gone in ["out.js", "sub/escape.js", "folder", "nowhere.js", "via.js"] { XCTAssertFalse(present(gone), "\(gone) was kept") }
+        for gone in ["out.js", "sub/escape.js", "folder", "nowhere.js", "via.js"] { XCTAssertFalse(
+            present(gone),
+            "\(gone) was kept"
+        ) }
         XCTAssertEqual(try String(contentsOf: secret, encoding: .utf8), "secret", "a file outside was touched")
     }
 }

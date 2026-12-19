@@ -123,7 +123,11 @@ final class PageTranslator {
     /// Translates the tab's page into `target`, and keeps translating what
     /// the page adds until Show Original or the page goes.
     @discardableResult
-    static func start(_ tab: Tab, to requested: Locale.Language? = nil, done: (([String: Any]) -> Void)? = nil) -> PageTranslator? {
+    static func start(
+        _ tab: Tab,
+        to requested: Locale.Language? = nil,
+        done: (([String: Any]) -> Void)? = nil
+    ) -> PageTranslator? {
         let target = requested ?? preferredTarget
         tab.translator?.end(restore: true)
         guard enabled, tab.built != nil else {
@@ -157,7 +161,11 @@ final class PageTranslator {
             let frames = self.frames
             Task { @MainActor in
                 for frame in [nil] + frames.map(Optional.some) {
-                    _ = try? await web.callAsyncJavaScript(PageTranslator.restoreCall, in: frame, contentWorld: Web.world)
+                    _ = try? await web.callAsyncJavaScript(
+                        PageTranslator.restoreCall,
+                        in: frame,
+                        contentWorld: Web.world
+                    )
                 }
             }
         }
@@ -183,10 +191,25 @@ final class PageTranslator {
         guard let web, let tab else { return }
         let start = Date()
         func ms() -> Int { Int(Date().timeIntervalSince(start) * 1000) }
-        report = ["target": PageTranslator.code(target), "units": 0, "parts": 0, "requests": 0, "sent": 0,
-                  "cached": 0, "applied": 0, "kept": 0, "chars": 0, "frames": 0, "rounds": 0, "languages": [String: Int]()]
+        report = [
+            "target": PageTranslator.code(target),
+            "units": 0,
+            "parts": 0,
+            "requests": 0,
+            "sent": 0,
+            "cached": 0,
+            "applied": 0,
+            "kept": 0,
+            "chars": 0,
+            "frames": 0,
+            "rounds": 0,
+            "languages": [String: Int](),
+        ]
         do {
-            async let hint = try? web.callAsyncJavaScript("return document.documentElement.lang || ''", contentWorld: Web.world) as? String
+            async let hint = try? web.callAsyncJavaScript(
+                "return document.documentElement.lang || ''",
+                contentWorld: Web.world
+            ) as? String
             let first = try await collect(nil, injecting: true)
             report["collectMs"] = ms()
             let sample = String(first.prefix(400).map(\.plain).joined(separator: "\n").prefix(4000))
@@ -199,7 +222,11 @@ final class PageTranslator {
             try Task.checkCancellation()
             source = from
             report["source"] = PageTranslator.code(from)
-            tab.translation = TranslationMark(from: PageTranslator.code(from), to: PageTranslator.code(target), phase: .working)
+            tab.translation = TranslationMark(
+                from: PageTranslator.code(from),
+                to: PageTranslator.code(target),
+                phase: .working
+            )
             // The page's own language must be there to begin with: this is
             // where the download sheet comes up, or where "can't" is said.
             if !PageTranslator.same(from, target) {
@@ -231,7 +258,11 @@ final class PageTranslator {
             report["error"] = message
             report["errorDetail"] = "\(error)"
             // The mark first: the sign says why as the run ends.
-            tab.failTranslation(TranslationMark(from: source.map(PageTranslator.code), to: PageTranslator.code(target), phase: .failed(message)))
+            tab.failTranslation(TranslationMark(
+                from: source.map(PageTranslator.code),
+                to: PageTranslator.code(target),
+                phase: .failed(message)
+            ))
             end(restore: true)
         }
     }
@@ -276,11 +307,22 @@ final class PageTranslator {
         let call = (injecting ? PageTranslator.script + ";\n" : "") + "return window.__searchTr ? __searchTr.collect() : []"
         let raw = try await web.callAsyncJavaScript(call, in: frame, contentWorld: Web.world) as? [Any] ?? []
         return raw.compactMap { item in
-            guard let row = item as? [Any], row.count == 4, let id = (row[0] as? NSNumber)?.intValue,
-                  let parts = row[1] as? [String], let gaps = row[2] as? [Any], let fixed = row[3] as? [Any],
-                  gaps.count == parts.count, fixed.count == parts.count, !parts.isEmpty else { return nil }
-            return Unit(id: id, parts: parts, gaps: gaps.map { ($0 as? NSNumber)?.boolValue ?? false },
-                        fixed: fixed.map { ($0 as? NSNumber)?.boolValue ?? false })
+            guard
+                let row = item as? [Any],
+                row.count == 4,
+                let id = (row[0] as? NSNumber)?.intValue,
+                let parts = row[1] as? [String],
+                let gaps = row[2] as? [Any],
+                let fixed = row[3] as? [Any],
+                gaps.count == parts.count,
+                fixed.count == parts.count,
+                !parts.isEmpty else { return nil }
+            return Unit(
+                id: id,
+                parts: parts,
+                gaps: gaps.map { ($0 as? NSNumber)?.boolValue ?? false },
+                fixed: fixed.map { ($0 as? NSNumber)?.boolValue ?? false }
+            )
         }
     }
 
@@ -298,7 +340,9 @@ final class PageTranslator {
             var slice: [Unit] = []
             var chars = 0
             while index < units.count, slice.count < size, chars < (size > 24 ? 12000 : 3000) {
-                slice.append(units[index]); chars += units[index].plain.count; index += 1
+                slice.append(units[index])
+                chars += units[index].plain.count
+                index += 1
             }
             // The first slice small, for what is on screen; then fewer,
             // bigger trips to the page.
@@ -326,8 +370,12 @@ final class PageTranslator {
             let pairs: [[Any]] = slice.map { unit in
                 [NSNumber(value: unit.id), (out[unit.id] ?? nil).map { $0 as Any } ?? NSNull()]
             }
-            let applied = try await web.callAsyncJavaScript("return window.__searchTr ? __searchTr.apply(pairs) : 0",
-                                                            arguments: ["pairs": pairs], in: frame, contentWorld: Web.world)
+            let applied = try await web.callAsyncJavaScript(
+                "return window.__searchTr ? __searchTr.apply(pairs) : 0",
+                arguments: ["pairs": pairs],
+                in: frame,
+                contentWorld: Web.world
+            )
             report["applied"] = (report["applied"] as? Int ?? 0) + ((applied as? NSNumber)?.intValue ?? 0)
             first?()
         }
@@ -348,7 +396,11 @@ final class PageTranslator {
     /// Translates each unit: a run of several parts as one sentence with
     /// marks between its parts, put back in pieces; one whose marks don't
     /// come back intact, part by part.
-    private func translateUnits(_ units: [Unit], language: String, with translate: Translate) async throws -> [[String]] {
+    private func translateUnits(
+        _ units: [Unit],
+        language: String,
+        with translate: Translate
+    ) async throws -> [[String]] {
         var wanted: [String] = []
         var joined: [Int: String] = [:]
         for (index, unit) in units.enumerated() {
@@ -364,8 +416,12 @@ final class PageTranslator {
         var again: [Int] = []
         for (index, unit) in units.enumerated() {
             if let line = joined[index] {
-                if let back = got[line], let pieces = PageTranslator.split(back, count: unit.parts.count),
-                   zip(pieces, zip(unit.parts, unit.fixed)).allSatisfy({ piece, part in part.1 || !PageTranslator.letters(part.0) || !piece.isEmpty }) {
+                if
+                    let back = got[line],
+                    let pieces = PageTranslator.split(back, count: unit.parts.count),
+                    zip(pieces, zip(unit.parts, unit.fixed))
+                        .allSatisfy({ piece, part in part.1 || !PageTranslator.letters(part.0) || !piece.isEmpty })
+                {
                     results[index] = pieces
                 } else {
                     again.append(index)
@@ -375,7 +431,8 @@ final class PageTranslator {
         // Marks lost: the pieces one by one, still once each.
         if !again.isEmpty {
             report["unjoined"] = (report["unjoined"] as? Int ?? 0) + again.count
-            let pieces = again.flatMap { index in zip(units[index].parts, units[index].fixed).filter { !$0.1 }.map(\.0) }
+            let pieces = again
+                .flatMap { index in zip(units[index].parts, units[index].fixed).filter { !$0.1 }.map(\.0) }
             got.merge(try await strings(pieces, language: language, with: translate)) { $1 }
         }
         for (index, unit) in units.enumerated() where results[index] == nil {
@@ -386,7 +443,11 @@ final class PageTranslator {
 
     /// Each string translated once: from the cache, or in one request with
     /// the others not seen yet.
-    private func strings(_ texts: [String], language: String, with translate: Translate) async throws -> [String: String] {
+    private func strings(
+        _ texts: [String],
+        language: String,
+        with translate: Translate
+    ) async throws -> [String: String] {
         var out: [String: String] = [:]
         var missing: [String] = []
         var seen = Set<String>()
@@ -414,7 +475,7 @@ final class PageTranslator {
     // MARK: - marks between a sentence's parts
 
     nonisolated static func mark(_ index: Int) -> String { "[\(index)]" }
-    nonisolated private static let marks = try! NSRegularExpression(pattern: #"\[\d+\]"#)
+    private nonisolated static let marks = try! NSRegularExpression(pattern: #"\[\d+\]"#)
 
     nonisolated static func letters(_ text: String) -> Bool {
         text.unicodeScalars.contains { CharacterSet.letters.contains($0) }
@@ -473,8 +534,10 @@ final class PageTranslator {
             guard text.count >= 40 else { return page }
             recognizer.reset()
             recognizer.processString(text)
-            guard let best = recognizer.languageHypotheses(withMaximum: 1).first,
-                  best.key != .undetermined, best.value >= 0.8 else { return page }
+            guard
+                let best = recognizer.languageHypotheses(withMaximum: 1).first,
+                best.key != .undetermined,
+                best.value >= 0.8 else { return page }
             return code(Locale.Language(identifier: best.key.rawValue))
         }
     }
@@ -507,7 +570,10 @@ final class PageTranslator {
         if #available(macOS 26.4, *) {
             let quick = await LanguageAvailability(preferredStrategy: .lowLatency).status(from: from, to: target)
             fast = quick != .unsupported
-            status = fast ? quick : await LanguageAvailability(preferredStrategy: .highFidelity).status(from: from, to: target)
+            status = fast ? quick : await LanguageAvailability(preferredStrategy: .highFidelity).status(
+                from: from,
+                to: target
+            )
         } else {
             status = await LanguageAvailability().status(from: from, to: target)
         }
@@ -519,14 +585,19 @@ final class PageTranslator {
         switch status {
         case .unsupported:
             if main {
-                throw Failure("\(PageTranslator.name(PageTranslator.code(from))) to \(PageTranslator.name(PageTranslator.code(target))) can't be translated on this Mac")
+                throw Failure(
+                    "\(PageTranslator.name(PageTranslator.code(from))) to \(PageTranslator.name(PageTranslator.code(target))) can't be translated on this Mac"
+                )
             }
             return nil
         case .installed:
             #if compiler(>=6.3)
             if #available(macOS 26.4, *) {
-                let session = TranslationSession(installedSource: from, target: target,
-                                                 preferredStrategy: fast ? .lowLatency : .highFidelity)
+                let session = TranslationSession(
+                    installedSource: from,
+                    target: target,
+                    preferredStrategy: fast ? .lowLatency : .highFidelity
+                )
                 return { strings in try await PageTranslator.translate(strings, with: session) }
             }
             #endif
@@ -551,10 +622,15 @@ final class PageTranslator {
 
     @available(macOS 15, *)
     private static func translate(_ strings: [String], with session: TranslationSession) async throws -> [String] {
-        let requests = strings.enumerated().map { TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset)) }
+        let requests = strings.enumerated().map { TranslationSession.Request(
+            sourceText: $0.element,
+            clientIdentifier: String($0.offset)
+        ) }
         var out = strings
         for response in try await session.translations(from: requests) {
-            if let index = response.clientIdentifier.flatMap(Int.init), out.indices.contains(index) { out[index] = response.targetText }
+            if
+                let index = response.clientIdentifier.flatMap(Int.init),
+                out.indices.contains(index) { out[index] = response.targetText }
         }
         return out
     }
@@ -844,7 +920,12 @@ private final class SessionLease: Closable {
     private var hold: CheckedContinuation<Void, Never>?
     private var closed = false
 
-    static func open(from: Locale.Language, to: Locale.Language, fast: Bool, in content: NSView) async throws -> SessionLease {
+    static func open(
+        from: Locale.Language,
+        to: Locale.Language,
+        fast: Bool,
+        in content: NSView
+    ) async throws -> SessionLease {
         let lease = SessionLease()
         let configuration: TranslationSession.Configuration
         #if compiler(>=6.3)
@@ -968,8 +1049,12 @@ extension Tab {
     /// A page has come in: translated if it's in a language you always
     /// translate, or if it's the one this tab had translated as it slept.
     func translateIfWanted() {
-        guard PageTranslator.enabled, translator == nil, let web = built, let url = pageAddress,
-              ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard
+            PageTranslator.enabled,
+            translator == nil,
+            let web = built,
+            let url = pageAddress,
+            ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
         if let wake = translateOnWake {
             translateOnWake = nil
             if wake.url == url {
@@ -981,14 +1066,19 @@ extension Tab {
         guard !wanted.isEmpty else { return }
         web.callAsyncJavaScript(
             "return [document.documentElement.lang || '', document.body ? document.body.innerText.slice(0, 3000) : '']",
-            in: nil, in: Web.world
+            in: nil,
+            in: Web.world
         ) { [weak self] result in
             MainActor.assumeIsolated {
-                guard let self, self.translator == nil, self.built === web,
-                      let pair = (try? result.get()) as? [String], pair.count == 2,
-                      let language = PageTranslator.detect(pair[1], hint: pair[0]),
-                      !PageTranslator.same(language, PageTranslator.preferredTarget),
-                      wanted.contains(PageTranslator.code(language)) else { return }
+                guard
+                    let self,
+                    self.translator == nil,
+                    self.built === web,
+                    let pair = (try? result.get()) as? [String],
+                    pair.count == 2,
+                    let language = PageTranslator.detect(pair[1], hint: pair[0]),
+                    !PageTranslator.same(language, PageTranslator.preferredTarget),
+                    wanted.contains(PageTranslator.code(language)) else { return }
                 PageTranslator.start(self)
             }
         }
@@ -1016,8 +1106,10 @@ struct TranslateSign: View {
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(lit ? Palette.ink : colour.opacity(mark.phase == .working ? 0.4 : 0.75))
                     .frame(width: 17, height: 15)
-                    .background(Palette.ink.opacity(lit ? 0.07 : 0),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(
+                        Palette.ink.opacity(lit ? 0.07 : 0),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1067,11 +1159,19 @@ struct TranslateMenu: View {
                     }
                     if let from = mark.from {
                         let on = tab.alwaysTranslates(from)
-                        Item(symbol: on ? "checkmark" : "circle.dashed",
-                             title: tab.shy ? "Translate \(PageTranslator.name(from)) in This Tab" : "Always Translate \(PageTranslator.name(from))") {
+                        Item(
+                            symbol: on ? "checkmark" : "circle.dashed",
+                            title: tab
+                                .shy ? "Translate \(PageTranslator.name(from)) in This Tab" :
+                                "Always Translate \(PageTranslator.name(from))"
+                        ) {
                             tab.setAlwaysTranslates(from, !on)
                         }
-                        .help(tab.shy ? "Only until this private tab closes" : "Settings › Browsing › Pages lists the languages always translated")
+                        .help(
+                            tab
+                                .shy ? "Only until this private tab closes" :
+                                "Settings › Browsing › Pages lists the languages always translated"
+                        )
                     }
                 }
                 .padding(6)
@@ -1117,7 +1217,10 @@ struct TranslateLanguageList: View {
     var body: some View {
         ForEach(prefs.translateAlways.sorted(), id: \.self) { code in
             Rule()
-            Line("Always translate \(PageTranslator.name(code))", "Pages in \(PageTranslator.name(code)) are translated as they open") {
+            Line(
+                "Always translate \(PageTranslator.name(code))",
+                "Pages in \(PageTranslator.name(code)) are translated as they open"
+            ) {
                 Pill("Remove") { prefs.translateAlways.remove(code) }
             }
         }

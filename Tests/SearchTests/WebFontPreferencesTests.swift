@@ -17,8 +17,11 @@ final class WebFontPreferencesTests: XCTestCase {
             guard preferences.responds(to: setter), preferences.responds(to: getter) else {
                 throw XCTSkip("This WebKit does not expose the user-installed font preference")
             }
-            XCTAssertEqual(preferences.value(forKey: "_shouldAllowUserInstalledFonts") as? Bool, false,
-                           shy ? "private page" : "regular page")
+            XCTAssertEqual(
+                preferences.value(forKey: "_shouldAllowUserInstalledFonts") as? Bool,
+                false,
+                shy ? "private page" : "regular page"
+            )
         }
     }
 }

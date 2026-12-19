@@ -19,8 +19,13 @@ final class HistoryLoadingTests: XCTestCase {
         let name = (Array(repeating: "..", count: from.count - common) + to.dropFirst(common)).joined(separator: "/")
         let rows: [[String: Any]] = (0..<2_000).map { i in
             let url = "https://site\(i).example/article/\(i)"
-            return ["url": url, "key": url, "title": "Page \(i) " + String(repeating: "x", count: 350),
-                    "count": 1, "last": Date().timeIntervalSinceReferenceDate]
+            return [
+                "url": url,
+                "key": url,
+                "title": "Page \(i) " + String(repeating: "x", count: 350),
+                "count": 1,
+                "last": Date().timeIntervalSinceReferenceDate,
+            ]
         }
         try JSONSerialization.data(withJSONObject: rows).write(to: file)
         return (name, file)
@@ -129,7 +134,8 @@ final class HistoryLoadingTests: XCTestCase {
             try? FileManager.default.removeItem(at: file)
             if let names = try? FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path) {
                 for name in names where name.hasPrefix(prefix) {
-                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent().appendingPathComponent(name))
+                    try? FileManager.default
+                        .removeItem(at: file.deletingLastPathComponent().appendingPathComponent(name))
                 }
             }
         }

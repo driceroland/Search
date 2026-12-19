@@ -44,7 +44,9 @@ struct WindowTitle: View {
     private final class Waiting {
         weak var tab: Tab?
         weak var window: NSWindow?
-        init(_ tab: Tab, _ window: NSWindow) { self.tab = tab; self.window = window }
+        init(_ tab: Tab, _ window: NSWindow) { self.tab = tab
+            self.window = window
+        }
     }
     @MainActor private static var waiting: [ObjectIdentifier: Waiting] = [:]
     /// Long enough for a page's title to go and come back, short enough
@@ -58,7 +60,10 @@ struct WindowTitle: View {
         guard first else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
             MainActor.assumeIsolated {
-                guard let last = waiting.removeValue(forKey: key), let tab = last.tab, let window = last.window else { return }
+                guard
+                    let last = waiting.removeValue(forKey: key),
+                    let tab = last.tab,
+                    let window = last.window else { return }
                 set(tab, in: window)
             }
         }

@@ -365,7 +365,10 @@ enum Browsers {
         register(browser)
         // In the Window menu and the Dock icon's, where ⌘` finds it too:
         // SwiftUI leaves its own window out of both (idea 1047).
-        if !browser.tucked, let window = browser.window, window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
+        if
+            !browser.tucked,
+            let window = browser.window,
+            window.isExcludedFromWindowsMenu { window.isExcludedFromWindowsMenu = false }
         browser.shut = false
         if !browser.isPopup, !browser.tucked, browser.window?.isVisible == true { everShown = true }
         Front.shared.set(browser)
@@ -605,8 +608,13 @@ enum Browsers {
     static func frontLaunchWindow() -> Bool {
         let candidate = [front, primary]
             .compactMap { browser -> NSWindow? in
-                guard let browser, !browser.isPopup, !browser.tucked, let window = browser.window,
-                      !isAway(window), !window.isMiniaturized else { return nil }
+                guard
+                    let browser,
+                    !browser.isPopup,
+                    !browser.tucked,
+                    let window = browser.window,
+                    !isAway(window),
+                    !window.isMiniaturized else { return nil }
                 return window
             }
             .first
@@ -683,8 +691,12 @@ enum Browsers {
     /// still to come is done at once first.
     static func rehost(_ next: Browser, over current: Browser) {
         guard next !== current else { return }
-        guard let there = current.window, let here = next.window,
-              let onScreen = slot(of: there), let behind = slot(of: here) else {
+        guard
+            let there = current.window,
+            let here = next.window,
+            let onScreen = slot(of: there),
+            let behind = slot(of: here)
+        else {
             assertionFailure("rehost needs both browsers in windows")
             return
         }
@@ -791,7 +803,8 @@ enum Browsers {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered, defer: false
+            backing: .buffered,
+            defer: false
         )
         // A popup has no ContentView.dress() to tie the browser to its window;
         // tied here, before extensions hear of it (#408, lulkebit).
@@ -813,7 +826,10 @@ enum Browsers {
             window.center()
         } else if let beside = front?.window {
             // Down and to the right of the window in front, as new windows go.
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: beside.frame.minX, y: beside.frame.maxY)))
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(
+                x: beside.frame.minX,
+                y: beside.frame.maxY
+            )))
         } else {
             window.center()
         }
@@ -877,7 +893,9 @@ enum Browsers {
         // the small window or the panel. They go again.
         guard unhiding == nil else { return }
         unhiding = NotificationCenter.default.addObserver(
-            forName: NSApplication.didUnhideNotification, object: nil, queue: .main
+            forName: NSApplication.didUnhideNotification,
+            object: nil,
+            queue: .main
         ) { _ in MainActor.assumeIsolated { putAway() } }
     }
     private static var unhiding: Any?
@@ -895,7 +913,8 @@ enum Browsers {
     static func putAway() {
         guard keptAway else { return }
         for window in NSApp.windows where isBrowserWindow(window) && !window.isMiniaturized
-            && (!isAway(window) || window.isVisible) {
+            && (!isAway(window) || window.isVisible)
+        {
             window.orderOut(nil)
             if !isAway(window) { away.append(window) }
         }
@@ -993,7 +1012,8 @@ enum Browsers {
             let hushed = browser.hushShut()
             browser.sleepShut()
             if !hushed.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak browser] in browser?.sleepShut(again: false) }
+                DispatchQueue.main
+                    .asyncAfter(deadline: .now() + 2) { [weak browser] in browser?.sleepShut(again: false) }
             }
             return
         }
@@ -1044,7 +1064,9 @@ enum Browsers {
             Front.shared.set(Browsers.nextFront(in: all))
         }
         if browser.inScene { SceneSlot.shared.refresh() }
-        if owned, let heir = all.first(where: { $0.profileID == browser.profileID && $0.regularWindow }) { heir.takeFiles() }
+        if
+            owned,
+            let heir = all.first(where: { $0.profileID == browser.profileID && $0.regularWindow }) { heir.takeFiles() }
         if wasPrimary, let next = primary { next.becomePrimary() }
         save(now: true)
     }
@@ -1198,8 +1220,10 @@ enum Browsers {
                 rows[key] = Session.fresh(row, discardingTwins: file?.discardedTwins ?? [])
             }
             record.rows = rows
-            if (ownsFiles && profilesWithKeptTabs.contains(profile))
-                || rows.values.contains(where: { $0.tabs.contains { $0.pin == nil } }) {
+            if
+                (ownsFiles && profilesWithKeptTabs.contains(profile))
+                || rows.values.contains(where: { $0.tabs.contains { $0.pin == nil } })
+            {
                 kept.insert(record.id)
             }
             filtered.append(record)
@@ -1254,8 +1278,12 @@ enum Browsers {
             }
             open(browser, frame: record.rect)
         }
-        if merging, let primary, records[0].tucked == true,
-           let head = OneWindow.siblings(of: primary).first(where: { !$0.tucked }) {
+        if
+            merging,
+            let primary,
+            records[0].tucked == true,
+            let head = OneWindow.siblings(of: primary).first(where: { !$0.tucked })
+        {
             bring(head, over: primary)
         }
         if merging { OneWindow.tidy() }
@@ -1293,7 +1321,10 @@ enum Browsers {
                         fitTuckedTicket += 1
                         let ticket = fitTuckedTicket
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak browser] in
-                            guard ticket == fitTuckedTicket, let browser, browser.window?.inLiveResize == false else { return }
+                            guard
+                                ticket == fitTuckedTicket,
+                                let browser,
+                                browser.window?.inLiveResize == false else { return }
                             OneWindow.fitTucked(around: browser)
                         }
                     }
@@ -1312,21 +1343,29 @@ enum Browsers {
                 }
             })
         }
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: nil, queue: .main) { note in
+        watching.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didExitFullScreenNotification,
+            object: nil,
+            queue: .main
+        ) { note in
             MainActor.assumeIsolated {
                 fitTuckedTicket += 1
                 guard let browser = browser(for: note.object as? NSWindow) else { return }
                 OneWindow.unfitTucked(around: browser)
             }
         })
-        watching.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+        watching.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { note in
             MainActor.assumeIsolated {
                 guard let window = note.object as? NSWindow else { return }
                 closing(window)
             }
         })
     }
-    nonisolated(unsafe) private static var watching: [Any] = []
+    private nonisolated(unsafe) static var watching: [Any] = []
     @MainActor private static var fitTuckedTicket = 0
 }
 

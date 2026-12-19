@@ -87,8 +87,11 @@ enum Fuzzy {
         }
     }
 
-    private static func nearly<Letter: Equatable>(_ typed: [Letter], in text: UnsafeBufferPointer<Letter>,
-                                                   inWord: (Letter) -> Bool) -> Bool {
+    private static func nearly<Letter: Equatable>(
+        _ typed: [Letter],
+        in text: UnsafeBufferPointer<Letter>,
+        inWord: (Letter) -> Bool
+    ) -> Bool {
         let allowed = typed.count < 4 ? 0 : typed.count < 8 ? 1 : 2
         guard allowed > 0 else { return false }
         // Edit distance to the start of each word, where swapping two
@@ -101,15 +104,19 @@ enum Fuzzy {
         var row: [Int] = []
         var start = 0
         while start < text.count {
-            guard inWord(text[start]) else { start += 1; continue }
+            guard inWord(text[start]) else { start += 1
+                continue
+            }
             var end = start
             while end < text.count, inWord(text[end]) { end += 1 }
             defer { start = end }
             let word = UnsafeBufferPointer(rebasing: text[start..<end])
             // People rarely get the first letter wrong, so require it (or a
             // swap with the second). This skips most words cheaply.
-            guard word.count >= 2, word.count >= typed.count - allowed,
-                  word[0] == typed[0] || (word[0] == typed[1] && word[1] == typed[0])
+            guard
+                word.count >= 2,
+                word.count >= typed.count - allowed,
+                word[0] == typed[0] || (word[0] == typed[1] && word[1] == typed[0])
             else { continue }
             if row.isEmpty {
                 before = [Int](repeating: 0, count: width)
@@ -137,7 +144,9 @@ enum Fuzzy {
                     least = min(least, best)
                 }
                 // Already too many typos.
-                if least > allowed { far = true; break }
+                if least > allowed { far = true
+                    break
+                }
                 (before, above, row) = (above, row, before)
             }
             if !far, above[(typed.count - allowed)...columns].contains(where: { $0 <= allowed }) { return true }

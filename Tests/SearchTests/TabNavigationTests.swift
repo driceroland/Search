@@ -142,7 +142,7 @@ final class TabNavigationTests: XCTestCase {
             "/first": .init(type: "text/html", body: "<p>First</p>"),
             "/second": .init(type: "text/html", body: "<p>Second</p>"),
             "/third": .init(type: "text/html", body: "<p>Third</p>"),
-            "/pending": .init(type: "text/html", body: "<p>Pending</p>", beforeHeaders: gate)
+            "/pending": .init(type: "text/html", body: "<p>Pending</p>", beforeHeaders: gate),
         ])
         let browser = Browser(record: WindowRecord())
         let testing = Swipe.testing
@@ -159,8 +159,14 @@ final class TabNavigationTests: XCTestCase {
         let page = tab.web
         page.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         func wheel(_ phase: Int64, dx: Int32 = 0) throws {
-            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
-                                              wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0))
+            let event = try XCTUnwrap(CGEvent(
+                scrollWheelEvent2Source: nil,
+                units: .pixel,
+                wheelCount: 2,
+                wheel1: 0,
+                wheel2: dx,
+                wheel3: 0
+            ))
             event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
             event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(dx))

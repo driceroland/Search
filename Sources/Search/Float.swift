@@ -66,7 +66,7 @@ final class Float {
 
     /// A button that tucks the window into a corner (Settings › Browsing).
     /// Off unless asked for. The window up now hears a change at once.
-    static weak var shown: Float?
+    weak static var shown: Float?
     static var minimizes = false {
         didSet { shown?.controls?.offerMinimize(minimizes) }
     }
@@ -78,7 +78,12 @@ final class Float {
     /// `area`. A swipe clearly both ways — between about 22° and 68° — takes
     /// it to the corner it points at; a straighter one along its stronger
     /// direction, against whichever of the other two edges it is nearer.
-    nonisolated static func corner(for frame: NSRect, in area: NSRect, toward way: CGVector, margin: CGFloat = 12) -> NSPoint {
+    nonisolated static func corner(
+        for frame: NSRect,
+        in area: NSRect,
+        toward way: CGVector,
+        margin: CGFloat = 12
+    ) -> NSPoint {
         let left = area.minX + margin, right = area.maxX - margin - frame.width
         let bottom = area.minY + margin, top = area.maxY - margin - frame.height
         let across = abs(way.dx), up = abs(way.dy)
@@ -124,7 +129,12 @@ final class Float {
     /// not where another screen carries on, where it would only slide onto
     /// that one instead.
     nonisolated static func dockable(_ frame: NSRect, right: Bool, in area: NSRect, screens: [NSRect]) -> Bool {
-        let beyond = NSRect(x: right ? area.maxX : area.minX - frame.width, y: frame.minY, width: frame.width, height: frame.height)
+        let beyond = NSRect(
+            x: right ? area.maxX : area.minX - frame.width,
+            y: frame.minY,
+            width: frame.width,
+            height: frame.height
+        )
         return !screens.contains { !$0.contains(area) && $0.intersects(beyond) }
     }
 
@@ -490,17 +500,27 @@ final class Float {
     /// on screen: half a video, stretched to fill the window, is not the
     /// video.
     static func still(of shot: NSImage, picture: [Double], page: [Double]) -> NSImage? {
-        guard picture.count == 4, page.count == 2, page[0] > 0, page[1] > 0,
-              picture[2] > 0, picture[3] > 0,
-              let whole = shot.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        guard
+            picture.count == 4,
+            page.count == 2,
+            page[0] > 0,
+            page[1] > 0,
+            picture[2] > 0,
+            picture[3] > 0,
+            let whole = shot.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
         let box = CGRect(x: picture[0], y: picture[1], width: picture[2], height: picture[3])
         let seen = box.intersection(CGRect(x: 0, y: 0, width: page[0], height: page[1]))
         guard !seen.isNull, seen.width * seen.height >= 0.95 * box.width * box.height else { return nil }
         // An image's rows run down from the top, as a page's do.
         let scale = CGFloat(whole.width) / page[0]
-        let cut = CGRect(x: seen.minX * scale, y: seen.minY * scale, width: seen.width * scale, height: seen.height * scale)
-            .integral.intersection(CGRect(x: 0, y: 0, width: whole.width, height: whole.height))
+        let cut = CGRect(
+            x: seen.minX * scale,
+            y: seen.minY * scale,
+            width: seen.width * scale,
+            height: seen.height * scale
+        )
+        .integral.intersection(CGRect(x: 0, y: 0, width: whole.width, height: whole.height))
         guard let part = whole.cropping(to: cut) else { return nil }
         return NSImage(cgImage: part, size: NSSize(width: seen.width, height: seen.height))
     }
@@ -728,17 +748,41 @@ final class Float {
             guard w > corner * 2, h > corner * 2 else { return }
 
             addCursorRect(NSRect(x: 0, y: 0, width: corner, height: corner), cursor: Self.cursor(for: .bottomLeft))
-            addCursorRect(NSRect(x: w - corner, y: 0, width: corner, height: corner), cursor: Self.cursor(for: .bottomRight))
+            addCursorRect(
+                NSRect(x: w - corner, y: 0, width: corner, height: corner),
+                cursor: Self.cursor(for: .bottomRight)
+            )
             // Top corners stay out of the close and return buttons' 30×30 squares.
-            addCursorRect(NSRect(x: 0, y: h - topClear, width: corner, height: topClear), cursor: Self.cursor(for: .topLeft))
-            addCursorRect(NSRect(x: 0, y: h - corner, width: topClear, height: corner - topClear), cursor: Self.cursor(for: .topLeft))
-            addCursorRect(NSRect(x: w - corner, y: h - topClear, width: corner, height: topClear), cursor: Self.cursor(for: .topRight))
-            addCursorRect(NSRect(x: w - topClear, y: h - corner, width: topClear, height: corner - topClear), cursor: Self.cursor(for: .topRight))
+            addCursorRect(
+                NSRect(x: 0, y: h - topClear, width: corner, height: topClear),
+                cursor: Self.cursor(for: .topLeft)
+            )
+            addCursorRect(
+                NSRect(x: 0, y: h - corner, width: topClear, height: corner - topClear),
+                cursor: Self.cursor(for: .topLeft)
+            )
+            addCursorRect(
+                NSRect(x: w - corner, y: h - topClear, width: corner, height: topClear),
+                cursor: Self.cursor(for: .topRight)
+            )
+            addCursorRect(
+                NSRect(x: w - topClear, y: h - corner, width: topClear, height: corner - topClear),
+                cursor: Self.cursor(for: .topRight)
+            )
 
             addCursorRect(NSRect(x: 0, y: corner, width: edge, height: h - corner * 2), cursor: Self.cursor(for: .left))
-            addCursorRect(NSRect(x: w - edge, y: corner, width: edge, height: h - corner * 2), cursor: Self.cursor(for: .right))
-            addCursorRect(NSRect(x: corner, y: 0, width: w - corner * 2, height: edge), cursor: Self.cursor(for: .bottom))
-            addCursorRect(NSRect(x: corner, y: h - edge, width: w - corner * 2, height: edge), cursor: Self.cursor(for: .top))
+            addCursorRect(
+                NSRect(x: w - edge, y: corner, width: edge, height: h - corner * 2),
+                cursor: Self.cursor(for: .right)
+            )
+            addCursorRect(
+                NSRect(x: corner, y: 0, width: w - corner * 2, height: edge),
+                cursor: Self.cursor(for: .bottom)
+            )
+            addCursorRect(
+                NSRect(x: corner, y: h - edge, width: w - corner * 2, height: edge),
+                cursor: Self.cursor(for: .top)
+            )
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -779,14 +823,19 @@ final class Float {
                 // The screen the pointer is on holds it, so it follows the
                 // pointer from one display to the next.
                 let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
-                guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
-                        ?? rooms.first(where: { $0.screen.contains(middle) }) else {
+                guard
+                    let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                    ?? rooms.first(where: { $0.screen.contains(middle) })
+                else {
                     window.setFrameOrigin(moved.origin)
                     return
                 }
                 let spot = Float.kept(moved, in: room.area)
-                if spot != moved.origin, rooms.count > 1,
-                   Float.crossing(moved, kept: spot, from: room.screen, toward: rooms.map(\.screen)) {
+                if
+                    spot != moved.origin,
+                    rooms.count > 1,
+                    Float.crossing(moved, kept: spot, from: room.screen, toward: rooms.map(\.screen))
+                {
                     return handOver(event, at: moved.origin)
                 }
                 keptAt = spot
@@ -841,8 +890,9 @@ final class Float {
             guard let window else { return }
             let now = NSEvent.mouseLocation
             let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
-            guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
-                    ?? rooms.first(where: { $0.screen.contains(middle) }) else { return }
+            guard
+                let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                ?? rooms.first(where: { $0.screen.contains(middle) }) else { return }
             let spot = Float.kept(window.frame, in: room.area)
             if spot != window.frame.origin { glide(to: spot, bouncing: true) }
         }
@@ -1019,10 +1069,12 @@ final class Float {
         private func against() -> Side? {
             guard let window, let area else { return nil }
             let screens = Float.benchScreens ?? NSScreen.screens.map(\.frame)
-            if window.frame.maxX >= area.maxX - 16,
-               Float.dockable(window.frame, right: true, in: area, screens: screens) { return .right }
-            if window.frame.minX <= area.minX + 16,
-               Float.dockable(window.frame, right: false, in: area, screens: screens) { return .left }
+            if
+                window.frame.maxX >= area.maxX - 16,
+                Float.dockable(window.frame, right: true, in: area, screens: screens) { return .right }
+            if
+                window.frame.minX <= area.minX + 16,
+                Float.dockable(window.frame, right: false, in: area, screens: screens) { return .left }
             return nil
         }
 
@@ -1115,7 +1167,9 @@ final class Float {
         @objc private func glideStep(_ link: CADisplayLink) { glideStep() }
 
         private func glideStep() {
-            guard let window else { stopGlide(); return }
+            guard let window else { stopGlide()
+                return
+            }
             let t = CGFloat(CACurrentMediaTime() - glideStart)
             let p: CGFloat
             let done: Bool
@@ -1124,7 +1178,8 @@ final class Float {
                 let omega: CGFloat = 16, zeta: CGFloat = 0.5
                 let damped = omega * sqrt(1 - zeta * zeta)
                 done = t > 0.9
-                p = done ? 1 : 1 - exp(-zeta * omega * t) * (cos(damped * t) + zeta / sqrt(1 - zeta * zeta) * sin(damped * t))
+                p = done ? 1 : 1 - exp(-zeta * omega * t) *
+                    (cos(damped * t) + zeta / sqrt(1 - zeta * zeta) * sin(damped * t))
             } else {
                 let omega: CGFloat = 15
                 done = t > 0.6
@@ -1299,16 +1354,39 @@ enum Players {
     /// A host suffix, and for a few shops that also stream, the path that
     /// separates the film from the product page.
     private static let known: [(host: String, path: String?)] = [
-        ("youtube.com", nil), ("youtu.be", nil), ("netflix.com", nil),
-        ("primevideo.com", nil), ("amazon.com", "/gp/video"), ("amazon.fr", "/gp/video"),
-        ("amazon.co.uk", "/gp/video"), ("amazon.de", "/gp/video"),
-        ("disneyplus.com", nil), ("tv.apple.com", nil), ("twitch.tv", nil),
-        ("vimeo.com", nil), ("dailymotion.com", nil), ("max.com", nil), ("hbomax.com", nil),
-        ("canalplus.com", nil), ("mycanal.fr", nil), ("arte.tv", nil), ("france.tv", nil),
-        ("tf1.fr", nil), ("6play.fr", nil), ("crunchyroll.com", nil), ("plex.tv", nil),
-        ("peacocktv.com", nil), ("hulu.com", nil), ("paramountplus.com", nil),
-        ("molotov.tv", nil), ("ocs.fr", nil), ("mubi.com", nil), ("criterionchannel.com", nil),
-        ("ted.com", nil), ("nebula.tv", nil), ("curiositystream.com", nil),
+        ("youtube.com", nil),
+        ("youtu.be", nil),
+        ("netflix.com", nil),
+        ("primevideo.com", nil),
+        ("amazon.com", "/gp/video"),
+        ("amazon.fr", "/gp/video"),
+        ("amazon.co.uk", "/gp/video"),
+        ("amazon.de", "/gp/video"),
+        ("disneyplus.com", nil),
+        ("tv.apple.com", nil),
+        ("twitch.tv", nil),
+        ("vimeo.com", nil),
+        ("dailymotion.com", nil),
+        ("max.com", nil),
+        ("hbomax.com", nil),
+        ("canalplus.com", nil),
+        ("mycanal.fr", nil),
+        ("arte.tv", nil),
+        ("france.tv", nil),
+        ("tf1.fr", nil),
+        ("6play.fr", nil),
+        ("crunchyroll.com", nil),
+        ("plex.tv", nil),
+        ("peacocktv.com", nil),
+        ("hulu.com", nil),
+        ("paramountplus.com", nil),
+        ("molotov.tv", nil),
+        ("ocs.fr", nil),
+        ("mubi.com", nil),
+        ("criterionchannel.com", nil),
+        ("ted.com", nil),
+        ("nebula.tv", nil),
+        ("curiositystream.com", nil),
     ]
 
     /// Hosts a test run's bench counts as players' (see `film float` in
@@ -1354,8 +1432,11 @@ extension Browser {
     /// floats on its own, playing or not, so the line is there to switch back.
     /// Not in a private tab, which remembers nothing.
     private func groundHost(_ tab: Tab) -> String? {
-        guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-              prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
+        guard
+            !tab.shy,
+            let url = tab.pageAddress,
+            ["http", "https"].contains(url.scheme?.lowercased()),
+            prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
 
@@ -1375,12 +1456,16 @@ extension Browser {
         let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
         var same: Set<Tab.ID> = []
         for browser in browsers {
-            let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))
+            let matches = Set(
+                (browser.tabs + browser.parkedTabs)
+                    .filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id)
+            )
             same.formUnion(matches)
             if let floating = browser.floating, matches.contains(floating) { browser.land() }
             if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
         }
-        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
+        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }
+            .forEach { $0.close() }
     }
 }
 
@@ -1473,7 +1558,12 @@ final class Settling {
         func fits(_ layer: CALayer) -> Bool {
             if String(describing: type(of: layer)) == "WebAVPlayerLayer" {
                 for host in layer.sublayers ?? [] where String(describing: type(of: host)) == "CALayerHost" {
-                    if abs(host.bounds.width - layer.bounds.width) > 2 || abs(host.bounds.height - layer.bounds.height) > 2 {
+                    if
+                        abs(host.bounds.width - layer.bounds.width) > 2 || abs(
+                            host.bounds.height - layer.bounds.height
+                        ) >
+                        2
+                    {
                         return false
                     }
                 }

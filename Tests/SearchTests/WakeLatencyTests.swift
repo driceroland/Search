@@ -25,8 +25,12 @@ final class WakeLatencyTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         browser = Browser(record: WindowRecord())
-        window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.orderFrontRegardless()
         // The second time a page is asked for, it stops after its first
@@ -34,7 +38,10 @@ final class WakeLatencyTests: XCTestCase {
         // with a slow picture or script is for seconds after it shows.
         server = try SlowServer { _, count in
             let words = String(repeating: "A page that has drawn something to look at. ", count: 200)
-            return .init(body: "<!doctype html><title>Woken</title><body style='margin:0'><p>\(words)</p>", stalls: count > 1)
+            return .init(
+                body: "<!doctype html><title>Woken</title><body style='margin:0'><p>\(words)</p>",
+                stalls: count > 1
+            )
         }
     }
 
@@ -79,8 +86,17 @@ final class WakeLatencyTests: XCTestCase {
         attach(tab)
         spin(for: 10) { tab.built?.isLoading == false && tab.built?.url?.path == "/page" }
         let rep = try XCTUnwrap(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 30, bitsPerSample: 8, samplesPerPixel: 4,
-            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            bitmapDataPlanes: nil,
+            pixelsWide: 40,
+            pixelsHigh: 30,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
         tab.sleep(picture: rep.representation(using: .jpeg, properties: [:]))
         XCTAssertTrue(tab.asleep)
         return tab
@@ -134,7 +150,10 @@ final class WakeLatencyTests: XCTestCase {
 
         let first = try XCTUnwrap(drawn, "The page never drew")
         let gone = try XCTUnwrap(off, "The picture never came off")
-        XCTAssertTrue(tab.built?.isLoading == true, "The load is meant to still be going, so only the first frame can have done it")
+        XCTAssertTrue(
+            tab.built?.isLoading == true,
+            "The load is meant to still be going, so only the first frame can have done it"
+        )
         XCTAssertGreaterThanOrEqual(gone, first, "Not before there is a page to see")
         XCTAssertLessThan(gone - first, 0.3, "The picture stayed on long after the page had drawn")
     }
@@ -235,8 +254,9 @@ private final class SlowServer: @unchecked Sendable {
             guard count > 0 else { return }
             data.append(contentsOf: buffer.prefix(count))
         }
-        guard let header = String(data: data, encoding: .utf8),
-              let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
+        guard
+            let header = String(data: data, encoding: .utf8),
+            let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
         else { return }
         let path = URLComponents(string: "http://fixture\(target)")?.path ?? String(target)
         lock.lock()
@@ -267,6 +287,10 @@ private final class SlowServer: @unchecked Sendable {
     }
 
     private static func failure(_ operation: String) -> NSError {
-        NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"])
+        NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(errno),
+            userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"]
+        )
     }
 }

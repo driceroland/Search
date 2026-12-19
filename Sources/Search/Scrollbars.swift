@@ -29,7 +29,7 @@ enum Scrollbars {
 
     private static var installed = false
     /// `fade`, for AppKit to read from whichever thread asks.
-    nonisolated(unsafe) private static var overlay = false
+    private nonisolated(unsafe) static var overlay = false
 
     /// Once, the first time it is turned on: AppKit's answer, looked at first.
     private static func install() {

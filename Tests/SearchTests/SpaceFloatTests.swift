@@ -40,8 +40,10 @@ final class SpaceFloatTests: XCTestCase {
         browser.prefs.usesSpaces = true
         let first = browser.spaceID
         let second = UUID()
-        browser.spaces = [Space(id: first, name: "First", colour: 0),
-                          Space(id: second, name: "Second", colour: 1)]
+        browser.spaces = [
+            Space(id: first, name: "First", colour: 0),
+            Space(id: second, name: "Second", colour: 1),
+        ]
         browser.closeAll()
         browser.showRow([], active: nil, blank: true)
 
@@ -84,8 +86,10 @@ final class SpaceFloatTests: XCTestCase {
         browser.prefs.floatsOnLeave = false
         let first = browser.spaceID
         let second = UUID()
-        browser.spaces = [Space(id: first, name: "First", colour: 0),
-                          Space(id: second, name: "Second", colour: 1)]
+        browser.spaces = [
+            Space(id: first, name: "First", colour: 0),
+            Space(id: second, name: "Second", colour: 1),
+        ]
         browser.closeAll()
         let video = Tab(configuration: Web.configuration(space: first))
         let other = Tab(configuration: Web.configuration(space: first))

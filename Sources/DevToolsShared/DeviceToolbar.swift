@@ -149,9 +149,15 @@ final class DeviceEmulation: ObservableObject {
 
     @Published var on = false { didSet { if on != oldValue { changed(reload: true) } } }
     /// A device's title, or nil for a size of your own.
-    @Published var device: String? { didSet { if device != oldValue { save(); changed(reload: true) } } }
-    @Published var width = 390 { didSet { if width != oldValue { save(); session?.invalidate() } } }
-    @Published var height = 844 { didSet { if height != oldValue { save(); session?.invalidate() } } }
+    @Published var device: String? { didSet { if device != oldValue { save()
+        changed(reload: true)
+    } } }
+    @Published var width = 390 { didSet { if width != oldValue { save()
+        session?.invalidate()
+    } } }
+    @Published var height = 844 { didSet { if height != oldValue { save()
+        session?.invalidate()
+    } } }
     @Published var landscape = false { didSet { if landscape != oldValue { session?.invalidate() } } }
     @Published var colorScheme = ColorSchemeEmulation.none { didSet { if colorScheme != oldValue { changed() } } }
     @Published var reducedMotion = false { didSet { if reducedMotion != oldValue { changed() } } }
@@ -168,7 +174,9 @@ final class DeviceEmulation: ObservableObject {
     /// From automation (Plugin.swift): only the keys given change.
     func set(_ values: [String: Any]) {
         if let on = values["on"] as? Bool { self.on = on }
-        if values.keys.contains("device") { device = (values["device"] as? String).flatMap { EmulatedDevice.named($0)?.title } }
+        if
+            values.keys
+                .contains("device") { device = (values["device"] as? String).flatMap { EmulatedDevice.named($0)?.title } }
         if let w = values["width"] as? Int { width = Self.clamp(w) }
         if let h = values["height"] as? Int { height = Self.clamp(h) }
         if let turned = values["landscape"] as? Bool { landscape = turned }
@@ -178,11 +186,13 @@ final class DeviceEmulation: ObservableObject {
         if let disabled = values["noLocalFonts"] as? Bool { noLocalFonts = disabled }
         if let seen = (values["vision"] as? String).flatMap(VisionDeficiency.init) { vision = seen }
         if values.keys.contains("location") {
-            location = (values["location"] as? String).flatMap { name in SensorLocation.presets.first { $0.title == name } }
+            location = (values["location"] as? String)
+                .flatMap { name in SensorLocation.presets.first { $0.title == name } }
         }
         if let unavailable = values["locationUnavailable"] as? Bool { locationUnavailable = unavailable }
         if values.keys.contains("orientation") {
-            orientation = (values["orientation"] as? String).flatMap { name in SensorOrientation.presets.first { $0.title == name } }
+            orientation = (values["orientation"] as? String)
+                .flatMap { name in SensorOrientation.presets.first { $0.title == name } }
         }
     }
 
@@ -261,12 +271,21 @@ final class DeviceEmulation: ObservableObject {
     }
 
     private static let normalRendering: [String: Any] = [
-        "motion": false, "filter": "", "matrix": "", "autoDark": false, "noLocalFonts": false,
+        "motion": false,
+        "filter": "",
+        "matrix": "",
+        "autoDark": false,
+        "noLocalFonts": false,
     ]
 
     private var renderingValues: [String: Any] {
-        ["motion": reducedMotion, "filter": vision.filter ?? "", "matrix": vision.matrix ?? "",
-         "autoDark": autoDark, "noLocalFonts": noLocalFonts]
+        [
+            "motion": reducedMotion,
+            "filter": vision.filter ?? "",
+            "matrix": vision.matrix ?? "",
+            "autoDark": autoDark,
+            "noLocalFonts": noLocalFonts,
+        ]
     }
 
     /// The rendering scripts run on the page that's up, or undone there.
@@ -280,14 +299,24 @@ final class DeviceEmulation: ObservableObject {
         if reducedMotion || autoDark || noLocalFonts || vision != .none {
             let values = Self.json(renderingValues)
             let source = """
-                (function({motion, filter, matrix, autoDark, noLocalFonts}) {
-                \(Self.renderingBody)
-                })(\(values));
-                """
-            out.append(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: session.world))
+            (function({motion, filter, matrix, autoDark, noLocalFonts}) {
+            \(Self.renderingBody)
+            })(\(values));
+            """
+            out.append(WKUserScript(
+                source: source,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: session.world
+            ))
         }
         if let sensors = sensorScript() {
-            out.append(WKUserScript(source: sensors, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+            out.append(WKUserScript(
+                source: sensors,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true,
+                in: .page
+            ))
         }
         return out
     }
@@ -308,8 +337,9 @@ final class DeviceEmulation: ObservableObject {
     }
 
     static func json(_ value: Any) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
-              let text = String(data: data, encoding: .utf8) else { return "null" }
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+            let text = String(data: data, encoding: .utf8) else { return "null" }
         return text
     }
 
@@ -592,7 +622,9 @@ struct DeviceBar: View {
                 Text("\(Int(device.size.width)) × \(Int(device.size.height))")
                     .monospacedDigit()
                     .foregroundStyle(Look.muted)
-                    .help("Pixel ratio \(device.emulated.map { String($0.scale) } ?? "1") on the device; the page keeps the Mac's")
+                    .help(
+                        "Pixel ratio \(device.emulated.map { String($0.scale) } ?? "1") on the device; the page keeps the Mac's"
+                    )
             }
             IconButton(icon: "rotate.right", help: "Rotate") { device.landscape.toggle() }
 
@@ -620,14 +652,16 @@ struct DeviceBar: View {
                     set: { title in
                         device.locationUnavailable = title == "unavailable"
                         device.location = SensorLocation.presets.first { $0.title == title }
-                    })) {
+                    }
+                )) {
                     Text("No override").tag("")
                     ForEach(SensorLocation.presets) { Text($0.title).tag($0.title) }
                     Text("Location unavailable").tag("unavailable")
                 }
                 Picker("Orientation", selection: Binding(
                     get: { device.orientation?.title ?? "" },
-                    set: { title in device.orientation = SensorOrientation.presets.first { $0.title == title } })) {
+                    set: { title in device.orientation = SensorOrientation.presets.first { $0.title == title } }
+                )) {
                     Text("No override").tag("")
                     ForEach(SensorOrientation.presets) { Text($0.title).tag($0.title) }
                 }
@@ -635,7 +669,9 @@ struct DeviceBar: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
-            IconButton(icon: "xmark", help: "Close the device toolbar") { device.on = false; device.session.map(closeIfIdle) }
+            IconButton(icon: "xmark", help: "Close the device toolbar") { device.on = false
+                device.session.map(closeIfIdle)
+            }
         }
         .font(.system(size: 12))
         .foregroundStyle(Look.ink)

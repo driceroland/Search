@@ -20,7 +20,10 @@ final class LinkChooserTests: XCTestCase {
     }
 
     private func rows(_ names: String...) -> [LinkChooser.Row] {
-        names.map { LinkChooser.Row(space: UUID(), name: $0, symbol: "house", tint: nil, profile: "Personal", digit: nil) }
+        names
+            .map {
+                LinkChooser.Row(space: UUID(), name: $0, symbol: "house", tint: nil, profile: "Personal", digit: nil)
+            }
     }
 
     private func url(_ text: String) -> URL { URL(string: text)! }
@@ -32,11 +35,25 @@ final class LinkChooserTests: XCTestCase {
             side.id: spaces(["Clients", "Studio"], profile: side.id),
         ]
         let rows = LinkChooser.rows(profiles: [personal, work, side]) { byProfile[$0] ?? [] }
-        XCTAssertEqual(rows.map(\.name), ["Home", "Family", "Reading", "Travel", "Health",
-                                          "Work", "Mail", "Calendar", "Docs", "Clients", "Studio"])
+        XCTAssertEqual(rows.map(\.name), [
+            "Home",
+            "Family",
+            "Reading",
+            "Travel",
+            "Health",
+            "Work",
+            "Mail",
+            "Calendar",
+            "Docs",
+            "Clients",
+            "Studio",
+        ])
         XCTAssertEqual(rows.map(\.digit), [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, nil])
-        XCTAssertEqual(rows.map(\.profile), Array(repeating: "Personal", count: 5) + Array(repeating: "Work", count: 4)
-                       + Array(repeating: "Side", count: 2))
+        XCTAssertEqual(
+            rows.map(\.profile),
+            Array(repeating: "Personal", count: 5) + Array(repeating: "Work", count: 4)
+                + Array(repeating: "Side", count: 2)
+        )
     }
 
     func testDigitsByKeyCode() {
@@ -61,7 +78,10 @@ final class LinkChooserTests: XCTestCase {
         let list = rows("Home", "Work", "Mail")
         let memory = [LinkChooser.Choice(site: "github.com", space: list[2].space)]
         XCTAssertEqual(LinkChooser.preselected(site: "github.com", rows: list, memory: memory, front: list[1].space), 2)
-        XCTAssertEqual(LinkChooser.preselected(site: "example.org", rows: list, memory: memory, front: list[1].space), 1)
+        XCTAssertEqual(
+            LinkChooser.preselected(site: "example.org", rows: list, memory: memory, front: list[1].space),
+            1
+        )
         XCTAssertEqual(LinkChooser.preselected(site: nil, rows: list, memory: memory, front: nil), 0)
         let gone = [LinkChooser.Choice(site: "github.com", space: UUID())]
         XCTAssertEqual(LinkChooser.preselected(site: "github.com", rows: list, memory: gone, front: list[1].space), 1)
@@ -72,7 +92,10 @@ final class LinkChooserTests: XCTestCase {
         var list = LinkChooser.remembered([], site: "a.com", space: first)
         list = LinkChooser.remembered(list, site: "b.com", space: first)
         list = LinkChooser.remembered(list, site: "a.com", space: second)
-        XCTAssertEqual(list, [LinkChooser.Choice(site: "a.com", space: second), LinkChooser.Choice(site: "b.com", space: first)])
+        XCTAssertEqual(
+            list,
+            [LinkChooser.Choice(site: "a.com", space: second), LinkChooser.Choice(site: "b.com", space: first)]
+        )
 
         var many: [LinkChooser.Choice] = []
         for index in 0...200 { many = LinkChooser.remembered(many, site: "site\(index).com", space: first) }
@@ -127,8 +150,10 @@ final class LinkChooserTests: XCTestCase {
 
     func testLinkChoicesRoundTrip() {
         let prefs = Preferences()
-        let choices = [LinkChooser.Choice(site: "example.com", space: UUID()),
-                       LinkChooser.Choice(site: "example.org", space: UUID())]
+        let choices = [
+            LinkChooser.Choice(site: "example.com", space: UUID()),
+            LinkChooser.Choice(site: "example.org", space: UUID()),
+        ]
         prefs.linkChoices = choices
         defer { prefs.linkChoices = [] }
         XCTAssertEqual(Preferences().linkChoices, choices)

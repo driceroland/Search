@@ -18,8 +18,12 @@ final class ReopenHistoryTests: XCTestCase {
         browser.welcoming = false
         browser.newsShowing = false
         let usesSpaces = browser.prefs.usesSpaces
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -43,15 +47,26 @@ final class ReopenHistoryTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(ContentView.keyHooks[id])
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-            modifierFlags: [.command, .shift], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "T", charactersIgnoringModifiers: "t",
-            isARepeat: false, keyCode: 17))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command, .shift],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "T",
+            charactersIgnoringModifiers: "t",
+            isARepeat: false,
+            keyCode: 17
+        ))
 
         XCTAssertNil(take(event))
         XCTAssertEqual(browser.tabs.compactMap(\.address).map(\.host), ["key1.example", "key2.example"])
         XCTAssertNil(take(event))
         XCTAssertEqual(browser.tabs.count, 2)
-        XCTAssertTrue(ColumnMenu.make(for: browser, strip: true).items.first { $0.title == "Reopen Closed Tab" }?.isEnabled == true)
+        XCTAssertTrue(
+            ColumnMenu.make(for: browser, strip: true).items.first { $0.title == "Reopen Closed Tab" }?
+                .isEnabled == true
+        )
     }
 }

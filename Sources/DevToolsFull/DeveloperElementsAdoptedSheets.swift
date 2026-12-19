@@ -5,8 +5,11 @@ extension DeveloperToolsSession {
     /// Read a document's or shadow root's adoptedStyleSheets, or replace one
     /// after an edit. Neither operation installs a script, handler or global.
     func adoptedSheets(of root: Int, replacing index: Int = -1, with text: String? = nil) async throws -> [[String]?] {
-        guard let raw = try await inspectElementValue(root, function: Self.adoptedSheetsScript,
-                                                      arguments: [index, text as Any? ?? NSNull()]) as? [Any]
+        guard let raw = try await inspectElementValue(
+            root,
+            function: Self.adoptedSheetsScript,
+            arguments: [index, text as Any? ?? NSNull()]
+        ) as? [Any]
         else { return [] }
         return raw.map { $0 as? [String] }
     }
@@ -17,15 +20,21 @@ extension DeveloperToolsSession {
     func inspectElementValue(_ id: Int, function: String, arguments: [Any]) async throws -> Any? {
         guard ready, !isClosed else { return nil }
         let target = domTargetID, revision = domRevision
-        let reply = try await command("DOM.resolveNode", ["nodeId": id, "objectGroup": "search-elements"], targetID: target)
+        let reply = try await command(
+            "DOM.resolveNode",
+            ["nodeId": id, "objectGroup": "search-elements"],
+            targetID: target
+        )
         guard let objectID = reply.object("object")?.string("objectId") else { return nil }
         defer {
             Task { _ = try? await command("Runtime.releaseObject", ["objectId": objectID], targetID: target) }
         }
         guard !Task.isCancelled, !isClosed, revision == domRevision else { return nil }
         let result = try await command("Runtime.callFunctionOn", [
-            "objectId": objectID, "functionDeclaration": function,
-            "arguments": arguments.map { ["value": $0] }, "returnByValue": true,
+            "objectId": objectID,
+            "functionDeclaration": function,
+            "arguments": arguments.map { ["value": $0] },
+            "returnByValue": true,
             "doNotPauseOnExceptionsAndMuteConsole": true,
         ], targetID: target)
         guard !Task.isCancelled, !isClosed, revision == domRevision else { return nil }
@@ -128,8 +137,12 @@ struct DeveloperAdoptedSheetRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 1) {
             if row.expandable {
-                DeveloperPanelIcon(symbol: row.expanded ? "chevron.down" : "chevron.right",
-                                   title: row.expanded ? "Collapse node" : "Expand node", size: height, action: toggle)
+                DeveloperPanelIcon(
+                    symbol: row.expanded ? "chevron.down" : "chevron.right",
+                    title: row.expanded ? "Collapse node" : "Expand node",
+                    size: height,
+                    action: toggle
+                )
             } else {
                 Color.clear.frame(width: height, height: height)
             }
@@ -181,8 +194,12 @@ struct DeveloperAdoptedSheetPane: View {
                         .padding(DeveloperToolsStyle.gutter)
                 }
                 ForEach(drafts.indices, id: \.self) { index in
-                    TextField("", text: Binding(get: { drafts.indices.contains(index) ? drafts[index] : "" },
-                                                set: { drafts[index] = $0; writeSoon() }), axis: .vertical)
+                    TextField("", text: Binding(
+                        get: { drafts.indices.contains(index) ? drafts[index] : "" },
+                        set: { drafts[index] = $0
+                            writeSoon()
+                        }
+                    ), axis: .vertical)
                         .textFieldStyle(.plain)
                         .padding(.horizontal, DeveloperToolsStyle.gutter).padding(.vertical, 4)
                         .accessibilityLabel("Rule \(index + 1)")

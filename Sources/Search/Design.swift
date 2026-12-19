@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // Lifted from Office Inspiration, with the ground turned white: there the work
 // floats on an off-white canvas, here the page *is* the ground and everything
@@ -12,20 +12,20 @@ import AppKit
 // which it is.
 enum Palette {
     static let ground = Color(nsColor: NS.ground)
-    static let ink = Color(nsColor: NS.ink)             // neutral-900 · neutral-100
-    static let muted = Color(nsColor: NS.muted)         // neutral-500
-    static let faint = Color(nsColor: NS.faint)         // neutral-300 · neutral-700
-    static let hairline = Color(nsColor: NS.hairline)   // neutral-200 · neutral-800
-    static let wash = Color(nsColor: NS.wash)           // the live tab
-    static let hover = Color(nsColor: NS.hover)         // the one under the pointer
+    static let ink = Color(nsColor: NS.ink) // neutral-900 · neutral-100
+    static let muted = Color(nsColor: NS.muted) // neutral-500
+    static let faint = Color(nsColor: NS.faint) // neutral-300 · neutral-700
+    static let hairline = Color(nsColor: NS.hairline) // neutral-200 · neutral-800
+    static let wash = Color(nsColor: NS.wash) // the live tab
+    static let hover = Color(nsColor: NS.hover) // the one under the pointer
     /// Around the page's card, with the tabs down the side: the column, the
     /// bookmarks bar and the gaps share it, a touch off the page's white, so
     /// the card reads as one (see CardEdge).
     static let frame = Color(nsColor: NS.frame)
     /// The only two that aren't grey: a connection nobody can read on the
     /// way, and one anybody can (see SiteCard.swift).
-    static let safe = Color(nsColor: NS.safe)           // green-700 · green-400
-    static let unsafe = Color(nsColor: NS.unsafe)       // amber-700 · amber-400
+    static let safe = Color(nsColor: NS.safe) // green-700 · green-400
+    static let unsafe = Color(nsColor: NS.unsafe) // amber-700 · amber-400
 
     /// The same colours for the AppKit corners of the app — a text field's
     /// ink, a window's background — which want an NSColor and keep it.
@@ -107,21 +107,49 @@ struct Greys {
     // white, or the frame beside the card). On that ground nothing changes;
     // on a space's colour or gradient they take its tint, where an opaque
     // grey sat on it as a grey patch (Drice, 18 Nov 2026).
-    static let white = Greys(wash: shade(0.063, 0.073), hover: shade(0.035, 0.045),
-                             tile: shade(0.063, 0.073).opacity(0.55), pinLive: shade(0.10, 0.112), markLive: shade(0.063, 0.112),
-                             washOnTile: shade(0.0294, 0.0342), hoverOnTile: shade(0.004, 0.005),
-                             muted: shade(0.45, 0.5281), faint: shade(0.17, 0.236))
+    static let white = Greys(
+        wash: shade(0.063, 0.073),
+        hover: shade(0.035, 0.045),
+        tile: shade(0.063, 0.073).opacity(0.55),
+        pinLive: shade(0.10, 0.112),
+        markLive: shade(
+            0.063,
+            0.112
+        ),
+        washOnTile: shade(0.0294, 0.0342),
+        hoverOnTile: shade(0.004, 0.005),
+        muted: shade(0.45, 0.5281),
+        faint: shade(0.17, 0.236)
+    )
     /// A Bold space's: the colour laid on at near full strength, so the
     /// greys that read on the plain ground are lost in it. Stronger steps of
     /// the same black (light) or white (dark), and quiet ink further from it.
-    static let bold = Greys(wash: shade(0.10, 0.28), hover: shade(0.06, 0.16),
-                            tile: shade(0.07, 0.2), pinLive: shade(0.16, 0.42), markLive: shade(0.12, 0.32),
-                            washOnTile: shade(0.05, 0.14), hoverOnTile: shade(0.03, 0.08),
-                            muted: shade(0.66, 0.82), faint: shade(0.42, 0.62), bold: true)
-    static let frame = Greys(wash: shade(0.0628, 0.0865), hover: shade(0.0419, 0.0595),
-                             tile: shade(0.0314, 0.0432), pinLive: shade(0.0995, 0.1243), markLive: shade(0.0628, 0.1243),
-                             washOnTile: shade(0.0324, 0.0452), hoverOnTile: shade(0.0108, 0.0169),
-                             muted: shade(0.4241, 0.5459), faint: shade(0.1309, 0.2649))
+    static let bold = Greys(
+        wash: shade(0.10, 0.28),
+        hover: shade(0.06, 0.16),
+        tile: shade(0.07, 0.2),
+        pinLive: shade(0.16, 0.42),
+        markLive: shade(0.12, 0.32),
+        washOnTile: shade(0.05, 0.14),
+        hoverOnTile: shade(0.03, 0.08),
+        muted: shade(0.66, 0.82),
+        faint: shade(0.42, 0.62),
+        bold: true
+    )
+    static let frame = Greys(
+        wash: shade(0.0628, 0.0865),
+        hover: shade(0.0419, 0.0595),
+        tile: shade(0.0314, 0.0432),
+        pinLive: shade(0.0995, 0.1243),
+        markLive: shade(
+            0.0628,
+            0.1243
+        ),
+        washOnTile: shade(0.0324, 0.0452),
+        hoverOnTile: shade(0.0108, 0.0169),
+        muted: shade(0.4241, 0.5459),
+        faint: shade(0.1309, 0.2649)
+    )
 
     private static func shade(_ light: CGFloat, _ dark: CGFloat) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -159,7 +187,10 @@ final class IncreasedContrast: ObservableObject {
     private init() {
         on = Self.system
         NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
             MainActor.assumeIsolated { IncreasedContrast.shared.refresh() }
         }
     }
@@ -259,8 +290,13 @@ enum Metrics {
     /// it (Toolbar), the page's top a straight line under the row.
     static func cardOutline(_ corner: CGFloat, squareTop: Bool = false) -> UnevenRoundedRectangle {
         let top = squareTop ? 0 : corner
-        return UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: corner,
-                                      bottomTrailingRadius: corner, topTrailingRadius: top, style: .continuous)
+        return UnevenRoundedRectangle(
+            topLeadingRadius: top,
+            bottomLeadingRadius: corner,
+            bottomTrailingRadius: corner,
+            topTrailingRadius: top,
+            style: .continuous
+        )
     }
     /// Where the first tab starts. The traffic lights run from 19 to 79 —
     /// measured, not guessed — so this leaves them the same air on their right
@@ -312,7 +348,8 @@ enum Metrics {
     static let tabSpacing: CGFloat = 6
     static let tabSpring: CGFloat = 2
     static let tabCloseSlot: CGFloat = 15
-    static let tabFixed: CGFloat = tabLead + tabMark + tabSpacing + tabSpacing + tabSpring + tabSpacing + tabCloseSlot + tabTrail
+    static let tabFixed: CGFloat = tabLead + tabMark + tabSpacing + tabSpacing + tabSpring + tabSpacing + tabCloseSlot +
+        tabTrail
     /// The least a title is given: three letters and the "…", as most
     /// titles' letters run at 12.5 points ("Rec…" is 32, "Wea…" 35). Less
     /// than that and a tab showed its mark and a lone "…", or a letter or
@@ -556,7 +593,9 @@ struct ResizeEdgeCursor: NSViewRepresentable {
             addTrackingArea(NSTrackingArea(
                 rect: .zero,
                 options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInActiveApp, .inVisibleRect],
-                owner: self, userInfo: nil))
+                owner: self,
+                userInfo: nil
+            ))
             window?.invalidateCursorRects(for: self)
         }
 
@@ -667,7 +706,8 @@ enum Motion {
     /// Unless it is turned off in Settings › General (Preferences.lightMotion).
     static var light: Bool {
         guard lightOn else { return false }
-        return lowPowerMode || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+        return lowPowerMode || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious
+            .rawValue
     }
 
     /// The same switch, with Low Power Mode on and nothing else: idle tabs
@@ -803,18 +843,28 @@ struct Logomark: Shape {
         var start = CGPoint.zero
         for (c, n) in Logomark.commands {
             switch c {
-            case "M": last = CGPoint(x: n[0], y: n[1]); start = last; path.move(to: pt(n[0], n[1]))
-            case "L": last = CGPoint(x: n[0], y: n[1]); path.addLine(to: pt(n[0], n[1]))
-            case "H": last.x = n[0]; path.addLine(to: pt(last.x, last.y))
-            case "V": last.y = n[0]; path.addLine(to: pt(last.x, last.y))
+            case "M": last = CGPoint(x: n[0], y: n[1])
+                start = last
+                path.move(to: pt(n[0], n[1]))
+            case "L": last = CGPoint(x: n[0], y: n[1])
+                path.addLine(to: pt(n[0], n[1]))
+            case "H": last.x = n[0]
+                path.addLine(to: pt(last.x, last.y))
+            case "V": last.y = n[0]
+                path.addLine(to: pt(last.x, last.y))
             case "C":
                 var k = 0
                 while k + 5 < n.count {
-                    path.addCurve(to: pt(n[k + 4], n[k + 5]), control1: pt(n[k], n[k + 1]), control2: pt(n[k + 2], n[k + 3]))
+                    path.addCurve(
+                        to: pt(n[k + 4], n[k + 5]),
+                        control1: pt(n[k], n[k + 1]),
+                        control2: pt(n[k + 2], n[k + 3])
+                    )
                     last = CGPoint(x: n[k + 4], y: n[k + 5])
                     k += 6
                 }
-            case "Z": path.closeSubpath(); last = start
+            case "Z": path.closeSubpath()
+                last = start
             default: break
             }
         }
@@ -953,8 +1003,10 @@ struct CardEdge: ViewModifier {
             }
             .overlay {
                 shape
-                    .strokeBorder(Color.primary.opacity(on && corner > 0 ? CardEdge.edge : 0),
-                                  lineWidth: crisp ? 1 / scale : 1)
+                    .strokeBorder(
+                        Color.primary.opacity(on && corner > 0 ? CardEdge.edge : 0),
+                        lineWidth: crisp ? 1 / scale : 1
+                    )
                     .allowsHitTesting(false)
             }
     }
@@ -973,11 +1025,18 @@ private struct CardShape: InsettableShape {
     var scale: CGFloat = 0
     var inset: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {
+    var animatableData: AnimatablePair<
+        AnimatablePair<CGFloat, CGFloat>,
+        AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>
+    > {
         get { .init(.init(insets.top, insets.leading), .init(.init(insets.bottom, insets.trailing), corner)) }
         set {
-            insets = EdgeInsets(top: newValue.first.first, leading: newValue.first.second,
-                                bottom: newValue.second.first.first, trailing: newValue.second.first.second)
+            insets = EdgeInsets(
+                top: newValue.first.first,
+                leading: newValue.first.second,
+                bottom: newValue.second.first.first,
+                trailing: newValue.second.first.second
+            )
             corner = newValue.second.second
         }
     }
@@ -985,9 +1044,12 @@ private struct CardShape: InsettableShape {
     func path(in rect: CGRect) -> Path {
         guard on else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
         func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
-        let card = CGRect(x: pixel(rect.minX + insets.leading), y: pixel(rect.minY + insets.top),
-                          width: pixel(rect.width - insets.leading - insets.trailing),
-                          height: pixel(rect.height - insets.top - insets.bottom))
+        let card = CGRect(
+            x: pixel(rect.minX + insets.leading),
+            y: pixel(rect.minY + insets.top),
+            width: pixel(rect.width - insets.leading - insets.trailing),
+            height: pixel(rect.height - insets.top - insets.bottom)
+        )
         return RoundedRectangle(cornerRadius: max(0, corner), style: .continuous)
             .path(in: card.insetBy(dx: inset, dy: inset))
     }
@@ -1029,11 +1091,18 @@ struct CardClip: ViewModifier, Animatable {
     /// corners square under it, the card rounding its own above the row.
     var squareTop = false
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {
+    var animatableData: AnimatablePair<
+        AnimatablePair<CGFloat, CGFloat>,
+        AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>
+    > {
         get { .init(.init(card.top, card.leading), .init(.init(card.bottom, card.trailing), corner)) }
         set {
-            card = EdgeInsets(top: newValue.first.first, leading: newValue.first.second,
-                              bottom: newValue.second.first.first, trailing: newValue.second.first.second)
+            card = EdgeInsets(
+                top: newValue.first.first,
+                leading: newValue.first.second,
+                bottom: newValue.second.first.first,
+                trailing: newValue.second.first.second
+            )
             corner = newValue.second.second
         }
     }
@@ -1041,8 +1110,11 @@ struct CardClip: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
         let across = CGSize(width: pixel(card.leading + card.trailing), height: pixel(card.top + card.bottom))
-        return content.background(Rider(across: on ? across : nil, corner: on ? max(0, corner) : 0,
-                                        squareTop: on && squareTop))
+        return content.background(Rider(
+            across: on ? across : nil,
+            corner: on ? max(0, corner) : 0,
+            squareTop: on && squareTop
+        ))
     }
 
     /// The card, measured in the window: the room it leaves across and
@@ -1065,7 +1137,10 @@ struct CardClip: ViewModifier, Animatable {
             let card: (() -> CGSize)? = across.map { across in
                 { [weak unseen] in
                     guard let unseen else { return .zero }
-                    return CGSize(width: unseen.bounds.width - across.width, height: unseen.bounds.height - across.height)
+                    return CGSize(
+                        width: unseen.bounds.width - across.width,
+                        height: unseen.bounds.height - across.height
+                    )
                 }
             }
             switch unseen.stage {

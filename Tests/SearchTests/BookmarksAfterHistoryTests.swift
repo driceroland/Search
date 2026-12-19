@@ -10,7 +10,10 @@ final class BookmarksAfterHistoryTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         browser.history.record(URL(string: "https://mail.example.com/inbox")!, title: "Inbox - Mail")
-        _ = browser.bookmarks.add(URL(string: "https://mailing-list.example.org/archive")!, title: "Mailing list archive")
+        _ = browser.bookmarks.add(
+            URL(string: "https://mailing-list.example.org/archive")!,
+            title: "Mailing list archive"
+        )
         return browser
     }
 

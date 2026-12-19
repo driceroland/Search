@@ -84,7 +84,10 @@ final class TabJumpsBrowserTests: XCTestCase {
         defer { browser.closeAll() }
         for number in 1...4 {
             if number > 1 { browser.newTab() }
-            browser.tabs.last?.restore(url: try XCTUnwrap(URL(string: "https://example.com/\(number)")), title: "Tab \(number)")
+            browser.tabs.last?.restore(
+                url: try XCTUnwrap(URL(string: "https://example.com/\(number)")),
+                title: "Tab \(number)"
+            )
         }
         let tabs = browser.tabs
         for tab in [tabs[0], tabs[2], tabs[1], tabs[3]] { browser.select(tab) }

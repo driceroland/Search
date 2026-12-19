@@ -13,7 +13,9 @@ final class SleepingWindowTests: XCTestCase {
         _ = NSApplication.shared
         let first = Browser(record: WindowRecord())
         let second = Browser(record: WindowRecord())
-        defer { first.closeAll(); second.closeAll() }
+        defer { first.closeAll()
+            second.closeAll()
+        }
 
         func sleep(in browser: Browser, name: String, empty: Bool = false) async throws -> Tab {
             let config = WKWebViewConfiguration()
@@ -25,18 +27,18 @@ final class SleepingWindowTests: XCTestCase {
             let web = tab.web
             web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
             web.loadHTMLString("""
-                <!doctype html><title>Ready</title>
-                <div id="panel" style="width:740px;height:530px;overflow:auto"><div style="height:1800px"></div></div>
-                """, baseURL: url)
+            <!doctype html><title>Ready</title>
+            <div id="panel" style="width:740px;height:530px;overflow:auto"><div style="height:1800px"></div></div>
+            """, baseURL: url)
             let deadline = Date().addingTimeInterval(5)
             while (web.title != "Ready" || web.isLoading || tab.loading) && Date() < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }
             if !empty {
                 _ = try await web.evaluateJavaScript("""
-                    sessionStorage.setItem('step', location.pathname);
-                    document.querySelector('#panel').scrollTop = 410;
-                    """)
+                sessionStorage.setItem('step', location.pathname);
+                document.querySelector('#panel').scrollTop = 410;
+                """)
             }
             let reason = await withCheckedContinuation { c in browser.sleep(tab) { c.resume(returning: $0) } }
             XCTAssertEqual(reason, "asleep")

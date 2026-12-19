@@ -27,7 +27,13 @@ final class DataPagesTests: XCTestCase {
         try text.write(to: file, atomically: true, encoding: .utf8)
         let config = WKWebViewConfiguration()
         config.userContentController.addUserScript(
-            WKUserScript(source: DataPages.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: DataPages.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), configuration: config)
         let loaded = expectation(description: "loaded")
         let delegate = Done { loaded.fulfill() }
@@ -55,25 +61,25 @@ final class DataPagesTests: XCTestCase {
 
     func testFeedIsATree() async throws {
         let text = try await open("feed.xml", feed, ask: """
-            [document.querySelector(".note") ? "note" : "",
-             document.querySelectorAll(".dp .fold").length,
-             [...document.querySelectorAll(".dp .box > .line:first-child")].map(l => l.querySelector(":scope > .tag").textContent).slice(0, 4).join(" "),
-             document.querySelector(".dp .cdata")?.textContent,
-             [...document.querySelectorAll(".dp .line")].some(l => l.textContent === "<title>One & two</title>"),
-             [...document.querySelectorAll(".dp .attr")].map(a => a.textContent).join(" ")].join("|")
-            """) as? String
+        [document.querySelector(".note") ? "note" : "",
+         document.querySelectorAll(".dp .fold").length,
+         [...document.querySelectorAll(".dp .box > .line:first-child")].map(l => l.querySelector(":scope > .tag").textContent).slice(0, 4).join(" "),
+         document.querySelector(".dp .cdata")?.textContent,
+         [...document.querySelectorAll(".dp .line")].some(l => l.textContent === "<title>One & two</title>"),
+         [...document.querySelectorAll(".dp .attr")].map(a => a.textContent).join(" ")].join("|")
+        """) as? String
         XCTAssertEqual(text, "note|4|rss channel title link|<![CDATA[ A blog ]]>|true|xmlns:dc version")
     }
 
     func testFoldShutsAnElement() async throws {
         let shut = try await open("feed.xml", feed, ask: """
-            (() => {
-              const fold = document.querySelectorAll(".dp .fold")[1];
-              fold.click();
-              const box = fold.closest(".box");
-              return box.classList.contains("shut") + " " + getComputedStyle(box.querySelector(".kids")).display;
-            })()
-            """) as? String
+        (() => {
+          const fold = document.querySelectorAll(".dp .fold")[1];
+          fold.click();
+          const box = fold.closest(".box");
+          return box.classList.contains("shut") + " " + getComputedStyle(box.querySelector(".kids")).display;
+        })()
+        """) as? String
         XCTAssertEqual(shut, "true none")
     }
 
@@ -92,14 +98,14 @@ final class DataPagesTests: XCTestCase {
     func testJSONIsSetOut() async throws {
         let json = #"{"name":"Search","tags":["a","b"],"site":"https://example.com/x","n":12345678901234567890,"ok":true,"none":null,"empty":{}}"#
         let text = try await open("data.json", json, ask: """
-            [(document.querySelector(".dp") ? "drawn" : "") + (document.querySelector(".bar input").click(), ""),
-             [...document.querySelectorAll(".dp .key")].map(k => k.textContent).join(" "),
-             document.querySelector(".dp a")?.getAttribute("href"),
-             document.querySelector(".dp .number")?.textContent,
-             document.querySelectorAll(".dp .fold").length,
-             document.querySelector("pre").hidden,
-             document.querySelector(".bar input").checked].join("|")
-            """) as? String
+        [(document.querySelector(".dp") ? "drawn" : "") + (document.querySelector(".bar input").click(), ""),
+         [...document.querySelectorAll(".dp .key")].map(k => k.textContent).join(" "),
+         document.querySelector(".dp a")?.getAttribute("href"),
+         document.querySelector(".dp .number")?.textContent,
+         document.querySelectorAll(".dp .fold").length,
+         document.querySelector("pre").hidden,
+         document.querySelector(".bar input").checked].join("|")
+        """) as? String
         // The long number keeps its digits only where WebKit hands its source to JSON.parse.
         let parts = text?.split(separator: "|", omittingEmptySubsequences: false).map(String.init) ?? []
         XCTAssertEqual(parts.count, 7)
@@ -115,39 +121,39 @@ final class DataPagesTests: XCTestCase {
 
     func testJSONTreeIsDrawnOnceOnFirstTick() async throws {
         let drawn = try await open("data.json", #"{"a":[1,2]}"#, ask: """
-            (() => {
-              const box = document.querySelector(".bar input");
-              const before = document.querySelectorAll(".dp").length;
-              box.click(); box.click(); box.click();
-              return before + " " + document.querySelectorAll(".dp").length + " " + document.querySelector("pre").hidden;
-            })()
-            """) as? String
+        (() => {
+          const box = document.querySelector(".bar input");
+          const before = document.querySelectorAll(".dp").length;
+          box.click(); box.click(); box.click();
+          return before + " " + document.querySelectorAll(".dp").length + " " + document.querySelector("pre").hidden;
+        })()
+        """) as? String
         XCTAssertEqual(drawn, "0 1 true")
     }
 
     func testLargeJSONIsTruncatedWithALine() async throws {
         let json = "[" + (0..<200_100).map(String.init).joined(separator: ",") + "]"
         let text = try await open("big.json", json, ask: """
-            (() => {
-              document.querySelector(".bar input").click();
-              return document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "");
-            })()
-            """) as? String
+        (() => {
+          document.querySelector(".bar input").click();
+          return document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "");
+        })()
+        """) as? String
         XCTAssertEqual(text, "200000|Truncated: only the first 200,000 nodes are shown.")
     }
 
     func testSmallJSONHasNoTruncatedLine() async throws {
         let found = try await open("data.json", #"{"a":1}"#, ask: """
-            (document.querySelector(".bar input").click(), !!document.querySelector(".truncated"))
-            """) as? Bool
+        (document.querySelector(".bar input").click(), !!document.querySelector(".truncated"))
+        """) as? Bool
         XCTAssertEqual(found, false)
     }
 
     func testLargeXMLIsTruncatedWithALine() async throws {
         let xml = "<?xml version=\"1.0\"?><list>" + String(repeating: "<i/>", count: 200_100) + "</list>"
         let text = try await open("big.xml", xml, ask: """
-            document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "")
-            """) as? String
+        document.querySelectorAll(".dp .box").length + "|" + (document.querySelector(".dp .truncated")?.textContent ?? "")
+        """) as? String
         XCTAssertEqual(text, "200000|Truncated: only the first 200,000 nodes are shown.")
     }
 
@@ -158,12 +164,12 @@ final class DataPagesTests: XCTestCase {
 
     func testPrettyPrintOnSetsItOut() async throws {
         let shown = try await open("data.json", #"{"a":1}"#, ask: """
-            (() => {
-              const box = document.querySelector(".bar input");
-              box.click();
-              return document.querySelector("pre").hidden + " " + document.querySelector(".dp").hidden;
-            })()
-            """) as? String
+        (() => {
+          const box = document.querySelector(".bar input");
+          box.click();
+          return document.querySelector("pre").hidden + " " + document.querySelector(".dp").hidden;
+        })()
+        """) as? String
         XCTAssertEqual(shown, "true false")
     }
 

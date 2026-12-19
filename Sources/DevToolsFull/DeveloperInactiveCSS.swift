@@ -18,7 +18,13 @@ enum DeveloperInactiveCSS {
         /// The computed properties the rules read, kept from a full
         /// computed style.
         static let fields: Set<String> = [
-            "display", "position", "float", "overflow", "overflow-x", "column-count", "column-width",
+            "display",
+            "position",
+            "float",
+            "overflow",
+            "overflow-x",
+            "column-count",
+            "column-width",
         ]
 
         init(tag: String, svgShape: Bool = false, computed: [String: String], parent: [String: String] = [:]) {
@@ -29,39 +35,83 @@ enum DeveloperInactiveCSS {
         }
 
         func own(_ name: String) -> String { (computed[name] ?? "").trimmingCharacters(in: .whitespaces).lowercased() }
-        func ofParent(_ name: String) -> String { (parent[name] ?? "").trimmingCharacters(in: .whitespaces).lowercased() }
+        func ofParent(_ name: String) -> String { (parent[name] ?? "").trimmingCharacters(in: .whitespaces)
+            .lowercased()
+        }
     }
 
     /// Elements whose width and height apply while inline: replaced ones.
     static let replaced: Set<String> = [
-        "img", "input", "video", "canvas", "iframe", "embed", "object", "select", "textarea", "button",
-        "svg", "audio", "meter", "progress", "picture", "model",
+        "img",
+        "input",
+        "video",
+        "canvas",
+        "iframe",
+        "embed",
+        "object",
+        "select",
+        "textarea",
+        "button",
+        "svg",
+        "audio",
+        "meter",
+        "progress",
+        "picture",
+        "model",
     ]
 
     static let flexContainer: Set<String> = ["flex-direction", "flex-flow", "flex-wrap"]
     static let gridContainer: Set<String> = [
-        "grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas",
-        "grid-auto-columns", "grid-auto-rows", "grid-auto-flow",
+        "grid-template",
+        "grid-template-columns",
+        "grid-template-rows",
+        "grid-template-areas",
+        "grid-auto-columns",
+        "grid-auto-rows",
+        "grid-auto-flow",
     ]
     static let flexOrGridContainer: Set<String> = ["justify-content", "align-items"]
     static let gaps: Set<String> = ["gap", "row-gap", "column-gap", "grid-gap", "grid-row-gap", "grid-column-gap"]
     static let flexItem: Set<String> = ["flex", "flex-basis", "flex-grow", "flex-shrink"]
     static let gridItem: Set<String> = [
-        "grid-area", "grid-column", "grid-row", "grid-column-start", "grid-column-end",
-        "grid-row-start", "grid-row-end",
+        "grid-area",
+        "grid-column",
+        "grid-row",
+        "grid-column-start",
+        "grid-column-end",
+        "grid-row-start",
+        "grid-row-end",
     ]
     static let flexOrGridItem: Set<String> = ["order", "align-self"]
     static let offsets: Set<String> = [
-        "top", "right", "bottom", "left", "inset", "inset-block", "inset-inline",
-        "inset-block-start", "inset-block-end", "inset-inline-start", "inset-inline-end",
+        "top",
+        "right",
+        "bottom",
+        "left",
+        "inset",
+        "inset-block",
+        "inset-inline",
+        "inset-block-start",
+        "inset-block-end",
+        "inset-inline-start",
+        "inset-inline-end",
     ]
     static let multicolContainer: Set<String> = [
-        "column-fill", "column-rule", "column-rule-color", "column-rule-style", "column-rule-width",
+        "column-fill",
+        "column-rule",
+        "column-rule-color",
+        "column-rule-style",
+        "column-rule-width",
     ]
     static let margins: Set<String> = ["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]
     static let paddings: Set<String> = ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"]
     static let tableParts: Set<String> = [
-        "table-row", "table-row-group", "table-header-group", "table-footer-group", "table-column", "table-column-group",
+        "table-row",
+        "table-row-group",
+        "table-header-group",
+        "table-footer-group",
+        "table-column",
+        "table-column-group",
     ]
 
     static func isFlex(_ display: String) -> Bool { display.contains("flex") }
@@ -94,19 +144,42 @@ enum DeveloperInactiveCSS {
             if gaps.contains(name), !isFlex(display), !isGrid(display), !isMulticol(context) {
                 return own("display", display, prevents: name, fix: "Try setting display to flex or grid.")
             }
-            if name == "width" || name == "height", display == "inline",
-               !replaced.contains(context.tag), !context.svgShape {
-                return own("display", display, prevents: name, fix: "Try setting display to something other than inline.")
+            if
+                name == "width" || name == "height",
+                display == "inline",
+                !replaced.contains(context.tag),
+                !context.svgShape
+            {
+                return own(
+                    "display",
+                    display,
+                    prevents: name,
+                    fix: "Try setting display to something other than inline."
+                )
             }
             if name == "vertical-align", !display.contains("inline"), display != "table-cell", display != "none" {
-                return own("display", display, prevents: name,
-                           fix: "Try setting display to something other than \(display).")
+                return own(
+                    "display",
+                    display,
+                    prevents: name,
+                    fix: "Try setting display to something other than \(display)."
+                )
             }
             if margins.contains(name), display == "table-cell" {
-                return own("display", display, prevents: name, fix: "Try setting display to something other than table-cell.")
+                return own(
+                    "display",
+                    display,
+                    prevents: name,
+                    fix: "Try setting display to something other than table-cell."
+                )
             }
             if paddings.contains(name), tableParts.contains(display) {
-                return own("display", display, prevents: name, fix: "Try setting display to something other than \(display).")
+                return own(
+                    "display",
+                    display,
+                    prevents: name,
+                    fix: "Try setting display to something other than \(display)."
+                )
             }
             if name == "text-overflow" {
                 let overflow = context.own("overflow-x").isEmpty ? context.own("overflow") : context.own("overflow-x")
@@ -121,32 +194,68 @@ enum DeveloperInactiveCSS {
         }
         if position == "static" {
             if offsets.contains(name) {
-                return own("position", position, prevents: name, fix: "Try setting position to something other than static.")
+                return own(
+                    "position",
+                    position,
+                    prevents: name,
+                    fix: "Try setting position to something other than static."
+                )
             }
             if name == "z-index", parentKnown, !parentFlexOrGrid {
-                return own("position", position, prevents: name, fix: "Try setting position to something other than static.")
+                return own(
+                    "position",
+                    position,
+                    prevents: name,
+                    fix: "Try setting position to something other than static."
+                )
             }
         }
         if name == "float", value != "none" {
             if position == "absolute" || position == "fixed" {
-                return own("position", position, prevents: name, fix: "Try setting position to something other than \(position).")
+                return own(
+                    "position",
+                    position,
+                    prevents: name,
+                    fix: "Try setting position to something other than \(position)."
+                )
             }
             if parentFlexOrGrid {
-                return parent("display", parentDisplay, prevents: name,
-                              fix: "Try setting the display of the parent to something other than \(parentDisplay).")
+                return parent(
+                    "display",
+                    parentDisplay,
+                    prevents: name,
+                    fix: "Try setting the display of the parent to something other than \(parentDisplay)."
+                )
             }
         }
         guard parentKnown else { return nil }
         if flexItem.contains(name), !isFlex(parentDisplay) {
-            return parent("display", parentDisplay, prevents: name, fix: "Try setting the display of the parent to flex.")
+            return parent(
+                "display",
+                parentDisplay,
+                prevents: name,
+                fix: "Try setting the display of the parent to flex."
+            )
         }
         if gridItem.contains(name), !isGrid(parentDisplay) {
-            return parent("display", parentDisplay, prevents: name, fix: "Try setting the display of the parent to grid.")
+            return parent(
+                "display",
+                parentDisplay,
+                prevents: name,
+                fix: "Try setting the display of the parent to grid."
+            )
         }
-        if flexOrGridItem.contains(name), !parentFlexOrGrid,
-           !(name == "align-self" && (position == "absolute" || position == "fixed")) {
-            return parent("display", parentDisplay, prevents: name,
-                          fix: "Try setting the display of the parent to flex or grid.")
+        if
+            flexOrGridItem.contains(name),
+            !parentFlexOrGrid,
+            !(name == "align-self" && (position == "absolute" || position == "fixed"))
+        {
+            return parent(
+                "display",
+                parentDisplay,
+                prevents: name,
+                fix: "Try setting the display of the parent to flex or grid."
+            )
         }
         return nil
     }

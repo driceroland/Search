@@ -17,11 +17,15 @@ final class CopyAddressTabTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let origin = try LocalDownloadServer(size: 0)
         let destination = try LocalDownloadServer(size: 0)
-        defer { origin.stop(); destination.stop() }
+        defer { origin.stop()
+            destination.stop()
+        }
         let board = NSPasteboard(name: NSPasteboard.Name("CopyAddressTabTests-\(getpid())"))
         defer { board.releaseGlobally() }
         let browser = Browser(record: WindowRecord())
-        defer { browser.closePeek(); browser.closeAll() }
+        defer { browser.closePeek()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(origin.url("page"))
         let other = browser.benchOpen(origin.url("other"))
         browser.activeID = tab.id

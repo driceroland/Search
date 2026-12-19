@@ -61,7 +61,10 @@ final class PinLooksAwakeTests: XCTestCase {
     func testDimWaitingPinsSwitch() {
         XCTAssertFalse(Tab.looksAsleep(asleep: true, pinned: true, restored: true, dimsWaitingPins: false))
         XCTAssertTrue(Tab.looksAsleep(asleep: true, pinned: true, restored: true, dimsWaitingPins: true))
-        XCTAssertFalse(Tab.looksAsleep(asleep: false, pinned: true, restored: false, dimsWaitingPins: true), "an open pin stays awake")
+        XCTAssertFalse(
+            Tab.looksAsleep(asleep: false, pinned: true, restored: false, dimsWaitingPins: true),
+            "an open pin stays awake"
+        )
         XCTAssertTrue(Tab.looksAsleep(asleep: true, pinned: false, restored: true, dimsWaitingPins: false))
     }
 

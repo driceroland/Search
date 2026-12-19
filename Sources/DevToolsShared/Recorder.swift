@@ -59,7 +59,8 @@ struct RecordedStep: Equatable, Identifiable {
         switch kind {
         case .setViewport: return "Set viewport \(width ?? 0) × \(height ?? 0)"
         case .navigate: return "Navigate to \(url ?? "")"
-        case .click: return (button == "secondary" ? "Right-click " : button == "auxiliary" ? "Middle-click " : "Click ") + target
+        case .click: return (button == "secondary" ? "Right-click " : button == "auxiliary" ? "Middle-click " :
+                "Click ") + target
         case .doubleClick: return "Double-click " + target
         case .change: return "Change \(target) to “\(value ?? "")”"
         case .keyDown: return "Key down \(key ?? "")"
@@ -132,8 +133,11 @@ struct RecordedStep: Equatable, Identifiable {
         }
         func number(_ key: String) throws -> Double? {
             guard let value = raw[key] else { return nil }
-            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-                  number.doubleValue.isFinite, abs(number.doubleValue) <= 1_000_000 else { throw Problem.bad(key) }
+            guard
+                let number = value as? NSNumber,
+                CFGetTypeID(number) != CFBooleanGetTypeID(),
+                number.doubleValue.isFinite,
+                abs(number.doubleValue) <= 1_000_000 else { throw Problem.bad(key) }
             return number.doubleValue
         }
         if let list = raw["selectors"] {
@@ -142,15 +146,20 @@ struct RecordedStep: Equatable, Identifiable {
                 let parts = (entry as? [Any]) ?? [entry]
                 guard !parts.isEmpty, parts.count <= 5 else { throw Problem.bad("selectors") }
                 return try parts.map { part in
-                    guard let part = part as? String, !part.isEmpty, part.utf16.count <= 2_000 else { throw Problem.bad("selectors") }
+                    guard
+                        let part = part as? String,
+                        !part.isEmpty,
+                        part.utf16.count <= 2_000 else { throw Problem.bad("selectors") }
                     return part
                 }
             }
         }
         switch kind {
         case .navigate:
-            guard let address = try text("url", limit: 8_000), let url = URL(string: address),
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw Problem.bad("url") }
+            guard
+                let address = try text("url", limit: 8_000),
+                let url = URL(string: address),
+                ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { throw Problem.bad("url") }
             self.url = address
         case .click, .doubleClick:
             guard !selectors.isEmpty else { throw Problem.bad("selectors") }
@@ -172,14 +181,22 @@ struct RecordedStep: Equatable, Identifiable {
         case .waitForElement:
             guard !selectors.isEmpty else { throw Problem.bad("selectors") }
         case .setViewport:
-            guard let w = try number("width"), let h = try number("height"), w >= 50, h >= 50, w <= 4096, h <= 4096 else {
+            guard
+                let w = try number("width"),
+                let h = try number("height"),
+                w >= 50,
+                h >= 50,
+                w <= 4096,
+                h <= 4096
+            else {
                 throw Problem.bad("viewport")
             }
             width = Int(w)
             height = Int(h)
         }
         if let events = raw["assertedEvents"] as? [Any] {
-            navigates = kind != .navigate && events.contains { ($0 as? [String: Any])?["type"] as? String == "navigation" }
+            navigates = kind != .navigate && events
+                .contains { ($0 as? [String: Any])?["type"] as? String == "navigation" }
         }
     }
 
@@ -194,18 +211,24 @@ struct Recording: Equatable {
     static let mostSteps = 2_000
 
     var data: Data? {
-        try? JSONSerialization.data(withJSONObject: ["title": title, "steps": steps.map(\.json)],
-                                    options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try? JSONSerialization.data(
+            withJSONObject: ["title": title, "steps": steps.map(\.json)],
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
     }
 
     /// A file of Chrome's Recorder JSON, checked before anything of it is
     /// kept.
     init(file: Data) throws {
-        guard file.count <= Self.largestFile,
-              let raw = try? JSONSerialization.jsonObject(with: file) as? [String: Any] else {
+        guard
+            file.count <= Self.largestFile,
+            let raw = try? JSONSerialization.jsonObject(with: file) as? [String: Any]
+        else {
             throw RecordedStep.Problem.bad("not a recording")
         }
-        guard let steps = raw["steps"] as? [Any], steps.count <= Self.mostSteps else { throw RecordedStep.Problem.bad("steps") }
+        guard
+            let steps = raw["steps"] as? [Any],
+            steps.count <= Self.mostSteps else { throw RecordedStep.Problem.bad("steps") }
         let title = raw["title"] as? String ?? "Imported recording"
         self.title = String(title.prefix(200))
         self.steps = try steps.map(RecordedStep.init(json:))
@@ -264,7 +287,10 @@ final class RecorderModel: ObservableObject {
             state = .idle
             session.listen(false)
             session.rearm()
-            Task { _ = await session.call("if (window.__searchDeveloperRecorder) window.__searchDeveloperRecorder.stop(); return true;") }
+            Task {
+                _ = await session
+                    .call("if (window.__searchDeveloperRecorder) window.__searchDeveloperRecorder.stop(); return true;")
+            }
         case .playing:
             playback?.cancel()
             playback = nil
@@ -281,8 +307,12 @@ final class RecorderModel: ObservableObject {
 
     func scripts() -> [WKUserScript] {
         guard state == .recording, let session else { return [] }
-        return [WKUserScript(source: "(async function() {\(Self.recordBody)\n})();", injectionTime: .atDocumentStart,
-                             forMainFrameOnly: true, in: session.world)]
+        return [WKUserScript(
+            source: "(async function() {\(Self.recordBody)\n})();",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true,
+            in: session.world
+        )]
     }
 
     /// A message from the recording script (already checked as coming from
@@ -291,12 +321,17 @@ final class RecorderModel: ObservableObject {
         guard state == .recording, recording.steps.count < Recording.mostSteps else { return }
         switch body["kind"] as? String {
         case "step":
-            guard let raw = body["step"], let step = try? RecordedStep(json: raw),
-                  step.kind != .navigate, step.kind != .setViewport else { return }
+            guard
+                let raw = body["step"],
+                let step = try? RecordedStep(json: raw),
+                step.kind != .navigate,
+                step.kind != .setViewport else { return }
             append(step)
         case "load":
-            guard let address = body["url"] as? String, let url = URL(string: address),
-                  ["http", "https"].contains(url.scheme ?? "") else { return }
+            guard
+                let address = body["url"] as? String,
+                let url = URL(string: address),
+                ["http", "https"].contains(url.scheme ?? "") else { return }
             loaded(address, title: body["title"] as? String)
         default:
             return
@@ -308,7 +343,12 @@ final class RecorderModel: ObservableObject {
     private func append(_ step: RecordedStep) {
         lastInput = Date()
         // A field typed into is one step, with what it holds at the end.
-        if step.kind == .change, let last = recording.steps.last, last.kind == .change, last.selectors == step.selectors {
+        if
+            step.kind == .change,
+            let last = recording.steps.last,
+            last.kind == .change,
+            last.selectors == step.selectors
+        {
             recording.steps[recording.steps.count - 1].value = step.value
             return
         }
@@ -319,8 +359,11 @@ final class RecorderModel: ObservableObject {
     /// or the address changed on its own and is a step of its own.
     private func loaded(_ address: String, title: String?) {
         if let last = recording.steps.last, last.kind == .navigate, last.url == address { return }
-        if let index = recording.steps.indices.last, Date().timeIntervalSince(lastInput) < 5,
-           [.click, .doubleClick, .keyDown, .keyUp, .change].contains(recording.steps[index].kind) {
+        if
+            let index = recording.steps.indices.last,
+            Date().timeIntervalSince(lastInput) < 5,
+            [.click, .doubleClick, .keyDown, .keyUp, .change].contains(recording.steps[index].kind)
+        {
             recording.steps[index].navigates = true
             return
         }
@@ -385,7 +428,9 @@ final class RecorderModel: ObservableObject {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = Self.fileName(recording.title) + ".json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try data.write(to: url, options: .atomic) } catch { notice = "Couldn't save: \(error.localizedDescription)" }
+        do { try data.write(to: url, options: .atomic) } catch {
+            notice = "Couldn't save: \(error.localizedDescription)"
+        }
     }
 
     func importFile() {
@@ -398,7 +443,9 @@ final class RecorderModel: ObservableObject {
     }
 
     func load(_ data: Data?) {
-        guard let data else { notice = "Couldn't read the file"; return }
+        guard let data else { notice = "Couldn't read the file"
+            return
+        }
         do {
             recording = try Recording(file: data)
             state = .idle

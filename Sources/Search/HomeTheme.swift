@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// A painted background behind the blank tab. Off unless asked for.
 ///
@@ -93,10 +93,11 @@ enum HomeTheme: String, CaseIterable, Identifiable {
         if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) { return source.path }
         do {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let target = folder.appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
+            let target = folder
+                .appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
             // One picture at a time: the old one goes, so none pile up.
             for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
+                where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
             try files.copyItem(at: source, to: target)
             return target.path
         } catch {
@@ -233,8 +234,12 @@ extension Color {
 
     var hex: String {
         guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#888888" }
-        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
-                      Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+        return String(
+            format: "#%02X%02X%02X",
+            Int((c.redComponent * 255).rounded()),
+            Int((c.greenComponent * 255).rounded()),
+            Int((c.blueComponent * 255).rounded())
+        )
     }
 }
 
@@ -281,11 +286,22 @@ enum HomeRender {
     private static var made: [Key: NSImage] = [:]
     private static var order: [Key] = []
 
-    static func image(_ theme: HomeTheme, _ tuning: HomeTuning, size: CGSize,
-                      dark: Bool, scale: CGFloat) -> NSImage? {
+    static func image(
+        _ theme: HomeTheme,
+        _ tuning: HomeTuning,
+        size: CGSize,
+        dark: Bool,
+        scale: CGFloat
+    ) -> NSImage? {
         guard size.width >= 1, size.height >= 1 else { return nil }
-        let key = Key(theme: theme, tuning: tuning, width: Int(size.width), height: Int(size.height),
-                      dark: dark, scale: scale)
+        let key = Key(
+            theme: theme,
+            tuning: tuning,
+            width: Int(size.width),
+            height: Int(size.height),
+            dark: dark,
+            scale: scale
+        )
         if let image = made[key] { return image }
         let ground = groundColour(dark: dark)
         let canvas = Canvas { context, size in
@@ -298,7 +314,9 @@ enum HomeRender {
         // A full-window image is tens of megabytes at Retina scale, so only a
         // handful are kept: the current one and the few a resize or a look
         // change steps through. Older sizes and themes go first.
-        if made.count >= 4, let oldest = order.first { made[oldest] = nil; order.removeFirst() }
+        if made.count >= 4, let oldest = order.first { made[oldest] = nil
+            order.removeFirst()
+        }
         order.append(key)
         let image = NSImage(cgImage: cg, size: size)
         made[key] = image
@@ -361,8 +379,13 @@ struct HomeBackground: View {
                         Palette.ground.opacity(1 - shown.intensity)
                     }
                 default:
-                    if let made = HomeRender.image(theme, shown, size: drawn(box.size),
-                                                   dark: scheme == .dark, scale: pixels(box.size)) {
+                    if let made = HomeRender.image(
+                        theme,
+                        shown,
+                        size: drawn(box.size),
+                        dark: scheme == .dark,
+                        scale: pixels(box.size)
+                    ) {
                         Image(nsImage: made)
                             .resizable()
                             .interpolation(.high)
@@ -393,7 +416,10 @@ struct HomeBackground: View {
     private func drawn(_ box: CGSize) -> CGSize {
         guard thumbnail else { return rounded(box) }
         guard box.width > 0 else { return box }
-        return CGSize(width: HomeBackground.reference, height: (HomeBackground.reference * box.height / box.width).rounded())
+        return CGSize(
+            width: HomeBackground.reference,
+            height: (HomeBackground.reference * box.height / box.width).rounded()
+        )
     }
 
     private func pixels(_ box: CGSize) -> CGFloat {
@@ -412,8 +438,10 @@ struct HomeBackground: View {
     /// date too, because a new pick is copied to the same name.
     @MainActor private static var picture: (key: String, image: NSImage)?
     @MainActor static func load(_ path: String?) -> NSImage? {
-        guard let path, !path.isEmpty,
-              let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        guard
+            let path,
+            !path.isEmpty,
+            let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
         else { return nil }
         let key = path + "@\(date.timeIntervalSince1970)"
         if let picture, picture.key == key { return picture.image }
@@ -437,8 +465,14 @@ struct HomeBackground: View {
         return h
     }
 
-    fileprivate static func paint(_ theme: HomeTheme, _ t: HomeTuning, in context: inout GraphicsContext,
-                                  size: CGSize, dark: Bool, ground: Color) {
+    fileprivate static func paint(
+        _ theme: HomeTheme,
+        _ t: HomeTuning,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        dark: Bool,
+        ground: Color
+    ) {
         guard size.width > 1, size.height > 1 else { return }
         let m = min(size.width, size.height)
         let whole = CGRect(origin: .zero, size: size)
@@ -454,7 +488,8 @@ struct HomeBackground: View {
             context.fill(Path(whole), with: .linearGradient(
                 Gradient(colors: [pen(channels(t.gradientA)), pen(channels(t.gradientB))]),
                 startPoint: CGPoint(x: mid.x - d.x * half, y: mid.y - d.y * half),
-                endPoint: CGPoint(x: mid.x + d.x * half, y: mid.y + d.y * half)))
+                endPoint: CGPoint(x: mid.x + d.x * half, y: mid.y + d.y * half)
+            ))
         default:
             break
         }

@@ -19,17 +19,42 @@ enum DeveloperFontEditor {
     }
 
     static let metrics: [Metric] = [
-        Metric(name: "font-size", title: "Size", units: ["px", "em", "rem", "%", "vh", "vw"],
-               ranges: ["px": 0...72, "em": 0...4.5, "rem": 0...4.5, "%": 0...450, "vh": 0...10, "vw": 0...10], step: 1),
-        Metric(name: "line-height", title: "Line height", units: ["", "px", "em", "rem", "%"],
-               ranges: ["": 0...3, "px": 0...72, "em": 0...3, "rem": 0...3, "%": 0...300], step: 0.1),
+        Metric(
+            name: "font-size",
+            title: "Size",
+            units: ["px", "em", "rem", "%", "vh", "vw"],
+            ranges: ["px": 0...72, "em": 0...4.5, "rem": 0...4.5, "%": 0...450, "vh": 0...10, "vw": 0...10],
+            step: 1
+        ),
+        Metric(
+            name: "line-height",
+            title: "Line height",
+            units: ["", "px", "em", "rem", "%"],
+            ranges: ["": 0...3, "px": 0...72, "em": 0...3, "rem": 0...3, "%": 0...300],
+            step: 0.1
+        ),
         Metric(name: "font-weight", title: "Weight", units: [""], ranges: ["": 100...900], step: 100),
-        Metric(name: "letter-spacing", title: "Spacing", units: ["px", "em", "rem"],
-               ranges: ["px": -10...10, "em": -0.5...0.5, "rem": -0.5...0.5], step: 0.1),
+        Metric(
+            name: "letter-spacing",
+            title: "Spacing",
+            units: ["px", "em", "rem"],
+            ranges: ["px": -10...10, "em": -0.5...0.5, "rem": -0.5...0.5],
+            step: 0.1
+        ),
     ]
 
-    static let generic = ["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
-                          "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded"]
+    static let generic = [
+        "serif",
+        "sans-serif",
+        "monospace",
+        "cursive",
+        "fantasy",
+        "system-ui",
+        "ui-serif",
+        "ui-sans-serif",
+        "ui-monospace",
+        "ui-rounded",
+    ]
 
     /// Whether the declaration at `index` is the rule's first enabled font
     /// declaration, the one the button sits on.
@@ -40,7 +65,11 @@ enum DeveloperFontEditor {
     /// The rule's declarations with `name` set to `value` where it already
     /// is, so the editor's button doesn't move rows under the popover, or
     /// appended; nil removes it.
-    static func setting(_ name: String, _ value: String?, in properties: [DeveloperToolsSession.Detail]) -> [DeveloperToolsSession.Detail] {
+    static func setting(
+        _ name: String,
+        _ value: String?,
+        in properties: [DeveloperToolsSession.Detail]
+    ) -> [DeveloperToolsSession.Detail] {
         let added = value.map { DeveloperStyleEditing.parse("\(name): \($0)") } ?? []
         guard let at = properties.lastIndex(where: { $0.name == name }) else { return properties + added }
         var result = properties.enumerated().filter { $0.element.name != name || $0.offset == at }.map(\.element)
@@ -53,8 +82,10 @@ enum DeveloperFontEditor {
     /// and anything else a slider can't hold.
     static func split(_ value: String) -> (number: Double, unit: String)? {
         let text = value.trimmingCharacters(in: .whitespaces)
-        guard let match = text.range(of: #"^-?(\d+\.?\d*|\.\d+)"#, options: .regularExpression),
-              let number = Double(text[match]) else {
+        guard
+            let match = text.range(of: #"^-?(\d+\.?\d*|\.\d+)"#, options: .regularExpression),
+            let number = Double(text[match])
+        else {
             return keyword(text).map { ($0, "") }
         }
         let unit = String(text[match.upperBound...]).lowercased()
@@ -125,13 +156,15 @@ struct DeveloperFontEditorView: View {
                         Section("Generic") { ForEach(DeveloperFontEditor.generic, id: \.self) { pick($0, at: index) } }
                         Section("Installed") { ForEach(Self.installed, id: \.self) { pick($0, at: index) } }
                     } label: { Image(systemName: "chevron.down") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Choose a family")
-                    Button { families.remove(at: index); commitFamilies() } label: { Image(systemName: "minus.circle") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("Choose a family")
+                    Button { families.remove(at: index)
+                        commitFamilies()
+                    } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.plain).help("Remove this family")
                 }
             }
-            Button("Add fallback") { families.append(""); }.buttonStyle(.link).font(.system(size: 11))
+            Button("Add fallback") { families.append("") }.buttonStyle(.link).font(.system(size: 11))
 
             Divider()
             Text("CSS properties").font(.system(size: 11, weight: .semibold))
@@ -146,7 +179,9 @@ struct DeveloperFontEditorView: View {
     }
 
     private func pick(_ name: String, at index: Int) -> some View {
-        Button(name) { families[index] = name; commitFamilies() }
+        Button(name) { families[index] = name
+            commitFamilies()
+        }
     }
 
     private func current(_ name: String) -> String? {
@@ -178,14 +213,23 @@ struct DeveloperFontEditorView: View {
         let range = metric.ranges[unit] ?? metric.ranges[metric.units[0]]!
         return GridRow {
             Text(metric.title)
-            DeveloperSlider(value: Binding(get: { Swift.min(Swift.max(parts?.number ?? range.lowerBound, range.lowerBound), range.upperBound) },
-                                           set: { set(metric, DeveloperFontEditor.css($0, unit: unit, step: metric.step)) }),
-                            in: range, step: metric.step)
-                .frame(width: 110)
-                .disabled(parts == nil && !text.isEmpty)
-            TextField(metric.title, text: Binding(get: { values[metric.name] ?? "" }, set: { values[metric.name] = $0 }))
-                .developerToolsField().frame(width: 64)
-                .onSubmit { set(metric, values[metric.name] ?? "") }
+            DeveloperSlider(
+                value: Binding(
+                    get: { Swift.min(Swift.max(parts?.number ?? range.lowerBound, range.lowerBound), range.upperBound)
+                    },
+                    set: { set(metric, DeveloperFontEditor.css($0, unit: unit, step: metric.step)) }
+                ),
+                in: range,
+                step: metric.step
+            )
+            .frame(width: 110)
+            .disabled(parts == nil && !text.isEmpty)
+            TextField(
+                metric.title,
+                text: Binding(get: { values[metric.name] ?? "" }, set: { values[metric.name] = $0 })
+            )
+            .developerToolsField().frame(width: 64)
+            .onSubmit { set(metric, values[metric.name] ?? "") }
             if metric.units.count > 1 {
                 Picker("Unit", selection: Binding(get: { unit }, set: { new in
                     let number = parts?.number ?? (metric.ranges[new] ?? range).lowerBound

@@ -69,16 +69,21 @@ struct ApplePasswordsOffer {
     /// The site the offer is counted against, if it may be offered under
     /// this box. Nil: not here, not now.
     func site(for field: Field, _ settings: Settings) -> String? {
-        guard !settings.appleOn, settings.fills, settings.helper,
-              !settings.testRun || settings.benchAsks,
-              field.passwords, field.kept == 0,
-              let host = ApplePasswords.offers(on: field.page, privateTab: field.privateTab)
+        guard
+            !settings.appleOn,
+            settings.fills,
+            settings.helper,
+            !settings.testRun || settings.benchAsks,
+            field.passwords,
+            field.kept == 0,
+            let host = ApplePasswords.offers(on: field.page, privateTab: field.privateTab)
         else { return nil }
         let site = Vault.registrable(host)
         if let frame = field.frameHost?.lowercased(), Vault.registrable(frame) != site { return nil }
-        guard !store.bool(forKey: Self.neverKey),
-              store.integer(forKey: Self.unansweredKey) < Self.patience,
-              !offered.contains(site)
+        guard
+            !store.bool(forKey: Self.neverKey),
+            store.integer(forKey: Self.unansweredKey) < Self.patience,
+            !offered.contains(site)
         else { return nil }
         return site
     }

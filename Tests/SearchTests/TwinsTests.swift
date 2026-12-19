@@ -60,8 +60,11 @@ final class TwinsTests: XCTestCase {
     func testGroupsAreTheTwinsFoldedAsThisWindowHadThem() {
         let g = UUID(), h = UUID(), own = UUID()
         let theirs = [TabGroup(id: g, name: "Work", collapsed: false), TabGroup(id: h, name: "New", collapsed: false)]
-        let ours = [TabGroup(id: g, name: "Old name", collapsed: true), TabGroup(id: own, name: "Mine", collapsed: false),
-                    TabGroup(id: UUID(), name: "Empty", collapsed: false)]
+        let ours = [
+            TabGroup(id: g, name: "Old name", collapsed: true),
+            TabGroup(id: own, name: "Mine", collapsed: false),
+            TabGroup(id: UUID(), name: "Empty", collapsed: false),
+        ]
         let merged = Twins.merge(theirs, into: ours, holding: [own])
         XCTAssertEqual(merged.map(\.name), ["Work", "New", "Mine"])
         XCTAssertEqual(merged.map(\.collapsed), [true, false, false])
@@ -90,9 +93,14 @@ final class TwinsTests: XCTestCase {
 
     func testAGroupNotGivenStaysAsItWas() {
         let g = UUID(), h = UUID()
-        let defs = [TwinDef(id: a, url: "https://a.example/", title: "a", name: nil, group: g),
-                    TwinDef(id: b, url: "https://b.example/", title: "b", name: nil, group: h)]
-        let before = [TabGroup(id: g, name: "Kept", collapsed: true), TabGroup(id: UUID(), name: "Gone", collapsed: false)]
+        let defs = [
+            TwinDef(id: a, url: "https://a.example/", title: "a", name: nil, group: g),
+            TwinDef(id: b, url: "https://b.example/", title: "b", name: nil, group: h),
+        ]
+        let before = [
+            TabGroup(id: g, name: "Kept", collapsed: true),
+            TabGroup(id: UUID(), name: "Gone", collapsed: false),
+        ]
         let given = [TabGroup(id: h, name: "Given", collapsed: true)]
         let shared = Twins.sharedGroups(defs, given: given, before: before)
         XCTAssertEqual(shared.map(\.name), ["Given", "Kept"])
@@ -102,8 +110,15 @@ final class TwinsTests: XCTestCase {
     // MARK: - a row read from its file
 
     private func entry(_ path: String, twin: UUID? = nil, pin: String? = nil, group: UUID? = nil) -> Session.Entry {
-        Session.Entry(url: "https://\(path).example/", title: path, pin: pin, name: nil, home: nil,
-                      groupID: group, twinID: twin)
+        Session.Entry(
+            url: "https://\(path).example/",
+            title: path,
+            pin: pin,
+            name: nil,
+            home: nil,
+            groupID: group,
+            twinID: twin
+        )
     }
 
     private func def(_ id: UUID, _ path: String, name: String? = nil, group: UUID? = nil) -> TwinDef {
@@ -111,11 +126,17 @@ final class TwinsTests: XCTestCase {
     }
 
     func testARowFromItsFileTakesTheTwins() {
-        let shape = Session.Shape(tabs: [entry("pin", pin: "P"), entry("a", twin: a), entry("b", twin: b), entry("own")],
-                                  active: 2)
+        let shape = Session.Shape(
+            tabs: [entry("pin", pin: "P"), entry("a", twin: a), entry("b", twin: b), entry("own")],
+            active: 2
+        )
         let out = Twins.apply(shape, twins: [def(a, "moved", name: "Named"), def(c, "c")], groups: [], known: [a, b, c])
-        XCTAssertEqual(out.tabs.map(\.url), ["https://pin.example/", "https://moved.example/",
-                                             "https://own.example/", "https://c.example/"])
+        XCTAssertEqual(out.tabs.map(\.url), [
+            "https://pin.example/",
+            "https://moved.example/",
+            "https://own.example/",
+            "https://c.example/",
+        ])
         XCTAssertEqual(out.tabs[1].name, "Named")
         XCTAssertEqual(out.tabs[1].title, "MOVED")
         XCTAssertEqual(out.tabs[3].twinID, c)
@@ -136,8 +157,12 @@ final class TwinsTests: XCTestCase {
     func testARowTakesTheTwinsGroups() {
         let g = UUID()
         let shape = Session.Shape(tabs: [entry("a", twin: a)], active: 0)
-        let out = Twins.apply(shape, twins: [def(a, "a", group: g)], groups: [TabGroup(id: g, name: "Work", collapsed: false)],
-                              known: [a])
+        let out = Twins.apply(
+            shape,
+            twins: [def(a, "a", group: g)],
+            groups: [TabGroup(id: g, name: "Work", collapsed: false)],
+            known: [a]
+        )
         XCTAssertEqual(out.tabs[0].groupID, g)
         XCTAssertEqual(out.groups?.map(\.name), ["Work"])
     }
@@ -307,7 +332,9 @@ final class TwinsTests: XCTestCase {
         let mine = open(one, "a")
         let theirs = open(two, "a")
         let other = open(two, "b")
-        for tab in [mine, theirs] { tab.pin = "A"; tab.pinID = id }
+        for tab in [mine, theirs] { tab.pin = "A"
+            tab.pinID = id
+        }
         other.pin = "B"
         other.pinID = UUID()
         two.spaceID = one.spaceID

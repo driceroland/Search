@@ -93,8 +93,9 @@ enum ClickIDs {
     private static let flag: NSObject? = {
         let list = NSSelectorFromString("_features")
         let type: AnyObject = WKPreferences.self
-        guard type.responds(to: list),
-              let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
+        guard
+            type.responds(to: list),
+            let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
         else { return nil }
         return all.first { $0.value(forKey: "key") as? String == "FilterLinkDecorationByDefaultEnabled" }
     }()
@@ -165,12 +166,15 @@ enum HTTPSFirst {
 /// with Continue Anyway, and a link or bookmark to https:// never falls back.
 enum HTTPSGuess {
     static func fallback(failing: URL?, guess: URL, domain: String, code: Int) -> URL? {
-        guard domain == NSURLErrorDomain,
-              [NSURLErrorSecureConnectionFailed, NSURLErrorCannotConnectToHost].contains(code),
-              let failing, failing.scheme?.lowercased() == "https", guess.scheme?.lowercased() == "https",
-              failing.host()?.lowercased() == guess.host()?.lowercased(),
-              failing.port == guess.port,
-              var parts = URLComponents(url: failing, resolvingAgainstBaseURL: false) else { return nil }
+        guard
+            domain == NSURLErrorDomain,
+            [NSURLErrorSecureConnectionFailed, NSURLErrorCannotConnectToHost].contains(code),
+            let failing,
+            failing.scheme?.lowercased() == "https",
+            guess.scheme?.lowercased() == "https",
+            failing.host()?.lowercased() == guess.host()?.lowercased(),
+            failing.port == guess.port,
+            var parts = URLComponents(url: failing, resolvingAgainstBaseURL: false) else { return nil }
         parts.scheme = "http"
         return parts.url
     }

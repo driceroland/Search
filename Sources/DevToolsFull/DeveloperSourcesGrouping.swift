@@ -13,8 +13,11 @@ extension SourceTree {
     /// The Page tree grouped: "Authored", the source-mapped originals by
     /// origin and folder; then "Deployed", the frames and the files they
     /// loaded. A group with nothing in it is left out.
-    static func grouped(_ resources: [SourceResource], frames: [DeveloperToolsSession.ResourceFrame],
-                        authored: [SourceResource]) -> [SourceTreeNode] {
+    static func grouped(
+        _ resources: [SourceResource],
+        frames: [DeveloperToolsSession.ResourceFrame],
+        authored: [SourceResource]
+    ) -> [SourceTreeNode] {
         var nodes: [SourceTreeNode] = []
         let originals = self.authored(authored)
         if !originals.isEmpty {

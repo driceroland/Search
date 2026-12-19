@@ -9,9 +9,15 @@ struct HTTPAuthSpace: Codable, Hashable {
 
     init?(_ space: URLProtectionSpace) {
         let scheme = space.protocol?.lowercased() ?? ""
-        guard !space.isProxy(), ["http", "https"].contains(scheme), !space.host.isEmpty,
-              [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest,
-               NSURLAuthenticationMethodNTLM].contains(space.authenticationMethod) else { return nil }
+        guard
+            !space.isProxy(),
+            ["http", "https"].contains(scheme),
+            !space.host.isEmpty,
+            [
+                NSURLAuthenticationMethodHTTPBasic,
+                NSURLAuthenticationMethodHTTPDigest,
+                NSURLAuthenticationMethodNTLM,
+            ].contains(space.authenticationMethod) else { return nil }
         self.scheme = scheme
         host = space.host.lowercased()
         port = space.port == 0 ? (scheme == "https" ? 443 : 80) : space.port
@@ -51,12 +57,21 @@ enum HTTPAuthentication {
 
     /// Unchecking Remember forgets the sign-in the prompt was filled with,
     /// even when another name was typed over it.
-    static func submit(_ credential: HTTPAuthCredential, for space: HTTPAuthSpace, remember: Bool,
-                       remembered: String? = nil) -> Bool {
+    static func submit(
+        _ credential: HTTPAuthCredential,
+        for space: HTTPAuthSpace,
+        remember: Bool,
+        remembered: String? = nil
+    ) -> Bool {
         if remember {
             guard !credential.password.isEmpty else { return true }
-            return Vault.save(host: space.host, user: credential.user, password: credential.password,
-                              used: Date(), http: space)
+            return Vault.save(
+                host: space.host,
+                user: credential.user,
+                password: credential.password,
+                used: Date(),
+                http: space
+            )
         }
         return Set([credential.user, remembered].compactMap { $0 })
             .map { Vault.forgetHTTP(space, user: $0) }.allSatisfy { $0 }

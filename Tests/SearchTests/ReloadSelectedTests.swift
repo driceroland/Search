@@ -17,7 +17,9 @@ final class ReloadSelectedTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
-        defer { browser.closeAll(); browser.prefs.usesTabGroups = saved }
+        defer { browser.closeAll()
+            browser.prefs.usesTabGroups = saved
+        }
         browser.prefs.usesTabGroups = false
         for number in 1...4 {
             if number > 1 { browser.newTab() }
@@ -39,7 +41,11 @@ final class ReloadSelectedTests: XCTestCase {
             browser.extendTabSelection(to: tabs[3], modifiers: .shift)
             XCTAssertEqual(browser.reloadTargets().map(\.id), [tabs[1].id, tabs[2].id, tabs[3].id])
             XCTAssertEqual(browser.activeID, tabs[1].id, "the tab in front stays in front")
-            XCTAssertEqual(browser.reloadTargets(fromOrigin: true).map(\.id), [tabs[1].id], "from origin: the tab in front only")
+            XCTAssertEqual(
+                browser.reloadTargets(fromOrigin: true).map(\.id),
+                [tabs[1].id],
+                "from origin: the tab in front only"
+            )
         }
     }
 

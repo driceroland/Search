@@ -40,8 +40,12 @@ final class SourceMapStallTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         server = try LocalPageServer(Self.pages())
         browser = Browser(record: WindowRecord())
-        window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         browser.window = window
         scratch = TestWorld.home.appendingPathComponent("devtools-maps-\(UUID().uuidString)", isDirectory: true)
@@ -65,7 +69,9 @@ final class SourceMapStallTests: XCTestCase {
         let full = try XCTUnwrap(try localPackage("DevToolsFull"))
         packages.offered = [full]
         if packages.installed["full"] == nil { packages.install("full") }
-        try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
+        try await waitUntil(timeout: 60) {
+            self.packages.states["full"] == .idle && self.packages.installed["full"] != nil
+        }
 
         let tab = try await open("/blank")
         browser.toggleInspector()
@@ -74,8 +80,11 @@ final class SourceMapStallTests: XCTestCase {
         _ = try await perform("sources.list", [:], tab)
 
         var report: [String] = []
-        for (path, label, mapped) in [("/nomap", "no map", false), ("/fetched", "fetched map", true),
-                                      ("/inline", "inline map", true)] {
+        for (path, label, mapped) in [
+            ("/nomap", "no map", false),
+            ("/fetched", "fetched map", true),
+            ("/inline", "inline map", true),
+        ] {
             // Each map names sources of its own, so the last page's can't answer for this one's.
             let authored = server.url("/src\(path)/module0.js").absoluteString
             let ticker = Task { @MainActor () -> Duration in
@@ -96,7 +105,9 @@ final class SourceMapStallTests: XCTestCase {
                 loaded = false
                 while ContinuousClock.now - started < .seconds(120) {
                     let files = try await perform("sources.list", [:], tab)["authored"] as? [String] ?? []
-                    if files.contains(authored) { loaded = true; break }
+                    if files.contains(authored) { loaded = true
+                        break
+                    }
                     try await Task.sleep(for: .milliseconds(50))
                 }
             } else {
@@ -107,11 +118,15 @@ final class SourceMapStallTests: XCTestCase {
             ticker.cancel()
             let longest = await ticker.value
             XCTAssertTrue(loaded, "\(label) didn't load in 120 s")
-            report.append("\(label): \(loaded ? "loaded" : "NOT loaded") in \(took.formatted(.units(allowed: [.milliseconds]))), "
-                          + "longest main-thread stall \(longest.formatted(.units(allowed: [.milliseconds])))")
+            report.append(
+                "\(label): \(loaded ? "loaded" : "NOT loaded") in \(took.formatted(.units(allowed: [.milliseconds]))), "
+                    + "longest main-thread stall \(longest.formatted(.units(allowed: [.milliseconds])))"
+            )
         }
-        print("SourceMapStallTests (\(Self.sources) sources, \(Self.map("x").count / 1_000_000) MB map):\n  "
-              + report.joined(separator: "\n  "))
+        print(
+            "SourceMapStallTests (\(Self.sources) sources, \(Self.map("x").count / 1_000_000) MB map):\n  "
+                + report.joined(separator: "\n  ")
+        )
     }
 
     // MARK: - helpers, as DevToolsFullTests has them
@@ -129,7 +144,10 @@ final class SourceMapStallTests: XCTestCase {
     }
 
     private func perform(_ command: String, _ arguments: [String: Any], _ tab: PageTab) async throws -> [String: Any] {
-        let plugin = try XCTUnwrap(packages.plugin("full"), "the package loads: \(String(describing: packages.states["full"]))")
+        let plugin = try XCTUnwrap(
+            packages.plugin("full"),
+            "the package loads: \(String(describing: packages.states["full"]))"
+        )
         return await withCheckedContinuation { done in
             plugin.perform(command, arguments: arguments, webView: tab.web) { done.resume(returning: $0) }
         }
@@ -144,8 +162,12 @@ final class SourceMapStallTests: XCTestCase {
         return tab
     }
 
-    private func waitUntil(timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line,
-                           _ condition: @MainActor () async -> Bool) async throws {
+    private func waitUntil(
+        timeout: TimeInterval = 15,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @MainActor () async -> Bool
+    ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if await condition() { return }
@@ -176,8 +198,10 @@ final class SourceMapStallTests: XCTestCase {
     static func pages() -> [String: LocalPageServer.Page] {
         let script = "window.ready = true;\n"
         let html = { (src: String) in
-            LocalPageServer.Page(type: "text/html; charset=utf-8",
-                                 body: "<!doctype html><title>maps</title><script src=\"\(src)\"></script>")
+            LocalPageServer.Page(
+                type: "text/html; charset=utf-8",
+                body: "<!doctype html><title>maps</title><script src=\"\(src)\"></script>"
+            )
         }
         return [
             "/blank": .init(type: "text/html; charset=utf-8", body: "<!doctype html><title>blank</title>"),
@@ -187,8 +211,11 @@ final class SourceMapStallTests: XCTestCase {
             "/fetched.js": .init(type: "text/javascript", body: script + "//# sourceMappingURL=fetched.js.map\n"),
             "/fetched.js.map": .init(type: "application/json", body: "", bytes: map("fetched")),
             "/inline": html("/inline.js"),
-            "/inline.js": .init(type: "text/javascript", body: script
-                + "//# sourceMappingURL=data:application/json;base64,\(map("inline").base64EncodedString())\n"),
+            "/inline.js": .init(
+                type: "text/javascript",
+                body: script
+                    + "//# sourceMappingURL=data:application/json;base64,\(map("inline").base64EncodedString())\n"
+            ),
         ]
     }
 }

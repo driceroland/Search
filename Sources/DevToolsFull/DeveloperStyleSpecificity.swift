@@ -222,7 +222,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
                 case "(": depth += 1
                 case ")":
                     depth -= 1
-                    if depth == 0 { index += 1; return }
+                    if depth == 0 { index += 1
+                        return
+                    }
                 case "\"", "'":
                     skipString()
                     continue
@@ -257,7 +259,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
             index += 1
             while let character = current {
                 index += 1
-                if character == "\\" { index += 1; continue }
+                if character == "\\" { index += 1
+                    continue
+                }
                 if character == open { return }
             }
         }
@@ -265,7 +269,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
         private mutating func skipComment() {
             index += 2
             while current != nil {
-                if current == "*", peek(1) == "/" { index += 2; return }
+                if current == "*", peek(1) == "/" { index += 2
+                    return
+                }
                 index += 1
             }
         }

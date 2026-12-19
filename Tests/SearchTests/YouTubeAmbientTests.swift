@@ -12,7 +12,10 @@ final class YouTubeAmbientTests: XCTestCase {
     // MARK: f7
 
     func testCopiesWatchOffAndKeepsOtherPreferencesInOrder() {
-        XCTAssertEqual(YouTubeAmbient.withShortsChoice("tz=UTC&f6=400&f7=140&f4=8&f5=10"), "tz=UTC&f6=400&f7=10140&f4=8&f5=10")
+        XCTAssertEqual(
+            YouTubeAmbient.withShortsChoice("tz=UTC&f6=400&f7=140&f4=8&f5=10"),
+            "tz=UTC&f6=400&f7=10140&f4=8&f5=10"
+        )
         XCTAssertEqual(YouTubeAmbient.withShortsChoice("f7=8140"), "f7=10140")
     }
 
@@ -34,22 +37,39 @@ final class YouTubeAmbientTests: XCTestCase {
 
     // MARK: The stored cookie
 
-    private func cookie(_ value: String, domain: String = ".youtube.com",
-                        expires: Date = Date(timeIntervalSinceNow: 400 * 86400)) -> HTTPCookie {
-        HTTPCookie(properties: [.name: "PREF", .value: value, .domain: domain, .path: "/", .expires: expires,
-                                .secure: "TRUE", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax.rawValue])!
+    private func cookie(
+        _ value: String,
+        domain: String = ".youtube.com",
+        expires: Date = Date(timeIntervalSinceNow: 400 * 86400)
+    ) -> HTTPCookie {
+        HTTPCookie(properties: [
+            .name: "PREF",
+            .value: value,
+            .domain: domain,
+            .path: "/",
+            .expires: expires,
+            .secure: "TRUE",
+            .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax.rawValue,
+        ])!
     }
 
     func testChangesOnlyF7AndKeepsTheCookiesAttributes() throws {
         let expires = Date(timeIntervalSinceNow: 400 * 86400)
-        let updated = try XCTUnwrap(YouTubeAmbient.update([cookie("tz=UTC&f7=140&f5=10", expires: expires)], host: "www.youtube.com"))
+        let updated = try XCTUnwrap(YouTubeAmbient.update(
+            [cookie("tz=UTC&f7=140&f5=10", expires: expires)],
+            host: "www.youtube.com"
+        ))
         XCTAssertEqual(updated.name, "PREF")
         XCTAssertEqual(updated.value, "tz=UTC&f7=10140&f5=10")
         XCTAssertEqual(updated.domain, ".youtube.com")
         XCTAssertEqual(updated.path, "/")
         XCTAssertTrue(updated.isSecure)
         XCTAssertEqual(updated.sameSitePolicy, .sameSiteLax)
-        XCTAssertEqual(try XCTUnwrap(updated.expiresDate).timeIntervalSince1970, expires.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(
+            try XCTUnwrap(updated.expiresDate).timeIntervalSince1970,
+            expires.timeIntervalSince1970,
+            accuracy: 1
+        )
     }
 
     func testPicksTheDomainCookieOverAHostOnlyOne() throws {
@@ -66,7 +86,10 @@ final class YouTubeAmbientTests: XCTestCase {
         XCTAssertNil(YouTubeAmbient.update([cookie("f7=140", domain: ".example.com")], host: "www.youtube.com"))
         XCTAssertNil(YouTubeAmbient.update([cookie("f7=140", domain: "m.youtube.com")], host: "www.youtube.com"))
         XCTAssertNil(YouTubeAmbient.update([cookie("f7=10140")], host: "www.youtube.com"))
-        XCTAssertEqual(YouTubeAmbient.update([cookie("f7=140", domain: "fixture.test")], host: "fixture.test")?.value, "f7=10140")
+        XCTAssertEqual(
+            YouTubeAmbient.update([cookie("f7=140", domain: "fixture.test")], host: "fixture.test")?.value,
+            "f7=10140"
+        )
     }
 
     // MARK: The page script

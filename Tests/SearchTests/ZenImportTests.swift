@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 import SQLite3
+import XCTest
 @testable import Search
 
 /// Zen's spaces, pins, folders and Essentials, and a Gecko browser's open
@@ -34,7 +34,9 @@ final class ZenImportTests: XCTestCase {
         } else {
             out.append(0xF0)
             var rest = n - 15
-            while rest >= 255 { out.append(255); rest -= 255 }
+            while rest >= 255 { out.append(255)
+                rest -= 255
+            }
             out.append(UInt8(rest))
         }
         out.append(plain)
@@ -62,7 +64,10 @@ final class ZenImportTests: XCTestCase {
         XCTAssertNil(MozLz4.decode(Data("mozLz40\0".utf8)), "a header alone")
         XCTAssertNil(MozLz4.decode(good.prefix(good.count - 3)), "torn at the end")
         var lying = good
-        lying[8] = 0xFF; lying[9] = 0xFF; lying[10] = 0xFF; lying[11] = 0x7F
+        lying[8] = 0xFF
+        lying[9] = 0xFF
+        lying[10] = 0xFF
+        lying[11] = 0x7F
         XCTAssertNil(MozLz4.decode(lying), "a size far past any session")
         var short = good
         short[8] = short[8] &+ 4
@@ -72,10 +77,21 @@ final class ZenImportTests: XCTestCase {
     // MARK: - Zen since window sync
 
     static func sidebarFixture() -> [String: Any] {
-        func tab(_ url: String, title: String, space: String? = nil, pinned: Bool = true, essential: Bool = false,
-                 group: String? = nil, extra: [String: Any] = [:]) -> [String: Any] {
-            var out: [String: Any] = ["entries": [["url": url, "title": title]], "index": 1,
-                                      "pinned": pinned, "zenEssential": essential]
+        func tab(
+            _ url: String,
+            title: String,
+            space: String? = nil,
+            pinned: Bool = true,
+            essential: Bool = false,
+            group: String? = nil,
+            extra: [String: Any] = [:]
+        ) -> [String: Any] {
+            var out: [String: Any] = [
+                "entries": [["url": url, "title": title]],
+                "index": 1,
+                "pinned": pinned,
+                "zenEssential": essential,
+            ]
             if let space { out["zenWorkspace"] = space }
             if let group { out["groupId"] = group }
             for (key, value) in extra { out[key] = value }
@@ -84,12 +100,30 @@ final class ZenImportTests: XCTestCase {
         return [
             "lastCollected": 1_763_000_000_000,
             "spaces": [
-                ["uuid": "{work}", "name": "Work", "icon": "💼", "containerTabId": 0,
-                 "theme": ["type": "gradient", "opacity": 0.5, "texture": 0,
-                           "gradientColors": [["c": [66, 133, 244], "isPrimary": true, "isCustom": false],
-                                              ["c": [240, 160, 60], "isPrimary": false, "isCustom": false]]]],
-                ["uuid": "{play}", "name": "Weekend", "icon": "chrome://browser/skin/zen-icons/selectable/game-controller.svg",
-                 "theme": ["type": "gradient", "gradientColors": [["c": "#D04050", "isCustom": true, "isPrimary": true]]]],
+                [
+                    "uuid": "{work}",
+                    "name": "Work",
+                    "icon": "💼",
+                    "containerTabId": 0,
+                    "theme": [
+                        "type": "gradient",
+                        "opacity": 0.5,
+                        "texture": 0,
+                        "gradientColors": [
+                            ["c": [66, 133, 244], "isPrimary": true, "isCustom": false],
+                            ["c": [240, 160, 60], "isPrimary": false, "isCustom": false],
+                        ],
+                    ],
+                ],
+                [
+                    "uuid": "{play}",
+                    "name": "Weekend",
+                    "icon": "chrome://browser/skin/zen-icons/selectable/game-controller.svg",
+                    "theme": [
+                        "type": "gradient",
+                        "gradientColors": [["c": "#D04050", "isCustom": true, "isPrimary": true]],
+                    ],
+                ],
                 ["uuid": "{bare}", "name": "  ", "icon": ""],
             ],
             "folders": [
@@ -104,15 +138,29 @@ final class ZenImportTests: XCTestCase {
                 tab("https://calendar.example/", title: "Calendar", essential: true),
                 // The pin's own page, not wherever the tab went since; a
                 // name the person gave it; a password in the address dropped.
-                tab("https://docs.example/now/elsewhere", title: "Elsewhere", space: "{work}",
-                    extra: ["_zenPinnedInitialState": ["entry": ["url": "https://user:secret@docs.example/home", "title": "Docs"]],
-                            "zenStaticLabel": "My docs"]),
+                tab(
+                    "https://docs.example/now/elsewhere",
+                    title: "Elsewhere",
+                    space: "{work}",
+                    extra: [
+                        "_zenPinnedInitialState": ["entry": [
+                            "url": "https://user:secret@docs.example/home",
+                            "title": "Docs",
+                        ]],
+                        "zenStaticLabel": "My docs",
+                    ]
+                ),
                 tab("https://paper-one.example/", title: "Paper one", space: "{work}", group: "f-inner"),
                 tab("https://notes.example/", title: "Notes", space: "{work}", group: "f-outer"),
                 tab("https://left.example/", title: "Left", space: "{work}", group: "f-split"),
                 tab("https://paper-two.example/", title: "Paper two", space: "{work}", group: "f-inner"),
-                tab("https://feed-item.example/", title: "Feed item", space: "{work}", group: "f-live",
-                    extra: ["zenLiveFolderItemId": "item-1"]),
+                tab(
+                    "https://feed-item.example/",
+                    title: "Feed item",
+                    space: "{work}",
+                    group: "f-live",
+                    extra: ["zenLiveFolderItemId": "item-1"]
+                ),
                 tab("https://game.example/", title: "Game", space: "{play}"),
                 tab("javascript:alert(1)", title: "Script", space: "{play}"),
                 tab("https://glance.example/", title: "Glance", space: "{play}", extra: ["zenIsGlance": true]),
@@ -126,7 +174,10 @@ final class ZenImportTests: XCTestCase {
     func testZenSessionFileBringsSpacesPinsFoldersAndEssentials() throws {
         let sidebar = try XCTUnwrap(Zen.parse(Self.sidebarFixture()))
         XCTAssertEqual(sidebar.spaces.map(\.name), ["Work", "Weekend", "Space"])
-        XCTAssertEqual(sidebar.favorites.map(\.url.absoluteString), ["https://mail.example/", "https://calendar.example/"])
+        XCTAssertEqual(
+            sidebar.favorites.map(\.url.absoluteString),
+            ["https://mail.example/", "https://calendar.example/"]
+        )
         XCTAssertEqual(sidebar.favoritesByProfile["Default"]?.count, 2)
 
         let work = sidebar.spaces[0]
@@ -145,8 +196,12 @@ final class ZenImportTests: XCTestCase {
         XCTAssertEqual(docs.url.absoluteString, "https://docs.example/home")
         XCTAssertEqual(docs.title, "My docs")
         XCTAssertEqual(research.title, "Research")
-        guard research.items.count == 3, case .folder(let papers) = research.items[0],
-              case .item(let notes) = research.items[1], case .item(let left) = research.items[2] else {
+        guard
+            research.items.count == 3,
+            case .folder(let papers) = research.items[0],
+            case .item(let notes) = research.items[1],
+            case .item(let left) = research.items[2]
+        else {
             return XCTFail("Research isn't as Zen nests it: \(research.items)")
         }
         XCTAssertEqual(papers.title, "Papers")
@@ -175,10 +230,20 @@ final class ZenImportTests: XCTestCase {
                 ["id": "s2", "splitViewGroup": true, "parentId": "s1"],
             ],
             "tabs": [
-                ["entries": [["url": "https://self.example/", "title": "Self"]], "index": 1, "pinned": true,
-                 "zenWorkspace": "{work}", "groupId": "s"],
-                ["entries": [["url": "https://pair.example/", "title": "Pair"]], "index": 1, "pinned": true,
-                 "zenWorkspace": "{work}", "groupId": "s1"],
+                [
+                    "entries": [["url": "https://self.example/", "title": "Self"]],
+                    "index": 1,
+                    "pinned": true,
+                    "zenWorkspace": "{work}",
+                    "groupId": "s",
+                ],
+                [
+                    "entries": [["url": "https://pair.example/", "title": "Pair"]],
+                    "index": 1,
+                    "pinned": true,
+                    "zenWorkspace": "{work}",
+                    "groupId": "s1",
+                ],
             ],
         ]
         let sidebar = try XCTUnwrap(Zen.parse(top))
@@ -192,10 +257,14 @@ final class ZenImportTests: XCTestCase {
 
     func testZenProfileReadsTheFileThenItsBackups() throws {
         let profile = scratch.appendingPathComponent("abc.Default (release)", isDirectory: true)
-        try FileManager.default.createDirectory(at: profile.appendingPathComponent("zen-sessions-backup"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: profile.appendingPathComponent("zen-sessions-backup"),
+            withIntermediateDirectories: true
+        )
         // A torn main file: the clean copy is read instead.
         try Data("mozLz40\0garbage".utf8).write(to: profile.appendingPathComponent("zen-sessions.jsonlz4"))
-        try Self.mozlz4(json: Self.sidebarFixture()).write(to: profile.appendingPathComponent("zen-sessions-backup/clean.jsonlz4"))
+        try Self.mozlz4(json: Self.sidebarFixture())
+            .write(to: profile.appendingPathComponent("zen-sessions-backup/clean.jsonlz4"))
         let sidebar = try XCTUnwrap(Zen.sidebar(inProfile: profile))
         XCTAssertEqual(sidebar.spaces.count, 3)
         XCTAssertEqual(sidebar.favorites.count, 2)
@@ -206,7 +275,10 @@ final class ZenImportTests: XCTestCase {
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         let outside = scratch.appendingPathComponent("elsewhere.jsonlz4")
         try Self.mozlz4(json: Self.sidebarFixture()).write(to: outside)
-        try FileManager.default.createSymbolicLink(at: profile.appendingPathComponent("zen-sessions.jsonlz4"), withDestinationURL: outside)
+        try FileManager.default.createSymbolicLink(
+            at: profile.appendingPathComponent("zen-sessions.jsonlz4"),
+            withDestinationURL: outside
+        )
         XCTAssertNil(Zen.sidebar(inProfile: profile), "a session file that is a link is never followed")
     }
 
@@ -241,7 +313,10 @@ final class ZenImportTests: XCTestCase {
         XCTAssertEqual(sidebar.spaces[1].symbol, "graduationcap")
         XCTAssertEqual(sidebar.spaces[1].colour, 2, "green")
         XCTAssertEqual(sidebar.favorites.map(\.title), ["Mail"])
-        XCTAssertEqual(sidebar.spaces[0].pinned, [.item(.init(title: "Recipes", url: URL(string: "https://recipes.example/")!))])
+        XCTAssertEqual(
+            sidebar.spaces[0].pinned,
+            [.item(.init(title: "Recipes", url: URL(string: "https://recipes.example/")!))]
+        )
         guard case .folder(let courses) = sidebar.spaces[1].pinned.first else { return XCTFail("no Courses folder") }
         XCTAssertEqual(courses.title, "Courses")
         XCTAssertEqual(courses.items.count, 1)
@@ -253,13 +328,24 @@ final class ZenImportTests: XCTestCase {
         let profile = scratch.appendingPathComponent("old", isDirectory: true)
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
         let workspaces: [String: Any] = ["workspaces": [["uuid": "{w}", "name": "Code", "icon": "🛠", "default": true]]]
-        try JSONSerialization.data(withJSONObject: workspaces).write(to: profile.appendingPathComponent("zen-workspaces.json"))
+        try JSONSerialization.data(withJSONObject: workspaces)
+            .write(to: profile.appendingPathComponent("zen-workspaces.json"))
         let store: [String: Any] = ["windows": [
             ["isPopup": true, "tabs": []],
             ["tabs": [
-                ["entries": [["url": "https://github.example/", "title": "GitHub"]], "index": 1, "pinned": true,
-                 "zenWorkspace": "{w}", "zenEssential": NSNull()],
-                ["entries": [["url": "https://chat.example/", "title": "Chat"]], "index": 1, "pinned": true, "zenEssential": "true"],
+                [
+                    "entries": [["url": "https://github.example/", "title": "GitHub"]],
+                    "index": 1,
+                    "pinned": true,
+                    "zenWorkspace": "{w}",
+                    "zenEssential": NSNull(),
+                ],
+                [
+                    "entries": [["url": "https://chat.example/", "title": "Chat"]],
+                    "index": 1,
+                    "pinned": true,
+                    "zenEssential": "true",
+                ],
             ]],
         ]]
         try Self.mozlz4(json: store).write(to: profile.appendingPathComponent("sessionstore.jsonlz4"))
@@ -276,8 +362,12 @@ final class ZenImportTests: XCTestCase {
     func testOpenTabsFromTheSessionStoreKeepTheirSpaces() throws {
         let profile = scratch.appendingPathComponent("named", isDirectory: true)
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
-        let workspaces: [String: Any] = ["workspaces": [["uuid": "{a}", "name": "Work"], ["uuid": "{b}", "name": "Home"]]]
-        try JSONSerialization.data(withJSONObject: workspaces).write(to: profile.appendingPathComponent("zen-workspaces.json"))
+        let workspaces: [String: Any] = ["workspaces": [
+            ["uuid": "{a}", "name": "Work"],
+            ["uuid": "{b}", "name": "Home"],
+        ]]
+        try JSONSerialization.data(withJSONObject: workspaces)
+            .write(to: profile.appendingPathComponent("zen-workspaces.json"))
         let store: [String: Any] = ["windows": [["tabs": [
             ["entries": [["url": "https://work.example/", "title": "Work page"]], "index": 1, "zenWorkspace": "{a}"],
             ["entries": [["url": "https://home.example/", "title": "Home page"]], "index": 1, "zenWorkspace": "{b}"],

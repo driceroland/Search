@@ -58,17 +58,26 @@ final class ExtensionExternalTests: XCTestCase {
 
     func testStartupSkipsUnlistedPagesAndWaitsForEveryMatchingID() {
         let manifest = ["externally_connectable": ["matches": [
-            "https://example.com/watch/*", "*://*/*", "https://*.google.com/*"
+            "https://example.com/watch/*",
+            "*://*/*",
+            "https://*.google.com/*",
         ]]]
         let patterns = ExtensionExternal.patterns(in: manifest)
         XCTAssertEqual(patterns, ["https://example.com/watch/*"])
         let pending = ["first": patterns, "last": ["*://*.example.com/*"], "other": ["https://other.org/*"]]
 
         XCTAssertTrue(ExtensionExternal.pendingIDs(for: URL(string: "https://unlisted.org/")!, in: pending).isEmpty)
-        XCTAssertTrue(ExtensionExternal.pendingIDs(for: URL(string: "https://accounts.google.com/")!, in: pending).isEmpty)
-        XCTAssertEqual(ExtensionExternal.pendingIDs(for: URL(string: "https://example.com/watch/live")!, in: pending),
-                       ["first", "last"])
-        XCTAssertEqual(ExtensionExternal.pendingIDs(for: URL(string: "https://example.com/about")!, in: pending),
-                       ["last"])
+        XCTAssertTrue(
+            ExtensionExternal.pendingIDs(for: URL(string: "https://accounts.google.com/")!, in: pending)
+                .isEmpty
+        )
+        XCTAssertEqual(
+            ExtensionExternal.pendingIDs(for: URL(string: "https://example.com/watch/live")!, in: pending),
+            ["first", "last"]
+        )
+        XCTAssertEqual(
+            ExtensionExternal.pendingIDs(for: URL(string: "https://example.com/about")!, in: pending),
+            ["last"]
+        )
     }
 }

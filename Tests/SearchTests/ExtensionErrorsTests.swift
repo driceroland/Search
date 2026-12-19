@@ -10,7 +10,10 @@ final class ExtensionErrorsTests: XCTestCase {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("extension-errors-\(UUID().uuidString)", isDirectory: true)
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "extension-errors-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
@@ -22,7 +25,9 @@ final class ExtensionErrorsTests: XCTestCase {
     func testWebKitsOwnErrorsAreReadWithoutBridging() async throws {
         // A permission WebKit doesn't know is recorded as a warning.
         let manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Errors", "version": "1",
+            "manifest_version": 3,
+            "name": "Errors",
+            "version": "1",
             "permissions": ["notARealPermission"],
             "background": ["service_worker": "missing.js"],
         ]
@@ -42,7 +47,11 @@ final class ExtensionErrorsTests: XCTestCase {
     }
 
     func testAnythingButAnErrorIsSkipped() {
-        let error = NSError(domain: WKWebExtensionContext.errorDomain, code: WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue, userInfo: [NSLocalizedDescriptionKey: "worker"])
+        let error = NSError(
+            domain: WKWebExtensionContext.errorDomain,
+            code: WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: "worker"]
+        )
         let read = Extensions.errors(in: [error, "not an error", NSNull(), 3] as NSArray)
         XCTAssertEqual(read.count, 1)
         XCTAssertEqual(read.first?.domain, WKWebExtensionContext.errorDomain)

@@ -13,7 +13,7 @@ import SwiftUI
 enum DeveloperColorFormats {
     struct Option: Hashable {
         let text: String
-        let section: Int  // 0 legacy, 1 wide gamut, 2 color()
+        let section: Int // 0 legacy, 1 wide gamut, 2 color()
     }
 
     static func options(for color: NSColor, original: String) -> [Option] {
@@ -24,11 +24,20 @@ enum DeveloperColorFormats {
         let lower = original.lowercased().trimmingCharacters(in: .whitespaces)
         var output: [Option] = []
         func add(_ text: String, _ section: Int) {
-            if text.lowercased() != lower, !output.contains(where: { $0.text == text }) { output.append(.init(text: text, section: section)) }
+            if text.lowercased() != lower, !output.contains(where: { $0.text == text }) { output.append(.init(
+                text: text,
+                section: section
+            )) }
         }
         let bytes = [r, g, b].map { Int(($0 * 255).rounded()).clamped(0, 255) }
         let alphaByte = Int((alpha * 255).rounded()).clamped(0, 255)
-        if opaque, let name = DeveloperColor.names.first(where: { Int($0.value.0) == bytes[0] && Int($0.value.1) == bytes[1] && Int($0.value.2) == bytes[2] })?.key {
+        if
+            opaque,
+            let name = DeveloperColor.names
+                .first(where: { Int($0.value.0) == bytes[0] && Int($0.value.1) == bytes[1] && Int($0.value.2) == bytes[2]
+                })?
+                .key
+        {
             add(name, 0)
         }
         let hexDigits = bytes.map { String(format: "%02x", $0) } + (opaque ? [] : [String(format: "%02x", alphaByte)])
@@ -75,7 +84,10 @@ enum DeveloperColorFormats {
         let start = cycle.firstIndex(of: format(of: original)).map { $0 + 1 } ?? 0
         for offset in 0..<cycle.count {
             let wanted = cycle[(start + offset) % cycle.count]
-            if let found = all.first(where: { format(of: $0.text) == wanted && $0.text.lowercased() != original.lowercased() }) {
+            if
+                let found = all
+                    .first(where: { format(of: $0.text) == wanted && $0.text.lowercased() != original.lowercased() })
+            {
                 return found.text
             }
         }
@@ -177,20 +189,47 @@ private extension Int {
 enum DeveloperEasing {
     static let presets: [[(name: String, value: String)]] = [
         [("linear", "linear")],
-        [("ease-in-out", "ease-in-out"), ("In Out · Sine", "cubic-bezier(0.45, 0.05, 0.55, 0.95)"),
-         ("In Out · Quadratic", "cubic-bezier(0.46, 0.03, 0.52, 0.96)"), ("In Out · Cubic", "cubic-bezier(0.65, 0.05, 0.36, 1)"),
-         ("Fast Out, Slow In", "cubic-bezier(0.4, 0, 0.2, 1)"), ("In Out · Back", "cubic-bezier(0.68, -0.55, 0.27, 1.55)")],
-        [("Fast Out, Linear In", "cubic-bezier(0.4, 0, 1, 1)"), ("ease-in", "ease-in"),
-         ("In · Sine", "cubic-bezier(0.47, 0, 0.75, 0.72)"), ("In · Quadratic", "cubic-bezier(0.55, 0.09, 0.68, 0.53)"),
-         ("In · Cubic", "cubic-bezier(0.55, 0.06, 0.68, 0.19)"), ("In · Back", "cubic-bezier(0.6, -0.28, 0.74, 0.05)")],
-        [("ease-out", "ease-out"), ("Out · Sine", "cubic-bezier(0.39, 0.58, 0.57, 1)"),
-         ("Out · Quadratic", "cubic-bezier(0.25, 0.46, 0.45, 0.94)"), ("Out · Cubic", "cubic-bezier(0.22, 0.61, 0.36, 1)"),
-         ("Linear Out, Slow In", "cubic-bezier(0, 0, 0.2, 1)"), ("Out · Back", "cubic-bezier(0.18, 0.89, 0.32, 1.28)")],
+        [
+            ("ease-in-out", "ease-in-out"),
+            ("In Out · Sine", "cubic-bezier(0.45, 0.05, 0.55, 0.95)"),
+            ("In Out · Quadratic", "cubic-bezier(0.46, 0.03, 0.52, 0.96)"),
+            (
+                "In Out · Cubic",
+                "cubic-bezier(0.65, 0.05, 0.36, 1)"
+            ),
+            ("Fast Out, Slow In", "cubic-bezier(0.4, 0, 0.2, 1)"),
+            (
+                "In Out · Back",
+                "cubic-bezier(0.68, -0.55, 0.27, 1.55)"
+            ),
+        ],
+        [
+            ("Fast Out, Linear In", "cubic-bezier(0.4, 0, 1, 1)"),
+            ("ease-in", "ease-in"),
+            ("In · Sine", "cubic-bezier(0.47, 0, 0.75, 0.72)"),
+            ("In · Quadratic", "cubic-bezier(0.55, 0.09, 0.68, 0.53)"),
+            ("In · Cubic", "cubic-bezier(0.55, 0.06, 0.68, 0.19)"),
+            ("In · Back", "cubic-bezier(0.6, -0.28, 0.74, 0.05)"),
+        ],
+        [
+            ("ease-out", "ease-out"),
+            ("Out · Sine", "cubic-bezier(0.39, 0.58, 0.57, 1)"),
+            ("Out · Quadratic", "cubic-bezier(0.25, 0.46, 0.45, 0.94)"),
+            (
+                "Out · Cubic",
+                "cubic-bezier(0.22, 0.61, 0.36, 1)"
+            ),
+            ("Linear Out, Slow In", "cubic-bezier(0, 0, 0.2, 1)"),
+            ("Out · Back", "cubic-bezier(0.18, 0.89, 0.32, 1.28)"),
+        ],
     ]
 
     static let keywords: [String: [Double]] = [
-        "linear": [0, 0, 1, 1], "ease": [0.25, 0.1, 0.25, 1], "ease-in": [0.42, 0, 1, 1],
-        "ease-out": [0, 0, 0.58, 1], "ease-in-out": [0.42, 0, 0.58, 1],
+        "linear": [0, 0, 1, 1],
+        "ease": [0.25, 0.1, 0.25, 1],
+        "ease-in": [0.42, 0, 1, 1],
+        "ease-out": [0, 0, 0.58, 1],
+        "ease-in-out": [0.42, 0, 0.58, 1],
     ]
 
     static func isTimingProperty(_ name: String) -> Bool {
@@ -199,7 +238,9 @@ enum DeveloperEasing {
 
     /// The first easing in a value: a keyword or a cubic-bezier().
     static func token(in value: String) -> String? {
-        if let range = value.range(of: #"cubic-bezier\([^)]*\)"#, options: .regularExpression) { return String(value[range]) }
+        if
+            let range = value
+                .range(of: #"cubic-bezier\([^)]*\)"#, options: .regularExpression) { return String(value[range]) }
         let words = value.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init)
         return words.first { keywords[$0] != nil }
     }
@@ -248,9 +289,11 @@ struct DeveloperBezierCurve: Shape {
         let low = min(0, points[1], points[3]), high = max(1, points[1], points[3])
         func y(_ value: Double) -> CGFloat { rect.maxY - CGFloat((value - low) / (high - low)) * rect.height }
         path.move(to: CGPoint(x: rect.minX, y: y(0)))
-        path.addCurve(to: CGPoint(x: rect.maxX, y: y(1)),
-                      control1: CGPoint(x: rect.minX + CGFloat(points[0]) * rect.width, y: y(points[1])),
-                      control2: CGPoint(x: rect.minX + CGFloat(points[2]) * rect.width, y: y(points[3])))
+        path.addCurve(
+            to: CGPoint(x: rect.maxX, y: y(1)),
+            control1: CGPoint(x: rect.minX + CGFloat(points[0]) * rect.width, y: y(points[1])),
+            control2: CGPoint(x: rect.minX + CGFloat(points[2]) * rect.width, y: y(points[3]))
+        )
         return path
     }
 }
@@ -265,7 +308,9 @@ struct DeveloperBezierEditor: View {
                 ForEach(Array(DeveloperEasing.presets.enumerated()), id: \.offset) { _, category in
                     Menu(category[0].name) {
                         ForEach(category, id: \.value) { preset in
-                            Button(preset.name) { set(DeveloperEasing.points(preset.value) ?? points, text: preset.value) }
+                            Button(preset.name) {
+                                set(DeveloperEasing.points(preset.value) ?? points, text: preset.value)
+                            }
                         }
                     }
                     .fixedSize()
@@ -290,7 +335,7 @@ struct DeveloperBezierEditor: View {
                                     copy[index] = axis == 0 ? min(max(new, 0), 1) : new
                                     set(copy, text: nil)
                                 }), in: axis == 0 ? 0...1 : -1...2)
-                                .frame(width: 60)
+                                    .frame(width: 60)
                             }
                         }
                     }
@@ -325,22 +370,35 @@ struct DeveloperShadow: Equatable {
             if character == " " && depth == 0 {
                 if !current.isEmpty {
                     if current == "inset" { inset = true }
-                    else if Double(current.replacingOccurrences(of: #"[a-z%]+$"#, with: "", options: .regularExpression)) != nil { lengths.append(current) }
+                    else if Double(current.replacingOccurrences(
+                        of: #"[a-z%]+$"#,
+                        with: "",
+                        options: .regularExpression
+                    )) != nil { lengths.append(current) }
                     else { colourParts.append(current) }
                 }
                 current = ""
             } else { current.append(character) }
         }
         guard lengths.count >= 2 else { return nil }
-        x = lengths[0]; y = lengths[1]
+        x = lengths[0]
+        y = lengths[1]
         if lengths.count > 2 { blur = lengths[2] }
-        if lengths.count > 3 { spread = lengths[3]; hasSpread = true }
+        if lengths.count > 3 { spread = lengths[3]
+            hasSpread = true
+        }
         color = colourParts.joined(separator: " ")
     }
 
     func css(spread allowed: Bool) -> String {
-        ([inset ? "inset" : nil, x, y, blur, allowed && (hasSpread || spread != "0px") ? spread : nil,
-          color.isEmpty ? nil : color] as [String?]).compactMap { $0 }.joined(separator: " ")
+        ([
+            inset ? "inset" : nil,
+            x,
+            y,
+            blur,
+            allowed && (hasSpread || spread != "0px") ? spread : nil,
+            color.isEmpty ? nil : color,
+        ] as [String?]).compactMap { $0 }.joined(separator: " ")
     }
 }
 
@@ -350,8 +408,9 @@ func developerSplitLayers(_ value: String) -> [String] {
     for character in value {
         if character == "(" { depth += 1 }
         if character == ")" { depth -= 1 }
-        if character == ",", depth == 0 { output.append(current.trimmingCharacters(in: .whitespaces)); current = "" }
-        else { current.append(character) }
+        if character == ",", depth == 0 { output.append(current.trimmingCharacters(in: .whitespaces))
+            current = ""
+        } else { current.append(character) }
     }
     output.append(current.trimmingCharacters(in: .whitespaces))
     return output
@@ -372,7 +431,10 @@ struct DeveloperShadowSwatch: View {
             .help(onChange == nil ? value : "Open shadow editor")
             .accessibilityLabel("Open shadow editor")
             .popover(isPresented: $shown, arrowEdge: .bottom) {
-                DeveloperShadowEditor(shadow: DeveloperShadow(developerSplitLayers(value)[0])!, spread: property == "box-shadow") { layer in
+                DeveloperShadowEditor(
+                    shadow: DeveloperShadow(developerSplitLayers(value)[0])!,
+                    spread: property == "box-shadow"
+                ) { layer in
                     var layers = developerSplitLayers(value)
                     layers[0] = layer
                     onChange?(layers.joined(separator: ", "))
@@ -392,7 +454,9 @@ struct DeveloperShadowEditor: View {
             if spread {
                 GridRow {
                     Text("Type")
-                    Picker("Type", selection: Binding(get: { shadow.inset }, set: { shadow.inset = $0; commit() })) {
+                    Picker("Type", selection: Binding(get: { shadow.inset }, set: { shadow.inset = $0
+                        commit()
+                    })) {
                         Text("Outset").tag(false)
                         Text("Inset").tag(true)
                     }
@@ -408,21 +472,31 @@ struct DeveloperShadowEditor: View {
         .padding(10)
     }
 
-    private func length(_ title: String, _ key: WritableKeyPath<DeveloperShadow, String>, range: ClosedRange<Double>) -> some View {
+    private func length(
+        _ title: String,
+        _ key: WritableKeyPath<DeveloperShadow, String>,
+        range: ClosedRange<Double>
+    ) -> some View {
         GridRow {
             Text(title)
             HStack(spacing: 6) {
                 TextField(title, text: Binding(get: { shadow[keyPath: key] }, set: { shadow[keyPath: key] = $0 }))
                     .developerToolsField().frame(width: 56).onSubmit(commit)
                 DeveloperSlider(value: Binding(get: {
-                    Double(shadow[keyPath: key].replacingOccurrences(of: #"[a-z%]+$"#, with: "", options: .regularExpression)) ?? 0
+                    Double(shadow[keyPath: key].replacingOccurrences(
+                        of: #"[a-z%]+$"#,
+                        with: "",
+                        options: .regularExpression
+                    )) ?? 0
                 }, set: { new in
-                    let unit = shadow[keyPath: key].range(of: #"[a-z%]+$"#, options: .regularExpression).map { String(shadow[keyPath: key][$0]) } ?? "px"
-                    shadow[keyPath: key] = DeveloperColorFormats.number(new.rounded()) + (new.rounded() == 0 && unit == "px" ? "px" : unit)
+                    let unit = shadow[keyPath: key].range(of: #"[a-z%]+$"#, options: .regularExpression)
+                        .map { String(shadow[keyPath: key][$0]) } ?? "px"
+                    shadow[keyPath: key] = DeveloperColorFormats
+                        .number(new.rounded()) + (new.rounded() == 0 && unit == "px" ? "px" : unit)
                     if key == \.spread { shadow.hasSpread = true }
                     commit()
                 }), in: range, step: 1)
-                .frame(width: 90)
+                    .frame(width: 90)
             }
         }
     }
@@ -488,7 +562,10 @@ struct DeveloperLayoutEditorButton: View {
         .accessibilityLabel(kind == "flex" ? "Open flexbox editor" : "Open grid editor")
         .popover(isPresented: $shown, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(kind == "flex" ? DeveloperLayoutEditor.flexbox : DeveloperLayoutEditor.grid, id: \.0) { name, values in
+                ForEach(
+                    kind == "flex" ? DeveloperLayoutEditor.flexbox : DeveloperLayoutEditor.grid,
+                    id: \.0
+                ) { name, values in
                     let current = rule.properties.last { $0.name == name && $0.enabled }?.value
                     // grid-auto-flow's direction buttons keep its dense checkbox, as in Chrome.
                     let flow = name == "grid-auto-flow" ? DeveloperLayoutEditor.autoFlow(current) : nil
@@ -498,14 +575,22 @@ struct DeveloperLayoutEditorButton: View {
                             ForEach(values, id: \.self) { value in
                                 let on = flow.map { $0.direction == value } ?? (current == value)
                                 Button(value) {
-                                    onSet(name, flow.map { DeveloperLayoutEditor.autoFlow(direction: on ? nil : value, dense: $0.dense) }
-                                        ?? (on ? nil : value))
+                                    onSet(
+                                        name,
+                                        flow.map { DeveloperLayoutEditor.autoFlow(
+                                            direction: on ? nil : value,
+                                            dense: $0.dense
+                                        ) }
+                                            ?? (on ? nil : value)
+                                    )
                                 }
-                                    .buttonStyle(.plain).font(.system(size: 10))
-                                    .padding(.horizontal, 5).frame(height: 18)
-                                    .background(on ? DeveloperToolsStyle.selected : DeveloperToolsStyle.raised,
-                                                in: RoundedRectangle(cornerRadius: 3))
-                                    .help(on ? "Remove \(name): \(value)" : "Add \(name): \(value)")
+                                .buttonStyle(.plain).font(.system(size: 10))
+                                .padding(.horizontal, 5).frame(height: 18)
+                                .background(
+                                    on ? DeveloperToolsStyle.selected : DeveloperToolsStyle.raised,
+                                    in: RoundedRectangle(cornerRadius: 3)
+                                )
+                                .help(on ? "Remove \(name): \(value)" : "Add \(name): \(value)")
                             }
                             if let flow {
                                 Toggle("dense", isOn: Binding(get: { flow.dense }, set: {
@@ -541,9 +626,12 @@ struct DeveloperDOMBreakpointsPane: View {
             }
             ForEach(items) { item in
                 HStack(spacing: 6) {
-                    Toggle("", isOn: Binding(get: { item.enabled }, set: { debugger.setDOMBreakpointEnabled(item.id, $0) }))
-                        .toggleStyle(.developerCheckbox).labelsHidden()
-                        .help(item.enabled ? "Disable breakpoint" : "Enable breakpoint")
+                    Toggle(
+                        "",
+                        isOn: Binding(get: { item.enabled }, set: { debugger.setDOMBreakpointEnabled(item.id, $0) })
+                    )
+                    .toggleStyle(.developerCheckbox).labelsHidden()
+                    .help(item.enabled ? "Disable breakpoint" : "Enable breakpoint")
                     VStack(alignment: .leading, spacing: 0) {
                         Text(session.nodes[item.node].map(DeveloperToolsSession.label) ?? item.label)
                             .foregroundStyle(DeveloperToolsStyle.tint)
@@ -590,7 +678,12 @@ struct DeveloperPropertiesPane: View {
                 let shown = visible(items)
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if shown.isEmpty, !items.isEmpty { Text("No matching property").foregroundStyle(.secondary) }
-                    ForEach(shown) { item in DeveloperPropertyRow(session: session, node: node, item: item, showAll: showAll) }
+                    ForEach(shown) { item in DeveloperPropertyRow(
+                        session: session,
+                        node: node,
+                        item: item,
+                        showAll: showAll
+                    ) }
                 }
                 .padding(8)
             }
@@ -600,7 +693,10 @@ struct DeveloperPropertiesPane: View {
 
     private func visible(_ list: [DeveloperToolsSession.PropertyItem]) -> [DeveloperToolsSession.PropertyItem] {
         list.filter { showAll || ($0.type != "undefined" && $0.value != "null") }
-            .filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) || $0.value.localizedCaseInsensitiveContains(filter) }
+            .filter {
+                filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) || $0.value
+                    .localizedCaseInsensitiveContains(filter)
+            }
     }
 }
 
@@ -619,7 +715,8 @@ struct DeveloperPropertyRow: View {
                     .font(.system(size: 7)).foregroundStyle(.secondary).opacity(item.objectID == nil ? 0 : 1)
                 Text(item.name).foregroundStyle(item.own ? Color.purple : Color.purple.opacity(0.6))
                 Text(": ")
-                Text(item.value).foregroundStyle(item.type == "string" ? Color.red.opacity(0.8) : Palette.ink).lineLimit(1)
+                Text(item.value).foregroundStyle(item.type == "string" ? Color.red.opacity(0.8) : Palette.ink)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 16)
@@ -631,7 +728,10 @@ struct DeveloperPropertyRow: View {
             }
             if open, let children {
                 ForEach(children.filter { showAll || ($0.type != "undefined" && $0.value != "null") }) { child in
-                    DeveloperPropertyRow(session: session, node: node, item: child, showAll: showAll).padding(.leading, 12)
+                    DeveloperPropertyRow(session: session, node: node, item: child, showAll: showAll).padding(
+                        .leading,
+                        12
+                    )
                 }
             }
         }
@@ -669,7 +769,13 @@ struct DeveloperAccessibilityPane: View {
                     Text("No accessibility node").foregroundStyle(.secondary).padding(.leading, 8)
                 } else if properties["ignored"] as? Bool == true {
                     Text("Accessibility node not exposed").foregroundStyle(.secondary).padding(.leading, 8)
-                    if properties["hidden"] as? Bool == true { Text("Element isn’t visible").foregroundStyle(.secondary).padding(.leading, 8) }
+                    if
+                        properties["hidden"] as? Bool ==
+                        true
+                    { Text("Element isn’t visible").foregroundStyle(.secondary).padding(
+                        .leading,
+                        8
+                    ) }
                 } else {
                     ForEach(computed, id: \.0) { name, value in pair(name, value, nameColor: DeveloperToolsStyle.tint) }
                 }
@@ -693,10 +799,12 @@ struct DeveloperAccessibilityPane: View {
         }
     }
 
-
     private func indentation(_ depth: Int) -> CGFloat { 8 + CGFloat(min(depth, 8)) * 8 }
 
-    private func nodeLink(_ link: DeveloperToolsSession.AccessibilityDetails.NodeLink, selected: Bool = false) -> some View {
+    private func nodeLink(
+        _ link: DeveloperToolsSession.AccessibilityDetails.NodeLink,
+        selected: Bool = false
+    ) -> some View {
         Button {
             session.selectNode(link.id)
         } label: {
@@ -733,12 +841,29 @@ struct DeveloperAccessibilityPane: View {
     /// WebKit's fields under Chromium's names (AccessibilityStrings).
     private var computed: [(String, String)] {
         let names: [(String, String)] = [
-            ("label", "Name"), ("role", "Role"), ("headingLevel", "Level"), ("hierarchyLevel", "Level"),
-            ("disabled", "Disabled"), ("focused", "Focused"), ("readonly", "Read-only"), ("required", "Required"),
-            ("invalid", "Invalid user entry"), ("checked", "Checked"), ("expanded", "Expanded"), ("pressed", "Pressed"),
-            ("selected", "Selected"), ("liveRegionStatus", "Live region"), ("liveRegionAtomic", "Atomic (live regions)"),
-            ("liveRegionRelevant", "Relevant (live regions)"), ("busy", "Busy (live regions)"), ("current", "Current"),
-            ("isPopUpButton", "Has popup"), ("switchState", "Switch state"),
+            ("label", "Name"),
+            ("role", "Role"),
+            ("headingLevel", "Level"),
+            ("hierarchyLevel", "Level"),
+            ("disabled", "Disabled"),
+            ("focused", "Focused"),
+            ("readonly", "Read-only"),
+            ("required", "Required"),
+            ("invalid", "Invalid user entry"),
+            ("checked", "Checked"),
+            ("expanded", "Expanded"),
+            ("pressed", "Pressed"),
+            ("selected", "Selected"),
+            ("liveRegionStatus", "Live region"),
+            (
+                "liveRegionAtomic",
+                "Atomic (live regions)"
+            ),
+            ("liveRegionRelevant", "Relevant (live regions)"),
+            ("busy", "Busy (live regions)"),
+            ("current", "Current"),
+            ("isPopUpButton", "Has popup"),
+            ("switchState", "Switch state"),
         ]
         var seen = Set<String>()
         return names.compactMap { key, title in

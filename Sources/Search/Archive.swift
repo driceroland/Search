@@ -137,13 +137,13 @@ final class Archive: ObservableObject {
         Disk.write(file) { try? Archive.encoder.encode(snapshot) }
     }
 
-    nonisolated private static let encoder: JSONEncoder = {
+    private nonisolated static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }()
 
-    nonisolated private static let decoder: JSONDecoder = {
+    private nonisolated static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
@@ -158,8 +158,11 @@ extension Browser {
     /// address as the tab knows it, asleep or not; Search's own pages are
     /// one click away already.
     func archive(_ tab: Tab) {
-        guard !tab.shy, let url = tab.address ?? tab.page?.url, InternalPage(url: url) == nil,
-              ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard
+            !tab.shy,
+            let url = tab.address ?? tab.page?.url,
+            InternalPage(url: url) == nil,
+            ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
         archive.add(url, title: tab.title)
     }
 
@@ -216,9 +219,11 @@ struct ArchivePanel: View {
                                 case .tab(let tab, let first, let last):
                                     VStack(spacing: 0) {
                                         if !first { Rule() }
-                                        Row(tab: tab,
+                                        Row(
+                                            tab: tab,
                                             go: { browser.reopen(tab) },
-                                            remove: { archive.remove(tab.id) })
+                                            remove: { archive.remove(tab.id) }
+                                        )
                                     }
                                     .background(Palette.ground)
                                     .clipShape(HistoryPanel.Slice(first: first, last: last))
@@ -281,8 +286,10 @@ struct ArchivePanel: View {
             while end < listed.count, calendar.startOfDay(for: listed[end].closed) == day { end += 1 }
             made.append(Line(id: "day \(day.timeIntervalSince1970)", kind: .day(When.day(day)), first: made.isEmpty))
             for index in at..<end {
-                made.append(Line(id: listed[index].id.uuidString,
-                                 kind: .tab(listed[index], first: index == at, last: index == end - 1)))
+                made.append(Line(
+                    id: listed[index].id.uuidString,
+                    kind: .tab(listed[index], first: index == at, last: index == end - 1)
+                ))
             }
             at = end
         }
@@ -299,8 +306,11 @@ struct ArchivePanel: View {
 
         var body: some View {
             HStack(spacing: 12) {
-                Mark(icon: Favicons.shared.cached(for: tab.url),
-                     letter: tab.site.first.map { String($0).uppercased() } ?? "•", size: 16)
+                Mark(
+                    icon: Favicons.shared.cached(for: tab.url),
+                    letter: tab.site.first.map { String($0).uppercased() } ?? "•",
+                    size: 16
+                )
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tab.label)
                         .font(.system(size: 13))

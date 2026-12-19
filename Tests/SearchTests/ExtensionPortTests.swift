@@ -6,8 +6,14 @@ import XCTest
 final class ExtensionPortTests: XCTestCase {
     func testContentMessagesStayPlainAndOwnPageMessagesStayNumbered() throws {
         let script = ExtensionShims.script
-        let start = try XCTUnwrap(script.range(of: "if (runtime && typeof runtime.connect === \"function\" && runtime.onConnect) {"))
-        let end = try XCTUnwrap(script.range(of: "// Members of namespaces WebKit has.", range: start.upperBound..<script.endIndex))
+        let start = try XCTUnwrap(
+            script
+                .range(of: "if (runtime && typeof runtime.connect === \"function\" && runtime.onConnect) {")
+        )
+        let end = try XCTUnwrap(script.range(
+            of: "// Members of namespaces WebKit has.",
+            range: start.upperBound..<script.endIndex
+        ))
         let ports = String(script[start.lowerBound..<end.lowerBound])
         for content in [true, false] {
             let js = try XCTUnwrap(JSContext())

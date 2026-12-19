@@ -19,9 +19,12 @@ final class InspectorDockTests: XCTestCase {
     private func stage() -> (StageView, NSWindow) {
         _ = NSApplication.shared
         let stage = StageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 700))
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 700),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 1000, height: 700),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -40,14 +43,20 @@ final class InspectorDockTests: XCTestCase {
         // Docked to the right, clipped at the top to the window's contentLayoutRect.
         let side = WKInspectorDockStandInView(frame: CGRect(x: 420, y: 0, width: 580, height: 668))
         stage.addSubview(side)
-        XCTAssertEqual(side.frame, CGRect(x: 420, y: 0, width: 580, height: 700),
-                       "the gap above the inspector's tab bar is gone")
+        XCTAssertEqual(
+            side.frame,
+            CGRect(x: 420, y: 0, width: 580, height: 700),
+            "the gap above the inspector's tab bar is gone"
+        )
 
         // WebKit lays it out again on a change of contentLayoutRect or frame,
         // after the stage has had its own layout pass.
         side.frame = CGRect(x: 420, y: 0, width: 580, height: 660)
-        XCTAssertEqual(side.frame, CGRect(x: 420, y: 0, width: 580, height: 700),
-                       "laid out again by WebKit, it still fills the stage")
+        XCTAssertEqual(
+            side.frame,
+            CGRect(x: 420, y: 0, width: 580, height: 700),
+            "laid out again by WebKit, it still fills the stage"
+        )
     }
 
     func testABottomDockKeepsItsOwnHeight() {
@@ -55,8 +64,11 @@ final class InspectorDockTests: XCTestCase {
         defer { window.close() }
         let bottom = WKInspectorDockStandInView(frame: CGRect(x: 0, y: 0, width: 1000, height: 300))
         stage.addSubview(bottom)
-        XCTAssertEqual(bottom.frame, CGRect(x: 0, y: 0, width: 1000, height: 300),
-                       "docked underneath, the inspector's height is its share of the stage")
+        XCTAssertEqual(
+            bottom.frame,
+            CGRect(x: 0, y: 0, width: 1000, height: 300),
+            "docked underneath, the inspector's height is its share of the stage"
+        )
     }
 
     func testResizedStageFitsASideDockedInspectorAgain() {

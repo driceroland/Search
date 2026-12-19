@@ -57,7 +57,10 @@ enum ProxyRoute: Equatable {
             let words = item.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
             guard let kind = words.first?.uppercased() else { return nil }
             if kind == "DIRECT" { return .direct }
-            guard words.count >= 2, let (host, port) = hostPort(words[1], defaultPort: kind.hasPrefix("SOCKS") ? 1080 : 80)
+            guard words.count >= 2, let (host, port) = hostPort(
+                words[1],
+                defaultPort: kind.hasPrefix("SOCKS") ? 1080 : 80
+            )
             else { return nil }
             switch kind {
             case "PROXY", "HTTP": return .http(host, port)
@@ -73,8 +76,9 @@ enum ProxyRoute: Equatable {
         if host.hasPrefix("[") {
             guard let close = host.firstIndex(of: "]") else { return nil }
             let rest = host[host.index(after: close)...]
-            if rest.hasPrefix(":") { guard let p = UInt16(rest.dropFirst()), p > 0 else { return nil }; port = p }
-            else if !rest.isEmpty { return nil }
+            if rest.hasPrefix(":") { guard let p = UInt16(rest.dropFirst()), p > 0 else { return nil }
+                port = p
+            } else if !rest.isEmpty { return nil }
             host = String(host[host.index(after: host.startIndex)..<close])
         } else if let colon = host.lastIndex(of: ":"), host.firstIndex(of: ":") == colon {
             guard let p = UInt16(host[host.index(after: colon)...]), p > 0 else { return nil }
@@ -130,7 +134,10 @@ struct ExtensionProxyRules: @unchecked Sendable {
         case "fixed_servers":
             let rules = value["rules"] as? [String: Any] ?? [:]
             func server(_ key: String) -> ProxyRoute? {
-                guard let entry = rules[key] as? [String: Any], let host = entry["host"] as? String, !host.isEmpty else { return nil }
+                guard
+                    let entry = rules[key] as? [String: Any],
+                    let host = entry["host"] as? String,
+                    !host.isEmpty else { return nil }
                 let scheme = (entry["scheme"] as? String ?? "http").lowercased()
                 // A port outside 1–65535 is refused, never clamped to
                 // another one; a host is a name or an address, nothing else.
@@ -144,17 +151,23 @@ struct ExtensionProxyRules: @unchecked Sendable {
                 }
             }
             let named = ["singleProxy", "proxyForHttp", "proxyForHttps", "fallbackProxy"].filter { rules[$0] != nil }
-            let single = server("singleProxy"), http = server("proxyForHttp"), https = server("proxyForHttps"), fallback = server("fallbackProxy")
+            let single = server("singleProxy"), http = server("proxyForHttp"), https = server("proxyForHttps"),
+                fallback = server("fallbackProxy")
             if named.isEmpty || [single, http, https, fallback].allSatisfy({ $0 == nil }) {
                 throw Refused(why: "Search can use an HTTP or SOCKS5 proxy, and none was given.")
             }
             // Any one named that can't be followed is refused too, rather
             // than its connections quietly taking another way out.
             if let bad = named.first(where: { server($0) == nil }) {
-                throw Refused(why: "Search can't use the proxy given for \(bad): an HTTP or SOCKS5 server with a port from 1 to 65535.")
+                throw Refused(
+                    why: "Search can't use the proxy given for \(bad): an HTTP or SOCKS5 server with a port from 1 to 65535."
+                )
             }
             let bypass = (rules["bypassList"] as? [Any] ?? []).compactMap { $0 as? String }
-            return ExtensionProxyRules(kind: .fixed(single: single, http: http, https: https, fallback: fallback, bypass: bypass), mandatory: false)
+            return ExtensionProxyRules(
+                kind: .fixed(single: single, http: http, https: https, fallback: fallback, bypass: bypass),
+                mandatory: false
+            )
         case "pac_script":
             let pac = value["pacScript"] as? [String: Any] ?? [:]
             var data = pac["data"] as? String
@@ -167,7 +180,9 @@ struct ExtensionProxyRules: @unchecked Sendable {
                 }
             }
             guard let script = data, !script.isEmpty else {
-                throw Refused(why: "Search runs a PAC script given as pacScript.data; one at a web address isn't fetched.")
+                throw Refused(
+                    why: "Search runs a PAC script given as pacScript.data; one at a web address isn't fetched."
+                )
             }
             guard script.utf8.count <= PACScript.largest else { throw Refused(why: PACScript.tooBig) }
             return ExtensionProxyRules(kind: .pac(PACScript(script)), mandatory: pac["mandatory"] as? Bool ?? false)
@@ -207,7 +222,12 @@ struct ExtensionProxyRules: @unchecked Sendable {
             return (address?.port ?? 443) == 443 ? [secure] : []
         case .pac(let script):
             // This Mac itself stays direct here too, as in Chrome.
-            if Self.loopback(host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) { return [.direct] }
+            if
+                Self
+                    .loopback(host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")))
+            {
+                return [.direct]
+            }
             switch await script.ask(url: url, host: host) {
             case .answer(let text):
                 return ProxyRoute.parse(pac: text)
@@ -229,14 +249,22 @@ struct ExtensionProxyRules: @unchecked Sendable {
         let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         // This Mac itself stays direct, as Chrome keeps it, unless the list
         // says "<-loopback>".
-        if !list.contains(where: { $0.trimmingCharacters(in: .whitespaces).lowercased() == "<-loopback>" }), loopback(host) { return true }
+        if
+            !list.contains(where: { $0.trimmingCharacters(in: .whitespaces).lowercased() == "<-loopback>" }),
+            loopback(host) { return true }
         for raw in list {
             var entry = raw.trimmingCharacters(in: .whitespaces).lowercased()
-            if entry == "<local>" { if !host.contains(".") && !host.contains(":") { return true }; continue }
+            if entry == "<local>" { if !host.contains(".") && !host.contains(":") { return true }
+                continue
+            }
             if entry == "<-loopback>" { continue }
             if let scheme = entry.range(of: "://") { entry = String(entry[scheme.upperBound...]) }
-            if entry.contains("/"), let block = CIDR(entry) { if block.contains(host) { return true }; continue }
-            if let colon = entry.lastIndex(of: ":"), entry.firstIndex(of: ":") == colon { entry = String(entry[..<colon]) }
+            if entry.contains("/"), let block = CIDR(entry) { if block.contains(host) { return true }
+                continue
+            }
+            if
+                let colon = entry.lastIndex(of: ":"),
+                entry.firstIndex(of: ":") == colon { entry = String(entry[..<colon]) }
             entry = entry.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
             if entry.hasPrefix(".") { entry = "*" + entry }
             if Self.glob(entry, host) { return true }
@@ -249,7 +277,8 @@ struct ExtensionProxyRules: @unchecked Sendable {
 
     /// localhost, a name under .localhost, 127.0.0.0/8 or ::1.
     static func loopback(_ host: String) -> Bool {
-        host == "localhost" || host.hasSuffix(".localhost") || CIDR("127.0.0.0/8")!.contains(host) || CIDR("::1/128")!.contains(host)
+        host == "localhost" || host.hasSuffix(".localhost") || CIDR("127.0.0.0/8")!.contains(host) || CIDR("::1/128")!
+            .contains(host)
     }
 
     /// Shell-style * and ? against a whole string, as a bypass entry's wildcards read.
@@ -257,10 +286,15 @@ struct ExtensionProxyRules: @unchecked Sendable {
         let p = Array(pattern), t = Array(text)
         var pi = 0, ti = 0, star = -1, mark = 0
         while ti < t.count {
-            if pi < p.count, p[pi] == "?" || p[pi] == t[ti] { pi += 1; ti += 1 }
-            else if pi < p.count, p[pi] == "*" { star = pi; mark = ti; pi += 1 }
-            else if star >= 0 { pi = star + 1; mark += 1; ti = mark }
-            else { return false }
+            if pi < p.count, p[pi] == "?" || p[pi] == t[ti] { pi += 1
+                ti += 1
+            } else if pi < p.count, p[pi] == "*" { star = pi
+                mark = ti
+                pi += 1
+            } else if star >= 0 { pi = star + 1
+                mark += 1
+                ti = mark
+            } else { return false }
         }
         while pi < p.count, p[pi] == "*" { pi += 1 }
         return pi == p.count
@@ -364,9 +398,12 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     func signedIn(_ head: Data) -> Bool? {
         let text = String(decoding: head, as: UTF8.self)
         for line in text.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("proxy-authorization:") {
-            let given = "Proxy-Authorization: " + line.dropFirst("proxy-authorization:".count).trimmingCharacters(in: .whitespaces)
+            let given = "Proxy-Authorization: " + line.dropFirst("proxy-authorization:".count)
+                .trimmingCharacters(in: .whitespaces)
             if Self.same(given, ProxyCredentials(username: Self.username, password: secret).header) { return false }
-            if Self.same(given, ProxyCredentials(username: Self.username, password: privateSecret).header) { return true }
+            if
+                Self
+                    .same(given, ProxyCredentials(username: Self.username, password: privateSecret).header) { return true }
         }
         return nil
     }
@@ -383,7 +420,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     func start(ready: @escaping @Sendable (UInt16?) -> Void) {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        guard let listener = try? NWListener(using: parameters) else { ready(nil); return }
+        guard let listener = try? NWListener(using: parameters) else { ready(nil)
+            return
+        }
         self.listener = listener
         let told = Once()
         listener.stateUpdateHandler = { state in
@@ -401,7 +440,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         listener?.cancel()
         listener = nil
         let open = lock.withLock { () -> [NWConnection] in
-            defer { live = [:]; waiting = [] }
+            defer { live = [:]
+                waiting = []
+            }
             return Array(live.values)
         }
         open.forEach { $0.cancel() }
@@ -424,7 +465,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
 
     /// Answers the client with a status of the relay's own and lets it go.
     private func refuse(_ client: NWConnection, _ status: String, also: String = "") async {
-        try? await client.sendAll(Data("HTTP/1.1 \(status)\r\n\(also)Connection: close\r\nContent-Length: 0\r\n\r\n".utf8))
+        try? await client
+            .sendAll(Data("HTTP/1.1 \(status)\r\n\(also)Connection: close\r\nContent-Length: 0\r\n\r\n".utf8))
         drop(client)
     }
 
@@ -432,7 +474,11 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         let now = Date()
         let (welcome, silent) = lock.withLock { () -> (Bool, [NWConnection]) in
             var silent: [NWConnection] = []
-            while waiting.count >= mostWaiting, let oldest = waiting.first, now.timeIntervalSince(oldest.since) >= silentFor {
+            while
+                waiting.count >= mostWaiting,
+                let oldest = waiting.first,
+                now.timeIntervalSince(oldest.since) >= silentFor
+            {
                 silent.append(waiting.removeFirst().connection)
             }
             guard waiting.count < mostAtAll else { return (false, silent) }
@@ -440,7 +486,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             return (true, silent)
         }
         silent.forEach(drop)
-        guard welcome else { client.cancel(); return }
+        guard welcome else { client.cancel()
+            return
+        }
         hold(client)
         client.start(queue: queue)
         Task { await self.serve(client) }
@@ -469,8 +517,11 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 let url = (port == 80 ? "http://" : "https://") + ProxyRoute.authority(host, port, implied: implied) + "/"
                 return Head(method: method, host: host, port: port, url: url, forward: nil)
             }
-            guard let address = URLComponents(string: target), address.scheme?.lowercased() == "http",
-                  let host = address.host, !host.isEmpty else { return nil }
+            guard
+                let address = URLComponents(string: target),
+                address.scheme?.lowercased() == "http",
+                let host = address.host,
+                !host.isEmpty else { return nil }
             let port = UInt16(clamping: address.port ?? 80)
             var path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
             if let query = address.percentEncodedQuery { path += "?" + query }
@@ -481,14 +532,21 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             let upgrade = lines.contains { $0.lowercased().hasPrefix("upgrade:") }
             lines = lines.filter { line in
                 let name = line.lowercased()
-                return !name.hasPrefix("proxy-") && (upgrade || !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:")))
+                return !name
+                    .hasPrefix("proxy-") &&
+                    (upgrade || !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:")))
             }
             while lines.last == "" { lines.removeLast() }
             if !upgrade { lines.append("Connection: close") }
             lines += ["", ""]
             let url = "http://" + ProxyRoute.authority(host, port, implied: 80) + path
-            return Head(method: method, host: host, port: port, url: url,
-                        forward: lines.joined(separator: "\r\n").data(using: .isoLatin1))
+            return Head(
+                method: method,
+                host: host,
+                port: port,
+                url: url,
+                forward: lines.joined(separator: "\r\n").data(using: .isoLatin1)
+            )
         }
 
         /// The request inside a tunnel to port 80, read as one sent straight,
@@ -498,11 +556,16 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             var lines = text.components(separatedBy: "\r\n")
             var request = lines.first?.split(separator: " ").map(String.init) ?? []
             guard request.count == 3 else { return nil }
-            if request[1].hasPrefix("/") { request[1] = "http://" + ProxyRoute.authority(host, port, implied: 80) + request[1] }
+            if
+                request[1]
+                    .hasPrefix("/") { request[1] = "http://" + ProxyRoute.authority(host, port, implied: 80) + request[1] }
             lines[0] = request.joined(separator: " ")
-            guard let absolute = lines.joined(separator: "\r\n").data(using: .isoLatin1),
-                  let head = read(absolute), head.method != "CONNECT",
-                  head.host.lowercased() == host.lowercased(), head.port == port else { return nil }
+            guard
+                let absolute = lines.joined(separator: "\r\n").data(using: .isoLatin1),
+                let head = read(absolute),
+                head.method != "CONNECT",
+                head.host.lowercased() == host.lowercased(),
+                head.port == port else { return nil }
             return head
         }
     }
@@ -519,7 +582,11 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         }
         // The sign-in comes first: a stranger hears 407 whatever it sent.
         guard let inPrivate = signedIn(headData) else {
-            await refuse(client, "407 Proxy Authentication Required", also: "Proxy-Authenticate: Basic realm=\"Search\"\r\n")
+            await refuse(
+                client,
+                "407 Proxy Authentication Required",
+                also: "Proxy-Authenticate: Basic realm=\"Search\"\r\n"
+            )
             return
         }
         // A private tab's store is only given the relay when the extension
@@ -594,7 +661,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 if !rest.isEmpty { try await upstream.sendAll(rest) }
             }
         } catch {
-            drop(client); drop(upstream)
+            drop(client)
+            drop(upstream)
             return
         }
         join(client, upstream)
@@ -606,10 +674,18 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// which would come in origin form — comes on a new connection instead.
     /// Throws, so the next route is tried, only while nothing has been said
     /// to the client yet.
-    private func relayPlain(_ client: NWConnection, head: Head, rest: Data, proxy host: String, port: UInt16) async throws {
+    private func relayPlain(
+        _ client: NWConnection,
+        head: Head,
+        rest: Data,
+        proxy host: String,
+        port: UInt16
+    ) async throws {
         let endpoint = try Self.endpoint(host, port)
         let connection = NWConnection(to: endpoint, using: .tcp)
-        do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
+        do { try await connection.ready(on: queue) } catch { connection.cancel()
+            throw error
+        }
         let (request, body) = (head.forward ?? Data(), rest)
         guard let sent = Self.absolute(request, host: head.host, port: head.port) else {
             connection.cancel()
@@ -622,7 +698,8 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             // for a sign-in.
             try await passAnswer(from: connection, to: client)
         } catch {
-            connection.cancel(); drop(client)
+            connection.cancel()
+            drop(client)
             return
         }
         hold(connection)
@@ -660,9 +737,11 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         guard let first = lines.first else { return answer }
         let kept = lines.dropFirst().filter { line in
             let name = line.lowercased()
-            return !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:") || name.hasPrefix("proxy-connection:"))
+            return !(name.hasPrefix("connection:") || name.hasPrefix("keep-alive:") || name
+                .hasPrefix("proxy-connection:"))
         }
-        return ([first] + kept + ["Connection: close", "", ""]).joined(separator: "\r\n").data(using: .isoLatin1) ?? answer
+        return ([first] + kept + ["Connection: close", "", ""]).joined(separator: "\r\n")
+            .data(using: .isoLatin1) ?? answer
     }
 
     /// A head and what came after its blank line.
@@ -683,12 +762,15 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         // The rules were asked about the CONNECT's host: a request inside
         // its tunnel for another one would go where they never said.
         if first[1].hasPrefix("http://") {
-            guard let address = URLComponents(string: first[1]), address.host?.lowercased() == host.lowercased(),
-                  UInt16(clamping: address.port ?? 80) == port else { return nil }
+            guard
+                let address = URLComponents(string: first[1]),
+                address.host?.lowercased() == host.lowercased(),
+                UInt16(clamping: address.port ?? 80) == port else { return nil }
         } else if !first[1].hasPrefix("/") {
             return nil
         }
-        let target = first[1].hasPrefix("/") ? "http://" + ProxyRoute.authority(host, port, implied: 80) + first[1] : first[1]
+        let target = first[1].hasPrefix("/") ? "http://" + ProxyRoute
+            .authority(host, port, implied: 80) + first[1] : first[1]
         let upgrade = lines.contains { $0.lowercased().hasPrefix("upgrade:") }
         var out = ["\(first[0]) \(target) \(first[2])"]
         for line in lines.dropFirst() {
@@ -709,7 +791,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         switch route {
         case .direct:
             let connection = NWConnection(to: try Self.endpoint(head.host, head.port), using: .tcp)
-            do { try await connection.ready(on: queue) } catch { connection.cancel(); throw error }
+            do { try await connection.ready(on: queue) } catch { connection.cancel()
+                throw error
+            }
             return connection
         case .socks5(let host, let port):
             let connection = NWConnection(to: try Self.endpoint(host, port), using: .tcp)
@@ -788,7 +872,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         request.append(UInt8(port & 0xff))
         try await connection.sendAll(request)
         let reply = try await connection.readExactly(4)
-        guard reply[reply.startIndex] == 5, reply[reply.startIndex + 1] == 0 else { throw Refusal(status: "502 Bad Gateway") }
+        guard
+            reply[reply.startIndex] == 5,
+            reply[reply.startIndex + 1] == 0 else { throw Refusal(status: "502 Bad Gateway") }
         switch reply[reply.startIndex + 3] {
         case 1: _ = try await connection.readExactly(4 + 2)
         case 4: _ = try await connection.readExactly(16 + 2)
@@ -803,7 +889,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// passed on as a close, so a request that ends with its sender's half
     /// still gets its answer.
     private func join(_ a: NWConnection, _ b: NWConnection) {
-        let finished = Finished(count: 2) { [weak self] in self?.drop(a); self?.drop(b) }
+        let finished = Finished(count: 2) { [weak self] in self?.drop(a)
+            self?.drop(b)
+        }
         pump(from: a, to: b, done: finished)
         pump(from: b, to: a, done: finished)
     }
@@ -812,22 +900,38 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         private let lock = NSLock()
         private var left: Int
         private let then: () -> Void
-        init(count: Int, then: @escaping () -> Void) { left = count; self.then = then }
-        func one() { if lock.withLock({ left -= 1; return left == 0 }) { then() } }
-        func all() { if lock.withLock({ defer { left = 0 }; return left > 0 }) { then() } }
+        init(count: Int, then: @escaping () -> Void) { left = count
+            self.then = then
+        }
+        func one() { if lock.withLock({ left -= 1
+            return left == 0 }) { then() } }
+        func all() { if lock.withLock({ defer { left = 0 }
+            return left > 0 }) { then() } }
     }
 
     private func pump(from source: NWConnection, to sink: NWConnection, done: Finished) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
             if let data, !data.isEmpty {
                 sink.send(content: data, completion: .contentProcessed { sent in
-                    if sent != nil { done.all(); return }
-                    if complete { sink.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent); done.one(); return }
+                    if sent != nil { done.all()
+                        return
+                    }
+                    if complete { sink.send(
+                        content: nil,
+                        contentContext: .finalMessage,
+                        isComplete: true,
+                        completion: .idempotent
+                    )
+                    done.one()
+                    return
+                    }
                     self?.pump(from: source, to: sink, done: done)
                 })
                 return
             }
-            if error != nil { done.all(); return }
+            if error != nil { done.all()
+                return
+            }
             if complete {
                 sink.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
                 done.one()
@@ -847,7 +951,9 @@ extension NWConnection {
     private final class Clashes: @unchecked Sendable {
         private let lock = NSLock()
         private var left = 3
-        func another() -> Bool { lock.withLock { left -= 1; return left >= 0 } }
+        func another() -> Bool { lock.withLock { left -= 1
+            return left >= 0
+        } }
     }
 
     /// Starts the connection and waits until it can be used, or 15 s.
@@ -887,8 +993,12 @@ extension NWConnection {
     func receiveSome() async throws -> Data? {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Data?, Error>) in
             receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, complete, error in
-                if let data, !data.isEmpty { done.resume(returning: data); return }
-                if let error { done.resume(throwing: error); return }
+                if let data, !data.isEmpty { done.resume(returning: data)
+                    return
+                }
+                if let error { done.resume(throwing: error)
+                    return
+                }
                 done.resume(returning: complete ? nil : Data())
             }
         }
@@ -898,7 +1008,9 @@ extension NWConnection {
         guard count > 0 else { return Data() }
         return try await withCheckedThrowingContinuation { (done: CheckedContinuation<Data, Error>) in
             receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
-                if let data, data.count == count { done.resume(returning: data); return }
+                if let data, data.count == count { done.resume(returning: data)
+                    return
+                }
                 done.resume(throwing: error ?? Closed())
             }
         }
@@ -913,7 +1025,10 @@ extension NWConnection {
             guard let more = try await receiveSome() else { throw Closed() }
             buffer.append(more)
             if let found = buffer.range(of: end) {
-                return (buffer.subdata(in: buffer.startIndex..<found.upperBound), buffer.subdata(in: found.upperBound..<buffer.endIndex))
+                return (
+                    buffer.subdata(in: buffer.startIndex..<found.upperBound),
+                    buffer.subdata(in: found.upperBound..<buffer.endIndex)
+                )
             }
         }
         throw Closed()
@@ -925,6 +1040,7 @@ final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     func run(_ work: () -> Void) {
-        if lock.withLock({ defer { done = true }; return !done }) { work() }
+        if lock.withLock({ defer { done = true }
+            return !done }) { work() }
     }
 }

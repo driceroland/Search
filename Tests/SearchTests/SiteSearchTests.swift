@@ -29,6 +29,9 @@ final class SiteSearchTests: XCTestCase {
         XCTAssertNil(SiteSearch.words(in: url, searchedOn: spotify))
     }
 
-    private let spotify = SearchSite(name: "Spotify", host: "open.spotify.com",
-                                     template: "https://open.spotify.com/search/%s")
+    private let spotify = SearchSite(
+        name: "Spotify",
+        host: "open.spotify.com",
+        template: "https://open.spotify.com/search/%s"
+    )
 }

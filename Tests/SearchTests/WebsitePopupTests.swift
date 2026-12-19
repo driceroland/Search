@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 import WebKit
+import XCTest
 @testable import Search
 
 @MainActor
@@ -12,8 +12,10 @@ final class WebsitePopupTests: XCTestCase {
 
     func testRequestedSizeStaysUsableAndOnTheOpenersScreen() {
         let screen = NSRect(x: -1280, y: 40, width: 1280, height: 760)
-        XCTAssertEqual(Browsers.popupFrame(width: 400, height: 500, on: screen),
-                       NSRect(x: -840, y: 170, width: 400, height: 500))
+        XCTAssertEqual(
+            Browsers.popupFrame(width: 400, height: 500, on: screen),
+            NSRect(x: -840, y: 170, width: 400, height: 500)
+        )
         XCTAssertEqual(Browsers.popupFrame(width: 100_000, height: 100_000, on: screen), screen)
         let tiny = Browsers.popupFrame(width: -1, height: 0, on: screen)
         XCTAssertEqual(tiny.size, NSSize(width: 200, height: 150))
@@ -33,14 +35,20 @@ final class WebsitePopupTests: XCTestCase {
         let tab = Tab(shy: true, configuration: configuration)
         popup.prepare(tab)
         popup.showRow([tab], active: tab.id)
-        tab.web.loadHTMLString("<script>window.webkit.messageHandlers.fixtureCapture.postMessage(true)</script>",
-                               baseURL: URL(string: "https://popup.invalid"))
+        tab.web.loadHTMLString(
+            "<script>window.webkit.messageHandlers.fixtureCapture.postMessage(true)</script>",
+            baseURL: URL(string: "https://popup.invalid")
+        )
         try await waitForQuestion(popup)
         XCTAssertEqual(popup.asking?.wants, "microphone")
         XCTAssertTrue(relay.decisions.isEmpty)
         popup.closeAll()
         popup.closeAll()
-        XCTAssertEqual(relay.decisions, [.deny], "window teardown must settle the callback without waiting for the click guard")
+        XCTAssertEqual(
+            relay.decisions,
+            [.deny],
+            "window teardown must settle the callback without waiting for the click guard"
+        )
         XCTAssertNil(popup.asking)
         configuration.userContentController.removeScriptMessageHandler(forName: "fixtureCapture")
     }
@@ -57,8 +65,10 @@ final class WebsitePopupTests: XCTestCase {
             let tab = Tab(configuration: configuration)
             popup.prepare(tab)
             popup.showRow([tab], active: tab.id)
-            tab.web.loadHTMLString("<script>window.webkit.messageHandlers.fixtureCapture.postMessage('\(kind)')</script>",
-                                  baseURL: URL(string: "https://popup.invalid"))
+            tab.web.loadHTMLString(
+                "<script>window.webkit.messageHandlers.fixtureCapture.postMessage('\(kind)')</script>",
+                baseURL: URL(string: "https://popup.invalid")
+            )
             try await waitForQuestion(popup)
             XCTAssertEqual(popup.asking?.wants, kind)
             popup.cancelCapture()
@@ -112,12 +122,22 @@ private final class CaptureRelay: NSObject, WKScriptMessageHandler {
         guard let web = message.webView else { return }
         let origin = message.frameInfo.securityOrigin
         if message.body as? String == "location" {
-            browser?.askedForLocation(web, origin: origin, frame: message.frameInfo) { [weak self] in self?.decisions.append($0) }
+            browser?
+                .askedForLocation(web, origin: origin, frame: message.frameInfo) { [weak self] in
+                    self?.decisions.append($0)
+                }
         } else if message.body as? String == "notifications" {
-            browser?.askedForNotifications(web, origin: origin) { [weak self] in self?.decisions.append($0 ? .grant : .deny) }
+            browser?
+                .askedForNotifications(web, origin: origin) { [weak self] in
+                    self?.decisions.append($0 ? .grant : .deny)
+                }
         } else {
-            browser?.askedForCapture(web, origin: origin, frame: message.frameInfo,
-                                     type: .microphone) { [weak self] in self?.decisions.append($0) }
+            browser?.askedForCapture(
+                web,
+                origin: origin,
+                frame: message.frameInfo,
+                type: .microphone
+            ) { [weak self] in self?.decisions.append($0) }
         }
     }
 }

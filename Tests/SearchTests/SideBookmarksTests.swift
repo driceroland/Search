@@ -63,7 +63,11 @@ final class SideBookmarksTests: XCTestCase {
         XCTAssertEqual(SideBookmarks.height(1, row: 28), 28 + 13)
         XCTAssertEqual(SideBookmarks.height(4, row: 28), 4 * 28 + 3 * 2 + 13)
         XCTAssertEqual(SideBookmarks.height(2, row: Metrics.iconTile), 2 * 32 + 2 + 13)
-        XCTAssertEqual(SideBookmarks.height(2, row: 28, lined: false), 2 * 28 + 2, "with the keep line straight after, no line of its own (idea 1255)")
+        XCTAssertEqual(
+            SideBookmarks.height(2, row: 28, lined: false),
+            2 * 28 + 2,
+            "with the keep line straight after, no line of its own (idea 1255)"
+        )
     }
 
     /// Show Icons Only follows the bar into the column (idea 1326): the
@@ -78,11 +82,22 @@ final class SideBookmarksTests: XCTestCase {
         // 4 tiles of 28 with gaps of 2 across 120 points: (120 + 2) / 30.
         let lines = SideBookmarks.lines(roots, tiles: true, room: 120, row: 28)
         XCTAssertEqual(lines.map { $0.nodes.map(\.title) }, [
-            ["Site 0", "Site 1", "Site 2", "Site 3"], ["Site 4"], ["Work"], ["Site 5", "Site 6"],
+            ["Site 0", "Site 1", "Site 2", "Site 3"],
+            ["Site 4"],
+            ["Work"],
+            ["Site 5", "Site 6"],
         ])
         XCTAssertEqual(lines.flatMap(\.nodes).map(\.id), roots.map(\.id), "every bookmark, in the bar's order")
-        XCTAssertEqual(SideBookmarks.lines(roots, tiles: false, room: 120, row: 28).count, roots.count, "off: a row each")
-        XCTAssertEqual(SideBookmarks.lines([mark(0), mark(1)], tiles: true, room: 0, row: 28).count, 2, "never fewer than one across")
+        XCTAssertEqual(
+            SideBookmarks.lines(roots, tiles: false, room: 120, row: 28).count,
+            roots.count,
+            "off: a row each"
+        )
+        XCTAssertEqual(
+            SideBookmarks.lines([mark(0), mark(1)], tiles: true, room: 0, row: 28).count,
+            2,
+            "never fewer than one across"
+        )
 
         Store.settings.set(true, forKey: "sidebar")
         let prefs = Preferences()
@@ -92,7 +107,10 @@ final class SideBookmarksTests: XCTestCase {
         XCTAssertFalse(SideBookmarks.tiles(prefs, compact: false), "off unless asked for")
         prefs.bookmarksIconsOnly = true
         XCTAssertTrue(SideBookmarks.tiles(prefs, compact: false), "the bar's own switch, in the column too")
-        XCTAssertFalse(SideBookmarks.tiles(prefs, compact: true), "the column icons only: every bookmark a tile already")
+        XCTAssertFalse(
+            SideBookmarks.tiles(prefs, compact: true),
+            "the column icons only: every bookmark a tile already"
+        )
         let item = try XCTUnwrap(SettingsIndex.item("bookmarks.iconsOnly"))
         XCTAssertTrue(SettingsIndex.applies(item, prefs), "the switch applies with the bookmarks in the sidebar")
         XCTAssertTrue(WhatsNew.toggles.contains { $0.title == "Icons only on the bookmarks bar" && $0.shown(prefs) })
@@ -112,13 +130,19 @@ final class SideBookmarksTests: XCTestCase {
         XCTAssertEqual(folded.map { $0.nodes.map(\.title) }, [["Site 0"], ["Work"], ["Site 4"]])
 
         let one = SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [work.id])
-        XCTAssertEqual(one.map { $0.nodes.map(\.title) }, [["Site 0"], ["Work"], ["Site 1"], ["Inner"], ["Site 2"], ["Site 4"]])
+        XCTAssertEqual(
+            one.map { $0.nodes.map(\.title) },
+            [["Site 0"], ["Work"], ["Site 1"], ["Inner"], ["Site 2"], ["Site 4"]]
+        )
         XCTAssertEqual(one.map(\.depth), [0, 0, 1, 1, 1, 0])
 
         let both = SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [work.id, inner.id])
         XCTAssertEqual(both.map(\.depth), [0, 0, 1, 1, 2, 1, 0])
-        XCTAssertEqual(SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [inner.id]).count, 3,
-                       "a folder inside a folded one stays out of sight")
+        XCTAssertEqual(
+            SideBookmarks.lines(roots, tiles: false, room: 200, row: 28, open: [inner.id]).count,
+            3,
+            "a folder inside a folded one stays out of sight"
+        )
 
         XCTAssertNil(SettingsIndex.item("bookmarks.sideFolders"), "no row of its own")
         let side = try XCTUnwrap(SettingsIndex.item("bookmarks.side"))

@@ -28,7 +28,11 @@ final class SiteAccessStorageTests: XCTestCase {
         some.save("abc", in: kept)
         XCTAssertEqual(SiteAccess.of("abc", in: kept), some)
         SiteAccess(mode: .click, hosts: ["example.com"]).save("abc", in: kept)
-        XCTAssertEqual(SiteAccess.of("abc", in: kept), SiteAccess(mode: .click, hosts: ["example.com"]), "hosts kept for later")
+        XCTAssertEqual(
+            SiteAccess.of("abc", in: kept),
+            SiteAccess(mode: .click, hosts: ["example.com"]),
+            "hosts kept for later"
+        )
         SiteAccess().save("abc", in: kept)
         XCTAssertNil(kept.object(forKey: SiteAccess.key("abc")), "the default writes nothing")
         some.save("abc", in: kept)
@@ -38,7 +42,10 @@ final class SiteAccessStorageTests: XCTestCase {
 
     func testOddDataReadsSafely() {
         let kept = defaults()
-        kept.set(["mode": "sometimes", "hosts": [1, "Example.COM", "", "example.com", "bad host"]], forKey: SiteAccess.key("abc"))
+        kept.set(
+            ["mode": "sometimes", "hosts": [1, "Example.COM", "", "example.com", "bad host"]],
+            forKey: SiteAccess.key("abc")
+        )
         XCTAssertEqual(SiteAccess.of("abc", in: kept), SiteAccess(mode: .all, hosts: ["example.com"]))
         kept.set("click", forKey: SiteAccess.key("abc"))
         XCTAssertEqual(SiteAccess.of("abc", in: kept), SiteAccess(), "not a dictionary: the default")
@@ -75,8 +82,11 @@ final class SiteAccessStorageTests: XCTestCase {
         XCTAssertEqual(added, SiteAccess(mode: .some, hosts: ["news.example.com", "example.com"]))
         XCTAssertEqual(added.adding("example.com").hosts.count, 2)
         XCTAssertEqual(added.removing("example.com").hosts, [], "a site goes with what is under it")
-        XCTAssertEqual(SiteAccess(mode: .some, hosts: ["example.com"]).removing("news.example.com").hosts, [],
-                       "taking a subdomain off takes the site that covers it")
+        XCTAssertEqual(
+            SiteAccess(mode: .some, hosts: ["example.com"]).removing("news.example.com").hosts,
+            [],
+            "taking a subdomain off takes the site that covers it"
+        )
     }
 
     func testNarrowingWhatWasAskedFor() {
@@ -121,13 +131,18 @@ final class ExtensionSiteAccessTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-access-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Site access", "version": "1",
+            "manifest_version": 3,
+            "name": "Site access",
+            "version": "1",
             "host_permissions": patterns,
             "content_scripts": [["matches": content ?? patterns, "js": ["content.js"]]],
         ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
-        try Data("document.documentElement.dataset.injected = String(Number(document.documentElement.dataset.injected || 0) + 1);".utf8)
-            .write(to: folder.appendingPathComponent("content.js"))
+        try Data(
+            "document.documentElement.dataset.injected = String(Number(document.documentElement.dataset.injected || 0) + 1);"
+                .utf8
+        )
+        .write(to: folder.appendingPathComponent("content.js"))
         return (folder, try await WKWebExtension(resourceBaseURL: folder))
     }
 
@@ -142,9 +157,14 @@ final class ExtensionSiteAccessTests: XCTestCase {
         Extensions.grantSites(context, as: SiteAccess(mode: .some, hosts: ["example.com", "127.0.0.1"]))
         Extensions.fence(context)
         XCTAssertEqual(granted(context), ["*://*.example.com/*", "*://127.0.0.1/*"])
-        for (text, reached) in [("https://example.com/", true), ("https://news.example.com/a", true),
-                                ("http://127.0.0.1:8000/", true), ("https://notexample.com/", false),
-                                ("https://example.com.evil.test/", false), ("https://other.test/", false)] {
+        for (text, reached) in [
+            ("https://example.com/", true),
+            ("https://news.example.com/a", true),
+            ("http://127.0.0.1:8000/", true),
+            ("https://notexample.com/", false),
+            ("https://example.com.evil.test/", false),
+            ("https://other.test/", false),
+        ] {
             XCTAssertEqual(context.hasAccess(to: URL(string: text)!), reached, text)
         }
         XCTAssertFalse(context.hasAccessToAllURLs)
@@ -199,7 +219,9 @@ final class ExtensionSiteAccessTests: XCTestCase {
     private func load(_ web: WKWebView, _ host: String) async throws {
         web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
         for _ in 0..<100 {
-            if !web.isLoading, (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+            if
+                !web.isLoading,
+                (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -294,7 +316,11 @@ final class ExtensionSiteAccessTests: XCTestCase {
             (SiteAccess(), ["example.com": "1", "other.test": "1"]),
         ] {
             Extensions.apply(access, to: context)
-            XCTAssertEqual(Set(context.deniedPermissionMatchPatterns.keys.map(\.string)), denied, "fence's refusals stand")
+            XCTAssertEqual(
+                Set(context.deniedPermissionMatchPatterns.keys.map(\.string)),
+                denied,
+                "fence's refusals stand"
+            )
             for (host, want) in expected {
                 let web = WKWebView(frame: .zero, configuration: config)
                 try await load(web, host)
@@ -323,15 +349,21 @@ final class ExtensionRerunTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Rerun", "version": "1",
-            "host_permissions": ["<all_urls>"], "optional_permissions": ["tabs"],
+            "manifest_version": 3,
+            "name": "Rerun",
+            "version": "1",
+            "host_permissions": ["<all_urls>"],
+            "optional_permissions": ["tabs"],
             "content_scripts": [["matches": ["<all_urls>"], "js": ["content.js"]]],
         ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         // Wrapped, as bundled scripts are: a top-level const would make a
         // second run a SyntaxError, hiding it.
-        try Data("(() => { const d = document.documentElement.dataset; d.ran = String(Number(d.ran || 0) + 1); })();".utf8)
-            .write(to: folder.appendingPathComponent("content.js"))
+        try Data(
+            "(() => { const d = document.documentElement.dataset; d.ran = String(Number(d.ran || 0) + 1); })();"
+                .utf8
+        )
+        .write(to: folder.appendingPathComponent("content.js"))
         let ext = try await WKWebExtension(resourceBaseURL: folder)
         let controller = WKWebExtensionController(configuration: .nonPersistent())
         let context = WKWebExtensionContext(for: ext)
@@ -348,14 +380,19 @@ final class ExtensionRerunTests: XCTestCase {
             let web = WKWebView(frame: .zero, configuration: config)
             web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
             for _ in 0..<100 {
-                if !web.isLoading, (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+                if
+                    !web.isLoading,
+                    (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
                 try await Task.sleep(for: .milliseconds(50))
             }
             return web
         }
         func ran(_ web: WKWebView) async throws -> Int {
             try await Task.sleep(for: .milliseconds(400))
-            return Int(try await web.evaluateJavaScript("document.documentElement.dataset.ran || '0'") as? String ?? "0") ?? 0
+            return Int(
+                try await web
+                    .evaluateJavaScript("document.documentElement.dataset.ran || '0'") as? String ?? "0"
+            ) ?? 0
         }
         let a = try await open("a.test"), b = try await open("b.test")
         let startA = try await ran(a), startB = try await ran(b)

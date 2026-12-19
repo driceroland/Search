@@ -14,7 +14,10 @@ final class SpaceShortcutHintTests: XCTestCase {
     }
 
     func testTheKeyThatHoldsThem() {
-        let saved = (Store.settings.object(forKey: "spaces"), Store.settings.object(forKey: Preferences.spacesOnCommandKey))
+        let saved = (
+            Store.settings.object(forKey: "spaces"),
+            Store.settings.object(forKey: Preferences.spacesOnCommandKey)
+        )
         defer {
             Store.settings.set(saved.0, forKey: "spaces")
             Store.settings.set(saved.1, forKey: Preferences.spacesOnCommandKey)

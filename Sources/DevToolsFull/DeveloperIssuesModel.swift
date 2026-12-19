@@ -47,7 +47,9 @@ final class DeveloperIssuesModel: ObservableObject {
     @Published var showLowContrast = DevDefaults.store.bool(forKey: DeveloperIssuesModel.contrastKey) {
         didSet {
             DevDefaults.store.set(showLowContrast, forKey: Self.contrastKey)
-            if showLowContrast { contrastDue = true } else { contrastIssues = []; release(&contrastHolder) }
+            if showLowContrast { contrastDue = true } else { contrastIssues = []
+                release(&contrastHolder)
+            }
             recompute()
         }
     }
@@ -239,7 +241,10 @@ final class DeveloperIssuesModel: ObservableObject {
             // The old page's elements are gone with it.
             preserved += current().map { issue in
                 var issue = issue
-                issue.resources = issue.resources.map { var resource = $0; resource.element = nil; return resource }
+                issue.resources = issue.resources.map { var resource = $0
+                    resource.element = nil
+                    return resource
+                }
                 return issue
             }
             if preserved.count > 5_000 { preserved.removeFirst(preserved.count - 5_000) }
@@ -299,11 +304,22 @@ final class DeveloperIssuesModel: ObservableObject {
                 let id = item["requestId"] as? String
                 if let headers = item["isolation"] as? [String: String] {
                     isolationResponses.append(DeveloperIsolationResponse(
-                        requestID: id ?? "", url: url, type: item["type"] as? String ?? "", coop: headers["coop"],
-                        coep: headers["coep"], corp: headers["corp"], allowOrigin: headers["allowOrigin"]))
+                        requestID: id ?? "",
+                        url: url,
+                        type: item["type"] as? String ?? "",
+                        coop: headers["coop"],
+                        coep: headers["coep"],
+                        corp: headers["corp"],
+                        allowOrigin: headers["allowOrigin"]
+                    ))
                 }
                 guard let header = item["setCookie"] as? String else { continue }
-                let issues = DeveloperIssueRules.cookies(setCookie: header, responseURL: url, pageURL: page, requestID: id)
+                let issues = DeveloperIssueRules.cookies(
+                    setCookie: header,
+                    responseURL: url,
+                    pageURL: page,
+                    requestID: id
+                )
                 guard !issues.isEmpty else { continue }
                 cookieEntries.append(CookieEntry(requestID: id ?? "", url: url, issues: issues, time: now))
             }
@@ -321,10 +337,13 @@ final class DeveloperIssuesModel: ObservableObject {
     /// new script for the debugger). Nil when there is no scan of this
     /// document: none yet, or the page navigated and took the object.
     private func pageVersion(_ session: DeveloperToolsSession, target: String?) async -> Int? {
-        guard let state = stateHolder, state.target == target,
-              let reply = try? await session.command("Runtime.getProperties", [
-                  "objectId": state.objectID, "ownProperties": true,
-              ], targetID: target) else { return nil }
+        guard
+            let state = stateHolder,
+            state.target == target,
+            let reply = try? await session.command("Runtime.getProperties", [
+                "objectId": state.objectID,
+                "ownProperties": true,
+            ], targetID: target) else { return nil }
         let properties = reply["properties"] as? [[String: Any]] ?? reply["result"] as? [[String: Any]] ?? []
         let version = properties.first { $0["name"] as? String == "version" }?["value"] as? [String: Any]
         return (version?["value"] as? NSNumber)?.intValue
@@ -374,10 +393,16 @@ final class DeveloperIssuesModel: ObservableObject {
 
     /// Runs a scan script that returns {elements, data}, keeping the
     /// holder in the page and handing back the data.
-    private func scan(_ source: String, _ session: DeveloperToolsSession, target: String?) async throws -> (Holder, [String: Any]) {
+    private func scan(
+        _ source: String,
+        _ session: DeveloperToolsSession,
+        target: String?
+    ) async throws -> (Holder, [String: Any]) {
         let reply = try await session.command("Runtime.evaluate", [
-            "expression": source, "objectGroup": "search-issues",
-            "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
+            "expression": source,
+            "objectGroup": "search-issues",
+            "doNotPauseOnExceptionsAndMuteConsole": true,
+            "includeCommandLineAPI": false,
         ], targetID: target)
         if reply["wasThrown"] as? Bool == true {
             let description = (reply["result"] as? [String: Any])?["description"] as? String
@@ -387,7 +412,9 @@ final class DeveloperIssuesModel: ObservableObject {
             throw DeveloperCSSOverviewError("The page sent nothing back.")
         }
         let data = try await session.command("Runtime.callFunctionOn", [
-            "objectId": id, "functionDeclaration": "function() { return this.data; }", "returnByValue": true,
+            "objectId": id,
+            "functionDeclaration": "function() { return this.data; }",
+            "returnByValue": true,
         ], targetID: target)
         guard let value = (data["result"] as? [String: Any])?["value"] as? [String: Any] else {
             _ = try? await session.command("Runtime.releaseObject", ["objectId": id], targetID: target)
@@ -403,14 +430,18 @@ final class DeveloperIssuesModel: ObservableObject {
         formHolder = holder
         release(&stateHolder)
         if let state = try? await session.command("Runtime.callFunctionOn", [
-            "objectId": holder.objectID, "functionDeclaration": "function() { return this.state; }",
+            "objectId": holder.objectID,
+            "functionDeclaration": "function() { return this.state; }",
         ], targetID: target), let id = (state["result"] as? [String: Any])?["objectId"] as? String {
             stateHolder = Holder(scan: holder.scan, objectID: id, target: target)
         }
         scannedVersion = (data["version"] as? NSNumber)?.intValue ?? 0
         scannedTarget = .some(target)
         let snapshot = DeveloperFormSnapshot(raw: data)
-        formIssues = DeveloperIssueRules.forms(snapshot, scan: holder.scan) + DeveloperIssueRules.aria(snapshot, scan: holder.scan)
+        formIssues = DeveloperIssueRules.forms(snapshot, scan: holder.scan) + DeveloperIssueRules.aria(
+            snapshot,
+            scan: holder.scan
+        )
         crossOriginIsolated = snapshot.crossOriginIsolated
         recompute()
     }
@@ -430,7 +461,9 @@ final class DeveloperIssuesModel: ObservableObject {
     }
 
     private func release(_ holder: inout Holder?) {
-        guard let old = holder, let session else { holder = nil; return }
+        guard let old = holder, let session else { holder = nil
+            return
+        }
         holder = nil
         Task {
             // The form scan's watcher stops with its state (the other
@@ -471,8 +504,11 @@ final class DeveloperIssuesModel: ObservableObject {
             response.failed = failed.contains(response.requestID)
             return response
         }
-        return DeveloperIssueRules.isolation(document: document, responses: responses,
-                                             crossOriginIsolated: crossOriginIsolated)
+        return DeveloperIssueRules.isolation(
+            document: document,
+            responses: responses,
+            crossOriginIsolated: crossOriginIsolated
+        )
     }
 
     private func recompute() {
@@ -480,7 +516,9 @@ final class DeveloperIssuesModel: ObservableObject {
         if let session { issues = DeveloperIssueRules.link(issues, requests: session.requests.map { ($0.id, $0.url) }) }
         let include = options.includeThirdPartyCookies
         let next = DeveloperIssueRules.aggregate(issues, includeThirdParty: include)
-        if next != groups { groups = next; resolveMarks() }
+        if next != groups { groups = next
+            resolveMarks()
+        }
         let hiddenNow = DeveloperIssueRules.hiddenCount(issues, includeThirdParty: include)
         if hiddenNow != hidden { hidden = hiddenNow }
     }
@@ -509,13 +547,16 @@ final class DeveloperIssuesModel: ObservableObject {
     }
 
     private func node(_ element: DeveloperIssueElement) async -> Int? {
-        guard let session,
-              let holder = [formHolder, contrastHolder].compactMap({ $0 }).first(where: { $0.scan == element.scan }) else { return nil }
-        guard let reply = try? await session.command("Runtime.callFunctionOn", [
-            "objectId": holder.objectID,
-            "functionDeclaration": "function(index) { return this.elements[index] || null; }",
-            "arguments": [["value": element.index]],
-        ], targetID: holder.target),
+        guard
+            let session,
+            let holder = [formHolder, contrastHolder].compactMap({ $0 }).first(where: { $0.scan == element.scan })
+        else { return nil }
+        guard
+            let reply = try? await session.command("Runtime.callFunctionOn", [
+                "objectId": holder.objectID,
+                "functionDeclaration": "function(index) { return this.elements[index] || null; }",
+                "arguments": [["value": element.index]],
+            ], targetID: holder.target),
             let object = (reply["result"] as? [String: Any])?["objectId"] as? String else { return nil }
         let node = try? await session.command("DOM.requestNode", ["objectId": object], targetID: session.domTargetID)
         _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: holder.target)
@@ -545,25 +586,40 @@ final class DeveloperIssuesModel: ObservableObject {
                     }
                 }
             }
-            guard !Task.isCancelled, revision == self.session?.domRevision,
-                  root == self.session?.root, next != self.marks else { return }
+            guard
+                !Task.isCancelled,
+                revision == self.session?.domRevision,
+                root == self.session?.root,
+                next != self.marks else { return }
             self.marks = next
         }
     }
 
     private func scannedNodes(holder: Holder, indexes: [Int]) async -> [Int: Int] {
         guard let session, let list = try? await session.command("Runtime.callFunctionOn", [
-            "objectId": holder.objectID, "functionDeclaration": "function(indexes) { return indexes.map(i => this.elements[i] || null); }",
-            "arguments": [["value": indexes]], "doNotPauseOnExceptionsAndMuteConsole": true,
+            "objectId": holder.objectID,
+            "functionDeclaration": "function(indexes) { return indexes.map(i => this.elements[i] || null); }",
+            "arguments": [["value": indexes]],
+            "doNotPauseOnExceptionsAndMuteConsole": true,
         ], targetID: holder.target).object("result")?.string("objectId") else { return [:] }
-        let reply = try? await session.command("Runtime.getProperties", ["objectId": list, "ownProperties": true], targetID: holder.target)
+        let reply = try? await session.command(
+            "Runtime.getProperties",
+            ["objectId": list, "ownProperties": true],
+            targetID: holder.target
+        )
         let properties = reply?.objects("properties") ?? reply?.objects("result") ?? []
         var nodes: [Int: Int] = [:]
         for property in properties {
-            guard let position = property.string("name").flatMap(Int.init), indexes.indices.contains(position),
-                  let object = property.object("value")?.string("objectId") else { continue }
+            guard
+                let position = property.string("name").flatMap(Int.init),
+                indexes.indices.contains(position),
+                let object = property.object("value")?.string("objectId") else { continue }
             if !Task.isCancelled {
-                let result = try? await session.command("DOM.requestNode", ["objectId": object], targetID: session.domTargetID)
+                let result = try? await session.command(
+                    "DOM.requestNode",
+                    ["objectId": object],
+                    targetID: session.domTargetID
+                )
                 if let id = result?.int("nodeId"), id > 0 { nodes[indexes[position]] = id }
             }
             _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: holder.target)
@@ -584,7 +640,9 @@ final class DeveloperIssuesModel: ObservableObject {
     func hover(_ element: DeveloperIssueElement?) {
         hoverTask?.cancel()
         guard let session else { return }
-        guard let element else { session.hideHighlight(); return }
+        guard let element else { session.hideHighlight()
+            return
+        }
         hoverTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled, let node = await self?.node(element), !Task.isCancelled else { return }

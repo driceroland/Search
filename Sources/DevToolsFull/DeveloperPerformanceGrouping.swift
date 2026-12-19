@@ -64,8 +64,10 @@ struct DeveloperPerformanceTextFilter: Equatable {
         return Self.prune(nodes) { matches($0) }
     }
 
-    private static func prune(_ nodes: [DeveloperPerformanceNode],
-                              _ match: (String) -> Bool) -> [DeveloperPerformanceNode] {
+    private static func prune(
+        _ nodes: [DeveloperPerformanceNode],
+        _ match: (String) -> Bool
+    ) -> [DeveloperPerformanceNode] {
         nodes.compactMap { node in
             let children = prune(node.children, match)
             guard match(node.activity) || !children.isEmpty else { return nil }
@@ -147,24 +149,34 @@ extension DeveloperPerformanceProfile {
 
     /// Call tree under a grouping: a row per group holding the top-level
     /// activities in it.
-    func callTree(in range: ClosedRange<Double>, groupedBy grouping: DeveloperPerformanceGrouping) -> [DeveloperPerformanceNode] {
+    func callTree(
+        in range: ClosedRange<Double>,
+        groupedBy grouping: DeveloperPerformanceGrouping
+    ) -> [DeveloperPerformanceNode] {
         guard grouping != .none else { return callTree(in: range) }
         let keys = groupKeys(grouping)
         let roots = shown.filter { !$0.isHidden && $0.parent == nil && overlap($0, range) > 0 }.map(\.id)
         return grouped(roots, keys: keys) { key, members in
             let path = "#" + key
             return DeveloperPerformanceNode(
-                id: path, activity: key, category: shown[members[0]].category,
+                id: path,
+                activity: key,
+                category: shown[members[0]].category,
                 selfTime: members.reduce(0) { $0 + selfTime(shown[$1], in: range) },
                 totalTime: members.reduce(0) { $0 + overlap(shown[$1], range) },
-                children: tree(members, path: path, in: range, depth: 1), isGroup: true)
+                children: tree(members, path: path, in: range, depth: 1),
+                isGroup: true
+            )
         }
         .sorted { $0.totalTime != $1.totalTime ? $0.totalTime > $1.totalTime : $0.activity < $1.activity }
     }
 
     /// Bottom-up under a grouping: a row per group holding the activities
     /// in it, each opening on its callers.
-    func bottomUp(in range: ClosedRange<Double>, groupedBy grouping: DeveloperPerformanceGrouping) -> [DeveloperPerformanceNode] {
+    func bottomUp(
+        in range: ClosedRange<Double>,
+        groupedBy grouping: DeveloperPerformanceGrouping
+    ) -> [DeveloperPerformanceNode] {
         guard grouping != .none else { return bottomUp(in: range) }
         let keys = groupKeys(grouping)
         let leaves = shown.filter { !$0.isHidden && overlap($0, range) > 0 }.map(\.id)
@@ -181,15 +193,23 @@ extension DeveloperPerformanceProfile {
                 return sum + overlap(shown[id], range)
             }
             return DeveloperPerformanceNode(
-                id: path, activity: key, category: shown[members[0]].category,
-                selfTime: members.reduce(0) { $0 + selfTime(shown[$1], in: range) }, totalTime: total,
-                children: callers(members.map { (leaf: $0, at: $0) }, path: path, in: range, depth: 1), isGroup: true)
+                id: path,
+                activity: key,
+                category: shown[members[0]].category,
+                selfTime: members.reduce(0) { $0 + selfTime(shown[$1], in: range) },
+                totalTime: total,
+                children: callers(members.map { (leaf: $0, at: $0) }, path: path, in: range, depth: 1),
+                isGroup: true
+            )
         }
         .sorted { $0.selfTime != $1.selfTime ? $0.selfTime > $1.selfTime : $0.activity < $1.activity }
     }
 
-    private func grouped(_ ids: [Int], keys: [String],
-                         _ make: (String, [Int]) -> DeveloperPerformanceNode) -> [DeveloperPerformanceNode] {
+    private func grouped(
+        _ ids: [Int],
+        keys: [String],
+        _ make: (String, [Int]) -> DeveloperPerformanceNode
+    ) -> [DeveloperPerformanceNode] {
         var groups: [String: [Int]] = [:]
         var order: [String] = []
         for id in ids {
@@ -205,8 +225,10 @@ extension DeveloperPerformanceProfile {
     /// before). Root first: the heaviest callers above the chosen row,
     /// the rows of `path`, then the heaviest callees of the top-level
     /// activity below it.
-    func heaviestStack(through path: [DeveloperPerformanceNode],
-                       in range: ClosedRange<Double>) -> [DeveloperPerformanceStackFrame] {
+    func heaviestStack(
+        through path: [DeveloperPerformanceNode],
+        in range: ClosedRange<Double>
+    ) -> [DeveloperPerformanceStackFrame] {
         let rows = path.filter { !$0.isGroup }
         guard let chosen = rows.last, let leaf = rows.first else { return [] }
         var above: [DeveloperPerformanceNode] = []
@@ -219,14 +241,27 @@ extension DeveloperPerformanceProfile {
         }
         var frames: [(activity: String, category: DeveloperPerformanceCategory, total: Double, chosen: Bool)] = []
         for caller in above.reversed() {
-            frames.append((activity: caller.activity, category: caller.category, total: caller.totalTime, chosen: false))
+            frames.append((
+                activity: caller.activity,
+                category: caller.category,
+                total: caller.totalTime,
+                chosen: false
+            ))
         }
         for (index, row) in rows.enumerated().reversed() {
-            frames.append((activity: row.activity, category: row.category, total: row.totalTime, chosen: index == rows.count - 1))
+            frames.append((
+                activity: row.activity,
+                category: row.category,
+                total: row.totalTime,
+                chosen: index == rows.count - 1
+            ))
         }
         // Below: what the top-level activity's outermost records called most.
         var current = shown.filter {
-            !$0.isHidden && $0.activity == leaf.activity && overlap($0, range) > 0 && !hasAncestor($0, activity: leaf.activity)
+            !$0.isHidden && $0.activity == leaf.activity && overlap($0, range) > 0 && !hasAncestor(
+                $0,
+                activity: leaf.activity
+            )
         }.map(\.id)
         var depth = 0
         while depth < 64 {
@@ -238,15 +273,27 @@ extension DeveloperPerformanceProfile {
                     members[shown[child].activity, default: []].append(child)
                 }
             }
-            guard let heaviest = totals.max(by: { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }),
-                  let ids = members[heaviest.key], let first = ids.first else { break }
-            frames.append((activity: heaviest.key, category: shown[first].category, total: heaviest.value, chosen: false))
+            guard
+                let heaviest = totals.max(by: { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }),
+                let ids = members[heaviest.key],
+                let first = ids.first else { break }
+            frames.append((
+                activity: heaviest.key,
+                category: shown[first].category,
+                total: heaviest.value,
+                chosen: false
+            ))
             current = ids
             depth += 1
         }
         return frames.enumerated().map { index, frame in
-            DeveloperPerformanceStackFrame(id: index, activity: frame.activity, category: frame.category,
-                                           totalTime: frame.total, isSelected: frame.chosen)
+            DeveloperPerformanceStackFrame(
+                id: index,
+                activity: frame.activity,
+                category: frame.category,
+                totalTime: frame.total,
+                isSelected: frame.chosen
+            )
         }
     }
 

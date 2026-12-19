@@ -36,14 +36,28 @@ final class ScriptProfilesTests: XCTestCase {
         let specifier = try XCTUnwrap(renamed.objectSpecifier as? NSUniqueIDSpecifier)
         XCTAssertEqual(specifier.key, "scriptProfiles")
         XCTAssertEqual(specifier.uniqueID as? String, work.id.uuidString)
-        XCTAssertEqual((specifier.objectsByEvaluating(withContainers: NSApplication.shared) as? ScriptProfile)?.profileID, work.id)
+        XCTAssertEqual(
+            (specifier.objectsByEvaluating(withContainers: NSApplication.shared) as? ScriptProfile)?.profileID,
+            work.id
+        )
         // `profile "Script Renamed"` finds it; `profile "Nope"` finds
         // nothing, which a script gets as "Can't get profile".
-        let byName = NSNameSpecifier(containerClassDescription: app, containerSpecifier: nil,
-                                     key: "scriptProfiles", name: "Script Renamed")
-        XCTAssertEqual((byName.objectsByEvaluating(withContainers: NSApplication.shared) as? ScriptProfile)?.profileID, work.id)
-        let unknown = NSNameSpecifier(containerClassDescription: app, containerSpecifier: nil,
-                                      key: "scriptProfiles", name: "Nope")
+        let byName = NSNameSpecifier(
+            containerClassDescription: app,
+            containerSpecifier: nil,
+            key: "scriptProfiles",
+            name: "Script Renamed"
+        )
+        XCTAssertEqual(
+            (byName.objectsByEvaluating(withContainers: NSApplication.shared) as? ScriptProfile)?.profileID,
+            work.id
+        )
+        let unknown = NSNameSpecifier(
+            containerClassDescription: app,
+            containerSpecifier: nil,
+            key: "scriptProfiles",
+            name: "Nope"
+        )
         XCTAssertNil(unknown.objectsByEvaluating(withContainers: NSApplication.shared))
     }
 

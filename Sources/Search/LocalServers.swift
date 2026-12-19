@@ -52,9 +52,13 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
 
     /// The server's own address for one of ours.
     nonisolated static func target(_ url: URL) -> URL? {
-        guard url.scheme?.lowercased() == scheme, let host = url.host(percentEncoded: false), reaches(host),
-              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.user == nil, parts.password == nil
+        guard
+            url.scheme?.lowercased() == scheme,
+            let host = url.host(percentEncoded: false),
+            reaches(host),
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            parts.user == nil,
+            parts.password == nil
         else { return nil }
         parts.scheme = "http"
         return parts.url
@@ -63,9 +67,13 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     /// Whether a request with this Origin, from the page at `page`, is the
     /// page's own: an https site's, and not a frame of another's.
     nonisolated static func own(origin: String?, page: URL?) -> Bool {
-        guard let origin = origin.flatMap(URL.init(string:)), let page,
-              origin.scheme?.lowercased() == "https", page.scheme?.lowercased() == "https",
-              let host = origin.host()?.lowercased(), !host.isEmpty
+        guard
+            let origin = origin.flatMap(URL.init(string:)),
+            let page,
+            origin.scheme?.lowercased() == "https",
+            page.scheme?.lowercased() == "https",
+            let host = origin.host()?.lowercased(),
+            !host.isEmpty
         else { return false }
         return host == page.host()?.lowercased() && (origin.port ?? 443) == (page.port ?? 443)
     }
@@ -154,8 +162,11 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
         let origin = task.request.value(forHTTPHeaderField: "Origin")
         // Asked again for every request: the switch turned off counts at once
         // on a page already open.
-        guard let url = task.request.url, let target = Self.target(url), Self.own(origin: origin, page: webView.url),
-              DevMode.shared.reachesLocal(webView.url, shy: !webView.configuration.websiteDataStore.isPersistent)
+        guard
+            let url = task.request.url,
+            let target = Self.target(url),
+            Self.own(origin: origin, page: webView.url),
+            DevMode.shared.reachesLocal(webView.url, shy: !webView.configuration.websiteDataStore.isPersistent)
         else {
             task.didFailWithError(URLError(.noPermissionsToReadFile))
             return
@@ -198,8 +209,14 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     // MARK: - CORS's preflight
 
     /// What only the browser says itself: a page can't set these.
-    nonisolated private static let plain: Set<String> = [
-        "accept-encoding", "user-agent", "origin", "referer", "host", "connection", "content-length",
+    private nonisolated static let plain: Set<String> = [
+        "accept-encoding",
+        "user-agent",
+        "origin",
+        "referer",
+        "host",
+        "connection",
+        "content-length",
     ]
 
     /// Whether a header a page may set goes without asking: Fetch's
@@ -217,7 +234,8 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
         case "accept": return !unsafe
         case "accept-language", "content-language": return words
         case "content-type":
-            let type = value.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+            let type = value.split(separator: ";").first
+                .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
             return !unsafe && ["text/plain", "multipart/form-data", "application/x-www-form-urlencoded"].contains(type)
         case "cache-control": return ["no-cache", "max-age=0"].contains(value.lowercased())
         case "pragma": return value.lowercased() == "no-cache"
@@ -245,7 +263,10 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
         ask.setValue("*/*", forHTTPHeaderField: "Accept")
         ask.setValue(request.value(forHTTPHeaderField: "Origin"), forHTTPHeaderField: "Origin")
         ask.setValue(method, forHTTPHeaderField: "Access-Control-Request-Method")
-        if !headers.isEmpty { ask.setValue(headers.joined(separator: ","), forHTTPHeaderField: "Access-Control-Request-Headers") }
+        if !headers.isEmpty { ask.setValue(
+            headers.joined(separator: ","),
+            forHTTPHeaderField: "Access-Control-Request-Headers"
+        ) }
         return ask
     }
 
@@ -254,15 +275,18 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
     /// request itself.
     nonisolated static func agrees(_ response: HTTPURLResponse, to request: URLRequest) -> Bool {
         func list(_ name: String) -> [String] {
-            (response.value(forHTTPHeaderField: name) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            (response.value(forHTTPHeaderField: name) ?? "").split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
         }
-        guard (200..<300).contains(response.statusCode),
-              let origin = response.value(forHTTPHeaderField: "Access-Control-Allow-Origin"),
-              origin == "*" || origin == request.value(forHTTPHeaderField: "Origin")
+        guard
+            (200..<300).contains(response.statusCode),
+            let origin = response.value(forHTTPHeaderField: "Access-Control-Allow-Origin"),
+            origin == "*" || origin == request.value(forHTTPHeaderField: "Origin")
         else { return false }
         let method = request.httpMethod ?? "GET"
         let methods = list("Access-Control-Allow-Methods")
-        guard ["GET", "HEAD", "POST"].contains(method) || methods.contains(method) || methods.contains("*") else { return false }
+        guard ["GET", "HEAD", "POST"].contains(method) || methods.contains(method) || methods.contains("*")
+        else { return false }
         let headers = Set(list("Access-Control-Allow-Headers").map { $0.lowercased() })
         // Authorization has to be named: * doesn't cover it.
         return asked(request).allSatisfy { headers.contains($0) || ($0 != "authorization" && headers.contains("*")) }
@@ -270,13 +294,24 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
 }
 
 extension LocalServers: @preconcurrency URLSessionDataDelegate {
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard let exchange = exchange(of: dataTask), let http = response as? HTTPURLResponse, let url = exchange.task.request.url
-        else { completionHandler(.cancel); return }
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard
+            let exchange = exchange(of: dataTask),
+            let http = response as? HTTPURLResponse,
+            let url = exchange.task.request.url
+        else { completionHandler(.cancel)
+            return
+        }
         if exchange.asking {
             completionHandler(.cancel)
-            guard Self.agrees(http, to: exchange.request) else { fail(exchange, URLError(.noPermissionsToReadFile)); return }
+            guard Self.agrees(http, to: exchange.request) else { fail(exchange, URLError(.noPermissionsToReadFile))
+                return
+            }
             exchange.asking = false
             send(exchange.request, for: exchange)
             return
@@ -284,14 +319,24 @@ extension LocalServers: @preconcurrency URLSessionDataDelegate {
         // Already unpacked by URLSession, so neither is true any more; and
         // what it sets is kept nowhere.
         var headers = http.allHeaderFields as? [String: String] ?? [:]
-        for name in headers.keys where ["content-encoding", "content-length", "set-cookie", "cache-control"].contains(name.lowercased()) {
+        for name in headers.keys
+            where ["content-encoding", "content-length", "set-cookie", "cache-control"].contains(name.lowercased())
+        {
             headers[name] = nil
         }
         // WebKit takes an answer from a scheme of ours as fresh for good: the
         // same GET a while later was never asked again.
         headers["Cache-Control"] = "no-store"
-        guard let answer = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)
-        else { completionHandler(.cancel); fail(exchange, URLError(.badServerResponse)); return }
+        guard let answer = HTTPURLResponse(
+            url: url,
+            statusCode: http.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: headers
+        )
+        else { completionHandler(.cancel)
+            fail(exchange, URLError(.badServerResponse))
+            return
+        }
         exchange.task.didReceive(answer)
         completionHandler(.allow)
     }
@@ -303,16 +348,25 @@ extension LocalServers: @preconcurrency URLSessionDataDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         // A preflight's own end is nobody's: by then its request is the one kept.
         guard let exchange = exchange(of: task) else { return }
-        if let error { fail(exchange, error); return }
+        if let error { fail(exchange, error)
+            return
+        }
         open.removeValue(forKey: ObjectIdentifier(exchange.task))
         exchange.task.didFinish()
     }
 
     /// Only within the same server: a hop elsewhere would take the page
     /// somewhere it was never let reach. A preflight follows none.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let exchange = exchange(of: task) else { completionHandler(nil); return }
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let exchange = exchange(of: task) else { completionHandler(nil)
+            return
+        }
         let from = exchange.request.url, to = request.url
         guard !exchange.asking, to?.scheme == "http", to?.host() == from?.host(), to?.port == from?.port else {
             completionHandler(nil)

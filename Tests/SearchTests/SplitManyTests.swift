@@ -65,12 +65,18 @@ final class SplitManyTests: XCTestCase {
 
     func testAnOldTwoPageRecordStillReads() throws {
         // The first shape Split View was written in on main.
-        let first = try JSONDecoder().decode(Session.Split.self, from: Data(#"{"left":0,"right":1,"fraction":0.3}"#.utf8))
+        let first = try JSONDecoder().decode(
+            Session.Split.self,
+            from: Data(#"{"left":0,"right":1,"fraction":0.3}"#.utf8)
+        )
         XCTAssertEqual(first.tabs, [0, 1])
         XCTAssertEqual(first.sizes, [0.3, 0.7])
         XCTAssertEqual(first.axis, .horizontal)
         // The shape 1.0.x writes for a pair.
-        let pair = try JSONDecoder().decode(Session.Split.self, from: Data(#"{"tabs":[2,3],"axis":"horizontal","sizes":[0.4,0.6],"focused":3}"#.utf8))
+        let pair = try JSONDecoder().decode(
+            Session.Split.self,
+            from: Data(#"{"tabs":[2,3],"axis":"horizontal","sizes":[0.4,0.6],"focused":3}"#.utf8)
+        )
         XCTAssertEqual(pair.tabs, [2, 3])
         XCTAssertEqual(pair.sizes, [0.4, 0.6])
         XCTAssertEqual(pair.focused, 3)
@@ -128,7 +134,11 @@ final class SplitManyTests: XCTestCase {
             browser.pair(t[4], with: t[3], onLeft: false)
             browser.openInSplit(t[4])
             XCTAssertNil(browser.split(for: t[4]), "nothing joins a full split")
-            XCTAssertEqual(browser.split(for: t[0])?.tabs, [t[0].id, t[1].id, t[2].id, t[3].id], "and it is left as it was")
+            XCTAssertEqual(
+                browser.split(for: t[0])?.tabs,
+                [t[0].id, t[1].id, t[2].id, t[3].id],
+                "and it is left as it was"
+            )
         }
     }
 
@@ -171,8 +181,11 @@ final class SplitManyTests: XCTestCase {
             XCTAssertEqual(browser.recentlyClosed.count, 1, "one entry")
             browser.reopen()
             let split = try XCTUnwrap(browser.splits.first, "a split again")
-            XCTAssertEqual(split.tabs.compactMap { id in browser.tabs.first { $0.id == id }?.address },
-                           [t[1], t[2], t[3]].compactMap(\.address), "the three, in their order")
+            XCTAssertEqual(
+                split.tabs.compactMap { id in browser.tabs.first { $0.id == id }?.address },
+                [t[1], t[2], t[3]].compactMap(\.address),
+                "the three, in their order"
+            )
         }
     }
 

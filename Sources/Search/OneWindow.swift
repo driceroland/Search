@@ -91,8 +91,12 @@ enum OneWindow {
     /// Never ordered in, never one in full screen; its top left stays
     /// where it was.
     static func fit(_ window: NSWindow, to onScreen: NSWindow) {
-        guard window !== onScreen, !window.styleMask.contains(.fullScreen), let size = onScreen.contentView?.frame.size,
-              let content = window.contentView?.frame.size, content != size else { return }
+        guard
+            window !== onScreen,
+            !window.styleMask.contains(.fullScreen),
+            let size = onScreen.contentView?.frame.size,
+            let content = window.contentView?.frame.size,
+            content != size else { return }
         let id = ObjectIdentifier(window)
         if ownFrames[id] == nil { ownFrames[id] = window.frame }
         var frame = window.frame
@@ -189,7 +193,13 @@ enum OneWindow {
     /// fallback: the one leaving comes out of full screen first, on
     /// screen, and the one coming goes into it in its place, macOS's
     /// animation both ways.
-    static func swap(_ window: NSWindow, over old: NSWindow?, leaving: @escaping () -> Bool, coming: @escaping () -> Bool, rehost: (() -> Void)? = nil) {
+    static func swap(
+        _ window: NSWindow,
+        over old: NSWindow?,
+        leaving: @escaping () -> Bool,
+        coming: @escaping () -> Bool,
+        rehost: (() -> Void)? = nil
+    ) {
         guard let old, old.styleMask.contains(.fullScreen) else {
             return place(window, over: old, full: false, leaving: leaving)
         }
@@ -342,8 +352,13 @@ extension Browsers {
             // A hidden probe: nothing is ordered in (see show), only out.
             old?.orderOut(nil)
         } else {
-            OneWindow.swap(window, over: old, leaving: { current.tucked }, coming: { !next.tucked },
-                           rehost: trade ? { rehost(next, over: current) } : nil)
+            OneWindow.swap(
+                window,
+                over: old,
+                leaving: { current.tucked },
+                coming: { !next.tucked },
+                rehost: trade ? { rehost(next, over: current) } : nil
+            )
         }
         becameKey(next)
         save()
@@ -360,7 +375,10 @@ extension Browsers {
             }
             // From its own frame, not the full-screen size a fit gave it.
             OneWindow.unfit(window)
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: window.frame.minX, y: window.frame.maxY)))
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(
+                x: window.frame.minX,
+                y: window.frame.maxY
+            )))
             OneWindow.untuck(browser)
         }
         save()
@@ -379,9 +397,10 @@ private final class FullScreenTurn {
         let turn = FullScreenTurn()
         turn.then = then
         let name = entering ? NSWindow.didEnterFullScreenNotification : NSWindow.didExitFullScreenNotification
-        turn.token = NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak turn] _ in
-            MainActor.assumeIsolated { turn?.done() }
-        }
+        turn.token = NotificationCenter.default
+            .addObserver(forName: name, object: window, queue: .main) { [weak turn] _ in
+                MainActor.assumeIsolated { turn?.done() }
+            }
         waiting.append(turn)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak turn] in turn?.done() }
     }
@@ -412,7 +431,9 @@ extension Browser {
     func profileBeyond(_ step: Int) -> UUID? {
         guard merges else { return nil }
         let list = Profiles.shared.list
-        guard let at = list.firstIndex(where: { $0.id == profileID }), list.indices.contains(at + step) else { return nil }
+        guard
+            let at = list.firstIndex(where: { $0.id == profileID }),
+            list.indices.contains(at + step) else { return nil }
         return list[at + step].id
     }
 
@@ -451,7 +472,9 @@ enum FrameHold {
         release(key)
         let until = ProcessInfo.processInfo.systemUptime + span
         let watch = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResizeNotification, object: window, queue: nil
+            forName: NSWindow.didResizeNotification,
+            object: window,
+            queue: nil
         ) { [weak window] _ in
             MainActor.assumeIsolated {
                 guard let window else { return }
@@ -460,7 +483,10 @@ enum FrameHold {
         }
         held[key] = (frame, until, watch)
         DispatchQueue.main.asyncAfter(deadline: .now() + span) { [weak window] in
-            guard let window, let kept = held[ObjectIdentifier(window)], kept.until <= ProcessInfo.processInfo.systemUptime + 0.01 else { return }
+            guard
+                let window,
+                let kept = held[ObjectIdentifier(window)],
+                kept.until <= ProcessInfo.processInfo.systemUptime + 0.01 else { return }
             restore(window)
             release(ObjectIdentifier(window))
         }
@@ -471,8 +497,11 @@ enum FrameHold {
     static func restore(_ window: NSWindow) {
         let key = ObjectIdentifier(window)
         guard let kept = held[key] else { return }
-        guard ProcessInfo.processInfo.systemUptime <= kept.until, !window.inLiveResize,
-              !window.styleMask.contains(.fullScreen) else {
+        guard
+            ProcessInfo.processInfo.systemUptime <= kept.until,
+            !window.inLiveResize,
+            !window.styleMask.contains(.fullScreen)
+        else {
             release(key)
             return
         }

@@ -40,8 +40,12 @@ enum SourceSearch {
     /// itself listed at the same address). Content scripts and scripts
     /// with no address only with Settings › Preferences › Sources ›
     /// Search in anonymous and content scripts on.
-    static func files(resources: [SourceResource], contentScripts: [SourceResource],
-                      authored: [SourceResource], includeContentScripts: Bool = true) -> [SourceResource] {
+    static func files(
+        resources: [SourceResource],
+        contentScripts: [SourceResource],
+        authored: [SourceResource],
+        includeContentScripts: Bool = true
+    ) -> [SourceResource] {
         let page = resources.filter {
             ["Script", "Stylesheet", "Document"].contains($0.type) && (includeContentScripts || !$0.url.isEmpty)
         } + (includeContentScripts ? contentScripts : [])
@@ -60,8 +64,13 @@ enum SourceSearch {
 
     /// The lines of `text` that match, each once with all its matches, up
     /// to `limit` lines.
-    static func find(_ query: String, in text: String, caseSensitive: Bool, regex: Bool,
-                     limit: Int = 1_000) throws -> [Match] {
+    static func find(
+        _ query: String,
+        in text: String,
+        caseSensitive: Bool,
+        regex: Bool,
+        limit: Int = 1_000
+    ) throws -> [Match] {
         guard !query.isEmpty else { return [] }
         let expression = try expression(query, caseSensitive: caseSensitive, regex: regex)
         let string = text as NSString
@@ -74,15 +83,19 @@ enum SourceSearch {
             if byLine.last?.line == lineIndex {
                 byLine[byLine.count - 1].ranges.append(range)
             } else {
-                if byLine.count >= limit { halt.pointee = true; return }
+                if byLine.count >= limit { halt.pointee = true
+                    return
+                }
                 byLine.append((lineIndex, [range]))
             }
         }
         return byLine.map { item in
             let start = starts[item.line]
             var end = item.line + 1 < starts.count ? starts[item.line + 1] : string.length
-            while end > start, let scalar = UnicodeScalar(string.character(at: end - 1)),
-                  CharacterSet.newlines.contains(scalar) { end -= 1 }
+            while
+                end > start,
+                let scalar = UnicodeScalar(string.character(at: end - 1)),
+                CharacterSet.newlines.contains(scalar) { end -= 1 }
             let line = string.substring(with: NSRange(location: start, length: end - start)) as NSString
             var lead = 0
             while lead < line.length, line.character(at: lead) == 32 || line.character(at: lead) == 9 { lead += 1 }
@@ -152,10 +165,15 @@ final class DeveloperSourcesSearchModel: ObservableObject {
     /// source maps name (only while source maps are on).
     private var files: [SourceResource] {
         guard let session else { return [] }
-        return SourceSearch.files(resources: session.resources, contentScripts: session.contentScripts,
-                                  authored: session.sourceMaps.authoredResources,
-                                  includeContentScripts: DeveloperSourcesPreferences.bool(
-                                      DeveloperSourcesPreferences.searchContentScriptsKey, default: false))
+        return SourceSearch.files(
+            resources: session.resources,
+            contentScripts: session.contentScripts,
+            authored: session.sourceMaps.authoredResources,
+            includeContentScripts: DeveloperSourcesPreferences.bool(
+                DeveloperSourcesPreferences.searchContentScriptsKey,
+                default: false
+            )
+        )
     }
 
     func search() {
@@ -184,7 +202,10 @@ final class DeveloperSourcesSearchModel: ObservableObject {
             for resource in files {
                 guard let self, !Task.isCancelled else { return }
                 guard let text = await self.content(of: resource), !Task.isCancelled else { continue }
-                let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[SourceSearch.Match], Error> in
+                let outcome = await Task.detached(priority: .userInitiated) { () -> Result<
+                    [SourceSearch.Match],
+                    Error
+                > in
                     Result { try SourceSearch.find(query, in: text, caseSensitive: caseSensitive, regex: regex) }
                 }.value
                 guard !Task.isCancelled else { return }
@@ -234,12 +255,15 @@ final class DeveloperSourcesSearchModel: ObservableObject {
         } else if let saved = DeveloperLocalOverrides.shared.activeContent(for: resource.url) {
             text = saved
         } else if resource.type == "ContentScript" {
-            text = (try? await session.command("Debugger.getScriptSource", ["scriptId": resource.frame]))?["scriptSource"] as? String
+            text = (try? await session.command(
+                "Debugger.getScriptSource",
+                ["scriptId": resource.frame]
+            ))?["scriptSource"] as? String
         } else {
             text = (try? await session.evaluateInFrontend("""
-                const result = await searchInspector.command("Page.getResourceContent", resource);
-                return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
-                """, ["resource": ["frameId": resource.frame, "url": resource.url]])) as? String
+            const result = await searchInspector.command("Page.getResourceContent", resource);
+            return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
+            """, ["resource": ["frameId": resource.frame, "url": resource.url]])) as? String
         }
         if let text { contents[resource.id] = text }
         return text
@@ -313,8 +337,10 @@ struct DeveloperSourcesSearchView: View {
             Text(label).font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(isOn.wrappedValue ? Palette.ink : .secondary)
                 .frame(width: 22, height: 20)
-                .background(isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

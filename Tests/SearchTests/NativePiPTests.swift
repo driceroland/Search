@@ -249,7 +249,10 @@ final class NativePiPTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
 
         let window = SpaceWindow(
-            contentRect: NSRect(origin: NSScreen.screens.first?.frame.origin ?? .zero, size: NSSize(width: 640, height: 360)),
+            contentRect: NSRect(
+                origin: NSScreen.screens.first?.frame.origin ?? .zero,
+                size: NSSize(width: 640, height: 360)
+            ),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -359,7 +362,10 @@ final class NativePiPTests: XCTestCase {
         defer { other.closeAll() }
         Front.shared.set(other)
         browser.appBack()
-        XCTAssertTrue(browser.liftedAway, "Activating Search through another window leaves PiP out while the source is covered")
+        XCTAssertTrue(
+            browser.liftedAway,
+            "Activating Search through another window leaves PiP out while the source is covered"
+        )
         browser.windowReturned(appActive: true)
         XCTAssertTrue(browser.liftedAway, "A return notification leaves PiP out while the source is covered")
         window.fakeOcclusion = .visible

@@ -30,10 +30,16 @@ enum DeveloperScriptProfile {
 
     static let rangeLimit = 8_000
 
-    static func timings(_ traces: [[String: Any]], within timeline: [DeveloperToolsSession.Timing]) -> [DeveloperToolsSession.Timing] {
+    static func timings(
+        _ traces: [[String: Any]],
+        within timeline: [DeveloperToolsSession.Timing]
+    ) -> [DeveloperToolsSession.Timing] {
         let samples = traces.compactMap { trace -> Sample? in
-            guard let time = trace["timestamp"] as? Double, time.isFinite,
-                  let frames = trace["stackFrames"] as? [[String: Any]], !frames.isEmpty else { return nil }
+            guard
+                let time = trace["timestamp"] as? Double,
+                time.isFinite,
+                let frames = trace["stackFrames"] as? [[String: Any]],
+                !frames.isEmpty else { return nil }
             // WebKit supplies the currently executing frame first.
             return Sample(time: time, frames: frames.reversed().map(Frame.init))
         }.sorted { $0.time < $1.time }
@@ -66,7 +72,9 @@ enum DeveloperScriptProfile {
             if previousScript == parent?.id {
                 while common < min(openRanges.count, sample.frames.count) {
                     let open = openRanges[common]
-                    guard ranges[open].frame == sample.frames[common], ranges[open].end >= start - 0.000_001 else { break }
+                    guard
+                        ranges[open].frame == sample.frames[common],
+                        ranges[open].end >= start - 0.000_001 else { break }
                     ranges[open].end = end
                     common += 1
                 }
@@ -76,8 +84,12 @@ enum DeveloperScriptProfile {
             // (deeper) ones start, so the whole recording stays covered.
             for depth in common..<sample.frames.count where ranges.count < Self.rangeLimit {
                 openRanges.append(ranges.count)
-                ranges.append(Range(frame: sample.frames[depth], start: start, end: end,
-                                    depth: (parent?.depth ?? -1) + 1 + depth))
+                ranges.append(Range(
+                    frame: sample.frames[depth],
+                    start: start,
+                    end: end,
+                    depth: (parent?.depth ?? -1) + 1 + depth
+                ))
             }
             previousScript = parent?.id
         }
@@ -106,10 +118,12 @@ struct DeveloperLineProfile: Equatable {
         let start = recording?.start ?? 0
         let end = recording?.end ?? .infinity
         let samples = traces.compactMap { trace -> (time: Double, top: [String: Any])? in
-            guard let time = trace["timestamp"] as? Double, time.isFinite,
-                  let top = (trace["stackFrames"] as? [[String: Any]])?.first(where: {
-                      !(($0["url"] as? String) ?? "").isEmpty && (($0["line"] as? Int) ?? 0) > 0
-                  }) else { return nil }
+            guard
+                let time = trace["timestamp"] as? Double,
+                time.isFinite,
+                let top = (trace["stackFrames"] as? [[String: Any]])?.first(where: {
+                    !(($0["url"] as? String) ?? "").isEmpty && (($0["line"] as? Int) ?? 0) > 0
+                }) else { return nil }
             return (time, top)
         }.sorted { $0.time < $1.time }
         for (index, sample) in samples.enumerated() {
@@ -129,8 +143,11 @@ struct DeveloperLineProfile: Equatable {
     /// it through `original` (0-based lines and columns in and out).
     /// `shown` places an original line (1-based) and column (0-based) in
     /// the lines shown, a pretty-printed file's.
-    func lines(of url: String, original: ((String, Int, Int) -> DeveloperSourceMap.Original?)?,
-               shown: (Int, Int) -> Int) -> [Int: Double] {
+    func lines(
+        of url: String,
+        original: ((String, Int, Int) -> DeveloperSourceMap.Original?)?,
+        shown: (Int, Int) -> Int
+    ) -> [Int: Double] {
         var lines: [Int: Double] = [:]
         for (script, places) in times {
             let own = DeveloperSourceMaps.key(script) == DeveloperSourceMaps.key(url)
@@ -138,7 +155,9 @@ struct DeveloperLineProfile: Equatable {
             for (place, ms) in places {
                 var at = place
                 if !own {
-                    guard let mapped = original?(script, place.line - 1, place.column), mapped.url == url else { continue }
+                    guard
+                        let mapped = original?(script, place.line - 1, place.column),
+                        mapped.url == url else { continue }
                     at = SourceBreakpoint(line: mapped.line + 1, column: mapped.column)
                 }
                 lines[shown(at.line, at.column), default: 0] += ms

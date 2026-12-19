@@ -36,7 +36,8 @@ final class DeveloperDOMTreeModel: ObservableObject {
         var label: String {
             guard let index else { return "#adopted-style-sheets" }
             guard let rules else { return "<style> sheet \(index + 1), rules not readable" }
-            return "<style>" + String(DeveloperToolsSession.DOMNode.collapsed(rules.joined(separator: " ")).prefix(400)) + "</style>"
+            return "<style>" +
+                String(DeveloperToolsSession.DOMNode.collapsed(rules.joined(separator: " ")).prefix(400)) + "</style>"
         }
     }
 
@@ -101,9 +102,14 @@ final class DeveloperDOMTreeModel: ObservableObject {
     func rebuild() {
         guard let session else { return }
         let elements = session.elements
-        let next = Self.flatten(nodes: session.nodes, root: session.root, expanded: session.expanded,
-                                comments: DeveloperElementsSettings.showHTMLComments,
-                                adopted: elements.adoptedSheets, adoptedOpen: elements.adoptedOpen)
+        let next = Self.flatten(
+            nodes: session.nodes,
+            root: session.root,
+            expanded: session.expanded,
+            comments: DeveloperElementsSettings.showHTMLComments,
+            adopted: elements.adoptedSheets,
+            adoptedOpen: elements.adoptedOpen
+        )
         loadAdoptedSheets(next, session)
         rebuilds += 1
         guard next != rows else { return }
@@ -117,7 +123,9 @@ final class DeveloperDOMTreeModel: ObservableObject {
             let columns = Self.columns(row)
             // Indent counts as columns too: 12 pt is about two.
             let extent = row.depth * 2 + columns
-            if extent > widestExtent { widestExtent = extent; widest = (row.depth, columns) }
+            if extent > widestExtent { widestExtent = extent
+                widest = (row.depth, columns)
+            }
         }
         self.deepest = deepest
         self.widest = widest
@@ -143,15 +151,24 @@ final class DeveloperDOMTreeModel: ObservableObject {
             loadingSheets = []
             if !elements.adoptedSheets.isEmpty { elements.adoptedSheets = [:] }
         }
-        let roots = Set(rows.lazy.filter { $0.sheet == nil && $0.expanded && ($0.node.type == 9 || $0.node.shadowRootType != nil) }.map(\.id))
+        let roots = Set(
+            rows.lazy
+                .filter { $0.sheet == nil && $0.expanded && ($0.node.type == 9 || $0.node.shadowRootType != nil) }
+                .map(\.id)
+        )
         let kept = elements.adoptedSheets.filter { roots.contains($0.key) }
         if kept.count != elements.adoptedSheets.count { elements.adoptedSheets = kept }
         for root in roots where elements.adoptedSheets[root] == nil && loadingSheets.insert(root).inserted {
             Task { [weak self, weak session] in
                 guard let session else { return }
                 let sheets = (try? await session.adoptedSheets(of: root)) ?? []
-                guard let self, self.session === session, revision == session.domRevision, !session.isClosed,
-                      self.loadingSheets.remove(root) != nil, session.expanded.contains(root) else { return }
+                guard
+                    let self,
+                    self.session === session,
+                    revision == session.domRevision,
+                    !session.isClosed,
+                    self.loadingSheets.remove(root) != nil,
+                    session.expanded.contains(root) else { return }
                 session.elements.adoptedSheets[root] = sheets
             }
         }
@@ -162,9 +179,14 @@ final class DeveloperDOMTreeModel: ObservableObject {
     /// Settings › Preferences › Elements › "Show HTML comments" off). An
     /// open root with `adopted` sheets ends with its `#adopted-style-sheets`
     /// row, and that row's sheets while it is in `adoptedOpen`.
-    static func flatten(nodes: [Int: DeveloperToolsSession.DOMNode], root: Int?,
-                        expanded: Set<Int>, comments: Bool = true,
-                        adopted: [Int: [[String]?]] = [:], adoptedOpen: Set<Int> = []) -> [Row] {
+    static func flatten(
+        nodes: [Int: DeveloperToolsSession.DOMNode],
+        root: Int?,
+        expanded: Set<Int>,
+        comments: Bool = true,
+        adopted: [Int: [[String]?]] = [:],
+        adoptedOpen: Set<Int> = []
+    ) -> [Row] {
         guard let root, nodes[root] != nil else { return [] }
         var rows: [Row] = []
         var visited = Set<Int>()
@@ -176,8 +198,12 @@ final class DeveloperDOMTreeModel: ObservableObject {
                 rows.append(Row(node: node, depth: depth, expanded: open, sheet: AdoptedSheet(root: id, index: nil)))
                 guard open else { continue }
                 for (index, rules) in sheets.prefix(rowLimit - rows.count).enumerated() {
-                    rows.append(Row(node: node, depth: depth + 1, expanded: false,
-                                    sheet: AdoptedSheet(root: id, index: index, rules: rules)))
+                    rows.append(Row(
+                        node: node,
+                        depth: depth + 1,
+                        expanded: false,
+                        sheet: AdoptedSheet(root: id, index: index, rules: rules)
+                    ))
                 }
                 continue
             }
@@ -252,8 +278,11 @@ final class DeveloperDOMTreeModel: ObservableObject {
         var output = line
         var found = false
         var start = output.startIndex
-        while start < output.endIndex,
-              let range = output[start...].range(of: needle, options: [.caseInsensitive]), !range.isEmpty {
+        while
+            start < output.endIndex,
+            let range = output[start...].range(of: needle, options: [.caseInsensitive]),
+            !range.isEmpty
+        {
             output[range].backgroundColor = searchMark
             output[range].foregroundColor = .black
             found = true
@@ -284,9 +313,14 @@ final class DeveloperDOMTreeModel: ObservableObject {
     /// ellipsis as something to click (see `closedTag(for:)`).
     func line(for row: Row) -> AttributedString {
         let node = row.node
-        let key = LineKey(type: node.type, name: node.name, kind: node.pseudoType ?? node.shadowRootType,
-                          text: node.type == 1 ? "" : node.text,
-                          attributes: node.type == 1 ? node.attributes : [], inline: row.inline)
+        let key = LineKey(
+            type: node.type,
+            name: node.name,
+            kind: node.pseudoType ?? node.shadowRootType,
+            text: node.type == 1 ? "" : node.text,
+            attributes: node.type == 1 ? node.attributes : [],
+            inline: row.inline
+        )
         if let cached = lines[node.id], cached.key == key { return cached.text }
         let text = Self.styledLine(node, closed: false, inline: row.inline)
         lines[node.id] = (key, text)
@@ -320,15 +354,17 @@ final class DeveloperDOMTreeModel: ObservableObject {
 
     /// Where an element's issue underlines fall in its line, in columns:
     /// an attribute's name (one of the 12 shown), else the tag name.
-    static func issueSpans(_ node: DeveloperToolsSession.DOMNode,
-                           _ marks: [DeveloperIssueMark]) -> [(start: Int, length: Int, marks: [DeveloperIssueMark])] {
+    static func issueSpans(
+        _ node: DeveloperToolsSession.DOMNode,
+        _ marks: [DeveloperIssueMark]
+    ) -> [(start: Int, length: Int, marks: [DeveloperIssueMark])] {
         guard node.type == 1, node.pseudoType == nil, !marks.isEmpty else { return [] }
         let indexes = Array(stride(from: 0, to: max(0, node.attributes.count - 1), by: 2).prefix(12))
         let shown = Set(indexes.map { node.attributes[$0].lowercased() })
         var spans: [(start: Int, length: Int, marks: [DeveloperIssueMark])] = []
         let tag = marks.filter { !shown.contains($0.attribute ?? "") }
         if !tag.isEmpty { spans.append((1, node.name.count, tag)) }
-        var column = 1 + node.name.count  // `<name`, then ` name="value"` each
+        var column = 1 + node.name.count // `<name`, then ` name="value"` each
         for index in indexes {
             let name = node.attributes[index]
             let own = marks.filter { $0.attribute == name.lowercased() }
@@ -338,8 +374,11 @@ final class DeveloperDOMTreeModel: ObservableObject {
         return spans
     }
 
-    static func styledLine(_ node: DeveloperToolsSession.DOMNode, closed: Bool,
-                           inline: String? = nil) -> AttributedString {
+    static func styledLine(
+        _ node: DeveloperToolsSession.DOMNode,
+        closed: Bool,
+        inline: String? = nil
+    ) -> AttributedString {
         func piece(_ string: String, _ color: Color) -> AttributedString {
             var part = AttributedString(string)
             part.foregroundColor = color
@@ -486,9 +525,11 @@ struct DeveloperDOMPlainRow<Menu: View>: View, Equatable {
     /// Wrapped, only a line that fits on one is underlined: where a longer
     /// one breaks isn't known here.
     private var issueSpans: [(start: Int, length: Int, marks: [DeveloperIssueMark])] {
-        let room = DeveloperDOMTreeView.wrappedWidth(depth: row.depth, visible: width) - DeveloperDOMTreeView.leading(row.depth)
+        let room = DeveloperDOMTreeView.wrappedWidth(depth: row.depth, visible: width) - DeveloperDOMTreeView
+            .leading(row.depth)
             - height - DeveloperToolsStyle.gutter
-        guard !wraps || CGFloat(DeveloperDOMTreeModel.columns(row)) * DeveloperDOMTreeView.characterWidth <= room else { return [] }
+        guard !wraps || CGFloat(DeveloperDOMTreeModel.columns(row)) * DeveloperDOMTreeView.characterWidth <= room
+        else { return [] }
         return DeveloperDOMTreeModel.issueSpans(row.node, issues)
     }
 
@@ -588,43 +629,52 @@ struct DeveloperDOMIssueWave: View {
     }
 
     var body: some View {
-        Wave().stroke(marks.contains { $0.kind == .pageError } ? ConsoleTheme.errorText : ConsoleTheme.warningIcon, lineWidth: 1)
-            .frame(height: 2)
-            // The text's lower half answers the pointer: the upper half
-            // still takes a double-click to edit, on the selected row.
-            .padding(.top, 5)
-            .contentShape(Rectangle())
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .onHover { inside in
-                hovering = inside
-                guard inside else { return }
-                Task {
-                    try? await Task.sleep(for: .milliseconds(500))
-                    if hovering { shown = true }
+        Wave().stroke(
+            marks.contains { $0.kind == .pageError } ? ConsoleTheme.errorText : ConsoleTheme.warningIcon,
+            lineWidth: 1
+        )
+        .frame(height: 2)
+        // The text's lower half answers the pointer: the upper half
+        // still takes a double-click to edit, on the selected row.
+        .padding(.top, 5)
+        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .onHover { inside in
+            hovering = inside
+            guard inside else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                if hovering { shown = true }
+            }
+        }
+        .popover(isPresented: $shown, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(marks, id: \.self) { mark in
+                    Button(mark.title) { shown = false
+                        open(mark.group)
+                    }.buttonStyle(.link)
                 }
             }
-            .popover(isPresented: $shown, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(marks, id: \.self) { mark in
-                        Button(mark.title) { shown = false; open(mark.group) }.buttonStyle(.link)
-                    }
-                }
-                .font(.system(size: 11))
-                .padding(8)
-            }
-            .accessibilityLabel(marks.map(\.title).joined(separator: ", "))
+            .font(.system(size: 11))
+            .padding(8)
+        }
+        .accessibilityLabel(marks.map(\.title).joined(separator: ", "))
     }
 }
 
 extension View {
     /// Issue underlines over a line of tree text, at their columns.
-    func developerIssueWaves(_ spans: [(start: Int, length: Int, marks: [DeveloperIssueMark])],
-                             open: @escaping (String) -> Void) -> some View {
+    func developerIssueWaves(
+        _ spans: [(start: Int, length: Int, marks: [DeveloperIssueMark])],
+        open: @escaping (String) -> Void
+    ) -> some View {
         overlay(alignment: .topLeading) {
             ForEach(spans.indices, id: \.self) { index in
                 DeveloperDOMIssueWave(marks: spans[index].marks, open: open)
-                    .frame(width: CGFloat(spans[index].length) * DeveloperDOMTreeView.characterWidth,
-                           height: DeveloperDOMTreeView.rowHeight - 2)
+                    .frame(
+                        width: CGFloat(spans[index].length) * DeveloperDOMTreeView.characterWidth,
+                        height: DeveloperDOMTreeView.rowHeight - 2
+                    )
                     .offset(x: CGFloat(spans[index].start) * DeveloperDOMTreeView.characterWidth)
             }
         }
@@ -639,7 +689,10 @@ struct DeveloperDOMBadge: View {
     var body: some View {
         Text(name)
             .developerBadgeCapsule(on: false)
-            .help(name == "scroll" ? "This element scrolls" : name == "event" ? "This element has event listeners" : name)
+            .help(
+                name == "scroll" ? "This element scrolls" : name == "event" ? "This element has event listeners" :
+                    name
+            )
             .accessibilityLabel("\(name) badge")
     }
 }
@@ -683,15 +736,20 @@ extension View {
     /// A tree row dragged by its node, and another row's node dropped on
     /// it: `drop` gets the node, the row's, and whether it landed on the
     /// row's upper half; `target` hears the drag enter and leave.
-    func developerDOMRowDrag(_ row: DeveloperDOMTreeModel.Row, target: @escaping (Int, Bool) -> Void,
-                             drop: @escaping (Int, DeveloperToolsSession.DOMNode, Bool) -> Void) -> some View {
+    func developerDOMRowDrag(
+        _ row: DeveloperDOMTreeModel.Row,
+        target: @escaping (Int, Bool) -> Void,
+        drop: @escaping (Int, DeveloperToolsSession.DOMNode, Bool) -> Void
+    ) -> some View {
         draggable("search-node:\(row.id)") {
             Text(row.node.display).font(DeveloperToolsStyle.code).padding(4)
         }
         .dropDestination(for: String.self) { items, location in
             target(row.id, false)
-            guard let item = items.first, item.hasPrefix("search-node:"),
-                  let id = Int(item.dropFirst("search-node:".count)) else { return false }
+            guard
+                let item = items.first,
+                item.hasPrefix("search-node:"),
+                let id = Int(item.dropFirst("search-node:".count)) else { return false }
             drop(id, row.node, location.y < DeveloperDOMTreeView.rowHeight / 2)
             return true
         } isTargeted: { target(row.id, $0) }
@@ -708,8 +766,10 @@ extension View {
 
     /// A badge that switches an overlay: filled with the tint while it shows.
     func developerBadgeCapsule(on: Bool) -> some View {
-        developerBadgeCapsule(ink: on ? Color.white : Palette.ink.opacity(0.75),
-                              fill: on ? DeveloperToolsStyle.tint : DeveloperToolsStyle.raised)
+        developerBadgeCapsule(
+            ink: on ? Color.white : Palette.ink.opacity(0.75),
+            fill: on ? DeveloperToolsStyle.tint : DeveloperToolsStyle.raised
+        )
     }
 }
 

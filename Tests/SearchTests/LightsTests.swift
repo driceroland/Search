@@ -38,14 +38,21 @@ final class LightsTests: XCTestCase {
     }
 
     func testFloatingStackKeepsRoomBelowZoom() throws {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         var floats = false
-        Lights.keep(window, centreX: { _ in Lights.centre.x }, vertical: { _ in true },
-                    drop: { _ in floats ? Metrics.cardGap : 0 }) {}
+        Lights.keep(
+            window,
+            centreX: { _ in Lights.centre.x },
+            vertical: { _ in true },
+            drop: { _ in floats ? Metrics.cardGap : 0 }
+        ) {}
         let zoom = try XCTUnwrap(window.standardWindowButton(.zoomButton))
         let bar = try XCTUnwrap(zoom.superview)
         let container = try XCTUnwrap(bar.superview)
@@ -63,7 +70,10 @@ final class LightsTests: XCTestCase {
         XCTAssertTrue(container.bounds.contains(zoom.convert(zoom.bounds, to: container)))
         XCTAssertTrue(bar.bounds.contains(zoom.frame))
         let middle = zoom.convert(NSPoint(x: zoom.bounds.midX, y: zoom.bounds.midY), to: nil)
-        let foot = zoom.convert(NSPoint(x: zoom.bounds.midX, y: zoom.isFlipped ? zoom.bounds.maxY - 1 : zoom.bounds.minY + 1), to: nil)
+        let foot = zoom.convert(
+            NSPoint(x: zoom.bounds.midX, y: zoom.isFlipped ? zoom.bounds.maxY - 1 : zoom.bounds.minY + 1),
+            to: nil
+        )
         for point in [middle, foot] {
             XCTAssertTrue(container.hitTest(container.superview?.convert(point, from: nil) ?? point) === zoom)
         }
@@ -100,8 +110,11 @@ final class LightsTests: XCTestCase {
         }
         let placed = Bench.lights(of: window)
         XCTAssertEqual(placed.count, 3)
-        XCTAssertNotEqual(window.standardWindowButton(.zoomButton)?.frame.origin, appKits[2],
-                          "Lights moved the zoom button off AppKit's spot to begin with")
+        XCTAssertNotEqual(
+            window.standardWindowButton(.zoomButton)?.frame.origin,
+            appKits[2],
+            "Lights moved the zoom button off AppKit's spot to begin with"
+        )
 
         armed = true
         Lights.refresh(window)
@@ -117,9 +130,12 @@ final class LightsTests: XCTestCase {
     /// A window kept again, as when the profiles trade windows in full
     /// screen: the lights follow the second keep's closures.
     func testKeepAgainRebindsTheWindow() throws {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         Lights.keep(window, centreX: { _ in 100 }, moved: {})
         Lights.keep(window, centreX: { _ in 300 }, moved: {})

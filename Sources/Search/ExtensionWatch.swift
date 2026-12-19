@@ -37,7 +37,12 @@ final class ExtensionEar {
     var threshold: TimeInterval = 60
     var told = "active"
 
-    init(extensionID: String, say: @escaping ([String: Any]) -> Void, hears: @escaping () -> Bool, close: @escaping () -> Void = {}) {
+    init(
+        extensionID: String,
+        say: @escaping ([String: Any]) -> Void,
+        hears: @escaping () -> Bool,
+        close: @escaping () -> Void = {}
+    ) {
         self.extensionID = extensionID
         self.say = say
         self.hears = hears
@@ -122,9 +127,11 @@ final class IdleWatch {
     /// `after` runs the closure once, later, and gives back a way to cancel
     /// it; `signals` calls it whenever the Mac locks or unlocks, and gives
     /// back a way to stop.
-    init(read: @escaping () -> Reading,
-         after: @escaping (TimeInterval, @escaping () -> Void) -> () -> Void,
-         signals: @escaping (@escaping () -> Void) -> () -> Void) {
+    init(
+        read: @escaping () -> Reading,
+        after: @escaping (TimeInterval, @escaping () -> Void) -> () -> Void,
+        signals: @escaping (@escaping () -> Void) -> () -> Void
+    ) {
         self.read = read
         self.after = after
         self.signals = signals
@@ -177,7 +184,9 @@ final class IdleWatch {
         cancelCheck?()
         cancelCheck = nil
         ears.removeAll { !$0.hears() }
-        guard !ears.isEmpty else { stop(); return }
+        guard !ears.isEmpty else { stop()
+            return
+        }
         let reading = read()
         var next = TimeInterval.infinity
         for ear in ears {
@@ -216,7 +225,8 @@ enum ExtensionWatch {
                 }
             }
             return { tokens.forEach { center.removeObserver($0) } }
-        })
+        }
+    )
 
     static var screenLocked: Bool {
         (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
@@ -245,7 +255,11 @@ enum ExtensionWatch {
     /// A port the shim opened to hear of groups or of idleness. Only to an
     /// extension that asked for the permission, as for the calls the shim
     /// makes: what it is told here is no more than it could ask.
-    static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext, owner: Extensions) throws {
+    static func connect(
+        _ port: WKWebExtension.MessagePort,
+        from context: WKWebExtensionContext,
+        owner: Extensions
+    ) throws {
         let id = context.uniqueIdentifier
         let forIdle = port.applicationIdentifier == idlePort
         let permission = forIdle ? "idle" : "tabGroups"
@@ -261,7 +275,8 @@ enum ExtensionWatch {
                 port.messageHandler = nil
                 port.disconnectHandler = nil
                 if !port.isDisconnected { port.disconnect() }
-            })
+            }
+        )
         if !forIdle { ear.groups = owner.groupWatch }
         open[ObjectIdentifier(ear)] = ear
         port.messageHandler = { message, _ in

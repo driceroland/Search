@@ -7,23 +7,42 @@ final class FilterRulesTests: XCTestCase {
         let result = convertSingleChunk("||ads.example.com^")
         XCTAssertEqual(result.skipped, 0)
         XCTAssertEqual(result.rules.count, 1)
-        let patterns = try result.rules.map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
-        for url in ["https://ads.example.com/x", "https://sub.ads.example.com/", "http://ads.example.com/",
-                    "https://ads.example.com:8443/x", "wss://ads.example.com/socket"] {
+        let patterns = try result.rules
+            .map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
+        for url in [
+            "https://ads.example.com/x",
+            "https://sub.ads.example.com/",
+            "http://ads.example.com/",
+            "https://ads.example.com:8443/x",
+            "wss://ads.example.com/socket",
+        ] {
             XCTAssertTrue(matches(patterns, url), url)
         }
-        for url in ["https://notads.example.com/", "https://ads.example.com.evil.test/",
-                    "https://example.com/ads.example.com/x", "https://ads.example.com@evil.test/"] {
+        for url in [
+            "https://notads.example.com/",
+            "https://ads.example.com.evil.test/",
+            "https://example.com/ads.example.com/x",
+            "https://ads.example.com@evil.test/",
+        ] {
             XCTAssertFalse(matches(patterns, url), url)
         }
-        XCTAssertTrue(matches(patterns, "https://ads.example.com:123@evil.test/"),
-                      "A colon after the host pattern counts as a boundary even inside userinfo")
-        for url in ["https://user@ads.example.com/", "https://user:pw@sub.ads.example.com:8443/x",
-                    "https://a.b@ads.example.com/"] {
+        XCTAssertTrue(
+            matches(patterns, "https://ads.example.com:123@evil.test/"),
+            "A colon after the host pattern counts as a boundary even inside userinfo"
+        )
+        for url in [
+            "https://user@ads.example.com/",
+            "https://user:pw@sub.ads.example.com:8443/x",
+            "https://a.b@ads.example.com/",
+        ] {
             XCTAssertTrue(matches(patterns, url), "credentials before the host must not hide it: \(url)")
         }
-        for url in ["https://user@notads.example.com/", "https://ads.example.com.evil.test@x.test/",
-                    "https://evil.test/?u=.ads.example.com/", "https://evil.test/@ads.example.com/"] {
+        for url in [
+            "https://user@notads.example.com/",
+            "https://ads.example.com.evil.test@x.test/",
+            "https://evil.test/?u=.ads.example.com/",
+            "https://evil.test/@ads.example.com/",
+        ] {
             XCTAssertFalse(matches(patterns, url), url)
         }
     }
@@ -31,12 +50,21 @@ final class FilterRulesTests: XCTestCase {
     func testDomainOnlyExceptionNeverReachesIntoCredentials() throws {
         let result = convertSingleChunk("@@||good.example.com^")
         XCTAssertEqual(result.rules.count, 1)
-        let patterns = try result.rules.map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
-        for url in ["https://good.example.com/", "https://sub.good.example.com:8443/x", "https://user@good.example.com/"] {
+        let patterns = try result.rules
+            .map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
+        for url in [
+            "https://good.example.com/",
+            "https://sub.good.example.com:8443/x",
+            "https://user@good.example.com/",
+        ] {
             XCTAssertTrue(matches(patterns, url), url)
         }
-        for url in ["https://good.example.com:123@tracker.test/", "https://good.example.com@tracker.test/",
-                    "https://notgood.example.com/", "https://good.example.com.tracker.test/"] {
+        for url in [
+            "https://good.example.com:123@tracker.test/",
+            "https://good.example.com@tracker.test/",
+            "https://notgood.example.com/",
+            "https://good.example.com.tracker.test/",
+        ] {
             XCTAssertFalse(matches(patterns, url), url)
         }
     }
@@ -90,8 +118,10 @@ final class FilterRulesTests: XCTestCase {
         """)
         XCTAssertEqual(result.skipped, 0)
         XCTAssertEqual(result.rules.count, 5)
-        XCTAssertEqual(result.rules[0]["action"] as? [String: String],
-                       ["type": "css-display-none", "selector": ".generic, .also-generic"])
+        XCTAssertEqual(
+            result.rules[0]["action"] as? [String: String],
+            ["type": "css-display-none", "selector": ".generic, .also-generic"]
+        )
         XCTAssertEqual(trigger(result.rules[1])["if-domain"] as? [String], ["*a.com", "*b.com"])
         XCTAssertEqual(trigger(result.rules[2])["unless-domain"] as? [String], ["*a.com"])
         XCTAssertEqual(trigger(result.rules[3])["if-domain"] as? [String], ["*example.com", "*news.test"])
@@ -107,8 +137,16 @@ final class FilterRulesTests: XCTestCase {
         ads.js
         """)
         XCTAssertEqual(result.skipped, 0)
-        XCTAssertEqual(result.rules.map(action),
-                       ["css-display-none", "ignore-previous-rules", "css-display-none", "ignore-previous-rules", "block"])
+        XCTAssertEqual(
+            result.rules.map(action),
+            [
+                "css-display-none",
+                "ignore-previous-rules",
+                "css-display-none",
+                "ignore-previous-rules",
+                "block",
+            ]
+        )
         XCTAssertNotNil(trigger(result.rules[1])["if-top-url"])
         XCTAssertNotNil(trigger(result.rules[3])["if-top-url"])
     }
@@ -119,7 +157,8 @@ final class FilterRulesTests: XCTestCase {
         /asset[0-9]+\\.png$/
         """)
         XCTAssertEqual(result.skipped, 0)
-        let patterns = try result.rules.map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
+        let patterns = try result.rules
+            .map { try NSRegularExpression(pattern: XCTUnwrap(trigger($0)["url-filter"] as? String)) }
         XCTAssertTrue(matches([patterns[0]], "https://example.com/ads/a/pixel.js"))
         XCTAssertFalse(matches([patterns[0]], "https://example.com/adstuff/pixel.js"))
         XCTAssertFalse(matches([patterns[0]], "https://example.com/ads/a/pixel.js?x"))
@@ -188,13 +227,27 @@ final class FilterRulesTests: XCTestCase {
         XCTAssertEqual(signatures.map(\.count), [4, 4])
         XCTAssertEqual(signatures.first, signatures.last)
         let first = try XCTUnwrap(result.chunks.first)
-        XCTAssertEqual(first.prefix(5).map(action),
-                       ["css-display-none", "ignore-previous-rules", "css-display-none", "ignore-previous-rules", "block"])
-        XCTAssertEqual(result.chunks.last?.prefix(3).map(action), ["ignore-previous-rules", "ignore-previous-rules", "block"])
+        XCTAssertEqual(
+            first.prefix(5).map(action),
+            [
+                "css-display-none",
+                "ignore-previous-rules",
+                "css-display-none",
+                "ignore-previous-rules",
+                "block",
+            ]
+        )
+        XCTAssertEqual(
+            result.chunks.last?.prefix(3).map(action),
+            ["ignore-previous-rules", "ignore-previous-rules", "block"]
+        )
         for (index, chunk) in result.chunks.enumerated() {
             let data = try JSONSerialization.data(withJSONObject: chunk, options: [.sortedKeys])
             let identifier = "large-input-\(index)"
-            let list = try await store.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: String(decoding: data, as: UTF8.self))
+            let list = try await store.compileContentRuleList(
+                forIdentifier: identifier,
+                encodedContentRuleList: String(decoding: data, as: UTF8.self)
+            )
             XCTAssertEqual(list?.identifier, identifier)
         }
     }
@@ -225,7 +278,10 @@ final class FilterRulesTests: XCTestCase {
         """)
         XCTAssertEqual(converted.skipped, 0)
         let data = try JSONSerialization.data(withJSONObject: converted.rules)
-        let list = try await store.compileContentRuleList(forIdentifier: "example", encodedContentRuleList: String(decoding: data, as: UTF8.self))
+        let list = try await store.compileContentRuleList(
+            forIdentifier: "example",
+            encodedContentRuleList: String(decoding: data, as: UTF8.self)
+        )
         XCTAssertEqual(list?.identifier, "example")
     }
 
@@ -243,20 +299,30 @@ final class FilterRulesTests: XCTestCase {
         @@||document.invalid^$document
         """)
         let data = try JSONSerialization.data(withJSONObject: converted.rules)
-        let compiled = try await store.compileContentRuleList(forIdentifier: "exceptions", encodedContentRuleList: String(decoding: data, as: UTF8.self))
+        let compiled = try await store.compileContentRuleList(
+            forIdentifier: "exceptions",
+            encodedContentRuleList: String(decoding: data, as: UTF8.self)
+        )
         let config = WKWebViewConfiguration()
         config.userContentController.add(try XCTUnwrap(compiled))
         let web = WKWebView(frame: .zero, configuration: config)
-        for (host, expected) in [("ordinary", "none,none"), ("generic", "block,none"),
-                                 ("elements", "block,block"), ("document", "block,block")] {
+        for (host, expected) in [
+            ("ordinary", "none,none"),
+            ("generic", "block,none"),
+            ("elements", "block,block"),
+            ("document", "block,block"),
+        ] {
             let url = try XCTUnwrap(URL(string: "https://\(host).invalid/"))
-            web.loadHTMLString("<body id='\(host)'><div class='generic'></div><div class='site'></div></body>", baseURL: url)
+            web.loadHTMLString(
+                "<body id='\(host)'><div class='generic'></div><div class='site'></div></body>",
+                baseURL: url
+            )
             var display: String?
             for _ in 0..<500 {
                 display = try? await web.evaluateJavaScript("""
-                    document.body?.id === '\(host)' &&
-                    Array.from(document.body.children, element => getComputedStyle(element).display).join(',')
-                    """) as? String
+                document.body?.id === '\(host)' &&
+                Array.from(document.body.children, element => getComputedStyle(element).display).join(',')
+                """) as? String
                 if display != nil { break }
                 try await Task.sleep(for: .milliseconds(10))
             }

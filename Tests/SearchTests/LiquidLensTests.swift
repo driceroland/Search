@@ -94,16 +94,23 @@ final class LiquidLensTests: XCTestCase {
         defer { browser.closeAll() }
         let tab = UUID()
         let motion = LensMotion()
-        let host = NSHostingView(rootView:
-            Color.clear.frame(width: 160, height: 32)
+        let host = NSHostingView(
+            rootView: Color.clear.frame(width: 160, height: 32)
                 .anchorPreference(key: LiveLensKey.self, value: .bounds) { [LiveLensMark(tab: tab, anchor: $0)] }
                 .padding(10)
-                .liveLens(browser, motion: motion, spills: .horizontal))
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 180, height: 52),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+                .liveLens(browser, motion: motion, spills: .horizontal)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 180, height: 52),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
-        defer { window.contentView = nil; window.close() }
+        defer { window.contentView = nil
+            window.close()
+        }
         host.layoutSubtreeIfNeeded()
         for _ in 0..<50 where panes(host).isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let glass = try XCTUnwrap(panes(host).first)

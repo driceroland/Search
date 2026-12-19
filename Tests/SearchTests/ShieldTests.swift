@@ -47,7 +47,10 @@ final class ShieldTests: XCTestCase {
         _ = try await store.compileContentRuleList(forIdentifier: "office-shield-old", encodedContentRuleList: marker)
         _ = try await store.compileContentRuleList(forIdentifier: "office-shield", encodedContentRuleList: marker)
         _ = try await store.compileContentRuleList(forIdentifier: "unrelated", encodedContentRuleList: marker)
-        _ = try await store.compileContentRuleList(forIdentifier: "office-shield-custom-kept", encodedContentRuleList: marker)
+        _ = try await store.compileContentRuleList(
+            forIdentifier: "office-shield-custom-kept",
+            encodedContentRuleList: marker
+        )
 
         let shield = Shield(store: store)
         let controller = WKUserContentController()
@@ -131,7 +134,10 @@ final class ShieldTests: XCTestCase {
         let markers = ["custom-one", "custom-two"]
         for marker in markers {
             let json = ##"[{"trigger":{"url-filter":".*"},"action":{"type":"css-display-none","selector":"#\##(marker)"}}]"##
-            let list = try await store.compileContentRuleList(forIdentifier: "office-shield-custom-\(marker)", encodedContentRuleList: json)
+            let list = try await store.compileContentRuleList(
+                forIdentifier: "office-shield-custom-\(marker)",
+                encodedContentRuleList: json
+            )
             lists.append(try XCTUnwrap(list))
         }
         let web = WKWebView(frame: .zero, configuration: config)
@@ -177,12 +183,24 @@ final class ShieldTests: XCTestCase {
         XCTAssertNotNil(shield.list)
     }
 
-    private func markerDisplay(_ web: WKWebView, builtIn: Bool = true, markerID: String = "marker") async throws -> String? {
+    private func markerDisplay(
+        _ web: WKWebView,
+        builtIn: Bool = true,
+        markerID: String = "marker"
+    ) async throws -> String? {
         let token = UUID().uuidString
         let element = "<div id='\(markerID)' class='\(builtIn ? "adsbygoogle" : "")'>marker</div>"
-        web.loadHTMLString("<body data-token='\(token)'>\(element)</body>", baseURL: URL(string: "https://example.invalid/"))
+        web.loadHTMLString(
+            "<body data-token='\(token)'>\(element)</body>",
+            baseURL: URL(string: "https://example.invalid/")
+        )
         for _ in 0..<500 {
-            if let display = try? await web.evaluateJavaScript("document.body?.dataset.token === '\(token)' && getComputedStyle(document.getElementById('\(markerID)')).display") as? String {
+            if
+                let display = try? await web
+                    .evaluateJavaScript(
+                        "document.body?.dataset.token === '\(token)' && getComputedStyle(document.getElementById('\(markerID)')).display"
+                    ) as? String
+            {
                 return display
             }
             try await Task.sleep(nanoseconds: 10_000_000)
@@ -192,16 +210,28 @@ final class ShieldTests: XCTestCase {
 
     func testNetworkFilterMatchesOnlyTheListedHostAndItsSubdomains() throws {
         let pattern = try NSRegularExpression(pattern: Shield.networkFilter(for: "segment.com"))
-        for url in ["https://segment.com/track", "http://segment.com/track",
-                    "https://cdn.segment.com/track", "https://a.b.segment.com/track",
-                    "https://segment.com:8443/track", "https://segment.com/",
-                    "https://segment.com/?event=test", "https://segment.com/#event"] {
+        for url in [
+            "https://segment.com/track",
+            "http://segment.com/track",
+            "https://cdn.segment.com/track",
+            "https://a.b.segment.com/track",
+            "https://segment.com:8443/track",
+            "https://segment.com/",
+            "https://segment.com/?event=test",
+            "https://segment.com/#event",
+        ] {
             XCTAssertNotNil(pattern.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)), url)
         }
-        for url in ["https://segment.company/app.js", "https://cdn.segment.company/app.js",
-                    "https://segment.com.example/app.js", "https://segment.com-example/app.js",
-                    "https://notsegment.com/app.js", "https://example.com/segment.com/track",
-                    "https://segmentXcom/app.js", "ftp://segment.com/track"] {
+        for url in [
+            "https://segment.company/app.js",
+            "https://cdn.segment.company/app.js",
+            "https://segment.com.example/app.js",
+            "https://segment.com-example/app.js",
+            "https://notsegment.com/app.js",
+            "https://example.com/segment.com/track",
+            "https://segmentXcom/app.js",
+            "ftp://segment.com/track",
+        ] {
             XCTAssertNil(pattern.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)), url)
         }
     }

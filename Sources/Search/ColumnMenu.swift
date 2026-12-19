@@ -60,7 +60,9 @@ enum ColumnMenu {
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
         if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
         // Pins are a regular window's; this window's alone (Pinless.swift).
-        if browser.regularWindow, browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
+        if
+            browser.regularWindow,
+            browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
         add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true
@@ -74,8 +76,12 @@ enum ColumnMenu {
         let text = (board.string(forType: .string) ?? board.string(forType: .URL) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count < 4096, !text.contains(where: \.isWhitespace) else { return nil }
-        if let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-           url.host?.isEmpty == false {
+        if
+            let url = URL(string: text),
+            let scheme = url.scheme?.lowercased(),
+            ["http", "https"].contains(scheme),
+            url.host?.isEmpty == false
+        {
             return url
         }
         guard text.contains("."), !text.hasPrefix("."), !text.hasSuffix(".") else { return nil }

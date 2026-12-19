@@ -30,11 +30,20 @@ final class ContactFillTests: XCTestCase {
     }
 
     private static let card: [String: String] = [
-        "name": "Ada Lovelace", "given-name": "Ada", "family-name": "Lovelace", "organization": "Engines Ltd",
-        "email": "ada@example.test", "tel": "+44 20 7946 0000",
-        "street-address": "12 St James's Square\nFlat 3", "address-line1": "12 St James's Square", "address-line2": "Flat 3",
-        "address-level2": "London", "address-level1": "Greater London", "postal-code": "SW1Y 4JH",
-        "country": "GB", "country-name": "United Kingdom",
+        "name": "Ada Lovelace",
+        "given-name": "Ada",
+        "family-name": "Lovelace",
+        "organization": "Engines Ltd",
+        "email": "ada@example.test",
+        "tel": "+44 20 7946 0000",
+        "street-address": "12 St James's Square\nFlat 3",
+        "address-line1": "12 St James's Square",
+        "address-line2": "Flat 3",
+        "address-level2": "London",
+        "address-level1": "Greater London",
+        "postal-code": "SW1Y 4JH",
+        "country": "GB",
+        "country-name": "United Kingdom",
     ]
 
     private static let checkout = """
@@ -56,17 +65,32 @@ final class ContactFillTests: XCTestCase {
 
     func testABoxTheCheckoutMarksIsOfferedTheCard() async throws {
         let web = try await page(Self.checkout)
-        for (id, kind) in [("full", "name"), ("mail", "email"), ("phone", "tel"), ("line1", "address-line1"), ("zip", "postal-code")] {
-            let got = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));") as? String
+        for (id, kind) in [
+            ("full", "name"),
+            ("mail", "email"),
+            ("phone", "tel"),
+            ("line1", "address-line1"),
+            ("zip", "postal-code"),
+        ] {
+            let got = try await call(
+                web,
+                "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));"
+            ) as? String
             XCTAssertEqual(got, kind, "#\(id)")
         }
-        let hidden = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('hidden'));")
+        let hidden = try await call(
+            web,
+            "return window.__officeForms.contactVerdict(document.getElementById('hidden'));"
+        )
         XCTAssertNil(hidden, "a box you can't see is never offered")
     }
 
     func testAPickFillsTheFormsEmptyBoxesYouCanSee() async throws {
         let web = try await page(Self.checkout)
-        _ = try await call(web, "document.getElementById('zip').value = 'typed'; document.getElementById('full').focus(); return true;")
+        _ = try await call(
+            web,
+            "document.getElementById('zip').value = 'typed'; document.getElementById('full').focus(); return true;"
+        )
         let filled = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));") as? Int
         XCTAssertEqual(filled, 7)
         let got = try await call(web, """
@@ -103,10 +127,20 @@ final class ContactFillTests: XCTestCase {
         """)
         var kinds: [String: String] = [:]
         for id in ["a", "b", "c", "d", "e", "f", "g"] {
-            kinds[id] = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));") as? String
+            kinds[id] = try await call(
+                web,
+                "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));"
+            ) as? String
         }
-        XCTAssertEqual(kinds, ["a": "given-name", "b": "family-name", "c": "email", "d": "address-line1",
-                               "e": "postal-code", "f": "address-level2", "g": "country"])
+        XCTAssertEqual(kinds, [
+            "a": "given-name",
+            "b": "family-name",
+            "c": "email",
+            "d": "address-line1",
+            "e": "postal-code",
+            "f": "address-level2",
+            "g": "country",
+        ])
         _ = try await call(web, "document.getElementById('a').focus(); return true;")
         _ = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));")
         let street = try await call(web, "return document.getElementById('d').value;") as? String
@@ -126,7 +160,10 @@ final class ContactFillTests: XCTestCase {
         <form><label for="t">Title</label><input id="t" name="title"><label for="m">Message</label><textarea id="m" name="message"></textarea></form>
         """)
         for id in ["p", "n", "u", "s", "cc", "t", "m"] {
-            let got = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));")
+            let got = try await call(
+                web,
+                "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));"
+            )
             XCTAssertNil(got, "#\(id) is not offered your card")
         }
     }
@@ -157,7 +194,10 @@ final class ContactFillTests: XCTestCase {
         _ = try await call(web, "document.getElementById('city').focus(); return true;")
         let filled = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)), true);") as? Int
         XCTAssertEqual(filled, 1)
-        let got = try await call(web, "return ['full', 'mail', 'city', 'zip', 'country'].map(function (id) { return document.getElementById(id).value; });") as? [String]
+        let got = try await call(
+            web,
+            "return ['full', 'mail', 'city', 'zip', 'country'].map(function (id) { return document.getElementById(id).value; });"
+        ) as? [String]
         XCTAssertEqual(got, ["", "", "London", "", ""])
     }
 
@@ -165,8 +205,11 @@ final class ContactFillTests: XCTestCase {
     /// looked at for your card, and nothing hangs from them.
     func testWithTheSettingOffNoBoxIsLookedAt() async throws {
         let heard = Heard()
-        let web = try await page(#"<form><input id="a" autocomplete="name"><input autocomplete="email"></form>"#,
-                                 relay: heard, contacts: false)
+        let web = try await page(
+            #"<form><input id="a" autocomplete="name"><input autocomplete="email"></form>"#,
+            relay: heard,
+            contacts: false
+        )
         _ = try await call(web, "document.getElementById('a').focus(); return true;")
         try await Task.sleep(for: .milliseconds(150))
         let last = try XCTUnwrap(heard.focus.last)
@@ -198,15 +241,24 @@ final class ContactFillTests: XCTestCase {
     /// moved to another box since, the list's number for it no longer fits.
     func testAPickForAnotherBoxFillsNothing() async throws {
         let heard = Heard()
-        let web = try await page(#"<form><input id="a" autocomplete="name"><input id="b" autocomplete="email"></form>"#, relay: heard)
+        let web = try await page(
+            #"<form><input id="a" autocomplete="name"><input id="b" autocomplete="email"></form>"#,
+            relay: heard
+        )
         _ = try await call(web, "document.getElementById('a').focus(); return true;")
         try await Task.sleep(for: .milliseconds(150))
         let box = try XCTUnwrap(heard.focus.last?["box"] as? Int)
         _ = try await call(web, "document.getElementById('b').focus(); return true;")
-        let stale = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)), false, \(box));") as? Int
+        let stale = try await call(
+            web,
+            "return window.__officeForms.contact(\(Self.json(Self.card)), false, \(box));"
+        ) as? Int
         XCTAssertEqual(stale, 0)
         _ = try await call(web, "document.getElementById('a').focus(); return true;")
-        let fresh = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)), false, \(box));") as? Int
+        let fresh = try await call(
+            web,
+            "return window.__officeForms.contact(\(Self.json(Self.card)), false, \(box));"
+        ) as? Int
         XCTAssertEqual(fresh, 2)
     }
 
@@ -229,7 +281,10 @@ final class ContactFillTests: XCTestCase {
         _ = try await call(web, "document.getElementById('mail').focus(); return true;")
         let filled = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));") as? Int
         XCTAssertEqual(filled, 1, "the box with the caret only")
-        let got = try await call(web, "return ['mail', 'tel', 'line1', 'zip', 'city', 'full', 'org'].map(function (id) { return document.getElementById(id).value; });") as? [String]
+        let got = try await call(
+            web,
+            "return ['mail', 'tel', 'line1', 'zip', 'city', 'full', 'org'].map(function (id) { return document.getElementById(id).value; });"
+        ) as? [String]
         XCTAssertEqual(got, ["ada@example.test", "", "", "", "", "", ""])
     }
 
@@ -244,7 +299,10 @@ final class ContactFillTests: XCTestCase {
         _ = try await call(web, "document.getElementById('mail').focus(); return true;")
         let filled = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));") as? Int
         XCTAssertEqual(filled, 2)
-        let got = try await call(web, "return [document.getElementById('full').value, document.getElementById('mail').value];") as? [String]
+        let got = try await call(
+            web,
+            "return [document.getElementById('full').value, document.getElementById('mail').value];"
+        ) as? [String]
         XCTAssertEqual(got, ["Ada Lovelace", "ada@example.test"])
     }
 
@@ -260,7 +318,10 @@ final class ContactFillTests: XCTestCase {
         """)
         _ = try await call(web, "document.getElementById('s-name').focus(); return true;")
         _ = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));")
-        let got = try await call(web, "return ['mail', 's-name', 's-city', 'b-name', 'b-city'].map(function (id) { return document.getElementById(id).value; });") as? [String]
+        let got = try await call(
+            web,
+            "return ['mail', 's-name', 's-city', 'b-name', 'b-city'].map(function (id) { return document.getElementById(id).value; });"
+        ) as? [String]
         XCTAssertEqual(got, ["ada@example.test", "Ada Lovelace", "London", "", ""])
     }
 
@@ -275,7 +336,10 @@ final class ContactFillTests: XCTestCase {
         </form>
         """)
         for id in ["area", "fax"] {
-            let got = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));")
+            let got = try await call(
+                web,
+                "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));"
+            )
             XCTAssertNil(got, "#\(id) takes no whole phone number")
         }
         var card = Self.card
@@ -283,8 +347,15 @@ final class ContactFillTests: XCTestCase {
         card["postal-code"] = "94103-1234"
         _ = try await call(web, "document.getElementById('mail').focus(); return true;")
         _ = try await call(web, "return window.__officeForms.contact(\(Self.json(card)));")
-        let got = try await call(web, "return ['area', 'fax', 'national', 'zip', 'full', 'mail'].map(function (id) { return document.getElementById(id).value; });") as? [String]
-        XCTAssertEqual(got, ["", "", "20 7946 0000", "94103", "", "ada@example.test"], "a ZIP+4 cut to its five, a name never cut")
+        let got = try await call(
+            web,
+            "return ['area', 'fax', 'national', 'zip', 'full', 'mail'].map(function (id) { return document.getElementById(id).value; });"
+        ) as? [String]
+        XCTAssertEqual(
+            got,
+            ["", "", "20 7946 0000", "94103", "", "ada@example.test"],
+            "a ZIP+4 cut to its five, a name never cut"
+        )
     }
 
     /// A list showing its first option, a real country and not a "Choose…",
@@ -300,7 +371,10 @@ final class ContactFillTests: XCTestCase {
         """)
         _ = try await call(web, "document.getElementById('mail').focus(); return true;")
         _ = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)));")
-        let got = try await call(web, "return [document.getElementById('first').value, document.getElementById('later').value];") as? [String]
+        let got = try await call(
+            web,
+            "return [document.getElementById('first').value, document.getElementById('later').value];"
+        ) as? [String]
         XCTAssertEqual(got, ["GB", "Greater London"])
     }
 
@@ -312,10 +386,16 @@ final class ContactFillTests: XCTestCase {
         <form><label for="s">Name</label><input id="s" name="name"><label for="r">Region</label><select id="r" name="region"><option>eu-west-1</option></select></form>
         <form><label for="f">Your friend's email</label><input id="f" name="friend_email"><input name="your_name"></form>
         """)
-        let voicemail = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('v'));") as? String
+        let voicemail = try await call(
+            web,
+            "return window.__officeForms.contactVerdict(document.getElementById('v'));"
+        ) as? String
         XCTAssertNotEqual(voicemail, "email")
         for id in ["s", "f"] {
-            let got = try await call(web, "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));")
+            let got = try await call(
+                web,
+                "return window.__officeForms.contactVerdict(document.getElementById('\(id)'));"
+            )
             XCTAssertNil(got, "#\(id) is not offered your card")
         }
     }
@@ -327,8 +407,10 @@ final class ContactFillTests: XCTestCase {
         browser.newTab()
         let tab = try XCTUnwrap(browser.tabs.last)
         tab.web.frame = NSRect(x: 0, y: 0, width: 1200, height: 900)
-        tab.web.loadHTMLString(#"<!doctype html><form><input id="a" autocomplete="name"></form>"#,
-                               baseURL: URL(string: "https://shop.example.test:8443/checkout"))
+        tab.web.loadHTMLString(
+            #"<!doctype html><form><input id="a" autocomplete="name"></form>"#,
+            baseURL: URL(string: "https://shop.example.test:8443/checkout")
+        )
         for _ in 0..<500 {
             if (try? await call(tab.web, "return !!window.__officeForms")) as? Bool == true { break }
             try await Task.sleep(nanoseconds: 10_000_000)
@@ -365,10 +447,16 @@ final class ContactFillTests: XCTestCase {
         """
         let web = try await page(form)
         _ = try await call(web, "document.getElementById('a').focus(); return true;")
-        _ = try await call(web, "return window.__officeForms.contact(\(Self.json(Self.card)), false, null, 'rgba(10, 20, 30, 0.5)');")
+        _ = try await call(
+            web,
+            "return window.__officeForms.contact(\(Self.json(Self.card)), false, null, 'rgba(10, 20, 30, 0.5)');"
+        )
         let flashed = try await call(web, delays) as? [Double]
         XCTAssertEqual(flashed, [0, 30], "each box a beat after the one before")
-        let style = try await call(web, "return [document.getElementById('a').getAttribute('style'), document.getElementById('b').getAttribute('style')];") as? [Any]
+        let style = try await call(
+            web,
+            "return [document.getElementById('a').getAttribute('style'), document.getElementById('b').getAttribute('style')];"
+        ) as? [Any]
         XCTAssertEqual(style?.first as? String, "background-color: rgb(1, 2, 3)", "the box's own style untouched")
         XCTAssertTrue(style?.last is NSNull, "nothing written into a box that had no style")
 
@@ -381,11 +469,17 @@ final class ContactFillTests: XCTestCase {
 
     /// A pick is checked against the page's origin as the page gives it.
     func testAnOriginIsTheOneThePageGives() {
-        XCTAssertEqual(Tab.origin(of: URL(string: "https://Shop.Example.test/checkout?x=1")), "https://shop.example.test")
+        XCTAssertEqual(
+            Tab.origin(of: URL(string: "https://Shop.Example.test/checkout?x=1")),
+            "https://shop.example.test"
+        )
         XCTAssertEqual(Tab.origin(of: URL(string: "https://shop.example.test:443/")), "https://shop.example.test")
         XCTAssertEqual(Tab.origin(of: URL(string: "https://shop.example.test:8443/")), "https://shop.example.test:8443")
         XCTAssertEqual(Tab.origin(of: URL(string: "http://127.0.0.1:8765/")), "http://127.0.0.1:8765")
-        XCTAssertNotEqual(Tab.origin(of: URL(string: "https://www.example.test/")), Tab.origin(of: URL(string: "https://example.test/")))
+        XCTAssertNotEqual(
+            Tab.origin(of: URL(string: "https://www.example.test/")),
+            Tab.origin(of: URL(string: "https://example.test/"))
+        )
         XCTAssertNil(Tab.origin(of: URL(string: "about:blank")))
     }
 
@@ -393,9 +487,14 @@ final class ContactFillTests: XCTestCase {
         let card = CNMutableContact()
         card.givenName = "Ada"
         card.familyName = "Lovelace"
-        card.emailAddresses = [CNLabeledValue(label: CNLabelHome, value: "ada@example.test"),
-                               CNLabeledValue(label: CNLabelWork, value: "ada@engines.test")]
-        card.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: "+44 20 7946 0000"))]
+        card.emailAddresses = [
+            CNLabeledValue(label: CNLabelHome, value: "ada@example.test"),
+            CNLabeledValue(label: CNLabelWork, value: "ada@engines.test"),
+        ]
+        card.phoneNumbers = [CNLabeledValue(
+            label: CNLabelPhoneNumberMobile,
+            value: CNPhoneNumber(stringValue: "+44 20 7946 0000")
+        )]
         let home = CNMutablePostalAddress()
         home.street = "12 St James's Square\nFlat 3"
         home.city = "London"
@@ -422,8 +521,16 @@ final class ContactFillTests: XCTestCase {
         let phones = MeCard.offers(from: card, for: "tel")
         XCTAssertEqual(phones.map(\.title), ["+44 20 7946 0000"])
         XCTAssertEqual(phones.first?.detail, "Ada Lovelace · Mobile")
-        XCTAssertEqual(MeCard.offers(from: card, for: "tel-national").first?.title, "20 7946 0000", "without the country's code")
-        XCTAssertEqual(MeCard.offers(from: card, for: "country").first?.title, "United Kingdom", "a country by its name")
+        XCTAssertEqual(
+            MeCard.offers(from: card, for: "tel-national").first?.title,
+            "20 7946 0000",
+            "without the country's code"
+        )
+        XCTAssertEqual(
+            MeCard.offers(from: card, for: "country").first?.title,
+            "United Kingdom",
+            "a country by its name"
+        )
         XCTAssertEqual(MeCard.offers(from: card, for: "street-address").first?.title, "12 St James's Square, Flat 3")
 
         let nowhere = CNMutableContact()
@@ -442,30 +549,51 @@ final class ContactFillTests: XCTestCase {
     }
 
     /// `contacts`: Fill in your contact details on, as Tab says it to a page.
-    private func page(_ body: String, relay: (NSObject & WKScriptMessageHandler)? = nil,
-                      contacts: Bool = true) async throws -> WKWebView {
+    private func page(
+        _ body: String,
+        relay: (NSObject & WKScriptMessageHandler)? = nil,
+        contacts: Bool = true
+    ) async throws -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let quiet = relay ?? Quiet()
         configuration.userContentController.add(quiet, contentWorld: Web.world, name: FormRelay.name)
         configuration.userContentController.addUserScript(
-            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: FormRelay.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         if contacts {
             configuration.userContentController.addUserScript(
-                WKUserScript(source: FormRelay.contactsOn, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Web.world))
+                WKUserScript(
+                    source: FormRelay.contactsOn,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true,
+                    in: Web.world
+                )
+            )
         }
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), configuration: configuration)
         let loaded = Loaded()
         holding += [loaded, quiet, web]
         web.navigationDelegate = loaded
-        web.loadHTMLString("<!doctype html><meta charset=utf-8><body>\(body)</body>", baseURL: URL(string: "https://shop.example.test/checkout"))
+        web.loadHTMLString(
+            "<!doctype html><meta charset=utf-8><body>\(body)</body>",
+            baseURL: URL(string: "https://shop.example.test/checkout")
+        )
         try await loaded.wait()
         return web
     }
 
     private func call(_ web: WKWebView, _ body: String, inPage: Bool = false) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: inPage ? .page : Web.world) { (result: Result<Any, Error>) in
+            web.callAsyncJavaScript(body, arguments: [:], in: nil, in: inPage ? .page : Web.world) { (result: Result<
+                Any,
+                Error
+            >) in
                 continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
             }
         }
@@ -493,8 +621,11 @@ final class ContactFillTests: XCTestCase {
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor action: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
             decisionHandler(action.request.url?.scheme == "about" || !done ? .allow : .cancel)
         }
 
@@ -510,7 +641,11 @@ final class ContactFillTests: XCTestCase {
             continuation = nil
         }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
             done = true
             continuation?.resume(throwing: error)
             continuation = nil

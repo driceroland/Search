@@ -53,10 +53,17 @@ final class ProxyTests: XCTestCase {
     }
 
     func testAHalfFilledSettingProxiesNothing() {
-        for (host, port) in [("", "7890"), ("127.0.0.1", ""), ("127.0.0.1", "0"),
-                             ("127.0.0.1", "65536"), ("127.0.0.1", "abc"),
-                             ("https://127.0.0.1", "7890"), ("127.0.0.1/path", "7890"),
-                             ("user@127.0.0.1", "7890"), ("127.0.0.1 2", "7890")] {
+        for (host, port) in [
+            ("", "7890"),
+            ("127.0.0.1", ""),
+            ("127.0.0.1", "0"),
+            ("127.0.0.1", "65536"),
+            ("127.0.0.1", "abc"),
+            ("https://127.0.0.1", "7890"),
+            ("127.0.0.1/path", "7890"),
+            ("user@127.0.0.1", "7890"),
+            ("127.0.0.1 2", "7890"),
+        ] {
             let value = ProxySettingsValue(mode: .http, host: host, port: port)
             XCTAssertNotNil(value.validation, "\(host):\(port)")
             XCTAssertNil(value.configuration(password: ""), "\(host):\(port)")
@@ -126,16 +133,22 @@ final class ProxyTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         var kept: [String] = []
         var forgotten = 0
-        let proxy = BrowserProxy(defaults: defaults, password: "",
-                                 keep: { kept.append($0) }, forget: { forgotten += 1 })
+        let proxy = BrowserProxy(
+            defaults: defaults,
+            password: "",
+            keep: { kept.append($0) },
+            forget: { forgotten += 1 }
+        )
 
         // No user, so nothing to keep even when a password is typed.
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "secret")
         XCTAssertEqual(kept, [""])
         XCTAssertEqual(proxy.savedPassword, "")
 
-        try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"),
-                       password: "secret")
+        try proxy.save(
+            ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"),
+            password: "secret"
+        )
         XCTAssertEqual(kept.last, "secret")
         XCTAssertEqual(proxy.savedPassword, "secret")
 
@@ -148,13 +161,19 @@ final class ProxyTests: XCTestCase {
     func testAKeychainThatRefusesLeavesTheProxyAsItWas() throws {
         let (defaults, suite) = try settings()
         defer { defaults.removePersistentDomain(forName: suite) }
-        let proxy = BrowserProxy(defaults: defaults, password: "",
-                                 keep: { _ in throw CocoaError(.fileWriteUnknown) }, forget: {})
+        let proxy = BrowserProxy(
+            defaults: defaults,
+            password: "",
+            keep: { _ in throw CocoaError(.fileWriteUnknown) },
+            forget: {}
+        )
         let store = WKWebsiteDataStore(forIdentifier: UUID())
         proxy.attach(store, profile: Profile.personalID)
 
         XCTAssertThrowsError(try proxy.save(
-            ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"), password: "secret"))
+            ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890", username: "me"),
+            password: "secret"
+        ))
         XCTAssertEqual(proxy.value.mode, .system)
         XCTAssertTrue(store.proxyConfigurations.isEmpty)
         XCTAssertNil(defaults.data(forKey: "network.proxy"))
@@ -210,7 +229,10 @@ final class ProxyTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
         let mine = UUID(), theirs = UUID()
-        let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
+        let set = [
+            "mode": "fixed_servers",
+            "rules": ["singleProxy": ["host": "p.example", "port": 8080]],
+        ] as NSDictionary
         var said: [String] = []
         proxy.follow("x", named: "X", set: set, private: false, in: mine) { said.append($0) }
         defer { proxy.follow(nil, named: nil, set: nil, private: false, in: mine) { _ in } }
@@ -253,7 +275,10 @@ final class ProxyTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let proxy = BrowserProxy(defaults: defaults, password: "", keep: { _ in }, forget: {}, ownerOf: { $0 })
         let gone = UUID(), kept = UUID()
-        let set = ["mode": "fixed_servers", "rules": ["singleProxy": ["host": "p.example", "port": 8080]]] as NSDictionary
+        let set = [
+            "mode": "fixed_servers",
+            "rules": ["singleProxy": ["host": "p.example", "port": 8080]],
+        ] as NSDictionary
         proxy.follow("x", named: "X", set: set, private: true, in: gone) { _ in }
         proxy.follow("y", named: "Y", set: set, private: false, in: kept) { _ in }
         defer { proxy.follow(nil, named: nil, set: nil, private: false, in: kept) { _ in } }

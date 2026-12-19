@@ -112,7 +112,10 @@ final class MovePickedTests: XCTestCase {
         browser.moveToWindow(browser.carried(with: picked[2]), destination)
 
         XCTAssertEqual(destination.tabs.map(\.id), picked.map(\.id))
-        XCTAssertEqual(browser.tabs.map(\.id), t.filter { tab in !picked.contains(where: { $0.id == tab.id }) }.map(\.id))
+        XCTAssertEqual(
+            browser.tabs.map(\.id),
+            t.filter { tab in !picked.contains(where: { $0.id == tab.id }) }.map(\.id)
+        )
     }
 
     func testDraggingOneUnpickedTabMovesOnlyThatTab() {

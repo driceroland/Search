@@ -16,8 +16,13 @@ final class HTTPAuthenticationTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
     }
 
-    private func protection(_ host: String = "auth.example", port: Int = 443, scheme: String = "https",
-                            realm: String? = "Members", method: String = NSURLAuthenticationMethodHTTPBasic) -> URLProtectionSpace {
+    private func protection(
+        _ host: String = "auth.example",
+        port: Int = 443,
+        scheme: String = "https",
+        realm: String? = "Members",
+        method: String = NSURLAuthenticationMethodHTTPBasic
+    ) -> URLProtectionSpace {
         URLProtectionSpace(host: host, port: port, protocol: scheme, realm: realm, authenticationMethod: method)
     }
 
@@ -29,22 +34,36 @@ final class HTTPAuthenticationTests: XCTestCase {
         let original = try space()
         XCTAssertEqual(original, try space(protection("AUTH.EXAMPLE")))
         XCTAssertEqual(original, try space(protection(port: 0)))
-        for other in [protection("sub.auth.example"), protection(port: 8443), protection(scheme: "http"),
-                      protection(realm: "Other"), protection(realm: nil),
-                      protection(method: NSURLAuthenticationMethodHTTPDigest), protection(method: NSURLAuthenticationMethodNTLM)] {
+        for other in [
+            protection("sub.auth.example"),
+            protection(port: 8443),
+            protection(scheme: "http"),
+            protection(realm: "Other"),
+            protection(realm: nil),
+            protection(method: NSURLAuthenticationMethodHTTPDigest),
+            protection(method: NSURLAuthenticationMethodNTLM),
+        ] {
             XCTAssertNotEqual(original.id, try space(other).id)
         }
         XCTAssertNotEqual(try space(protection(realm: "a:b")), try space(protection(realm: "a\nb")))
         XCTAssertEqual(try space(protection("::1", port: 8080, scheme: "http")).origin, "http://[::1]:8080")
         XCTAssertNil(HTTPAuthSpace(protection(method: NSURLAuthenticationMethodServerTrust)))
         XCTAssertNil(HTTPAuthSpace(protection(scheme: "ftp")))
-        let proxy = URLProtectionSpace(proxyHost: "proxy.example", port: 8080, type: NSURLProtectionSpaceHTTPProxy,
-                                       realm: "Members", authenticationMethod: NSURLAuthenticationMethodHTTPBasic)
+        let proxy = URLProtectionSpace(
+            proxyHost: "proxy.example",
+            port: 8080,
+            type: NSURLProtectionSpaceHTTPProxy,
+            realm: "Members",
+            authenticationMethod: NSURLAuthenticationMethodHTTPBasic
+        )
         XCTAssertNil(HTTPAuthSpace(proxy))
         XCTAssertEqual(try space(protection(realm: nil)), try space(protection(realm: "")))
     }
 
-    private func page(in browser: Browser, store: WKWebsiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())) -> WKWebView {
+    private func page(
+        in browser: Browser,
+        store: WKWebsiteDataStore = WKWebsiteDataStore(forIdentifier: UUID())
+    ) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
         let tab = Tab(configuration: config)
@@ -82,7 +101,11 @@ final class HTTPAuthenticationTests: XCTestCase {
             Vault.forget(host: key.host, user: "same-account")
         }
         XCTAssertTrue(Vault.save(host: key.host, user: "same-account", password: "form-fixture"))
-        XCTAssertTrue(HTTPAuthentication.submit(HTTPAuthCredential(user: "same-account", password: "http-fixture"), for: key, remember: true))
+        XCTAssertTrue(HTTPAuthentication.submit(
+            HTTPAuthCredential(user: "same-account", password: "http-fixture"),
+            for: key,
+            remember: true
+        ))
         let entries = Vault.all().filter { $0.host == key.host && $0.user == "same-account" }
         XCTAssertEqual(entries.count, 2, "Both passwords must appear in the normal vault")
         XCTAssertEqual(Vault.kept(for: key.host).count, 1, "HTTP credentials must not be offered in HTML forms")
@@ -94,7 +117,11 @@ final class HTTPAuthenticationTests: XCTestCase {
             kSecReturnAttributes as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll,
         ] as CFDictionary, &legacyRows), errSecSuccess)
-        XCTAssertEqual((legacyRows as? [[String: Any]])?.count, 1, "Older Search builds must not offer HTTP passwords as form passwords")
+        XCTAssertEqual(
+            (legacyRows as? [[String: Any]])?.count,
+            1,
+            "Older Search builds must not offer HTTP passwords as form passwords"
+        )
         let form = try XCTUnwrap(entries.first { $0.http == nil })
         let http = try XCTUnwrap(entries.first { $0.http == key })
         XCTAssertEqual(Vault.secret(of: form), "form-fixture")
@@ -112,9 +139,14 @@ final class HTTPAuthenticationTests: XCTestCase {
     }
 
     func testVaultHTTPEntriesKeepProtectionSpacesSeparate() throws {
-        let spaces = try [protection(), protection(port: 8443), protection(port: 80, scheme: "http"),
-                          protection(realm: "Other"), protection(method: NSURLAuthenticationMethodHTTPDigest),
-                          protection(method: NSURLAuthenticationMethodNTLM)].map { try space($0) }
+        let spaces = try [
+            protection(),
+            protection(port: 8443),
+            protection(port: 80, scheme: "http"),
+            protection(realm: "Other"),
+            protection(method: NSURLAuthenticationMethodHTTPDigest),
+            protection(method: NSURLAuthenticationMethodNTLM),
+        ].map { try space($0) }
         defer { spaces.forEach { Vault.forgetHTTP($0) } }
         for (index, key) in spaces.enumerated() {
             XCTAssertTrue(saveHTTP(HTTPAuthCredential(user: "ada", password: "fixture-\(index)"), for: key))
@@ -153,7 +185,11 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testHTTPPrefillUsesVaultProtectionWithFormFillingDisabled() async throws {
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
-        let server = try LocalPageServer(["/": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization)])
+        let server = try LocalPageServer(["/": .init(
+            type: "text/html",
+            body: "<title>Authenticated</title>",
+            authorization: authorization
+        )])
         defer { server.stop() }
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
@@ -180,7 +216,10 @@ final class HTTPAuthenticationTests: XCTestCase {
         HTTPAuthPrompt.answerInTest = { prompt, finish in
             prompts += 1
             if expectFilled {
-                XCTAssertTrue(prompt.credential == credential, "HTTP Remember must fill both inputs even with form filling off")
+                XCTAssertTrue(
+                    prompt.credential == credential,
+                    "HTTP Remember must fill both inputs even with form filling off"
+                )
             } else {
                 XCTAssertTrue(prompt.password.stringValue.isEmpty, "Filling must wait for vault approval")
             }
@@ -220,8 +259,20 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testMostRecentlyRememberedHTTPAccountIsSelected() throws {
         let key = try space()
         defer { Vault.forgetHTTP(key) }
-        XCTAssertTrue(Vault.save(host: key.host, user: "ada", password: "first-fixture", used: Date(timeIntervalSince1970: 100), http: key))
-        XCTAssertTrue(Vault.save(host: key.host, user: "grace", password: "latest-fixture", used: Date(timeIntervalSince1970: 200), http: key))
+        XCTAssertTrue(Vault.save(
+            host: key.host,
+            user: "ada",
+            password: "first-fixture",
+            used: Date(timeIntervalSince1970: 100),
+            http: key
+        ))
+        XCTAssertTrue(Vault.save(
+            host: key.host,
+            user: "grace",
+            password: "latest-fixture",
+            used: Date(timeIntervalSince1970: 200),
+            http: key
+        ))
         XCTAssertEqual(Vault.httpCredential(for: key)?.user, "grace")
         XCTAssertTrue(Vault.forget(try XCTUnwrap(Vault.kept(forHTTP: key).first)))
         XCTAssertEqual(Vault.httpCredential(for: key)?.user, "ada")
@@ -243,7 +294,11 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testUncheckingRememberAfterChangingTheNameForgetsTheRememberedSignIn() throws {
         let key = try space()
         defer { Vault.forgetHTTP(key) }
-        XCTAssertTrue(HTTPAuthentication.submit(HTTPAuthCredential(user: "ada", password: "fixture-password"), for: key, remember: true))
+        XCTAssertTrue(HTTPAuthentication.submit(
+            HTTPAuthCredential(user: "ada", password: "fixture-password"),
+            for: key,
+            remember: true
+        ))
         let typed = HTTPAuthCredential(user: "grace", password: "other-fixture")
         XCTAssertTrue(HTTPAuthentication.submit(typed, for: key, remember: false, remembered: "ada"))
         XCTAssertTrue(Vault.kept(forHTTP: key).isEmpty)
@@ -271,7 +326,10 @@ final class HTTPAuthenticationTests: XCTestCase {
             let layout = try XCTUnwrap(editor.layoutManager)
             layout.ensureLayout(for: try XCTUnwrap(editor.textContainer))
             var lines = 0
-            layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) { _, _, _, _, _ in lines += 1 }
+            layout.enumerateLineFragments(forGlyphRange: NSRange(
+                location: 0,
+                length: layout.numberOfGlyphs
+            )) { _, _, _, _, _ in lines += 1 }
             XCTAssertEqual(lines, 1)
             editor.moveToBeginningOfDocument(nil)
             editor.moveDown(nil)
@@ -299,7 +357,12 @@ final class HTTPAuthenticationTests: XCTestCase {
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
         let server = try LocalPageServer([
             "/": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization),
-            "/wrong": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization, realm: "Rejected sign-in"),
+            "/wrong": .init(
+                type: "text/html",
+                body: "<title>Authenticated</title>",
+                authorization: authorization,
+                realm: "Rejected sign-in"
+            ),
         ])
         defer { server.stop() }
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
@@ -322,7 +385,12 @@ final class HTTPAuthenticationTests: XCTestCase {
         XCTAssertEqual(prompts, 1)
         XCTAssertEqual(Vault.httpCredential(for: key), credential)
 
-        let wrongKey = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Rejected sign-in"))
+        let wrongKey = try space(protection(
+            "127.0.0.1",
+            port: Int(server.port),
+            scheme: "http",
+            realm: "Rejected sign-in"
+        ))
         defer { Vault.forgetHTTP(wrongKey) }
         XCTAssertTrue(saveHTTP(wrongCredential, for: wrongKey))
         let wrong = page(in: browser)
@@ -342,7 +410,11 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testPrivateAndAgentTabsDoNotFillSavedCredentials() async throws {
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
-        let server = try LocalPageServer(["/": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization)])
+        let server = try LocalPageServer(["/": .init(
+            type: "text/html",
+            body: "<title>Authenticated</title>",
+            authorization: authorization
+        )])
         defer { server.stop() }
         let protection = protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in")
         let privateKey = try space(protection)
@@ -377,7 +449,11 @@ final class HTTPAuthenticationTests: XCTestCase {
     func testPageInNoTabNeitherSavesNorFills() async throws {
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
-        let server = try LocalPageServer(["/": .init(type: "text/html", body: "<title>Authenticated</title>", authorization: authorization)])
+        let server = try LocalPageServer(["/": .init(
+            type: "text/html",
+            body: "<title>Authenticated</title>",
+            authorization: authorization
+        )])
         defer { server.stop() }
         let key = try space(protection("127.0.0.1", port: Int(server.port), scheme: "http", realm: "Test sign-in"))
         defer { Vault.forgetHTTP(key) }
@@ -414,10 +490,20 @@ final class HTTPAuthenticationTests: XCTestCase {
         let credential = HTTPAuthCredential(user: "ada", password: "fixture-password")
         let authorization = "Basic " + Data("\(credential.user):\(credential.password)".utf8).base64EncodedString()
         let server = try LocalPageServer([
-            "/protected": .init(status: "302 Found", type: "text/html", body: "", authorization: authorization, headers: ["Location": "/correct"]),
+            "/protected": .init(
+                status: "302 Found",
+                type: "text/html",
+                body: "",
+                authorization: authorization,
+                headers: ["Location": "/correct"]
+            ),
             "/correct": .init(type: "text/html", body: "<title>Authenticated</title>"),
-            "/reset": .init(status: "401 Unauthorized", type: "text/html", body: "Reset requested",
-                             headers: ["WWW-Authenticate": "Basic realm=\"Test sign-in\""]),
+            "/reset": .init(
+                status: "401 Unauthorized",
+                type: "text/html",
+                body: "Reset requested",
+                headers: ["WWW-Authenticate": "Basic realm=\"Test sign-in\""]
+            ),
         ])
         defer { server.stop() }
         let url = server.url("/protected")
@@ -438,7 +524,10 @@ final class HTTPAuthenticationTests: XCTestCase {
                 finish(.alertFirstButtonReturn)
             } else {
                 XCTAssertEqual(prompt.remember.state, .on)
-                XCTAssertTrue(prompt.credential == credential, "The prompt must contain both saved fields with form saving and filling off")
+                XCTAssertTrue(
+                    prompt.credential == credential,
+                    "The prompt must contain both saved fields with form saving and filling off"
+                )
                 if stage == "reset" {
                     resetFilled = prompt.credential == credential
                     finish(.cancel)
@@ -465,14 +554,20 @@ final class HTTPAuthenticationTests: XCTestCase {
         let key = try space(protection(url.host()!, port: url.port ?? 80, scheme: url.scheme!, realm: "Test sign-in"))
         rememberedSpace = key
         XCTAssertEqual(prompts, 1)
-        XCTAssertTrue(Vault.httpCredential(for: key) == credential, "The Remember checkbox did not persist the first sign-in")
+        XCTAssertTrue(
+            Vault.httpCredential(for: key) == credential,
+            "The Remember checkbox did not persist the first sign-in"
+        )
         XCTAssertTrue(Vault.httpCredential(for: key) == credential, "A fresh session could not fill the saved password")
         let reset = server.url("/reset")
         stage = "reset"
         web.load(URLRequest(url: reset))
         try await wait { prompts > 1 && !web.isLoading }
         XCTAssertTrue(resetFilled, "The Reset prompt did not fill the saved username and password")
-        XCTAssertTrue(Vault.httpCredential(for: key) == credential, "Resetting the HTTP session deleted the remembered password")
+        XCTAssertTrue(
+            Vault.httpCredential(for: key) == credential,
+            "Resetting the HTTP session deleted the remembered password"
+        )
         let promptsAfterReset = prompts
         stage = "again"
         web.load(URLRequest(url: url))

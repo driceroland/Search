@@ -125,7 +125,9 @@ final class Updater: ObservableObject {
         // The bundle a swap set aside goes once this process is done with
         // it — see Swap.sweep for why not sooner.
         NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
         ) { _ in Swap.sweep() }
     }
 
@@ -171,7 +173,9 @@ final class Updater: ObservableObject {
         say?("Checking for updates…")
         check(byHand: true) { [weak self] found in
             guard let self else { return }
-            if found == nil { self.say?("Search is up to date"); return }
+            if found == nil { self.say?("Search is up to date")
+                return
+            }
             // The waiting branch or `take` announces the next state afterward.
         }
     }
@@ -228,8 +232,9 @@ final class Updater: ObservableObject {
     typealias Failure = (build: Int, sha: String?, at: Date, count: Int)
 
     private var failedInstall: Failure? {
-        guard let build = Store.settings.object(forKey: Updater.failedBuildKey) as? Int,
-              let at = Store.settings.object(forKey: Updater.failedAtKey) as? Date else { return nil }
+        guard
+            let build = Store.settings.object(forKey: Updater.failedBuildKey) as? Int,
+            let at = Store.settings.object(forKey: Updater.failedAtKey) as? Date else { return nil }
         let sha = (Store.settings.string(forKey: Updater.failedShaKey)).flatMap { $0.isEmpty ? nil : $0 }
         return (build, sha, at, max(1, Store.settings.integer(forKey: Updater.failedCountKey)))
     }
@@ -332,9 +337,11 @@ final class Updater: ObservableObject {
             Store.settings.set(count, forKey: Updater.failedCountKey)
         }
         stage = worked ? .ready(release) : .offered(release)
-        say?(worked
-            ? "Search \(release.version) is ready — it's there the next time you open it"
-            : "Search \(release.version) is out — choose Download Update in the Search menu")
+        say?(
+            worked
+                ? "Search \(release.version) is ready — it's there the next time you open it"
+                : "Search \(release.version) is out — choose Download Update in the Search menu"
+        )
     }
 
     /// A test run's stage, set as told (the bench's `update stage`, and the
@@ -376,13 +383,14 @@ final class Updater: ObservableObject {
         // plain one older builds read, holding the same file with its code
         // signature (build.sh). Only what comes out of it, checked, is read:
         // a feed a server or a hijacked answer made up is no feed at all.
-        guard let packed = await get(feed.appendingPathExtension("zip"), limit: 1 << 20),
-              let data = await Task.detached(priority: .utility, operation: { Updater.opened(packed) }).value,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let version = json["version"] as? String,
-              let build = (json["build"] as? Int) ?? Int(json["build"] as? String ?? ""),
-              let archive = link(json["url"]),
-              let dmg = link(json["dmg"])
+        guard
+            let packed = await get(feed.appendingPathExtension("zip"), limit: 1 << 20),
+            let data = await Task.detached(priority: .utility, operation: { Updater.opened(packed) }).value,
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let version = json["version"] as? String,
+            let build = (json["build"] as? Int) ?? Int(json["build"] as? String ?? ""),
+            let archive = link(json["url"]),
+            let dmg = link(json["dmg"])
         else { return nil }
         let sha = (json["sha256"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let dmgSha = (json["dmgSha256"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -399,11 +407,17 @@ final class Updater: ObservableObject {
         release.dmgSha256 = dmgSha.flatMap { $0.isEmpty ? nil : $0 }
         // The AI add-on's engine for this Mac, when the feed offers one: as
         // signed as the release itself (see AIEngine).
-        if let engine = (json["ai"] as? [String: Any])?["engine"] as? [String: Any],
-           let version = (engine["version"] as? Int) ?? Int(engine["version"] as? String ?? ""),
-           let url = link(engine["url"]), url.scheme?.lowercased() == "https",
-           let sha = (engine["sha256"] as? String)?.lowercased(), sha.count == 64,
-           let size = (engine["size"] as? NSNumber)?.int64Value, size > 0, size < 64 << 20 {
+        if
+            let engine = (json["ai"] as? [String: Any])?["engine"] as? [String: Any],
+            let version = (engine["version"] as? Int) ?? Int(engine["version"] as? String ?? ""),
+            let url = link(engine["url"]),
+            url.scheme?.lowercased() == "https",
+            let sha = (engine["sha256"] as? String)?.lowercased(),
+            sha.count == 64,
+            let size = (engine["size"] as? NSNumber)?.int64Value,
+            size > 0,
+            size < 64 << 20
+        {
             let offer = AIEngine.Offer(version: version, url: url, sha256: sha, size: size)
             await MainActor.run {
                 AIEngine.shared.offered = offer
@@ -423,9 +437,10 @@ final class Updater: ObservableObject {
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 12
-        guard let (data, response) = try? await ProxyNetwork.session.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-              data.count <= limit
+        guard
+            let (data, response) = try? await ProxyNetwork.session.data(for: request),
+            (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            data.count <= limit
         else { return nil }
         return data
     }
@@ -441,7 +456,10 @@ final class Updater: ObservableObject {
     /// No new key to keep: the one that signs the app signs its feed.
     nonisolated static func opened(_ packed: Data) -> Data? {
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("search-feed-\(UUID().uuidString)", isDirectory: true)
+        let folder = files.temporaryDirectory.appendingPathComponent(
+            "search-feed-\(UUID().uuidString)",
+            isDirectory: true
+        )
         guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
         defer { try? files.removeItem(at: folder) }
         let zip = folder.appendingPathComponent("appcast.json.zip")
@@ -449,14 +467,19 @@ final class Updater: ObservableObject {
         guard (try? packed.write(to: zip)) != nil, (try? Swap.unzip(zip, into: out)) != nil else { return nil }
         let file = out.appendingPathComponent("appcast.json")
         // The file itself, not a link to one somewhere else.
-        guard let kind = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-              kind.isRegularFile == true, kind.isSymbolicLink != true,
-              let data = try? Data(contentsOf: file), data.count <= 1 << 20
+        guard
+            let kind = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            kind.isRegularFile == true,
+            kind.isSymbolicLink != true,
+            let data = try? Data(contentsOf: file),
+            data.count <= 1 << 20
         else { return nil }
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(file as CFURL, [], &code) == errSecSuccess, let code,
-              let requirement = Swap.developerID(team: team, identifier: feedIdentifier),
-              SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
+        guard
+            SecStaticCodeCreateWithPath(file as CFURL, [], &code) == errSecSuccess,
+            let code,
+            let requirement = Swap.developerID(team: team, identifier: feedIdentifier),
+            SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
         else { return nil }
         // On top of the code signature, never instead of it: a post-quantum
         // one beside the file, when there is one (idea 1722).
@@ -467,6 +490,7 @@ final class Updater: ObservableObject {
     }
 
     // MARK: Post-quantum signature (ML-DSA-65), on top of Developer ID
+
     //
     // build.sh signs appcast.json's exact bytes with ML-DSA-65 and puts the
     // signature in the same ZIP, as appcast.json.mldsa65, when it is handed
@@ -513,8 +537,10 @@ final class Updater: ObservableObject {
     /// file next to it, if any. A signature file that is there but isn't a
     /// plain, small file counts as a bad signature, not as a missing one.
     nonisolated static func postQuantum(
-        _ feed: Data, signatureBeside file: URL,
-        key: String = postQuantumKey, supported: Bool = postQuantumSupported
+        _ feed: Data,
+        signatureBeside file: URL,
+        key: String = postQuantumKey,
+        supported: Bool = postQuantumSupported
     ) -> PostQuantum {
         let path = file.deletingLastPathComponent().appendingPathComponent(postQuantumFile).path
         // attributesOfItem doesn't follow a link: one there is there.
@@ -522,15 +548,21 @@ final class Updater: ObservableObject {
             return postQuantum(feed, signature: nil, key: key, supported: supported)
         }
         // Size from the listing first: nothing past 16 KB is read at all.
-        guard attributes[.type] as? FileAttributeType == .typeRegular,
-              let size = (attributes[.size] as? NSNumber)?.intValue, size <= 16 << 10,
-              let signature = FileManager.default.contents(atPath: path), signature.count <= 16 << 10
+        guard
+            attributes[.type] as? FileAttributeType == .typeRegular,
+            let size = (attributes[.size] as? NSNumber)?.intValue,
+            size <= 16 << 10,
+            let signature = FileManager.default.contents(atPath: path),
+            signature.count <= 16 << 10
         else { return key.isEmpty ? .noKey : (supported ? .invalid : .unsupported) }
         return postQuantum(feed, signature: signature, key: key, supported: supported)
     }
 
     nonisolated static func postQuantum(
-        _ feed: Data, signature: Data?, key: String = postQuantumKey, supported: Bool = postQuantumSupported
+        _ feed: Data,
+        signature: Data?,
+        key: String = postQuantumKey,
+        supported: Bool = postQuantumSupported
     ) -> PostQuantum {
         guard !key.isEmpty else { return .noKey }
         guard supported else { return .unsupported }
@@ -589,7 +621,10 @@ private enum Swap {
         // A scratch folder on the same volume as the app, so the last move is
         // a rename too. Cleared whatever happens.
         let scratch = (try? files.url(
-            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true
+            for: .itemReplacementDirectory,
+            in: .userDomainMask,
+            appropriateFor: target,
+            create: true
         )) ?? files.temporaryDirectory.appendingPathComponent("search-update-\(release.build)", isDirectory: true)
         try files.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: scratch) }
@@ -601,8 +636,9 @@ private enum Swap {
         guard let expected = release.sha256, try digest(of: zip) == expected else { throw Refused.hash }
         let unpacked = scratch.appendingPathComponent("unpacked", isDirectory: true)
         try extract(zip, into: unpacked)
-        guard let fresh = try files.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
-            .first(where: { $0.pathExtension == "app" })
+        guard
+            let fresh = try files.contentsOfDirectory(at: unpacked, includingPropertiesForKeys: nil)
+                .first(where: { $0.pathExtension == "app" })
         else { throw Refused.archive }
         try verify(fresh, team: team)
         try swap(fresh)
@@ -658,8 +694,9 @@ private enum Swap {
     /// says, and anyone can make a certificate that says it.
     private static func verify(_ bundle: URL, team: String) throws {
         let plist = bundle.appendingPathComponent("Contents/Info.plist")
-        guard let data = try? Data(contentsOf: plist),
-              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        guard
+            let data = try? Data(contentsOf: plist),
+            let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         else { throw Refused.plist }
         guard info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier else {
             throw Refused.wrongApp
@@ -671,7 +708,10 @@ private enum Swap {
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else {
             throw Refused.unsigned
         }
-        guard let identifier = Bundle.main.bundleIdentifier, let requirement = developerID(team: team, identifier: identifier)
+        guard let identifier = Bundle.main.bundleIdentifier, let requirement = developerID(
+            team: team,
+            identifier: identifier
+        )
         else { throw Refused.unsigned }
         let strict = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
         guard SecStaticCodeCheckValidity(code, strict, requirement) == errSecSuccess else { throw Refused.unsigned }
@@ -686,15 +726,20 @@ private enum Swap {
     /// against Developer ID for the team. Its name is the build's own.
     static func disk(_ release: Updater.Release) async throws -> URL {
         guard let expected = release.dmgSha256 else { throw Refused.hash }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("search-disk-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "search-disk-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let dmg = folder.appendingPathComponent("Search \(release.version).dmg")
         try await download(release.dmg, to: dmg)
         guard try digest(of: dmg) == expected else { throw Refused.hash }
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(dmg as CFURL, [], &code) == errSecSuccess, let code,
-              let requirement = developerID(team: Updater.team, identifier: nil),
-              SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
+        guard
+            SecStaticCodeCreateWithPath(dmg as CFURL, [], &code) == errSecSuccess,
+            let code,
+            let requirement = developerID(team: Updater.team, identifier: nil),
+            SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
         else { throw Refused.unsigned }
         return dmg
     }
@@ -717,9 +762,10 @@ private enum Swap {
             return nil
         }
         var info: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
-                == errSecSuccess,
-              let signing = info as? [String: Any]
+        guard
+            SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+            == errSecSuccess,
+            let signing = info as? [String: Any]
         else { return nil }
         return signing[kSecCodeInfoTeamIdentifier as String] as? String
     }
@@ -747,9 +793,10 @@ private enum Swap {
     /// deleted here.
     static func sweep() {
         let plist = aside.appendingPathComponent("Contents/Info.plist")
-        guard let data = try? Data(contentsOf: plist),
-              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier
+        guard
+            let data = try? Data(contentsOf: plist),
+            let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+            info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier
         else { return }
         try? FileManager.default.removeItem(at: aside)
     }

@@ -1,5 +1,5 @@
-import Foundation
 import Compression
+import Foundation
 import SQLite3
 
 // Zen's sidebar, read: its spaces (Zen calls them workspaces), what is
@@ -41,8 +41,9 @@ enum MozLz4 {
         var out = Data(count: size)
         let written = out.withUnsafeMutableBytes { target -> Int in
             data.withUnsafeBytes { source -> Int in
-                guard let to = target.bindMemory(to: UInt8.self).baseAddress,
-                      let from = source.bindMemory(to: UInt8.self).baseAddress
+                guard
+                    let to = target.bindMemory(to: UInt8.self).baseAddress,
+                    let from = source.bindMemory(to: UInt8.self).baseAddress
                 else { return 0 }
                 return compression_decode_buffer(to, size, from + 12, data.count - 12, nil, COMPRESSION_LZ4_RAW)
             }
@@ -52,8 +53,9 @@ enum MozLz4 {
 
     /// A .jsonlz4 file inside `root`, read and unpacked as JSON.
     static func json(_ file: URL, inside root: URL) -> [String: Any]? {
-        guard let packed = try? ImportRead.data(file, inside: root),
-              let data = decode(packed)
+        guard
+            let packed = try? ImportRead.data(file, inside: root),
+            let data = decode(packed)
         else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
@@ -95,17 +97,25 @@ enum Zen {
             .sorted(by: >)
             .prefix(5)
             .map { backups.appendingPathComponent($0) }
-        return [folder.appendingPathComponent("zen-sessions.jsonlz4"),
-                backups.appendingPathComponent("clean.jsonlz4"),
-                backups.appendingPathComponent("recovery.baklz4")] + dated
+        return [
+            folder.appendingPathComponent("zen-sessions.jsonlz4"),
+            backups.appendingPathComponent("clean.jsonlz4"),
+            backups.appendingPathComponent("recovery.baklz4"),
+        ] + dated
     }
 
     /// The open tabs in that file — every space's, each with its space, as
     /// one window — or none when it has no spaces (idea 1116).
     static func sessionTabs(inProfile folder: URL) -> SessionImport.Snapshot {
         for file in sessionFiles(inProfile: folder) {
-            guard let top = MozLz4.json(file, inside: folder), !((top["spaces"] as? [Any]) ?? []).isEmpty else { continue }
-            let window: [String: Any] = ["tabs": top["tabs"] ?? [], "groups": top["groups"] ?? [], "spaces": top["spaces"] ?? []]
+            guard
+                let top = MozLz4.json(file, inside: folder),
+                !((top["spaces"] as? [Any]) ?? []).isEmpty else { continue }
+            let window: [String: Any] = [
+                "tabs": top["tabs"] ?? [],
+                "groups": top["groups"] ?? [],
+                "spaces": top["spaces"] ?? [],
+            ]
             return MozillaSession.read(["windows": [window]], leavingPins: true, salt: folder.lastPathComponent)
         }
         return .init()
@@ -124,16 +134,23 @@ enum Zen {
     static func sidebar(inProfile folder: URL) -> ArcSidebar? {
         // Since window sync: the file, else its newest good copy.
         for file in sessionFiles(inProfile: folder) {
-            if let top = MozLz4.json(file, inside: folder), let found = parse(top), !found.spaces.isEmpty { return found }
+            if
+                let top = MozLz4.json(file, inside: folder),
+                let found = parse(top),
+                !found.spaces.isEmpty { return found }
         }
         // Before it: the tables in places.sqlite.
-        if let found = fromPlaces(folder.appendingPathComponent("places.sqlite")), !found.spaces.isEmpty { return found }
+        if
+            let found = fromPlaces(folder.appendingPathComponent("places.sqlite")),
+            !found.spaces.isEmpty { return found }
         // Before those: the session store's window, and zen-workspaces.json.
         if let window = MozillaSession.window(in: folder) {
             var top = window
-            if (top["spaces"] as? [Any])?.isEmpty ?? true,
-               let data = try? ImportRead.data(folder.appendingPathComponent("zen-workspaces.json"), inside: folder),
-               let old = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            if
+                (top["spaces"] as? [Any])?.isEmpty ?? true,
+                let data = try? ImportRead.data(folder.appendingPathComponent("zen-workspaces.json"), inside: folder),
+                let old = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            {
                 top["spaces"] = old["workspaces"]
             }
             if let found = parse(top), !found.spaces.isEmpty { return found }
@@ -154,25 +171,35 @@ enum Zen {
         for raw in rawSpaces.prefix(200) {
             guard let id = raw["uuid"] as? String, spaces[id] == nil else { continue }
             order.append(id)
-            spaces[id] = space(name: raw["name"] as? String, icon: raw["icon"] as? String, theme: raw["theme"] as? [String: Any])
+            spaces[id] = space(
+                name: raw["name"] as? String,
+                icon: raw["icon"] as? String,
+                theme: raw["theme"] as? [String: Any]
+            )
         }
         guard let first = order.first else { return nil }
 
         var folders: [String: Folder] = [:]
         for case let raw as [String: Any] in (top["folders"] as? [Any]) ?? [] {
             guard let id = raw["id"] as? String else { continue }
-            folders[id] = Folder(name: raw["name"] as? String, parent: raw["parentId"] as? String,
-                                 split: raw["splitViewGroup"] as? Bool == true, live: raw["isLiveFolder"] as? Bool == true)
+            folders[id] = Folder(
+                name: raw["name"] as? String,
+                parent: raw["parentId"] as? String,
+                split: raw["splitViewGroup"] as? Bool == true,
+                live: raw["isLiveFolder"] as? Bool == true
+            )
         }
 
         var tree = Tree()
         var essentials: [ArcSidebar.Item] = []
         for case let tab as [String: Any] in (top["tabs"] as? [Any]) ?? [] {
             let essential = truthy(tab["zenEssential"])
-            guard tab["pinned"] as? Bool == true || essential,
-                  !truthy(tab["zenIsGlance"]), !truthy(tab["zenIsEmpty"]),
-                  (tab["zenLiveFolderItemId"] as? String).map({ $0.isEmpty }) ?? true,
-                  let item = pinnedItem(tab)
+            guard
+                tab["pinned"] as? Bool == true || essential,
+                !truthy(tab["zenIsGlance"]),
+                !truthy(tab["zenIsEmpty"]),
+                (tab["zenLiveFolderItemId"] as? String).map({ $0.isEmpty }) ?? true,
+                let item = pinnedItem(tab)
             else { continue }
             if essential {
                 if !essentials.contains(where: { $0.url == item.url }) && tree.count < 5000 {
@@ -181,7 +208,8 @@ enum Zen {
                 }
                 continue
             }
-            let workspace = (tab["zenWorkspace"] as? String) ?? ((tab["attributes"] as? [String: Any])?["zen-workspace-id"] as? String)
+            let workspace = (tab["zenWorkspace"] as? String) ??
+                ((tab["attributes"] as? [String: Any])?["zen-workspace-id"] as? String)
             let space = workspace.flatMap { spaces[$0] != nil ? $0 : nil } ?? first
             // The folder it is in, and the ones around that: a split view
             // inside a folder is the folder's, a live folder isn't brought.
@@ -199,11 +227,17 @@ enum Zen {
             guard !live else { continue }
             tree.place(.item(item), in: chain, space: space, names: folders.mapValues { $0.name })
         }
-        return ArcSidebar(favorites: essentials, favoritesByProfile: ["Default": essentials],
-                          spaces: order.compactMap { id in
-                              spaces[id].map { var space = $0; space.pinned = tree.nodes(in: id); return space }
-                          },
-                          spaceNames: spaces.mapValues(\.name))
+        return ArcSidebar(
+            favorites: essentials,
+            favoritesByProfile: ["Default": essentials],
+            spaces: order.compactMap { id in
+                spaces[id].map { var space = $0
+                    space.pinned = tree.nodes(in: id)
+                    return space
+                }
+            },
+            spaceNames: spaces.mapValues(\.name)
+        )
     }
 
     private struct Folder {
@@ -290,15 +324,24 @@ enum Zen {
         }
         let colours = (theme?["gradientColors"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
         // The primary dot first, as Zen leads with it.
-        let ordered = colours.filter { $0["isPrimary"] as? Bool == true } + colours.filter { $0["isPrimary"] as? Bool != true }
+        let ordered = colours.filter { $0["isPrimary"] as? Bool == true } + colours
+            .filter { $0["isPrimary"] as? Bool != true }
         let rgb = ordered.compactMap { self.rgb($0["c"]) }.prefix(SpaceGradient.most)
-        var space = ArcSidebar.Space(name: name, emoji: emoji, symbol: Arc.symbol(emoji: emoji, zenIcon: picture, name: name),
-                                     profile: "Default", pinned: [])
+        var space = ArcSidebar.Space(
+            name: name,
+            emoji: emoji,
+            symbol: Arc.symbol(emoji: emoji, zenIcon: picture, name: name),
+            profile: "Default",
+            pinned: []
+        )
         if let lead = rgb.first { space.colour = nearest(lead) }
         if rgb.count >= 2 {
             let angle = (theme?["rotation"] as? NSNumber)?.doubleValue
-            space.gradient = SpaceGradient(colours: rgb.map(hex), angle: angle.flatMap { $0.isFinite ? $0 : nil } ?? SpaceGradient.defaultAngle,
-                                           grain: ((theme?["texture"] as? NSNumber)?.doubleValue ?? 0) > 0)
+            space.gradient = SpaceGradient(
+                colours: rgb.map(hex),
+                angle: angle.flatMap { $0.isFinite ? $0 : nil } ?? SpaceGradient.defaultAngle,
+                grain: ((theme?["texture"] as? NSNumber)?.doubleValue ?? 0) > 0
+            )
         }
         return space
     }
@@ -321,7 +364,12 @@ enum Zen {
     }
 
     static func hex(_ c: (r: Double, g: Double, b: Double)) -> String {
-        String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded()))
+        String(
+            format: "#%02X%02X%02X",
+            Int((c.r * 255).rounded()),
+            Int((c.g * 255).rounded()),
+            Int((c.b * 255).rounded())
+        )
     }
 
     /// The nearest of Spaces.colours by hue, or none for a grey. The hues
@@ -331,11 +379,14 @@ enum Zen {
         guard high > 0, (high - low) / high >= 0.2, high - low >= 0.08 else { return 0 }
         let delta = high - low
         var hue: Double
-        if high == c.r { hue = (c.g - c.b) / delta } else if high == c.g { hue = 2 + (c.b - c.r) / delta } else { hue = 4 + (c.r - c.g) / delta }
+        if high == c.r { hue = (c.g - c.b) / delta } else if high == c.g { hue = 2 + (c.b - c.r) / delta }
+        else { hue = 4 + (c.r - c.g) / delta }
         hue = (hue * 60).truncatingRemainder(dividingBy: 360)
         if hue < 0 { hue += 360 }
         let hues: [(Int, Double)] = [(1, 218), (2, 146), (3, 33), (4, 353), (5, 270)]
-        func distance(_ a: Double) -> Double { let d = abs(a - hue); return min(d, 360 - d) }
+        func distance(_ a: Double) -> Double { let d = abs(a - hue)
+            return min(d, 360 - d)
+        }
         return hues.min { distance($0.1) < distance($1.1) }?.0 ?? 0
     }
 
@@ -359,8 +410,9 @@ enum Zen {
             var out: [[String: Any]] = []
             while sqlite3_step(statement) == SQLITE_ROW, out.count < 10000 {
                 var row: [String: Any] = [:]
-                for column in 0 ..< sqlite3_column_count(statement) {
-                    guard let name = sqlite3_column_name(statement, column).map({ String(cString: $0) }) else { continue }
+                for column in 0..<sqlite3_column_count(statement) {
+                    guard let name = sqlite3_column_name(statement, column).map({ String(cString: $0) })
+                    else { continue }
                     switch sqlite3_column_type(statement, column) {
                     case SQLITE_INTEGER: row[name] = Int(sqlite3_column_int64(statement, column))
                     case SQLITE_FLOAT: row[name] = sqlite3_column_double(statement, column)
@@ -381,8 +433,10 @@ enum Zen {
             guard let id = raw["uuid"] as? String, spaces[id] == nil else { continue }
             order.append(id)
             var theme: [String: Any]?
-            if let colours = (raw["theme_colors"] as? String).flatMap({ $0.data(using: .utf8) })
-                .flatMap({ try? JSONSerialization.jsonObject(with: $0) }) {
+            if
+                let colours = (raw["theme_colors"] as? String).flatMap({ $0.data(using: .utf8) })
+                    .flatMap({ try? JSONSerialization.jsonObject(with: $0) })
+            {
                 theme = ["gradientColors": colours]
                 if let rotation = raw["theme_rotation"] as? Int { theme?["rotation"] = rotation }
                 if let texture = raw["theme_texture"] as? Double { theme?["texture"] = texture }
@@ -403,7 +457,10 @@ enum Zen {
         var essentials: [ArcSidebar.Item] = []
         for pin in pins where (pin["is_group"] as? Int ?? 0) == 0 {
             guard let url = Arc.page(pin["url"] as? String) else { continue }
-            let item = ArcSidebar.Item(title: Arc.named(pin["title"] as? String) ?? url.host() ?? url.absoluteString, url: url)
+            let item = ArcSidebar.Item(
+                title: Arc.named(pin["title"] as? String) ?? url.host() ?? url.absoluteString,
+                url: url
+            )
             if (pin["is_essential"] as? Int ?? 0) != 0 {
                 if !essentials.contains(where: { $0.url == url }) && tree.count < 5000 {
                     essentials.append(item)
@@ -420,11 +477,17 @@ enum Zen {
             }
             tree.place(.item(item), in: chain, space: space, names: names)
         }
-        return ArcSidebar(favorites: essentials, favoritesByProfile: ["Default": essentials],
-                          spaces: order.compactMap { id in
-                              spaces[id].map { var space = $0; space.pinned = tree.nodes(in: id); return space }
-                          },
-                          spaceNames: spaces.mapValues(\.name))
+        return ArcSidebar(
+            favorites: essentials,
+            favoritesByProfile: ["Default": essentials],
+            spaces: order.compactMap { id in
+                spaces[id].map { var space = $0
+                    space.pinned = tree.nodes(in: id)
+                    return space
+                }
+            },
+            spaceNames: spaces.mapValues(\.name)
+        )
     }
 }
 
@@ -438,15 +501,18 @@ enum Zen {
 enum MozillaSession {
     /// The newest session store in a profile, read; nil when there is none.
     static func store(in folder: URL) -> [String: Any]? {
-        let candidates = [folder.appendingPathComponent("sessionstore-backups/recovery.jsonlz4"),
-                          folder.appendingPathComponent("sessionstore.jsonlz4"),
-                          folder.appendingPathComponent("sessionstore-backups/recovery.baklz4")]
-            .compactMap { file -> (URL, Date)? in
-                guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
-                      values.isRegularFile == true else { return nil }
-                return (file, values.contentModificationDate ?? .distantPast)
-            }
-            .sorted { $0.1 > $1.1 }
+        let candidates = [
+            folder.appendingPathComponent("sessionstore-backups/recovery.jsonlz4"),
+            folder.appendingPathComponent("sessionstore.jsonlz4"),
+            folder.appendingPathComponent("sessionstore-backups/recovery.baklz4"),
+        ]
+        .compactMap { file -> (URL, Date)? in
+            guard
+                let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
+                values.isRegularFile == true else { return nil }
+            return (file, values.contentModificationDate ?? .distantPast)
+        }
+        .sorted { $0.1 > $1.1 }
         for (file, _) in candidates {
             if let top = MozLz4.json(file, inside: folder) { return top }
         }

@@ -72,8 +72,11 @@ final class TabKeysPinsTests: XCTestCase {
         XCTAssertEqual(browser.activeID, loose[2].id, "Previous Tab wraps past the first pinned square")
 
         prefs.listsPins = false
-        XCTAssertEqual(browser.tabShortcutTargets.map(\.id), (pins + loose).map(\.id),
-                       "with pinned rows off, every pin is drawn as a square")
+        XCTAssertEqual(
+            browser.tabShortcutTargets.map(\.id),
+            (pins + loose).map(\.id),
+            "with pinned rows off, every pin is drawn as a square"
+        )
         prefs.listsPins = true
 
         prefs.tabKeyPins = .none

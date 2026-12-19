@@ -51,8 +51,12 @@ final class OneWindowTests: XCTestCase {
     /// which is put back afterwards. Only the flags are checked: nothing is
     /// ordered in here, and a desktop can't be chosen from a test.
     func testSwappedWindowJoinsTheActiveDesktop() async {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
-                              styleMask: [.titled], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenPrimary]
         var during: NSWindow.CollectionBehavior = []
@@ -69,8 +73,12 @@ final class OneWindowTests: XCTestCase {
 
         // The window it replaces isn't on the desktop you're on (never shown
         // here): nothing is moved.
-        let elsewhere = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
-                                 styleMask: [.titled], backing: .buffered, defer: true)
+        let elsewhere = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
         elsewhere.isReleasedWhenClosed = false
         XCTAssertFalse(elsewhere.isOnActiveSpace)
         OneWindow.onActiveSpace(window, after: elsewhere) { during = window.collectionBehavior }

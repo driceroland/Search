@@ -52,8 +52,9 @@ enum LiveFolders {
     static func isFetching(_ id: UUID) -> Bool { fetching.contains(id) }
 
     static func refresh(_ id: UUID, in space: UUID) {
-        guard let feed = PinFolders.folders(space).first(where: { $0.id == id })?.feed,
-              fetching.insert(id).inserted else { return }
+        guard
+            let feed = PinFolders.folders(space).first(where: { $0.id == id })?.feed,
+            fetching.insert(id).inserted else { return }
         Task {
             let result = await Feed.load(feed)
             fetching.remove(id)
@@ -76,9 +77,12 @@ enum LiveFolders {
     /// folder made with its name and posts. Nothing is made for an address
     /// with no feed; it says so.
     static func ask(for browser: Browser, in parent: UUID?) {
-        Ask.name("New Live Folder",
-                 detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour.",
-                 placeholder: "https://example.com/feed.xml", confirm: "Add") { text in
+        Ask.name(
+            "New Live Folder",
+            detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour.",
+            placeholder: "https://example.com/feed.xml",
+            confirm: "Add"
+        ) { text in
             guard let url = Feed.address(text) else {
                 Ask.tell("That isn’t a web address", detail: "A feed’s address starts with https:// or http://.")
                 return
@@ -109,8 +113,13 @@ extension Browser {
         guard !privateWindow else { return nil }
         var folders = pinFolders
         let parent = PinTree.canMake(in: parent, in: folders) ? parent : nil
-        let made = PinFolder(id: UUID(), name: String(read.title.prefix(200)), parent: parent,
-                             feed: read.feed, items: read.items)
+        let made = PinFolder(
+            id: UUID(),
+            name: String(read.title.prefix(200)),
+            parent: parent,
+            feed: read.feed,
+            items: read.items
+        )
         folders.append(made)
         objectWillChange.send()
         PinFolders.set(spaceID, folders, from: self)
@@ -155,8 +164,11 @@ enum Feed {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" ") else { return nil }
         let full = text.contains("://") ? text : "https://" + text
-        guard let url = URL(string: full), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", url.host()?.isEmpty == false else { return nil }
+        guard
+            let url = URL(string: full),
+            let scheme = url.scheme?.lowercased(),
+            scheme == "https" || scheme == "http",
+            url.host()?.isEmpty == false else { return nil }
         return url
     }
 
@@ -192,10 +204,14 @@ enum Feed {
     }
 
     private static func fetch(_ url: URL) async -> Result<Data, Problem> {
-        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return .failure(.notAFeed) }
+        guard
+            let scheme = url.scheme?.lowercased(),
+            scheme == "https" || scheme == "http" else { return .failure(.notAFeed) }
         do {
             let (bytes, response) = try await session.bytes(from: url)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return .failure(.network) }
+            if
+                let http = response as? HTTPURLResponse,
+                !(200..<300).contains(http.statusCode) { return .failure(.network) }
             if response.expectedContentLength > maxBytes { return .failure(.tooBig) }
             var data = Data()
             for try await byte in bytes {
@@ -240,17 +256,22 @@ enum Feed {
     /// A page's own feed: the first `<link rel="alternate">` of an RSS or
     /// Atom type in it, against the page's address.
     static func discover(_ data: Data, page: URL) -> URL? {
-        guard let html = String(data: data.prefix(maxBytes), encoding: .utf8)
-                ?? String(data: data.prefix(maxBytes), encoding: .isoLatin1) else { return nil }
+        guard
+            let html = String(data: data.prefix(maxBytes), encoding: .utf8)
+            ?? String(data: data.prefix(maxBytes), encoding: .isoLatin1) else { return nil }
         let tags = html.matches(of: #/<link\b[^>]*>/#.ignoresCase())
         for tag in tags {
             let attributes = Self.attributes(String(tag.output))
             let rel = (attributes["rel"] ?? "").lowercased().split(separator: " ")
             let type = (attributes["type"] ?? "").lowercased()
-            guard rel.contains("alternate"), type == "application/rss+xml" || type == "application/atom+xml",
-                  let href = attributes["href"].map({ decode($0) }),
-                  let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: page)?.absoluteURL,
-                  let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+            guard
+                rel.contains("alternate"),
+                type == "application/rss+xml" || type == "application/atom+xml",
+                let href = attributes["href"].map({ decode($0) }),
+                let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: page)?
+                    .absoluteURL,
+                let scheme = url.scheme?.lowercased(),
+                scheme == "https" || scheme == "http"
             else { continue }
             return url
         }
@@ -279,9 +300,22 @@ enum Feed {
     /// The entities a title carries most: &amp; and friends, and numbers.
     static func decode(_ text: String) -> String {
         guard text.contains("&") else { return text }
-        let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",
-                     "#39": "'", "hellip": "…", "mdash": "—", "ndash": "–", "rsquo": "’", "lsquo": "‘",
-                     "rdquo": "”", "ldquo": "“"]
+        let named = [
+            "amp": "&",
+            "lt": "<",
+            "gt": ">",
+            "quot": "\"",
+            "apos": "'",
+            "nbsp": " ",
+            "#39": "'",
+            "hellip": "…",
+            "mdash": "—",
+            "ndash": "–",
+            "rsquo": "’",
+            "lsquo": "‘",
+            "rdquo": "”",
+            "ldquo": "“",
+        ]
         return text.replacing(#/&(#[xX][0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[A-Za-z]{2,8});/#) { match in
             let name = String(match.output.1)
             if let known = named[name] ?? named[name.lowercased()] { return known }
@@ -321,8 +355,13 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         name.split(separator: ":").last.map(String.init)?.lowercased() ?? name.lowercased()
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                qualifiedName: String?, attributes: [String: String] = [:]) {
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName: String?,
+        attributes: [String: String] = [:]
+    ) {
         let name = Self.local(elementName)
         let parent = path.last
         path.append(name)
@@ -331,7 +370,11 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         switch name {
         case "item", "entry":
             inPost = true
-            postTitle = nil; postLink = nil; postGuid = nil; postHTML = false; guidIsLink = true
+            postTitle = nil
+            postLink = nil
+            postGuid = nil
+            postHTML = false
+            guidIsLink = true
         case "title" where parent == "item" || parent == "entry" || parent == "channel" || parent == "feed":
             gathering = (name, path.count)
             text = ""
@@ -370,7 +413,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch name {
             case "title":
-                if inPost { postTitle = value; postHTML = titleHTML } else if title == nil { title = value }
+                if inPost { postTitle = value
+                    postHTML = titleHTML
+                } else if title == nil { title = value }
             case "link": if postLink == nil, !value.isEmpty { postLink = value }
             case "guid": postGuid = value
             default: break
@@ -380,8 +425,11 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         guard (name == "item" || name == "entry"), inPost else { return }
         inPost = false
         let raw = postLink ?? (guidIsLink ? postGuid : nil)
-        guard let raw, let link = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: base)?.absoluteURL,
-              let scheme = link.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        guard
+            let raw,
+            let link = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: base)?.absoluteURL,
+            let scheme = link.scheme?.lowercased(),
+            scheme == "https" || scheme == "http"
         else { return }
         var said = Feed.clean(postTitle ?? "", html: postHTML)
         // No title: where it goes, as a bookmark with none reads.

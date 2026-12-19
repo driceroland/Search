@@ -28,7 +28,10 @@ final class BenchOpenStoreTests: XCTestCase {
 
         let tab = browser.benchOpen(try XCTUnwrap(URL(string: "about:blank")))
         defer { tab.close() }
-        XCTAssertEqual(tab.web.configuration.websiteDataStore.identifier, work.id,
-                       "the tab takes its window's profile store, not Personal's")
+        XCTAssertEqual(
+            tab.web.configuration.websiteDataStore.identifier,
+            work.id,
+            "the tab takes its window's profile store, not Personal's"
+        )
     }
 }

@@ -56,17 +56,19 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         stage.show([tab], split: nil, focused: tab.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind(); window.close() }
+        defer { browser.closeFind()
+            window.close()
+        }
         let web = tab.web
         try await waitUntil("the initial navigation finishes") {
             !web.isLoading && web.url?.absoluteString == "about:blank"
         }
         web.loadHTMLString("""
-            <body style="margin:0;min-height:100vh" onclick="window.pageClicks++">
-            orchid orchid orchid
-            <script>window.pageClicks = 0; window.findFixtureReady = true;</script>
-            </body>
-            """, baseURL: nil)
+        <body style="margin:0;min-height:100vh" onclick="window.pageClicks++">
+        orchid orchid orchid
+        <script>window.pageClicks = 0; window.findFixtureReady = true;</script>
+        </body>
+        """, baseURL: nil)
         try await waitUntil("the fixture page loads") {
             (try? await web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
         }
@@ -92,9 +94,15 @@ final class FindStageTests: XCTestCase {
         XCTAssertTrue(target === bar || target.isDescendant(of: bar), "X must receive the press before the page")
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
             ))
             window.sendEvent(event)
             try await Task.sleep(for: .milliseconds(20))
@@ -118,16 +126,18 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         stage.show([tab], split: nil, focused: tab.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind(); window.close() }
+        defer { browser.closeFind()
+            window.close()
+        }
         let web = tab.web
         try await waitUntil("the initial navigation finishes") {
             !web.isLoading && web.url?.absoluteString == "about:blank"
         }
         web.loadHTMLString("""
-            <input id="input" value="a this.word b">
-            <textarea id="area">a this.word b</textarea>
-            <script>window.findFixtureReady = true;</script>
-            """, baseURL: nil)
+        <input id="input" value="a this.word b">
+        <textarea id="area">a this.word b</textarea>
+        <script>window.findFixtureReady = true;</script>
+        """, baseURL: nil)
         try await waitUntil("the fixture page loads") {
             (try? await web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
         }
@@ -152,7 +162,10 @@ final class FindStageTests: XCTestCase {
         XCTAssertTrue(window.firstResponder === field.currentEditor())
         XCTAssertEqual(field.currentEditor()?.selectedRange, caret)
         XCTAssertEqual(browser.needle, ".word")
-        let selected = try await web.evaluateJavaScript("[document.activeElement === area, area.selectionStart, area.selectionEnd, area.value]") as? [Any]
+        let selected = try await web
+            .evaluateJavaScript(
+                "[document.activeElement === area, area.selectionStart, area.selectionEnd, area.value]"
+            ) as? [Any]
         XCTAssertEqual(selected?[0] as? Bool, false, "the match is selected without focusing the field")
         XCTAssertEqual(selected?[1] as? Int, 6)
         XCTAssertEqual(selected?[2] as? Int, 11)
@@ -180,16 +193,19 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
         stage.show([left, right], split: pair, focused: left.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind(); window.close(); browser.prefs.splitView = savedSplit }
+        defer { browser.closeFind()
+            window.close()
+            browser.prefs.splitView = savedSplit
+        }
         for tab in [left, right] {
             try await waitUntil("the pane's initial navigation finishes") {
                 !tab.web.isLoading && tab.web.url?.scheme == "about"
             }
             tab.web.loadHTMLString("""
-                <input id="prior" value="original caret">
-                <textarea id="area">a this.word b</textarea>
-                <script>window.findFixtureReady = true;</script>
-                """, baseURL: nil)
+            <input id="prior" value="original caret">
+            <textarea id="area">a this.word b</textarea>
+            <script>window.findFixtureReady = true;</script>
+            """, baseURL: nil)
             try await waitUntil("the pane fixture loads") {
                 (try? await tab.web.evaluateJavaScript("window.findFixtureReady")) as? Bool == true
             }
@@ -219,9 +235,17 @@ final class FindStageTests: XCTestCase {
     }
 
     private func makeWindow(_ stage: PaneStage) -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000,
-                                                 width: stage.frame.width, height: stage.frame.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: CGRect(
+                x: -20_000,
+                y: -20_000,
+                width: stage.frame.width,
+                height: stage.frame.height
+            ),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = stage
         window.orderFrontRegardless()
@@ -238,8 +262,11 @@ final class FindStageTests: XCTestCase {
         NSPoint(x: bar.bounds.maxX - 14 - (narrow ? 6 : 8) - 12, y: 32)
     }
 
-    private func assertControlsHit(in bar: NSHostingView<FindBar>, stage: PaneStage,
-                                   narrow: Bool = false) async throws {
+    private func assertControlsHit(
+        in bar: NSHostingView<FindBar>,
+        stage: PaneStage,
+        narrow: Bool = false
+    ) async throws {
         // Let the existing 0.14s missed-result animation finish before checking the final layout.
         try await Task.sleep(for: .milliseconds(250))
         stage.layoutSubtreeIfNeeded()
@@ -256,9 +283,13 @@ final class FindStageTests: XCTestCase {
             let hit = stage.hitTest(point)
             XCTAssertTrue(hit === bar || hit?.isDescendant(of: bar) == true, "\(label) must keep its click")
         }
-        for point in [NSPoint(x: 2, y: 32), NSPoint(x: bar.bounds.midX, y: 2),
-                      NSPoint(x: bar.bounds.maxX - 15, y: 13), NSPoint(x: bar.bounds.maxX - 2, y: 32),
-                      NSPoint(x: bar.bounds.midX, y: bar.bounds.maxY - 2)] {
+        for point in [
+            NSPoint(x: 2, y: 32),
+            NSPoint(x: bar.bounds.midX, y: 2),
+            NSPoint(x: bar.bounds.maxX - 15, y: 13),
+            NSPoint(x: bar.bounds.maxX - 2, y: 32),
+            NSPoint(x: bar.bounds.midX, y: bar.bounds.maxY - 2),
+        ] {
             XCTAssertNil(bar.hitTest(bar.convert(point, to: stage)), "empty padding must pass through")
         }
     }

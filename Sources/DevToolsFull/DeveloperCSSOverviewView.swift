@@ -66,11 +66,15 @@ struct DeveloperCSSOverviewView: View {
 
     private var toolbar: some View {
         HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            Button("Capture overview") { detail = nil; model.capture() }
-                .controlSize(.small)
-                .disabled(!session.ready || model.capturing)
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear overview") { detail = nil; model.clear() }
-                .disabled(model.report == nil)
+            Button("Capture overview") { detail = nil
+                model.capture()
+            }
+            .controlSize(.small)
+            .disabled(!session.ready || model.capturing)
+            DeveloperPanelIcon(symbol: "nosign", title: "Clear overview") { detail = nil
+                model.clear()
+            }
+            .disabled(model.report == nil)
             if model.capturing { ProgressView().controlSize(.mini) }
             if model.stale {
                 Text("The page has changed since this capture.").foregroundStyle(.secondary)
@@ -86,10 +90,12 @@ struct DeveloperCSSOverviewView: View {
         VStack(spacing: 10) {
             Image(systemName: "paintpalette").font(.system(size: 26)).foregroundStyle(.secondary)
             Text("CSS overview").font(.system(size: 13, weight: .semibold))
-            Text("Capture an overview of the page’s CSS: colours, fonts, unused declarations, media queries and contrast issues.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 360)
+            Text(
+                "Capture an overview of the page’s CSS: colours, fonts, unused declarations, media queries and contrast issues."
+            )
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 360)
             Button("Capture overview") { model.capture() }
                 .disabled(!session.ready || model.capturing)
         }
@@ -113,8 +119,10 @@ struct DeveloperCSSOverviewView: View {
                         }
                         .padding(.horizontal, DeveloperToolsStyle.gutter)
                         .frame(height: DeveloperToolsStyle.rowHeight)
-                        .background(selected ? DeveloperToolsStyle.selected : .clear,
-                                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                        .background(
+                            selected ? DeveloperToolsStyle.selected : .clear,
+                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                        )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -189,9 +197,11 @@ struct DeveloperCSSOverviewView: View {
                     .foregroundStyle(.secondary)
             }
             if summary.unreadableSheets > 0 {
-                Text("\(summary.unreadableSheets) style sheet\(summary.unreadableSheets == 1 ? "" : "s") from other origins couldn’t be read; their rules, selectors and media queries aren’t counted.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "\(summary.unreadableSheets) style sheet\(summary.unreadableSheets == 1 ? "" : "s") from other origins couldn’t be read; their rules, selectors and media queries aren’t counted."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .textSelection(.enabled)
@@ -212,20 +222,27 @@ struct DeveloperCSSOverviewView: View {
         if !uses.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(title): \(uses.count)").fontWeight(.medium)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 116), spacing: 8, alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
                     ForEach(uses) { use in
                         let shown = Detail(title: "\(title) · \(use.key)", elements: use.elements)
                         Button { detail = shown } label: {
                             HStack(spacing: 6) {
                                 DeveloperCSSSwatch(color: use.color)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(use.key).font(DeveloperToolsStyle.code).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                                    Text(use.key).font(DeveloperToolsStyle.code).lineLimit(1).truncationMode(.middle)
+                                        .layoutPriority(1)
                                     Text("\(use.count)").foregroundStyle(.secondary).monospacedDigit()
                                 }
                             }
                             .padding(3)
-                            .background(detail == shown ? DeveloperToolsStyle.selected : .clear,
-                                        in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                            .background(
+                                detail == shown ? DeveloperToolsStyle.selected : .clear,
+                                in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                            )
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -245,14 +262,24 @@ struct DeveloperCSSOverviewView: View {
                     Text(family.family).font(.system(size: 12, weight: .medium)).lineLimit(2).textSelection(.enabled)
                     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 2) {
                         GridRow {
-                            Text("Size"); Text("Weight"); Text("Line height"); Text("Occurrences")
+                            Text("Size")
+                            Text("Weight")
+                            Text("Line height")
+                            Text("Occurrences")
                         }
                         .foregroundStyle(.secondary)
                         ForEach(family.uses) { use in
                             GridRow {
-                                Text(use.size); Text(use.weight); Text(use.lineHeight)
-                                link("\(use.count)", Detail(title: "\(family.family) · \(use.size) \(use.weight) / \(use.lineHeight)",
-                                                            elements: use.elements))
+                                Text(use.size)
+                                Text(use.weight)
+                                Text(use.lineHeight)
+                                link(
+                                    "\(use.count)",
+                                    Detail(
+                                        title: "\(family.family) · \(use.size) \(use.weight) / \(use.lineHeight)",
+                                        elements: use.elements
+                                    )
+                                )
                             }
                             .monospacedDigit()
                         }
@@ -277,7 +304,10 @@ struct DeveloperCSSOverviewView: View {
                             .truncationMode(.tail)
                     }
                     Spacer(minLength: 0)
-                    link("\(group.count) element\(group.count == 1 ? "" : "s")", Detail(title: group.reason, elements: group.elements))
+                    link(
+                        "\(group.count) element\(group.count == 1 ? "" : "s")",
+                        Detail(title: group.reason, elements: group.elements)
+                    )
                 }
                 .padding(.vertical, 2)
             }
@@ -292,7 +322,8 @@ struct DeveloperCSSOverviewView: View {
                 ForEach(queries) { query in
                     GridRow {
                         Text(query.text).font(DeveloperToolsStyle.code).textSelection(.enabled)
-                        Text("\(query.count) occurrence\(query.count == 1 ? "" : "s")").foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(query.count) occurrence\(query.count == 1 ? "" : "s")").foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
             }
@@ -307,27 +338,37 @@ struct DeveloperCSSOverviewView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if issues.isEmpty { empty("No contrast issues found.") }
             ForEach(issues) { issue in
-                let shown = Detail(title: "Contrast \(DeveloperCSSOverview.ratioLabel(issue.ratio)) · \(issue.text.hex) on \(issue.background.hex)",
-                                   elements: issue.elements)
+                let shown = Detail(
+                    title: "Contrast \(DeveloperCSSOverview.ratioLabel(issue.ratio)) · \(issue.text.hex) on \(issue.background.hex)",
+                    elements: issue.elements
+                )
                 Button { detail = shown } label: {
                     HStack(spacing: 10) {
                         Text("Aa")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(DeveloperCSSSwatch.swiftUI(issue.text))
                             .frame(width: 40, height: 28)
-                            .background(DeveloperCSSSwatch.swiftUI(issue.background), in: RoundedRectangle(cornerRadius: 4))
+                            .background(
+                                DeveloperCSSSwatch.swiftUI(issue.background),
+                                in: RoundedRectangle(cornerRadius: 4)
+                            )
                             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(DeveloperToolsStyle.rule))
                         VStack(alignment: .leading, spacing: 1) {
                             Text("\(issue.text.hex) on \(issue.background.hex)").font(DeveloperToolsStyle.code)
-                            Text("Ratio \(DeveloperCSSOverview.ratioLabel(issue.ratio)), needs \(issue.threshold.formatted())")
-                                .foregroundStyle(.secondary)
+                            Text(
+                                "Ratio \(DeveloperCSSOverview.ratioLabel(issue.ratio)), needs \(issue.threshold.formatted())"
+                            )
+                            .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
-                        Text("\(issue.count) element\(issue.count == 1 ? "" : "s")").foregroundStyle(DeveloperToolsStyle.tint)
+                        Text("\(issue.count) element\(issue.count == 1 ? "" : "s")")
+                            .foregroundStyle(DeveloperToolsStyle.tint)
                     }
                     .padding(4)
-                    .background(detail == shown ? DeveloperToolsStyle.selected : .clear,
-                                in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                    .background(
+                        detail == shown ? DeveloperToolsStyle.selected : .clear,
+                        in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -363,8 +404,15 @@ struct DeveloperCSSSwatch: View {
                         let cell: CGFloat = 5
                         for row in 0..<Int(ceil(size.height / cell)) {
                             for column in 0..<Int(ceil(size.width / cell)) where (row + column) % 2 == 0 {
-                                context.fill(Path(CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell)),
-                                             with: .color(.gray.opacity(0.35)))
+                                context.fill(
+                                    Path(CGRect(
+                                        x: CGFloat(column) * cell,
+                                        y: CGFloat(row) * cell,
+                                        width: cell,
+                                        height: cell
+                                    )),
+                                    with: .color(.gray.opacity(0.35))
+                                )
                             }
                         }
                     }
@@ -413,7 +461,11 @@ private struct DeveloperCSSOverviewElements: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .padding(.horizontal, DeveloperToolsStyle.gutter)
-                                .frame(maxWidth: .infinity, minHeight: DeveloperToolsStyle.rowHeight, alignment: .leading)
+                                .frame(
+                                    maxWidth: .infinity,
+                                    minHeight: DeveloperToolsStyle.rowHeight,
+                                    alignment: .leading
+                                )
                                 .background(hovered == index ? DeveloperToolsStyle.raised : .clear)
                                 .contentShape(Rectangle())
                         }

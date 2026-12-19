@@ -98,8 +98,16 @@ struct AddressLine: View {
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = tab ?? browser.active {
-            Shown(browser: browser, prefs: browser.prefs, tab: tab, pane: self.tab != nil,
-                  height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow).id(tab.id)
+            Shown(
+                browser: browser,
+                prefs: browser.prefs,
+                tab: tab,
+                pane: self.tab != nil,
+                height: height,
+                trailing: trailing,
+                cardAtEnd: cardAtEnd,
+                towardsWindow: towardsWindow
+            ).id(tab.id)
         }
     }
 
@@ -165,7 +173,10 @@ struct AddressLine: View {
         private var words: some View {
             Text(address.isEmpty ? "Search or enter address" : shown)
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
-                .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
+                .foregroundStyle(
+                    address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys
+                        .muted
+                )
                 .lineLimit(1)
                 .truncationMode(AddressLine.truncation(siteOnly: bare))
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
@@ -173,8 +184,13 @@ struct AddressLine: View {
                     if Store.testing {
                         Color.clear
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { label in
-                                let wants = NSAttributedString(string: address.isEmpty ? "Search or enter address" : shown,
-                                                               attributes: [.font: NSFont.systemFont(ofSize: bare ? 13 : 12, weight: bare ? .medium : .regular)]).size().width
+                                let wants = NSAttributedString(
+                                    string: address.isEmpty ? "Search or enter address" : shown,
+                                    attributes: [.font: NSFont.systemFont(
+                                        ofSize: bare ? 13 : 12,
+                                        weight: bare ? .medium : .regular
+                                    )]
+                                ).size().width
                                 AddressLine.drawn = (label, wants)
                             }
                     }
@@ -189,7 +205,10 @@ struct AddressLine: View {
             // Read when the body is, so a stale answer stood until the
             // pointer came over the line and moved the site then (#2394):
             // in the column, no lean at all.
-            guard towardsWindow, let width = line.view?.window?.contentView?.bounds.width, middle.width > 0 else { return 0 }
+            guard
+                towardsWindow,
+                let width = line.view?.window?.contentView?.bounds.width,
+                middle.width > 0 else { return 0 }
             let shift = width / 2 - middle.midX
             let most = min(middle.width / 4, max(0, (middle.width - site) / 2))
             return min(max(shift, -most), most)
@@ -206,8 +225,10 @@ struct AddressLine: View {
                     Spacer(minLength: 0)
                     if let trailing { trailing }
                     if hovered || copied {
-                        button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") { copyFromPill() }
-                            .transition(.opacity)
+                        button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") {
+                            copyFromPill()
+                        }
+                        .transition(.opacity)
                     }
                     siteCard.opacity(hovered ? 1 : 0.5)
                 } else {
@@ -247,9 +268,11 @@ struct AddressLine: View {
             // and while it's typed in.
             // Arc's pill keeps a ground of its own at rest, a shade more
             // under the pointer.
-            .background(pill && !editing ? greys.hover.opacity(hovered ? 1 : 0.6)
-                         : bare && !editing && !hovered ? .clear : greys.hover,
-                        in: RoundedRectangle(cornerRadius: pill ? 10 : 9, style: .continuous))
+            .background(
+                pill && !editing ? greys.hover.opacity(hovered ? 1 : 0.6)
+                    : bare && !editing && !hovered ? .clear : greys.hover,
+                in: RoundedRectangle(cornerRadius: pill ? 10 : 9, style: .continuous)
+            )
             .animation(.easeOut(duration: 0.15), value: hovered)
             .animation(.easeOut(duration: 0.15), value: copied)
             .onHover { hovered = $0 }

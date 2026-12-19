@@ -94,8 +94,12 @@ enum YouTubeAds {
     /// Where the scripts work. Exact hosts: accounts.youtube.com and the
     /// like are YouTube's but have no player.
     static let hosts = [
-        "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
-        "youtube-nocookie.com", "www.youtube-nocookie.com",
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "music.youtube.com",
+        "youtube-nocookie.com",
+        "www.youtube-nocookie.com",
     ]
 
     /// The hosts for this run: test runs can add a local stand-in for
@@ -745,8 +749,12 @@ enum YouTubeAds {
     /// Google's ad hosts that are third parties on YouTube are already in
     /// Shield's list (doubleclick.net, googlesyndication.com…).
     static let paths = [
-        "/api/stats/ads", "/pagead/", "/ptracking", "/get_midroll_info",
-        "/youtubei/v1/player/ad_break", "/pcs/activeview",
+        "/api/stats/ads",
+        "/pagead/",
+        "/ptracking",
+        "/get_midroll_info",
+        "/youtubei/v1/player/ad_break",
+        "/pcs/activeview",
     ]
 
     /// The requests the page script answers itself: Google's ad id, and
@@ -767,16 +775,25 @@ enum YouTubeAds {
         "ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)",
         "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
         "ytd-rich-section-renderer:has(> #content > ytd-statement-banner-renderer)",
-        "ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-display-ad-renderer",
-        "ytd-promoted-sparkles-web-renderer", "ytd-promoted-video-renderer",
-        "ytd-compact-promoted-video-renderer", "ytd-search-pyv-renderer",
-        "ytd-banner-promo-renderer", "ytd-statement-banner-renderer",
-        "ytd-video-masthead-ad-v3-renderer", "#masthead-ad",
-        "ytd-companion-slot-renderer", "ytd-action-companion-ad-renderer",
+        "ytd-ad-slot-renderer",
+        "ytd-in-feed-ad-layout-renderer",
+        "ytd-display-ad-renderer",
+        "ytd-promoted-sparkles-web-renderer",
+        "ytd-promoted-video-renderer",
+        "ytd-compact-promoted-video-renderer",
+        "ytd-search-pyv-renderer",
+        "ytd-banner-promo-renderer",
+        "ytd-statement-banner-renderer",
+        "ytd-video-masthead-ad-v3-renderer",
+        "#masthead-ad",
+        "ytd-companion-slot-renderer",
+        "ytd-action-companion-ad-renderer",
         "ytd-player-legacy-desktop-watch-ads-renderer",
         // m.youtube.com's names for the same.
-        "ytm-rich-item-renderer:has(> ad-slot-renderer)", "ad-slot-renderer",
-        "ytm-promoted-sparkles-web-renderer", "ytm-companion-ad-renderer",
+        "ytm-rich-item-renderer:has(> ad-slot-renderer)",
+        "ad-slot-renderer",
+        "ytm-promoted-sparkles-web-renderer",
+        "ytm-companion-ad-renderer",
     ]
 
     /// Where the tiles are hidden: YouTube's sites, and in test runs the
@@ -908,8 +925,10 @@ final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
             let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
             return cookie.name == "PREF" && (host == domain || host.hasSuffix("." + domain))
         }
-        guard let pref = prefs.first(where: { $0.domain.hasPrefix(".") }) ?? prefs.first,
-              let value = withShortsChoice(pref.value), var properties = pref.properties else { return nil }
+        guard
+            let pref = prefs.first(where: { $0.domain.hasPrefix(".") }) ?? prefs.first,
+            let value = withShortsChoice(pref.value),
+            var properties = pref.properties else { return nil }
         properties[.value] = value
         return HTTPCookie(properties: properties)
     }
@@ -921,9 +940,11 @@ final class YouTubeAmbient: NSObject, WKScriptMessageHandler {
             let host = message.frameInfo.securityOrigin.host
             // youtube-nocookie.com keeps no preferences: the page script
             // skips it, and so does this, should a message come from it.
-            guard message.frameInfo.isMainFrame, YouTubeAds.hostsThisRun.contains(host),
-                  !host.hasSuffix("youtube-nocookie.com"),
-                  let jar = message.webView?.configuration.websiteDataStore.httpCookieStore else { return }
+            guard
+                message.frameInfo.isMainFrame,
+                YouTubeAds.hostsThisRun.contains(host),
+                !host.hasSuffix("youtube-nocookie.com"),
+                let jar = message.webView?.configuration.websiteDataStore.httpCookieStore else { return }
             Task { @MainActor in
                 if let pref = Self.update(await jar.allCookies(), host: host) { await jar.setCookie(pref) }
             }

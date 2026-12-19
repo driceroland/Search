@@ -33,8 +33,10 @@ struct InternalPage: Equatable {
 
     /// search://settings, search://settings/privacy, search://import/Arc.
     init?(url: URL) {
-        guard url.scheme?.lowercased() == InternalPage.scheme,
-              let host = url.host()?.lowercased(), let kind = Kind(rawValue: host)
+        guard
+            url.scheme?.lowercased() == InternalPage.scheme,
+            let host = url.host()?.lowercased(),
+            let kind = Kind(rawValue: host)
         else { return nil }
         let rest = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.init(kind, rest)
@@ -122,9 +124,11 @@ struct OwnPageScale: ViewModifier {
         GeometryReader { geometry in
             content
                 .scaleEffect(zoom, anchor: .topLeading)
-                .frame(width: geometry.size.width / zoom,
-                       height: geometry.size.height / zoom,
-                       alignment: .topLeading)
+                .frame(
+                    width: geometry.size.width / zoom,
+                    height: geometry.size.height / zoom,
+                    alignment: .topLeading
+                )
         }
     }
 }
@@ -214,8 +218,9 @@ enum OwnPageWheel {
         depth += 1
         guard depth == 1, monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
-            guard let browser = Browsers.all.first(where: { $0.window === event.window }),
-                  browser.handlesOwnPageZoom
+            guard
+                let browser = Browsers.all.first(where: { $0.window === event.window }),
+                browser.handlesOwnPageZoom
             else { return event }
             if event.type == .magnify {
                 browser.zoom(by: 1 + event.magnification)

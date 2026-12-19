@@ -34,15 +34,21 @@ final class DownloadsAnchorTests: XCTestCase {
     func testCardStandsByTheFootWhenTheDoorsHaveNoRoomUp() async throws {
         let panel = try await hang(columnWidth: 250)
         let column = try XCTUnwrap(window)
-        XCTAssertLessThan(panel.frame.midY, column.frame.midY,
-                          "the doors are at the foot: the card hangs beside them, not from the top")
+        XCTAssertLessThan(
+            panel.frame.midY,
+            column.frame.midY,
+            "the doors are at the foot: the card hangs beside them, not from the top"
+        )
     }
 
     func testCardHangsFromTheDoorsUpWhenTheyFit() async throws {
         let panel = try await hang(columnWidth: 420)
         let column = try XCTUnwrap(window)
-        XCTAssertGreaterThan(panel.frame.midY, column.frame.midY,
-                             "the doors are up in the lights' row: the card hangs from them")
+        XCTAssertGreaterThan(
+            panel.frame.midY,
+            column.frame.midY,
+            "the doors are up in the lights' row: the card hangs from them"
+        )
     }
 
     private func hang(columnWidth: CGFloat) async throws -> NSWindow {
@@ -60,8 +66,12 @@ final class DownloadsAnchorTests: XCTestCase {
         browser.prefs.alwaysShowsDownloads = true
         browser.prefs.downloadsOpening = .popover
         browser.prefs.sideWidth = columnWidth
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: columnWidth, height: 500),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: columnWidth, height: 500),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         window.orderFrontRegardless()

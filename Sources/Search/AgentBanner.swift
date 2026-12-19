@@ -288,12 +288,13 @@ struct AgentQuestion: View {
             // Ticked only by a fresh click on it, as Allow is pressed.
             Toggle("Let it see my open tabs", isOn: Binding(
                 get: { session.wantsTabs },
-                set: { _ in AgentControl.shared.toggleTabs(event: NSApp.currentEvent) }))
-                .toggleStyle(.checkbox)
-                .background(ClickSpot { AgentControl.shared.tabsBox = $0 })
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.ink)
-                .padding(.leading, 23)
+                set: { _ in AgentControl.shared.toggleTabs(event: NSApp.currentEvent) }
+            ))
+            .toggleStyle(.checkbox)
+            .background(ClickSpot { AgentControl.shared.tabsBox = $0 })
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.ink)
+            .padding(.leading, 23)
             // Offered only for a program its signature names (AgentTrust);
             // otherwise, why not.
             if let why = session.noAlways {
@@ -305,20 +306,22 @@ struct AgentQuestion: View {
             } else {
                 Toggle("Always allow \(session.client)", isOn: Binding(
                     get: { session.wantsAlways },
-                    set: { _ in AgentControl.shared.toggleAlways(event: NSApp.currentEvent) }))
-                    .toggleStyle(.checkbox)
-                    .background(ClickSpot { AgentControl.shared.alwaysBox = $0 })
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.ink)
-                    .padding(.leading, 23)
-                    .help(alwaysHelp)
+                    set: { _ in AgentControl.shared.toggleAlways(event: NSApp.currentEvent) }
+                ))
+                .toggleStyle(.checkbox)
+                .background(ClickSpot { AgentControl.shared.alwaysBox = $0 })
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.ink)
+                .padding(.leading, 23)
+                .help(alwaysHelp)
             }
             HStack(spacing: 12) {
                 Spacer(minLength: 8)
                 // This one and every agent waiting its turn, and nobody new
                 // for a few seconds: always there, for a client that asks
                 // again each time it is told no.
-                Button { AgentControl.shared.answer(session, allow: false, all: true, event: NSApp.currentEvent) } label: {
+                Button { AgentControl.shared.answer(session, allow: false, all: true, event: NSApp.currentEvent)
+                } label: {
                     Text("Don't Allow All")
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)

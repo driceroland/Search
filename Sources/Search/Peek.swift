@@ -99,8 +99,10 @@ extension Browser {
         // On the window's space, as the other new tabs are, so a peek has the
         // same sign-ins as the tab it came from rather than the front
         // window's; a private tab's peek is private, with a store of its own.
-        let page = Tab(shy: tab.shy,
-                       configuration: Web.configuration(shy: tab.shy, space: spaceID))
+        let page = Tab(
+            shy: tab.shy,
+            configuration: Web.configuration(shy: tab.shy, space: spaceID)
+        )
         prepare(page)
         page.go(to: url)
         showPeek(page, over: tab)
@@ -113,8 +115,13 @@ extension Browser {
     /// stays in the pin.
     func peeksFromPin(_ url: URL, in tab: Tab, on page: URL?) -> Bool {
         guard tab.pin != nil, !peekInFront else { return false }
-        return Browser.pinWay(url, from: page, newWindow: false,
-                              pinsPeek: prefs.pinsPeek, linksNewTab: prefs.pinLinksOpenTabs) == .peek
+        return Browser.pinWay(
+            url,
+            from: page,
+            newWindow: false,
+            pinsPeek: prefs.pinsPeek,
+            linksNewTab: prefs.pinLinksOpenTabs
+        ) == .peek
     }
 
     /// Where a plain click in a pin's page takes `url`.
@@ -134,16 +141,23 @@ extension Browser {
     /// `newWindow` is that last one. Links from pinned tabs open in a new
     /// tab, when on, outranks the peek on all of them: a new window was a
     /// peek before, the only way a pin's link still escaped the setting.
-    static func pinWay(_ url: URL, from page: URL?, newWindow: Bool,
-                       pinsPeek: Bool, linksNewTab: Bool) -> PinWay {
+    static func pinWay(
+        _ url: URL,
+        from page: URL?,
+        newWindow: Bool,
+        pinsPeek: Bool,
+        linksNewTab: Bool
+    ) -> PinWay {
         if newWindow {
             if linksNewTab { return .tab }
             return pinsPeek && peekable(url) ? .peek : .tab
         }
         if linksNewTab { return leavesPin(url, from: page) ? .tab : .stays }
-        guard pinsPeek, peekable(url),
-              let there = url.host()?.lowercased(),
-              let here = page?.host()?.lowercased()
+        guard
+            pinsPeek,
+            peekable(url),
+            let there = url.host()?.lowercased(),
+            let here = page?.host()?.lowercased()
         else { return .stays }
         return there != here && Vault.registrable(there) != Vault.registrable(here) ? .peek : .stays
     }
@@ -155,14 +169,35 @@ extension Browser {
     /// started from (its own /login, accounts.google.com from Gmail).
     static func leavesPin(_ url: URL, from page: URL?) -> Bool {
         guard peekable(url), let host = url.host()?.lowercased() else { return false }
-        if let page, var here = URLComponents(url: page, resolvingAgainstBaseURL: false),
-           var there = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+        if
+            let page,
+            var here = URLComponents(url: page, resolvingAgainstBaseURL: false),
+            var there = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        {
             here.fragment = nil
             there.fragment = nil
             if here.url == there.url { return false }
         }
-        let signIn = ["login", "log-in", "log_in", "logon", "signin", "sign-in", "sign_in", "signon",
-                      "logout", "log-out", "signout", "sign-out", "auth", "oauth", "oauth2", "sso", "saml", "authorize"]
+        let signIn = [
+            "login",
+            "log-in",
+            "log_in",
+            "logon",
+            "signin",
+            "sign-in",
+            "sign_in",
+            "signon",
+            "logout",
+            "log-out",
+            "signout",
+            "sign-out",
+            "auth",
+            "oauth",
+            "oauth2",
+            "sso",
+            "saml",
+            "authorize",
+        ]
         let first = host.split(separator: ".").first.map(String.init) ?? ""
         if signIn.contains(first) || ["accounts", "account", "id", "idp"].contains(first) { return false }
         let parts = url.path.lowercased().split(separator: "/").map(String.init)
@@ -220,9 +255,12 @@ extension Browser {
     /// results do, when the click didn't take the page away by itself. The
     /// peek already has it, and the pin stays.
     func followsPeek(_ url: URL, in tab: Tab) -> Bool {
-        guard prefs.pinsPeek, tab.pin != nil, let peeked = tab.peeked,
-              Date().timeIntervalSince(peeked.at) < 3,
-              let host = url.host()?.lowercased()
+        guard
+            prefs.pinsPeek,
+            tab.pin != nil,
+            let peeked = tab.peeked,
+            Date().timeIntervalSince(peeked.at) < 3,
+            let host = url.host()?.lowercased()
         else { return false }
         return Vault.registrable(host) == peeked.site
     }
@@ -574,8 +612,9 @@ extension Browser {
             promotePeek(page)
             return
         }
-        guard let from = parkedPeeks.first(where: { $0.value.contains { $0 === page } })?.key,
-              let owner = tabs.first(where: { $0.id == from }) else { return }
+        guard
+            let from = parkedPeeks.first(where: { $0.value.contains { $0 === page } })?.key,
+            let owner = tabs.first(where: { $0.id == from }) else { return }
         if activeID != owner.id {
             select(owner)
         } else if peekFrom != owner.id {
@@ -629,7 +668,10 @@ struct PeekBadge: View {
         Mark(icon: page.icon, letter: page.monogram, size: size * 0.7)
             .frame(width: size, height: size)
             .background(Palette.ground, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(
+                Palette.hairline,
+                lineWidth: 0.5
+            ))
             .shadow(color: .black.opacity(0.12), radius: 1.5, y: 0.5)
             .allowsHitTesting(false)
             .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -692,7 +734,9 @@ struct PeekSkeleton: View {
                     Circle().frame(width: 22, height: 22)
                     bar(96, 10)
                     Spacer(minLength: 0)
-                    bar(44, 8); bar(52, 8); bar(36, 8)
+                    bar(44, 8)
+                    bar(52, 8)
+                    bar(36, 8)
                 }
                 .padding(.bottom, 44)
                 bar(width * 0.72, 22).padding(.bottom, 12)
@@ -749,7 +793,11 @@ struct PeekSweep: NSViewRepresentable {
             super.viewDidChangeEffectiveAppearance()
             effectiveAppearance.performAsCurrentDrawingAppearance {
                 let light = PeekSkeleton.light
-                gradient.colors = [light.withAlphaComponent(0).cgColor, light.cgColor, light.withAlphaComponent(0).cgColor]
+                gradient.colors = [
+                    light.withAlphaComponent(0).cgColor,
+                    light.cgColor,
+                    light.withAlphaComponent(0).cgColor,
+                ]
             }
         }
 

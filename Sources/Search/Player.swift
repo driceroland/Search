@@ -119,14 +119,20 @@ extension Browser {
     /// first when it was left playing in another, and its profile's window
     /// takes this one's place first when it is another profile's.
     func goToPlayer(_ tab: Tab) {
-        if merges, !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
-           let owner = OneWindow.siblings(of: self).first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } }) {
+        if
+            merges,
+            !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
+            let owner = OneWindow.siblings(of: self)
+                .first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } })
+        {
             Browsers.bring(owner, over: self)
             owner.goToPlayer(tab)
             return
         }
-        if !tabs.contains(where: { $0.id == tab.id }),
-           let space = parked.first(where: { $0.value.tabs.contains { $0.id == tab.id } })?.key {
+        if
+            !tabs.contains(where: { $0.id == tab.id }),
+            let space = parked.first(where: { $0.value.tabs.contains { $0.id == tab.id } })?.key
+        {
             switchSpace(to: space)
         }
         guard let tab = tabs.first(where: { $0.id == tab.id }) else { return }

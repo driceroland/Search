@@ -31,18 +31,18 @@ final class PageDraftTests: XCTestCase {
         }
 
         try await check("""
-            const editor = document.querySelector('textarea');
-            const other = document.querySelector('input');
-            function edit(el) {
-              el.focus();
-              document.execCommand('insertText', false, 'draft');
-            }
-            edit(editor);
-            editor.remove();
-            edit(other);
-            other.value = '';
-            document.body.append(editor);
-            """, unsaved: true)
+        const editor = document.querySelector('textarea');
+        const other = document.querySelector('input');
+        function edit(el) {
+          el.focus();
+          document.execCommand('insertText', false, 'draft');
+        }
+        edit(editor);
+        editor.remove();
+        edit(other);
+        other.value = '';
+        document.body.append(editor);
+        """, unsaved: true)
         try await check("editor.remove()", unsaved: false)
         try await check("document.body.append(editor)", unsaved: true)
         try await check("editor.value = ''", unsaved: false)
@@ -58,7 +58,10 @@ final class PageDraftTests: XCTestCase {
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))
         tab.setAddressOptimistically(url)
-        web.loadHTMLString("<title>Editors</title><main><div contenteditable></div></main><textarea></textarea>", baseURL: url)
+        web.loadHTMLString(
+            "<title>Editors</title><main><div contenteditable></div></main><textarea></textarea>",
+            baseURL: url
+        )
         let deadline = Date().addingTimeInterval(5)
         while (web.title != "Editors" || web.isLoading) && Date() < deadline {
             try await Task.sleep(for: .milliseconds(20))
@@ -71,13 +74,13 @@ final class PageDraftTests: XCTestCase {
         }
 
         try await check("""
-            function edit(selector) {
-              document.querySelector(selector).focus();
-              document.execCommand('insertText', false, 'draft');
-            }
-            edit('div');
-            edit('textarea');
-            """, unsaved: true)
+        function edit(selector) {
+          document.querySelector(selector).focus();
+          document.execCommand('insertText', false, 'draft');
+        }
+        edit('div');
+        edit('textarea');
+        """, unsaved: true)
         try await check("document.querySelector('main').remove()", unsaved: true)
         try await check("document.querySelector('textarea').value = ''", unsaved: false)
         // The same field must register again after the previous check cleared the set.
@@ -104,15 +107,15 @@ final class PageDraftTests: XCTestCase {
         }
         for html in ["<textarea></textarea>", "<input>", "<div contenteditable></div>"] {
             let edited = try await web.callAsyncJavaScript("""
-                const host = document.createElement('div');
-                document.querySelector('section').append(host);
-                const root = host.attachShadow({mode: 'open'});
-                root.innerHTML = html;
-                const field = root.firstElementChild;
-                field.focus();
-                document.execCommand('insertText', false, 'draft');
-                return (field.value || field.textContent) === 'draft';
-                """, arguments: ["html": html], in: nil, contentWorld: .page)
+            const host = document.createElement('div');
+            document.querySelector('section').append(host);
+            const root = host.attachShadow({mode: 'open'});
+            root.innerHTML = html;
+            const field = root.firstElementChild;
+            field.focus();
+            document.execCommand('insertText', false, 'draft');
+            return (field.value || field.textContent) === 'draft';
+            """, arguments: ["html": html], in: nil, contentWorld: .page)
             XCTAssertEqual(edited as? Bool, true, html)
             let dirty = await unsaved()
             XCTAssertTrue(dirty, html)
@@ -128,7 +131,9 @@ final class PageDraftTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let tab = Tab(configuration: configuration)
-        defer { tab.close(); browser.closeAll() }
+        defer { tab.close()
+            browser.closeAll()
+        }
         let web = tab.web
         let url = try XCTUnwrap(URL(string: "https://draft.example/"))
         tab.setAddressOptimistically(url)
@@ -138,34 +143,38 @@ final class PageDraftTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let made = try await web.callAsyncJavaScript("""
-            const child = `
-              <form><textarea></textarea></form><script>
-              const box = document.querySelector('textarea');
-              onmessage = e => {
-                if (e.data === 'edit') {
-                  box.focus();
-                  document.execCommand('insertText', false, 'draft');
-                } else { document.forms[0].reset(); }
-                parent.postMessage(Boolean(box.value), '*');
-              };
-              </script>`;
-            for (const sandbox of ['', 'allow-scripts']) {
-              const frame = document.createElement('iframe');
-              if (sandbox) frame.setAttribute('sandbox', sandbox);
-              frame.srcdoc = child;
-              await new Promise(ok => { frame.onload = ok; document.body.append(frame); });
-            }
-            window.ask = (i, command) => new Promise(ok => {
-              window.addEventListener('message', e => ok([e.origin, e.data]), {once:true});
-              frames[i].postMessage(command, '*');
-            });
-            return frames.length;
-            """, in: nil, contentWorld: .page)
+        const child = `
+          <form><textarea></textarea></form><script>
+          const box = document.querySelector('textarea');
+          onmessage = e => {
+            if (e.data === 'edit') {
+              box.focus();
+              document.execCommand('insertText', false, 'draft');
+            } else { document.forms[0].reset(); }
+            parent.postMessage(Boolean(box.value), '*');
+          };
+          </script>`;
+        for (const sandbox of ['', 'allow-scripts']) {
+          const frame = document.createElement('iframe');
+          if (sandbox) frame.setAttribute('sandbox', sandbox);
+          frame.srcdoc = child;
+          await new Promise(ok => { frame.onload = ok; document.body.append(frame); });
+        }
+        window.ask = (i, command) => new Promise(ok => {
+          window.addEventListener('message', e => ok([e.origin, e.data]), {once:true});
+          frames[i].postMessage(command, '*');
+        });
+        return frames.length;
+        """, in: nil, contentWorld: .page)
         XCTAssertEqual(made as? Int, 2)
 
         func edit(_ frame: Int, _ command: String) async throws -> [Any] {
-            let result = try await web.callAsyncJavaScript("return await ask(i, command);",
-                arguments: ["i": frame, "command": command], in: nil, contentWorld: .page)
+            let result = try await web.callAsyncJavaScript(
+                "return await ask(i, command);",
+                arguments: ["i": frame, "command": command],
+                in: nil,
+                contentWorld: .page
+            )
             return try XCTUnwrap(result as? [Any])
         }
         func unsaved() async -> Bool {

@@ -15,11 +15,22 @@ struct OtherBrowsers {
     let url: URL
     let apps: [App]
 
-    init?(_ url: URL?, from tab: Tab?, enabled: Bool,
-          installed: @MainActor () -> [App] = { OtherBrowsers.installedApps() }) {
-        guard enabled, let tab, !tab.shy, tab.store.isPersistent,
-              let url, ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-              url.host?.isEmpty == false, url.user == nil, url.password == nil else { return nil }
+    init?(
+        _ url: URL?,
+        from tab: Tab?,
+        enabled: Bool,
+        installed: @MainActor () -> [App] = { OtherBrowsers.installedApps() }
+    ) {
+        guard
+            enabled,
+            let tab,
+            !tab.shy,
+            tab.store.isPersistent,
+            let url,
+            ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+            url.host?.isEmpty == false,
+            url.user == nil,
+            url.password == nil else { return nil }
         var seen = Set<String>()
         let choices = installed().filter {
             $0.id != Bundle.main.bundleIdentifier && !$0.id.hasPrefix("com.officecommun.search")

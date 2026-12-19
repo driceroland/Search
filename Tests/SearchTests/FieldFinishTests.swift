@@ -45,10 +45,22 @@ final class FieldFinishTests: XCTestCase {
     }
 
     func testBareYouTubeCanonicalizesToWww() {
-        XCTAssertEqual(Address.canonical(URL(string: "https://youtube.com")!)?.absoluteString, "https://www.youtube.com")
-        XCTAssertEqual(Address.canonical(URL(string: "https://youtube.com/")!)?.absoluteString, "https://www.youtube.com/")
-        XCTAssertEqual(Address.canonical(URL(string: "http://youtube.com/watch?v=abc#t=5")!)?.absoluteString, "https://www.youtube.com/watch?v=abc#t=5")
-        XCTAssertEqual(Address.canonical(URL(string: "https://YOUTUBE.COM/feed/subscriptions")!)?.absoluteString, "https://www.youtube.com/feed/subscriptions")
+        XCTAssertEqual(
+            Address.canonical(URL(string: "https://youtube.com")!)?.absoluteString,
+            "https://www.youtube.com"
+        )
+        XCTAssertEqual(
+            Address.canonical(URL(string: "https://youtube.com/")!)?.absoluteString,
+            "https://www.youtube.com/"
+        )
+        XCTAssertEqual(
+            Address.canonical(URL(string: "http://youtube.com/watch?v=abc#t=5")!)?.absoluteString,
+            "https://www.youtube.com/watch?v=abc#t=5"
+        )
+        XCTAssertEqual(
+            Address.canonical(URL(string: "https://YOUTUBE.COM/feed/subscriptions")!)?.absoluteString,
+            "https://www.youtube.com/feed/subscriptions"
+        )
         XCTAssertNil(Address.canonical(URL(string: "https://www.youtube.com/")!))
         XCTAssertNil(Address.canonical(URL(string: "https://music.youtube.com/")!))
         XCTAssertNil(Address.canonical(URL(string: "https://m.youtube.com/")!))
@@ -68,13 +80,25 @@ final class FieldFinishTests: XCTestCase {
             launcher.show()
             launcher.type("skunk works")
             let shiftReturn = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
-                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: .shift,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: "\r",
+                charactersIgnoringModifiers: "\r",
+                isARepeat: false,
+                keyCode: 36
+            ))
             XCTAssertTrue(launcher.take(shiftReturn), "the key is the launcher's")
             let address = try XCTUnwrap(browser.active?.address)
             XCTAssertEqual(address.host(), "www.google.com")
-            XCTAssertEqual(URLComponents(url: address, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "q" }?.value, "skunk works")
+            XCTAssertEqual(
+                URLComponents(url: address, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "q" }?.value,
+                "skunk works"
+            )
         }
     }
 
@@ -87,8 +111,17 @@ final class FieldFinishTests: XCTestCase {
             launcher.show()
             launcher.type("skunk works")
             let shiftReturn = try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0,
-                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: .shift,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: "\r",
+                charactersIgnoringModifiers: "\r",
+                isARepeat: false,
+                keyCode: 36
+            ))
             XCTAssertFalse(launcher.take(shiftReturn), "plain Return handles it")
         }
     }

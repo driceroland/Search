@@ -38,11 +38,20 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// (macOS 27.2).
     static func attach(_ configuration: WKWebViewConfiguration, for context: WKWebExtensionContext) {
         let manifest = context.webExtension.manifest
-        guard let pages = sandboxPages(manifest), !pages.isEmpty,
-              configuration.urlSchemeHandler(forURLScheme: scheme) == nil
+        guard
+            let pages = sandboxPages(manifest),
+            !pages.isEmpty,
+            configuration.urlSchemeHandler(forURLScheme: scheme) == nil
         else { return }
         let id = context.uniqueIdentifier
-        configuration.setURLSchemeHandler(ExtensionSandbox(id: id, folder: (Extensions.owner(of: context) ?? Extensions.shared).package(id), pages: pages), forURLScheme: scheme)
+        configuration.setURLSchemeHandler(
+            ExtensionSandbox(
+                id: id,
+                folder: (Extensions.owner(of: context) ?? Extensions.shared).package(id),
+                pages: pages
+            ),
+            forURLScheme: scheme
+        )
         // WebKit's Manifest V3 mode (2) strips 'unsafe-eval' from script-src
         // in every document of the view, the sandbox page's own policy
         // included (Zotero's asks for it); its Manifest V2 mode (1) keeps it.
@@ -50,7 +59,10 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
         // schemes, and then this isn't needed. Private, so only where WebKit
         // has it, and only where mode 1 reads the extension's own pages'
         // policy as mode 2 would (mayLeaveEvalToFrames).
-        if mayLeaveEvalToFrames(manifest), configuration.responds(to: NSSelectorFromString("_setContentSecurityPolicyModeForExtension:")) {
+        if
+            mayLeaveEvalToFrames(manifest),
+            configuration.responds(to: NSSelectorFromString("_setContentSecurityPolicyModeForExtension:"))
+        {
             configuration.setValue(1, forKey: "contentSecurityPolicyModeForExtension")
         }
     }
@@ -67,7 +79,14 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
         guard let policies = given as? [String: Any] else { return false }
         guard let pagesPolicy = policies["extension_pages"] else { return true }
         guard let text = pagesPolicy as? String, !text.contains(",") else { return false }
-        let scripts: Set = ["script-src", "script-src-elem", "script-src-attr", "worker-src", "object-src", "default-src"]
+        let scripts: Set = [
+            "script-src",
+            "script-src-elem",
+            "script-src-attr",
+            "worker-src",
+            "object-src",
+            "default-src",
+        ]
         let allowed: Set = ["'self'", "'wasm-unsafe-eval'", "'none'"]
         return text.split(separator: ";").allSatisfy { directive in
             let words = directive.split(whereSeparator: \.isWhitespace).map { $0.lowercased() }
@@ -93,7 +112,10 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
         page.replacing(#/<meta\b[^>]*\bcontent-security-policy\b[^>]*>/#.ignoresCase()) { tag in
             var policy = String(tag.output)
             if scripts, !policy.localizedCaseInsensitiveContains("script-src-elem") {
-                policy.replace(#/script-src(\s[^;"]*'self'[^;"]*)/#.ignoresCase()) { "\($0.output.0); script-src-elem\($0.output.1)" }
+                policy
+                    .replace(#/script-src(\s[^;"]*'self'[^;"]*)/#.ignoresCase()) {
+                        "\($0.output.0); script-src-elem\($0.output.1)"
+                    }
             }
             return policy.replacing(#/'self'(?! chrome-extension-sandbox:)/#.ignoresCase(), with: "'self' \(scheme):")
         }
@@ -116,18 +138,27 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// known, so a website one of its pages frames can load the package's
     /// files from here (not read them: no CORS); never another extension's.
     func serve(_ url: URL, for document: URL?) -> (HTTPURLResponse, Data)? {
-        guard url.scheme == Self.scheme, url.host() == id,
-              let document, document.scheme == Extensions.scheme, document.host() == id,
-              let file = ExtensionShims.inside(url.path(percentEncoded: false), of: folder),
-              var body = try? Data(contentsOf: file)
+        guard
+            url.scheme == Self.scheme,
+            url.host() == id,
+            let document,
+            document.scheme == Extensions.scheme,
+            document.host() == id,
+            let file = ExtensionShims.inside(url.path(percentEncoded: false), of: folder),
+            var body = try? Data(contentsOf: file)
         else { return nil }
         let script = ["js", "mjs"].contains(file.pathExtension.lowercased())
-        let type = script ? "text/javascript; charset=utf-8" : UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        let type = script ? "text/javascript; charset=utf-8" : UTType(filenameExtension: file.pathExtension)?
+            .preferredMIMEType ?? "application/octet-stream"
         if type == "text/html" {
-            guard pages.contains(String(file.path.dropFirst(folder.standardizedFileURL.path.count + 1))) else { return nil }
+            guard pages.contains(String(file.path.dropFirst(folder.standardizedFileURL.path.count + 1)))
+            else { return nil }
             // A sandbox page has no extension APIs for Search's shim to fill in.
             if let html = String(data: body, encoding: .utf8) {
-                body = Data(Self.widened(html.replacingOccurrences(of: "<script src=\"/\(ExtensionShims.file)\"></script>", with: ""), scripts: true).utf8)
+                body = Data(Self.widened(
+                    html.replacingOccurrences(of: "<script src=\"/\(ExtensionShims.file)\"></script>", with: ""),
+                    scripts: true
+                ).utf8)
             }
         }
         let headers = [
@@ -135,7 +166,8 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
             "Content-Security-Policy": Self.policy,
             "X-Content-Type-Options": "nosniff",
         ]
-        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return nil }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)
+        else { return nil }
         return (response, body)
     }
 }

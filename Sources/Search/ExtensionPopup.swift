@@ -47,9 +47,13 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// the window in front, named as the extension and remembered for it,
     /// as for any of its pages (see Browser.askedForCapture) — never
     /// WebKit's own dialog, and never without asking.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         guard let browser = owner?.browser else { return decisionHandler(.deny) }
         browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
     }
@@ -57,16 +61,25 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// navigator.permissions for the camera or microphone: what was answered
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
-    func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        queryPermission name: String,
+        forOrigin origin: WKSecurityOrigin,
+        completionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
     }
 
     /// Recording the screen from the popup: only Search's own call
     /// (ExtensionCapture), never the extension's on its own.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
-    func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+    func displayCapture(
+        _ web: WKWebView,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        systemAudio: Bool,
+        decisionHandler: @escaping (Int) -> Void
+    ) {
         decisionHandler(ExtensionCapture.shared.displayDecision(for: web))
     }
 
@@ -76,7 +89,12 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// The popup as its extension's worker finds it in clients.matchAll().
     func client(of id: String) -> [String: Any]? {
         guard extensionID == id, let url = web?.url else { return nil }
-        return ["id": "popup", "url": url.absoluteString, "visible": isUp, "focused": isUp && web?.window?.isKeyWindow == true]
+        return [
+            "id": "popup",
+            "url": url.absoluteString,
+            "visible": isUp,
+            "focused": isUp && web?.window?.isKeyWindow == true,
+        ]
     }
 
     /// The popup's live view when it is shown on screen for `id` in `owner`.
@@ -87,7 +105,9 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
 
     func show(_ url: URL, for context: WKWebExtensionContext, from anchor: NSView?, in browser: Browser? = nil) {
         close()
-        guard let configuration = context.webViewConfiguration, let owner = Extensions.owner(of: context) else { return }
+        guard
+            let configuration = context.webViewConfiguration,
+            let owner = Extensions.owner(of: context) else { return }
         self.owner = owner
         ExtensionSandbox.attach(configuration, for: context)
         // Sized the way Chrome sizes a popup (see preferred), unseen, while
@@ -106,7 +126,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         web.alphaValue = 0
         web.load(URLRequest(url: url))
 
-        let stage = NSView(frame: NSRect(origin: .zero, size: ExtensionPopup.lastSize[context.uniqueIdentifier] ?? NSSize(width: 360, height: 240)))
+        let stage = NSView(frame: NSRect(
+            origin: .zero,
+            size: ExtensionPopup.lastSize[context.uniqueIdentifier] ?? NSSize(width: 360, height: 240)
+        ))
         stage.addSubview(web)
         let host = NSViewController()
         host.view = stage
@@ -137,7 +160,9 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             // popover's corners near the screen's sides, and left out when
             // that would take it off the button (PopoverSide).
             PopoverSide.show(popover, relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY, pointed: true)
-        } else if let content = (targetBrowser?.window ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.minX > -10_000 }))?.contentView {
+        } else if let content = (targetBrowser?.window ?? NSApp.mainWindow ?? NSApp.windows
+            .first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.minX > -10_000 }))?.contentView
+        {
             // No button to hang from — the column or the strip folded away:
             // where the buttons would be, the column's foot or the strip's
             // far end. The window's content is SwiftUI's, a flipped view,
@@ -149,7 +174,12 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             let prefs = (targetBrowser ?? owner.browser)?.prefs
             let column = prefs?.sidebar == true, right = prefs?.sidePosition == .right
             let spot = column
-                ? NSRect(x: right ? bounds.maxX - 24 : bounds.minX + 24, y: flipped ? bounds.maxY - 24 : bounds.minY + 24, width: 1, height: 1)
+                ? NSRect(
+                    x: right ? bounds.maxX - 24 : bounds.minX + 24,
+                    y: flipped ? bounds.maxY - 24 : bounds.minY + 24,
+                    width: 1,
+                    height: 1
+                )
                 : NSRect(x: bounds.maxX - 60, y: flipped ? bounds.minY + 40 : bounds.maxY - 40, width: 1, height: 1)
             let edge: NSRectEdge = column ? (right ? .minX : .maxX) : (flipped ? .maxY : .minY)
             PopoverSide.show(popover, relativeTo: spot, of: content, preferredEdge: edge)
@@ -174,15 +204,25 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     private(set) var placement: [String: Any] = [:]
 
     static func describe(_ view: NSView) -> [String: Any] {
-        guard let window = view.window, let content = window.contentView else { return ["from": "view", "inWindow": false] }
+        guard let window = view.window, let content = window.contentView else { return [
+            "from": "view",
+            "inWindow": false,
+        ] }
         let r = view.convert(view.bounds, to: nil)
         var alpha = view.alphaValue
         var up = view.superview
-        while let v = up { alpha *= v.alphaValue; up = v.superview }
-        return ["from": "view", "inWindow": true, "hidden": view.isHiddenOrHasHiddenAncestor, "alpha": Double(alpha),
-                "rect": [Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)],
-                "content": [Int(content.bounds.width), Int(content.bounds.height)],
-                "onWindow": content.convert(content.bounds, to: nil).intersects(r)]
+        while let v = up { alpha *= v.alphaValue
+            up = v.superview
+        }
+        return [
+            "from": "view",
+            "inWindow": true,
+            "hidden": view.isHiddenOrHasHiddenAncestor,
+            "alpha": Double(alpha),
+            "rect": [Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)],
+            "content": [Int(content.bounds.width), Int(content.bounds.height)],
+            "onWindow": content.convert(content.bounds, to: nil).intersects(r),
+        ]
     }
 
     /// Each extension's popup size, so the next opening starts there, after
@@ -193,7 +233,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             return kept.compactMapValues { $0.count == 2 ? bounded(NSSize(width: $0[0], height: $0[1])) : nil }
         }
         set {
-            Store.settings.set(newValue.mapValues { [Double($0.width), Double($0.height)] }, forKey: "extensionPopupSizes")
+            Store.settings.set(
+                newValue.mapValues { [Double($0.width), Double($0.height)] },
+                forKey: "extensionPopupSizes"
+            )
         }
     }
     private var shown = false
@@ -203,7 +246,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// to be one the popover may take.
     static func bounded(_ size: NSSize) -> NSSize? {
         guard size.width.isFinite, size.height.isFinite else { return nil }
-        return NSSize(width: min(800, max(25, size.width.rounded(.up))), height: min(600, max(25, size.height.rounded(.up))))
+        return NSSize(
+            width: min(800, max(25, size.width.rounded(.up))),
+            height: min(600, max(25, size.height.rounded(.up)))
+        )
     }
 
     /// Forgotten with its extension.
@@ -272,7 +318,6 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         guard let closed = closedByButton, closed.id == id else { return false }
         return Date().timeIntervalSince(closed.at) < 1.5
     }
-
 
     /// The size Chrome would give the popup (Blink's auto-size, between
     /// 25 × 25 and 800 × 600), worked out in the page while its view starts
@@ -420,8 +465,13 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         guard let web else { return }
         web.evaluateJavaScript(Self.watch(force: force), in: nil, in: Self.world) { [weak self] result in
             MainActor.assumeIsolated {
-                guard let self, web === self.web, let popover = self.popover,
-                      case .success(let value) = result, let pair = value as? [Double], pair.count == 2 else { return }
+                guard
+                    let self,
+                    web === self.web,
+                    let popover = self.popover,
+                    case .success(let value) = result,
+                    let pair = value as? [Double],
+                    pair.count == 2 else { return }
                 let wanted = NSSize(width: pair[0], height: pair[1])
                 // Still empty when measured regardless, a second after it
                 // loaded or later: shown at the size it stands at, not shrunk
@@ -434,7 +484,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
                     return
                 }
                 let now = popover.contentSize
-                if !self.shown || abs(wanted.width - now.width) > 1 || abs(wanted.height - now.height) > 1 { self.apply(wanted) }
+                if
+                    !self
+                        .shown || abs(wanted.width - now.width) > 1 || abs(wanted.height - now.height) >
+                        1 { self.apply(wanted) }
             }
         }
     }
@@ -450,7 +503,10 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             if shown { web?.frame = NSRect(origin: .zero, size: size) }
         }
         // The 25-point square is an empty page's, never one to start from.
-        if let id = extensionID, ExtensionPopup.lastSize[id] != size, max(size.width, size.height) > 25 { ExtensionPopup.lastSize[id] = size }
+        if
+            let id = extensionID,
+            ExtensionPopup.lastSize[id] != size,
+            max(size.width, size.height) > 25 { ExtensionPopup.lastSize[id] = size }
         reveal()
     }
 
@@ -492,7 +548,12 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
 
     /// A link that asks for a new window becomes a tab, and the popup goes —
     /// the way it does in Chrome when you follow a link out of one.
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for action: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
         leave(for: action.request.url)
         return nil
     }
@@ -502,7 +563,11 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// policy and then never asks for the new view, so the click did
     /// nothing — Raindrop.io's Sign in (idea 972). It's taken here instead.
     /// window.open still comes through createWebViewWith above.
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
         guard action.targetFrame == nil, webView === web else { return decisionHandler(.allow) }
         decisionHandler(.cancel)
         leave(for: action.request.url)
@@ -520,9 +585,14 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     /// the popover on mouse-up, when no button is pressed any more. The
     /// event also keeps its location if the pointer has since moved.
     func popoverWillClose(_ notification: Notification) {
-        guard (notification.object as? NSPopover) === popover, let id = extensionID,
-              let button, let window = button.window, let event = NSApp.currentEvent,
-              event.window === window, event.type == .leftMouseDown || event.type == .leftMouseUp else { return }
+        guard
+            (notification.object as? NSPopover) === popover,
+            let id = extensionID,
+            let button,
+            let window = button.window,
+            let event = NSApp.currentEvent,
+            event.window === window,
+            event.type == .leftMouseDown || event.type == .leftMouseUp else { return }
         let spot = button.convert(event.locationInWindow, from: nil)
         if button.bounds.contains(spot) { closedByButton = (id, Date()) }
     }
@@ -562,4 +632,3 @@ final class PopupPage: NSObject, WKWebExtensionTab {
     func isSelected(for context: WKWebExtensionContext) -> Bool { false }
     func close(for context: WKWebExtensionContext) async throws { ExtensionPopup.shared.close() }
 }
-

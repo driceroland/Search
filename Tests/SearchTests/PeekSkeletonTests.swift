@@ -17,8 +17,12 @@ final class PeekSkeletonTests: XCTestCase {
     func testSweepDoesNotKeepLayingOutTheWindow() async throws {
         _ = NSApplication.shared
         let host = Host(rootView: PeekSkeleton(reducedMotion: false))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()
@@ -34,8 +38,12 @@ final class PeekSkeletonTests: XCTestCase {
     func testSweepAppearsOnlyWithMotionAndStopsOutsideAWindow() async throws {
         _ = NSApplication.shared
         let host = Host(rootView: PeekSkeleton(reducedMotion: false))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFrontRegardless()

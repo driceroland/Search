@@ -247,13 +247,18 @@ struct DeveloperApplicationTable<RowMenu: View>: View {
             .onHover { over in
                 if over { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                .onChanged { value in
-                    if resizeStart == nil { resizeStart = widths }
-                    state.widths = DeveloperTableLayout.resized(resizeStart ?? widths, column: index,
-                                                                by: value.translation.width)
-                }
-                .onEnded { _ in resizeStart = nil })
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { value in
+                        if resizeStart == nil { resizeStart = widths }
+                        state.widths = DeveloperTableLayout.resized(
+                            resizeStart ?? widths,
+                            column: index,
+                            by: value.translation.width
+                        )
+                    }
+                    .onEnded { _ in resizeStart = nil }
+            )
             .offset(x: 3)
             .accessibilityHidden(true)
     }
@@ -267,8 +272,10 @@ struct DeveloperApplicationTable<RowMenu: View>: View {
                 cell(row: row, column: column, width: width)
             }
         }
-        .background(selected ? DeveloperToolsStyle.selected
-                    : index.isMultiple(of: 2) ? DeveloperToolsStyle.raised.opacity(0.25) : .clear)
+        .background(
+            selected ? DeveloperToolsStyle.selected
+                : index.isMultiple(of: 2) ? DeveloperToolsStyle.raised.opacity(0.25) : .clear
+        )
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded {
             if let current = edit, current.row != row.id { finishRow() }
@@ -372,7 +379,9 @@ struct DeveloperApplicationTable<RowMenu: View>: View {
         let shown = row.map { $0.values.indices.contains(column) ? $0.values[column] : "" } ?? ""
         text = shown
         originals[column] = shown
-        guard let row else { fieldFocused = true; return }
+        guard let row else { fieldFocused = true
+            return
+        }
         loadingCell = true
         Task {
             let full = await fullText(row, column)

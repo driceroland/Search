@@ -81,7 +81,8 @@ enum IconTiles {
         if tab.shy { marks.append("Private") }
         if tab.recording { marks.append("Recording") }
         marks += CaptureSign.words(tab)
-        if !tab.nav.loading && tab.muted { marks.append("Muted") } else if !tab.nav.loading && tab.noisy { marks.append("Playing sound") }
+        if !tab.nav.loading && tab.muted { marks.append("Muted") }
+        else if !tab.nav.loading && tab.noisy { marks.append("Playing sound") }
         if !marks.isEmpty { lines.append(marks.joined(separator: " · ")) }
         return lines.joined(separator: "\n")
     }
@@ -182,7 +183,10 @@ struct IconTileRow<Content: View>: View {
             content
             if titled {
                 IconColumnTitle(tab: tab, size: prefs.sideTitle)
-                    .foregroundStyle(prefs.highContrastText || hovering || (pillOn && overPill) ? Palette.ink : Palette.ink.opacity(0.8))
+                    .foregroundStyle(
+                        prefs.highContrastText || hovering || (pillOn && overPill) ? Palette.ink : Palette
+                            .ink.opacity(0.8)
+                    )
                     // Where it is drawn, for the bench (`icons` with
                     // "opened"). Test runs only.
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
@@ -225,8 +229,10 @@ struct IconTileRow<Content: View>: View {
         }
         .overlay(alignment: .trailing) {
             if pillOn, interactive {
-                PillCross(shows: (hovering || overPill) && pillClosable,
-                          symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
+                PillCross(
+                    shows: (hovering || overPill) && pillClosable,
+                    symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)
+                ) {
                     if deletes { browser.deletePin(tab) } else { close() }
                 }
                 .padding(.trailing, 7)
@@ -331,8 +337,10 @@ struct PinSquareTitle: View {
                 }
             }
             .overlay(alignment: .trailing) {
-                PillCross(shows: hovering && closable,
-                          symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)) {
+                PillCross(
+                    shows: hovering && closable,
+                    symbol: RowCross.symbol(pinned: tab.pin != nil, deletes: deletes)
+                ) {
                     if deletes { browser.deletePin(tab) } else { close() }
                 }
                 .padding(.trailing, 7)
@@ -467,10 +475,15 @@ struct IconTile: View {
             } else {
                 // The strip shows what the rows with titles would, letters
                 // or icons; icons only has always shown icons.
-                Mark(icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon, letter: tab.monogram, size: 16, dim: tab.looksAsleep,
-                     backdrop: tab.pin != nil)
-                    .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
-                    .opacity(live || hovering ? 1 : 0.85)
+                Mark(
+                    icon: prefs.narrowStrip && prefs.glyph == .letters ? nil : tab.icon,
+                    letter: tab.monogram,
+                    size: 16,
+                    dim: tab.looksAsleep,
+                    backdrop: tab.pin != nil
+                )
+                .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
+                .opacity(live || hovering ? 1 : 0.85)
             }
         }
         .frame(width: Metrics.iconTile, height: Metrics.iconTile)
@@ -514,12 +527,20 @@ struct IconTile: View {
         }
         .modifier(Give(pressed: pressed && prefs.tabsGive))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .modifier(TabPress(enabled: interactive && !browser.isPickedAmongOthers(tab), active: live, selected: $selectedOnPress, pressing: $pressed) {
+        .modifier(TabPress(
+            enabled: interactive && !browser.isPickedAmongOthers(tab),
+            active: live,
+            selected: $selectedOnPress,
+            pressing: $pressed
+        ) {
             browser.clearTabSelection()
             browser.select(tab, taking: true)
         })
         .modifier(OneClick(double: live) {
-            guard interactive, !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+            guard
+                interactive,
+                !selectedOnPress,
+                TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
             browser.clearTabSelection()
             // The tile you're on has no room for its address: a click opens
             // the field over the page, as ⌘L does in this column.
@@ -533,7 +554,9 @@ struct IconTile: View {
             if interactive, glances { PinPreview.hover(over, tab: tab, in: browser) }
         }
         .task(id: closable && !middle && (hovering || overCross)) {
-            guard closable && !middle && (hovering || overCross) else { dwelled = false; return }
+            guard closable && !middle && (hovering || overCross) else { dwelled = false
+                return
+            }
             try? await Task.sleep(for: Self.crossDwell)
             if !Task.isCancelled { dwelled = true }
         }
@@ -562,7 +585,12 @@ struct IconTile: View {
             if interactive { IconTiles.seen(tab.id, tile: me, frame: frame, tip: tip) }
         }
         .onChange(of: tip) { _, tip in
-            if interactive, let frame = IconTiles.frame(of: me) { IconTiles.seen(tab.id, tile: me, frame: frame, tip: tip) }
+            if interactive, let frame = IconTiles.frame(of: me) { IconTiles.seen(
+                tab.id,
+                tile: me,
+                frame: frame,
+                tip: tip
+            ) }
         }
         .contextMenu { if interactive { TabMenu(browser: browser, tab: tab, close: close) } }
         // A tile has no address to open: its card hangs from it (ideas 1081, 1118).
@@ -673,15 +701,20 @@ private struct CornerSpeakerStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(configuration.isPressed ? Palette.ink
-                             : hovering ? Palette.ink.opacity(0.75) : Palette.muted)
+            .foregroundStyle(
+                configuration.isPressed ? Palette.ink
+                    : hovering ? Palette.ink.opacity(0.75) : Palette.muted
+            )
             .background(Palette.ground, in: Circle())
             .overlay {
                 Circle().fill(Palette.ink.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
             }
             .overlay {
-                Circle().strokeBorder(configuration.isPressed || hovering
-                                      ? Palette.ink.opacity(0.18) : Palette.hairline, lineWidth: 0.5)
+                Circle().strokeBorder(
+                    configuration.isPressed || hovering
+                        ? Palette.ink.opacity(0.18) : Palette.hairline,
+                    lineWidth: 0.5
+                )
             }
             .scaleEffect(configuration.isPressed ? 0.9 : hovering ? 1.12 : 1)
             .animation(configuration.isPressed ? Motion.quick : Motion.settle, value: configuration.isPressed)
@@ -728,7 +761,11 @@ struct IconPair: View {
         }
         .onAppear { if interactive && Store.testing, let first, let last { IconTiles.pairs[first] = last } }
         .onDisappear {
-            if interactive && Store.testing, let first, let last, IconTiles.pairs[first] == last { IconTiles.pairs[first] = nil }
+            if
+                interactive && Store.testing,
+                let first,
+                let last,
+                IconTiles.pairs[first] == last { IconTiles.pairs[first] = nil }
         }
         // Another space's pair come into this place (Browser.rowKey).
         .onChange(of: [first, last]) { was, now in
@@ -741,17 +778,30 @@ struct IconPair: View {
     }
 
     private func half(_ tab: Tab) -> some View {
-        IconTile(browser: browser, prefs: prefs, tab: tab, nav: tab.nav, live: focused == tab.id, pill: pill,
-                 close: { browser.close(tab) }, interactive: interactive, half: true)
-            .opacity(separation.leaving.map { leaving in leaving != tab.id && pages.contains { $0.id == leaving } } == true ? 0.35 : 1)
-            .background {
-                if focused == tab.id {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(greys.pinLive)
-                        .padding(2)
-                        .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
-                }
+        IconTile(
+            browser: browser,
+            prefs: prefs,
+            tab: tab,
+            nav: tab.nav,
+            live: focused == tab.id,
+            pill: pill,
+            close: { browser.close(tab) },
+            interactive: interactive,
+            half: true
+        )
+        .opacity(
+            separation.leaving.map { leaving in
+                leaving != tab.id && pages.contains { $0.id == leaving }
+            } == true ? 0.35 : 1
+        )
+        .background {
+            if focused == tab.id {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(greys.pinLive)
+                    .padding(2)
+                    .modifier(LiveMatch(id: LivePill.id(browser), in: pill))
             }
+        }
     }
 }
 

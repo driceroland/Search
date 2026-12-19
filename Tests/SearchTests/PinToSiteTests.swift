@@ -8,31 +8,59 @@ import XCTest
 final class PinToSiteTests: XCTestCase {
     /// pinToSite, cut out of the shim and run on its own → the rule's
     /// condition as it comes back, or nil where the rule is left as it was.
-    private func pin(_ pattern: String, _ sites: [String], substitution: String? = #"https://www.tampermonkey.net/script_installation.php#url=\0"#) throws -> [String: Any]? {
+    private func pin(
+        _ pattern: String,
+        _ sites: [String],
+        substitution: String? = #"https://www.tampermonkey.net/script_installation.php#url=\0"#
+    ) throws -> [String: Any]? {
         let script = ExtensionShims.script
         let start = try XCTUnwrap(script.range(of: "const pinToSite = "))
         let end = try XCTUnwrap(script.range(of: "const mendRule = ", range: start.upperBound..<script.endIndex))
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript(String(script[start.lowerBound..<end.lowerBound]))
         XCTAssertNil(js.exception?.toString())
-        let action: [String: Any] = substitution.map { ["type": "redirect", "redirect": ["regexSubstitution": $0]] } ?? ["type": "block"]
-        let rule: [String: Any] = ["id": 4, "priority": 3, "action": action,
-                                   "condition": ["regexFilter": pattern, "requestDomains": sites, "requestMethods": ["get"], "resourceTypes": ["main_frame"]]]
-        js.setObject(String(decoding: try JSONSerialization.data(withJSONObject: rule), as: UTF8.self), forKeyedSubscript: "rule" as NSString)
+        let action: [String: Any] = substitution
+            .map { ["type": "redirect", "redirect": ["regexSubstitution": $0]] } ?? ["type": "block"]
+        let rule: [String: Any] = [
+            "id": 4,
+            "priority": 3,
+            "action": action,
+            "condition": [
+                "regexFilter": pattern,
+                "requestDomains": sites,
+                "requestMethods": ["get"],
+                "resourceTypes": ["main_frame"],
+            ],
+        ]
+        js.setObject(
+            String(decoding: try JSONSerialization.data(withJSONObject: rule), as: UTF8.self),
+            forKeyedSubscript: "rule" as NSString
+        )
         let out = try XCTUnwrap(js.evaluateScript("JSON.stringify(pinToSite(JSON.parse(rule)))")?.toString())
         XCTAssertNil(js.exception?.toString())
-        guard out != "null", let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
-        XCTAssertEqual((value["action"] as? [String: Any])?["redirect"] as? [String: String], substitution.map { ["regexSubstitution": $0] }, "the redirect is untouched")
+        guard
+            out != "null",
+            let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
+        XCTAssertEqual(
+            (value["action"] as? [String: Any])?["redirect"] as? [String: String],
+            substitution.map { ["regexSubstitution": $0] },
+            "the redirect is untouched"
+        )
         return value["condition"] as? [String: Any]
     }
 
     /// Tampermonkey's rule for Greasy Fork's install links, as it sets it.
     func testTampermonkeysGreasyForkRuleLetsGoOfItsList() throws {
-        let condition = try XCTUnwrap(try pin(##"^https?://update.greasyfork\.org/(?:[^/]+/)?scripts/([^/-]+).*/.*\.user\.js(?:$|\?|\#)"##,
-                                              ["greasyfork.org", "update.greasyfork.org"]))
+        let condition = try XCTUnwrap(try pin(
+            ##"^https?://update.greasyfork\.org/(?:[^/]+/)?scripts/([^/-]+).*/.*\.user\.js(?:$|\?|\#)"##,
+            ["greasyfork.org", "update.greasyfork.org"]
+        ))
         XCTAssertNil(condition["requestDomains"])
-        XCTAssertEqual(condition["regexFilter"] as? String, ##"^https?://update\.greasyfork\.org/(?:[^/]+/)?scripts/([^/-]+).*/.*\.user\.js(?:$|\?|\#)"##,
-                       "the bare dot no longer matches any character; nothing else changes")
+        XCTAssertEqual(
+            condition["regexFilter"] as? String,
+            ##"^https?://update\.greasyfork\.org/(?:[^/]+/)?scripts/([^/-]+).*/.*\.user\.js(?:$|\?|\#)"##,
+            "the bare dot no longer matches any character; nothing else changes"
+        )
         XCTAssertEqual(condition["resourceTypes"] as? [String], ["main_frame"])
         XCTAssertEqual(condition["requestMethods"] as? [String], ["get"])
     }
@@ -43,7 +71,11 @@ final class PinToSiteTests: XCTestCase {
         let escaped = try XCTUnwrap(try pin(#"^(?:https?|ftp):\/\/gitlab\.com\/.*\.user\.js"#, ["gitlab.com"]))
         XCTAssertNil(escaped["requestDomains"])
         let port = try XCTUnwrap(try pin(#"^https?://greasyfork.org:8080/x"#, ["greasyfork.org"]))
-        XCTAssertEqual(port["regexFilter"] as? String, #"^https?://greasyfork\.org:8080/x"#, "the port stays as written")
+        XCTAssertEqual(
+            port["regexFilter"] as? String,
+            #"^https?://greasyfork\.org:8080/x"#,
+            "the port stays as written"
+        )
     }
 
     /// The list still matters: a host it doesn't name, one that only ends
@@ -62,7 +94,10 @@ final class PinToSiteTests: XCTestCase {
         XCTAssertNil(try pin(#"^https?://greasyfork.org/[]|https?://bank\.com/"#, ["greasyfork.org"]))
         XCTAssertNil(try pin(#"^https?://greasyfork.org/?evil\.com/"#, ["greasyfork.org"]))
         XCTAssertNil(try pin(#"^https?://greasyfork.org/*evil\.com/"#, ["greasyfork.org"]))
-        XCTAssertNotNil(try pin(##"^https?://greasyfork.org/(?:a|b)\.user\.js(?:$|\?|\#)"##, ["greasyfork.org"]), "inside a group is fine")
+        XCTAssertNotNil(
+            try pin(##"^https?://greasyfork.org/(?:a|b)\.user\.js(?:$|\?|\#)"##, ["greasyfork.org"]),
+            "inside a group is fine"
+        )
     }
 
     /// A long host that never ends in a slash is turned down at once: the
@@ -77,6 +112,9 @@ final class PinToSiteTests: XCTestCase {
     func testAPatternOpeningOnASiteIsPinnedAsBefore() throws {
         let condition = try XCTUnwrap(try pin(#"\.site\.com\/ads\.js"#, ["site.com"], substitution: nil))
         XCTAssertEqual(condition["regexFilter"] as? String, #"^[^:\/?#]+:\/\/[^\/?#]*\.site\.com\/ads\.js"#)
-        XCTAssertNil(try pin(#"\.site\.com\/ads\.js"#, ["site.com"]), "with a substitution, the group it adds would renumber \\1")
+        XCTAssertNil(
+            try pin(#"\.site\.com\/ads\.js"#, ["site.com"]),
+            "with a substitution, the group it adds would renumber \\1"
+        )
     }
 }

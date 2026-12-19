@@ -21,8 +21,10 @@ struct ApplePasswordsCard: View {
                 }
             } else {
                 Card {
-                    Line("Passwords from Apple's Passwords app",
-                         "Accounts and verification codes appear when Fill in sign-ins is on. Unofficial. Search talks to the helper Apple made for its Chrome extension, as that extension. Never in private tabs.") {
+                    Line(
+                        "Passwords from Apple's Passwords app",
+                        "Accounts and verification codes appear when Fill in sign-ins is on. Unofficial. Search talks to the helper Apple made for its Chrome extension, as that extension. Never in private tabs."
+                    ) {
                         Switch(on: $prefs.applePasswords)
                     }
                     if prefs.applePasswords {
@@ -44,20 +46,28 @@ struct ApplePasswordsCard: View {
             // One row for both, its button kept and only greyed while
             // starting: a start that fails at once leaves it as it was (idea 781).
             if apple.refused {
-                Line(apple.trouble ?? "Not connected", "macOS stops Apple's helper the moment Search starts it. The iCloud Passwords extension needs that helper too.") { EmptyView() }
+                Line(
+                    apple.trouble ?? "Not connected",
+                    "macOS stops Apple's helper the moment Search starts it. The iCloud Passwords extension needs that helper too."
+                ) { EmptyView() }
             } else {
                 let timing = prefs.appleStaysConnected ? "Once, and again after a restart of your Mac" : "Once per launch of Search"
                 let suggestions = prefs.fillsPasswords
                     ? "You can also connect under a sign-in box when you first need an account."
                     : Self.fillPrompt
-                Line(ApplePasswords.title(state: apple.state, trouble: apple.trouble, connecting: apple.connecting),
-                     "Your Mac shows a code, and you type it here. \(timing). \(suggestions)") {
+                Line(
+                    ApplePasswords.title(state: apple.state, trouble: apple.trouble, connecting: apple.connecting),
+                    "Your Mac shows a code, and you type it here. \(timing). \(suggestions)"
+                ) {
                     Pill("Connect…") { Task { await apple.connect() } }
                         .disabled(apple.state == .starting)
                 }
             }
         case .code, .checking:
-            Line("Enter the code your Mac shows", apple.state == .checking ? "Checking…" : "Six digits, from the Passwords window") {
+            Line(
+                "Enter the code your Mac shows",
+                apple.state == .checking ? "Checking…" : "Six digits, from the Passwords window"
+            ) {
                 Pill("Cancel") { apple.disconnect() }
             }
             PairingCodeField(code: $code, checking: apple.state == .checking, focus: $typing, send: send)
@@ -68,14 +78,23 @@ struct ApplePasswordsCard: View {
                 // Stay connected turned on after this pairing was made: it
                 // still ends with Search, so the row says so, and offers the
                 // one way to keep it (reported by email, 8 Dec).
-                Line("Connected", Self.connectedDetail(kept: false, fromNextConnect: true, fillsPasswords: prefs.fillsPasswords)) {
+                Line(
+                    "Connected",
+                    Self.connectedDetail(kept: false, fromNextConnect: true, fillsPasswords: prefs.fillsPasswords)
+                ) {
                     HStack(spacing: 6) {
                         Pill("Connect again") { Task { await apple.reconnect() } }
                         Pill("Disconnect") { apple.disconnect() }
                     }
                 }
             } else {
-                Line("Connected", Self.connectedDetail(kept: apple.kept && prefs.appleStaysConnected, fillsPasswords: prefs.fillsPasswords)) {
+                Line(
+                    "Connected",
+                    Self.connectedDetail(
+                        kept: apple.kept && prefs.appleStaysConnected,
+                        fillsPasswords: prefs.fillsPasswords
+                    )
+                ) {
                     Pill("Disconnect") { apple.disconnect() }
                 }
             }
@@ -160,7 +179,9 @@ struct ApplePairingCard: View {
         // Measured inside the offset, so where it is drawn, not laid out:
         // measured after it, the host took clicks at the page's corner and
         // a click on the card went to the page.
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) { onFrame?($0) }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<ApplePairingCard>.space)) }) {
+            onFrame?($0)
+        }
         .offset(x: pairing.spot.minX, y: pairing.spot.maxY + 6)
         .onExitCommand { browser.endApplePairing(paired: false) }
         .onAppear { if apple.state == .code { typing = true } }

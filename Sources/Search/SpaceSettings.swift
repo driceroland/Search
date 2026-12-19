@@ -11,14 +11,21 @@ struct SpaceList: View {
         if browser.spaces.count > 1 {
             VStack(spacing: 0) {
                 ForEach(browser.spaces) { space in
-                    SpaceRow(space: space, index: index(of: space), count: browser.spaces.count,
-                             dragging: $dragging) { step in
+                    SpaceRow(
+                        space: space,
+                        index: index(of: space),
+                        count: browser.spaces.count,
+                        dragging: $dragging
+                    ) { step in
                         withAnimation(Motion.settle) {
                             browser.moveSpace(space.id, to: index(of: space) + step)
                         }
                     }
-                    .onDrop(of: [.text], delegate: SpaceOrderDrop(browser: browser, target: space.id,
-                                                                  dragging: $dragging))
+                    .onDrop(of: [.text], delegate: SpaceOrderDrop(
+                        browser: browser,
+                        target: space.id,
+                        dragging: $dragging
+                    ))
                 }
             }
             .animation(Motion.settle, value: browser.spaces.map(\.id))
@@ -53,11 +60,13 @@ private struct SpaceRow: View {
                     Text(space.name)
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.ink)
-                    Text(Spaces.ownsStore(space.id)
-                         ? "Signed out, with its own cookies"
-                         : "Signed in with your other spaces")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.muted)
+                    Text(
+                        Spaces.ownsStore(space.id)
+                            ? "Signed out, with its own cookies"
+                            : "Signed in with your other spaces"
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 8)
                 OrderButtons(name: space.name, index: index, count: count, move: move)
@@ -120,8 +129,10 @@ private struct SpaceOrderDrop: DropDelegate {
     @Binding var dragging: UUID?
 
     func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target,
-              let to = browser.spaces.firstIndex(where: { $0.id == target }) else { return }
+        guard
+            let dragging,
+            dragging != target,
+            let to = browser.spaces.firstIndex(where: { $0.id == target }) else { return }
         withAnimation(Motion.settle) {
             browser.moveSpace(dragging, to: to)
         }

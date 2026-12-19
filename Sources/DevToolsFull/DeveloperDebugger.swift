@@ -77,7 +77,10 @@ final class DeveloperDebugger: ObservableObject {
     /// authored file, where its source map puts it.
     func executionLocation(for url: String) -> (line: Int, column: Int)? {
         guard let frame else { return nil }
-        if let original = frame.original, Self.sameScript(original.url, url) { return (original.line + 1, original.column) }
+        if let original = frame.original, Self.sameScript(original.url, url) { return (
+            original.line + 1,
+            original.column
+        ) }
         guard Self.sameScript(frame.url, url) else { return nil }
         return (frame.line + 1, frame.column)
     }
@@ -128,13 +131,16 @@ final class DeveloperDebugger: ObservableObject {
                 showParkedPause()
             }
         case "Debugger.breakpointResolved":
-            guard let id = params["breakpointId"] as? String,
-                  let index = breakpoints.firstIndex(where: { $0.protocolID == id }) else { return }
+            guard
+                let id = params["breakpointId"] as? String,
+                let index = breakpoints.firstIndex(where: { $0.protocolID == id }) else { return }
             breakpoints[index].resolved = true
         case "Debugger.scriptParsed":
             // eval and console code: no address to blackbox it by.
-            guard let id = params["scriptId"] as? String,
-                  (params["url"] as? String ?? "").isEmpty, (params["sourceURL"] as? String ?? "").isEmpty else { return }
+            guard
+                let id = params["scriptId"] as? String,
+                (params["url"] as? String ?? "").isEmpty,
+                (params["sourceURL"] as? String ?? "").isEmpty else { return }
             if anonymousScripts.count >= 10_000 { anonymousScripts.removeAll() }
             anonymousScripts.insert(id)
         case "Target.didCommitProvisionalTarget":
@@ -143,8 +149,9 @@ final class DeveloperDebugger: ObservableObject {
             anonymousScripts.removeAll()
             reapply()
         case "Page.frameNavigated":
-            guard let frame = params["frame"] as? [String: Any],
-                  (frame["parentId"] as? String)?.isEmpty != false else { return }
+            guard
+                let frame = params["frame"] as? [String: Any],
+                (frame["parentId"] as? String)?.isEmpty != false else { return }
             // DOM breakpoints belong to nodes of the old document.
             domBreakpoints.removeAll()
             // The workspace's saved scripts run in the new one.
@@ -191,8 +198,14 @@ final class DeveloperDebugger: ObservableObject {
         }
         parkedPauses[raw] = nil
         pausedTargets.insert(raw)
-        pause = Pause(reason: reason, data: data, frames: frames, asyncStacks: asyncStacks, targetID: targetID,
-                      describeNode: { [weak session] id in session?.nodes[id].map(DeveloperDebugger.nodeLabel) })
+        pause = Pause(
+            reason: reason,
+            data: data,
+            frames: frames,
+            asyncStacks: asyncStacks,
+            targetID: targetID,
+            describeNode: { [weak session] id in session?.nodes[id].map(DeveloperDebugger.nodeLabel) }
+        )
         noteRecurringPause(frames.first)
         show()
     }
@@ -224,9 +237,10 @@ final class DeveloperDebugger: ObservableObject {
     /// Chrome's Threads pane: choosing a paused thread shows its pause;
     /// the one shown before waits, still paused.
     func selectThread(_ thread: String) {
-        guard thread != currentThread,
-              let key = parkedPauses.keys.first(where: { threadKey($0.isEmpty ? nil : $0) == thread }),
-              let next = parkedPauses.removeValue(forKey: key) else { return }
+        guard
+            thread != currentThread,
+            let key = parkedPauses.keys.first(where: { threadKey($0.isEmpty ? nil : $0) == thread }),
+            let next = parkedPauses.removeValue(forKey: key) else { return }
         if let current = pause { parkedPauses[current.targetID ?? ""] = current }
         pause = next
         show()
@@ -303,7 +317,10 @@ final class DeveloperDebugger: ObservableObject {
         guard !moved.isEmpty else { return }
         run { debugger in
             for item in moved {
-                if let old = item.old { _ = try? await debugger.command("Debugger.removeBreakpoint", ["breakpointId": old]) }
+                if let old = item.old { _ = try? await debugger.command(
+                    "Debugger.removeBreakpoint",
+                    ["breakpointId": old]
+                ) }
                 try await debugger.install(item.id)
             }
         }
@@ -334,7 +351,9 @@ final class DeveloperDebugger: ObservableObject {
     private var recentPauses: [(key: String, at: Date)] = []
 
     private func noteRecurringPause(_ frame: CallFrame?) {
-        guard let frame else { recurring = false; return }
+        guard let frame else { recurring = false
+            return
+        }
         let key = "\(frame.url):\(frame.line):\(frame.column)"
         let now = Date()
         recentPauses = recentPauses.filter { now.timeIntervalSince($0.at) < 10 } + [(key, now)]
@@ -426,8 +445,10 @@ final class DeveloperDebugger: ObservableObject {
 
     private func loadIgnoreSettings() {
         let defaults = DevDefaults.store
-        if let data = defaults.data(forKey: Self.ignorePatternsKey),
-           let saved = try? JSONDecoder().decode([IgnorePattern].self, from: data) {
+        if
+            let data = defaults.data(forKey: Self.ignorePatternsKey),
+            let saved = try? JSONDecoder().decode([IgnorePattern].self, from: data)
+        {
             ignorePatterns = saved
         } else {
             ignorePatterns = [IgnorePattern(pattern: Self.defaultIgnorePattern, enabled: true)]
@@ -438,7 +459,10 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     private func saveIgnorePatterns() {
-        if let data = try? JSONEncoder().encode(ignorePatterns) { DevDefaults.store.set(data, forKey: Self.ignorePatternsKey) }
+        if let data = try? JSONEncoder().encode(ignorePatterns) { DevDefaults.store.set(
+            data,
+            forKey: Self.ignorePatternsKey
+        ) }
     }
 
     private func compilePatterns() {
@@ -475,15 +499,25 @@ final class DeveloperDebugger: ObservableObject {
 
     func setIgnored(_ url: String, _ ignored: Bool) {
         guard !url.isEmpty, isListed(url) != ignored else { return }
-        if ignored { ignoredScripts.insert(url) } else { ignoredScripts = ignoredScripts.filter { !Self.sameScript($0, url) } }
+        if ignored { ignoredScripts.insert(url) } else { ignoredScripts = ignoredScripts.filter { !Self.sameScript(
+            $0,
+            url
+        ) } }
         // An authored file is ignored by its stretches of the compiled script.
         if session?.sourceMaps.isAuthored(url) == true {
             applyMapIgnoreLists()
             return
         }
         run { debugger in
-            _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                           ["url": url, "shouldBlackbox": ignored, "caseSensitive": true, "isRegex": false])
+            _ = try await debugger.command(
+                "Debugger.setShouldBlackboxURL",
+                [
+                    "url": url,
+                    "shouldBlackbox": ignored,
+                    "caseSensitive": true,
+                    "isRegex": false,
+                ]
+            )
         }
     }
 
@@ -494,7 +528,9 @@ final class DeveloperDebugger: ObservableObject {
     @discardableResult
     func addIgnorePattern(_ pattern: String) -> Bool {
         let pattern = pattern.trimmingCharacters(in: .whitespaces)
-        guard Self.isValidIgnorePattern(pattern), !ignorePatterns.contains(where: { $0.pattern == pattern }) else { return false }
+        guard
+            Self.isValidIgnorePattern(pattern),
+            !ignorePatterns.contains(where: { $0.pattern == pattern }) else { return false }
         ignorePatterns.append(IgnorePattern(pattern: pattern, enabled: true))
         saveIgnorePatterns()
         sendPattern(pattern, true)
@@ -508,7 +544,9 @@ final class DeveloperDebugger: ObservableObject {
         let new = new.trimmingCharacters(in: .whitespaces)
         guard let index = ignorePatterns.firstIndex(where: { $0.pattern == old }) else { return false }
         guard new != old else { return true }
-        guard Self.isValidIgnorePattern(new), !ignorePatterns.contains(where: { $0.pattern == new }) else { return false }
+        guard
+            Self.isValidIgnorePattern(new),
+            !ignorePatterns.contains(where: { $0.pattern == new }) else { return false }
         let enabled = ignorePatterns[index].enabled
         ignorePatterns[index].pattern = new
         saveIgnorePatterns()
@@ -530,8 +568,9 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     func setIgnorePattern(_ pattern: String, enabled: Bool) {
-        guard let index = ignorePatterns.firstIndex(where: { $0.pattern == pattern }),
-              ignorePatterns[index].enabled != enabled else { return }
+        guard
+            let index = ignorePatterns.firstIndex(where: { $0.pattern == pattern }),
+            ignorePatterns[index].enabled != enabled else { return }
         ignorePatterns[index].enabled = enabled
         saveIgnorePatterns()
         sendPattern(pattern, enabled)
@@ -544,8 +583,15 @@ final class DeveloperDebugger: ObservableObject {
 
     private func sendPattern(_ pattern: String, _ on: Bool) {
         run { debugger in
-            _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                           ["url": pattern, "shouldBlackbox": on, "caseSensitive": true, "isRegex": true])
+            _ = try await debugger.command(
+                "Debugger.setShouldBlackboxURL",
+                [
+                    "url": pattern,
+                    "shouldBlackbox": on,
+                    "caseSensitive": true,
+                    "isRegex": true,
+                ]
+            )
         }
     }
 
@@ -563,7 +609,12 @@ final class DeveloperDebugger: ObservableObject {
     /// third-party list, a rule, or by hand) are stepped over.
     func scriptMapLoaded(url: String, map: DeveloperSourceMap, startLine: Int, startColumn: Int) {
         guard !url.isEmpty else { return }
-        mappedScripts[Self.scriptKey(url)] = MappedScript(url: url, map: map, startLine: startLine, startColumn: startColumn)
+        mappedScripts[Self.scriptKey(url)] = MappedScript(
+            url: url,
+            map: map,
+            startLine: startLine,
+            startColumn: startColumn
+        )
         thirdPartySources.formUnion(map.ignoredSourceURLs)
         applyMapIgnoreList(Self.scriptKey(url))
     }
@@ -601,17 +652,38 @@ final class DeveloperDebugger: ObservableObject {
         run { debugger in
             // An address added by hand keeps its own blackboxing.
             if previous != nil, !debugger.isListed(url) {
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": false, "caseSensitive": true, "isRegex": false])
+                _ = try? await debugger.command(
+                    "Debugger.setShouldBlackboxURL",
+                    [
+                        "url": url,
+                        "shouldBlackbox": false,
+                        "caseSensitive": true,
+                        "isRegex": false,
+                    ]
+                )
             }
             switch sending {
             case .whole?:
-                _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                               ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false])
+                _ = try await debugger.command(
+                    "Debugger.setShouldBlackboxURL",
+                    [
+                        "url": url,
+                        "shouldBlackbox": true,
+                        "caseSensitive": true,
+                        "isRegex": false,
+                    ]
+                )
             case let .ranges(ranges)?:
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false,
-                                                 "sourceRanges": ranges])
+                _ = try? await debugger.command(
+                    "Debugger.setShouldBlackboxURL",
+                    [
+                        "url": url,
+                        "shouldBlackbox": true,
+                        "caseSensitive": true,
+                        "isRegex": false,
+                        "sourceRanges": ranges,
+                    ]
+                )
             case nil:
                 break
             }
@@ -628,8 +700,15 @@ final class DeveloperDebugger: ObservableObject {
         guard !sent.isEmpty else { return }
         run { debugger in
             for url in sent {
-                _ = try? await debugger.command("Debugger.setShouldBlackboxURL",
-                                                ["url": url, "shouldBlackbox": false, "caseSensitive": true, "isRegex": false])
+                _ = try? await debugger.command(
+                    "Debugger.setShouldBlackboxURL",
+                    [
+                        "url": url,
+                        "shouldBlackbox": false,
+                        "caseSensitive": true,
+                        "isRegex": false,
+                    ]
+                )
             }
         }
     }
@@ -704,12 +783,19 @@ final class DeveloperDebugger: ObservableObject {
             guard let session = debugger.session else { return }
             // In an authored file, the line's place in the compiled script.
             let generated = session.sourceMaps.generated(url: url, line: line - 1)
-            guard var location = try await session.scriptLocation(url: generated?.url ?? url, line: generated?.line ?? line - 1,
-                                                                  targetID: pause.targetID) else {
+            guard var location = try await session.scriptLocation(
+                url: generated?.url ?? url,
+                line: generated?.line ?? line - 1,
+                targetID: pause.targetID
+            ) else {
                 throw DebuggerError("This line isn’t in a loaded script.")
             }
             if let generated { location["columnNumber"] = generated.column }
-            _ = try await debugger.command("Debugger.continueToLocation", ["location": location], targetID: pause.targetID)
+            _ = try await debugger.command(
+                "Debugger.continueToLocation",
+                ["location": location],
+                targetID: pause.targetID
+            )
         }
     }
 
@@ -719,9 +805,13 @@ final class DeveloperDebugger: ObservableObject {
     /// arrive, after a value was edited in the same pause.
     private func refreshInlineScopes(keepingValues: Bool = false) {
         inlineScopeTask?.cancel()
-        guard let pause, let topFrame = pause.frames.first else { clearInlineValues(); return }
+        guard let pause, let topFrame = pause.frames.first else { clearInlineValues()
+            return
+        }
         let scopes = topFrame.scopes.prefix { $0.kind != .with }.filter(\.showsInlineValues)
-        guard !scopes.isEmpty else { clearInlineValues(); return }
+        guard !scopes.isEmpty else { clearInlineValues()
+            return
+        }
         if !keepingValues { clearInlineValues() }
         let targetID = pause.targetID
         inlineScopeTask = Task { @MainActor [weak self] in
@@ -731,17 +821,27 @@ final class DeveloperDebugger: ObservableObject {
                 var values: [String: String] = [:]
                 for object in scope.objects {
                     guard !Task.isCancelled else { return }
-                    guard let objectID = object.objectID,
-                          let result = try? await self?.command("Runtime.getProperties", [
-                              "objectId": objectID, "ownProperties": true, "generatePreview": false,
-                          ], targetID: targetID) else { continue }
+                    guard
+                        let objectID = object.objectID,
+                        let result = try? await self?.command("Runtime.getProperties", [
+                            "objectId": objectID,
+                            "ownProperties": true,
+                            "generatePreview": false,
+                        ], targetID: targetID) else { continue }
                     for property in (result["properties"] as? [[String: Any]] ?? []).prefix(5_000) {
-                        guard let name = property["name"] as? String, name != "__proto__", values[name] == nil,
-                              let value = property["value"] as? [String: Any] else { continue }
+                        guard
+                            let name = property["name"] as? String,
+                            name != "__proto__",
+                            values[name] == nil,
+                            let value = property["value"] as? [String: Any] else { continue }
                         values[name] = RemoteValue(value).display
                     }
                 }
-                if !values.isEmpty { inlineScopes.append(InlineScope(kind: scope.kind, start: scope.start, values: values)) }
+                if !values.isEmpty { inlineScopes.append(InlineScope(
+                    kind: scope.kind,
+                    start: scope.start,
+                    values: values
+                )) }
             }
             guard !Task.isCancelled, self?.session?.ready == true else { return }
             self?.inlineNames = names
@@ -758,14 +858,23 @@ final class DeveloperDebugger: ObservableObject {
     /// frame's function start through its paused line, read from the
     /// script's text and its map's named segments.
     private func authoredNames(_ frame: CallFrame, targetID: String?) async -> [String: String]? {
-        guard let original = frame.original, let scriptID = frame.scriptID, let maps = session?.sourceMaps,
-              let entry = maps.attached.values.first(where: { !$0.css && Self.sameScript($0.url, frame.url) }) else { return nil }
+        guard
+            let original = frame.original,
+            let scriptID = frame.scriptID,
+            let maps = session?.sourceMaps,
+            let entry = maps.attached.values.first(where: { !$0.css && Self.sameScript($0.url, frame.url) })
+        else { return nil }
         let text: String
         if let last = lastScriptSource, last.id == scriptID {
             text = last.text
         } else {
-            guard let reply = try? await command("Debugger.getScriptSource", ["scriptId": scriptID], targetID: targetID),
-                  let source = reply["scriptSource"] as? String else { return nil }
+            guard
+                let reply = try? await command(
+                    "Debugger.getScriptSource",
+                    ["scriptId": scriptID],
+                    targetID: targetID
+                ),
+                let source = reply["scriptSource"] as? String else { return nil }
             // Kept for the next step through the same script.
             lastScriptSource = (scriptID, source)
             text = source
@@ -778,7 +887,13 @@ final class DeveloperDebugger: ObservableObject {
         if let start, start.url == original.url, start.line <= original.line { from = (start.line, start.column) }
         let map = entry.map, source = original.url, through = original.line
         return await Task.detached(priority: .userInitiated) {
-            SourceInlineValues.authoredNames(map: map, generated: text, source: source, from: from, throughLine: through)
+            SourceInlineValues.authoredNames(
+                map: map,
+                generated: text,
+                source: source,
+                from: from,
+                throughLine: through
+            )
         }.value
     }
 
@@ -807,7 +922,9 @@ final class DeveloperDebugger: ObservableObject {
             var seen = Set<String>()
             for object in scope.objects {
                 guard let id = object.objectID else { continue }
-                for property in try await debugger.loadProperties(id, scope: true) where seen.insert(property.name).inserted {
+                for property in try await debugger.loadProperties(id, scope: true)
+                    where seen.insert(property.name).inserted
+                {
                     items.append(property)
                 }
             }
@@ -830,11 +947,17 @@ final class DeveloperDebugger: ObservableObject {
         let targetID = pause?.targetID
         let result: [String: Any]
         do {
-            result = try await command("Runtime.getDisplayableProperties", ["objectId": objectID, "generatePreview": false],
-                                       targetID: targetID)
+            result = try await command(
+                "Runtime.getDisplayableProperties",
+                ["objectId": objectID, "generatePreview": false],
+                targetID: targetID
+            )
         } catch {
-            result = try await command("Runtime.getProperties", ["objectId": objectID, "ownProperties": true],
-                                       targetID: targetID)
+            result = try await command(
+                "Runtime.getProperties",
+                ["objectId": objectID, "ownProperties": true],
+                targetID: targetID
+            )
         }
         var items: [Property] = []
         for raw in (result["properties"] as? [[String: Any]] ?? []).prefix(5_000) {
@@ -872,15 +995,39 @@ final class DeveloperDebugger: ObservableObject {
 
     /// The rows of one object tree (a scope variable, a watch expression,
     /// the editor's hover popover) with its open descendants.
-    func objectRows(path: String, name: String, value: RemoteValue?, missing: String?, depth: Int,
-                    root: ObjectRow.Root, names: [String] = [], parent: String? = nil) -> [ObjectRow] {
+    func objectRows(
+        path: String,
+        name: String,
+        value: RemoteValue?,
+        missing: String?,
+        depth: Int,
+        root: ObjectRow.Root,
+        names: [String] = [],
+        parent: String? = nil
+    ) -> [ObjectRow] {
         var rows: [ObjectRow] = []
-        func add(_ path: String, _ name: String, _ value: RemoteValue?, _ missing: String?, _ depth: Int,
-                 _ names: [String], _ parent: String?) {
+        func add(
+            _ path: String,
+            _ name: String,
+            _ value: RemoteValue?,
+            _ missing: String?,
+            _ depth: Int,
+            _ names: [String],
+            _ parent: String?
+        ) {
             guard rows.count < 1_500, depth < 24 else { return }
             let open = expanded.contains(path)
-            rows.append(ObjectRow(id: path, depth: depth, name: name, value: value, missing: missing, open: open,
-                                  names: names, parentObjectID: parent, root: root))
+            rows.append(ObjectRow(
+                id: path,
+                depth: depth,
+                name: name,
+                value: value,
+                missing: missing,
+                open: open,
+                names: names,
+                parentObjectID: parent,
+                root: root
+            ))
             guard open, let id = value?.objectID, let children = properties[id] else { return }
             for child in children {
                 add(path + "/" + child.name, child.name, child.value, "(...)", depth + 1, names + [child.name], id)
@@ -904,16 +1051,24 @@ final class DeveloperDebugger: ObservableObject {
             if let parent = row.parentObjectID {
                 let value = try await debugger.evaluateRaw(text, callFrame: callFrame, targetID: targetID)
                 let result = try await debugger.command("Runtime.callFunctionOn", [
-                    "objectId": parent, "functionDeclaration": "function(name, value) { this[name] = value; }",
-                    "arguments": [["value": name], Self.callArgument(value)], "returnByValue": true,
+                    "objectId": parent,
+                    "functionDeclaration": "function(name, value) { this[name] = value; }",
+                    "arguments": [["value": name], Self.callArgument(value)],
+                    "returnByValue": true,
                 ], targetID: targetID)
                 try Self.checkThrown(result)
             } else if case .scope = row.root, row.names.count == 1 {
                 guard let callFrame else { throw DebuggerError("Values can be changed only while paused.") }
-                guard Self.isIdentifier(name), name != "this" else { throw DebuggerError("“\(name)” can’t be assigned.") }
+                guard
+                    Self.isIdentifier(name),
+                    name != "this" else { throw DebuggerError("“\(name)” can’t be assigned.") }
                 let result = try await debugger.command("Debugger.evaluateOnCallFrame", [
-                    "callFrameId": callFrame, "expression": "\(name) = (\(text))", "objectGroup": "scope-edit",
-                    "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
+                    "callFrameId": callFrame,
+                    "expression": "\(name) = (\(text))",
+                    "objectGroup": "scope-edit",
+                    "includeCommandLineAPI": false,
+                    "doNotPauseOnExceptionsAndMuteConsole": true,
+                    "returnByValue": false,
                 ], targetID: targetID)
                 try Self.checkThrown(result)
             } else {
@@ -932,13 +1087,16 @@ final class DeveloperDebugger: ObservableObject {
             let result: [String: Any]
             if let id = value.objectID {
                 result = try await debugger.command("Runtime.callFunctionOn", [
-                    "objectId": id, "functionDeclaration": "function() { \(pick) globalThis[name] = this; return name; }",
+                    "objectId": id,
+                    "functionDeclaration": "function() { \(pick) globalThis[name] = this; return name; }",
                     "returnByValue": true,
                 ], targetID: targetID)
             } else if let literal = Self.literal(value) {
                 result = try await debugger.command("Runtime.evaluate", [
                     "expression": "(() => { \(pick) globalThis[name] = \(literal); return name; })()",
-                    "returnByValue": true, "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
+                    "returnByValue": true,
+                    "doNotPauseOnExceptionsAndMuteConsole": true,
+                    "includeCommandLineAPI": false,
                 ], targetID: targetID)
             } else {
                 throw DebuggerError("This value can’t be stored.")
@@ -958,19 +1116,30 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     /// An expression's remote object, in the frame when paused.
-    private func evaluateRaw(_ expression: String, callFrame: String?, targetID: String?,
-                             group: String = "scope-edit") async throws -> [String: Any] {
+    private func evaluateRaw(
+        _ expression: String,
+        callFrame: String?,
+        targetID: String?,
+        group: String = "scope-edit"
+    ) async throws -> [String: Any] {
         let result: [String: Any]
         if let callFrame {
             result = try await command("Debugger.evaluateOnCallFrame", [
-                "callFrameId": callFrame, "expression": expression, "objectGroup": group,
-                "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true,
-                "returnByValue": false, "generatePreview": false,
+                "callFrameId": callFrame,
+                "expression": expression,
+                "objectGroup": group,
+                "includeCommandLineAPI": false,
+                "doNotPauseOnExceptionsAndMuteConsole": true,
+                "returnByValue": false,
+                "generatePreview": false,
             ], targetID: targetID)
         } else {
             result = try await command("Runtime.evaluate", [
-                "expression": expression, "objectGroup": group, "includeCommandLineAPI": false,
-                "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
+                "expression": expression,
+                "objectGroup": group,
+                "includeCommandLineAPI": false,
+                "doNotPauseOnExceptionsAndMuteConsole": true,
+                "returnByValue": false,
             ], targetID: targetID)
         }
         try Self.checkThrown(result)
@@ -986,7 +1155,9 @@ final class DeveloperDebugger: ObservableObject {
     /// A remote object as a call argument: by id, by value, or undefined.
     private static func callArgument(_ raw: [String: Any]) -> [String: Any] {
         if let id = raw["objectId"] as? String { return ["objectId": id] }
-        if let value = raw["value"], !(value is NSNull) || raw["subtype"] as? String == "null" { return ["value": value] }
+        if
+            let value = raw["value"],
+            !(value is NSNull) || raw["subtype"] as? String == "null" { return ["value": value] }
         return [:]
     }
 
@@ -1032,8 +1203,10 @@ final class DeveloperDebugger: ObservableObject {
             guard let first = rest.popFirst(), isIdentifier(first) else { return nil }
             path = first
         case let .expression(expression):
-            let simple = expression.range(of: #"^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$"#,
-                                          options: .regularExpression) != nil
+            let simple = expression.range(
+                of: #"^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$"#,
+                options: .regularExpression
+            ) != nil
             path = simple ? expression : "(" + expression + ")"
         }
         for name in rest {
@@ -1102,23 +1275,32 @@ final class DeveloperDebugger: ObservableObject {
                 do {
                     if let callFrame {
                         result = try await debugger.command("Debugger.evaluateOnCallFrame", [
-                            "callFrameId": callFrame, "expression": expression, "objectGroup": "watch-group",
-                            "includeCommandLineAPI": false, "doNotPauseOnExceptionsAndMuteConsole": true,
-                            "returnByValue": false, "generatePreview": false,
+                            "callFrameId": callFrame,
+                            "expression": expression,
+                            "objectGroup": "watch-group",
+                            "includeCommandLineAPI": false,
+                            "doNotPauseOnExceptionsAndMuteConsole": true,
+                            "returnByValue": false,
+                            "generatePreview": false,
                         ], targetID: targetID)
                     } else {
                         result = try await debugger.command("Runtime.evaluate", [
-                            "expression": expression, "objectGroup": "watch-group", "includeCommandLineAPI": false,
-                            "doNotPauseOnExceptionsAndMuteConsole": true, "returnByValue": false,
+                            "expression": expression,
+                            "objectGroup": "watch-group",
+                            "includeCommandLineAPI": false,
+                            "doNotPauseOnExceptionsAndMuteConsole": true,
+                            "returnByValue": false,
                         ])
                     }
                 } catch {
                     result = ["wasThrown": true]
                 }
-                guard generation == debugger.watchGeneration,
-                      let index = debugger.watches.firstIndex(where: { $0.id == id }) else { return }
+                guard
+                    generation == debugger.watchGeneration,
+                    let index = debugger.watches.firstIndex(where: { $0.id == id }) else { return }
                 let thrown = result["wasThrown"] as? Bool == true
-                debugger.watches[index].value = thrown ? nil : (result["result"] as? [String: Any]).map(RemoteValue.init)
+                debugger.watches[index].value = thrown ? nil : (result["result"] as? [String: Any])
+                    .map(RemoteValue.init)
                 debugger.watches[index].evaluated = true
             }
         }
@@ -1136,8 +1318,14 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     /// Adds or edits a breakpoint as Chrome's breakpoint dialog does.
-    func setBreakpoint(url: String, line: Int, column: Int? = nil, kind: Breakpoint.Kind, expression: String = "",
-                       snippet: String? = nil) {
+    func setBreakpoint(
+        url: String,
+        line: Int,
+        column: Int? = nil,
+        kind: Breakpoint.Kind,
+        expression: String = "",
+        snippet: String? = nil
+    ) {
         guard line > 0, !url.isEmpty else { return }
         let text = expression.trimmingCharacters(in: .whitespacesAndNewlines)
         let kind = kind != .regular && text.isEmpty ? .regular : kind
@@ -1164,7 +1352,9 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     func setBreakpointEnabled(_ id: Breakpoint.ID, _ enabled: Bool) {
-        guard let index = breakpoints.firstIndex(where: { $0.id == id }), breakpoints[index].enabled != enabled else { return }
+        guard
+            let index = breakpoints.firstIndex(where: { $0.id == id }),
+            breakpoints[index].enabled != enabled else { return }
         breakpoints[index].enabled = enabled
         let old = breakpoints[index].protocolID
         breakpoints[index].protocolID = nil
@@ -1221,8 +1411,10 @@ final class DeveloperDebugger: ObservableObject {
         run { debugger in
             guard let session = debugger.session else { return }
             let list = debugger.breakpoints.filter(\.enabled).map { debugger.installParameters($0) }
-            _ = try await session.bridge("return searchInspector.setWorkerBreakpoints?.(list, active) ?? false;",
-                                         ["list": list, "active": debugger.breakpointsActive])
+            _ = try await session.bridge(
+                "return searchInspector.setWorkerBreakpoints?.(list, active) ?? false;",
+                ["list": list, "active": debugger.breakpointsActive]
+            )
         }
     }
 
@@ -1270,16 +1462,22 @@ final class DeveloperDebugger: ObservableObject {
     func addURLBreakpoint(_ text: String) {
         guard !urlBreakpoints.contains(where: { $0.url == text }) else { return }
         urlBreakpoints.append(URLBreakpoint(url: text))
-        run { debugger in _ = try await debugger.command("DOMDebugger.setURLBreakpoint", ["url": text, "isRegex": false]) }
+        run { debugger in
+            _ = try await debugger.command("DOMDebugger.setURLBreakpoint", ["url": text, "isRegex": false])
+        }
     }
 
     func setURLBreakpointEnabled(_ id: URLBreakpoint.ID, _ enabled: Bool) {
-        guard let index = urlBreakpoints.firstIndex(where: { $0.id == id }), urlBreakpoints[index].enabled != enabled else { return }
+        guard
+            let index = urlBreakpoints.firstIndex(where: { $0.id == id }),
+            urlBreakpoints[index].enabled != enabled else { return }
         urlBreakpoints[index].enabled = enabled
         let url = urlBreakpoints[index].url
         run { debugger in
-            _ = try await debugger.command(enabled ? "DOMDebugger.setURLBreakpoint" : "DOMDebugger.removeURLBreakpoint",
-                                           ["url": url, "isRegex": false])
+            _ = try await debugger.command(
+                enabled ? "DOMDebugger.setURLBreakpoint" : "DOMDebugger.removeURLBreakpoint",
+                ["url": url, "isRegex": false]
+            )
         }
     }
 
@@ -1308,12 +1506,16 @@ final class DeveloperDebugger: ObservableObject {
     }
 
     func setDOMBreakpointEnabled(_ id: DOMBreakpoint.ID, _ enabled: Bool) {
-        guard let index = domBreakpoints.firstIndex(where: { $0.id == id }), domBreakpoints[index].enabled != enabled else { return }
+        guard
+            let index = domBreakpoints.firstIndex(where: { $0.id == id }),
+            domBreakpoints[index].enabled != enabled else { return }
         domBreakpoints[index].enabled = enabled
         let item = domBreakpoints[index]
         run { debugger in
-            _ = try await debugger.command(enabled ? "DOMDebugger.setDOMBreakpoint" : "DOMDebugger.removeDOMBreakpoint",
-                                           ["nodeId": item.node, "type": item.type.rawValue])
+            _ = try await debugger.command(
+                enabled ? "DOMDebugger.setDOMBreakpoint" : "DOMDebugger.removeDOMBreakpoint",
+                ["nodeId": item.node, "type": item.type.rawValue]
+            )
         }
     }
 
@@ -1322,7 +1524,10 @@ final class DeveloperDebugger: ObservableObject {
         let item = domBreakpoints.remove(at: index)
         guard item.enabled else { return }
         run { debugger in
-            _ = try await debugger.command("DOMDebugger.removeDOMBreakpoint", ["nodeId": item.node, "type": item.type.rawValue])
+            _ = try await debugger.command(
+                "DOMDebugger.removeDOMBreakpoint",
+                ["nodeId": item.node, "type": item.type.rawValue]
+            )
         }
     }
 
@@ -1345,8 +1550,10 @@ final class DeveloperDebugger: ObservableObject {
         guard item.available, eventBreakpoints.contains(item.id) != on else { return }
         if on { eventBreakpoints.insert(item.id) } else { eventBreakpoints.remove(item.id) }
         run { debugger in
-            _ = try await debugger.command(on ? "DOMDebugger.setEventBreakpoint" : "DOMDebugger.removeEventBreakpoint",
-                                           item.parameters)
+            _ = try await debugger.command(
+                on ? "DOMDebugger.setEventBreakpoint" : "DOMDebugger.removeEventBreakpoint",
+                item.parameters
+            )
         }
     }
 
@@ -1381,20 +1588,34 @@ final class DeveloperDebugger: ObservableObject {
             try await debugger.applyExceptionState()
             _ = try await debugger.command("Debugger.setBreakpointsActive", ["active": debugger.breakpointsActive])
             for id in lines { try await debugger.install(id) }
-            for url in urls { _ = try await debugger.command("DOMDebugger.setURLBreakpoint", ["url": url, "isRegex": false]) }
+            for url in urls { _ = try await debugger.command(
+                "DOMDebugger.setURLBreakpoint",
+                ["url": url, "isRegex": false]
+            ) }
             var done = Set<String>()
             for item in events where done.insert(item.id).inserted {
                 _ = try await debugger.command("DOMDebugger.setEventBreakpoint", item.parameters)
             }
             for url in ignored where debugger.session?.sourceMaps.isAuthored(url) != true {
-                _ = try await debugger.command("Debugger.setShouldBlackboxURL",
-                                               ["url": url, "shouldBlackbox": true, "caseSensitive": true, "isRegex": false])
+                _ = try await debugger.command(
+                    "Debugger.setShouldBlackboxURL",
+                    [
+                        "url": url,
+                        "shouldBlackbox": true,
+                        "caseSensitive": true,
+                        "isRegex": false,
+                    ]
+                )
             }
         }
         applyIgnoreList()
     }
 
-    private func command(_ method: String, _ params: [String: Any] = [:], targetID: String? = nil) async throws -> [String: Any] {
+    private func command(
+        _ method: String,
+        _ params: [String: Any] = [:],
+        targetID: String? = nil
+    ) async throws -> [String: Any] {
         guard let session else { throw DebuggerError("DevTools closed.") }
         return try await session.command(method, params, targetID: targetID)
     }
@@ -1624,7 +1845,11 @@ extension DeveloperDebugger {
         var generatedLocation: String { "\(Self.fileName(url)):\(line + 1)" }
 
         private static func fileName(_ url: String) -> String {
-            guard let address = URL(string: url), !address.lastPathComponent.isEmpty, address.lastPathComponent != "/" else {
+            guard
+                let address = URL(string: url),
+                !address.lastPathComponent.isEmpty,
+                address.lastPathComponent != "/"
+            else {
                 return url.isEmpty ? "(unknown)" : url
             }
             return address.lastPathComponent
@@ -1648,12 +1873,23 @@ extension DeveloperDebugger {
                 let object = RemoteValue(item["object"] as? [String: Any] ?? [:])
                 let start = (item["location"] as? [String: Any]).flatMap { raw -> Scope.Start? in
                     guard let line = raw["lineNumber"] as? Int, line >= 0 else { return nil }
-                    return Scope.Start(scriptID: raw["scriptId"] as? String,
-                                       position: SourceBreakpoint(line: line + 1, column: raw["columnNumber"] as? Int ?? 0))
+                    return Scope.Start(
+                        scriptID: raw["scriptId"] as? String,
+                        position: SourceBreakpoint(
+                            line: line + 1,
+                            column: raw["columnNumber"] as? Int ?? 0
+                        )
+                    )
                 }
                 let empty = item["empty"] as? Bool == true
-                if type == "closure", let start, let last = merged.last, last.type == "closure",
-                   last.name == name, last.start == start {
+                if
+                    type == "closure",
+                    let start,
+                    let last = merged.last,
+                    last.type == "closure",
+                    last.name == name,
+                    last.start == start
+                {
                     merged[merged.count - 1].objects.append(object)
                     merged[merged.count - 1].empty = last.empty && empty
                     continue
@@ -1671,15 +1907,29 @@ extension DeveloperDebugger {
                     seenClosure = true
                     kind = local ? .local : .closure
                     title = local ? "Local" : raw.name.isEmpty ? "Closure" : "Closure (\(raw.name))"
-                case "nestedLexical": kind = .block; title = "Block"
-                case "globalLexicalEnvironment": kind = .script; title = "Script"
-                case "global": kind = .global; title = "Global"
-                case "catch": kind = .catch; title = "Catch block"
-                case "with": kind = .with; title = "With block"
-                case "functionName": kind = .functionName; title = "Closure"
-                default: kind = .block; title = raw.type.isEmpty ? "Block" : raw.type.capitalized
+                case "nestedLexical": kind = .block
+                    title = "Block"
+                case "globalLexicalEnvironment": kind = .script
+                    title = "Script"
+                case "global": kind = .global
+                    title = "Global"
+                case "catch": kind = .catch
+                    title = "Catch block"
+                case "with": kind = .with
+                    title = "With block"
+                case "functionName": kind = .functionName
+                    title = "Closure"
+                default: kind = .block
+                    title = raw.type.isEmpty ? "Block" : raw.type.capitalized
                 }
-                return Scope(id: index, kind: kind, title: title, objects: raw.objects, empty: raw.empty, start: raw.start)
+                return Scope(
+                    id: index,
+                    kind: kind,
+                    title: title,
+                    objects: raw.objects,
+                    empty: raw.empty,
+                    start: raw.start
+                )
             }
         }
     }
@@ -1727,8 +1977,14 @@ extension DeveloperDebugger {
         let errorLike: Bool
         let breakpointID: String?
 
-        init(reason: String, data: [String: Any], frames: [CallFrame], asyncStacks: [AsyncStack] = [], targetID: String?,
-             describeNode: (Int) -> String?) {
+        init(
+            reason: String,
+            data: [String: Any],
+            frames: [CallFrame],
+            asyncStacks: [AsyncStack] = [],
+            targetID: String?,
+            describeNode: (Int) -> String?
+        ) {
             self.reason = reason
             self.frames = frames
             self.asyncStacks = asyncStacks
@@ -1913,7 +2169,10 @@ extension DeveloperDebugger {
 
         var parameters: [String: Any] {
             var parameters: [String: Any] = ["breakpointType": type]
-            if let eventName { parameters["eventName"] = eventName; parameters["caseSensitive"] = true; parameters["isRegex"] = false }
+            if let eventName { parameters["eventName"] = eventName
+                parameters["caseSensitive"] = true
+                parameters["isRegex"] = false
+            }
             return parameters
         }
 
@@ -1935,52 +2194,190 @@ extension DeveloperDebugger {
         /// (DOMDebuggerModel, EventBreakpointsModel, CategorizedBreakpointL10n).
         /// Instrumentation breakpoints WebKit lacks are kept, marked unavailable.
         static let categories: [Category] = [
-            Category(name: "Ad auction worklet", items: missing(["Bidder Bidding Phase Start", "Bidder Reporting Phase Start",
-                                                                 "Seller Scoring Phase Start", "Seller Reporting Phase Start"])),
-            Category(name: "Animation", items: missing(["Request Animation Frame", "Cancel Animation Frame"])
-                + [EventBreakpoint(type: "animation-frame", eventName: nil, title: "Animation Frame Fired")]),
-            Category(name: "Canvas", items: missing(["Create canvas context", "WebGL Error Fired", "WebGL Warning Fired"])),
-            Category(name: "Clipboard", items: listeners(["copy", "cut", "paste", "beforecopy", "beforecut", "beforepaste"])),
-            Category(name: "Control", items: listeners(["resize", "scroll", "scrollend", "scrollsnapchange", "scrollsnapchanging",
-                                                        "zoom", "focus", "blur", "select", "change", "submit", "reset"])),
+            Category(
+                name: "Ad auction worklet",
+                items: missing([
+                    "Bidder Bidding Phase Start",
+                    "Bidder Reporting Phase Start",
+                    "Seller Scoring Phase Start",
+                    "Seller Reporting Phase Start",
+                ])
+            ),
+            Category(
+                name: "Animation",
+                items: missing(["Request Animation Frame", "Cancel Animation Frame"])
+                    + [EventBreakpoint(type: "animation-frame", eventName: nil, title: "Animation Frame Fired")]
+            ),
+            Category(
+                name: "Canvas",
+                items: missing(["Create canvas context", "WebGL Error Fired", "WebGL Warning Fired"])
+            ),
+            Category(
+                name: "Clipboard",
+                items: listeners(["copy", "cut", "paste", "beforecopy", "beforecut", "beforepaste"])
+            ),
+            Category(
+                name: "Control",
+                items: listeners([
+                    "resize",
+                    "scroll",
+                    "scrollend",
+                    "scrollsnapchange",
+                    "scrollsnapchanging",
+                    "zoom",
+                    "focus",
+                    "blur",
+                    "select",
+                    "change",
+                    "submit",
+                    "reset",
+                ])
+            ),
             Category(name: "Device", items: listeners(["deviceorientation", "devicemotion"])),
-            Category(name: "DOM mutation", items: listeners(["DOMActivate", "DOMFocusIn", "DOMFocusOut", "DOMAttrModified",
-                                                             "DOMCharacterDataModified", "DOMNodeInserted",
-                                                             "DOMNodeInsertedIntoDocument", "DOMNodeRemoved",
-                                                             "DOMNodeRemovedFromDocument", "DOMSubtreeModified",
-                                                             "DOMContentLoaded"])),
-            Category(name: "Drag / drop", items: listeners(["drag", "dragstart", "dragend", "dragenter", "dragover",
-                                                            "dragleave", "drop"])),
+            Category(
+                name: "DOM mutation",
+                items: listeners([
+                    "DOMActivate",
+                    "DOMFocusIn",
+                    "DOMFocusOut",
+                    "DOMAttrModified",
+                    "DOMCharacterDataModified",
+                    "DOMNodeInserted",
+                    "DOMNodeInsertedIntoDocument",
+                    "DOMNodeRemoved",
+                    "DOMNodeRemovedFromDocument",
+                    "DOMSubtreeModified",
+                    "DOMContentLoaded",
+                ])
+            ),
+            Category(name: "Drag / drop", items: listeners([
+                "drag",
+                "dragstart",
+                "dragend",
+                "dragenter",
+                "dragover",
+                "dragleave",
+                "drop",
+            ])),
             Category(name: "Geolocation", items: missing(["getCurrentPosition", "watchPosition"])),
             Category(name: "Keyboard", items: listeners(["keydown", "keyup", "keypress", "input"])),
-            Category(name: "Load", items: listeners(["load", "beforeunload", "unload", "abort", "error", "hashchange",
-                                                     "popstate", "navigate", "navigatesuccess", "navigateerror",
-                                                     "currentchange", "navigateto", "navigatefrom", "finish", "dispose"])),
-            Category(name: "Media", items: listeners(["play", "pause", "playing", "canplay", "canplaythrough", "seeking",
-                                                      "seeked", "timeupdate", "ended", "ratechange", "durationchange",
-                                                      "volumechange", "loadstart", "progress", "suspend", "abort", "error",
-                                                      "emptied", "stalled", "loadedmetadata", "loadeddata", "waiting"])),
-            Category(name: "Mouse", items: listeners(["auxclick", "click", "dblclick", "mousedown", "mouseup", "mouseover",
-                                                      "mousemove", "mouseout", "mouseenter", "mouseleave", "mousewheel",
-                                                      "wheel", "contextmenu"])),
+            Category(name: "Load", items: listeners([
+                "load",
+                "beforeunload",
+                "unload",
+                "abort",
+                "error",
+                "hashchange",
+                "popstate",
+                "navigate",
+                "navigatesuccess",
+                "navigateerror",
+                "currentchange",
+                "navigateto",
+                "navigatefrom",
+                "finish",
+                "dispose",
+            ])),
+            Category(
+                name: "Media",
+                items: listeners([
+                    "play",
+                    "pause",
+                    "playing",
+                    "canplay",
+                    "canplaythrough",
+                    "seeking",
+                    "seeked",
+                    "timeupdate",
+                    "ended",
+                    "ratechange",
+                    "durationchange",
+                    "volumechange",
+                    "loadstart",
+                    "progress",
+                    "suspend",
+                    "abort",
+                    "error",
+                    "emptied",
+                    "stalled",
+                    "loadedmetadata",
+                    "loadeddata",
+                    "waiting",
+                ])
+            ),
+            Category(
+                name: "Mouse",
+                items: listeners([
+                    "auxclick",
+                    "click",
+                    "dblclick",
+                    "mousedown",
+                    "mouseup",
+                    "mouseover",
+                    "mousemove",
+                    "mouseout",
+                    "mouseenter",
+                    "mouseleave",
+                    "mousewheel",
+                    "wheel",
+                    "contextmenu",
+                ])
+            ),
             Category(name: "Notification", items: missing(["requestPermission"])),
             Category(name: "Parse", items: missing(["Set innerHTML", "document.write"])),
-            Category(name: "Picture-in-picture", items: listeners(["enterpictureinpicture", "leavepictureinpicture", "resize", "enter"])),
-            Category(name: "Pointer", items: listeners(["pointerover", "pointerout", "pointerenter", "pointerleave",
-                                                        "pointerdown", "pointerup", "pointermove", "pointercancel",
-                                                        "gotpointercapture", "lostpointercapture", "pointerrawupdate"])),
-            Category(name: "Script", items: missing(["Script First Statement", "Script Blocked by Content Security Policy"])),
-            Category(name: "Timer", items: missing(["setTimeout", "clearTimeout"])
-                + [EventBreakpoint(type: "timeout", eventName: nil, title: "setTimeout fired")]
-                + missing(["setInterval", "clearInterval"])
-                + [EventBreakpoint(type: "interval", eventName: nil, title: "setInterval fired")]),
+            Category(
+                name: "Picture-in-picture",
+                items: listeners(["enterpictureinpicture", "leavepictureinpicture", "resize", "enter"])
+            ),
+            Category(name: "Pointer", items: listeners([
+                "pointerover",
+                "pointerout",
+                "pointerenter",
+                "pointerleave",
+                "pointerdown",
+                "pointerup",
+                "pointermove",
+                "pointercancel",
+                "gotpointercapture",
+                "lostpointercapture",
+                "pointerrawupdate",
+            ])),
+            Category(
+                name: "Script",
+                items: missing(["Script First Statement", "Script Blocked by Content Security Policy"])
+            ),
+            Category(
+                name: "Timer",
+                items: missing(["setTimeout", "clearTimeout"])
+                    + [EventBreakpoint(type: "timeout", eventName: nil, title: "setTimeout fired")]
+                    + missing(["setInterval", "clearInterval"])
+                    + [EventBreakpoint(type: "interval", eventName: nil, title: "setInterval fired")]
+            ),
             Category(name: "Touch", items: listeners(["touchstart", "touchmove", "touchend", "touchcancel"])),
-            Category(name: "WebAudio", items: missing(["Create AudioContext", "Close AudioContext", "Resume AudioContext",
-                                                       "Suspend AudioContext"])),
+            Category(
+                name: "WebAudio",
+                items: missing([
+                    "Create AudioContext",
+                    "Close AudioContext",
+                    "Resume AudioContext",
+                    "Suspend AudioContext",
+                ])
+            ),
             Category(name: "Window", items: missing(["window.close"])),
             Category(name: "Worker", items: listeners(["message", "messageerror"])),
-            Category(name: "XHR", items: listeners(["readystatechange", "load", "loadstart", "loadend", "abort", "error",
-                                                    "progress", "timeout"])),
+            Category(
+                name: "XHR",
+                items: listeners([
+                    "readystatechange",
+                    "load",
+                    "loadstart",
+                    "loadend",
+                    "abort",
+                    "error",
+                    "progress",
+                    "timeout",
+                ])
+            ),
         ]
 
         /// Why some of Chrome's rows can't be checked.

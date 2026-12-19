@@ -114,8 +114,12 @@ enum DeveloperToolsKeyRouting {
     static let rightBracket: UInt16 = 30
 
     /// `key` is the character typed with modifiers ignored, lowercased.
-    static func action(keyCode: UInt16, key: String, flags: NSEvent.ModifierFlags,
-                       state: DeveloperToolsKeyState) -> DeveloperToolsKeyAction? {
+    static func action(
+        keyCode: UInt16,
+        key: String,
+        flags: NSEvent.ModifierFlags,
+        state: DeveloperToolsKeyState
+    ) -> DeveloperToolsKeyAction? {
         let flags = flags.intersection([.command, .shift, .option, .control])
         if state.commandMenuOpen, flags.isEmpty || flags == .shift {
             switch keyCode {
@@ -195,8 +199,11 @@ enum DeveloperToolsKeyRouting {
     }
 
     /// The keys one panel gives a meaning of its own.
-    private static func panelAction(key: String, flags: NSEvent.ModifierFlags,
-                                    state: DeveloperToolsKeyState) -> DeveloperToolsKeyAction? {
+    private static func panelAction(
+        key: String,
+        flags: NSEvent.ModifierFlags,
+        state: DeveloperToolsKeyState
+    ) -> DeveloperToolsKeyAction? {
         switch state.panel {
         case .console:
             switch (flags, key) {
@@ -254,7 +261,7 @@ enum DeveloperToolsKeyRouting {
 /// a key monitor finds DevTools by walking up from the first responder to
 /// the view that hosts it (DeveloperToolsHostView).
 enum DeveloperToolsKeys {
-    nonisolated(unsafe) private static var monitor: Any?
+    private nonisolated(unsafe) static var monitor: Any?
 
     /// One monitor for all of DevTools' keys, so their order is this
     /// file's to say: AppKit asks local monitors newest first, so separate
@@ -311,8 +318,11 @@ enum DeveloperToolsKeys {
         }
         // The keyboard on DevTools' own window itself (nothing in it
         // focused) is still in DevTools.
-        guard let host = host(of: event.window?.firstResponder)
-            ?? (event.window?.firstResponder === event.window ? DeveloperToolsWindow.shared.host(in: event.window) : nil),
+        guard
+            let host = host(of: event.window?.firstResponder)
+            ??
+            (event.window?.firstResponder === event.window ? DeveloperToolsWindow.shared
+                .host(in: event.window) : nil),
             let context = host.context else { return false }
         let session = context.session
         let shell = DeveloperToolsShell.shared
@@ -328,11 +338,17 @@ enum DeveloperToolsKeys {
             detailsOpen: panel == .network && DeveloperPanelKeys.network?.detailsOpen() == true,
             searchResultsShown: !search.results.isEmpty
                 && (DeveloperSourceTabs.of(session).searchShown
-                    || (shell.drawerOpen && shell.drawerSelection == .tool(.search))))
+                    || (shell.drawerOpen && shell.drawerSelection == .tool(.search)))
+        )
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         // With the user's keys from Settings › Shortcuts (DeveloperShortcutBindings).
-        if let action = DeveloperToolsKeyRouting.action(keyCode: event.keyCode, key: key, flags: flags, state: state,
-                                                        shortcuts: DeveloperShortcutStore.shared.bindings) {
+        if let action = DeveloperToolsKeyRouting.action(
+            keyCode: event.keyCode,
+            key: key,
+            flags: flags,
+            state: state,
+            shortcuts: DeveloperShortcutStore.shared.bindings
+        ) {
             if event.isARepeat, !action.repeats { return true }
             context.perform(action)
             return true
@@ -341,8 +357,11 @@ enum DeveloperToolsKeys {
         // keyboard shortcuts (SwiftUI's, the Console prompt's ⌘K) get it
         // before the browser's, which would print or find on the page.
         // Not the editing keys, which are the menus' and the text's.
-        if !flags.isDisjoint(with: [.command, .control]), !Self.editingKey(key, flags: flags),
-           host.performKeyEquivalent(with: event) {
+        if
+            !flags.isDisjoint(with: [.command, .control]),
+            !Self.editingKey(key, flags: flags),
+            host.performKeyEquivalent(with: event)
+        {
             return true
         }
         return DeveloperToolsKeyRouting.keepsFromBrowser(key: key, flags: flags)
@@ -385,8 +404,9 @@ enum DeveloperToolsKeys {
 
     /// F12 in DevTools closes it; on the page, FullPlugin.keyDown opens it.
     @MainActor private static func toggleWithF12(_ event: NSEvent) -> Bool {
-        guard let host = host(of: event.window?.firstResponder) ?? DeveloperToolsWindow.shared.host(in: event.window),
-              host.context != nil else { return false }
+        guard
+            let host = host(of: event.window?.firstResponder) ?? DeveloperToolsWindow.shared.host(in: event.window),
+            host.context != nil else { return false }
         DeveloperTools.shared.close()
         return true
     }
@@ -411,7 +431,9 @@ struct DeveloperToolsContext {
     let shell: DeveloperToolsShell
 
     /// The tab's device toolbar (Shared/DeviceToolbar.swift), as Lite has it.
-    var viewportEnabled: Bool { session.web.flatMap { FullPlugin.current?.sharedSession($0, making: false) }?.device.on ?? false }
+    var viewportEnabled: Bool {
+        session.web.flatMap { FullPlugin.current?.sharedSession($0, making: false) }?.device.on ?? false
+    }
     func toggleViewport() { if let web = session.web { FullPlugin.current?.open("device", webView: web) } }
 
     /// The panels ⌘[ and ⌘] step through.
@@ -587,4 +609,3 @@ final class DeveloperToolsHostView: NSView {
         if hosting.frame != target { hosting.frame = target }
     }
 }
-

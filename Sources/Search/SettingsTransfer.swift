@@ -36,8 +36,9 @@ struct SettingsTransfer: Codable, Equatable {
     /// Only a file that names this format is ours. Other JSON files go
     /// through Bring Things Over's usual spaces and history readers.
     static func read(_ file: URL) throws -> Self? {
-        guard file.pathExtension.lowercased() == "json",
-              let data = try? ImportRead.data(file, limit: byteLimit) else { return nil }
+        guard
+            file.pathExtension.lowercased() == "json",
+            let data = try? ImportRead.data(file, limit: byteLimit) else { return nil }
         let decoder = JSONDecoder()
         guard let header = try? decoder.decode(Header.self, from: data), header.format == fileFormat else { return nil }
         let transfer = try decoder.decode(Self.self, from: data)
@@ -55,16 +56,27 @@ struct SettingsTransfer: Codable, Equatable {
 
     @MainActor
     static func capture(_ prefs: Preferences, filters: CustomFilters) -> Self {
-        Self(look: prefs.look.rawValue, sidebar: prefs.sidebar, sidebarPosition: prefs.sidePosition.rawValue,
-             sidebarHides: prefs.sideHides, roomyTabs: prefs.roomyTabs,
-             showsGroupColourBelowTabs: prefs.showsGroupColourBelowTabs, compactTabStrip: prefs.compactStrip,
-             navigationOnLeft: prefs.navigationLeft, showsBookmarksBar: prefs.bookmarksBar,
-             newTabPosition: prefs.newTabPlace.rawValue,
-             newTabAfterCurrent: prefs.newTabAfterCurrent, groupsCommandLinks: prefs.groupsCommandLinks,
-             sleepsTabs: prefs.sleepsTabs,
-             blocksAdsAndTrackers: prefs.shielded, removesClickIDs: prefs.removesClickIDs,
-             sendsPrivacySignal: prefs.sendsPrivacySignal, usesCustomFilters: filters.enabled,
-             customFilters: filters.myFilters, filterSubscriptions: filters.lists)
+        Self(
+            look: prefs.look.rawValue,
+            sidebar: prefs.sidebar,
+            sidebarPosition: prefs.sidePosition.rawValue,
+            sidebarHides: prefs.sideHides,
+            roomyTabs: prefs.roomyTabs,
+            showsGroupColourBelowTabs: prefs.showsGroupColourBelowTabs,
+            compactTabStrip: prefs.compactStrip,
+            navigationOnLeft: prefs.navigationLeft,
+            showsBookmarksBar: prefs.bookmarksBar,
+            newTabPosition: prefs.newTabPlace.rawValue,
+            newTabAfterCurrent: prefs.newTabAfterCurrent,
+            groupsCommandLinks: prefs.groupsCommandLinks,
+            sleepsTabs: prefs.sleepsTabs,
+            blocksAdsAndTrackers: prefs.shielded,
+            removesClickIDs: prefs.removesClickIDs,
+            sendsPrivacySignal: prefs.sendsPrivacySignal,
+            usesCustomFilters: filters.enabled,
+            customFilters: filters.myFilters,
+            filterSubscriptions: filters.lists
+        )
     }
 
     /// The protections on now that the file would turn off, named in the
@@ -75,7 +87,9 @@ struct SettingsTransfer: Codable, Equatable {
         var off: [String] = []
         if prefs.shielded, blocksAdsAndTrackers == false { off.append("Block ads and trackers") }
         if prefs.removesClickIDs, removesClickIDs == false { off.append("Remove click trackers from links") }
-        if prefs.sendsPrivacySignal, sendsPrivacySignal == false { off.append("Tell sites not to sell or share your data") }
+        if
+            prefs.sendsPrivacySignal,
+            sendsPrivacySignal == false { off.append("Tell sites not to sell or share your data") }
         if filters.enabled, usesCustomFilters == false { off.append("your custom filters") }
         return off
     }

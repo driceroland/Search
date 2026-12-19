@@ -14,8 +14,11 @@ struct DeveloperResponseSourceView: View {
     private let actions: SourceEditorActions
 
     init(text: String, url: String, mimeType: String?, evaluate: @escaping (String) -> Void) {
-        _document = StateObject(wrappedValue: SourceDocument(text: text, url: url,
-                                                             type: Self.resourceType(mimeType: mimeType)))
+        _document = StateObject(wrappedValue: SourceDocument(
+            text: text,
+            url: url,
+            type: Self.resourceType(mimeType: mimeType)
+        ))
         let actions = SourceEditorActions()
         actions.evaluate = evaluate
         actions.canPrettyPrint = true
@@ -40,7 +43,9 @@ struct DeveloperResponseSourceView: View {
                 markers: [:],
                 editable: false,
                 actions: currentActions,
-                moved: { position = $0; document.caret = $0.offset }
+                moved: { position = $0
+                    document.caret = $0.offset
+                }
             )
             .accessibilityIdentifier("developer-network-response-source")
             Rectangle().fill(DeveloperToolsStyle.rule.opacity(0.55)).frame(height: 1)

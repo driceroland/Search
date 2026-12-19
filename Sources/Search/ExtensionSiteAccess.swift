@@ -53,7 +53,9 @@ struct SiteAccess: Equatable {
     }
 
     func save(_ id: String, in defaults: UserDefaults = Store.settings) {
-        if self == SiteAccess() { defaults.removeObject(forKey: SiteAccess.key(id)); return }
+        if self == SiteAccess() { defaults.removeObject(forKey: SiteAccess.key(id))
+            return
+        }
         defaults.set(["mode": mode.rawValue, "hosts": hosts], forKey: SiteAccess.key(id))
     }
 
@@ -74,7 +76,11 @@ struct SiteAccess: Equatable {
         while host.hasSuffix(".") { host.removeLast() }
         if host.hasPrefix("www."), host.dropFirst(4).contains(".") { host.removeFirst(4) }
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789.-_")
-        guard !host.isEmpty, host.allSatisfy(allowed.contains), !host.hasPrefix("."), !host.contains("..") else { return nil }
+        guard
+            !host.isEmpty,
+            host.allSatisfy(allowed.contains),
+            !host.hasPrefix("."),
+            !host.contains("..") else { return nil }
         return host
     }
 
@@ -148,14 +154,22 @@ struct SiteAccess: Equatable {
     /// The patterns that let an extension onto `host` as far as it asked,
     /// as few as reach the same (see `Extensions.fewest`).
     @available(macOS 15.4, *)
-    @MainActor static func patterns(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
+    @MainActor static func patterns(
+        _ asked: Set<WKWebExtension.MatchPattern>,
+        on host: String,
+        subdomains: Bool
+    ) -> [WKWebExtension.MatchPattern] {
         Extensions.fewest(narrowed(asked, on: host, subdomains: subdomains))
     }
 
     /// Every asked-for pattern narrowed to `host`, one each, overlaps and
     /// all: what "Some sites" granted before #2066.
     @available(macOS 15.4, *)
-    @MainActor static func narrowed(_ asked: Set<WKWebExtension.MatchPattern>, on host: String, subdomains: Bool) -> [WKWebExtension.MatchPattern] {
+    @MainActor static func narrowed(
+        _ asked: Set<WKWebExtension.MatchPattern>,
+        on host: String,
+        subdomains: Bool
+    ) -> [WKWebExtension.MatchPattern] {
         var texts = Set<String>()
         for pattern in asked where !Extensions.withheld(pattern) {
             let text: String?
@@ -176,8 +190,20 @@ struct SiteAccess: Equatable {
     static func needsEverySite(name: String, said settings: [String: Any]) -> Bool {
         if settings["privacy.services.passwordSavingEnabled"] as? Bool == false { return true }
         let name = name.lowercased()
-        return ["password", "passkey", "1password", "bitwarden", "lastpass", "dashlane", "keeper", "proton pass", "nordpass", "enpass", "roboform"]
-            .contains { name.contains($0) }
+        return [
+            "password",
+            "passkey",
+            "1password",
+            "bitwarden",
+            "lastpass",
+            "dashlane",
+            "keeper",
+            "proton pass",
+            "nordpass",
+            "enpass",
+            "roboform",
+        ]
+        .contains { name.contains($0) }
     }
 }
 
@@ -242,16 +268,21 @@ extension Extensions {
             .union(clicks.flatMap(\.patterns))
         let held = context.grantedPermissionMatchPatterns.keys
         var gone = held.filter { isWebsite($0, of: id) && !wanted.contains($0.string) }
-        var added = wanted.subtracting(held.map(\.string)).sorted().compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        var added = wanted.subtracting(held.map(\.string)).sorted()
+            .compactMap { try? WKWebExtension.MatchPattern(string: $0) }
         // Every website held one way (<all_urls>) and wanted another
         // (*://*/*, see `fence`): kept as it is held.
-        if held.contains(where: { isWebsite($0, of: id) && reachesEveryWebsite($0) }), added.contains(where: reachesEveryWebsite) {
+        if
+            held.contains(where: { isWebsite($0, of: id) && reachesEveryWebsite($0) }),
+            added.contains(where: reachesEveryWebsite)
+        {
             gone.removeAll(where: reachesEveryWebsite)
             added.removeAll(where: reachesEveryWebsite)
         }
         let goneText = Set(gone.map(\.string))
         func drop() {
-            context.grantedPermissionMatchPatterns = context.grantedPermissionMatchPatterns.filter { !goneText.contains($0.key.string) }
+            context.grantedPermissionMatchPatterns = context.grantedPermissionMatchPatterns
+                .filter { !goneText.contains($0.key.string) }
         }
         guard gone.contains(where: reachesEveryWebsite) else {
             for pattern in added { grant(pattern, in: context) }
@@ -297,8 +328,11 @@ extension Extensions {
     func grantClick(_ context: WKWebExtensionContext, on tab: Tab) -> Bool {
         let id = context.uniqueIdentifier
         let access = SiteAccess.of(id, in: defaults)
-        guard access.restricted, let url = tab.address, let host = SiteAccess.site(of: url),
-              !context.hasAccess(to: url) else { return false }
+        guard
+            access.restricted,
+            let url = tab.address,
+            let host = SiteAccess.site(of: url),
+            !context.hasAccess(to: url) else { return false }
         let patterns = SiteAccess.patterns(context.webExtension.allRequestedMatchPatterns, on: host, subdomains: false)
         guard !patterns.isEmpty else { return false }
         // Never <all_urls>, an extension page or a file, so nothing for

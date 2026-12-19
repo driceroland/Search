@@ -60,11 +60,18 @@ enum SourceEditing {
     static func indent(_ line: String) -> Int {
         let string = line as NSString
         var count = 0
-        while count < string.length, string.character(at: count) == 32 || string.character(at: count) == 9 { count += 1 }
+        while
+            count < string.length,
+            string.character(at: count) == 32 || string.character(at: count) == 9 { count += 1 }
         return count
     }
 
-    private static func toggleLineComment(_ lines: [String], marker: String, original: NSRange, selection: NSRange) -> Edit? {
+    private static func toggleLineComment(
+        _ lines: [String],
+        marker: String,
+        original: NSRange,
+        selection: NSRange
+    ) -> Edit? {
         let filled = lines.filter { !isBlank($0) }
         guard !filled.isEmpty else { return nil }
         let markerLength = (marker as NSString).length
@@ -119,12 +126,18 @@ enum SourceEditing {
     private static func toggleBlockComment(_ block: String, open: String, close: String, original: NSRange) -> Edit? {
         let string = block as NSString
         var lead = 0
-        while lead < string.length, CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: lead)) ?? " ") {
+        while
+            lead < string.length,
+            CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: lead)) ?? " ")
+        {
             lead += 1
         }
         guard lead < string.length else { return nil }
         var trail = string.length
-        while trail > lead, CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: trail - 1)) ?? " ") {
+        while
+            trail > lead,
+            CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: trail - 1)) ?? " ")
+        {
             trail -= 1
         }
         let prefix = string.substring(to: lead)
@@ -134,22 +147,28 @@ enum SourceEditing {
         let replacement: String
         let codeString = code as NSString
         if code.hasPrefix(open), code.hasSuffix(close), codeString.length >= openLength + closeLength {
-            var inner = codeString.substring(with: NSRange(location: openLength, length: codeString.length - openLength - closeLength))
+            var inner = codeString.substring(with: NSRange(
+                location: openLength,
+                length: codeString.length - openLength - closeLength
+            ))
             if inner.hasPrefix(" ") { inner.removeFirst() }
             if inner.hasSuffix(" ") { inner.removeLast() }
             replacement = prefix + inner + suffix
         } else {
             replacement = prefix + open + " " + code + " " + close + suffix
         }
-        return Edit(range: original, replacement: replacement,
-                    selection: NSRange(location: original.location, length: (replacement as NSString).length))
+        return Edit(
+            range: original,
+            replacement: replacement,
+            selection: NSRange(location: original.location, length: (replacement as NSString).length)
+        )
     }
 
     // MARK: ⌘D, ⌘U
 
     private static func isWordUnit(_ unit: unichar) -> Bool {
         guard let scalar = UnicodeScalar(unit) else { return false }
-        return CharacterSet.alphanumerics.contains(scalar) || unit == 95 || unit == 36  // _ and $
+        return CharacterSet.alphanumerics.contains(scalar) || unit == 95 || unit == 36 // _ and $
     }
 
     /// The word (letters, digits, _ and $) the caret is in or just after.
@@ -192,7 +211,7 @@ enum SourceEditing {
 
     // MARK: ⌃M
 
-    private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125]  // ( [ {
+    private static let pairs: [unichar: unichar] = [40: 41, 91: 93, 123: 125] // ( [ {
 
     /// ⌃M: the offset of the bracket matching the one at the caret (or
     /// just before it), counting nesting. Nil when there is none.

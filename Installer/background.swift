@@ -57,9 +57,16 @@ func draw() {
 
 for (scale, name) in [(1, "background.png"), (2, "background@2x.png")] {
     let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: Int(size.width) * scale, pixelsHigh: Int(size.height) * scale,
-        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        bitmapDataPlanes: nil,
+        pixelsWide: Int(size.width) * scale,
+        pixelsHigh: Int(size.height) * scale,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
     )!
     rep.size = size
     NSGraphicsContext.saveGraphicsState()

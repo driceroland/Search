@@ -29,8 +29,10 @@ final class DeveloperFilmstripRecorder {
             configuration.snapshotWidth = NSNumber(value: Double(width))
             configuration.afterScreenUpdates = false
             while !Task.isCancelled, let web, let self, self.images.count < self.imageLimit {
-                if let image = try? await web.takeSnapshot(configuration: configuration),
-                   let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                if
+                    let image = try? await web.takeSnapshot(configuration: configuration),
+                    let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                {
                     guard !Task.isCancelled else { return }
                     // Timed when it came back: a snapshot shows what was on
                     // screen by then, never later.
@@ -45,7 +47,10 @@ final class DeveloperFilmstripRecorder {
         let print = Self.fingerprint(image)
         guard print != last else { return }
         last = print
-        if let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.6]) {
+        if let jpeg = NSBitmapImageRep(cgImage: image).representation(
+            using: .jpeg,
+            properties: [.compressionFactor: 0.6]
+        ) {
             images.append((time, jpeg.base64EncodedString()))
         }
     }
@@ -59,9 +64,15 @@ final class DeveloperFilmstripRecorder {
     private static func fingerprint(_ image: CGImage) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
         pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(data: buffer.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
-                                          space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            guard let context = CGContext(
+                data: buffer.baseAddress,
+                width: 16,
+                height: 16,
+                bitsPerComponent: 8,
+                bytesPerRow: 64,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return }
             context.interpolationQuality = .low
             context.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
         }

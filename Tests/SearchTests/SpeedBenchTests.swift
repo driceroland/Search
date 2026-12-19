@@ -20,8 +20,10 @@ final class SpeedBenchTests: XCTestCase {
     }
 
     override class func tearDown() {
-        if let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
-           let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
+        if
+            let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
+            let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys])
+        {
             try? data.write(to: URL(fileURLWithPath: out))
         }
         if let world = Store.world, world.hasPrefix("speed-bench-") {
@@ -37,7 +39,9 @@ final class SpeedBenchTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         windows.removeAll()
         browsers.removeAll()
@@ -69,8 +73,12 @@ final class SpeedBenchTests: XCTestCase {
     func testFinding() async throws {
         let browser = makeBrowser(tabs: 60)
         let window = host(browser)
-        let bar = NSWindow(contentRect: NSRect(x: -20_000, y: -16_000, width: 600, height: 120),
-                           styleMask: .borderless, backing: .buffered, defer: false)
+        let bar = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -16_000, width: 600, height: 120),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         bar.isReleasedWhenClosed = false
         bar.contentView = NSHostingView(rootView: FindBar(browser: browser))
         bar.orderFrontRegardless()
@@ -170,8 +178,12 @@ final class SpeedBenchTests: XCTestCase {
             let browser = makeBrowser(tabs: 60)
             browser.folded = false
             browser.welcoming = false
-            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000 + CGFloat(n) * 1000, width: 1200, height: 800),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: -20_000, y: -20_000 + CGFloat(n) * 1000, width: 1200, height: 800),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ContentView(browser: browser))
             browser.window = window
@@ -186,7 +198,9 @@ final class SpeedBenchTests: XCTestCase {
         let watch = prefs.objectWillChange.sink { published += 1 }
         let writes = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sink { _ in written += 1 }
-        defer { watch.cancel(); writes.cancel() }
+        defer { watch.cancel()
+            writes.cancel()
+        }
         Bench.bodies = [:]
         let clock = LoopClock()
         clock.start()
@@ -223,8 +237,28 @@ final class SpeedBenchTests: XCTestCase {
     func testRanking() throws {
         let browser = makeBrowser(tabs: 1)
         seedHistory(browser, pages: 3000)
-        let typed = ["g", "gi", "git", "gith", "githu", "github", "github p", "github pu", "github pul", "github pull",
-                     "zq", "zqx", "zqxw", "issu", "issue", "issues", "isuses", "documnet", "docum", "documen"]
+        let typed = [
+            "g",
+            "gi",
+            "git",
+            "gith",
+            "githu",
+            "github",
+            "github p",
+            "github pu",
+            "github pul",
+            "github pull",
+            "zq",
+            "zqx",
+            "zqxw",
+            "issu",
+            "issue",
+            "issues",
+            "isuses",
+            "documnet",
+            "docum",
+            "documen",
+        ]
         var times: [Double] = []
         for _ in 0..<5 {
             for text in typed {
@@ -332,7 +366,12 @@ final class SpeedBenchTests: XCTestCase {
 
     /// Each step, then the window brought up to date and drawn. Counted:
     /// the window's own changes sent, and the column's rows made again.
-    private func measure(_ browser: Browser, steps: Int, label: String, _ step: (Int) -> Void) async throws -> [String: Double] {
+    private func measure(
+        _ browser: Browser,
+        steps: Int,
+        label: String,
+        _ step: (Int) -> Void
+    ) async throws -> [String: Double] {
         var sends = 0
         let watch = browser.objectWillChange.sink { _ in sends += 1 }
         defer { watch.cancel() }
@@ -392,14 +431,22 @@ final class SpeedBenchTests: XCTestCase {
     }
 
     private func host(_ browser: Browser) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 1400),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 1400),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         window.orderFrontRegardless()
         windows.append(window)
-        let field = NSWindow(contentRect: NSRect(x: -20_000, y: -18_000, width: 800, height: 600),
-                             styleMask: .borderless, backing: .buffered, defer: false)
+        let field = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -18_000, width: 800, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         field.isReleasedWhenClosed = false
         field.contentView = NSHostingView(rootView: Omnibox(browser: browser, over: false))
         field.orderFrontRegardless()
@@ -409,8 +456,14 @@ final class SpeedBenchTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) {
         guard let event = NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ) else { return XCTFail("no \(type) event") }
         window.sendEvent(event)

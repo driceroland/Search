@@ -40,7 +40,10 @@ final class TidyTitlesTests: XCTestCase {
     private let kitchen = URL(string: "https://kitchen.example/sourdough")!
 
     func testTheAnswerIsCleanedToOneShortLine() {
-        XCTAssertEqual(TidyTitles.clean("Short title: \"Sourdough bread guide.\"\nand more", from: long), "Sourdough bread guide")
+        XCTAssertEqual(
+            TidyTitles.clean("Short title: \"Sourdough bread guide.\"\nand more", from: long),
+            "Sourdough bread guide"
+        )
         XCTAssertEqual(TidyTitles.clean("  “Inbox” ", from: long), "Inbox")
         XCTAssertEqual(TidyTitles.clean("YouTube", from: "YouTube"), "")
         XCTAssertEqual(TidyTitles.clean("", from: long), "")
@@ -52,7 +55,10 @@ final class TidyTitlesTests: XCTestCase {
     }
 
     func testTheModelIsToldWhereAPageIsOnTheWebOnly() {
-        XCTAssertEqual(TidyTitles.place(of: URL(string: "https://kitchen.example/sourdough?q=secret#step-3")), "kitchen.example/sourdough")
+        XCTAssertEqual(
+            TidyTitles.place(of: URL(string: "https://kitchen.example/sourdough?q=secret#step-3")),
+            "kitchen.example/sourdough"
+        )
         XCTAssertEqual(TidyTitles.place(of: URL(fileURLWithPath: "/Users/someone/Documents/notes.html")), "")
         XCTAssertEqual(TidyTitles.place(of: nil), "")
     }

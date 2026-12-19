@@ -25,7 +25,11 @@ final class EmptyHalfOpenTabsTests: XCTestCase {
             browser.typed = "notes"
             let first = try XCTUnwrap(browser.offers.first)
             XCTAssertEqual(first.tab, tabs[8].id, "the open tab first")
-            XCTAssertEqual(browser.offers.filter { $0.url == first.url }.count, 1, "not offered again as a place to load")
+            XCTAssertEqual(
+                browser.offers.filter { $0.url == first.url }.count,
+                1,
+                "not offered again as a place to load"
+            )
             browser.take(first)
             let pair = try XCTUnwrap(browser.activeSplit, "still a pair")
             XCTAssertEqual(pair.tabs, [tabs[0].id, tabs[8].id], "brought in beside the page")

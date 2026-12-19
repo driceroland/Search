@@ -59,20 +59,36 @@ struct DevToolsOffer: Equatable, Identifiable {
             return value
         }
         func hash(_ key: String) -> String? {
-            guard let value = (json[key] as? String)?.lowercased(), value.count == 64,
-                  value.allSatisfy({ $0.isHexDigit }) else { return nil }
+            guard
+                let value = (json[key] as? String)?.lowercased(),
+                value.count == 64,
+                value.allSatisfy({ $0.isHexDigit }) else { return nil }
             return value
         }
-        guard let id = text("id", 40), id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }),
-              let name = text("name", 60), let summary = text("summary", 200),
-              let version = (json["version"] as? Int) ?? Int(json["version"] as? String ?? ""), version > 0,
-              let url = link(json["url"]), let sha256 = hash("sha256"), let binary = hash("binary"),
-              let size = (json["size"] as? NSNumber)?.int64Value, size > 0, size < 64 << 20,
-              let api = json["api"] as? Int,
-              let menu = json["menu"] as? [[String: Any]], !menu.isEmpty, menu.count <= 12
+        guard
+            let id = text("id", 40),
+            id.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }),
+            let name = text("name", 60),
+            let summary = text("summary", 200),
+            let version = (json["version"] as? Int) ?? Int(json["version"] as? String ?? ""),
+            version > 0,
+            let url = link(json["url"]),
+            let sha256 = hash("sha256"),
+            let binary = hash("binary"),
+            let size = (json["size"] as? NSNumber)?.int64Value,
+            size > 0,
+            size < 64 << 20,
+            let api = json["api"] as? Int,
+            let menu = json["menu"] as? [[String: Any]],
+            !menu.isEmpty,
+            menu.count <= 12
         else { return nil }
         let items = menu.compactMap { item -> Item? in
-            guard let id = item["id"] as? String, id.count <= 40, let title = item["title"] as? String, title.count <= 40 else { return nil }
+            guard
+                let id = item["id"] as? String,
+                id.count <= 40,
+                let title = item["title"] as? String,
+                title.count <= 40 else { return nil }
             return Item(id: id, title: title)
         }
         guard items.count == menu.count else { return nil }
@@ -91,9 +107,20 @@ struct DevToolsOffer: Equatable, Identifiable {
     }
 
     var json: [String: Any] {
-        ["id": id, "name": name, "summary": summary, "adds": adds, "version": version, "display": display,
-         "url": url.absoluteString, "sha256": sha256, "size": size, "binary": binary, "api": api,
-         "menu": menu.map { ["id": $0.id, "title": $0.title] }]
+        [
+            "id": id,
+            "name": name,
+            "summary": summary,
+            "adds": adds,
+            "version": version,
+            "display": display,
+            "url": url.absoluteString,
+            "sha256": sha256,
+            "size": size,
+            "binary": binary,
+            "api": api,
+            "menu": menu.map { ["id": $0.id, "title": $0.title] },
+        ]
     }
 
     var identifier: String { DevToolsPackages.identifierPrefix + id }
@@ -203,11 +230,14 @@ final class DevToolsPackages: ObservableObject {
             let versions = ((try? files.contentsOfDirectory(atPath: place.path)) ?? []).compactMap(Int.init).sorted()
             guard let newest = versions.last else { continue }
             let version = place.appendingPathComponent(String(newest), isDirectory: true)
-            guard let data = try? Data(contentsOf: version.appendingPathComponent("package.json")),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let offer = DevToolsOffer(json: json, link: { ($0 as? String).flatMap(URL.init(string:)) }),
-                  offer.id == id, offer.version == newest,
-                  let bundle = ((try? files.contentsOfDirectory(atPath: version.path)) ?? []).first(where: { $0.hasSuffix(".bundle") })
+            guard
+                let data = try? Data(contentsOf: version.appendingPathComponent("package.json")),
+                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let offer = DevToolsOffer(json: json, link: { ($0 as? String).flatMap(URL.init(string:)) }),
+                offer.id == id,
+                offer.version == newest,
+                let bundle = ((try? files.contentsOfDirectory(atPath: version.path)) ?? [])
+                    .first(where: { $0.hasSuffix(".bundle") })
             else { continue }
             found[id] = Installed(offer: offer, bundle: version.appendingPathComponent(bundle, isDirectory: true))
         }
@@ -249,8 +279,10 @@ final class DevToolsPackages: ObservableObject {
     /// The primary package when it inspects pages (its menu has "devtools"):
     /// the one Web Inspector's keys can hand over to.
     var inspectingPrimary: Installed? {
-        guard let package = primary, usable(package.offer.id),
-              package.offer.menu.contains(where: { $0.id == "devtools" }) else { return nil }
+        guard
+            let package = primary,
+            usable(package.offer.id),
+            package.offer.menu.contains(where: { $0.id == "devtools" }) else { return nil }
         return package
     }
 
@@ -281,15 +313,22 @@ final class DevToolsPackages: ObservableObject {
     /// The bundle checked as it is on disk now (see the top of the file).
     nonisolated static func verify(_ bundle: URL, offer: DevToolsOffer, release: Bool) throws {
         let files = FileManager.default
-        guard let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")) as? [String: Any],
-              let name = info["CFBundleExecutable"] as? String, !name.contains("/") else { throw Refused.missing }
+        guard
+            let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")) as? [String: Any],
+            let name = info["CFBundleExecutable"] as? String,
+            !name.contains("/") else { throw Refused.missing }
         let executable = bundle.appendingPathComponent("Contents/MacOS/\(name)")
-        guard let kind = try? executable.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-              kind.isRegularFile == true, kind.isSymbolicLink != true, files.isReadableFile(atPath: executable.path)
+        guard
+            let kind = try? executable.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            kind.isRegularFile == true,
+            kind.isSymbolicLink != true,
+            files.isReadableFile(atPath: executable.path)
         else { throw Refused.missing }
         guard try digest(executable) == offer.binary else { throw Refused.hash }
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { throw Refused.signature }
+        guard
+            SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess,
+            let code else { throw Refused.signature }
         let requirement: SecRequirement?
         if release {
             requirement = Updater.developerID(team: Updater.team, identifier: offer.identifier)
@@ -299,15 +338,19 @@ final class DevToolsPackages: ObservableObject {
             requirement = made
         }
         let strict = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
-        guard let requirement, SecStaticCodeCheckValidity(code, strict, requirement) == errSecSuccess else { throw Refused.signature }
+        guard
+            let requirement,
+            SecStaticCodeCheckValidity(code, strict, requirement) == errSecSuccess else { throw Refused.signature }
         // The API version from the Info.plist the signature just vouched
         // for, never from the package.json beside it, which anyone who can
         // write the folder could edit; and the executable it names is the
         // one hashed above.
         var signing: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &signing) == errSecSuccess,
-              let signed = (signing as? [String: Any])?[kSecCodeInfoPList as String] as? [String: Any],
-              signed["CFBundleExecutable"] as? String == name
+        guard
+            SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &signing) ==
+            errSecSuccess,
+            let signed = (signing as? [String: Any])?[kSecCodeInfoPList as String] as? [String: Any],
+            signed["CFBundleExecutable"] as? String == name
         else { throw Refused.signature }
         guard let api = signed[SearchDevToolsAPI.infoKey] as? Int, api == offer.api else { throw Refused.notAPackage }
         if api > SearchDevToolsAPI.version { throw Refused.searchTooOld }
@@ -329,8 +372,10 @@ final class DevToolsPackages: ObservableObject {
         guard let kept = installed[id] else { return nil }
         do {
             try Self.verify(kept.bundle, offer: kept.offer, release: !Self.testing)
-            guard let bundle = Bundle(url: kept.bundle), bundle.load(),
-                  let kind = bundle.principalClass as? SearchDevToolsPlugin.Type else { throw Refused.notAPackage }
+            guard
+                let bundle = Bundle(url: kept.bundle),
+                bundle.load(),
+                let kind = bundle.principalClass as? SearchDevToolsPlugin.Type else { throw Refused.notAPackage }
             guard kind.apiVersion == SearchDevToolsAPI.version else {
                 throw kind.apiVersion > SearchDevToolsAPI.version ? Refused.searchTooOld : Refused.packageTooOld
             }
@@ -348,8 +393,14 @@ final class DevToolsPackages: ObservableObject {
 
     /// A menu item of the primary package, on the tab in front.
     func open(_ item: String, in browser: Browser) {
-        guard let tab = browser.active, tab.isWeb, tab.page == nil, let web = tab.built,
-              let id = primary?.offer.id, let plugin = plugin(id) else {
+        guard
+            let tab = browser.active,
+            tab.isWeb,
+            tab.page == nil,
+            let web = tab.built,
+            let id = primary?.offer.id,
+            let plugin = plugin(id)
+        else {
             if let id = primary?.offer.id, case .failed(let why) = states[id] { browser.announce(why) }
             return
         }
@@ -436,8 +487,12 @@ final class DevToolsPackages: ObservableObject {
     /// takes the keys, shows that element; otherwise Web Inspector does.
     static func inspect(at point: NSPoint, in web: WKWebView, browser: Browser) -> Bool {
         let packages = shared
-        guard packages.takenKeys["devtools"] != nil, let tab = browser.anyTab(for: web), tab.isWeb,
-              let id = packages.primary?.offer.id, let plugin = packages.plugin(id) else { return false }
+        guard
+            packages.takenKeys["devtools"] != nil,
+            let tab = browser.anyTab(for: web),
+            tab.isWeb,
+            let id = packages.primary?.offer.id,
+            let plugin = packages.plugin(id) else { return false }
         packages.remember(tab, web)
         return plugin.inspect(at: point, webView: web)
     }
@@ -488,8 +543,10 @@ final class DevToolsPackages: ObservableObject {
     func install(_ id: String) {
         guard installing[id] == nil, let offer = offered.first(where: { $0.id == id }) else { return }
         guard offer.api == SearchDevToolsAPI.version else {
-            states[id] = .failed(offer.api > SearchDevToolsAPI.version ? Refused.searchTooOld.errorDescription!
-                                 : Refused.packageTooOld.errorDescription!)
+            states[id] = .failed(
+                offer.api > SearchDevToolsAPI.version ? Refused.searchTooOld.errorDescription!
+                    : Refused.packageTooOld.errorDescription!
+            )
             return
         }
         let wasLoaded = loaded[id] != nil
@@ -523,16 +580,23 @@ final class DevToolsPackages: ObservableObject {
         try await Task.detached(priority: .utility) {
             try Self.unzip(zip, into: out)
             let found = try files.contentsOfDirectory(atPath: out.path)
-            guard found.count == 1, let name = found.first, name.hasSuffix(".bundle"), !name.hasPrefix(".") else { throw Refused.layout }
+            guard
+                found.count == 1,
+                let name = found.first,
+                name.hasSuffix(".bundle"),
+                !name.hasPrefix(".") else { throw Refused.layout }
             // Every entry inside is a plain file or folder with a name that
             // isn't hidden: no link that could lead out of the package, and
             // nothing tucked away (the ZIP is unpacked without turning
             // AppleDouble "._" entries back into attributes, so they show
             // here too, and build.sh packs none).
-            guard let walk = files.enumerator(at: out, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { throw Refused.layout }
+            guard let walk = files.enumerator(at: out, includingPropertiesForKeys: [.isSymbolicLinkKey])
+            else { throw Refused.layout }
             for case let file as URL in walk.allObjects {
                 if file.lastPathComponent.hasPrefix(".") { throw Refused.layout }
-                if (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != false { throw Refused.layout }
+                if
+                    (try? file.resourceValues(forKeys: [.isSymbolicLinkKey]))?
+                        .isSymbolicLink != false { throw Refused.layout }
             }
             try Self.verify(out.appendingPathComponent(name, isDirectory: true), offer: offer, release: release)
         }.value
@@ -550,8 +614,11 @@ final class DevToolsPackages: ObservableObject {
 
     /// The ZIP, its size and SHA-256 the feed's. https only; a debug
     /// build's tests may use a file of their own.
-    private static func download(_ offer: DevToolsOffer, into folder: URL,
-                                 progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    private static func download(
+        _ offer: DevToolsOffer,
+        into folder: URL,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async throws -> URL {
         let file = folder.appendingPathComponent("package.zip")
         let scheme = offer.url.scheme?.lowercased()
         if scheme == "file", testing {
@@ -595,8 +662,11 @@ final class DevToolsPackages: ObservableObject {
             throw AIDownload.Failure("The download was refused.")
         }
         let tooBig = AIDownload.Failure("What arrived isn't what the feed lists, so it was deleted.")
-        if response.expectedContentLength > limit { bytes.task.cancel(); throw tooBig }
-        guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw AIDownload.Failure("The package couldn't be saved.") }
+        if response.expectedContentLength > limit { bytes.task.cancel()
+            throw tooBig
+        }
+        guard FileManager.default.createFile(atPath: file.path, contents: nil)
+        else { throw AIDownload.Failure("The package couldn't be saved.") }
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         var written: Int64 = 0
@@ -604,7 +674,9 @@ final class DevToolsPackages: ObservableObject {
         chunk.reserveCapacity(1 << 16)
         func flush() throws {
             written += Int64(chunk.count)
-            guard written <= limit else { bytes.task.cancel(); throw tooBig }
+            guard written <= limit else { bytes.task.cancel()
+                throw tooBig
+            }
             try handle.write(contentsOf: chunk)
             chunk.removeAll(keepingCapacity: true)
         }
@@ -630,9 +702,13 @@ final class DevToolsPackages: ObservableObject {
         try list.run()
         let listed = names.fileHandleForReading.readDataToEndOfFile()
         list.waitUntilExit()
-        guard list.terminationStatus == 0, let text = String(data: listed, encoding: .utf8) else { throw Refused.layout }
+        guard
+            list.terminationStatus == 0,
+            let text = String(data: listed, encoding: .utf8) else { throw Refused.layout }
         for entry in text.split(separator: "\n") {
-            if entry.split(separator: "/").contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { throw Refused.layout }
+            if
+                entry.split(separator: "/")
+                    .contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) { throw Refused.layout }
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let ditto = Process()
@@ -734,7 +810,9 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
     lazy var defaults: UserDefaults = UserDefaults(suiteName: Self.suite(id)) ?? DevToolsMemoryDefaults()
 
     nonisolated static func suite(_ id: String) -> String {
-        let base = Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")" : (Bundle.main.bundleIdentifier ?? "com.officecommun.search")
+        let base = Store
+            .testing ? "com.officecommun.search.test.\(Store.world ?? "test")" :
+            (Bundle.main.bundleIdentifier ?? "com.officecommun.search")
         return "\(base).devtools.\(id)"
     }
 
@@ -758,9 +836,13 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
     func invalidate() { DevToolsPackages.shared.invalidate() }
 
     func startExtensionPanels(in webView: WKWebView, changed: @escaping () -> Void) {
-        guard id == "full", !isPrivate(webView),
-              let tab = tab(webView), tab.built === webView, tab.isWeb,
-              let browser = tab.delegate as? Browser else { return }
+        guard
+            id == "full",
+            !isPrivate(webView),
+            let tab = tab(webView),
+            tab.built === webView,
+            tab.isWeb,
+            let browser = tab.delegate as? Browser else { return }
         if let extensionWeb { stopExtensionPanels(in: extensionWeb) }
         let session = DeveloperExtensionPanels()
         session.changed = changed
@@ -810,8 +892,13 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost {
 final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     static let shared = DevToolsRedirects()
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         completionHandler(Self.follow(request))
     }
 
@@ -855,8 +942,12 @@ struct DevToolsStage: ViewModifier {
                 let across = edge == "bottom" ? room.size.height : room.size.width
                 // The page keeps a strip it can be dragged back from.
                 let docked = dock == nil ? 0 : min(max(length, 120), max(0, across - 80))
-                let seam = DockSeam(vertical: edge == "bottom", sign: edge == "right" || edge == "bottom" ? -1 : 1,
-                                    length: docked, resizable: placement != nil) { value in
+                let seam = DockSeam(
+                    vertical: edge == "bottom",
+                    sign: edge == "right" || edge == "bottom" ? -1 : 1,
+                    length: docked,
+                    resizable: placement != nil
+                ) { value in
                     if let web { plugin.setDockSize(value, webView: web) }
                 }
                 // One layout whichever edge: AnyLayout keeps its children,
@@ -874,7 +965,10 @@ struct DevToolsStage: ViewModifier {
                         }
                         GeometryReader { inner in
                             let zoom = web?.pageZoom ?? 1
-                            let wanted = size.map { CGSize(width: min($0.width * zoom, inner.size.width), height: min($0.height * zoom, inner.size.height)) }
+                            let wanted = size.map { CGSize(
+                                width: min($0.width * zoom, inner.size.width),
+                                height: min($0.height * zoom, inner.size.height)
+                            ) }
                             content
                                 .frame(width: wanted?.width, height: wanted?.height)
                                 .frame(width: inner.size.width, height: inner.size.height)
@@ -926,15 +1020,18 @@ struct DevToolsStage: ViewModifier {
                             .contentShape(Rectangle())
                             .onHover { inside in
                                 over = inside
-                                if inside { (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() } else { NSCursor.pop() }
+                                if inside { (vertical ? NSCursor.resizeUpDown : NSCursor.resizeLeftRight).push() }
+                                else { NSCursor.pop() }
                             }
-                            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                                .onChanged { value in
-                                    if start == nil { start = length }
-                                    let moved = vertical ? value.translation.height : value.translation.width
-                                    resize(Double((start ?? length) + sign * moved))
-                                }
-                                .onEnded { _ in start = nil })
+                            .gesture(
+                                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                                    .onChanged { value in
+                                        if start == nil { start = length }
+                                        let moved = vertical ? value.translation.height : value.translation.width
+                                        resize(Double((start ?? length) + sign * moved))
+                                    }
+                                    .onEnded { _ in start = nil }
+                            )
                             .accessibilityLabel("Resize the developer tools")
                     }
                 }
@@ -964,7 +1061,10 @@ struct DevToolsPackageList: View {
         if installed.count > 1 {
             Rule()
             Line("View › Developer uses", "Its menu") {
-                Picker("", selection: Binding(get: { packages.primary?.offer.id ?? "" }, set: { packages.primaryID = $0 })) {
+                Picker(
+                    "",
+                    selection: Binding(get: { packages.primary?.offer.id ?? "" }, set: { packages.primaryID = $0 })
+                ) {
                     ForEach(installed.values.map(\.offer).sorted { $0.id < $1.id }) { Text($0.name).tag($0.id) }
                 }
                 .labelsHidden()
@@ -1008,7 +1108,9 @@ struct DevToolsPackageList: View {
         case .removedLoaded:
             Line(offer.name, "Removed. Restart Search to unload it.") { Pill("Restart") { Updater.shared.relaunch() } }
         case .updatedLoaded:
-            Line(offer.name, "Updated. Restart Search to use the new version.") { Pill("Restart") { Updater.shared.relaunch() } }
+            Line(offer.name, "Updated. Restart Search to use the new version.") {
+                Pill("Restart") { Updater.shared.relaunch() }
+            }
         case .idle:
             Line(offer.name + (installed.map { " \($0.offer.display)" } ?? ""), "\(offer.summary)\(adds)\n\(version)") {
                 HStack(spacing: 6) {

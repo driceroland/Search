@@ -17,7 +17,10 @@ final class SyncTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("search-sync-\(UUID().uuidString)", isDirectory: true)
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "search-sync-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
@@ -52,16 +55,32 @@ final class SyncTests: XCTestCase {
         func pass(at now: Double, understood: (String, String) -> Bool = { _, _ in true }) -> [String: SyncEntry] {
             var theirs: [[String: SyncEntry]] = []
             for url in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where url.lastPathComponent != file.lastPathComponent {
-                guard let data = try? Data(contentsOf: url), let read = SyncMerge.decode(data, scope: scope),
-                      read.device != device else { continue }
+                where url.lastPathComponent != file.lastPathComponent
+            {
+                guard
+                    let data = try? Data(contentsOf: url),
+                    let read = SyncMerge.decode(data, scope: scope),
+                    read.device != device else { continue }
                 theirs.append(read.items)
             }
-            let merged = SyncMerge.pass(current: items, base: base, theirs: theirs, device: device,
-                                        now: now + skew, understood: understood)
+            let merged = SyncMerge.pass(
+                current: items,
+                base: base,
+                theirs: theirs,
+                device: device,
+                now: now + skew,
+                understood: understood
+            )
             items = SyncMerge.live(merged)
             base = merged
-            let out = SyncFile(format: SyncMerge.format, device: device, name: device, scope: scope, written: now, items: merged)
+            let out = SyncFile(
+                format: SyncMerge.format,
+                device: device,
+                name: device,
+                scope: scope,
+                written: now,
+                items: merged
+            )
             try? SyncMerge.encode(out)?.write(to: file, options: .atomic)
             return merged
         }
@@ -200,8 +219,11 @@ final class SyncTests: XCTestCase {
 
     func testOldDeletionsAreForgotten() {
         let year = SyncMerge.tombstoneLife
-        let map = ["gone": SyncEntry(v: nil, t: 10, d: "A"), "recent": SyncEntry(v: nil, t: year, d: "A"),
-                   "here": SyncEntry(v: "1", t: 10, d: "A")]
+        let map = [
+            "gone": SyncEntry(v: nil, t: 10, d: "A"),
+            "recent": SyncEntry(v: nil, t: year, d: "A"),
+            "here": SyncEntry(v: "1", t: 10, d: "A"),
+        ]
         let kept = SyncMerge.prune(map, now: year + 100)
         XCTAssertNil(kept["gone"])
         XCTAssertNotNil(kept["recent"])
@@ -217,13 +239,33 @@ final class SyncTests: XCTestCase {
         try Data("{not json".utf8).write(to: dir.appendingPathComponent("broken.json"))
         try Data().write(to: dir.appendingPathComponent("empty.json"))
         // A newer format, and a file of another profile's folder copied in.
-        let newer = SyncFile(format: 99, device: "N", name: nil, scope: "app", written: 1, items: ["x": SyncEntry(v: nil, t: 1e12, d: "N")])
+        let newer = SyncFile(
+            format: 99,
+            device: "N",
+            name: nil,
+            scope: "app",
+            written: 1,
+            items: ["x": SyncEntry(v: nil, t: 1e12, d: "N")]
+        )
         try SyncMerge.encode(newer)!.write(to: dir.appendingPathComponent("N.json"))
-        let elsewhere = SyncFile(format: 1, device: "P", name: nil, scope: "profile-other", written: 1, items: ["y": SyncEntry(v: nil, t: 1e12, d: "P")])
+        let elsewhere = SyncFile(
+            format: 1,
+            device: "P",
+            name: nil,
+            scope: "profile-other",
+            written: 1,
+            items: ["y": SyncEntry(v: nil, t: 1e12, d: "P")]
+        )
         try SyncMerge.encode(elsewhere)!.write(to: dir.appendingPathComponent("P.json"))
         // A readable file with one bad stamp: that entry alone is left out.
-        let odd = SyncFile(format: 1, device: "O", name: nil, scope: "app", written: 1,
-                           items: ["x": SyncEntry(v: nil, t: -5, d: "O"), "z": SyncEntry(v: "3", t: 2000, d: "O")])
+        let odd = SyncFile(
+            format: 1,
+            device: "O",
+            name: nil,
+            scope: "app",
+            written: 1,
+            items: ["x": SyncEntry(v: nil, t: -5, d: "O"), "z": SyncEntry(v: "3", t: 2000, d: "O")]
+        )
         try SyncMerge.encode(odd)!.write(to: dir.appendingPathComponent("O.json"))
         a.pass(at: 3000)
         XCTAssertEqual(a.items, ["x": "1", "y": "2", "z": "3"])
@@ -277,7 +319,13 @@ final class SyncTests: XCTestCase {
 
     // MARK: - spaces
 
-    private func space(_ name: String, id: UUID = UUID(), colour: Int = 0, icon: String? = nil, shares: Bool? = true) -> Space {
+    private func space(
+        _ name: String,
+        id: UUID = UUID(),
+        colour: Int = 0,
+        icon: String? = nil,
+        shares: Bool? = true
+    ) -> Space {
         Space(id: id, name: name, colour: colour, icon: icon, sharesSignIns: shares, downloads: nil, profile: nil)
     }
 
@@ -309,7 +357,10 @@ final class SyncTests: XCTestCase {
         settle([a, b], from: 2002)
         let final = SyncItems.applySpaces(a.items, to: [], profile: Profile.personalID, home: Space.firstID)
         XCTAssertEqual(final.map(\.name), ["Play", "Personal", "Work", "New"])
-        XCTAssertEqual(SyncItems.applySpaces(b.items, to: bList, profile: Profile.personalID, home: Space.firstID).map(\.id), final.map(\.id))
+        XCTAssertEqual(
+            SyncItems.applySpaces(b.items, to: bList, profile: Profile.personalID, home: Space.firstID).map(\.id),
+            final.map(\.id)
+        )
     }
 
     func testASpaceDeletedElsewhereGoesButTheHomeNeverDoes() {
@@ -329,8 +380,12 @@ final class SyncTests: XCTestCase {
         theirs.name = "Studio"
         theirs.sharesSignIns = true
         theirs.downloads = "/Users/them/Elsewhere"
-        let after = SyncItems.applySpaces(SyncItems.spaces([Space.first(), theirs]), to: [Space.first(), mine],
-                                          profile: Profile.personalID, home: Space.firstID)
+        let after = SyncItems.applySpaces(
+            SyncItems.spaces([Space.first(), theirs]),
+            to: [Space.first(), mine],
+            profile: Profile.personalID,
+            home: Space.firstID
+        )
         XCTAssertEqual(after[1].name, "Studio")
         XCTAssertEqual(after[1].downloads, "/Users/me/Work")
         XCTAssertEqual(after[1].sharesSignIns, false)
@@ -383,8 +438,11 @@ final class SyncTests: XCTestCase {
 
     func testPinsOfSpacesNotAskedForAreLeftAlone() {
         let mine = UUID(), another = UUID()
-        let items = SyncItems.pins(bySpace: [mine: [pin("A", "https://a.example/")], another: [pin("B", "https://b.example/")]],
-                                   shared: [], base: [:])
+        let items = SyncItems.pins(
+            bySpace: [mine: [pin("A", "https://a.example/")], another: [pin("B", "https://b.example/")]],
+            shared: [],
+            base: [:]
+        )
         let back = SyncItems.applyPins(items, spaces: [mine], local: [:], localShared: [])
         XCTAssertEqual(Array(back.bySpace.keys), [mine])
     }
@@ -413,15 +471,22 @@ final class SyncTests: XCTestCase {
         }
 
         func pass(at now: Double) {
-            let defs = old ? pins.map { pin -> PinDef in var pin = pin; pin.folder = nil; return pin } : pins
+            let defs = old ? pins.map { pin -> PinDef in var pin = pin
+                pin.folder = nil
+                return pin
+            } : pins
             var items = SyncItems.pins(bySpace: defs.isEmpty ? [:] : [space: defs], shared: [], base: mac.items)
             if !old { items.merge(SyncItems.pinFolders(folders.isEmpty ? [:] : [space: folders])) { a, _ in a } }
             mac.items = items
             mac.pass(at: now, understood: old ? Rows.before : SyncItems.understood)
             let live = mac.items
             if !old { folders = PinTree.sanitized(SyncItems.applyPinFolders(live, space: space, local: folders)) }
-            pins = SyncItems.applyPins(live, spaces: [space], local: [space: pins], localShared: []).bySpace[space] ?? []
-            if old { pins = pins.map { var pin = $0; pin.folder = nil; return pin } }
+            pins = SyncItems.applyPins(live, spaces: [space], local: [space: pins], localShared: [])
+                .bySpace[space] ?? []
+            if old { pins = pins.map { var pin = $0
+                pin.folder = nil
+                return pin
+            } }
         }
     }
 
@@ -460,7 +525,10 @@ final class SyncTests: XCTestCase {
         fetched.items = [FeedItem(id: UUID(), title: "Post", link: URL(string: "https://blog.example/1")!)]
         XCTAssertEqual(SyncItems.applyPinFolders(items, space: s, local: [folded, fetched]), [folded, inner, fetched])
         // Neither is in what goes.
-        XCTAssertEqual(SyncItems.pinFolders([s: [folded, inner, fetched]]), SyncItems.pinFolders([s: [work, inner, live]]))
+        XCTAssertEqual(
+            SyncItems.pinFolders([s: [folded, inner, fetched]]),
+            SyncItems.pinFolders([s: [work, inner, live]])
+        )
         // Every item is one this build reads, so can be deleted.
         for (key, text) in items { XCTAssertTrue(SyncItems.understood(key, text), key) }
     }
@@ -502,15 +570,24 @@ final class SyncTests: XCTestCase {
 
         // Nested.
         let outer = PinFolder(id: UUID(), name: "Outer")
-        a.folders = [outer] + a.folders.map { var f = $0; f.parent = outer.id; return f }
+        a.folders = [outer] + a.folders.map { var f = $0
+            f.parent = outer.id
+            return f
+        }
         rows([a, b], from: 4000)
         XCTAssertEqual(b.folders.first { $0.id == work.id }?.parent, outer.id)
 
         // Out of the folder, then into it again.
-        a.pins = a.pins.map { var p = $0; p.folder = nil; return p }
+        a.pins = a.pins.map { var p = $0
+            p.folder = nil
+            return p
+        }
         rows([a, b], from: 5000)
         XCTAssertNil(b.pins.first { $0.id == mail.id }?.folder)
-        a.pins = a.pins.map { var p = $0; if p.id == docs.id { p.folder = work.id }; return p }
+        a.pins = a.pins.map { var p = $0
+            if p.id == docs.id { p.folder = work.id }
+            return p
+        }
         rows([a, b], from: 6000)
         XCTAssertEqual(b.pins.first { $0.id == docs.id }?.folder, work.id)
 
@@ -563,8 +640,10 @@ final class SyncTests: XCTestCase {
         var all = pinsOnly
         all.merge(SyncItems.pinFolders([s: [work]])) { a, _ in a }
         let folders = SyncItems.applyPinFolders(all, space: s, local: none)
-        XCTAssertEqual(PinTree.lines(pins: here.map { ($0.id, $0.folder) }, folders: folders),
-                       [.folder(work, depth: 0), .pin(mail.id, depth: 1)])
+        XCTAssertEqual(
+            PinTree.lines(pins: here.map { ($0.id, $0.folder) }, folders: folders),
+            [.folder(work, depth: 0), .pin(mail.id, depth: 1)]
+        )
     }
 
     func testAFolderItemThisBuildCantReadLeavesThePinWhereItIs() {
@@ -573,7 +652,10 @@ final class SyncTests: XCTestCase {
         mail.folder = work
         var items = SyncItems.pins(bySpace: [s: [mail]], shared: [], base: [:])
         items[SyncItems.inFolderKey(mail.id)] = #"{"future":true}"#
-        XCTAssertEqual(SyncItems.applyPins(items, spaces: [s], local: [s: [mail]], localShared: []).bySpace[s]?.first?.folder, work)
+        XCTAssertEqual(
+            SyncItems.applyPins(items, spaces: [s], local: [s: [mail]], localShared: []).bySpace[s]?.first?.folder,
+            work
+        )
         XCTAssertFalse(SyncItems.understood(SyncItems.inFolderKey(mail.id), #"{"future":true}"#))
     }
 
@@ -581,7 +663,10 @@ final class SyncTests: XCTestCase {
         let (a, b, _) = twoMacs()
         let work = PinFolder(id: UUID(), name: "Work")
         a.folders = [work]
-        a.pins = (0..<6).map { i in var p = pin("\(i)", "https://s\(i).example/", listed: true); p.folder = work.id; return p }
+        a.pins = (0..<6).map { i in var p = pin("\(i)", "https://s\(i).example/", listed: true)
+            p.folder = work.id
+            return p
+        }
         rows([a, b], from: 1000)
         // A's pins file didn't read.
         a.pins = []
@@ -596,8 +681,13 @@ final class SyncTests: XCTestCase {
     func testBookmarksGoAndComeBackTheSame() {
         let tree = [
             Bookmark.site("Example", URL(string: "https://example.com/")!),
-            Bookmark.folder("Work", [Bookmark.site("Docs", URL(string: "https://docs.example/")!),
-                                     Bookmark.folder("Deep", [Bookmark.site("Deeper", URL(string: "https://deep.example/")!)])]),
+            Bookmark.folder("Work", [
+                Bookmark.site("Docs", URL(string: "https://docs.example/")!),
+                Bookmark.folder(
+                    "Deep",
+                    [Bookmark.site("Deeper", URL(string: "https://deep.example/")!)]
+                ),
+            ]),
             Bookmark.folder("Empty", []),
         ]
         let back = SyncItems.applyBookmarks(SyncItems.bookmarks(tree))
@@ -671,8 +761,11 @@ final class SyncTests: XCTestCase {
         SyncSettings.apply(["set:glyph": "\"letters\""], to: prefs)
         XCTAssertEqual(prefs.glyph, .letters)
         prefs.glyph = .icons
-        XCTAssertEqual(SyncSettings.items(prefs, agreed: ["set:glyph": "\"letters\""])["set:glyph"], "\"icons\"",
-                       "chosen here, this Mac's own value goes")
+        XCTAssertEqual(
+            SyncSettings.items(prefs, agreed: ["set:glyph": "\"letters\""])["set:glyph"],
+            "\"icons\"",
+            "chosen here, this Mac's own value goes"
+        )
     }
 }
 

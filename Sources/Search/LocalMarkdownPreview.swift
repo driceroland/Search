@@ -57,16 +57,27 @@ struct LocalMarkdownPreview: NSViewRepresentable {
             render?.cancel()
             render = Task { [renderer, weak self, weak view] in
                 if !initial { try? await Task.sleep(for: .milliseconds(140)) }
-                guard !Task.isCancelled,
-                      let page = await renderer.render(text: preview.draft.text, url: preview.url, fullWidth: preview.fullWidth),
-                      !Task.isCancelled, let self, let view else { return }
+                guard
+                    !Task.isCancelled,
+                    let page = await renderer.render(
+                        text: preview.draft.text,
+                        url: preview.url,
+                        fullWidth: preview.fullWidth
+                    ),
+                    !Task.isCancelled,
+                    let self,
+                    let view else { return }
                 var offset = 0.0
                 if self.displayedFile == preview.url {
                     // Host-only scroll bookkeeping; no document script or message bridge.
                     offset = self.restoreScroll?.offset ?? 0
                     if self.restoreScroll == nil {
-                        let position = try? await view.callAsyncJavaScript("return window.scrollY", arguments: [:],
-                                                                            in: nil, contentWorld: .defaultClient)
+                        let position = try? await view.callAsyncJavaScript(
+                            "return window.scrollY",
+                            arguments: [:],
+                            in: nil,
+                            contentWorld: .defaultClient
+                        )
                         offset = position as? Double ?? 0
                     }
                 }
@@ -92,22 +103,37 @@ struct LocalMarkdownPreview: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let restoreScroll, restoreScroll.navigation === navigation else { return }
             self.restoreScroll = nil
-            webView.callAsyncJavaScript("window.scrollTo(0, offset)", arguments: ["offset": restoreScroll.offset],
-                                        in: nil, in: .defaultClient, completionHandler: nil)
+            webView.callAsyncJavaScript(
+                "window.scrollTo(0, offset)",
+                arguments: ["offset": restoreScroll.offset],
+                in: nil,
+                in: .defaultClient,
+                completionHandler: nil
+            )
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-            guard let url = action.request.url, let document else { decisionHandler(.cancel); return }
-            if action.targetFrame?.isMainFrame == true,
-               (action.navigationType == .other && url == document.url ||
-                action.navigationType == .linkActivated && document.isAnchor(url)) {
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor action: WKNavigationAction,
+            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = action.request.url, let document else { decisionHandler(.cancel)
+                return
+            }
+            if
+                action.targetFrame?.isMainFrame == true,
+                (action.navigationType == .other && url == document.url ||
+                    action.navigationType == .linkActivated && document.isAnchor(url))
+            {
                 decisionHandler(.allow)
                 return
             }
             decisionHandler(.cancel)
-            if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
-               ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+            if
+                action.navigationType == .linkActivated,
+                action.sourceFrame.isMainFrame,
+                ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "")
+            {
                 previous?.openLink(url)
             }
         }
@@ -117,8 +143,12 @@ struct LocalMarkdownPreview: NSViewRepresentable {
                 task.didFailWithError(URLError(.resourceUnavailable))
                 return
             }
-            task.didReceive(URLResponse(url: url, mimeType: resource.mime, expectedContentLength: resource.data.count,
-                                        textEncodingName: resource.mime == "text/html" ? "utf-8" : nil))
+            task.didReceive(URLResponse(
+                url: url,
+                mimeType: resource.mime,
+                expectedContentLength: resource.data.count,
+                textEncodingName: resource.mime == "text/html" ? "utf-8" : nil
+            ))
             task.didReceive(resource.data)
             task.didFinish()
         }
@@ -150,7 +180,9 @@ struct LocalPreviewDocument {
     }
 
     func isAnchor(_ candidate: URL) -> Bool {
-        guard var parts = URLComponents(url: candidate, resolvingAgainstBaseURL: false), parts.fragment != nil else { return false }
+        guard
+            var parts = URLComponents(url: candidate, resolvingAgainstBaseURL: false),
+            parts.fragment != nil else { return false }
         parts.fragment = nil
         return parts.url == url
     }
@@ -171,7 +203,10 @@ struct LocalPreviewDocument {
             source.makeContiguousUTF8()
             page = Markdown.page(source, base: nil, local: .init(image: assets.image, code: code))
         } else {
-            page = Markdown.Page(title: "Preview paused", html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>")
+            page = Markdown.Page(
+                title: "Preview paused",
+                html: "<p>The preview limit is 5 MiB or 50,000 lines. Your source is available in Edit.</p>"
+            )
         }
         let html = """
         <!doctype html><html><head><meta charset="utf-8">
@@ -225,8 +260,9 @@ struct LocalPreviewDocument {
         return true
     }
 
-    private static let keywords = try! NSRegularExpression(pattern:
-        #"\b(?:actor|async|await|break|case|class|const|def|else|enum|false|for|func|function|if|import|in|let|nil|null|return|struct|switch|true|var|while)\b"#)
+    private static let keywords = try! NSRegularExpression(
+        pattern: #"\b(?:actor|async|await|break|case|class|const|def|else|enum|false|for|func|function|if|import|in|let|nil|null|return|struct|switch|true|var|while)\b"#
+    )
 
     static func code(language: String?, text: String) -> String {
         let escaped = Markdown.escape(text)
@@ -235,8 +271,11 @@ struct LocalPreviewDocument {
             return "<figure><figcaption>Mermaid diagram source</figcaption><pre><code>\(escaped)</code></pre></figure>"
         case "swift", "javascript", "js", "typescript", "ts", "python", "py", "json":
             guard escaped.utf8.count <= 128 * 1024 else { return "<pre><code>\(escaped)</code></pre>" }
-            let colored = keywords.stringByReplacingMatches(in: escaped, range: NSRange(escaped.startIndex..., in: escaped),
-                                                             withTemplate: "<span class=\"keyword\">$0</span>")
+            let colored = keywords.stringByReplacingMatches(
+                in: escaped,
+                range: NSRange(escaped.startIndex..., in: escaped),
+                withTemplate: "<span class=\"keyword\">$0</span>"
+            )
             return "<pre><code>\(colored)</code></pre>"
         default:
             return "<pre><code>\(escaped)</code></pre>"
@@ -248,11 +287,15 @@ enum LocalAssetScope {
     /// Compare the already-open directory to the volume's mount point and to
     /// broad folders by device and inode. Case variants and APFS firmlink
     /// spellings must grant exactly the same access as their ordinary names.
-    static func allowsSubdirectories(fd: Int32, folder: URL,
-                                     home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
+    static func allowsSubdirectories(
+        fd: Int32,
+        folder: URL,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
         let path = folder.path.lowercased()
-        guard !["/", "/users", "/volumes"].contains(path),
-              folder.deletingLastPathComponent().path.lowercased() != "/volumes" else { return false }
+        guard
+            !["/", "/users", "/volumes"].contains(path),
+            folder.deletingLastPathComponent().path.lowercased() != "/volumes" else { return false }
         var opened = stat()
         var volume = statfs()
         var root = stat()
@@ -302,14 +345,23 @@ private final class LocalRasterAssets {
     deinit { if directory >= 0 { close(directory) } }
 
     func image(_ address: String) -> String? {
-        guard directory >= 0, !Task.isCancelled,
-              let parts = URLComponents(string: address), parts.scheme == nil, parts.host == nil,
-              parts.query == nil, parts.fragment == nil else { return nil }
+        guard
+            directory >= 0,
+            !Task.isCancelled,
+            let parts = URLComponents(string: address),
+            parts.scheme == nil,
+            parts.host == nil,
+            parts.query == nil,
+            parts.fragment == nil else { return nil }
         let path = parts.path
         let components = path.split(separator: "/").filter { $0 != "." }
-        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
-              !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-              !components.contains(".."), components.count == 1 || nested else { return nil }
+        guard
+            !path.isEmpty,
+            !path.hasPrefix("/"),
+            !path.contains("\\"),
+            !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+            !components.contains(".."),
+            components.count == 1 || nested else { return nil }
         if let cached = paths[path] { return cached.absoluteString }
         guard remainingBytes > 0, remainingPixels > 0 else { return nil }
         let ext = (path as NSString).pathExtension.lowercased()
@@ -327,18 +379,30 @@ private final class LocalRasterAssets {
         defer { close(fd) }
         var info = stat()
         let limit = min(Self.maxFileBytes, remainingBytes)
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_size > 0, info.st_size <= limit else { return nil }
+        guard
+            fstat(fd, &info) == 0,
+            info.st_mode & S_IFMT == S_IFREG,
+            info.st_size > 0,
+            info.st_size <= limit else { return nil }
         remainingBytes -= Int(info.st_size)
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
-        guard let data = try? handle.read(upToCount: Int(info.st_size) + 1), data.count == info.st_size,
-              data.starts(with: format.signature), ext != "webp" || data.dropFirst(8).starts(with: "WEBP".utf8),
-              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetType(source) as String? == format.type, CGImageSourceGetCount(source) == 1,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int, (1...8192).contains(width),
-              let height = properties[kCGImagePropertyPixelHeight] as? Int, (1...8192).contains(height),
-              width * height <= min(16_000_000, remainingPixels) else { return nil }
+        guard
+            let data = try? handle.read(upToCount: Int(info.st_size) + 1),
+            data.count == info.st_size,
+            data.starts(with: format.signature),
+            ext != "webp" || data.dropFirst(8).starts(with: "WEBP".utf8),
+            let source = CGImageSourceCreateWithData(
+                data as CFData,
+                [kCGImageSourceShouldCache: false] as CFDictionary
+            ),
+            CGImageSourceGetType(source) as String? == format.type,
+            CGImageSourceGetCount(source) == 1,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            (1...8192).contains(width),
+            let height = properties[kCGImagePropertyPixelHeight] as? Int,
+            (1...8192).contains(height),
+            width * height <= min(16_000_000, remainingPixels) else { return nil }
         remainingPixels -= width * height
         let url = origin.deletingLastPathComponent().appendingPathComponent("image-\(images.count)")
         images[url] = .init(mime: format.mime, data: data)

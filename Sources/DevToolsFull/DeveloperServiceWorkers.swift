@@ -5,8 +5,7 @@ import WebKit
 /// registration from outside it. Update and Unregister are the page's own
 /// calls.
 @MainActor
-enum DeveloperServiceWorkers {
-}
+enum DeveloperServiceWorkers {}
 
 /// One registration as the Service workers section lists it.
 struct DeveloperWorkerRegistration: Identifiable, Equatable {
@@ -32,8 +31,10 @@ struct DeveloperWorkerRegistration: Identifiable, Equatable {
         guard let scope = raw["scope"] as? String else { return nil }
         self.scope = scope
         workers = (raw["workers"] as? [[String: Any]] ?? []).compactMap { item in
-            guard let role = item["role"] as? String, let state = item["state"] as? String,
-                  let script = item["scriptURL"] as? String else { return nil }
+            guard
+                let role = item["role"] as? String,
+                let state = item["state"] as? String,
+                let script = item["scriptURL"] as? String else { return nil }
             return Worker(role: role, state: state, scriptURL: script)
         }
         controlsPage = raw["controlsPage"] as? Bool == true
@@ -67,15 +68,28 @@ extension DeveloperServiceWorkers {
         }
     }
 
-    private static func run(_ web: WKWebView, action: Action?, scope: String? = nil, tag: String? = nil) async throws -> [String: Any] {
+    private static func run(
+        _ web: WKWebView,
+        action: Action?,
+        scope: String? = nil,
+        tag: String? = nil
+    ) async throws -> [String: Any] {
         guard let url = web.url, let origin = DeveloperApplication.origin(of: url) else { throw Problem.pageChanged }
         let arguments: [String: Any] = [
-            "origin": origin.absoluteString.hasSuffix("/") ? String(origin.absoluteString.dropLast()) : origin.absoluteString,
-            "action": action?.rawValue as Any? ?? NSNull(), "scope": scope as Any? ?? NSNull(), "tag": tag as Any? ?? NSNull(),
+            "origin": origin.absoluteString.hasSuffix("/") ? String(origin.absoluteString.dropLast()) : origin
+                .absoluteString,
+            "action": action?.rawValue as Any? ?? NSNull(),
+            "scope": scope as Any? ?? NSNull(),
+            "tag": tag as Any? ?? NSNull(),
         ]
         let reply: Any?
         do {
-            reply = try await web.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: DevHost.world)
+            reply = try await web.callAsyncJavaScript(
+                script,
+                arguments: arguments,
+                in: nil,
+                contentWorld: DevHost.world
+            )
         } catch {
             throw Problem.failed(error.localizedDescription)
         }
@@ -87,8 +101,10 @@ extension DeveloperServiceWorkers {
 
     static func list(in web: WKWebView) async throws -> Listing {
         let result = try await run(web, action: nil)
-        return Listing(registrations: (result["rows"] as? [[String: Any]] ?? []).compactMap(DeveloperWorkerRegistration.init),
-                       note: result["note"] as? String)
+        return Listing(
+            registrations: (result["rows"] as? [[String: Any]] ?? []).compactMap(DeveloperWorkerRegistration.init),
+            note: result["note"] as? String
+        )
     }
 
     static func perform(_ action: Action, scope: String, tag: String? = nil, in web: WKWebView) async throws {
@@ -98,7 +114,6 @@ extension DeveloperServiceWorkers {
     static func updateAll(in web: WKWebView) async throws {
         _ = try await run(web, action: .updateAll)
     }
-
 }
 
 /// Service workers › "Update on reload", kept as Chrome keeps it

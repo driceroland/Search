@@ -25,7 +25,10 @@ final class MenuImagesTests: XCTestCase {
             browser.spaces = oldSpaces
         }
         browser.prefs.usesSpaces = true
-        browser.spaces = [Space(id: browser.spaceID, name: "First", colour: 1), Space(id: UUID(), name: "Second", colour: 2)]
+        browser.spaces = [
+            Space(id: browser.spaceID, name: "First", colour: 1),
+            Space(id: UUID(), name: "Second", colour: 2),
+        ]
 
         let menu = SpaceMenu.menu(for: browser)
         for name in ["First", "Second"] {
@@ -44,9 +47,12 @@ final class MenuImagesTests: XCTestCase {
     /// The back and forward lists need a page's real history, which a unit
     /// test has none of: the source is read instead.
     func testTheBackAndForwardListsShowTheirSites() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/TabBar.swift"), encoding: .utf8)
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/Search/TabBar.swift"),
+            encoding: .utf8
+        )
         let rewind = try XCTUnwrap(source.range(of: "enum Rewind"))
         let body = source[rewind.lowerBound...].prefix(2000)
         XCTAssertTrue(body.contains("item.showImageAlways()"))

@@ -8,10 +8,25 @@ import XCTest
 /// opened past the right edge was out of a mouse's reach.
 @MainActor
 final class TabRunWheelTests: XCTestCase {
-    private func sideways(dx: CGFloat = 0, dy: CGFloat, precise: Bool = false, phase: NSEvent.Phase = [],
-                          sidebar: Bool = false, overflowing: Bool = true, overRun: Bool = true) -> Bool {
-        WheelSteps.sideways(dx: dx, dy: dy, precise: precise, phase: phase, momentum: [],
-                            sidebar: sidebar, overflowing: overflowing, overRun: overRun)
+    private func sideways(
+        dx: CGFloat = 0,
+        dy: CGFloat,
+        precise: Bool = false,
+        phase: NSEvent.Phase = [],
+        sidebar: Bool = false,
+        overflowing: Bool = true,
+        overRun: Bool = true
+    ) -> Bool {
+        WheelSteps.sideways(
+            dx: dx,
+            dy: dy,
+            precise: precise,
+            phase: phase,
+            momentum: [],
+            sidebar: sidebar,
+            overflowing: overflowing,
+            overRun: overRun
+        )
     }
 
     func testAWheelOverAFullRunMovesItSideways() {
@@ -49,8 +64,12 @@ final class TabRunWheelTests: XCTestCase {
     }
 
     func testTheRunsScrollViewMoves() throws {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 100),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
         window.contentView = content
         let scroller = NSScrollView(frame: NSRect(x: 50, y: 30, width: 200, height: 30))

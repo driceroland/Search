@@ -15,13 +15,41 @@ final class CrxLengthTests: XCTestCase {
     /// RSA 2048, as SubjectPublicKeyInfo DER: what Chrome writes in a proof.
     private func key() throws -> (SecKey, [UInt8]) {
         var error: Unmanaged<CFError>?
-        let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
-        guard let secret = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
-              let open = SecKeyCopyPublicKey(secret),
-              let pkcs1 = SecKeyCopyExternalRepresentation(open, &error) as Data?
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048,
+        ]
+        guard
+            let secret = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
+            let open = SecKeyCopyPublicKey(secret),
+            let pkcs1 = SecKeyCopyExternalRepresentation(open, &error) as Data?
         else { throw XCTSkip("no RSA key: \(String(describing: error))") }
-        let prefix: [UInt8] = [0x30, 0x82, 0x01, 0x22, 0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d,
-                               0x01, 0x01, 0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x0f, 0x00]
+        let prefix: [UInt8] = [
+            0x30,
+            0x82,
+            0x01,
+            0x22,
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x2a,
+            0x86,
+            0x48,
+            0x86,
+            0xf7,
+            0x0d,
+            0x01,
+            0x01,
+            0x01,
+            0x05,
+            0x00,
+            0x03,
+            0x82,
+            0x01,
+            0x0f,
+            0x00,
+        ]
         return (secret, prefix + [UInt8](pkcs1))
     }
 
@@ -53,7 +81,12 @@ final class CrxLengthTests: XCTestCase {
         message.append(Data(signedHeader))
         message.append(zip)
         var error: Unmanaged<CFError>?
-        guard let signature = SecKeyCreateSignature(secret, .rsaSignatureMessagePKCS1v15SHA256, message as CFData, &error) as Data?
+        guard let signature = SecKeyCreateSignature(
+            secret,
+            .rsaSignatureMessagePKCS1v15SHA256,
+            message as CFData,
+            &error
+        ) as Data?
         else { throw XCTSkip("no signature: \(String(describing: error))") }
         let header = field(2, field(1, spki) + field(2, [UInt8](signature))) + field(10000, signedHeader)
         var size = UInt32(header.count).littleEndian

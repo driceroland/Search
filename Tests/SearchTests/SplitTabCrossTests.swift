@@ -33,9 +33,18 @@ final class SplitTabCrossTests: XCTestCase {
         let hovered: Search.Tab.ID?
 
         var body: some View {
-            SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
-                         width: width, height: 36, live: true, focusedID: pages.first?.id,
-                         interactive: true, pill: pill, hovered: hovered)
+            SplitTabItem(
+                browser: browser,
+                prefs: browser.prefs,
+                pages: pages,
+                width: width,
+                height: 36,
+                live: true,
+                focusedID: pages.first?.id,
+                interactive: true,
+                pill: pill,
+                hovered: hovered
+            )
         }
     }
 
@@ -51,10 +60,17 @@ final class SplitTabCrossTests: XCTestCase {
     }
 
     /// The armed crosses drawn, each with its frame in the item's points.
-    private func crosses(hovering index: Int?, width: CGFloat = 200) async throws -> (pages: [Search.Tab], shown: [(UUID?, NSRect)]) {
+    private func crosses(hovering index: Int?, width: CGFloat = 200) async throws -> (pages: [Search.Tab], shown: [(
+        UUID?,
+        NSRect
+    )]) {
         let (browser, tabs) = pages()
-        let host = NSHostingView(rootView: Host(browser: browser, pages: tabs, width: width,
-                                                hovered: index.map { tabs[$0].id }))
+        let host = NSHostingView(rootView: Host(
+            browser: browser,
+            pages: tabs,
+            width: width,
+            hovered: index.map { tabs[$0].id }
+        ))
         host.frame = NSRect(x: 0, y: 0, width: width, height: 36)
         for _ in 0..<5 {
             host.layoutSubtreeIfNeeded()

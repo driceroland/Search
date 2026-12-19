@@ -4,9 +4,11 @@ import WebKit
 /// Cookies, redirects, and access checks belong to the original navigation.
 enum RemoteMarkdown {
     static func accepts(_ response: HTTPURLResponse) -> Bool {
-        guard (200..<300).contains(response.statusCode),
-              let url = response.url, ["http", "https"].contains(url.scheme?.lowercased()),
-              response.expectedContentLength <= LocalText.largest else { return false }
+        guard
+            (200..<300).contains(response.statusCode),
+            let url = response.url,
+            ["http", "https"].contains(url.scheme?.lowercased()),
+            response.expectedContentLength <= LocalText.largest else { return false }
         switch response.mimeType?.lowercased() {
         case "text/markdown", "text/x-markdown": return true
         case "text/plain": return ["md", "markdown"].contains(url.pathExtension.lowercased())
@@ -31,14 +33,24 @@ enum RemoteMarkdown {
         pre.searchMarkdownToken = token;
         return text;
         """
-        let arguments: [String: Any] = ["address": url.absoluteString, "limit": LocalText.largest,
-                                        "mime": mime.lowercased(), "token": token]
-        guard let text = try? await view.callAsyncJavaScript(source, arguments: arguments, in: nil,
-                                                             contentWorld: Web.world) as? String else { return }
+        let arguments: [String: Any] = [
+            "address": url.absoluteString,
+            "limit": LocalText.largest,
+            "mime": mime.lowercased(),
+            "token": token,
+        ]
+        guard let text = try? await view.callAsyncJavaScript(
+            source,
+            arguments: arguments,
+            in: nil,
+            contentWorld: Web.world
+        ) as? String else { return }
         let render = Task.detached(priority: .userInitiated) { () -> String? in
             guard LocalPreviewDocument.fitsPreview(text) else { return nil }
-            let options = Markdown.LocalRendering(image: { Markdown.address($0, base: url) },
-                                                  code: LocalPreviewDocument.code)
+            let options = Markdown.LocalRendering(
+                image: { Markdown.address($0, base: url) },
+                code: LocalPreviewDocument.code
+            )
             return LocalPreviewDocument.body(Markdown.page(text, base: url, local: options))
         }
         guard let html = await render.value else { return }
@@ -55,8 +67,10 @@ enum RemoteMarkdown {
         if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
         """
         _ = try? await view.callAsyncJavaScript(draw, arguments: [
-            "html": html, "sheet": LocalPreviewDocument.sheet(fullWidth: false),
-            "token": token, "filename": url.lastPathComponent,
+            "html": html,
+            "sheet": LocalPreviewDocument.sheet(fullWidth: false),
+            "token": token,
+            "filename": url.lastPathComponent,
         ], in: nil, contentWorld: Web.world)
     }
 }

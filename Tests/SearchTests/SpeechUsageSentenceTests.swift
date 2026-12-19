@@ -7,9 +7,13 @@ import XCTest
 /// must stay in it.
 final class SpeechUsageSentenceTests: XCTestCase {
     func testThePlistHasTheSpeechRecognitionSentence() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
         let script = try String(contentsOf: root.appendingPathComponent("build.sh"), encoding: .utf8)
         XCTAssertTrue(script.contains("<key>NSSpeechRecognitionUsageDescription</key>"))
-        XCTAssertTrue(script.contains("<key>NSMicrophoneUsageDescription</key>"), "speech needs the microphone sentence too")
+        XCTAssertTrue(
+            script.contains("<key>NSMicrophoneUsageDescription</key>"),
+            "speech needs the microphone sentence too"
+        )
     }
 }

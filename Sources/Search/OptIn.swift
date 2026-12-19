@@ -50,7 +50,11 @@ enum OptIn {
     /// The site. SEARCH_OPTIN_URL points a test run at a server of its own;
     /// the browser people use only ever talks to searchbrowser.app.
     static var base: URL {
-        if Store.testing, let set = ProcessInfo.processInfo.environment["SEARCH_OPTIN_URL"], let url = URL(string: set) {
+        if
+            Store.testing,
+            let set = ProcessInfo.processInfo.environment["SEARCH_OPTIN_URL"],
+            let url = URL(string: set)
+        {
             return url
         }
         return URL(string: "https://searchbrowser.app/api/")!
@@ -87,7 +91,8 @@ enum OptIn {
     /// the welcome), after an email was given, after the iPhone beta was
     /// asked for anywhere, or after "Not now" on any iPhone line.
     static func cardOffers(_ store: UserDefaults = Store.settings) -> Bool {
-        offered(store) && !askedBeta(store) && !store.bool(forKey: IPhoneAsk.dismissedKey) && !store.bool(forKey: shownKey)
+        offered(store) && !askedBeta(store) && !store.bool(forKey: IPhoneAsk.dismissedKey) && !store
+            .bool(forKey: shownKey)
     }
 
     /// The block (or the welcome's page) was on screen: not offered again
@@ -113,8 +118,12 @@ enum OptIn {
     /// rule as the site's, so a typo is caught before anything is sent.
     static func cleaned(_ email: String) -> String? {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard email.count <= 254,
-              email.range(of: #"^[^\s@<>()\[\]\\,;:"]+@[^\s@<>()\[\]\\,;:"]+\.[a-z]{2,}$"#, options: .regularExpression) != nil
+        guard
+            email.count <= 254,
+            email.range(
+                of: #"^[^\s@<>()\[\]\\,;:"]+@[^\s@<>()\[\]\\,;:"]+\.[a-z]{2,}$"#,
+                options: .regularExpression
+            ) != nil
         else { return nil }
         return email
     }
@@ -148,7 +157,10 @@ enum OptIn {
         // Darwin version and the Mac's languages.
         request.setValue("Search", forHTTPHeaderField: "User-Agent")
         request.setValue("en", forHTTPHeaderField: "Accept-Language")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body(email: email, list: list, source: source), options: [.sortedKeys])
+        request.httpBody = try? JSONSerialization.data(
+            withJSONObject: body(email: email, list: list, source: source),
+            options: [.sortedKeys]
+        )
         return request
     }
 
@@ -182,9 +194,17 @@ enum OptIn {
 
     /// One POST, once, answered on the main queue. Never retried here: a
     /// failure waits for the person to press again.
-    static func send(email: String, list: List, source: Source, base: URL = OptIn.base, session: URLSession = OptIn.session,
-                     done: @escaping (Result<Void, Failure>) -> Void) {
-        guard let email = cleaned(email) else { done(.failure(.notAnEmail)); return }
+    static func send(
+        email: String,
+        list: List,
+        source: Source,
+        base: URL = OptIn.base,
+        session: URLSession = OptIn.session,
+        done: @escaping (Result<Void, Failure>) -> Void
+    ) {
+        guard let email = cleaned(email) else { done(.failure(.notAnEmail))
+            return
+        }
         let request = request(email: email, list: list, source: source, base: base)
         session.dataTask(with: request) { _, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -246,10 +266,18 @@ struct OptInForm: View {
     @State private var suggestedFor: String?
 
     /// `start` and `email`: where the form starts, for pictures.
-    init(source: OptIn.Source, betaOnly: Bool = false, button: String = "Join", offersBeta: Bool = true,
-         store: UserDefaults = Store.settings, compact: Bool = false,
-         start: Phase = .idle, email: String = "", beta: Bool = true,
-         joined: @escaping (Bool) -> Void = { _ in }) {
+    init(
+        source: OptIn.Source,
+        betaOnly: Bool = false,
+        button: String = "Join",
+        offersBeta: Bool = true,
+        store: UserDefaults = Store.settings,
+        compact: Bool = false,
+        start: Phase = .idle,
+        email: String = "",
+        beta: Bool = true,
+        joined: @escaping (Bool) -> Void = { _ in }
+    ) {
         self.source = source
         self.betaOnly = betaOnly
         self.button = button
@@ -389,8 +417,10 @@ struct OptInForm: View {
                 HStack(spacing: 7) {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(on ? Palette.ink : Palette.ground)
-                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(on ? .clear : Palette.faint, lineWidth: 1))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .strokeBorder(on ? .clear : Palette.faint, lineWidth: 1)
+                        )
                         .overlay {
                             if on {
                                 Image(systemName: "checkmark")
@@ -443,10 +473,12 @@ struct OptInBlock: View {
                 Text("Get Search for iPhone early")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                Text("Leave your email for the iPhone beta. After that, rare emails: only useful new features and big updates.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Leave your email for the iPhone beta. After that, rare emails: only useful new features and big updates."
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
             }
             OptInForm(source: source, start: start, email: startEmail)
             OptInFinePrint(open: open)
@@ -473,11 +505,13 @@ struct OptInWelcomePage: View {
                 Text("Search for iPhone, early.")
                     .font(.system(size: 26, weight: .medium))
                     .foregroundStyle(Palette.ink)
-                Text("Leave your email and get the iPhone beta before everyone else. After that, rare emails: only useful new features and big updates.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.muted)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Leave your email and get the iPhone beta before everyone else. After that, rare emails: only useful new features and big updates."
+                )
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.muted)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
             if reach.online || forceOnline || start != .idle {
                 VStack(alignment: .leading, spacing: 10) {
@@ -518,7 +552,13 @@ struct OptInSettingsField: View {
                     Quick(betaOnly ? "Ask for another address" : "Add another address") { another = true }
                 }
             } else {
-                OptInForm(source: .settings, betaOnly: betaOnly, button: betaOnly ? "Ask" : "Join", offersBeta: false, compact: true) { _ in
+                OptInForm(
+                    source: .settings,
+                    betaOnly: betaOnly,
+                    button: betaOnly ? "Ask" : "Join",
+                    offersBeta: false,
+                    compact: true
+                ) { _ in
                     given = true
                 }
                 if !betaOnly { OptInFinePrint(open: open) }

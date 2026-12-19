@@ -18,8 +18,18 @@ final class UnreadTests: XCTestCase {
     }
 
     func testNothingElseIsACount() {
-        for title in ["WhatsApp", "(0) WhatsApp", "Dune (2021) - IMDb", "(beta) Notes", "()", "(3",
-                      "(123456) x", "(١٢) Arabic digits", "Inbox (3) - Gmail", ""] {
+        for title in [
+            "WhatsApp",
+            "(0) WhatsApp",
+            "Dune (2021) - IMDb",
+            "(beta) Notes",
+            "()",
+            "(3",
+            "(123456) x",
+            "(١٢) Arabic digits",
+            "Inbox (3) - Gmail",
+            "",
+        ] {
             XCTAssertNil(Unread.count(in: title), title)
         }
     }

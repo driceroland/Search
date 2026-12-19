@@ -86,13 +86,20 @@ extension Browser {
     /// The tab asking, when it is a page of the pair on screen: its question
     /// goes over it, not over the window.
     private func paneAsking(_ webView: WKWebView) -> Tab? {
-        guard let pair = activeSplit,
-              let tab = tabs.first(where: { $0.built === webView }), pair.contains(tab.id) else { return nil }
+        guard
+            let pair = activeSplit,
+            let tab = tabs.first(where: { $0.built === webView }),
+            pair.contains(tab.id) else { return nil }
         return tab
     }
 
-    private func askInPane(_ tab: Tab, frame: WKFrameInfo, message: String, kind: PaneQuestion.Kind,
-                           reply: @escaping (Bool, String?) -> Void) {
+    private func askInPane(
+        _ tab: Tab,
+        frame: WKFrameInfo,
+        message: String,
+        kind: PaneQuestion.Kind,
+        reply: @escaping (Bool, String?) -> Void
+    ) {
         let host = frame.securityOrigin.host
         paneQuestions.append(PaneQuestion(tab: tab.id, host: host, message: message, kind: kind, reply: reply))
     }
@@ -122,14 +129,22 @@ extension Browser {
     /// (see peekInFront), or waiting on a tab that isn't in front, waits the
     /// same way, until it is in front again.
     @discardableResult
-    func ask(from webView: WKWebView, travels: Bool = false, show: @escaping () -> Void, drop: @escaping () -> Void) -> HeldQuestion? {
+    func ask(
+        from webView: WKWebView,
+        travels: Bool = false,
+        show: @escaping () -> Void,
+        drop: @escaping () -> Void
+    ) -> HeldQuestion? {
         let known = tabs + parkedTabs + allPeekPages
         // Questions from tabs that have gone some other way than close(_:).
         for id in heldDialogs.keys where !known.contains(where: { $0.id == id }) {
             heldDialogs.removeValue(forKey: id)?.forEach { $0.dismiss() }
         }
-        guard let tab = known.first(where: { $0.built === webView }), tab.id != activeID,
-              tab.id != peekTab?.id || !peekInFront else {
+        guard
+            let tab = known.first(where: { $0.built === webView }),
+            tab.id != activeID,
+            tab.id != peekTab?.id || !peekInFront
+        else {
             show()
             return nil
         }
@@ -346,8 +361,9 @@ extension Browser {
         }
         // A picture, a script, a font from a site with a bad certificate is
         // simply not loaded. Only the page you asked for is worth a question.
-        guard let tab = tab(for: webView),
-              (tab.address?.host() ?? tab.pending?.host())?.lowercased() == host
+        guard
+            let tab = tab(for: webView),
+            (tab.address?.host() ?? tab.pending?.host())?.lowercased() == host
         else {
             completionHandler(.performDefaultHandling, nil)
             return
@@ -443,9 +459,15 @@ extension Browser {
         // Filled and remembered only for the page you asked for, as trust()
         // judges it: a picture or a frame from another server asking gets
         // the plain prompt, with Remember off.
-        guard webView.configuration.websiteDataStore.isPersistent,
-              let tab = popupTab(for: webView), !tab.shy, !tab.agent,
-              HTTPAuthentication.forPage(tab.address?.host() ?? tab.pending?.host(), asking: challenge.protectionSpace.host)
+        guard
+            webView.configuration.websiteDataStore.isPersistent,
+            let tab = popupTab(for: webView),
+            !tab.shy,
+            !tab.agent,
+            HTTPAuthentication.forPage(
+                tab.address?.host() ?? tab.pending?.host(),
+                asking: challenge.protectionSpace.host
+            )
         else { return nil }
         return HTTPAuthSpace(challenge.protectionSpace)
     }
@@ -458,7 +480,11 @@ extension Browser {
         _ completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         let key = httpAuthSpace(for: webView, challenge: challenge)
-        let prompt = HTTPAuthPrompt(space: challenge.protectionSpace, failures: challenge.previousFailureCount, canRemember: key != nil)
+        let prompt = HTTPAuthPrompt(
+            space: challenge.protectionSpace,
+            failures: challenge.previousFailureCount,
+            canRemember: key != nil
+        )
         prompt.name.stringValue = challenge.proposedCredential?.user ?? ""
         if let rememberedUser {
             prompt.remember.state = .on
@@ -475,8 +501,12 @@ extension Browser {
             }
             let credential = prompt.credential
             if let key, self?.httpAuthSpace(for: webView, challenge: challenge) == key {
-                if HTTPAuthentication.submit(credential, for: key, remember: prompt.remember.state == .on,
-                                             remembered: rememberedUser) {
+                if HTTPAuthentication.submit(
+                    credential,
+                    for: key,
+                    remember: prompt.remember.state == .on,
+                    remembered: rememberedUser
+                ) {
                     self?.relist()
                 } else {
                     self?.announce("The keychain couldn't update this sign-in. It will be used for this session.")
@@ -540,7 +570,7 @@ extension Browser {
         // on their tabs wait too (followPeek brings one back when it's shown).
         let onScreen = visibleTabIDs.contains(tab.id)
             || (anyTab(for: webView) == nil && (tab === peekTab ? peekInFront
-                                                : !allPeekPages.contains { $0 === tab }))
+                    : !allPeekPages.contains { $0 === tab }))
         let outcome: String
         if onScreen, !tab.isBlank {
             outcome = tab.recoverFromCrash(end) ? "loaded again" : "kept dying, left for Try again"
@@ -548,7 +578,10 @@ extension Browser {
             tab.stale = true
             outcome = "loaded again when shown"
         }
-        Self.pageLog.error("A page's process ended (\(end.name, privacy: .public)) on \(host, privacy: .private): \(outcome, privacy: .public)")
+        Self.pageLog
+            .error(
+                "A page's process ended (\(end.name, privacy: .public)) on \(host, privacy: .private): \(outcome, privacy: .public)"
+            )
     }
 }
 

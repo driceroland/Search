@@ -73,7 +73,7 @@ struct DeveloperNetworkHeaderColumnsSheet: View {
                             Toggle(DeveloperNetworkListColumn.title(forHeader: name), isOn: Binding(get: {
                                 options.headerColumns.contains(name)
                             }, set: { on in options.showHeaderColumn(name, on) }))
-                            .toggleStyle(.developerCheckbox)
+                                .toggleStyle(.developerCheckbox)
                             Spacer(minLength: 0)
                             if options.customHeaders.contains(name) {
                                 Button {

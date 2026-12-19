@@ -45,17 +45,21 @@ final class ExtensionPopupSizingTests: XCTestCase {
 
     private func scrollbarDoesNotBecomeThePopupsExplicitWidth() async throws {
         let (web, window) = try await page("""
-            html { overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; }
-            footer { width: 400px; padding: 10px; }
-            """, "<footer>Translation options</footer>")
+        html { overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; }
+        footer { width: 400px; padding: 10px; }
+        """, "<footer>Translation options</footer>")
         defer { window.close() }
-        let viewport = try await web.evaluateJavaScript("[innerWidth, document.documentElement.clientWidth]") as? [Double]
+        let viewport = try await web
+            .evaluateJavaScript("[innerWidth, document.documentElement.clientWidth]") as? [Double]
         XCTAssertEqual(viewport, [25, 10], "the fixture must reserve space for a scrollbar")
         for _ in 0..<3 {
             let size = try await measure(web)
             XCTAssertEqual(size[0], 435, "the footer, not the scrollbar-reduced viewport, determines the width")
         }
-        let fits = try await web.evaluateJavaScript("document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.documentElement.scrollHeight <= document.documentElement.clientHeight") as? Bool
+        let fits = try await web
+            .evaluateJavaScript(
+                "document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.documentElement.scrollHeight <= document.documentElement.clientHeight"
+            ) as? Bool
         XCTAssertEqual(fits, true, "the scrollbar must not hide the footer")
         let reach = try await web.evaluateJavaScript("\(ExtensionPopup.reach)('width')") as? Double
         XCTAssertEqual(reach, 435)
@@ -70,8 +74,8 @@ final class ExtensionPopupSizingTests: XCTestCase {
     private func explicitWidthCanShrinkAndGrowWithScrollbars() async throws {
         for doctype in [true, false] {
             let (web, window) = try await page("""
-                html { width: 360px; overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; }
-                """, "<p>Vault</p>", doctype: doctype)
+            html { width: 360px; overflow-y: scroll; } ::-webkit-scrollbar { width: 15px; }
+            """, "<p>Vault</p>", doctype: doctype)
             defer { window.close() }
             for width in [360, 280, 480, 280] {
                 _ = try await web.evaluateJavaScript("document.documentElement.style.width = '\(width)px'")
@@ -88,14 +92,23 @@ final class ExtensionPopupSizingTests: XCTestCase {
     }
 
     private func flexibleDelayedAndOversizedContent() async throws {
-        let (web, window) = try await page("#content { display:flex; }", "<div id=content><div style='width:240px;flex:none;height:80px'>Loading</div></div>")
+        let (web, window) = try await page(
+            "#content { display:flex; }",
+            "<div id=content><div style='width:240px;flex:none;height:80px'>Loading</div></div>"
+        )
         defer { window.close() }
         var size = try await measure(web)
         XCTAssertEqual(size, [240, 80])
-        _ = try await web.evaluateJavaScript("document.querySelector('#content').innerHTML = '<div style=\"width:460px;flex:none;height:200px\">Ready</div>'")
+        _ = try await web
+            .evaluateJavaScript(
+                "document.querySelector('#content').innerHTML = '<div style=\"width:460px;flex:none;height:200px\">Ready</div>'"
+            )
         size = try await measure(web)
         XCTAssertEqual(size, [460, 200])
-        _ = try await web.evaluateJavaScript("document.querySelector('#content').innerHTML = '<div style=\"width:1000px;flex:none;height:900px\">Large</div>'")
+        _ = try await web
+            .evaluateJavaScript(
+                "document.querySelector('#content').innerHTML = '<div style=\"width:1000px;flex:none;height:900px\">Large</div>'"
+            )
         size = try await measure(web)
         XCTAssertEqual(size, [800, 600])
     }
@@ -110,7 +123,10 @@ final class ExtensionPopupSizingTests: XCTestCase {
             let gap = try await web.evaluateJavaScript("innerWidth - document.documentElement.clientWidth")
             let bar = try XCTUnwrap(gap as? Double)
             XCTAssertEqual(size, [300 + bar, 600])
-            let fits = try await web.evaluateJavaScript("document.documentElement.scrollWidth <= document.documentElement.clientWidth") as? Bool
+            let fits = try await web
+                .evaluateJavaScript(
+                    "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
+                ) as? Bool
             XCTAssertEqual(fits, true, "the scroll bar must not push the list sideways")
         }
     }
@@ -133,12 +149,19 @@ final class ExtensionPopupSizingTests: XCTestCase {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 25, height: 25), configuration: config)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 25, height: 25),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 25, height: 25),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = web
         window.orderFrontRegardless()
-        web.loadHTMLString("\(doctype ? "<!doctype html>" : "")<style>body { margin:0 } \(css)</style>\(body)<script>window.ready=true</script>", baseURL: nil)
+        web.loadHTMLString(
+            "\(doctype ? "<!doctype html>" : "")<style>body { margin:0 } \(css)</style>\(body)<script>window.ready=true</script>",
+            baseURL: nil
+        )
         for _ in 0..<200 {
             if (try? await web.evaluateJavaScript("window.ready")) as? Bool == true { return (web, window) }
             try await Task.sleep(nanoseconds: 25_000_000)
@@ -176,7 +199,10 @@ private enum ScrollerStyleOverride {
 
     static func restore() {
         guard let original else { return }
-        method_setImplementation(class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!, original)
+        method_setImplementation(
+            class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!,
+            original
+        )
         Self.original = nil
         NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
     }

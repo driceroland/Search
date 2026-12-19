@@ -48,7 +48,12 @@ final class SuggestionRowWordsTests: XCTestCase {
         let elsewhere = Omnibox.Row.words(for: offer("example.com/x", "On iPhone", .elsewhere))
         XCTAssertEqual(elsewhere.lead, "example.com/x")
         XCTAssertEqual(elsewhere.after, "On iPhone")
-        let search = Omnibox.Row.words(for: Suggestion(key: "weather", title: "", url: URL(string: "https://example.com/?q=weather")!, kind: .search))
+        let search = Omnibox.Row.words(for: Suggestion(
+            key: "weather",
+            title: "",
+            url: URL(string: "https://example.com/?q=weather")!,
+            kind: .search
+        ))
         XCTAssertEqual(search.lead, "weather")
         XCTAssertNil(search.after)
     }

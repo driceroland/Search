@@ -197,7 +197,12 @@ struct CardSecret: Equatable, Codable, Sendable, CustomStringConvertible, Custom
         var out: [String: String] = [:]
         if kinds.contains("cc-number") { out["cc-number"] = number }
         if kinds.contains("cc-name") { out["cc-name"] = holder }
-        if kinds.contains("cc-given-name") { out["cc-given-name"] = names.count > 1 ? names.dropLast().joined(separator: " ") : holder }
+        if
+            kinds
+                .contains("cc-given-name")
+        {
+            out["cc-given-name"] = names.count > 1 ? names.dropLast().joined(separator: " ") : holder
+        }
         if kinds.contains("cc-family-name"), names.count > 1 { out["cc-family-name"] = names.last }
         if !kinds.isDisjoint(with: ["cc-exp", "cc-exp-month", "cc-exp-year"]) {
             out["cc-exp-month"] = expiry.monthText
@@ -234,14 +239,25 @@ struct SavedAddress: Identifiable, Equatable, Hashable, Codable, Sendable {
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let names = name.split(separator: " ").map(String.init)
         let out: [String: String] = [
-            "name": name, "given-name": names.count > 1 ? names.dropLast().joined(separator: " ") : name,
-            "family-name": names.count > 1 ? names.last ?? "" : "", "organization": organization,
-            "email": email, "tel": phone,
-            "tel-national": phone.replacingOccurrences(of: #"^\s*\+\d{1,3}[\s.\-]+"#, with: "", options: .regularExpression),
-            "street-address": lines.joined(separator: "\n"), "address-line1": lines.first ?? "",
+            "name": name,
+            "given-name": names.count > 1 ? names.dropLast().joined(separator: " ") : name,
+            "family-name": names.count > 1 ? names.last ?? "" : "",
+            "organization": organization,
+            "email": email,
+            "tel": phone,
+            "tel-national": phone.replacingOccurrences(
+                of: #"^\s*\+\d{1,3}[\s.\-]+"#,
+                with: "",
+                options: .regularExpression
+            ),
+            "street-address": lines.joined(separator: "\n"),
+            "address-line1": lines.first ?? "",
             "address-line2": lines.dropFirst().joined(separator: ", "),
-            "address-level2": city, "address-level1": region, "postal-code": postalCode,
-            "country": country.uppercased(), "country-name": countryName.isEmpty ? Self.countryName(country) : countryName,
+            "address-level2": city,
+            "address-level1": region,
+            "postal-code": postalCode,
+            "country": country.uppercased(),
+            "country-name": countryName.isEmpty ? Self.countryName(country) : countryName,
         ]
         return out.filter { !$0.value.isEmpty }
     }
@@ -264,8 +280,12 @@ struct SavedAddress: Identifiable, Equatable, Hashable, Codable, Sendable {
                 ? fields["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : fields[kind]
             guard let title = shown, !title.isEmpty else { return nil }
             let rest = [address.name, address.oneLine].filter { !$0.isEmpty && $0 != title }
-            return MeCard.Offer(id: "saved-" + address.id, title: title,
-                                detail: (rest + ["Saved in Search"]).joined(separator: " · "), fields: fields)
+            return MeCard.Offer(
+                id: "saved-" + address.id,
+                title: title,
+                detail: (rest + ["Saved in Search"]).joined(separator: " · "),
+                fields: fields
+            )
         }
         .prefix(4).map { $0 }
     }
@@ -308,8 +328,13 @@ final class MemoryShelf: CardShelf {
     func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
         guard CardNumber.valid(secret.number) else { return nil }
         // A new id each time, as the keychain's (KeychainShelf.keep).
-        let card = SavedCard(id: UUID().uuidString, brand: secret.brand, last4: secret.last4, expiry: secret.expiry,
-                             nickname: nickname)
+        let card = SavedCard(
+            id: UUID().uuidString,
+            brand: secret.brand,
+            last4: secret.last4,
+            expiry: secret.expiry,
+            nickname: nickname
+        )
         kept.removeAll { $0.card.id == id }
         kept.append((card, secret))
         return card
@@ -325,7 +350,8 @@ final class MemoryShelf: CardShelf {
 
     func keep(_ address: SavedAddress) -> Bool {
         guard !address.isEmpty else { return false }
-        if let at = places.firstIndex(where: { $0.id == address.id }) { places[at] = address } else { places.append(address) }
+        if let at = places.firstIndex(where: { $0.id == address.id }) { places[at] = address }
+        else { places.append(address) }
         return true
     }
 
@@ -374,7 +400,9 @@ final class KeychainShelf: CardShelf {
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         query[kSecUseAuthenticationContext as String] = silent()
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let rows = out as? [[String: Any]] else { return [] }
+        guard
+            SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+            let rows = out as? [[String: Any]] else { return [] }
         return rows.compactMap { row in
             guard let data = row[kSecAttrGeneric as String] as? Data else { return nil }
             return try? JSONDecoder().decode(SavedCard.self, from: data)
@@ -389,14 +417,21 @@ final class KeychainShelf: CardShelf {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         if let context { query[kSecUseAuthenticationContext as String] = context }
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        guard
+            SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+            let data = out as? Data else { return nil }
         return try? JSONDecoder().decode(CardSecret.self, from: data)
     }
 
     func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
         guard CardNumber.valid(secret.number), let data = try? JSONEncoder().encode(secret) else { return nil }
-        let card = SavedCard(id: UUID().uuidString, brand: secret.brand, last4: secret.last4, expiry: secret.expiry,
-                             nickname: nickname)
+        let card = SavedCard(
+            id: UUID().uuidString,
+            brand: secret.brand,
+            last4: secret.last4,
+            expiry: secret.expiry,
+            nickname: nickname
+        )
         guard let summary = try? JSONEncoder().encode(card) else { return nil }
         var item = base(cardService)
         item[kSecAttrAccount as String] = card.id
@@ -406,7 +441,12 @@ final class KeychainShelf: CardShelf {
         // Only ever behind the Mac's owner check, "when unlocked, this
         // device only": no access control, no card. A Mac with no password
         // can't hold such an item, and is told to set one (CardKeeper).
-        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .userPresence, nil)
+        guard let access = SecAccessControlCreateWithFlags(
+            nil,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            .userPresence,
+            nil
+        )
         else { return nil }
         item[kSecAttrAccessControl as String] = access
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { return nil }
@@ -429,7 +469,8 @@ final class KeychainShelf: CardShelf {
         var out: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return [] }
         let rows = (out as? [Data]) ?? (out as? Data).map { [$0] } ?? []
-        return rows.compactMap { try? JSONDecoder().decode(SavedAddress.self, from: $0) }.sorted { $0.oneLine < $1.oneLine }
+        return rows.compactMap { try? JSONDecoder().decode(SavedAddress.self, from: $0) }
+            .sorted { $0.oneLine < $1.oneLine }
     }
 
     func keep(_ address: SavedAddress) -> Bool {
@@ -493,16 +534,18 @@ enum CardGate {
     /// whole domain that also serves pages of anyone's: a frame of any other
     /// host is never offered a card, whatever its boxes say.
     static let paymentSites: [String] = [
-        "js.stripe.com",                        // Stripe Elements
-        "*.braintreegateway.com",               // Braintree hosted fields
-        "checkoutshopper-*.adyen.com",          // Adyen Web components
-        "js.checkout.com",                      // Checkout.com Frames
-        "www.paypal.com", "www.sandbox.paypal.com", // PayPal card fields
-        "web.squarecdn.com", "sandbox.web.squarecdn.com", // Square Web Payments
-        "js.mollie.com",                        // Mollie Components
-        "api.recurly.com",                      // Recurly hosted fields
-        "checkout.pci.shopifyinc.com",          // Shopify checkout's card frame
-        "core.spreedly.com",                    // Spreedly iFrame
+        "js.stripe.com", // Stripe Elements
+        "*.braintreegateway.com", // Braintree hosted fields
+        "checkoutshopper-*.adyen.com", // Adyen Web components
+        "js.checkout.com", // Checkout.com Frames
+        "www.paypal.com",
+        "www.sandbox.paypal.com", // PayPal card fields
+        "web.squarecdn.com",
+        "sandbox.web.squarecdn.com", // Square Web Payments
+        "js.mollie.com", // Mollie Components
+        "api.recurly.com", // Recurly hosted fields
+        "checkout.pci.shopifyinc.com", // Shopify checkout's card frame
+        "core.spreedly.com", // Spreedly iFrame
     ]
 
     /// A test run's extra payment origins (bench `cards`), to stand a local
@@ -510,7 +553,8 @@ enum CardGate {
     @MainActor static var testPaymentOrigins: Set<String> = []
 
     static func loopback(_ host: String?) -> Bool {
-        guard let host = host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { return false }
+        guard let host = host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        else { return false }
         return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".localhost")
     }
 
@@ -555,17 +599,30 @@ enum CardGate {
     /// Whether a box on `page` (in `frame`, nil for the page itself or a
     /// frame of its own origin) may be offered saved cards.
     /// `site`: the registrable domain behind a host.
-    static func offers(page: URL?, privateTab: Bool, agent: Bool, frame: Frame?, extra: Set<String> = [],
-                       site: (String) -> String) -> Bool {
-        guard !privateTab, !agent, let page, let pageHost = page.host()?.lowercased(), !pageHost.isEmpty,
-              secure(scheme: page.scheme, host: pageHost)
+    static func offers(
+        page: URL?,
+        privateTab: Bool,
+        agent: Bool,
+        frame: Frame?,
+        extra: Set<String> = [],
+        site: (String) -> String
+    ) -> Bool {
+        guard
+            !privateTab,
+            !agent,
+            let page,
+            let pageHost = page.host()?.lowercased(),
+            !pageHost.isEmpty,
+            secure(scheme: page.scheme, host: pageHost)
         else { return false }
         guard let frame else { return true }
         guard secure(scheme: frame.scheme, host: frame.host), !frame.host.isEmpty else { return false }
         // A frame over plain http in an https page: never.
         if page.scheme?.lowercased() == "https", frame.scheme.lowercased() != "https" { return false }
         if FormRelay.sameOrigin(scheme: frame.scheme, host: frame.host, port: frame.port, as: page) { return true }
-        if frame.scheme.lowercased() == page.scheme?.lowercased(), site(frame.host.lowercased()) == site(pageHost) { return true }
+        if
+            frame.scheme.lowercased() == page.scheme?.lowercased(),
+            site(frame.host.lowercased()) == site(pageHost) { return true }
         return payment(frame.host) || extra.contains(frame.origin)
     }
 }
@@ -600,8 +657,12 @@ enum CardProof {
     /// `done(context)` once proven, for the keychain to read with; nil for a
     /// cancel, a failure or a question already up.
     static func ask(_ site: String, reason: String, _ done: @escaping (LAContext?) -> Void) {
-        if let context = fresh(site) { done(context); return }
-        guard !asking else { done(nil); return }
+        if let context = fresh(site) { done(context)
+            return
+        }
+        guard !asking else { done(nil)
+            return
+        }
         watch()
         asking = true
         if Store.testing { asked += 1 }
@@ -646,12 +707,19 @@ enum CardProof {
         watching = true
         let spend: (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
         let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification] {
+        for name in [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification,
+        ] {
             workspace.addObserver(forName: name, object: nil, queue: .main, using: spend)
         }
         DistributedNotificationCenter.default().addObserver(
-            forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: spend)
+            forName: .init("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main,
+            using: spend
+        )
     }
 }
 

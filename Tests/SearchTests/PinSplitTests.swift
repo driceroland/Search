@@ -177,8 +177,11 @@ final class PinSplitTests: XCTestCase {
         browser.unpin(tabs[0])
         XCTAssertNil(tabs[0].pin)
         XCTAssertNil(tabs[1].pin, "the other comes out too")
-        XCTAssertEqual(browser.split(for: tabs[0])?.tabs, [tabs[0].id, tabs[1].id],
-                       "still a Split View among the tabs")
+        XCTAssertEqual(
+            browser.split(for: tabs[0])?.tabs,
+            [tabs[0].id, tabs[1].id],
+            "still a Split View among the tabs"
+        )
     }
 
     func testAnotherWindowShowsThePinnedPairAsAPair() {

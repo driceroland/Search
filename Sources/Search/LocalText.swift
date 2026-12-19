@@ -8,10 +8,13 @@ enum LocalText {
     static let largest = 5 << 20
 
     static func contents(of url: URL) -> Data? {
-        guard url.isFileURL,
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-              values.isRegularFile == true, let size = values.fileSize, size <= largest,
-              let data = try? Data(contentsOf: url, options: .mappedIfSafe)
+        guard
+            url.isFileURL,
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+            values.isRegularFile == true,
+            let size = values.fileSize,
+            size <= largest,
+            let data = try? Data(contentsOf: url, options: .mappedIfSafe)
         else { return nil }
         return isText(data) ? data : nil
     }

@@ -24,7 +24,13 @@ final class FoldIconsSwitchTests: XCTestCase {
 
     private func layout(_ tabs: TabsLayout) -> Preferences {
         let prefs = Shared.prefs
-        let previous = (prefs.tabsLayout, prefs.sideHides, prefs.foldsToIcons, prefs.narrowsToIcons, prefs.iconsTurnedByFold)
+        let previous = (
+            prefs.tabsLayout,
+            prefs.sideHides,
+            prefs.foldsToIcons,
+            prefs.narrowsToIcons,
+            prefs.iconsTurnedByFold
+        )
         restore = {
             prefs.foldsToIcons = false
             (prefs.tabsLayout, prefs.sideHides, prefs.narrowsToIcons) = (previous.0, previous.1, previous.3)

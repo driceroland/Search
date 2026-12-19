@@ -26,21 +26,31 @@ final class NoWindowsTests: XCTestCase {
         let frame = NSRect(x: 200, y: 200, width: 320, height: 200)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         // Deferred: its window in the window server is made on ordering in.
-        let panel = NSPanel(contentRect: frame, styleMask: [.titled, .nonactivatingPanel],
-                            backing: .buffered, defer: true)
+        let panel = NSPanel(
+            contentRect: frame,
+            styleMask: [.titled, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
         let popover = NSPopover()
         popover.animates = false
         popover.contentViewController = NSViewController()
         popover.contentViewController?.view = NSView(frame: NSRect(x: 0, y: 0, width: 80, height: 60))
-        defer { popover.close(); window.orderOut(nil); panel.orderOut(nil) }
+        defer { popover.close()
+            window.orderOut(nil)
+            panel.orderOut(nil)
+        }
 
         window.orderFront(nil)
         panel.makeKeyAndOrderFront(nil)
         // A fade back to full.
         window.alphaValue = 0.5
         window.alphaValue = 1
-        popover.show(relativeTo: NSRect(x: 0, y: 0, width: 10, height: 10),
-                     of: window.contentView!, preferredEdge: .maxY)
+        popover.show(
+            relativeTo: NSRect(x: 0, y: 0, width: 10, height: 10),
+            of: window.contentView!,
+            preferredEdge: .maxY
+        )
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
 
         let popoverWindow = popover.contentViewController?.view.window

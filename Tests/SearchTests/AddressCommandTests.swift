@@ -110,7 +110,10 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertEqual(AddressCommand.listed("priv tab", in: browser).first, .menu("file.newPrivateTab"))
         XCTAssertEqual(AddressCommand.listed("appear", in: browser).first, .page(.appearance))
         XCTAssertEqual(AddressCommand.listed("privacy", in: browser).first, .page(.privacy))
-        XCTAssertTrue(AddressCommand.listed("zoom", in: browser).starts(with: [.menu("view.zoomIn"), .menu("view.zoomOut")]))
+        XCTAssertTrue(AddressCommand.listed("zoom", in: browser).starts(with: [
+            .menu("view.zoomIn"),
+            .menu("view.zoomOut"),
+        ]))
         XCTAssertEqual(AddressCommand.menu("view.hide").title, "Hide Elements…")
         XCTAssertEqual(AddressCommand.menu("view.hide").key, ShortcutStore.shared.key(for: "view.hide")?.display)
         XCTAssertEqual(AddressCommand.page(.privacy).title, "Privacy Settings")
@@ -119,19 +122,28 @@ final class AddressCommandTests: XCTestCase {
         XCTAssertTrue(AddressCommand.listed("reload.com", in: browser).isEmpty)
         XCTAssertTrue(AddressCommand.listed("zo", in: browser).isEmpty)
         XCTAssertFalse(AddressCommand.listed("downloads", in: browser).contains(.menu("history.downloads")))
-        XCTAssertFalse(AddressCommand.listed("address", in: browser).contains(.menu("file.openAddress")), "the field is open")
+        XCTAssertFalse(
+            AddressCommand.listed("address", in: browser).contains(.menu("file.openAddress")),
+            "the field is open"
+        )
 
         // Hidden where the menu hides it: a feature off, no page, no pair.
         prefs.splitView = false
         XCTAssertFalse(AddressCommand.listed("split", in: browser).contains(.menu("tabs.split")))
         prefs.splitView = true
         XCTAssertTrue(AddressCommand.listed("split", in: browser).contains(.menu("tabs.split")))
-        XCTAssertFalse(AddressCommand.listed("swap pages", in: browser).contains(.menu("tabs.swapSplit")), "no pair on screen")
+        XCTAssertFalse(
+            AddressCommand.listed("swap pages", in: browser).contains(.menu("tabs.swapSplit")),
+            "no pair on screen"
+        )
         prefs.ai = false
         XCTAssertTrue(AddressCommand.listed("summarize", in: browser).isEmpty)
         let captures = prefs.capturesPages
         prefs.capturesPages = false
-        XCTAssertFalse(AddressCommand.listed("capture", in: browser).contains(.menu("view.capture")), "Capture pages off")
+        XCTAssertFalse(
+            AddressCommand.listed("capture", in: browser).contains(.menu("view.capture")),
+            "Capture pages off"
+        )
         prefs.capturesPages = true
         XCTAssertTrue(AddressCommand.listed("capture", in: browser).contains(.menu("view.capture")))
         prefs.capturesPages = captures

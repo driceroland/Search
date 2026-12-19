@@ -61,16 +61,27 @@ enum AISignIn {
     /// The callback, about to load in `tab`: taken — true — when it is the
     /// flow's. The tab is closed once the key is kept.
     static func intercept(_ url: URL, mainFrame: Bool, in tab: Tab?, browser: Browser) -> Bool {
-        guard AI.shipped || Store.testing,
-              url.scheme?.lowercased() == "https", url.host()?.lowercased() == callback.host(),
-              url.path == callback.path, mainFrame,
-              let flow, let tab, tab.id == flow.tab
+        guard
+            AI.shipped || Store.testing,
+            url.scheme?.lowercased() == "https",
+            url.host()?.lowercased() == callback.host(),
+            url.path == callback.path,
+            mainFrame,
+            let flow,
+            let tab,
+            tab.id == flow.tab
         else { return false }
         self.flow = nil
-        let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value ?? ""
+        let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?
+            .value ?? ""
         // Sent here by openrouter.ai, and not by a page the tab wandered to.
         let from = (tab.built?.url ?? tab.pageAddress)?.host()?.lowercased()
-        guard Date().timeIntervalSince(flow.started) < 600 else { return finish(false, "The sign-in took too long — try again.", tab, browser) }
+        guard Date().timeIntervalSince(flow.started) < 600 else { return finish(
+            false,
+            "The sign-in took too long — try again.",
+            tab,
+            browser
+        ) }
         guard from == site.host()?.lowercased(), !code.isEmpty, code.count < 1024 else {
             return finish(false, "The sign-in didn't come back from OpenRouter.", tab, browser)
         }
@@ -79,7 +90,12 @@ enum AISignIn {
                 let key = try await AIClient.shared.exchange(code: code, verifier: flow.verifier)
                 switch AIKeys.save(key, for: .openRouter) {
                 case .kept: _ = finish(true, nil, tab, browser)
-                case .unavailable: _ = finish(false, "This copy of Search can't keep keys (it isn't the signed release).", tab, browser)
+                case .unavailable: _ = finish(
+                        false,
+                        "This copy of Search can't keep keys (it isn't the signed release).",
+                        tab,
+                        browser
+                    )
                 case .failed: _ = finish(false, "The keychain refused the key.", tab, browser)
                 }
             } catch {

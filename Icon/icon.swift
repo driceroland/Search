@@ -68,18 +68,28 @@ func markPath(in plate: NSRect, fraction: CGFloat) -> NSBezierPath {
     var start = NSPoint.zero
     for (c, n) in svgCommands(markData) {
         switch c {
-        case "M": last = NSPoint(x: n[0], y: n[1]); start = last; path.move(to: pt(n[0], n[1]))
-        case "L": last = NSPoint(x: n[0], y: n[1]); path.line(to: pt(n[0], n[1]))
-        case "H": last.x = n[0]; path.line(to: pt(last.x, last.y))
-        case "V": last.y = n[0]; path.line(to: pt(last.x, last.y))
+        case "M": last = NSPoint(x: n[0], y: n[1])
+            start = last
+            path.move(to: pt(n[0], n[1]))
+        case "L": last = NSPoint(x: n[0], y: n[1])
+            path.line(to: pt(n[0], n[1]))
+        case "H": last.x = n[0]
+            path.line(to: pt(last.x, last.y))
+        case "V": last.y = n[0]
+            path.line(to: pt(last.x, last.y))
         case "C":
             var k = 0
             while k + 5 < n.count {
-                path.curve(to: pt(n[k + 4], n[k + 5]), controlPoint1: pt(n[k], n[k + 1]), controlPoint2: pt(n[k + 2], n[k + 3]))
+                path.curve(
+                    to: pt(n[k + 4], n[k + 5]),
+                    controlPoint1: pt(n[k], n[k + 1]),
+                    controlPoint2: pt(n[k + 2], n[k + 3])
+                )
                 last = NSPoint(x: n[k + 4], y: n[k + 5])
                 k += 6
             }
-        case "Z": path.close(); last = start
+        case "Z": path.close()
+            last = start
         default: break
         }
     }
@@ -117,14 +127,22 @@ func draw(_ size: CGFloat) -> NSImage {
 }
 
 func write(_ image: NSImage, to url: URL, pixels: Int) {
-    guard let tiff = image.tiffRepresentation,
-          let rep = NSBitmapImageRep(data: tiff)
+    guard
+        let tiff = image.tiffRepresentation,
+        let rep = NSBitmapImageRep(data: tiff)
     else { return }
     // The bitmap is asked for at the pixel size, whatever the screen thinks.
     let sized = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
-        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        bitmapDataPlanes: nil,
+        pixelsWide: pixels,
+        pixelsHigh: pixels,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
     )!
     sized.size = NSSize(width: pixels, height: pixels)
     NSGraphicsContext.saveGraphicsState()

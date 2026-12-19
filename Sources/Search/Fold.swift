@@ -257,8 +257,10 @@ extension Browser {
                 page.frame.width > size.width + 0.5 || page.frame.height > size.height + 0.5
             }
             guard !grown.isEmpty else {
-                guard CFAbsoluteTimeGetCurrent() < until,
-                      zip(pages, sizes).allSatisfy({ $0.frame.size == $1 }) else {
+                guard
+                    CFAbsoluteTimeGetCurrent() < until,
+                    zip(pages, sizes).allSatisfy({ $0.frame.size == $1 })
+                else {
                     pages.forEach { FoldCover.coming.remove($0) }
                     return
                 }
@@ -300,7 +302,12 @@ extension Browser {
         }
         if size.height > old.height {
             let tall = size.height - old.height
-            rects.append(CGRect(x: 0, y: page.isFlipped ? old.height : 0, width: min(old.width, size.width), height: tall))
+            rects.append(CGRect(
+                x: 0,
+                y: page.isFlipped ? old.height : 0,
+                width: min(old.width, size.width),
+                height: tall
+            ))
         }
         return rects
     }
@@ -406,13 +413,19 @@ extension Browser {
         // What comes over the whole window: the ⌃Tab switcher, the hidden
         // elements' list and a site's style (a click beside either puts it
         // away), Welcome and What's New.
-        if tabSwitcher.visible || reviewing || styling != nil || welcoming || newsShowing || iphoneAsking { return true }
+        if
+            tabSwitcher
+                .visible || reviewing || styling != nil || welcoming || newsShowing || iphoneAsking { return true }
         // The Find bar is a pill over one corner of the page: whatever a
         // click there would land on decides. Asking the window costs far more
         // than the flags above, so only while the bar is open.
-        if finding, let frame = window.contentView?.superview,
-           let hit = frame.hitTest(frame.convert(point, from: nil)),
-           hit !== page, !hit.isDescendant(of: page) {
+        if
+            finding,
+            let frame = window.contentView?.superview,
+            let hit = frame.hitTest(frame.convert(point, from: nil)),
+            hit !== page,
+            !hit.isDescendant(of: page)
+        {
             return true
         }
         return false
@@ -449,8 +462,10 @@ extension Browser {
         // Off the very edge, over something the page has to press there
         // (Airtable's button 6 points in): the page's, hover and all
         // (idea 1308). Plain page in the band stays covered (Gmail's rail).
-        if prefs.sideHides, (right ? size.width - point.x : point.x) >= Fold.trueEdge,
-           EdgeAsk.pageHas(window, at: point) == true { return false }
+        if
+            prefs.sideHides,
+            (right ? size.width - point.x : point.x) >= Fold.trueEdge,
+            EdgeAsk.pageHas(window, at: point) == true { return false }
         return true
     }
 }
@@ -480,9 +495,13 @@ enum EdgeAsk {
     /// is handed the move it was kept from, so it lights up under a pointer
     /// that hasn't moved since.
     static func ask(_ window: NSWindow, at point: NSPoint, then: (@MainActor () -> Void)? = nil) {
-        guard pageHas(window, at: point) == nil else { then?(); return }
+        guard pageHas(window, at: point) == nil else { then?()
+            return
+        }
         // One at a time, but not behind a page that never answers.
-        if out != nil, !late { next = (window, point); return }
+        if out != nil, !late { next = (window, point)
+            return
+        }
         out = (point, ProcessInfo.processInfo.systemUptime)
         ticket &+= 1
         let mine = ticket
@@ -490,11 +509,22 @@ enum EdgeAsk {
             if mine == ticket { out = nil }
             guard let window else { return }
             answer = (ObjectIdentifier(window), point, box)
-            if box != nil, let page = web as? PageView, page.covered,
-               let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
-                                             timestamp: ProcessInfo.processInfo.systemUptime,
-                                             windowNumber: window.windowNumber, context: nil,
-                                             eventNumber: 0, clickCount: 0, pressure: 0) {
+            if
+                box != nil,
+                let page = web as? PageView,
+                page.covered,
+                let move = NSEvent.mouseEvent(
+                    with: .mouseMoved,
+                    location: point,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    eventNumber: 0,
+                    clickCount: 0,
+                    pressure: 0
+                )
+            {
                 page.mouseMoved(with: move)
             }
             then?()
@@ -585,8 +615,13 @@ struct Fold: View {
     /// `y` is the pointer's height on the screen: a display beside this one
     /// may cover only part of the window's side.
     static func hiddenZone(_ window: NSWindow, right: Bool, at y: CGFloat) -> CGFloat {
-        hiddenZone(window: window.frame, screen: window.screen?.frame,
-                   screens: NSScreen.screens.map(\.frame), right: right, at: y)
+        hiddenZone(
+            window: window.frame,
+            screen: window.screen?.frame,
+            screens: NSScreen.screens.map(\.frame),
+            right: right,
+            at: y
+        )
     }
 
     /// The same from the frames alone, the window's, its screen's and every
@@ -596,8 +631,10 @@ struct Fold: View {
     /// on to it rather than stopping, and sailed past the 2 points (#1988).
     static func hiddenZone(window: CGRect, screen: CGRect?, screens: [CGRect], right: Bool, at y: CGFloat) -> CGFloat {
         guard let screen else { return hiddenEdge }
-        return hiddenZone(againstScreen: againstScreenEdge(window, screen: screen, right: right)
-            && !screenBeyond(screen, right: right, at: y, among: screens))
+        return hiddenZone(
+            againstScreen: againstScreenEdge(window, screen: screen, right: right)
+                && !screenBeyond(screen, right: right, at: y, among: screens)
+        )
     }
 
     /// Whether one of `screens` lies just past `screen`'s `right` (or left)
@@ -678,8 +715,14 @@ struct Fold: View {
     /// pointer is over it (`width`, the titles'), or something of the
     /// column's own holds it. Nothing moves down the column as they open
     /// (SideBar keeps the icons' places), so the hand stays on its tile.
-    static func iconsOpen(opened: Bool, over: Bool, distance: CGFloat, width: CGFloat,
-                          pressed: Int, holding: Bool) -> Bool {
+    static func iconsOpen(
+        opened: Bool,
+        over: Bool,
+        distance: CGFloat,
+        width: CGFloat,
+        pressed: Int,
+        holding: Bool
+    ) -> Bool {
         if opened { return holding || (over && distance >= 0 && distance < width) }
         return over && distance >= 0 && distance < Metrics.iconColumn && edgeBrings(pressed: pressed)
     }
@@ -767,46 +810,69 @@ struct Fold: View {
                     // it does beside the page's card (see CardEdge), or its
                     // own white where the page is no card.
                     // Away exactly when the lights are, which ride with it.
-                    SideBar(browser: browser, prefs: prefs, onFrame: browser.asCards || floating,
-                            corner: floating ? Metrics.cardRadius : 0, onDrag: { [pointer, onDrag] width in
-                        pointer.edgeHeld = width != nil
-                        onDrag(width)
-                    })
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .modifier(FoldShadow(x: onRight ? -4 : 4, behind: true,
-                                             strength: browser.folded && browser.peeking || prefs.iconsOpened ? 1 : 0,
-                                             // Opened over the page from icons, a ground of its own
-                                             // whatever lies behind the column at rest.
-                                             ground: prefs.iconsOpened || browser.columnGround && !(browser.homeBehindChrome && !browser.folded),
-                                             corner: floating ? Metrics.cardRadius : 0))
-                        // Folded away beside a page that is a card, the
-                        // page has the whole window, and the column comes
-                        // out over it as a card of its own, as Arc's does:
-                        // clear of the window's edges, its corners round.
-                        .padding(onRight ? .trailing : .leading, floating ? Metrics.cardGap : 0)
-                        .padding(.vertical, floating ? Metrics.cardGap : 0)
-                        // Faded rather than slid under Reduce Motion with
-                        // Slide the column in and out on (Browser.moveColumn).
-                        .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
-                            column.opacity(lightsOff && Motion.fadesColumn ? 0 : 1)
+                    SideBar(
+                        browser: browser,
+                        prefs: prefs,
+                        onFrame: browser.asCards || floating,
+                        corner: floating ? Metrics.cardRadius : 0,
+                        onDrag: { [pointer, onDrag] width in
+                            pointer.edgeHeld = width != nil
+                            onDrag(width)
                         }
-                        .modifier(PixelOffset(offset: CGSize(width: columnOffset, height: 0), scale: displayScale))
-                        // The window's buttons ride the column's own frames:
-                        // on an animation of Core Animation's they ran ahead
-                        // of it by a frame or two each way (see LightsRide).
-                        .modifier(LightsRide(offset: columnOffset, inset: lightsInset, away: columnAway, rides: ridesLights))
-                        .allowsHitTesting(!lightsOff)
-                        .transition(.move(edge: onRight ? .trailing : .leading))
+                    )
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .modifier(
+                        FoldShadow(
+                            x: onRight ? -4 : 4,
+                            behind: true,
+                            strength: browser.folded && browser.peeking || prefs
+                                .iconsOpened ? 1 : 0,
+                            // Opened over the page from icons, a ground of its own
+                            // whatever lies behind the column at rest.
+                            ground: prefs.iconsOpened || browser
+                                .columnGround && !(browser.homeBehindChrome && !browser.folded),
+                            corner: floating ? Metrics.cardRadius : 0
+                        )
+                    )
+                    // Folded away beside a page that is a card, the
+                    // page has the whole window, and the column comes
+                    // out over it as a card of its own, as Arc's does:
+                    // clear of the window's edges, its corners round.
+                    .padding(onRight ? .trailing : .leading, floating ? Metrics.cardGap : 0)
+                    .padding(.vertical, floating ? Metrics.cardGap : 0)
+                    // Faded rather than slid under Reduce Motion with
+                    // Slide the column in and out on (Browser.moveColumn).
+                    .animation(Motion.fadesColumn ? .easeInOut(duration: Motion.fade) : nil) { column in
+                        column.opacity(lightsOff && Motion.fadesColumn ? 0 : 1)
+                    }
+                    .modifier(PixelOffset(offset: CGSize(width: columnOffset, height: 0), scale: displayScale))
+                    // The window's buttons ride the column's own frames:
+                    // on an animation of Core Animation's they ran ahead
+                    // of it by a frame or two each way (see LightsRide).
+                    .modifier(LightsRide(
+                        offset: columnOffset,
+                        inset: lightsInset,
+                        away: columnAway,
+                        rides: ridesLights
+                    ))
+                    .allowsHitTesting(!lightsOff)
+                    .transition(.move(edge: onRight ? .trailing : .leading))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                   alignment: onRight ? .trailing : .leading)
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity,
+                alignment: onRight ? .trailing : .leading
+            )
             // As the page beside it moves (see ContentView).
             .animation(Motion.glide, value: prefs.sidebar)
             .animation(Motion.glide, value: prefs.sidePosition)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity,
-               alignment: onRight ? .topTrailing : .topLeading)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity,
+            alignment: onRight ? .topTrailing : .topLeading
+        )
         .ignoresSafeArea()
         .onAppear {
             hideLights()
@@ -823,7 +889,8 @@ struct Fold: View {
             // Not a window a trade (Browsers.rehost) has given the other
             // browser since: its buttons and pointer are that one's.
             if Browsers.tradedAway(window, from: browser) { return }
-            window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask.contains(.fullScreen)
+            window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask
+                .contains(.fullScreen)
             pointer.window = window
             watch()
         })
@@ -988,8 +1055,12 @@ struct Fold: View {
     private func follow() {
         if !folding, opensIcons, let window = pointer.window, window.isVisible { return followIcons(in: window) }
         guard folding, let window = pointer.window, window.isVisible else { return pass() }
-        guard Fold.edgeWatched(sidebar: prefs.sidebar, hides: prefs.sideHides,
-                               staysPut: prefs.foldStaysPut, peeking: browser.peeking)
+        guard Fold.edgeWatched(
+            sidebar: prefs.sidebar,
+            hides: prefs.sideHides,
+            staysPut: prefs.foldStaysPut,
+            peeking: browser.peeking
+        )
         else { return pass() }
         let screen = NSEvent.mouseLocation
         let point = window.convertPoint(fromScreen: screen)
@@ -1021,7 +1092,9 @@ struct Fold: View {
             && NSEvent.pressedMouseButtons == 0
             && Fold.flung(from: last, to: point, size: size, right: onRight)
             && !Fold.againstScreenEdge(window, right: onRight)
-            && last.map { NSWindow.windowNumber(at: window.convertPoint(toScreen: $0), belowWindowWithWindowNumber: 0) } == window.windowNumber
+            && last
+            .map { NSWindow.windowNumber(at: window.convertPoint(toScreen: $0), belowWindowWithWindowNumber: 0) } ==
+            window.windowNumber
         if flung { pointer.flungUntil = now + Fold.flingHold }
         // Flung out, the column waits a moment for the pointer to come back,
         // while it is still beside the window on that side.
@@ -1050,21 +1123,31 @@ struct Fold: View {
                 || (onWindow && inWindow && distance < reach)
             if over != inside { inside = over }
             peek(over)
-        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight, at: screen.y) : Fold.edge),
-                  // Not with the button held: a drag in the page, a text
-                  // selection or Airtable's own sidebar edge pulled, came
-                  // to the edge and the column slid out over it mid-drag.
-                  Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons),
-                  // In full screen, not from the corner where macOS brings
-                  // the window's buttons down with the menu bar: the column
-                  // came out over them there, on the way to the red one (#241).
-                  !(prefs.sidebar && window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner) {
+        } else if
+            inWindow,
+            distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(
+                window,
+                right: onRight,
+                at: screen.y
+            ) : Fold.edge),
+            // Not with the button held: a drag in the page, a text
+            // selection or Airtable's own sidebar edge pulled, came
+            // to the edge and the column slid out over it mid-drag.
+            Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons),
+            // In full screen, not from the corner where macOS brings
+            // the window's buttons down with the menu bar: the column
+            // came out over them there, on the way to the red one (#241).
+            !(prefs.sidebar && window.styleMask.contains(.fullScreen) && size.height - point.y < Fold
+                .fullScreenCorner)
+        {
             // Ask what's under the pointer only when the column's window
             // isn't in front: another app's window over it shouldn't bring
             // it out. In front, a window manager's floating panel can
             // cover the screen's outermost points without covering the column,
             // so position decides, even with picture in picture over the edge.
-            guard frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
+            guard
+                frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window
+                    .windowNumber
             else { return pass() }
             if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
             // Off the very edge of a column hidden for good: ask the page
@@ -1088,8 +1171,10 @@ struct Fold: View {
             // the fling started the wait again with every move. Not with the
             // Dock hidden on that side, which the same push brings out.
             let further = NSPoint(x: screen.x + (onRight ? 1 : -1), y: screen.y)
-            if NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
-                || Fold.dockHides(right: onRight) {
+            if
+                NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
+                || Fold.dockHides(right: onRight)
+            {
                 arrive(resting: true)
             } else {
                 pass()
@@ -1116,12 +1201,19 @@ struct Fold: View {
         // Not from the corner where full screen brings the window's buttons.
         let corner = window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner
         let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
-        let open = Fold.iconsOpen(opened: prefs.iconsOpened, over: inWindow && !corner && (front || top == window.windowNumber),
-                                  distance: distance, width: prefs.columnWidth, pressed: NSEvent.pressedMouseButtons,
-                                  holding: onOwnPanel || popup || holding || pointer.edgeHeld
-                                      || browser.editingTab != nil || Bench.iconsHeld)
+        let open = Fold.iconsOpen(
+            opened: prefs.iconsOpened,
+            over: inWindow && !corner && (front || top == window.windowNumber),
+            distance: distance,
+            width: prefs.columnWidth,
+            pressed: NSEvent.pressedMouseButtons,
+            holding: onOwnPanel || popup || holding || pointer.edgeHeld
+                || browser.editingTab != nil || Bench.iconsHeld
+        )
         if open {
-            if let leaving { leaving.cancel(); self.leaving = nil }
+            if let leaving { leaving.cancel()
+                self.leaving = nil
+            }
             // A hover's answer, not a slide: the hand is already on its tile,
             // and the titles are out within a frame or two of it.
             if !prefs.iconsOpened { withAnimation(Motion.quick) { prefs.iconsOpened = true } }
@@ -1287,8 +1379,14 @@ struct Fold: View {
     /// column's own spring (Motion.fold, in Core Animation's terms) — from
     /// wherever they are, when the pointer turns back halfway. `up` sends
     /// the strip's lights off the top edge.
-    static func slide(_ bar: NSView, off: Bool, by width: CGFloat, up: Bool = false,
-                      right: Bool = false, inset: CGSize = .zero) {
+    static func slide(
+        _ bar: NSView,
+        off: Bool,
+        by width: CGFloat,
+        up: Bool = false,
+        right: Bool = false,
+        inset: CGSize = .zero
+    ) {
         slides += 1
         let turn = slides
         guard let layer = bar.layer else {
@@ -1397,11 +1495,18 @@ private struct LightsRide: ViewModifier, Animatable {
 
     var animatableData: AnimatablePair<CGFloat, CGSize.AnimatableData> {
         get { AnimatablePair(offset, inset.animatableData) }
-        set { offset = newValue.first; inset.animatableData = newValue.second }
+        set { offset = newValue.first
+            inset.animatableData = newValue.second
+        }
     }
 
     func body(content: Content) -> some View {
-        content.background(LightsRider(offset: offset, inset: inset, hidden: abs(offset) >= abs(away) - 0.5, rides: rides))
+        content.background(LightsRider(
+            offset: offset,
+            inset: inset,
+            hidden: abs(offset) >= abs(away) - 0.5,
+            rides: rides
+        ))
     }
 
     /// The buttons' bar at `offset`, out of sight once wholly off the edge.
@@ -1439,8 +1544,11 @@ private struct LightsRider: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Rider() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        guard rides, let window = view.window, !window.styleMask.contains(.fullScreen),
-              let bar = window.standardWindowButton(.closeButton)?.superview else { return }
+        guard
+            rides,
+            let window = view.window,
+            !window.styleMask.contains(.fullScreen),
+            let bar = window.standardWindowButton(.closeButton)?.superview else { return }
         LightsRide.place(bar, offset: offset, inset: inset, hidden: hidden)
     }
 
@@ -1593,7 +1701,9 @@ struct LoadingLine: NSViewRepresentable {
             guard next !== web || (next == nil && !watched.isEmpty) else { return }
             watched = []
             web = next
-            guard let next else { show(false, 0, animated: false); return }
+            guard let next else { show(false, 0, animated: false)
+                return
+            }
             let changed: (WKWebView) -> Void = { [weak self] web in
                 MainActor.assumeIsolated { self?.show(Self.loading(web), web.estimatedProgress, animated: true) }
             }

@@ -27,7 +27,9 @@ final class RowCarryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -99,19 +101,26 @@ final class RowCarryTests: XCTestCase {
         let window = makeWindow(browser)
         try await settle()
         // five's middle: 132.
-        let path = Array(stride(from: CGFloat(132), through: 10, by: -2)) + Array(stride(from: CGFloat(12), through: 132, by: 2))
+        let path = Array(stride(from: CGFloat(132), through: 10, by: -2)) + Array(stride(
+            from: CGFloat(12),
+            through: 132,
+            by: 2
+        ))
         try await send(.leftMouseDown, at: point(y: path[0], in: window), in: window)
         for (n, y) in path.enumerated() {
             try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
             try await Task.sleep(for: .milliseconds(20))
-            guard n % 3 == 0, let view = window.contentView,
-                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            guard
+                n % 3 == 0,
+                let view = window.contentView,
+                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
             view.cacheDisplay(in: view.bounds, to: rep)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
             NSColor.systemRed.setFill()
             NSRect(x: 0, y: view.bounds.height - Metrics.strip - y - 0.5, width: 8, height: 1).fill()
-            NSRect(x: view.bounds.width - 8, y: view.bounds.height - Metrics.strip - y - 0.5, width: 8, height: 1).fill()
+            NSRect(x: view.bounds.width - 8, y: view.bounds.height - Metrics.strip - y - 0.5, width: 8, height: 1)
+                .fill()
             NSGraphicsContext.restoreGraphicsState()
             try rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: String(format: "%@/%03d.png", folder, n)))
@@ -119,7 +128,6 @@ final class RowCarryTests: XCTestCase {
         try await send(.leftMouseUp, at: point(y: path.last!, in: window), in: window)
         try await settle()
     }
-
 
     /// Carried down off the row across the top, the tab goes with the hand
     /// in a window of its own, and comes back to its row on the way back.
@@ -130,8 +138,12 @@ final class RowCarryTests: XCTestCase {
         browser.prefs.sidebar = false
         browser.select(browser.tabs[4])
         let shots = ProcessInfo.processInfo.environment["ROW_CARRY_SHOTS"]
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TabBar(browser: browser))
         window.orderFrontRegardless()
@@ -410,8 +422,12 @@ final class RowCarryTests: XCTestCase {
 
     private func makeTopRow(_ browser: Browser) throws -> NSWindow {
         browser.prefs.sidebar = false
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TabBar(browser: browser))
         window.orderFrontRegardless()
@@ -443,8 +459,12 @@ final class RowCarryTests: XCTestCase {
         browser.prefs.tabsGive = true
         browser.prefs.sidebar = false
         let order = browser.tabs.map(\.id)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: Metrics.strip),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: TabBar(browser: browser))
         window.orderFrontRegardless()
@@ -497,8 +517,12 @@ final class RowCarryTests: XCTestCase {
     }
 
     private func makeWindow(_ browser: Browser) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 400),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 400),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         window.orderFrontRegardless()
@@ -518,8 +542,14 @@ final class RowCarryTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

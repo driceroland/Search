@@ -94,37 +94,68 @@ final class TabGroupDropTests: XCTestCase {
                 group.id: GroupDropFrame(group: group.id, rect: rect(-40, 20)),
                 first: GroupDropFrame(group: group.id, tab: first, rect: rect(-10, 30)),
                 last: GroupDropFrame(group: group.id, tab: last, rect: rect(30, 80)),
-                source: GroupDropFrame(group: group.id, tab: source, rect: rect(120, 30))
+                source: GroupDropFrame(group: group.id, tab: source, rect: rect(120, 30)),
             ]
             for (position, target) in [
                 (-30.0, GroupDropTarget(group: group.id)),
                 (-5.0, GroupDropTarget(group: group.id, member: first)),
                 (25.0, GroupDropTarget(group: group.id, member: last)),
-                (100.0, GroupDropTarget(group: group.id, member: last, after: true))
+                (100.0, GroupDropTarget(group: group.id, member: last, after: true)),
             ] {
-                XCTAssertEqual(GroupDropFrames.resolve(point(position), frames: frames, groups: [group],
-                                                       excluding: source, vertical: vertical), target)
+                XCTAssertEqual(GroupDropFrames.resolve(
+                    point(position),
+                    frames: frames,
+                    groups: [group],
+                    excluding: source,
+                    vertical: vertical
+                ), target)
             }
-            XCTAssertNil(GroupDropFrames.resolve(point(140), frames: frames, groups: [group],
-                                                 excluding: source, vertical: vertical))
+            XCTAssertNil(GroupDropFrames.resolve(
+                point(140),
+                frames: frames,
+                groups: [group],
+                excluding: source,
+                vertical: vertical
+            ))
             var collapsed = group
             collapsed.collapsed = true
-            XCTAssertEqual(GroupDropFrames.resolve(point(40), frames: frames, groups: [collapsed],
-                                                    excluding: source, vertical: vertical), GroupDropTarget(group: group.id))
+            XCTAssertEqual(
+                GroupDropFrames.resolve(
+                    point(40),
+                    frames: frames,
+                    groups: [collapsed],
+                    excluding: source,
+                    vertical: vertical
+                ),
+                GroupDropTarget(group: group.id)
+            )
         }
     }
 
     func testLineAndDestinationAtTheGroupBoundary() {
         let group = TabGroup(id: UUID(), name: "Work", collapsed: false)
         let member = UUID(), loose = UUID()
-        let frames = [group.id: GroupDropFrame(group: group.id, rect: CGRect(x: 0, y: 0, width: 100, height: 24)),
-                      member: GroupDropFrame(group: group.id, tab: member, rect: CGRect(x: 0, y: 32, width: 100, height: 28))]
+        let frames = [
+            group.id: GroupDropFrame(group: group.id, rect: CGRect(x: 0, y: 0, width: 100, height: 24)),
+            member: GroupDropFrame(
+                group: group.id,
+                tab: member,
+                rect: CGRect(x: 0, y: 32, width: 100, height: 28)
+            ),
+        ]
         func resolve(_ x: CGFloat, _ y: CGFloat) -> RowPlacement? {
-            RowDropLayout(vertical: true, groups: [group], frames: frames, loose: [loose: CGRect(x: 0, y: 72, width: 100, height: 28)])
-                .resolve(at: CGPoint(x: x, y: y), memberInset: 14)
+            RowDropLayout(
+                vertical: true,
+                groups: [group],
+                frames: frames,
+                loose: [loose: CGRect(x: 0, y: 72, width: 100, height: 28)]
+            )
+            .resolve(at: CGPoint(x: x, y: y), memberInset: 14)
         }
-        let inside = RowPlacement(destination: .member(.init(group: group.id, member: member)),
-                                  line: .init(id: member, after: false, depth: 1))
+        let inside = RowPlacement(
+            destination: .member(.init(group: group.id, member: member)),
+            line: .init(id: member, after: false, depth: 1)
+        )
         let outside = RowPlacement(destination: .loose(before: loose), line: .init(id: loose, after: false))
         XCTAssertEqual(resolve(50, 30), inside, "the whole gap above a member works")
         XCTAssertEqual(resolve(6, 40), outside, "the gutter alongside it")

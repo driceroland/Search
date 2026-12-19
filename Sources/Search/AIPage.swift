@@ -41,10 +41,15 @@ enum AIPage {
     static func read(_ tab: Tab) async -> Read? {
         guard let web = tab.built else { return nil }
         let value: Any? = await withCheckedContinuation { done in
-            web.evaluateJavaScript(script, in: nil, in: Web.world) { result in done.resume(returning: try? result.get()) }
+            web
+                .evaluateJavaScript(script, in: nil, in: Web.world) { result in
+                    done.resume(returning: try? result.get())
+                }
         }
-        guard let found = value as? [String: Any], let text = found["text"] as? String,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard
+            let found = value as? [String: Any],
+            let text = found["text"] as? String,
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
         let title = String((found["title"] as? String ?? "").prefix(300))
         let links = Array((found["links"] as? [String] ?? []).prefix(400))
@@ -168,7 +173,9 @@ enum AIPage {
         for line in lines(pageText) {
             for phone in matches(phoneExpression, in: line) { pagePhones.insert(phone.filter(\.isNumber)) }
         }
-        if let host = read.url?.host()?.lowercased() { pageHosts.insert(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) }
+        if
+            let host = read.url?.host()?
+                .lowercased() { pageHosts.insert(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) }
 
         var found: [String] = []
         func note(_ item: String) { if !found.contains(item) { found.append(item) } }
@@ -179,8 +186,11 @@ enum AIPage {
                 var shown = place
                 while let last = shown.last, ".,;:!?".contains(last) { shown.removeLast() }
                 let written = shown.lowercased().hasPrefix("http") || shown.lowercased().hasPrefix("www.")
-                guard let host = host(of: shown), host.contains("."), host.rangeOfCharacter(from: .letters) != nil,
-                      !emails.contains(where: { $0.lowercased().hasSuffix("@" + host) })
+                guard
+                    let host = host(of: shown),
+                    host.contains("."),
+                    host.rangeOfCharacter(from: .letters) != nil,
+                    !emails.contains(where: { $0.lowercased().hasSuffix("@" + host) })
                 else { continue }
                 // A file's name ("config.json") is not a place to go.
                 let ending = host.split(separator: ".").last.map(String.init) ?? ""
@@ -198,8 +208,12 @@ enum AIPage {
         return found
     }
 
-    private static let emailExpression = try! NSRegularExpression(pattern: #"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"#)
-    private static let placeExpression = try! NSRegularExpression(pattern: #"(?:https?://|www\.)[^\s<>()\[\]"']+|\b(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}(?:/[^\s<>()\[\]"']*)?"#)
+    private static let emailExpression =
+        try! NSRegularExpression(pattern: #"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"#)
+    private static let placeExpression =
+        try! NSRegularExpression(
+            pattern: #"(?:https?://|www\.)[^\s<>()\[\]"']+|\b(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}(?:/[^\s<>()\[\]"']*)?"#
+        )
     private static let phoneExpression = try! NSRegularExpression(pattern: #"\+?\d[\d\s().\-]{6,}\d"#)
 
     /// Look-alikes made plain: full-width letters and digits, and the dots a
@@ -230,12 +244,55 @@ enum AIPage {
 
     /// What a file's name ends with, rather than a site's.
     private static let fileEndings: Set<String> = [
-        "json", "js", "ts", "md", "txt", "html", "htm", "css", "png", "jpg", "jpeg", "gif", "svg", "pdf", "csv", "xml",
-        "yml", "yaml", "py", "rb", "rs", "swift", "java", "kt", "cpp", "sh", "zip", "gz", "tar", "dmg", "pkg", "exe",
-        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "mp3", "mp4", "mov", "wav", "log", "plist", "ini", "toml",
+        "json",
+        "js",
+        "ts",
+        "md",
+        "txt",
+        "html",
+        "htm",
+        "css",
+        "png",
+        "jpg",
+        "jpeg",
+        "gif",
+        "svg",
+        "pdf",
+        "csv",
+        "xml",
+        "yml",
+        "yaml",
+        "py",
+        "rb",
+        "rs",
+        "swift",
+        "java",
+        "kt",
+        "cpp",
+        "sh",
+        "zip",
+        "gz",
+        "tar",
+        "dmg",
+        "pkg",
+        "exe",
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "ppt",
+        "pptx",
+        "mp3",
+        "mp4",
+        "mov",
+        "wav",
+        "log",
+        "plist",
+        "ini",
+        "toml",
     ]
 
-    nonisolated private static func matches(_ expression: NSRegularExpression, in text: String) -> [String] {
+    private nonisolated static func matches(_ expression: NSRegularExpression, in text: String) -> [String] {
         expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
             Range($0.range, in: text).map { String(text[$0]) }
         }

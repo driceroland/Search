@@ -99,13 +99,17 @@ final class MarkdownTests: XCTestCase {
     // MARK: - inline
 
     func testEmphasis() {
-        XCTAssertEqual(html("*a* **b** _c_ __d__ ~~e~~"),
-                       "<p><em>a</em> <strong>b</strong> <em>c</em> <strong>d</strong> <del>e</del></p>")
+        XCTAssertEqual(
+            html("*a* **b** _c_ __d__ ~~e~~"),
+            "<p><em>a</em> <strong>b</strong> <em>c</em> <strong>d</strong> <del>e</del></p>"
+        )
     }
 
     func testUnderscoresInsideWordsAndStarsInsideCodeStayPut() {
-        XCTAssertEqual(html("snake_case_name and `a*b*c` and 2 * 3 * 4"),
-                       "<p>snake_case_name and <code>a*b*c</code> and 2 * 3 * 4</p>")
+        XCTAssertEqual(
+            html("snake_case_name and `a*b*c` and 2 * 3 * 4"),
+            "<p>snake_case_name and <code>a*b*c</code> and 2 * 3 * 4</p>"
+        )
     }
 
     func testEscapedPunctuation() {
@@ -134,7 +138,10 @@ final class MarkdownTests: XCTestCase {
 
     func testNestedAndOrderedLists() {
         let out = html("3. three\n4. four\n   - inner\n   - more\n5. five")
-        XCTAssertEqual(out, "<ol start=\"3\"><li>three</li><li>four\n<ul><li>inner</li><li>more</li></ul></li><li>five</li></ol>")
+        XCTAssertEqual(
+            out,
+            "<ol start=\"3\"><li>three</li><li>four\n<ul><li>inner</li><li>more</li></ul></li><li>five</li></ol>"
+        )
     }
 
     func testCodeInsideAListItem() {
@@ -145,7 +152,10 @@ final class MarkdownTests: XCTestCase {
 
     func testTaskList() {
         let out = html("- [ ] todo\n- [x] done")
-        XCTAssertEqual(out, "<ul><li><input type=\"checkbox\" disabled> todo</li><li><input type=\"checkbox\" checked disabled> done</li></ul>")
+        XCTAssertEqual(
+            out,
+            "<ul><li><input type=\"checkbox\" disabled> todo</li><li><input type=\"checkbox\" checked disabled> done</li></ul>"
+        )
     }
 
     func testSentenceEndingInANumberIsNotAList() {
@@ -154,7 +164,10 @@ final class MarkdownTests: XCTestCase {
 
     func testTable() {
         let out = html("| Name | Cost |\n| :--- | ---: |\n| `a|b` | **1** |")
-        XCTAssertEqual(out, "<div class=\"office-wide\"><table><thead><tr><th style=\"text-align:left\">Name</th><th style=\"text-align:right\">Cost</th></tr></thead><tbody><tr><td style=\"text-align:left\"><code>a|b</code></td><td style=\"text-align:right\"><strong>1</strong></td></tr></tbody></table></div>")
+        XCTAssertEqual(
+            out,
+            "<div class=\"office-wide\"><table><thead><tr><th style=\"text-align:left\">Name</th><th style=\"text-align:right\">Cost</th></tr></thead><tbody><tr><td style=\"text-align:left\"><code>a|b</code></td><td style=\"text-align:right\"><strong>1</strong></td></tr></tbody></table></div>"
+        )
     }
 
     func testSetextHeadingsAndRules() {
@@ -191,19 +204,30 @@ final class MarkdownTests: XCTestCase {
     }
 
     func testCardTitleLinksWhereTheCardGoes() {
-        let out = html("<Card\n  title=\"Pricing\"\n  href=\"/pricing\"\n  icon=\"coins\"\n>\n  How it's billed.\n</Card>")
-        XCTAssertTrue(out.hasPrefix("<p class=\"office-part\"><a href=\"https://docs.example.test/pricing\"><strong>Pricing</strong></a></p>"))
+        let out =
+            html("<Card\n  title=\"Pricing\"\n  href=\"/pricing\"\n  icon=\"coins\"\n>\n  How it's billed.\n</Card>")
+        XCTAssertTrue(
+            out
+                .hasPrefix(
+                    "<p class=\"office-part\"><a href=\"https://docs.example.test/pricing\"><strong>Pricing</strong></a></p>"
+                )
+        )
         XCTAssertTrue(out.contains("<p>How it&#39;s billed.</p>"))
     }
 
     func testCalloutsBecomeQuotes() {
         let out = html("<Note>\n  Looking to chat? Visit [the app](https://app.test).\n</Note>")
-        XCTAssertEqual(out, "<blockquote>\n<p>Looking to chat? Visit <a href=\"https://app.test\">the app</a>.</p>\n</blockquote>")
+        XCTAssertEqual(
+            out,
+            "<blockquote>\n<p>Looking to chat? Visit <a href=\"https://app.test\">the app</a>.</p>\n</blockquote>"
+        )
     }
 
     func testInlineHtmlThatIsKnownIsKept() {
-        XCTAssertEqual(html("[<u>Markdown</u>](https://x.test) <kbd>⌘R</kbd> <span>plain</span>"),
-                       "<p><a href=\"https://x.test\"><u>Markdown</u></a> <kbd>⌘R</kbd> plain</p>")
+        XCTAssertEqual(
+            html("[<u>Markdown</u>](https://x.test) <kbd>⌘R</kbd> <span>plain</span>"),
+            "<p><a href=\"https://x.test\"><u>Markdown</u></a> <kbd>⌘R</kbd> plain</p>"
+        )
     }
 
     func testDetailsSurvive() {

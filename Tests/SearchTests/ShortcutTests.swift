@@ -22,9 +22,18 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testCommandSpaceCanBeAssignedToNewTabAndReloaded() throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-            modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
-            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: " ",
+            charactersIgnoringModifiers: " ",
+            isARepeat: false,
+            keyCode: 49
+        ))
         let combo = try XCTUnwrap(KeyCombo(event: event))
         XCTAssertEqual(combo, KeyCombo("space"))
         XCTAssertTrue(combo.isUsable)
@@ -59,8 +68,12 @@ final class ShortcutTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -77,10 +90,18 @@ final class ShortcutTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(ContentView.keyHooks[id])
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-            modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil,
-            characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: " ",
+            charactersIgnoringModifiers: " ",
+            isARepeat: false,
+            keyCode: 49
+        ))
         let count = browser.tabs.count
         XCTAssertTrue(take(event) === event, "unassigned ⌘Space is left alone")
         XCTAssertEqual(browser.tabs.count, count)
@@ -138,9 +159,18 @@ final class ShortcutTests: XCTestCase {
             browser.closeAll()
         }
         func event(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                timestamp: 0, windowNumber: 0, context: nil, characters: "v",
-                charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9))
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: "v",
+                charactersIgnoringModifiers: "v",
+                isARepeat: false,
+                keyCode: 9
+            ))
         }
         browser.prefs.splitView = true
         XCTAssertEqual(ModernKeys.binding(for: try event([]), in: browser)?.keys, ["V"])
@@ -159,14 +189,18 @@ final class ShortcutTests: XCTestCase {
         browser.newsShowing = false
         let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".html")
         try """
-            <title>Key test</title><select id="box"><option>Friday</option></select>
-            """.write(to: fixture, atomically: true, encoding: .utf8)
+        <title>Key test</title><select id="box"><option>Friday</option></select>
+        """.write(to: fixture, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: fixture) }
         let tab = browser.open(fixture, foreground: true)
         let web = tab.web
         let before = browser.prefs.singleKeyNavigation
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let root = try XCTUnwrap(window.contentView)
         let hosting = NSHostingView(rootView: ContentView(browser: browser))
@@ -180,14 +214,25 @@ final class ShortcutTests: XCTestCase {
             window.close()
             browser.closeAll()
         }
-        for _ in 0..<100 where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading {
+        for _ in 0..<100
+            where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading
+        {
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(ContentView.keyHooks[ObjectIdentifier(browser)])
         func closeKey(_ flags: NSEvent.ModifierFlags = [], repeat held: Bool = false) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                            context: nil, characters: "d", charactersIgnoringModifiers: "d", isARepeat: held, keyCode: 2))
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: "d",
+                charactersIgnoringModifiers: "d",
+                isARepeat: held,
+                keyCode: 2
+            ))
         }
         XCTAssertTrue(window.makeFirstResponder(web))
         browser.prefs.singleKeyNavigation = false
@@ -208,14 +253,14 @@ final class ShortcutTests: XCTestCase {
         // A page's own key handler (even added dynamically on window in bubble phase)
         // runs first and keeps the key when it calls preventDefault().
         _ = try await web.evaluateJavaScript("""
-            window.seen = [];
-            window.claim = true;
-            window.addEventListener('keydown', e => {
-              window.seen.push(e.key);
-              if (window.claim && e.key === 'd') e.preventDefault();
-              if (e.key === 'g') document.getElementById('box').focus();
-            }, false); true
-            """)
+        window.seen = [];
+        window.claim = true;
+        window.addEventListener('keydown', e => {
+          window.seen.push(e.key);
+          if (window.claim && e.key === 'd') e.preventDefault();
+          if (e.key === 'g') document.getElementById('box').focus();
+        }, false); true
+        """)
         web.keyDown(with: try closeKey())
         for _ in 0..<100 {
             if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
@@ -226,9 +271,18 @@ final class ShortcutTests: XCTestCase {
 
         // The preceding key moves focus into a form control inside WebKit.
         _ = try await web.evaluateJavaScript("window.seen = []; window.claim = false; true")
-        let focus = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: "g", charactersIgnoringModifiers: "g", isARepeat: false, keyCode: 5))
+        let focus = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "g",
+            charactersIgnoringModifiers: "g",
+            isARepeat: false,
+            keyCode: 5
+        ))
         web.keyDown(with: focus)
         web.keyDown(with: try closeKey())
         for _ in 0..<100 {
@@ -395,7 +449,10 @@ final class ShortcutTests: XCTestCase {
         store.assign(optionE, to: Command.recentTabs)
         XCTAssertEqual(ShortcutStore().key(for: Command.recentTabs), optionE)
         XCTAssertEqual(KeyCombo.recentSwitch(optionE, key: optionE), false)
-        XCTAssertEqual(KeyCombo.recentSwitch(KeyCombo("e", command: false, shift: true, option: true), key: optionE), true)
+        XCTAssertEqual(
+            KeyCombo.recentSwitch(KeyCombo("e", command: false, shift: true, option: true), key: optionE),
+            true
+        )
         XCTAssertNil(KeyCombo.recentSwitch(controlTab, key: optionE))
         XCTAssertEqual(store.recentHold, .option)
         XCTAssertTrue(store.recentHeld([.option, .shift]))
@@ -430,9 +487,18 @@ final class ShortcutTests: XCTestCase {
     }
 
     func testSpaceKeysReadPhysicalDigitsOnOtherLayouts() throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-            modifierFlags: [.control], timestamp: 0, windowNumber: 0, context: nil,
-            characters: "&", charactersIgnoringModifiers: "&", isARepeat: false, keyCode: 18))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.control],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "&",
+            charactersIgnoringModifiers: "&",
+            isARepeat: false,
+            keyCode: 18
+        ))
         XCTAssertEqual(KeyCombo(event: event), KeyCombo("1", command: false, control: true))
     }
 
@@ -463,8 +529,12 @@ final class ShortcutTests: XCTestCase {
         tab.show(InternalPage(.bookmarks))
         XCTAssertEqual(tab.page?.kind, .bookmarks)
         XCTAssertTrue(tab.canGoBack)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -526,8 +596,12 @@ final class ShortcutTests: XCTestCase {
         ShortcutStore.shared.resetAll()
         let browser = Browser(record: WindowRecord())
         let tab = try XCTUnwrap(browser.active)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -553,7 +627,10 @@ final class ShortcutTests: XCTestCase {
         for _ in 0..<100 where web.title != "input" || web.isLoading {
             try await Task.sleep(for: .milliseconds(20))
         }
-        _ = try await web.evaluateJavaScript("var i = document.getElementById('i'); i.focus(); i.setSelectionRange(11, 11); i.selectionStart")
+        _ = try await web
+            .evaluateJavaScript(
+                "var i = document.getElementById('i'); i.focus(); i.setSelectionRange(11, 11); i.selectionStart"
+            )
         XCTAssertTrue(window.makeFirstResponder(web))
         tab.typing = true
 
@@ -584,8 +661,12 @@ final class ShortcutTests: XCTestCase {
         ShortcutStore.shared.resetAll()
         let browser = Browser(record: WindowRecord())
         try XCTUnwrap(browser.active).show(InternalPage(.settings))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let root = try XCTUnwrap(window.contentView)
         let hosting = NSHostingView(rootView: ContentView(browser: browser))
@@ -610,9 +691,18 @@ final class ShortcutTests: XCTestCase {
         XCTAssertTrue(window.makeFirstResponder(editor))
 
         func key(_ flags: NSEvent.ModifierFlags, _ characters: String) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 9))
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: flags,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: 9
+            ))
         }
 
         XCTAssertNil(take(try key(.command, "v")))
@@ -645,10 +735,18 @@ final class ShortcutTests: XCTestCase {
         default: NSLeftArrowFunctionKey
         }
         let ch = String(UnicodeScalar(scalar)!)
-        return try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+        return try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
             modifierFlags: [.command, .numericPad, .function],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: ch, charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code))
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: ch,
+            charactersIgnoringModifiers: ch,
+            isARepeat: false,
+            keyCode: code
+        ))
     }
 
     func testPeekChoicePersistsAndInvalidValueKeepsDefault() {
@@ -677,11 +775,17 @@ final class ShortcutTests: XCTestCase {
         }
         let target = server.url("destination")
 
-        func policy(_ flags: NSEvent.ModifierFlags, type: WKNavigationType = .linkActivated,
-                    download: Bool = false) async -> WKNavigationActionPolicy {
+        func policy(
+            _ flags: NSEvent.ModifierFlags,
+            type: WKNavigationType = .linkActivated,
+            download: Bool = false
+        ) async -> WKNavigationActionPolicy {
             await withCheckedContinuation { continuation in
-                browser.webView(tab.web, decidePolicyFor: LinkAction(target, flags, type, download),
-                                preferences: WKWebpagePreferences()) { answer, _ in
+                browser.webView(
+                    tab.web,
+                    decidePolicyFor: LinkAction(target, flags, type, download),
+                    preferences: WKWebpagePreferences()
+                ) { answer, _ in
                     continuation.resume(returning: answer)
                 }
             }
@@ -742,7 +846,10 @@ final class ShortcutTests: XCTestCase {
         let target = URL(string: "https://example.com/peeked")!
         browser.prefs.peeksLinks = true
         browser.prefs.peekClick = .shift
-        XCTAssertFalse(browser.middlePeeks(target, from: tab, front: false), "Shift-click: the middle button opens a tab")
+        XCTAssertFalse(
+            browser.middlePeeks(target, from: tab, front: false),
+            "Shift-click: the middle button opens a tab"
+        )
         browser.prefs.peekClick = .middle
         XCTAssertFalse(browser.middlePeeks(target, from: tab, front: true), "⇧ middle still opens a tab in front")
         XCTAssertFalse(browser.middlePeeks(URL(string: "about:blank")!, from: tab, front: false))

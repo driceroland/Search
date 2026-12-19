@@ -16,15 +16,29 @@ final class ExtensionUpdateTests: XCTestCase {
         let extensions = Extensions.shared
         XCTAssertNil(extensions.answerForTests)
         XCTAssertFalse(NSApp.windows.contains { $0.isVisible && $0.canBecomeMain })
-        let deferred = await extensions.ask(install: "Synthetic update", wants: ["Read history"], icon: nil, updating: true)
+        let deferred = await extensions.ask(
+            install: "Synthetic update",
+            wants: ["Read history"],
+            icon: nil,
+            updating: true
+        )
         XCTAssertFalse(deferred)
 
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 600, height: 400),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 600, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.orderBack(nil)
         defer { window.close() }
-        let retry = Task { await extensions.ask(install: "Synthetic update", wants: ["Read history"], icon: nil, updating: true) }
+        let retry = Task { await extensions.ask(
+            install: "Synthetic update",
+            wants: ["Read history"],
+            icon: nil,
+            updating: true
+        ) }
         for _ in 0..<100 {
             if window.attachedSheet != nil { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -52,7 +66,8 @@ final class ExtensionUpdateTests: XCTestCase {
         let kept = [key, Extensions.retryKey, Extensions.failuresKey].map { ($0, Store.settings.object(forKey: $0)) }
         defer {
             for (name, value) in kept {
-                if let value { Store.settings.set(value, forKey: name) } else { Store.settings.removeObject(forKey: name) }
+                if let value { Store.settings.set(value, forKey: name) }
+                else { Store.settings.removeObject(forKey: name) }
             }
         }
         Store.settings.removeObject(forKey: Extensions.retryKey)
@@ -94,15 +109,29 @@ final class ExtensionUpdateTests: XCTestCase {
         // an hour on, the hourly tick (up to five minutes early against it) runs it.
         let recent = now.addingTimeInterval(-60)
         XCTAssertFalse(Extensions.updateDue(checked: recent, retry: now.addingTimeInterval(3600), now: now))
-        XCTAssertTrue(Extensions.updateDue(checked: recent, retry: now.addingTimeInterval(3600), now: now.addingTimeInterval(3600 - 30)))
-        XCTAssertFalse(Extensions.updateDue(checked: .distantPast, retry: now.addingTimeInterval(7200), now: now.addingTimeInterval(3600)))
+        XCTAssertTrue(Extensions.updateDue(
+            checked: recent,
+            retry: now.addingTimeInterval(3600),
+            now: now.addingTimeInterval(3600 - 30)
+        ))
+        XCTAssertFalse(Extensions.updateDue(
+            checked: .distantPast,
+            retry: now.addingTimeInterval(7200),
+            now: now.addingTimeInterval(3600)
+        ))
     }
 
     func testPendingUpdateIsNotStartedTwiceAndFailureAllowsRetry() async {
         _ = NSApplication.shared
         let extensions = Extensions.shared
-        let item = Installed(id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", name: "Synthetic update",
-                             version: "1", enabled: false, fromStore: true, permissions: [])
+        let item = Installed(
+            id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            name: "Synthetic update",
+            version: "1",
+            enabled: false,
+            fromStore: true,
+            permissions: []
+        )
         let started = expectation(description: "First update requested")
         let response = UpdateResponse()
         URLProtocol.registerClass(UpdateProtocol.self)

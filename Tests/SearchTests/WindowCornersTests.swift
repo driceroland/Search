@@ -23,9 +23,12 @@ final class WindowCornersTests: XCTestCase {
 
     private func window() -> NSWindow {
         _ = NSApplication.shared
-        return NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 600, height: 400),
-                        styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                        backing: .buffered, defer: false)
+        return NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 600, height: 400),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
     }
 
     func testSquareAndBackAtOnce() throws {

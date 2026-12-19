@@ -29,7 +29,7 @@ enum SiteCardPanel {
     static func isShown(in window: NSWindow?) -> Bool { panel?.parent === window }
 
     /// The tab the card that is up is about.
-    private(set) static weak var shownTab: Tab?
+    private(set) weak static var shownTab: Tab?
 
     // MARK: - a pin's square
 
@@ -61,14 +61,20 @@ enum SiteCardPanel {
     }
 
     private static func spot(_ frame: CGRect?, in window: NSWindow?) -> NSView? {
-        guard let window, let content = window.contentView, let frame,
-              frame.width > 0, frame.height > 0 else { return nil }
+        guard
+            let window,
+            let content = window.contentView,
+            let frame,
+            frame.width > 0,
+            frame.height > 0 else { return nil }
         let rect = content.isFlipped ? frame
             : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
         guard content.bounds.intersects(rect) else { return nil }
         let view = mark ?? Spot()
         mark = view
-        if view.superview !== content { view.removeFromSuperview(); content.addSubview(view) }
+        if view.superview !== content { view.removeFromSuperview()
+            content.addSubview(view)
+        }
         view.frame = rect
         return view
     }
@@ -140,8 +146,11 @@ enum SiteCardPanel {
         let rect = { (r: NSRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
         if let panel { out["card"] = rect(panel.frame) }
         if let window = browser.window ?? Links.window { out["window"] = rect(window.frame) }
-        if let window = browser.window ?? Links.window,
-           let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor, field.window != nil {
+        if
+            let window = browser.window ?? Links.window,
+            let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor,
+            field.window != nil
+        {
             out["field"] = rect(window.convertToScreen(field.convert(field.bounds, to: nil)))
         }
         return out
@@ -153,7 +162,7 @@ enum SiteCardPanel {
     /// throw it away several times as the edit begins, so the card follows
     /// the browser's edit rather than any one field, and stands under the one
     /// with the caret.
-    private static weak var anchor: NSView?
+    private weak static var anchor: NSView?
     private static var watching: [ObjectIdentifier: AnyCancellable] = [:]
     /// The address as the edit began with it.
     private static var original: String?
@@ -167,9 +176,15 @@ enum SiteCardPanel {
             .sink { [weak browser] editing, draft in
                 MainActor.assumeIsolated {
                     guard let browser else { return }
-                    guard let id = editing, !browser.renamingTab,
-                          let tab = browser.tabs.first(where: { $0.id == id }), tab.isWeb
-                    else { original = nil; hide(); return }
+                    guard
+                        let id = editing,
+                        !browser.renamingTab,
+                        let tab = browser.tabs.first(where: { $0.id == id }),
+                        tab.isWeb
+                    else { original = nil
+                        hide()
+                        return
+                    }
                     if original == nil {
                         // The edit began: the card comes up under the field once it
                         // is in its window.
@@ -212,8 +227,11 @@ enum SiteCardPanel {
     /// Where `field` is on the screen, when it is somewhere the card can hang
     /// from: in a window, shown, with a size, and inside the window's content.
     private static func spot(of field: NSView) -> NSRect? {
-        guard let window = field.window, !field.isHiddenOrHasHiddenAncestor, !field.bounds.isEmpty,
-              let content = window.contentView else { return nil }
+        guard
+            let window = field.window,
+            !field.isHiddenOrHasHiddenAncestor,
+            !field.bounds.isEmpty,
+            let content = window.contentView else { return nil }
         let inWindow = field.convert(field.bounds, to: nil)
         guard content.frame.intersects(inWindow), !field.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(inWindow)
@@ -243,7 +261,12 @@ enum SiteCardPanel {
     /// spot's instead, for the address bar across the top, as wide as a
     /// row of tabs, whose Site Settings button is at its right end: the
     /// card came up under the bar's left end, far from it (#1967).
-    static func placement(_ size: NSSize, under spot: NSRect, on screen: NSScreen?, trailing: Bool = false) -> (NSPoint, Bool) {
+    static func placement(
+        _ size: NSSize,
+        under spot: NSRect,
+        on screen: NSScreen?,
+        trailing: Bool = false
+    ) -> (NSPoint, Bool) {
         var origin = NSPoint(x: trailing ? spot.maxX - size.width : spot.minX - 12, y: spot.minY - 12 - size.height)
         var above = false
         if let screen = screen?.visibleFrame {
@@ -267,7 +290,10 @@ enum SiteCardPanel {
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak button] event in
             MainActor.assumeIsolated {
                 // The button's own click toggles it; the card's is the card's.
-                let onButton = button.map { $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } ?? false
+                let onButton = button.map { $0.window === event.window && $0.bounds.contains($0.convert(
+                    event.locationInWindow,
+                    from: nil
+                )) } ?? false
                 if event.window !== panel, !onButton { hide() }
             }
             return event
@@ -303,21 +329,34 @@ enum SiteCardPanel {
         host.autoresizingMask = [.width, .height]
         glass.addSubview(host)
 
-        let panel = Panel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = Panel(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.contentView = glass
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = true
-        let (origin, above) = placement(size, under: window.convertToScreen(field.convert(field.bounds, to: nil)), on: window.screen, trailing: trailing)
+        let (origin, above) = placement(
+            size,
+            under: window.convertToScreen(field.convert(field.bounds, to: nil)),
+            on: window.screen,
+            trailing: trailing
+        )
         panel.setFrameOrigin(origin)
         window.addChildWindow(panel, ordered: .above)
         // Its size follows the card, keeping the edge nearest the address
         // where it is, and the right one when it is lined up there.
         host.onResize = { [weak panel] fitted in
-            guard let panel, fitted.width > 0, fitted.height > 0,
-                  panel.frame.size != fitted else { return }
+            guard
+                let panel,
+                fitted.width > 0,
+                fitted.height > 0,
+                panel.frame.size != fitted else { return }
             var frame = panel.frame
             if !above { frame.origin.y += frame.height - fitted.height }
             if trailing { frame.origin.x += frame.width - fitted.width }
@@ -325,7 +364,11 @@ enum SiteCardPanel {
             panel.setFrame(frame, display: true)
         }
         self.panel = panel
-        resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+        resign = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
             MainActor.assumeIsolated { SiteCardPanel.hide() }
         }
     }
@@ -442,10 +485,17 @@ struct SiteCard: View {
             if let safety {
                 Row(safety.title, submenu: true) { deeper = true }
             }
-            Row("Copy Address", keys: ShortcutStore.shared.key(for: "tabs.copyAddress")?.display ?? "") { after { browser.copyAddress() } }
-            Row("Share…", keys: ShortcutStore.shared.key(for: "file.share")?.display ?? "") { after { browser.share(tab, atPointer: true) } }
+            Row("Copy Address", keys: ShortcutStore.shared.key(for: "tabs.copyAddress")?.display ?? "") {
+                after { browser.copyAddress() }
+            }
+            Row("Share…", keys: ShortcutStore.shared.key(for: "file.share")?.display ?? "") { after { browser.share(
+                tab,
+                atPointer: true
+            ) } }
             Separator()
-            Row("Print…", keys: ShortcutStore.shared.key(for: "file.print")?.display ?? "") { after { browser.printPage() } }
+            Row("Print…", keys: ShortcutStore.shared.key(for: "file.print")?.display ?? "") {
+                after { browser.printPage() }
+            }
             zoom
             blocker
             signIns
@@ -464,15 +514,27 @@ struct SiteCard: View {
                     Spacer(minLength: 24)
                     Switch(on: Binding(get: { browser.keepsAwake(tab) }, set: { browser.keepAwake($0, for: tab) }))
                         .accessibilityRepresentation {
-                            Toggle("Keep This Site Awake", isOn: Binding(get: { browser.keepsAwake(tab) }, set: { browser.keepAwake($0, for: tab) }))
+                            Toggle(
+                                "Keep This Site Awake",
+                                isOn: Binding(
+                                    get: { browser.keepsAwake(tab) },
+                                    set: { browser.keepAwake($0, for: tab) }
+                                )
+                            )
                         }
                         .focusable()
-                        .onKeyPress(.space) { browser.keepAwake(!browser.keepsAwake(tab), for: tab); return .handled }
+                        .onKeyPress(.space) { browser.keepAwake(!browser.keepsAwake(tab), for: tab)
+                            return .handled
+                        }
                 }
                 .padding(.leading, MenuMetrics.text)
                 .padding(.trailing, MenuMetrics.trailing)
                 .frame(height: MenuMetrics.row)
-                .help(tab.shy ? "Only in this private tab, until it closes. Uses more memory." : "Prevents sleep and automatic closure, even when memory is low. You can still close the tab.")
+                .help(
+                    tab
+                        .shy ? "Only in this private tab, until it closes. Uses more memory." :
+                        "Prevents sleep and automatic closure, even when memory is low. You can still close the tab."
+                )
             }
         }
     }
@@ -510,7 +572,13 @@ struct SiteCard: View {
                             .frame(width: 230, alignment: .leading)
                             .padding(.horizontal, MenuMetrics.text).padding(.vertical, 6)
                     }
-                    if [CaptureChoices.Kind.camera, .microphone, .location, .notifications].contains(where: { CaptureChoices.choice($0, origin: origin) == .different }) {
+                    if
+                        [CaptureChoices.Kind.camera, .microphone, .location, .notifications]
+                            .contains(where: { CaptureChoices.choice(
+                                $0,
+                                origin: origin
+                            ) == .different })
+                    {
                         Text("Saved two ways for this site. Pick one to keep.")
                             .font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor))
                             .frame(width: 230, alignment: .leading)
@@ -528,9 +596,14 @@ struct SiteCard: View {
     /// from any site since idea 1248), with one of Settings › General's
     /// Float the video switches on, and not in a private tab.
     @ViewBuilder private var grounded: some View {
-        if !tab.shy, browser.prefs.floatsOnLeave || browser.prefs.floatsAway,
-           let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-           Players.knows(url) || tab.playingVideo || tab.noisy, let host = url.host() {
+        if
+            !tab.shy,
+            browser.prefs.floatsOnLeave || browser.prefs.floatsAway,
+            let url = tab.pageAddress,
+            ["http", "https"].contains(url.scheme?.lowercased()),
+            Players.knows(url) || tab.playingVideo || tab.noisy,
+            let host = url.host()
+        {
             Ground(host: host)
         }
     }
@@ -556,8 +629,12 @@ struct SiteCard: View {
 
     /// The site the blocker line is about, when the card has that line.
     static func blockerHost(_ tab: Tab, _ browser: Browser) -> String? {
-        guard !tab.shy, browser.prefs.shielded, Shield.shared.trouble == nil,
-              let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased())
+        guard
+            !tab.shy,
+            browser.prefs.shielded,
+            Shield.shared.trouble == nil,
+            let url = tab.pageAddress,
+            ["http", "https"].contains(url.scheme?.lowercased())
         else { return nil }
         return browser.curtain.host(of: url)
     }
@@ -567,9 +644,13 @@ struct SiteCard: View {
     /// cookies: with every space signed in alike there is nothing to share
     /// into, and a private tab remembers nothing.
     @ViewBuilder private var signIns: some View {
-        if !tab.shy, browser.prefs.usesSpaces, browser.spaces.count > 1,
-           browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
-           let site = SharedSignIns.site(of: tab.pageAddress) {
+        if
+            !tab.shy,
+            browser.prefs.usesSpaces,
+            browser.spaces.count > 1,
+            browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
+            let site = SharedSignIns.site(of: tab.pageAddress)
+        {
             ShareSignIn(site: site, browser: browser, tab: tab)
         }
     }
@@ -604,8 +685,11 @@ struct SiteCard: View {
                             on = true
                             SharedSignIns.share(site, from: tab.store, profile: browser.profileID)
                         } else {
-                            SharedSignIns.askToUnshare(site, of: browser.profileID,
-                                                       preferring: browser.spaceID)
+                            SharedSignIns.askToUnshare(
+                                site,
+                                of: browser.profileID,
+                                preferring: browser.spaceID
+                            )
                         }
                     }
                 ))
@@ -613,7 +697,9 @@ struct SiteCard: View {
             .padding(.leading, MenuMetrics.text)
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
-            .help("Signed-out spaces will use this site's sign-in. Signing in or out here changes it everywhere. Storage other than cookies stays in each space.")
+            .help(
+                "Signed-out spaces will use this site's sign-in. Signing in or out here changes it everywhere. Storage other than cookies stays in each space."
+            )
             .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
                 guard (note.object as? UUID) == browser.profileID else { return }
                 on = SharedSignIns.isShared(site, of: browser.profileID)
@@ -629,10 +715,14 @@ struct SiteCard: View {
     /// and only under Settings › Auto-play's Stop Media with Sound: Never
     /// lets no site play, and Allow All lets every one.
     @ViewBuilder private var sound: some View {
-        if !tab.shy, !Store.settings.bool(forKey: Preferences.waitsKey),
-           !Store.settings.bool(forKey: Preferences.soundKey),
-           let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-           let host = url.host() {
+        if
+            !tab.shy,
+            !Store.settings.bool(forKey: Preferences.waitsKey),
+            !Store.settings.bool(forKey: Preferences.soundKey),
+            let url = tab.pageAddress,
+            ["http", "https"].contains(url.scheme?.lowercased()),
+            let host = url.host()
+        {
             Sound(host: host)
         }
     }
@@ -805,12 +895,17 @@ struct SiteCard: View {
                     .foregroundStyle(Color(nsColor: .labelColor))
                     .fixedSize()
                 Spacer(minLength: 24)
-                Switch(on: Binding(get: { mode.reachesLocal(tab.pageAddress, shy: tab.shy) }, set: { mode.setReachesLocal($0, for: tab) }))
+                Switch(on: Binding(
+                    get: { mode.reachesLocal(tab.pageAddress, shy: tab.shy) },
+                    set: { mode.setReachesLocal($0, for: tab) }
+                ))
             }
             .padding(.leading, MenuMetrics.text)
             .padding(.trailing, MenuMetrics.trailing)
             .frame(height: MenuMetrics.row)
-            .help("Lets this site talk to servers running on your Mac, at localhost or 127.0.0.1. Turn it on only for a site you trust; the page reloads")
+            .help(
+                "Lets this site talk to servers running on your Mac, at localhost or 127.0.0.1. Turn it on only for a site you trust; the page reloads"
+            )
         }
 
         private var developer: some View {
@@ -889,28 +984,36 @@ struct SiteCard: View {
             // (see Dialogs.trust) gets this far untrusted.
             if certified == false {
                 return Safety(
-                    symbol: "lock.open", title: "Connection is not secure",
+                    symbol: "lock.open",
+                    title: "Connection is not secure",
                     detail: "This site's certificate isn't trusted by this Mac. Someone could be reading what you send.",
-                    tint: Palette.unsafe, trust: trust
+                    tint: Palette.unsafe,
+                    trust: trust
                 )
             }
             if tab.built?.hasOnlySecureContent == false {
                 return Safety(
-                    symbol: "lock.trianglebadge.exclamationmark", title: "Parts of this page are not secure",
+                    symbol: "lock.trianglebadge.exclamationmark",
+                    title: "Parts of this page are not secure",
                     detail: "The page came privately, but some of what it shows was fetched over plain http, where anyone on the network could read or change it.",
-                    tint: Palette.unsafe, trust: trust
+                    tint: Palette.unsafe,
+                    trust: trust
                 )
             }
             return Safety(
-                symbol: "lock", title: "Connection is secure",
+                symbol: "lock",
+                title: "Connection is secure",
                 detail: "Your information (for example, passwords or credit card numbers) is private when it is sent to this site.",
-                tint: Palette.safe, trust: trust
+                tint: Palette.safe,
+                trust: trust
             )
         case "http":
             return Safety(
-                symbol: "lock.open", title: "Connection is not secure",
+                symbol: "lock.open",
+                title: "Connection is not secure",
                 detail: "Don't enter passwords or credit card numbers here: anything sent to this site can be read on the way.",
-                tint: Palette.unsafe, trust: nil
+                tint: Palette.unsafe,
+                trust: nil
             )
         default:
             return nil
@@ -931,7 +1034,12 @@ struct SiteCard: View {
     private static func show(_ trust: SecTrust) {
         guard let window = Links.window else { return }
         SFCertificatePanel.shared().beginSheet(
-            for: window, modalDelegate: nil, didEnd: nil, contextInfo: nil, trust: trust, showGroup: false
+            for: window,
+            modalDelegate: nil,
+            didEnd: nil,
+            contextInfo: nil,
+            trust: trust,
+            showGroup: false
         )
     }
 

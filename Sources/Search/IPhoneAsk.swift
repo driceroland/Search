@@ -115,7 +115,13 @@ struct IPhoneAskLine: View {
                                 .multilineTextAlignment(centred ? .center : .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        OptInForm(source: spot.source, betaOnly: true, button: "Join", offersBeta: false, compact: true) { _ in
+                        OptInForm(
+                            source: spot.source,
+                            betaOnly: true,
+                            button: "Join",
+                            offersBeta: false,
+                            compact: true
+                        ) { _ in
                             thanked = true
                         }
                     }
@@ -146,19 +152,19 @@ struct IPhoneAskLine: View {
     /// "Get the beta · Not now".
     private var choices: some View {
         HStack(spacing: 6) {
-                        Button { asking = true } label: {
-                            Text(IPhoneAsk.action).underline()
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.ink)
-                        Text(verbatim: "·").font(.system(size: 11.5)).foregroundStyle(Palette.faint)
-                        Button { IPhoneAsk.dismiss() } label: {
-                            Text(IPhoneAsk.notNow)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Palette.faint)
+            Button { asking = true } label: {
+                Text(IPhoneAsk.action).underline()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5))
+            .foregroundStyle(Palette.ink)
+            Text(verbatim: "·").font(.system(size: 11.5)).foregroundStyle(Palette.faint)
+            Button { IPhoneAsk.dismiss() } label: {
+                Text(IPhoneAsk.notNow)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5))
+            .foregroundStyle(Palette.faint)
         }
         .lineLimit(1)
         .fixedSize()
@@ -225,7 +231,11 @@ struct IPhoneAskCard: View {
     private var watching: NSObjectProtocol?
 
     private init() {
-        watching = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+        watching = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
             MainActor.assumeIsolated {
                 let now = IPhoneAsk.open()
                 if IPhoneAskWatch.shared.open != now { IPhoneAskWatch.shared.open = now }

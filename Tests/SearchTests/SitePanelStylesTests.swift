@@ -24,9 +24,9 @@ final class SitePanelStylesTests: XCTestCase {
             styles.on = wasOn
         }
         let server = try LocalPageServer(["/": .init(type: "text/html", body: """
-            <html><head><script>window.early = !!document.getElementById('office-style')</script></head>
-            <body><p>Test</p></body></html>
-            """)])
+        <html><head><script>window.early = !!document.getElementById('office-style')</script></head>
+        <body><p>Test</p></body></html>
+        """)])
         defer { server.stop() }
         styles.on = true
         styles.set("p { display: none }", on: host)
@@ -36,9 +36,12 @@ final class SitePanelStylesTests: XCTestCase {
 
         func check(_ address: URL, _ expected: String, in web: WKWebView) async throws {
             for _ in 0..<200 {
-                if web.url == address, !web.isLoading,
-                   let result = try? await web.evaluateJavaScript("getComputedStyle(document.querySelector('p')).display"),
-                   result as? String == expected { return }
+                if
+                    web.url == address,
+                    !web.isLoading,
+                    let result = try? await web
+                        .evaluateJavaScript("getComputedStyle(document.querySelector('p')).display"),
+                    result as? String == expected { return }
                 try await Task.sleep(for: .milliseconds(25))
             }
             XCTFail("Expected \(expected) at \(address)")
@@ -60,7 +63,7 @@ final class SitePanelStylesTests: XCTestCase {
         try await check(url, "block", in: web)
 
         let redirect = try LocalPageServer([
-            "/go": .init(status: "302 Found", type: "text/html", body: "", headers: ["Location": url.absoluteString])
+            "/go": .init(status: "302 Found", type: "text/html", body: "", headers: ["Location": url.absoluteString]),
         ])
         defer { redirect.stop() }
         styles.set("p { display: none }", on: host)

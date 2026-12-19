@@ -28,11 +28,14 @@ enum AppSites {
     /// still asking while the tab goes elsewhere) never rides the page's
     /// allowance, nor gets one of its own.
     static func site(top: URL?, frameScheme: String?, frameHost: String?) -> String? {
-        guard let top, secure(top.scheme, top.host()),
-              let frameScheme, secure(frameScheme, frameHost),
-              let site = BlockedPopups.site(of: top),
-              let asker = BlockedPopups.site(scheme: frameScheme, host: frameHost ?? ""),
-              asker == site else { return nil }
+        guard
+            let top,
+            secure(top.scheme, top.host()),
+            let frameScheme,
+            secure(frameScheme, frameHost),
+            let site = BlockedPopups.site(of: top),
+            let asker = BlockedPopups.site(scheme: frameScheme, host: frameHost ?? ""),
+            asker == site else { return nil }
         return site
     }
 

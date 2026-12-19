@@ -29,10 +29,22 @@ final class FindIndicator {
             [weak self, weak web, weak window] event in
             guard let web, let window, event.window === window else { return event }
             if event.type == .keyDown {
-                let scrollKeys = [kVK_Space, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown,
-                                  kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow]
-                if scrollKeys.contains(Int(event.keyCode)),
-                   let responder = window.firstResponder as? NSView, responder.isDescendant(of: web) {
+                let scrollKeys = [
+                    kVK_Space,
+                    kVK_Home,
+                    kVK_End,
+                    kVK_PageUp,
+                    kVK_PageDown,
+                    kVK_LeftArrow,
+                    kVK_RightArrow,
+                    kVK_UpArrow,
+                    kVK_DownArrow,
+                ]
+                if
+                    scrollKeys.contains(Int(event.keyCode)),
+                    let responder = window.firstResponder as? NSView,
+                    responder.isDescendant(of: web)
+                {
                     self?.dismiss()
                 }
             } else if web.bounds.contains(web.convert(event.locationInWindow, from: nil)) {
@@ -46,8 +58,12 @@ final class FindIndicator {
             defer { if !Task.isCancelled { self?.dismiss() } }
             // Give the last animation frame time to put the page in place.
             if target.gliding && !reducesMotion { try? await Task.sleep(for: .milliseconds(267)) }
-            guard !Task.isCancelled, let web, let window, web.window === window,
-                  !web.isHiddenOrHasHiddenAncestor else { return }
+            guard
+                !Task.isCancelled,
+                let web,
+                let window,
+                web.window === window,
+                !web.isHiddenOrHasHiddenAncestor else { return }
 
             let choice = SnapGeometry.Choice(kind: .area, offset: target.viewportOffset, scale: target.viewportScale)
             let match = SnapGeometry.view(target.rect, choice, zoom: web.pageZoom)
@@ -56,8 +72,11 @@ final class FindIndicator {
             let shot = WKSnapshotConfiguration()
             shot.rect = match.insetBy(dx: -3, dy: -2).intersection(viewport).integral
             shot.afterScreenUpdates = true
-            guard let image = try? await web.takeSnapshot(configuration: shot),
-                  !Task.isCancelled, web.window === window, !web.isHiddenOrHasHiddenAncestor else { return }
+            guard
+                let image = try? await web.takeSnapshot(configuration: shot),
+                !Task.isCancelled,
+                web.window === window,
+                !web.isHiddenOrHasHiddenAncestor else { return }
 
             var frame = shot.rect.insetBy(dx: -3, dy: -2)
             if !web.isFlipped { frame.origin.y = web.bounds.height - frame.maxY }
@@ -79,7 +98,10 @@ final class FindIndicator {
                     return NSValue(caTransform3D: CATransform3DMakeAffineTransform(transform))
                 }
                 bounce.keyTimes = [0, 0.45, 1]
-                bounce.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+                bounce.timingFunctions = [
+                    CAMediaTimingFunction(name: .easeOut),
+                    CAMediaTimingFunction(name: .easeInEaseOut),
+                ]
                 bounce.duration = 0.2
                 layer.add(bounce, forKey: "bounce")
             }

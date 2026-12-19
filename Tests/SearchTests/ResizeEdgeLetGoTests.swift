@@ -9,8 +9,12 @@ import XCTest
 final class ResizeEdgeLetGoTests: XCTestCase {
     func testLetGoAwayFromTheEdgePutsTheHoverOut() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         var states: [Bool] = []
@@ -33,8 +37,12 @@ final class ResizeEdgeLetGoTests: XCTestCase {
 final class ResizeEdgeMovedAwayTests: XCTestCase {
     func testHiddenEdgePutsTheHoverOut() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         var states: [Bool] = []
@@ -48,8 +56,12 @@ final class ResizeEdgeMovedAwayTests: XCTestCase {
 
     func testEdgeTakenOutOfTheWindowPutsTheHoverOut() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         view.resync(pointer: NSPoint(x: 105, y: 50))
@@ -71,8 +83,12 @@ final class ResizeEdgeCursorLetGoTests: XCTestCase {
 
     private func edge() -> ResizeEdgeCursor.EdgeCursorView {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         let view = ResizeEdgeCursor.EdgeCursorView(frame: NSRect(x: 100, y: 0, width: 12, height: 200))
         window.contentView?.addSubview(view)
         return view

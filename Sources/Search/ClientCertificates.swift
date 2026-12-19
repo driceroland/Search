@@ -115,13 +115,16 @@ enum ClientCertificates {
         ]
         if let issuers, !issuers.isEmpty { query[kSecMatchIssuers] = issuers }
         var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
-              let identities = found as? [SecIdentity] else { return [] }
+        guard
+            SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+            let identities = found as? [SecIdentity] else { return [] }
         var seen = Set<Data>()
         return identities.compactMap { identity -> ClientIdentity? in
             var cert: SecCertificate?
-            guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert,
-                  seen.insert(SecCertificateCopyData(cert) as Data).inserted else { return nil }
+            guard
+                SecIdentityCopyCertificate(identity, &cert) == errSecSuccess,
+                let cert,
+                seen.insert(SecCertificateCopyData(cert) as Data).inserted else { return nil }
             let (issuer, expires) = describe(cert)
             if let expires, expires < Date() { return nil }
             let name = SecCertificateCopySubjectSummary(cert) as String? ?? "Certificate"
@@ -173,15 +176,19 @@ enum ClientCertificates {
         let keys = [kSecOIDX509V1IssuerName, kSecOIDX509V1ValidityNotAfter] as CFArray
         guard let values = SecCertificateCopyValues(cert, keys, nil) as? [CFString: Any] else { return ("", nil) }
         var issuer = ""
-        if let entry = values[kSecOIDX509V1IssuerName] as? [CFString: Any],
-           let parts = entry[kSecPropertyKeyValue] as? [[CFString: Any]] {
+        if
+            let entry = values[kSecOIDX509V1IssuerName] as? [CFString: Any],
+            let parts = entry[kSecPropertyKeyValue] as? [[CFString: Any]]
+        {
             let named = parts.first { ($0[kSecPropertyKeyLabel] as? String) == (kSecOIDCommonName as String) }
                 ?? parts.first { ($0[kSecPropertyKeyLabel] as? String) == (kSecOIDOrganizationName as String) }
             issuer = named?[kSecPropertyKeyValue] as? String ?? ""
         }
         var expires: Date?
-        if let entry = values[kSecOIDX509V1ValidityNotAfter] as? [CFString: Any],
-           let seconds = (entry[kSecPropertyKeyValue] as? NSNumber)?.doubleValue {
+        if
+            let entry = values[kSecOIDX509V1ValidityNotAfter] as? [CFString: Any],
+            let seconds = (entry[kSecPropertyKeyValue] as? NSNumber)?.doubleValue
+        {
             expires = Date(timeIntervalSinceReferenceDate: seconds)
         }
         return (issuer, expires)
@@ -267,8 +274,13 @@ extension Browser {
         })
     }
 
-    private func showCertificatePicker(_ ask: CertificateAsk, host: String, found: [ClientIdentity],
-                                       over webView: WKWebView, finish: @escaping (ClientIdentity?, Bool) -> Void) {
+    private func showCertificatePicker(
+        _ ask: CertificateAsk,
+        host: String,
+        found: [ClientIdentity],
+        over webView: WKWebView,
+        finish: @escaping (ClientIdentity?, Bool) -> Void
+    ) {
         if Store.testing {
             ClientCertificates.askedInTest.append(found.map(\.label))
             let index = ClientCertificates.answerInTest

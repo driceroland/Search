@@ -31,7 +31,9 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
                     }
                     guard answer as? Bool == false else { return }
                 case .failure(let error as WKError):
-                    guard [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated].contains(error.code) else { return }
+                    guard
+                        [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated]
+                            .contains(error.code) else { return }
                 case .failure: return
                 }
                 web.draftFrames.removeAll { $0 === frame }

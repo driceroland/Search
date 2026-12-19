@@ -27,7 +27,9 @@ final class IconColumnTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -248,9 +250,25 @@ final class IconColumnTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.sideIcons, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.usesSpaces, prefs.sharesPins)
+        let previous = (
+            prefs.sidebar,
+            prefs.sideIcons,
+            prefs.usesTabGroups,
+            prefs.splitView,
+            prefs.listsPins,
+            prefs.usesSpaces,
+            prefs.sharesPins
+        )
         restorePreferences = {
-            (prefs.sidebar, prefs.sideIcons, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.usesSpaces, prefs.sharesPins) = previous
+            (
+                prefs.sidebar,
+                prefs.sideIcons,
+                prefs.usesTabGroups,
+                prefs.splitView,
+                prefs.listsPins,
+                prefs.usesSpaces,
+                prefs.sharesPins
+            ) = previous
         }
         // Each test its own tabs: the profile's first window reads the
         // session files the last test's window left (Browser.usesFiles), so
@@ -258,7 +276,8 @@ final class IconColumnTests: XCTestCase {
         // whole suite another class's window still held the files.
         Disk.drain()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-        where name.hasPrefix("session") && name.hasSuffix(".json") {
+            where name.hasPrefix("session") && name.hasSuffix(".json")
+        {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
         let browser = Browser(record: WindowRecord())
@@ -276,8 +295,12 @@ final class IconColumnTests: XCTestCase {
     }
 
     private func makeWindow(_ browser: Browser) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.columnWidth, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.columnWidth, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         window.orderFrontRegardless()
@@ -300,7 +323,11 @@ final class IconColumnTests: XCTestCase {
         let steps = max(1, Int((hypot(end.x - start.x, end.y - start.y) / 4).rounded(.up)))
         for step in 1...steps {
             let f = CGFloat(step) / CGFloat(steps)
-            try await send(.leftMouseDragged, at: NSPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f), in: window)
+            try await send(
+                .leftMouseDragged,
+                at: NSPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f),
+                in: window
+            )
         }
         try await Task.sleep(for: .milliseconds(120))
         try await send(.leftMouseUp, at: end, in: window)
@@ -309,13 +336,24 @@ final class IconColumnTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         // CloseClick checks the current event, as it does in the app's loop.
         NSApp.postEvent(event, atStart: true)
-        let queued = try XCTUnwrap(NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true))
+        let queued = try XCTUnwrap(NSApp.nextEvent(
+            matching: .any,
+            until: .distantPast,
+            inMode: .default,
+            dequeue: true
+        ))
         NSApp.sendEvent(queued)
         try await Task.sleep(for: .milliseconds(30))
     }

@@ -33,10 +33,28 @@ final class RestingLightsTests: XCTestCase {
     func testTheTrackingAreasWordDecides() throws {
         let lights = RestingLights(frame: NSRect(x: 0, y: 0, width: 80, height: 28))
         lights.spots = spots
-        let enter = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
-                                                         windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
-        let exit = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0,
-                                                        windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        let enter = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseEntered,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            trackingNumber: 0,
+            userData: nil
+        ))
+        let exit = try XCTUnwrap(NSEvent.enterExitEvent(
+            with: .mouseExited,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            trackingNumber: 0,
+            userData: nil
+        ))
         XCTAssertFalse(lights.over)
         lights.mouseEntered(with: enter)
         XCTAssertTrue(lights.over)

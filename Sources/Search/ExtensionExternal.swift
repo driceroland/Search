@@ -50,19 +50,25 @@ enum ExtensionExternal {
     /// Keep this in step with `listed` below. WebKit's location omits a
     /// default port, uses an escaped path and query, and leaves out the fragment.
     nonisolated static func lists(_ pattern: String, _ url: URL) -> Bool {
-        guard let separator = pattern.range(of: "://"),
-              let pathStart = pattern[separator.upperBound...].firstIndex(of: "/"),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let hostname = url.host?.lowercased(), !hostname.isEmpty,
-              let address = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        guard
+            let separator = pattern.range(of: "://"),
+            let pathStart = pattern[separator.upperBound...].firstIndex(of: "/"),
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let hostname = url.host?.lowercased(),
+            !hostname.isEmpty,
+            let address = URLComponents(url: url, resolvingAgainstBaseURL: true)
         else { return false }
         let wantedScheme = pattern[..<separator.lowerBound]
         guard wantedScheme == "*" || wantedScheme == scheme else { return false }
 
         var host = pattern[separator.upperBound..<pathStart]
         let defaultPort = scheme == "https" ? 443 : 80
-        if let colon = host.lastIndex(of: ":"), colon > host.startIndex,
-           host.lastIndex(of: "]").map({ $0 < colon }) ?? true {
+        if
+            let colon = host.lastIndex(of: ":"),
+            colon > host.startIndex,
+            host.lastIndex(of: "]").map({ $0 < colon }) ?? true
+        {
             let port = host[host.index(after: colon)...]
             if !port.isEmpty, port != "*" {
                 guard let actual = address.port, actual != defaultPort, port == String(actual) else { return false }
@@ -127,9 +133,10 @@ enum ExtensionExternal {
     @available(macOS 15.4, *)
     @MainActor static func script(for owner: Extensions) -> String? {
         let found = listings(for: owner)
-        guard !found.isEmpty,
-              let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
-              let list = String(data: data, encoding: .utf8)
+        guard
+            !found.isEmpty,
+            let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
+            let list = String(data: data, encoding: .utf8)
         else { return nil }
         return """
         (function (listings) {

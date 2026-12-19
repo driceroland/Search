@@ -27,8 +27,12 @@ final class FullScreenTitleTests: XCTestCase {
     /// the Window menu.
     func testTheWindowServerListsTheFullScreenWindowByName() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 80, height: 60),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -30000, y: -30000, width: 80, height: 60),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         XCTAssertEqual(window.title, "")
@@ -38,7 +42,8 @@ final class FullScreenTitleTests: XCTestCase {
         // The window server takes the name a moment later, longer on a busy Mac.
         func listed() -> String? {
             (CGWindowListCopyWindowInfo([.optionAll], 0) as? [[String: Any]])?
-                .first { ($0[kCGWindowNumber as String] as? Int) == window.windowNumber }?[kCGWindowName as String] as? String
+                .first { ($0[kCGWindowNumber as String] as? Int) == window.windowNumber
+                }?[kCGWindowName as String] as? String
         }
         // Waited for, not timed: 3 s ran out in a loaded full run.
         let deadline = Date().addingTimeInterval(15)

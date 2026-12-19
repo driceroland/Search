@@ -62,14 +62,30 @@ enum ModernKeys {
     }
 
     static func browser(for page: PageView) -> Browser? {
-        guard let window = page.window, NSApp.keyWindow == nil || NSApp.keyWindow === window,
-              window.firstResponder === page, window.sheetParent == nil,
-              window.attachedSheet == nil, NSApp.modalWindow == nil, !ShortcutStore.shared.recording,
-              let browser = Browsers.browser(for: window), !browser.isPopup, browser.prefs.singleKeyNavigation,
-              browser.allowsTabSwitcher, !browser.tabSwitcher.active, !browser.fieldShowing,
-              !browser.finding, !browser.snapping, !browser.newsShowing, !browser.iphoneAsking,
-              browser.assisting == nil, let tab = browser.active, tab.built === page, !tab.immersed,
-              PointerLock.shared.page !== page, page.fullscreenState == .notInFullscreen else { return nil }
+        guard
+            let window = page.window,
+            NSApp.keyWindow == nil || NSApp.keyWindow === window,
+            window.firstResponder === page,
+            window.sheetParent == nil,
+            window.attachedSheet == nil,
+            NSApp.modalWindow == nil,
+            !ShortcutStore.shared.recording,
+            let browser = Browsers.browser(for: window),
+            !browser.isPopup,
+            browser.prefs.singleKeyNavigation,
+            browser.allowsTabSwitcher,
+            !browser.tabSwitcher.active,
+            !browser.fieldShowing,
+            !browser.finding,
+            !browser.snapping,
+            !browser.newsShowing,
+            !browser.iphoneAsking,
+            browser.assisting == nil,
+            let tab = browser.active,
+            tab.built === page,
+            !tab.immersed,
+            PointerLock.shared.page !== page,
+            page.fullscreenState == .notInFullscreen else { return nil }
         return browser
     }
 

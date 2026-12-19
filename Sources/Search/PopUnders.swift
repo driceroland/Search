@@ -36,8 +36,14 @@ enum PopUnders {
     /// Whether a new tab a page asks for on a press of the mouse is a
     /// pop-under: a web page on another site than the page's, the asking
     /// frame's and the pressed link's, in a window with no size.
-    static func refuses(target: URL?, page: URL?, frameScheme: String, frameHost: String,
-                        link: URL?, sized: Bool) -> Bool {
+    static func refuses(
+        target: URL?,
+        page: URL?,
+        frameScheme: String,
+        frameHost: String,
+        link: URL?,
+        sized: Bool
+    ) -> Bool {
         guard !sized, let site = BlockedPopups.site(of: BlockedPopups.openable(target)) else { return false }
         let own = [
             BlockedPopups.site(of: page),

@@ -92,7 +92,10 @@ final class TabShortcutHintTests: XCTestCase {
         browser.select(tabs[3])
         if browser.tabGroups.first(where: { $0.id == group })?.collapsed != true { browser.toggleTabGroup(group) }
         XCTAssertTrue(tabs[1].asleep && tabs[2].asleep, "Restored and never shown, they hold no page")
-        XCTAssertFalse(browser.tabShortcutTargets.contains { $0.id == group }, "A folded group holding no page is no place")
+        XCTAssertFalse(
+            browser.tabShortcutTargets.contains { $0.id == group },
+            "A folded group holding no page is no place"
+        )
         XCTAssertNil(browser.tabShortcutNumbers[group], "Its heading has no number")
         assertNumbers(browser)
         let order = browser.tabShortcutTargets.map(\.id)
@@ -119,8 +122,12 @@ final class TabShortcutHintTests: XCTestCase {
             if number > 1 { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
@@ -154,7 +161,11 @@ final class TabShortcutHintTests: XCTestCase {
         try await flags([.command, .shift], in: window, keyCode: 56)
         XCTAssertTrue(browser.tabShortcutNumbers.isEmpty, "Adding Shift clears the numbers before a screenshot")
         try await flags(.command, in: window, keyCode: 56)
-        XCTAssertEqual(browser.tabShortcutNumbers, numbered, "Letting go of Shift restores the hints while Command is held")
+        XCTAssertEqual(
+            browser.tabShortcutNumbers,
+            numbered,
+            "Letting go of Shift restores the hints while Command is held"
+        )
         browser.pair(tabs[1], with: tabs[0], onLeft: false)
         prefs.usesTabGroups = true
         let splitGroup = browser.addTabGroup(containing: tabs[0])
@@ -241,20 +252,41 @@ final class TabShortcutHintTests: XCTestCase {
     private func press(_ number: Int, browser: Browser, window: NSWindow) throws {
         let codes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
         let characters = number == 2 ? "é" : String(number)
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
-            modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
-            isARepeat: false, keyCode: codes[number - 1]))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: codes[number - 1]
+        ))
         XCTAssertNil(ContentView.keyHooks[ObjectIdentifier(browser)]?(event))
     }
 
     private func flags(_ flags: NSEvent.ModifierFlags, in window: NSWindow, keyCode: UInt16 = 55) async throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .flagsChanged, location: .zero,
-            modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
-            isARepeat: false, keyCode: keyCode))
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .flagsChanged,
+            location: .zero,
+            modifierFlags: flags,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: keyCode
+        ))
         NSApp.postEvent(event, atStart: false)
-        if let queued = NSApp.nextEvent(matching: .flagsChanged, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true) {
+        if let queued = NSApp.nextEvent(
+            matching: .flagsChanged,
+            until: Date(timeIntervalSinceNow: 1),
+            inMode: .default,
+            dequeue: true
+        ) {
             NSApp.sendEvent(queued)
         }
         try await settle()

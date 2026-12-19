@@ -36,8 +36,11 @@ final class AdWallsTests: XCTestCase {
         bare.evaluateScript("var googletag = googletag || { cmd: [] };")
         XCTAssertEqual(run(bare, heymatic).toBool(), true)
 
-        for write in ["var googletag = googletag || { cmd: [] };", "window.googletag = window.googletag || { cmd: [] };",
-                      "googletag = { cmd: [], apiReady: false };"] {
+        for write in [
+            "var googletag = googletag || { cmd: [] };",
+            "window.googletag = window.googletag || { cmd: [] };",
+            "googletag = { cmd: [], apiReady: false };",
+        ] {
             let c = context(host: "www.chimica-online.it")
             c.evaluateScript(AdWalls.page(site))
             c.evaluateScript(write)
@@ -70,7 +73,10 @@ final class AdWallsTests: XCTestCase {
         XCTAssertEqual(after, before)
         let lookalike = context(host: "youmath.it.example.com")
         lookalike.evaluateScript(AdWalls.page(site))
-        XCTAssertEqual(run(lookalike, "typeof Object.getOwnPropertyDescriptor(window, 'googletag')").toString(), "undefined")
+        XCTAssertEqual(
+            run(lookalike, "typeof Object.getOwnPropertyDescriptor(window, 'googletag')").toString(),
+            "undefined"
+        )
     }
 
     func testTheScriptLeavesNoNameBehindButTheTwoItStandsIn() {
@@ -93,8 +99,10 @@ final class AdWallsTests: XCTestCase {
         for site in AdWalls.sites {
             for url in site.answered {
                 XCTAssertTrue(url.hasPrefix("https://"), url)
-                XCTAssertTrue(filters.contains { $0.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil },
-                              "\(url) is answered in the page only because Shield blocks it")
+                XCTAssertTrue(
+                    filters.contains { $0.firstMatch(in: url, range: NSRange(url.startIndex..., in: url)) != nil },
+                    "\(url) is answered in the page only because Shield blocks it"
+                )
             }
         }
     }
@@ -103,7 +111,9 @@ final class AdWallsTests: XCTestCase {
         let shield = Shield.shared
         let was = shield.enabled
         let paused = shield.isPaused(on: "youmath.it")
-        defer { shield.enabled = was; shield.pause("youmath.it", paused) }
+        defer { shield.enabled = was
+            shield.pause("youmath.it", paused)
+        }
         shield.enabled = true
         shield.pause("youmath.it", false)
         XCTAssertEqual(AdWalls.scripts(for: "youmath.it").count, 1)

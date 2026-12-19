@@ -12,8 +12,15 @@ final class SessionCookiesTests: XCTestCase {
         super.setUp()
     }
 
-    private func cookie(_ name: String, expires: Date? = nil, secure: Bool = false, httpOnly: Bool = false,
-                        domain: String = "example.com", path: String = "/", sameSite: String? = nil) -> HTTPCookie {
+    private func cookie(
+        _ name: String,
+        expires: Date? = nil,
+        secure: Bool = false,
+        httpOnly: Bool = false,
+        domain: String = "example.com",
+        path: String = "/",
+        sameSite: String? = nil
+    ) -> HTTPCookie {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v-\(name)", .domain: domain, .path: path]
         if let expires { properties[.expires] = expires }
         if secure { properties[.secure] = "TRUE" }
@@ -35,13 +42,23 @@ final class SessionCookiesTests: XCTestCase {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: "p", .value: "v", .domain: "tracker.example", .path: "/"]
         properties[HTTPCookiePropertyKey("StoragePartition")] = "site.example"
         let partitioned = HTTPCookie(properties: properties)!
-        XCTAssertNotNil(partitioned.properties?[HTTPCookiePropertyKey("StoragePartition")], "HTTPCookie keeps the partition")
+        XCTAssertNotNil(
+            partitioned.properties?[HTTPCookiePropertyKey("StoragePartition")],
+            "HTTPCookie keeps the partition"
+        )
         XCTAssertNil(SavedCookie(partitioned))
         XCTAssertNotNil(SavedCookie(cookie("first")))
     }
 
     func testACookieComesBackAsItWas() throws {
-        let original = cookie("sid", secure: true, httpOnly: true, domain: ".example.com", path: "/app", sameSite: "strict")
+        let original = cookie(
+            "sid",
+            secure: true,
+            httpOnly: true,
+            domain: ".example.com",
+            path: "/app",
+            sameSite: "strict"
+        )
         let saved = try XCTUnwrap(SavedCookie(original))
         let data = try JSONEncoder().encode(SavedCookies(saved: Date(), cookies: [saved]))
         let back = try XCTUnwrap(JSONDecoder().decode(SavedCookies.self, from: data).fresh().first)
@@ -66,10 +83,15 @@ final class SessionCookiesTests: XCTestCase {
     func testNothingOlderThanTwoWeeksComesBack() {
         let now = Date()
         let saved = SavedCookie(cookie("sid"))!
-        XCTAssertEqual(SavedCookies(saved: now.addingTimeInterval(-13 * 86400), cookies: [saved]).fresh(at: now).count, 1)
+        XCTAssertEqual(
+            SavedCookies(saved: now.addingTimeInterval(-13 * 86400), cookies: [saved]).fresh(at: now).count,
+            1
+        )
         XCTAssertTrue(SavedCookies(saved: now.addingTimeInterval(-15 * 86400), cookies: [saved]).fresh(at: now).isEmpty)
-        XCTAssertTrue(SavedCookies(saved: now.addingTimeInterval(3600), cookies: [saved]).fresh(at: now).isEmpty,
-                      "a file dated ahead of now is not trusted")
+        XCTAssertTrue(
+            SavedCookies(saved: now.addingTimeInterval(3600), cookies: [saved]).fresh(at: now).isEmpty,
+            "a file dated ahead of now is not trusted"
+        )
     }
 
     func testOnlyCookiesTheStoreLacksAreSetBack() {
@@ -94,14 +116,14 @@ final class SessionCookiesTests: XCTestCase {
             cookie("pref", expires: later, domain: "shop.test", path: "/"),
         ]
         let back = [
-            cookie("ROT", secure: true, domain: "video.test"),             // host-only spelling of the same site
-            cookie("ROT", secure: true, domain: "www.video.test"),         // a host under the jar's domain
-            cookie("ROTCC", domain: ".accounts.test", path: "/signin"),    // a path under the jar's
-            cookie("ROTCC", domain: ".ACCOUNTS.test"),                     // case
-            cookie("pref", domain: "shop.test", path: "/cart"),            // under / on the same host
-            cookie("ROT", domain: "othervideo.test"),                      // not under video.test: another site
-            cookie("pref", domain: "shop.test.example"),                   // not under shop.test
-            cookie("visit", domain: ".video.test"),                        // a name the jar hasn't
+            cookie("ROT", secure: true, domain: "video.test"), // host-only spelling of the same site
+            cookie("ROT", secure: true, domain: "www.video.test"), // a host under the jar's domain
+            cookie("ROTCC", domain: ".accounts.test", path: "/signin"), // a path under the jar's
+            cookie("ROTCC", domain: ".ACCOUNTS.test"), // case
+            cookie("pref", domain: "shop.test", path: "/cart"), // under / on the same host
+            cookie("ROT", domain: "othervideo.test"), // not under video.test: another site
+            cookie("pref", domain: "shop.test.example"), // not under shop.test
+            cookie("visit", domain: ".video.test"), // a name the jar hasn't
         ]
         let restored = SavedCookies.missing(back, from: present).map { "\($0.name)@\($0.domain)\($0.path)" }
         XCTAssertEqual(restored, ["ROT@othervideo.test/", "pref@shop.test.example/", "visit@.video.test/"])
@@ -130,8 +152,10 @@ final class SessionCookiesTests: XCTestCase {
     /// Paths side by side are two cookies; one under the other is one.
     func testCookiesGoOutTogetherOnlyWhereTheyOverlap() {
         XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/one"), cookie("a", path: "/two")))
-        XCTAssertFalse(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/application")),
-                       "/application isn't under /app")
+        XCTAssertFalse(
+            SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/application")),
+            "/application isn't under /app"
+        )
         XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: "/app"), cookie("a", path: "/app/inbox")))
         XCTAssertTrue(SavedCookies.sentTogether(cookie("a", path: ""), cookie("a", path: "/x")), "no path is /")
         XCTAssertTrue(SavedCookies.sentTogether(cookie("a", domain: "a.b.test"), cookie("a", domain: ".test")))
@@ -152,10 +176,18 @@ final class SessionCookiesTests: XCTestCase {
         let since = Date(timeIntervalSince1970: 1_000)
         let w = SessionCookies.restoreWait
         XCTAssertEqual(CookieRestores.wait(since: since, now: since), w, accuracy: 0.001)
-        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w * 0.75)), w * 0.25, accuracy: 0.001)
+        XCTAssertEqual(
+            CookieRestores.wait(since: since, now: since.addingTimeInterval(w * 0.75)),
+            w * 0.25,
+            accuracy: 0.001
+        )
         XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(w)), 0)
         XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(60)), 0, "long past: at once")
-        XCTAssertEqual(CookieRestores.wait(since: since, now: since.addingTimeInterval(-30)), w, "a clock set back: a second at most")
+        XCTAssertEqual(
+            CookieRestores.wait(since: since, now: since.addingTimeInterval(-30)),
+            w,
+            "a clock set back: a second at most"
+        )
     }
 
     func testAStoreIsReadForAMinuteAfterActivity() {
@@ -227,7 +259,8 @@ final class SessionCookiesTests: XCTestCase {
     /// nothing half-written beside it; one that can puts the file in place
     /// for this user alone (idea 1518).
     func testAFailedWriteIsReportedAndLeavesNothing() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("session-cookies-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-cookies-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
@@ -244,7 +277,11 @@ final class SessionCookiesTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         let two = SavedCookies.keeping([cookie("sid"), cookie("other")], at: Date(timeIntervalSince1970: 200))
         XCTAssertFalse(SessionCookies.write(two, to: target), "a failed write is not taken as written")
-        XCTAssertEqual(try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: target)), one, "the file is as it was")
+        XCTAssertEqual(
+            try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: target)),
+            one,
+            "the file is as it was"
+        )
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         XCTAssertEqual(names, ["session-cookies-test.json"], "nothing half-written beside it")
     }
@@ -259,7 +296,11 @@ final class SessionCookiesTests: XCTestCase {
         XCTAssertEqual(delays.last, CookieWriteRetries.most)
         XCTAssertEqual(delays, delays.sorted(), "never sooner than the try before")
         XCTAssertLessThanOrEqual(delays.max() ?? 0, 300)
-        XCTAssertEqual(CookieWriteRetries.delay(after: 10_000), CookieWriteRetries.most, "no overflow however long the disk stays full")
+        XCTAssertEqual(
+            CookieWriteRetries.delay(after: 10_000),
+            CookieWriteRetries.most,
+            "no overflow however long the disk stays full"
+        )
 
         XCTAssertEqual(retries.failed("b"), 5, "another store starts at the first delay")
         retries.succeeded("a")

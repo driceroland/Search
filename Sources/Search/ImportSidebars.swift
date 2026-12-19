@@ -1,7 +1,7 @@
-import Foundation
-import SQLite3
 import CommonCrypto
 import CryptoKit
+import Foundation
+import SQLite3
 
 // The spaces of three more Arc-like browsers, read into Arc's shape (see
 // ImportArc.swift) so that Browser.takeArc brings them in as it brings
@@ -95,13 +95,15 @@ enum ImportSidebars {
         }
         if raw.hasPrefix("symbol:") { raw = String(raw.dropFirst("symbol:".count)) }
         if Spaces.icons.contains(raw) { return (nil, raw) }
-        let isName = raw.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == ".") }
+        let isName = raw.unicodeScalars
+            .allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == ".") }
         return isName ? (nil, Arc.symbol(emoji: nil, name: name)) : (raw, Arc.symbol(emoji: raw, name: name))
     }
 
     /// A file of the browser's, read through the import's checked read.
     static func json(_ file: URL, inside root: URL) -> Any? {
-        guard let data = try? ImportRead.data(file, inside: root.resolvingSymlinksInPath(), limit: 32 << 20) else { return nil }
+        guard let data = try? ImportRead.data(file, inside: root.resolvingSymlinksInPath(), limit: 32 << 20)
+        else { return nil }
         return try? JSONSerialization.jsonObject(with: data)
     }
 
@@ -117,7 +119,9 @@ enum Ardia {
     static var folder: URL { Chromium.base.appendingPathComponent("com.ardia.browser", isDirectory: true) }
 
     static func sidebar(profile wanted: String?) -> ArcSidebar? {
-        guard let top = ImportSidebars.json(folder.appendingPathComponent("session.json"), inside: folder) as? [String: Any]
+        guard
+            let top = ImportSidebars
+                .json(folder.appendingPathComponent("session.json"), inside: folder) as? [String: Any]
         else { return nil }
         return parse(top, profile: wanted)
     }
@@ -145,7 +149,12 @@ enum Ardia {
         func chain(_ id: String?, in groups: [String: [String: Any]]) -> [(id: String, name: String)] {
             var out: [(id: String, name: String)] = []
             var at = id
-            while let current = at, out.count < 64, !out.contains(where: { $0.id == current }), let group = groups[current] {
+            while
+                let current = at,
+                out.count < 64,
+                !out.contains(where: { $0.id == current }),
+                let group = groups[current]
+            {
                 out.insert((current, ImportSidebars.text(group["name"]) ?? "Folder"), at: 0)
                 at = group["parentId"] as? String
             }
@@ -210,8 +219,14 @@ enum Ardia {
                 }
             }
             let look = ImportSidebars.symbol(profile["icon"] as? String, name: name)
-            var space = ArcSidebar.Space(name: name, emoji: look.emoji, symbol: look.symbol, profile: key, pinned: tree.nodes,
-                                         colour: ImportSidebars.colour(named: profile["color"] as? String))
+            var space = ArcSidebar.Space(
+                name: name,
+                emoji: look.emoji,
+                symbol: look.symbol,
+                profile: key,
+                pinned: tree.nodes,
+                colour: ImportSidebars.colour(named: profile["color"] as? String)
+            )
             space.favorites = favorites
             spaces.append(space)
         }
@@ -223,8 +238,10 @@ enum Ardia {
 
     /// A pinned tab at the page it was pinned with, else the one it shows.
     private static func item(_ tab: [String: Any]) -> ArcSidebar.Item? {
-        guard let url = [tab["pinnedUrl"], tab["url"]].lazy.compactMap({ Arc.page($0 as? String) }).first else { return nil }
-        let title = Arc.named(tab["customTitle"] as? String) ?? Arc.named(tab["title"] as? String) ?? url.host() ?? url.absoluteString
+        guard let url = [tab["pinnedUrl"], tab["url"]].lazy.compactMap({ Arc.page($0 as? String) }).first
+        else { return nil }
+        let title = Arc.named(tab["customTitle"] as? String) ?? Arc.named(tab["title"] as? String) ?? url.host() ?? url
+            .absoluteString
         return ArcSidebar.Item(title: title, url: url)
     }
 }
@@ -240,7 +257,11 @@ enum Yab {
     /// Yab says so in a file of its own, never in the real preferences.
     static var pinsInEverySpace: Bool {
         if Store.testing {
-            return (ImportSidebars.json(folder.appendingPathComponent("settings.json"), inside: folder) as? [String: Any])?["pins.everySpace"] as? Bool == true
+            return (ImportSidebars
+                .json(
+                    folder.appendingPathComponent("settings.json"),
+                    inside: folder
+                ) as? [String: Any])?["pins.everySpace"] as? Bool == true
         }
         return UserDefaults(suiteName: "dev.serafim.fast")?.bool(forKey: "pins.everySpace") == true
     }
@@ -248,7 +269,10 @@ enum Yab {
     /// The Chromium folder the spaces signing in where the first one does
     /// use: the profile that is "Default" for the import.
     static var sharedFolder: String {
-        let receipt = ImportSidebars.json(folder.appendingPathComponent("ChromiumProfiles/\(firstID)-shared.json"), inside: folder)
+        let receipt = ImportSidebars.json(
+            folder.appendingPathComponent("ChromiumProfiles/\(firstID)-shared.json"),
+            inside: folder
+        )
         let physical = ImportSidebars.text((receipt as? [String: Any])?["physical"])
         return "space-" + (physical ?? firstID).uppercased()
     }
@@ -258,13 +282,24 @@ enum Yab {
         let hasFirst = FileManager.default.fileExists(atPath: folder.appendingPathComponent("session.json").path)
         guard listed != nil || hasFirst else { return nil }
         let spaces = listed?.compactMap { $0 as? [String: Any] } ?? []
-        return parse(spaces.isEmpty ? [["id": firstID, "name": "Personal"]] : spaces, profile: wanted,
-                     tabs: { entries(folder.appendingPathComponent($0)) }, everySpace: pinsInEverySpace,
-                     sharedFolder: sharedFolder, ownFolder: ownFolder)
+        return parse(
+            spaces.isEmpty ? [["id": firstID, "name": "Personal"]] : spaces,
+            profile: wanted,
+            tabs: { entries(folder.appendingPathComponent($0)) },
+            everySpace: pinsInEverySpace,
+            sharedFolder: sharedFolder,
+            ownFolder: ownFolder
+        )
     }
 
-    static func parse(_ spaces: [[String: Any]], profile wanted: String?, tabs: (String) -> [[String: Any]],
-                      everySpace: Bool, sharedFolder: String, ownFolder: (String) -> String?) -> ArcSidebar? {
+    static func parse(
+        _ spaces: [[String: Any]],
+        profile wanted: String?,
+        tabs: (String) -> [[String: Any]],
+        everySpace: Bool,
+        sharedFolder: String,
+        ownFolder: (String) -> String?
+    ) -> ArcSidebar? {
         let sharedTiles = everySpace ? tabs("session-\(sharedID).json").filter(isTile).compactMap(item) : []
         var out: [ArcSidebar.Space] = []
         var names: [String: String] = ["Default": "Shared"]
@@ -278,7 +313,8 @@ enum Yab {
             let matches = wanted == nil || wanted == key || (key == "Default" && wanted == sharedFolder)
             guard matches else { continue }
             if key != "Default", names[key] == nil {
-                names[key] = spaces.first { ($0["id"] as? String)?.uppercased() == signsInWith }.flatMap { ImportSidebars.text($0["name"]) } ?? name
+                names[key] = spaces.first { ($0["id"] as? String)?.uppercased() == signsInWith }
+                    .flatMap { ImportSidebars.text($0["name"]) } ?? name
             }
             var favorites: [ArcSidebar.Item] = []
             var tree = PinnedTree()
@@ -287,7 +323,10 @@ enum Yab {
                 if isTile(entry) {
                     // Every space signing in where the first does shows the
                     // shared tiles in place of its own.
-                    guard !(everySpace && !own), let page = item(entry), !favorites.contains(where: { $0.url == page.url }) else { continue }
+                    guard
+                        !(everySpace && !own),
+                        let page = item(entry),
+                        !favorites.contains(where: { $0.url == page.url }) else { continue }
                     favorites.append(page)
                 } else if entry["kept"] as? Bool == true, let page = item(entry) {
                     tree.insert(page, path: path(entry))
@@ -296,8 +335,14 @@ enum Yab {
             if everySpace && !own { favorites = sharedTiles }
             let look = ImportSidebars.symbol(raw["icon"] as? String, name: name)
             let paint = raw["paint"] as? [String: Any]
-            var space = ArcSidebar.Space(name: name, emoji: look.emoji, symbol: look.symbol, profile: key, pinned: tree.nodes,
-                                         colour: ImportSidebars.colour(named: paint?["swatch"] as? String))
+            var space = ArcSidebar.Space(
+                name: name,
+                emoji: look.emoji,
+                symbol: look.symbol,
+                profile: key,
+                pinned: tree.nodes,
+                colour: ImportSidebars.colour(named: paint?["swatch"] as? String)
+            )
             space.favorites = favorites
             out.append(space)
         }
@@ -308,13 +353,17 @@ enum Yab {
     }
 
     private static func entries(_ file: URL) -> [[String: Any]] {
-        ((ImportSidebars.json(file, inside: folder) as? [String: Any])?["tabs"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
+        ((ImportSidebars.json(file, inside: folder) as? [String: Any])?["tabs"] as? [Any])?
+            .compactMap { $0 as? [String: Any] } ?? []
     }
 
     /// The Chromium folder a space with sign-ins of its own uses: the one
     /// its receipt names, else the one of its id, when it is there.
     private static func ownFolder(_ id: String) -> String? {
-        let receipt = ImportSidebars.json(folder.appendingPathComponent("ChromiumProfiles/\(id)-named.json"), inside: folder)
+        let receipt = ImportSidebars.json(
+            folder.appendingPathComponent("ChromiumProfiles/\(id)-named.json"),
+            inside: folder
+        )
         let physical = ImportSidebars.text((receipt as? [String: Any])?["physical"])
         let chromium = folder.appendingPathComponent("Chromium", isDirectory: true)
         return [physical, id].compactMap { $0.map { "space-" + $0.uppercased() } }
@@ -358,7 +407,9 @@ enum DiaTabs {
     /// The profiles holding a sidebar database, by folder name.
     static func databases(in source: Chromium.Source, profile: String?) -> [(profile: String, file: URL)] {
         source.profiles(only: profile).compactMap { folder in
-            guard let file = source.file("tabs.db", in: folder), FileManager.default.fileExists(atPath: file.path) else { return nil }
+            guard
+                let file = source.file("tabs.db", in: folder),
+                FileManager.default.fileExists(atPath: file.path) else { return nil }
             return (folder.lastPathComponent, file)
         }
     }
@@ -369,7 +420,12 @@ enum DiaTabs {
     static func key(root: [UInt8], profile: String) -> Data {
         let label = Data("profile/\(profile)/tabs".utf8)
         let salt = Data(HMAC<SHA256>.authenticationCode(for: label, using: SymmetricKey(data: saltKey)))
-        let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: Data(root)), salt: salt, info: label, outputByteCount: 32)
+        let key = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(root)),
+            salt: salt,
+            info: label,
+            outputByteCount: 32
+        )
         return key.withUnsafeBytes { Data($0) }
     }
 
@@ -378,8 +434,10 @@ enum DiaTabs {
     /// often only there). Nil for a wrong key or a damaged file.
     static func decrypt(_ file: URL, inside root: URL, key: Data) -> Data? {
         let limit = 256 << 20
-        guard let main = try? ImportRead.data(file, inside: root, limit: limit),
-              main.count >= page, main.count % page == 0 else { return nil }
+        guard
+            let main = try? ImportRead.data(file, inside: root, limit: limit),
+            main.count >= page,
+            main.count % page == 0 else { return nil }
         var pages: [Int: Data] = [:]
         var count = main.count / page
         for index in 0..<count { pages[index + 1] = main.subdata(in: index * page..<(index + 1) * page) }
@@ -408,13 +466,21 @@ enum DiaTabs {
         guard count >= 1, count <= pages.count else { return nil }
         var out = Data(capacity: count * page)
         for number in 1...count {
-            guard let encrypted = pages[number], let plain = decrypt(page: encrypted, first: number == 1, key: key) else { return nil }
+            guard
+                let encrypted = pages[number],
+                let plain = decrypt(page: encrypted, first: number == 1, key: key) else { return nil }
             out.append(plain)
         }
         // The right key makes the first page SQLite's header: pages of 4096,
         // 80 bytes reserved, the payload fractions 64, 32, 32.
-        guard out.count >= 100, out[16] == 0x10, out[17] == 0, out[20] == UInt8(reserve),
-              out[21] == 64, out[22] == 32, out[23] == 32 else { return nil }
+        guard
+            out.count >= 100,
+            out[16] == 0x10,
+            out[17] == 0,
+            out[20] == UInt8(reserve),
+            out[21] == 64,
+            out[22] == 32,
+            out[23] == 32 else { return nil }
         // Dia keeps its database in WAL mode (bytes 18 and 19 are 2), and
         // the copy, its log merged in above, is opened read-only with no log
         // or shared memory beside it: SQLite then refuses every query
@@ -437,8 +503,19 @@ enum DiaTabs {
             body.withUnsafeBytes { input in
                 key.withUnsafeBytes { k in
                     iv.withUnsafeBytes { v in
-                        CCCrypt(CCOperation(kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), 0, k.baseAddress, key.count, v.baseAddress,
-                                input.baseAddress, body.count, out.baseAddress, body.count, &moved)
+                        CCCrypt(
+                            CCOperation(kCCDecrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            0,
+                            k.baseAddress,
+                            key.count,
+                            v.baseAddress,
+                            input.baseAddress,
+                            body.count,
+                            out.baseAddress,
+                            body.count,
+                            &moved
+                        )
                     }
                 }
             }
@@ -462,9 +539,13 @@ enum DiaTabs {
         var spaces: [ArcSidebar.Space] = []
         var opened = false
         for database in databases {
-            guard let plain = decrypt(database.file, inside: source.root.resolvingSymlinksInPath(),
-                                      key: key(root: root, profile: database.profile)),
-                  let found = read(plain, profile: database.profile)
+            guard
+                let plain = decrypt(
+                    database.file,
+                    inside: source.root.resolvingSymlinksInPath(),
+                    key: key(root: root, profile: database.profile)
+                ),
+                let found = read(plain, profile: database.profile)
             else { continue }
             opened = true
             spaces += found
@@ -482,12 +563,17 @@ enum DiaTabs {
     static func read(_ plain: Data, profile: String) -> [ArcSidebar.Space]? {
         let folder = ImportFile.scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                         attributes: [.posixPermissions: 0o700])) != nil
+        guard (try? FileManager.default.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )) != nil
         else { return nil }
         let file = folder.appendingPathComponent("tabs.db")
         // Only yours while it is there: it holds the tab list in the clear.
-        guard FileManager.default.createFile(atPath: file.path, contents: plain, attributes: [.posixPermissions: 0o600]) else { return nil }
+        guard
+            FileManager.default
+                .createFile(atPath: file.path, contents: plain, attributes: [.posixPermissions: 0o600]) else { return nil }
         var db: OpaquePointer?
         guard sqlite3_open_v2(file.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
             sqlite3_close(db)
@@ -515,7 +601,10 @@ enum DiaTabs {
             return out
         }
 
-        let nodes = rows("SELECT id, kind, entity_id, parent_id, space_id FROM nodes WHERE deleted_at IS NULL ORDER BY \"order\", id")
+        let nodes =
+            rows(
+                "SELECT id, kind, entity_id, parent_id, space_id FROM nodes WHERE deleted_at IS NULL ORDER BY \"order\", id"
+            )
         guard !nodes.isEmpty || !rows("SELECT id FROM spaces LIMIT 1").isEmpty else { return nil }
         var children: [Int64: [[String: Any]]] = [:]
         for node in nodes { if let parent = node["parent_id"] as? Int64 { children[parent, default: []].append(node) } }
@@ -525,7 +614,10 @@ enum DiaTabs {
             return out
         }
         let groups = byID("SELECT id, title FROM tab_groups")
-        let panes = byID("SELECT p.id AS id, p.custom_title AS custom, w.url AS url, w.title AS title FROM content_panes p JOIN web_contents w ON w.content_pane_id = p.id")
+        let panes =
+            byID(
+                "SELECT p.id AS id, p.custom_title AS custom, w.url AS url, w.title AS title FROM content_panes p JOIN web_contents w ON w.content_pane_id = p.id"
+            )
 
         var total = 0
         func kids(_ node: [String: Any]) -> [[String: Any]] { (node["id"] as? Int64).flatMap { children[$0] } ?? [] }
@@ -538,11 +630,15 @@ enum DiaTabs {
             case "content_pane":
                 guard let pane = panes[id], let url = Arc.page(pane["url"] as? String) else { return [] }
                 total += 1
-                let title = Arc.named(pane["custom"] as? String) ?? Arc.named(pane["title"] as? String) ?? url.host() ?? url.absoluteString
+                let title = Arc.named(pane["custom"] as? String) ?? Arc.named(pane["title"] as? String) ?? url
+                    .host() ?? url.absoluteString
                 return [.item(.init(title: title, url: url))]
             case "group":
                 let inside = kids(node).flatMap { tree($0, depth: depth + 1) }
-                return inside.isEmpty ? [] : [.folder(.init(title: Arc.named(groups[id]?["title"] as? String) ?? "Folder", items: inside))]
+                return inside.isEmpty ? [] : [.folder(.init(
+                    title: Arc.named(groups[id]?["title"] as? String) ?? "Folder",
+                    items: inside
+                ))]
             default:
                 return []
             }
@@ -562,9 +658,14 @@ enum DiaTabs {
         return rows("SELECT id, title, theme FROM spaces ORDER BY creation_date, id").prefix(200).map { row in
             let id = row["id"] as? String ?? ""
             let name = Arc.named(row["title"] as? String) ?? "Space"
-            var space = ArcSidebar.Space(name: name, emoji: nil, symbol: Arc.symbol(emoji: nil, name: name), profile: profile,
-                                         pinned: contents("pinned_container", in: id),
-                                         colour: ImportSidebars.colour(named: row["theme"] as? String))
+            var space = ArcSidebar.Space(
+                name: name,
+                emoji: nil,
+                symbol: Arc.symbol(emoji: nil, name: name),
+                profile: profile,
+                pinned: contents("pinned_container", in: id),
+                colour: ImportSidebars.colour(named: row["theme"] as? String)
+            )
             var favorites: [ArcSidebar.Item] = []
             for item in flat(contents("favorites", in: id)) where !favorites.contains(where: { $0.url == item.url }) {
                 favorites.append(item)
@@ -593,7 +694,7 @@ extension Chromium {
         return key
     }
 
-    nonisolated(unsafe) private static var keptKeys: [String: (key: [UInt8], at: Date)] = [:]
+    private nonisolated(unsafe) static var keptKeys: [String: (key: [UInt8], at: Date)] = [:]
     private static let keyLock = NSLock()
 }
 
@@ -634,8 +735,10 @@ extension ImportSource {
     /// What Ardia and Yab call their Chromium profile folders, which are
     /// named by an id: the space whose sign-ins each holds.
     var sidebarProfileNames: [String: String] {
-        guard case .chromium(let source) = self, ["Ardia", "Yab"].contains(source.name),
-              var names = moreSidebar(profile: nil)?.profileNames else { return [:] }
+        guard
+            case .chromium(let source) = self,
+            ["Ardia", "Yab"].contains(source.name),
+            var names = moreSidebar(profile: nil)?.profileNames else { return [:] }
         if source.name == "Yab", let shared = names.removeValue(forKey: "Default") { names[Yab.sharedFolder] = shared }
         return names
     }

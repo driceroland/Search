@@ -31,9 +31,17 @@ final class PinDoubleTests: XCTestCase {
         _ = TabClick.watching
         XCTAssertEqual(TabClick.clicks, 1)
         for count in [1, 2] {
-            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
-                                           eventNumber: 0, clickCount: count, pressure: 1)!
+            let event = NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: 0,
+                context: nil,
+                eventNumber: 0,
+                clickCount: count,
+                pressure: 1
+            )!
             NSApp.sendEvent(event)
             XCTAssertEqual(TabClick.clicks, count)
         }

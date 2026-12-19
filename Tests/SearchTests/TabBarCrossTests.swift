@@ -26,13 +26,16 @@ final class TabBarCrossTests: XCTestCase {
         // Both widths depend on the exact number of tabs in the strip.
         Disk.drain()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-        where name.hasPrefix("session") && name.hasSuffix(".json") {
+            where name.hasPrefix("session") && name.hasSuffix(".json")
+        {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restore?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -62,10 +65,16 @@ final class TabBarCrossTests: XCTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 700, height: Metrics.strip),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 700, height: Metrics.strip),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })
+        window.contentView = NSHostingView(rootView: ZStack { Palette.ground
+            TabBar(browser: browser)
+        })
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)
@@ -117,10 +126,16 @@ final class TabBarCrossTests: XCTestCase {
             if browser.tabs.last?.isBlank == false { browser.newTab() }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: Metrics.strip),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: Metrics.strip),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })
+        window.contentView = NSHostingView(rootView: ZStack { Palette.ground
+            TabBar(browser: browser)
+        })
         window.orderFrontRegardless()
         XCTAssertFalse(NSScreen.screens.contains { $0.frame.intersects(window.frame) }, "never on a screen")
         windows.append(window)

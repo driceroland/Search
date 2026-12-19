@@ -19,7 +19,10 @@ final class HistoryMenuKeysTests: XCTestCase {
         let store = ShortcutStore.shared
         store.resetAll()
         defer { store.resetAll() }
-        for (id, title) in [("tabs.backHistory", "Show Back History"), ("tabs.forwardHistory", "Show Forward History")] {
+        for (id, title) in [("tabs.backHistory", "Show Back History"), (
+            "tabs.forwardHistory",
+            "Show Forward History"
+        )] {
             let command = try XCTUnwrap(Command.named(id))
             XCTAssertEqual(command.title, title)
             XCTAssertEqual(command.section, .tabs)
@@ -41,8 +44,12 @@ final class HistoryMenuKeysTests: XCTestCase {
         defer { server.stop() }
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
@@ -79,8 +86,10 @@ final class HistoryMenuKeysTests: XCTestCase {
         XCTAssertTrue(shown?.view === content)
 
         // A Back button drawn in the window: under it. Forward still has none.
-        let button = NSHostingView(rootView: Color.clear.frame(width: 26, height: 26)
-            .background(Rewind.Spot(tab: tab, back: true)))
+        let button = NSHostingView(
+            rootView: Color.clear.frame(width: 26, height: 26)
+                .background(Rewind.Spot(tab: tab, back: true))
+        )
         button.frame = NSRect(x: 20, y: 540, width: 26, height: 26)
         content.addSubview(button)
         button.layoutSubtreeIfNeeded()
@@ -114,8 +123,12 @@ final class HistoryMenuKeysTests: XCTestCase {
         let saved = browser.prefs.commandBar
         browser.prefs.commandBar = true
         defer { browser.prefs.commandBar = saved }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
 
@@ -135,7 +148,12 @@ final class HistoryMenuKeysTests: XCTestCase {
         XCTAssertTrue(AddressCommand.listed("forward history", in: browser).contains(.menu("tabs.forwardHistory")))
     }
 
-    private func waitFor(_ url: URL, in tab: Search.Tab, file: StaticString = #filePath, line: UInt = #line) async throws {
+    private func waitFor(
+        _ url: URL,
+        in tab: Search.Tab,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
         for _ in 0..<200 {
             if tab.committed == url, !tab.web.isLoading { return }
             try await Task.sleep(for: .milliseconds(25))

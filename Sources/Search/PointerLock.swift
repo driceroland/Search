@@ -58,7 +58,11 @@ final class PointerLock {
         }
         asked += 1
         guard let page = webView as? PageView, let tab = browser.tab(for: webView) else { return refuse("not a tab") }
-        if let why = Self.refusal(agent: tab.agent, front: tab.id == browser.activeID, input: tab.popupGesture.recent()) {
+        if let why = Self.refusal(
+            agent: tab.agent,
+            front: tab.id == browser.activeID,
+            input: tab.popupGesture.recent()
+        ) {
             return refuse(why)
         }
         answered = "granted"
@@ -142,8 +146,12 @@ private final class PointerLockPanel: NSPanel {
     private let content = NSHostingView(rootView: PointerLockHint())
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 36),
-                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 36),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
         hidesOnDeactivate = false
         ignoresMouseEvents = true
         isOpaque = false
@@ -166,8 +174,12 @@ private final class PointerLockPanel: NSPanel {
         let size = content.fittingSize
         let page = window.convertToScreen(area)
         content.frame = NSRect(origin: .zero, size: size)
-        setFrame(NSRect(x: (page.midX - size.width / 2).rounded(), y: page.maxY - 24 - size.height,
-                        width: size.width, height: size.height), display: false)
+        setFrame(NSRect(
+            x: (page.midX - size.width / 2).rounded(),
+            y: page.maxY - 24 - size.height,
+            width: size.width,
+            height: size.height
+        ), display: false)
     }
 }
 
@@ -183,8 +195,10 @@ private struct PointerLockHint: View {
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 6)
                 .frame(height: 20)
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.6), lineWidth: 1))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.6), lineWidth: 1)
+                )
             Text("to show your pointer")
         }
         .font(.system(size: 14, weight: .medium))

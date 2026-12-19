@@ -61,8 +61,10 @@ enum DownloadFlight {
     static func point(from a: CGPoint, to b: CGPoint, at t: CGFloat, lift: CGFloat = lift) -> CGPoint {
         let e = glide(t), u = 1 - e
         let bend = CGPoint(x: (a.x + b.x) / 2, y: max(roof, min(a.y, b.y) - lift * 2))
-        return CGPoint(x: u * u * a.x + 2 * u * e * bend.x + e * e * b.x,
-                       y: u * u * a.y + 2 * u * e * bend.y + e * e * b.y)
+        return CGPoint(
+            x: u * u * a.x + 2 * u * e * bend.x + e * e * b.x,
+            y: u * u * a.y + 2 * u * e * bend.y + e * e * b.y
+        )
     }
 
     /// Slow off, quick through the middle, slow in.
@@ -105,8 +107,11 @@ final class DoorSpot {
 
     /// Its frame in its window's top-left points; nil while it isn't shown.
     var frame: CGRect? {
-        guard let view, let window = view.window, let content = window.contentView,
-              !view.isHiddenOrHasHiddenAncestor else { return nil }
+        guard
+            let view,
+            let window = view.window,
+            let content = window.contentView,
+            !view.isHiddenOrHasHiddenAncestor else { return nil }
         let rect = view.convert(view.bounds, to: nil)
         let frame = CGRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
         // Slid out of the window with the column: not shown.
@@ -118,17 +123,25 @@ extension Browser {
     /// A download just begun in this window: thrown from the press that
     /// started it, if one did a moment ago.
     func launchFlight(for download: WKDownload) {
-        guard prefs.animatesDownloads, !Motion.reduced, !isPopup, let press = lastPress,
-              CACurrentMediaTime() - press.time < DownloadFlight.pressAge,
-              window?.isVisible == true else { return }
+        guard
+            prefs.animatesDownloads,
+            !Motion.reduced,
+            !isPopup,
+            let press = lastPress,
+            CACurrentMediaTime() - press.time < DownloadFlight.pressAge,
+            window?.isVisible == true else { return }
         // One press, one flight: a second download a page starts on its own
         // isn't thrown from the same spot.
         lastPress = nil
         let ext = download.originalRequest?.url?.pathExtension ?? ""
         let type = ext.isEmpty ? UTType.data : (UTType(filenameExtension: ext) ?? .data)
         let edge = folded && !peeking
-        let trip = DownloadTrip(from: press.at, icon: NSWorkspace.shared.icon(for: type),
-                                duration: DownloadFlight.duration(light: Motion.light), edge: edge)
+        let trip = DownloadTrip(
+            from: press.at,
+            icon: NSWorkspace.shared.icon(for: type),
+            duration: DownloadFlight.duration(light: Motion.light),
+            edge: edge
+        )
         if edge { withAnimation(.easeOut(duration: 0.2)) { downloadsEdge = true } }
         flight = trip
         DispatchQueue.main.asyncAfter(deadline: .now() + trip.duration) { [weak self] in
@@ -154,8 +167,10 @@ struct DownloadFlightLayer: View {
                 if browser.downloadsEdge {
                     DownloadsEdge(browser: browser, gauge: gauge)
                         .position(edgeCenter(in: box.size))
-                        .transition(.offset(x: onRight ? DownloadFlight.edgeTravel : -DownloadFlight.edgeTravel)
-                            .combined(with: .opacity))
+                        .transition(
+                            .offset(x: onRight ? DownloadFlight.edgeTravel : -DownloadFlight.edgeTravel)
+                                .combined(with: .opacity)
+                        )
                 }
                 if let trip = browser.flight {
                     TimelineView(.animation) { context in

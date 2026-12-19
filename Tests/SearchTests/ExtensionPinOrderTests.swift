@@ -14,7 +14,9 @@ final class ExtensionPinOrderTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         windows.removeAll()
         try await super.tearDown()
     }
@@ -64,10 +66,18 @@ final class ExtensionPinOrderTests: XCTestCase {
 
     private func dragThenClick(button: Bool) async throws {
         let model = Row(ids: ["a", "b", "c"])
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 200, height: 60),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 200, height: 60),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: RowView(model: model, button: button).frame(width: 200, height: 60, alignment: .topLeading))
+        window.contentView = NSHostingView(rootView: RowView(model: model, button: button).frame(
+            width: 200,
+            height: 60,
+            alignment: .topLeading
+        ))
         window.orderFrontRegardless()
         windows.append(window)
         try await Task.sleep(for: .milliseconds(250))
@@ -85,7 +95,11 @@ final class ExtensionPinOrderTests: XCTestCase {
         if button {
             let second = NSPoint(x: 28 + 13, y: window.frame.height - 13)
             try await send(.leftMouseDown, at: second, in: window)
-            for dx in [3.0, 6, 9] { try await send(.leftMouseDragged, at: NSPoint(x: second.x + dx, y: second.y), in: window) }
+            for dx in [3.0, 6, 9] { try await send(
+                .leftMouseDragged,
+                at: NSPoint(x: second.x + dx, y: second.y),
+                in: window
+            ) }
             try await send(.leftMouseUp, at: NSPoint(x: second.x + 9, y: second.y), in: window)
             try await Task.sleep(for: .milliseconds(250))
             XCTAssertEqual(model.pressed, [], "a short drag let go over the button is no press")
@@ -113,10 +127,16 @@ final class ExtensionPinOrderTests: XCTestCase {
             HStack(spacing: 2) {
                 ForEach(Array(model.ids.enumerated()), id: \.element) { index, id in
                     square(id)
-                        .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(model.ids.count), button: button) { to in
-                            guard let from = model.ids.firstIndex(of: id) else { return }
-                            model.ids.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
-                        })
+                        .modifier(
+                            PinCarried(
+                                index: index,
+                                cells: ExtensionSlot.cells(model.ids.count),
+                                button: button
+                            ) { to in
+                                guard let from = model.ids.firstIndex(of: id) else { return }
+                                model.ids.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+                            }
+                        )
                 }
             }
             .coordinateSpace(name: "pins")
@@ -134,8 +154,14 @@ final class ExtensionPinOrderTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

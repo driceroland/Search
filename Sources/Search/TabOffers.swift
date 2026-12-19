@@ -16,7 +16,7 @@ import SwiftUI
 enum TabOffersPanel {
     private static var panel: Panel?
     private static var host: Host?
-    private static weak var anchor: NSView?
+    private weak static var anchor: NSView?
     private static var watching: [ObjectIdentifier: AnyCancellable] = [:]
 
     /// The field the address is being typed in. SwiftUI can make it more
@@ -41,7 +41,9 @@ enum TabOffersPanel {
 
     /// The list as drawn, for the bench: never on a screen it wasn't already on.
     static func picture(to path: String) -> Bool {
-        guard let view = panel?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        guard
+            let view = panel?.contentView,
+            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: path))) != nil
@@ -64,7 +66,12 @@ enum TabOffersPanel {
         let host = Host(rootView: AnyView(TabOffersList(browser: browser).frame(width: width)))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
-        let panel = Panel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = Panel(
+            contentRect: host.frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.contentView = host
         panel.isOpaque = false
         panel.backgroundColor = .clear

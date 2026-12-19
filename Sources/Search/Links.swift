@@ -74,7 +74,10 @@ final class Links: NSObject, NSApplicationDelegate {
     /// Quitting closes every window on the way out; that isn't a window
     /// closed for good, whose tabs would go (see Browsers.closing).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard MainActor.assumeIsolated({ Tab.reviewMarkdownChanges(in: Browsers.all.flatMap(\.tabsWithMarkdownDrafts)) }) else {
+        guard
+            MainActor
+                .assumeIsolated({ Tab.reviewMarkdownChanges(in: Browsers.all.flatMap(\.tabsWithMarkdownDrafts)) })
+        else {
             MainActor.assumeIsolated { Updater.shared.cancelRelaunch() }
             return .terminateCancel
         }
@@ -120,9 +123,11 @@ final class Links: NSObject, NSApplicationDelegate {
     /// A quit sent by macOS for a logout, restart or shutdown: its Apple
     /// Event says why ('why?'), one from a menu, ⌘Q or a script doesn't.
     static var systemQuit: Bool {
-        guard let event = NSAppleEventManager.shared().currentAppleEvent,
-              event.eventClass == AEEventClass(kCoreEventClass), event.eventID == AEEventID(kAEQuitApplication) else { return false }
-        return event.paramDescriptor(forKeyword: AEKeyword(0x7768_793F)) != nil  // 'why?'
+        guard
+            let event = NSAppleEventManager.shared().currentAppleEvent,
+            event.eventClass == AEEventClass(kCoreEventClass),
+            event.eventID == AEEventID(kAEQuitApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(0x7768_793F)) != nil // 'why?'
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -167,11 +172,15 @@ final class Links: NSObject, NSApplicationDelegate {
         // is first asked for, and until then Search's own requests would go
         // out directly: making a store happens to ask for it early on
         // macOS 15.4, but on 14 the first update check can beat it.
-        MainActor.assumeIsolated { PerfLog.install(); _ = BrowserProxy.shared }
+        MainActor.assumeIsolated { PerfLog.install()
+            _ = BrowserProxy.shared
+        }
         Links.watchForTrouble()
         NSAppleEventManager.shared().setEventHandler(
-            self, andSelector: #selector(handle(getURL:reply:)),
-            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL)
+            self,
+            andSelector: #selector(handle(getURL:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
         )
         Links.watchShowing()
         // Which app was in front before Search, for a small window to leave
@@ -200,7 +209,9 @@ final class Links: NSObject, NSApplicationDelegate {
         // here, before the first is drawn, once more a turn later, and as
         // each is dressed. Open, with their tabs, and written down as they
         // were, until one is wanted (see Browsers.keepAway).
-        MainActor.assumeIsolated { PerfLog.mark("didFinishLaunching"); Browsers.putAway() }
+        MainActor.assumeIsolated { PerfLog.mark("didFinishLaunching")
+            Browsers.putAway()
+        }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 Browsers.putAway()
@@ -229,8 +240,10 @@ final class Links: NSObject, NSApplicationDelegate {
             // or let go if Apple Passwords has been turned off since: a kept
             // pairing has no time limit, so none is left behind.
             // A leftover keeper's socket is checked too, both switches off.
-            if Shared.prefs.applePasswords || Shared.prefs.appleStaysConnected
-                || Self.leftoverKeeper {
+            if
+                Shared.prefs.applePasswords || Shared.prefs.appleStaysConnected
+                || Self.leftoverKeeper
+            {
                 Task { await ApplePasswords.shared.resume() }
             }
         }
@@ -255,8 +268,10 @@ final class Links: NSObject, NSApplicationDelegate {
         // A test run takes nothing from outside it: an address from another
         // app would bring a window forward. The bench hands links in itself.
         guard !Store.testing else { return }
-        guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
-              let url = URL(string: text), Links.takes(url)
+        guard
+            let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+            let url = URL(string: text),
+            Links.takes(url)
         else { return }
         // A page is coming: WebKit's network process starts before its tab
         // is made (Store.network).
@@ -324,8 +339,11 @@ final class Links: NSObject, NSApplicationDelegate {
     /// A page handed off from your iPhone or another Mac, Search being the
     /// default browser: opened as a link from another app is, and only an
     /// http or https address (see Handoff.incoming). A test run takes none.
-    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
-                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+    func application(
+        _ application: NSApplication,
+        continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
         guard !Store.testing, let url = Handoff.incoming(userActivity) else { return false }
         Links.take(url)
         return true
@@ -568,7 +586,11 @@ final class Links: NSObject, NSApplicationDelegate {
         let markdown = LocalMarkdown.accepts(url, enabled: prefs.localMarkdown)
         // A site sent to a space opens there, with that space's sign-ins.
         if SpaceRoutes.space(for: url) != nil { return false }
-        if prefs.linksFindTabs, goToOpen(url, includingSmallWindows: !markdown && prefs.littleLinks, markdown: markdown) { return true }
+        if prefs.linksFindTabs, goToOpen(
+            url,
+            includingSmallWindows: !markdown && prefs.littleLinks,
+            markdown: markdown
+        ) { return true }
         if markdown { return false }
         if asksSpace(for: url) {
             keepWindowsAway()
@@ -630,7 +652,9 @@ final class Links: NSObject, NSApplicationDelegate {
         for browser in windows where browser.isOpen && !browser.isPopup {
             guard let tab = browser.tabs.first(where: { tab in
                 // File URLs delivered by Finder and WebKit can escape the same path differently.
-                if markdown { return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path }
+                if markdown {
+                    return tab.showsMarkdown && tab.address?.standardizedFileURL.path == url.standardizedFileURL.path
+                }
                 return !tab.showsMarkdown && !browser.hides(tab) && Browser.samePage(url, tab.address)
             }) else { continue }
             // Windows a small window's launch kept off screen come back
@@ -702,7 +726,10 @@ final class Links: NSObject, NSApplicationDelegate {
         text.path = "hello@searchbrowser.app"
         text.queryItems = [
             URLQueryItem(name: "subject", value: "Search feedback — \(Updater.version) (\(Updater.build))"),
-            URLQueryItem(name: "body", value: "\n\n—\nSearch \(Updater.version), build \(Updater.build), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"),
+            URLQueryItem(
+                name: "body",
+                value: "\n\n—\nSearch \(Updater.version), build \(Updater.build), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+            ),
         ]
         guard let url = text.url else { return }
         // With a webmail chosen, its compose page, in a tab of the window in
@@ -718,7 +745,9 @@ final class Links: NSObject, NSApplicationDelegate {
             return
         }
         // A test run opens no other app (Tests/webmail.py).
-        if Store.testing { MainActor.assumeIsolated { Mail.seen.append("feedback: system") }; return }
+        if Store.testing { MainActor.assumeIsolated { Mail.seen.append("feedback: system") }
+            return
+        }
         NSWorkspace.shared.open(url)
     }
 

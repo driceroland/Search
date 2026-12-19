@@ -51,8 +51,17 @@ final class SpotifyTests: XCTestCase {
     }
 
     private func withPrefs(_ body: (Preferences) throws -> Void) rethrows {
-        let keys = ["sidebar", "sidebar.icons", "sidebar.player", SpotifyPlayer.settingKey, SpotifyRowStyle.key,
-                    "sidebar.narrowIcons", "sidebar.narrowed", "sidebar.foldIcons", "sidebar.foldTurned"]
+        let keys = [
+            "sidebar",
+            "sidebar.icons",
+            "sidebar.player",
+            SpotifyPlayer.settingKey,
+            SpotifyRowStyle.key,
+            "sidebar.narrowIcons",
+            "sidebar.narrowed",
+            "sidebar.foldIcons",
+            "sidebar.foldTurned",
+        ]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
         let wasEnabled = Shared.prefs.showsSpotifyPlayer
         defer {
@@ -185,8 +194,12 @@ final class SpotifyTests: XCTestCase {
     }
 
     func testEachCommandNamesSpotifysOwnVerb() {
-        for (command, verb) in [(SpotifyCommand.previous, "previous track"), (.pause, "pause"),
-                                (.play, "play"), (.next, "next track")] {
+        for (command, verb) in [
+            (SpotifyCommand.previous, "previous track"),
+            (.pause, "pause"),
+            (.play, "play"),
+            (.next, "next track"),
+        ] {
             let script = SpotifyBridge.script(command)
             XCTAssertTrue(script.contains("tell application id \"com.spotify.client\" to \(verb)"), script)
         }
@@ -339,10 +352,14 @@ final class SpotifyTests: XCTestCase {
     }
 
     func testArtworkAddressesAreReadFromSpotifyAndKeptOnTheTrack() {
-        XCTAssertEqual(SpotifyArtwork.url(from: "spotify:image:abc123")?.absoluteString,
-                       "https://i.scdn.co/image/abc123")
-        XCTAssertEqual(SpotifyArtwork.url(from: "https://i.scdn.co/image/def456")?.absoluteString,
-                       "https://i.scdn.co/image/def456")
+        XCTAssertEqual(
+            SpotifyArtwork.url(from: "spotify:image:abc123")?.absoluteString,
+            "https://i.scdn.co/image/abc123"
+        )
+        XCTAssertEqual(
+            SpotifyArtwork.url(from: "https://i.scdn.co/image/def456")?.absoluteString,
+            "https://i.scdn.co/image/def456"
+        )
         XCTAssertNil(SpotifyArtwork.url(from: nil))
         XCTAssertNil(SpotifyArtwork.url(from: "   "))
         XCTAssertNil(SpotifyArtwork.url(from: "file:///etc/passwd"))

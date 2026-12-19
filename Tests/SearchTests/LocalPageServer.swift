@@ -133,8 +133,9 @@ final class LocalPageServer {
             guard count > 0 else { return }
             data.append(contentsOf: buffer.prefix(count))
         }
-        guard let header = String(data: data, encoding: .utf8),
-              let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
+        guard
+            let header = String(data: data, encoding: .utf8),
+            let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
         else { return }
         let path = URLComponents(string: "http://fixture\(target)")?.path ?? String(target)
         lock.lock()
@@ -142,15 +143,26 @@ final class LocalPageServer {
         heads[path] = header
         lock.unlock()
 
-        let page = pages[path] ?? Page(status: "404 Not Found", type: "text/html",
-                                       body: "<!doctype html><title>Not found</title><p>Nothing here</p>")
-        if let required = page.authorization,
-           !header.components(separatedBy: "\r\n").contains(where: {
-               let parts = $0.split(separator: ":", maxSplits: 1)
-               return parts.count == 2 && parts[0].lowercased() == "authorization"
-                   && parts[1].trimmingCharacters(in: .whitespaces) == required
-           }) {
-            _ = send(client, Data("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"\(page.realm)\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+        let page = pages[path] ?? Page(
+            status: "404 Not Found",
+            type: "text/html",
+            body: "<!doctype html><title>Not found</title><p>Nothing here</p>"
+        )
+        if
+            let required = page.authorization,
+            !header.components(separatedBy: "\r\n").contains(where: {
+                let parts = $0.split(separator: ":", maxSplits: 1)
+                return parts.count == 2 && parts[0].lowercased() == "authorization"
+                    && parts[1].trimmingCharacters(in: .whitespaces) == required
+            })
+        {
+            _ = send(
+                client,
+                Data(
+                    "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"\(page.realm)\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .utf8
+                )
+            )
             return
         }
         _ = page.beforeHeaders?.wait(timeout: .now() + 15)
@@ -189,6 +201,10 @@ final class LocalPageServer {
     }
 
     private static func failure(_ operation: String) -> NSError {
-        NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"])
+        NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(errno),
+            userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"]
+        )
     }
 }

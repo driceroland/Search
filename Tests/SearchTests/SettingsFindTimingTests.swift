@@ -5,8 +5,20 @@ import XCTest
 /// whole index stays well under a frame, and finds what it always found.
 final class SettingsFindTimingTests: XCTestCase {
     /// What was typed, a key at a time.
-    private let typing = ["dark", "tabs", "space", "video", "password", "sidebar", "download", "new tab",
-                          "picture in picture", "keyboard shortcut", "cookies", "zoom"]
+    private let typing = [
+        "dark",
+        "tabs",
+        "space",
+        "video",
+        "password",
+        "sidebar",
+        "download",
+        "new tab",
+        "picture in picture",
+        "keyboard shortcut",
+        "cookies",
+        "zoom",
+    ]
 
     func testEveryKeyIsFast() {
         let keys = typing.flatMap { word in (1...word.count).map { String(word.prefix($0)) } }
@@ -24,8 +36,13 @@ final class SettingsFindTimingTests: XCTestCase {
         func naive(_ typed: String) -> Set<String> {
             let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
             return Set(SettingsIndex.items.filter { item in
-                let hay = ([item.title, item.detail, item.more ?? "", SettingsIndex.group(item.group)?.title ?? "",
-                            item.page.title] + item.words + item.keys).joined(separator: " ").lowercased()
+                let hay = ([
+                    item.title,
+                    item.detail,
+                    item.more ?? "",
+                    SettingsIndex.group(item.group)?.title ?? "",
+                    item.page.title,
+                ] + item.words + item.keys).joined(separator: " ").lowercased()
                 return words.allSatisfy { hay.contains($0) }
             }.map(\.id))
         }

@@ -41,8 +41,10 @@ struct SpaceRoute: Equatable, Identifiable {
     }
 
     init?(plist: Any) {
-        guard let entry = plist as? [String: String],
-              let site = entry["site"].flatMap(SpaceRoutes.site), let space = entry["space"].flatMap(UUID.init)
+        guard
+            let entry = plist as? [String: String],
+            let site = entry["site"].flatMap(SpaceRoutes.site),
+            let space = entry["space"].flatMap(UUID.init)
         else { return nil }
         self.init(site: site, space: space)
     }
@@ -77,14 +79,17 @@ enum SpaceRoutes {
         var host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if host.hasSuffix(".") { host.removeLast() }
         if host.hasPrefix("www."), host.dropFirst(4).contains(".") { host.removeFirst(4) }
-        guard !host.isEmpty, host.count <= 253,
-              host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." || $0 == ":" })
+        guard
+            !host.isEmpty,
+            host.count <= 253,
+            host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." || $0 == ":" })
         else { return nil }
         // An IPv6 address as it is; a name has no empty label, and one with
         // no dot is only ever localhost.
         if host.contains(":") { return host }
-        guard host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty }),
-              host.contains(".") || host == "localhost"
+        guard
+            host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty }),
+            host.contains(".") || host == "localhost"
         else { return nil }
         return host
     }
@@ -109,23 +114,37 @@ enum SpaceRoutes {
 
     @MainActor static func space(for url: URL) -> Space? {
         let prefs = Shared.prefs
-        return space(for: url, routes: prefs.spaceRoutes, on: prefs.usesSpaces && prefs.sendsLinksToSpaces,
-                     spaces: Spaces.known)
+        return space(
+            for: url,
+            routes: prefs.spaceRoutes,
+            on: prefs.usesSpaces && prefs.sendsLinksToSpaces,
+            spaces: Spaces.known
+        )
     }
 
     /// The space a link from another app is sent to: its rule's, else the
     /// one chosen for everything else, if it is a web link and that space
     /// is still there.
-    static func space(forOutside url: URL, routes: [SpaceRoute], other: UUID?, on: Bool,
-                      spaces: [UUID: Space]) -> Space? {
+    static func space(
+        forOutside url: URL,
+        routes: [SpaceRoute],
+        other: UUID?,
+        on: Bool,
+        spaces: [UUID: Space]
+    ) -> Space? {
         guard on, site(of: url) != nil else { return nil }
         return space(for: url, routes: routes, on: on, spaces: spaces) ?? other.flatMap { spaces[$0] }
     }
 
     @MainActor static func space(forOutside url: URL) -> Space? {
         let prefs = Shared.prefs
-        return space(forOutside: url, routes: prefs.spaceRoutes, other: prefs.spaceForOtherLinks,
-                     on: prefs.usesSpaces && prefs.sendsLinksToSpaces, spaces: Spaces.known)
+        return space(
+            forOutside: url,
+            routes: prefs.spaceRoutes,
+            other: prefs.spaceForOtherLinks,
+            on: prefs.usesSpaces && prefs.sendsLinksToSpaces,
+            spaces: Spaces.known
+        )
     }
 
     /// One site to one space, in place of any rule the site had.
@@ -149,7 +168,8 @@ enum SpaceRoutes {
     /// one in front first; otherwise `source`, or a window of the space's
     /// profile, switched to it. Nil if it couldn't be.
     @MainActor static func window(for space: Space, from source: Browser) -> Browser? {
-        let windows = ([Browsers.front].compactMap { $0 } + Browsers.all.reversed()).filter { $0.isOpen && $0.regularWindow }
+        let windows = ([Browsers.front].compactMap { $0 } + Browsers.all.reversed())
+            .filter { $0.isOpen && $0.regularWindow }
         if let shown = windows.first(where: { $0.spaceID == space.id }) { return shown }
         let window = space.profileID == source.profileID ? source : Browsers.open(profile: space.profileID)
         guard window.prefs.usesSpaces else { return nil }
@@ -226,8 +246,11 @@ struct SpaceRouteList: View {
         let choices = SpaceRoutes.choices
         ForEach(prefs.spaceRoutes) { route in
             Rule()
-            Line(route.site, choices.first { $0.id == route.space }.map { "Opens in \($0.name)" }
-                 ?? "Its space is gone, so links open as usual") {
+            Line(
+                route.site,
+                choices.first { $0.id == route.space }.map { "Opens in \($0.name)" }
+                    ?? "Its space is gone, so links open as usual"
+            ) {
                 Pill("Remove") { SpaceRoutes.remove(route.site) }
             }
         }
@@ -258,7 +281,8 @@ struct SpaceRouteList: View {
             // A deleted space shows as Current space, which is where links go then.
             Picker("Everything else", selection: Binding(
                 get: { prefs.spaceForOtherLinks.flatMap { id in choices.contains { $0.id == id } ? id : nil } },
-                set: { prefs.spaceForOtherLinks = $0 })) {
+                set: { prefs.spaceForOtherLinks = $0 }
+            )) {
                 Text("Current space").tag(UUID?.none)
                 Divider()
                 ForEach(choices, id: \.id) { Text($0.name).tag(Optional($0.id)) }

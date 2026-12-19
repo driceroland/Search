@@ -31,8 +31,11 @@ enum CaptureChoices {
     /// default port. Preserve both spellings when a choice is edited.
     static func keys(_ kind: Kind, origin: String) -> [String] {
         let original = "capture.\(origin)|\(kind.suffix)"
-        guard kind.media, var parts = URLComponents(string: origin),
-              let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return [original] }
+        guard
+            kind.media,
+            var parts = URLComponents(string: origin),
+            let scheme = parts.scheme?.lowercased(),
+            scheme == "https" || scheme == "http" else { return [original] }
         let standardPort = scheme == "https" ? 443 : 80
         guard parts.port == nil || parts.port == standardPort else { return [original] }
         parts.port = nil
@@ -71,7 +74,7 @@ enum CaptureChoices {
 
     static func combinedAllowed(origin: String, in settings: UserDefaults = Store.settings) -> Bool {
         choice(.camera, origin: origin, in: settings) == .allow &&
-        choice(.microphone, origin: origin, in: settings) == .allow
+            choice(.microphone, origin: origin, in: settings) == .allow
     }
 
     static func choice(_ kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Choice {
@@ -95,15 +98,18 @@ enum CaptureChoices {
     static func saved(in settings: UserDefaults = Store.settings) -> [Saved] {
         var entries: [String: Saved] = [:]
         for key in settings.dictionaryRepresentation().keys where key.hasPrefix("capture.") {
-            guard let split = key.lastIndex(of: "|"),
-                  let kind = listedKinds.first(where: { $0.suffix == key[key.index(after: split)...] })
+            guard
+                let split = key.lastIndex(of: "|"),
+                let kind = listedKinds.first(where: { $0.suffix == key[key.index(after: split)...] })
             else { continue }
             var origin = String(key[..<split].dropFirst("capture.".count))
             guard !origin.isEmpty else { continue }
             var alternative = false
-            if var parts = URLComponents(string: origin),
-               (parts.scheme?.lowercased() == "https" && parts.port == 443) ||
-               (parts.scheme?.lowercased() == "http" && parts.port == 80) {
+            if
+                var parts = URLComponents(string: origin),
+                (parts.scheme?.lowercased() == "https" && parts.port == 443) ||
+                (parts.scheme?.lowercased() == "http" && parts.port == 80)
+            {
                 if kind.media {
                     parts.port = nil
                     origin = parts.string ?? origin
@@ -125,7 +131,12 @@ enum CaptureChoices {
     static func revision(for key: String) -> UInt { revisions[key, default: 0] }
 
     @discardableResult
-    static func set(_ value: Bool?, for kind: Kind, origin: String, in settings: UserDefaults = Store.settings) -> Set<String> {
+    static func set(
+        _ value: Bool?,
+        for kind: Kind,
+        origin: String,
+        in settings: UserDefaults = Store.settings
+    ) -> Set<String> {
         var changed = Set(keys(kind, origin: origin))
         if kind == .cameraAndMicrophone {
             changed.formUnion(keys(.camera, origin: origin))

@@ -52,9 +52,15 @@ struct TabSplit: Identifiable, Equatable {
     /// The page last focused, to come back to.
     var focused: Tab.ID?
 
-    init(id: UUID = UUID(), tabs: [Tab.ID], axis: Axis = .horizontal,
-         sizes: [Double]? = nil, focused: Tab.ID? = nil,
-         lanes: [Int]? = nil, across: [Double]? = nil) {
+    init(
+        id: UUID = UUID(),
+        tabs: [Tab.ID],
+        axis: Axis = .horizontal,
+        sizes: [Double]? = nil,
+        focused: Tab.ID? = nil,
+        lanes: [Int]? = nil,
+        across: [Double]? = nil
+    ) {
         self.id = id
         self.tabs = tabs
         self.axis = axis
@@ -162,8 +168,11 @@ struct TabSplit: Identifiable, Equatable {
     /// full, or already in it.
     @discardableResult
     mutating func insert(_ tab: Tab.ID, beside neighbour: Tab.ID, on edge: Edge) -> Bool {
-        guard !isFull, !contains(tab), let index = tabs.firstIndex(of: neighbour),
-              let found = lane(of: index) else { return false }
+        guard
+            !isFull,
+            !contains(tab),
+            let index = tabs.firstIndex(of: neighbour),
+            let found = lane(of: index) else { return false }
         let lane = found.lane
         if alongLanes(edge) {
             // A lane of its own, before or after the neighbour's whole lane.
@@ -200,9 +209,13 @@ struct TabSplit: Identifiable, Equatable {
         guard takesWhole(edge), !contains(tab) else { return false }
         if alongLanes(edge) {
             if edge.before {
-                tabs.insert(tab, at: 0); across.insert(1, at: 0); lanes.insert(1, at: 0)
+                tabs.insert(tab, at: 0)
+                across.insert(1, at: 0)
+                lanes.insert(1, at: 0)
             } else {
-                tabs.append(tab); across.append(1); lanes.append(1)
+                tabs.append(tab)
+                across.append(1)
+                lanes.append(1)
             }
         } else {
             // The pages there were, along the old axis, are one lane now,
@@ -211,9 +224,13 @@ struct TabSplit: Identifiable, Equatable {
             let shares = sizes.count == count ? sizes : TabSplit.even(count)
             axis = axis == .horizontal ? .vertical : .horizontal
             if edge.before {
-                tabs.insert(tab, at: 0); lanes = [1, count]; across = [1] + shares
+                tabs.insert(tab, at: 0)
+                lanes = [1, count]
+                across = [1] + shares
             } else {
-                tabs.append(tab); lanes = [count, 1]; across = shares + [1]
+                tabs.append(tab)
+                lanes = [count, 1]
+                across = shares + [1]
             }
         }
         sizes = TabSplit.even(lanes.count)
@@ -228,13 +245,19 @@ struct TabSplit: Identifiable, Equatable {
     /// past four pages, or when either is stacked the other way already, a
     /// layout three deep.
     static func combine(_ base: TabSplit, _ added: TabSplit, on edge: Edge) -> TabSplit? {
-        guard base.tabs.count + added.tabs.count <= most,
-              Set(base.tabs).isDisjoint(with: added.tabs) else { return nil }
+        guard
+            base.tabs.count + added.tabs.count <= most,
+            Set(base.tabs).isDisjoint(with: added.tabs) else { return nil }
         let along: Axis = edge.across ? .horizontal : .vertical
         guard let one = base.lanesGoing(along), let two = added.lanesGoing(along) else { return nil }
         let lanes = edge.before ? two + one : one + two
-        return TabSplit(tabs: lanes.flatMap(\.pages), axis: along, focused: added.tabs.first,
-                        lanes: lanes.map(\.pages.count), across: lanes.flatMap(\.shares))
+        return TabSplit(
+            tabs: lanes.flatMap(\.pages),
+            axis: along,
+            focused: added.tabs.first,
+            lanes: lanes.map(\.pages.count),
+            across: lanes.flatMap(\.shares)
+        )
     }
 
     /// Its pages as lanes going along `axis`: its own lanes when it goes
@@ -395,8 +418,13 @@ extension TabSplit {
         }
     }
 
-    func geometry(in size: CGSize, gutter: CGFloat, least: CGSize = .zero,
-                  sizes: [Double]? = nil, across: [Double]? = nil) -> Geometry {
+    func geometry(
+        in size: CGSize,
+        gutter: CGFloat,
+        least: CGSize = .zero,
+        sizes: [Double]? = nil,
+        across: [Double]? = nil
+    ) -> Geometry {
         let sizes = sizes.flatMap { $0.count == lanes.count ? $0 : nil } ?? self.sizes
         let across = across.flatMap { $0.count == tabs.count ? $0 : nil } ?? self.across
         let wide = axis == .horizontal
@@ -404,7 +432,11 @@ extension TabSplit {
         let other = wide ? size.height : size.width
         let leastAlong = wide ? least.width : least.height
         let leastOther = wide ? least.height : least.width
-        let laneLengths = TabSplit.lengths(sizes, room: along - CGFloat(max(0, lanes.count - 1)) * gutter, least: leastAlong)
+        let laneLengths = TabSplit.lengths(
+            sizes,
+            room: along - CGFloat(max(0, lanes.count - 1)) * gutter,
+            least: leastAlong
+        )
         var pages = Array(repeating: CGRect.zero, count: tabs.count)
         var seams: [(Seam, CGRect, Bool)] = []
         var start: CGFloat = 0
@@ -412,7 +444,11 @@ extension TabSplit {
             let range = places(inLane: lane)
             let length = laneLengths[lane]
             let shares = range.map { across.indices.contains($0) ? across[$0] : 1 / Double(range.count) }
-            let pageLengths = TabSplit.lengths(shares, room: other - CGFloat(max(0, range.count - 1)) * gutter, least: leastOther)
+            let pageLengths = TabSplit.lengths(
+                shares,
+                room: other - CGFloat(max(0, range.count - 1)) * gutter,
+                least: leastOther
+            )
             var cross: CGFloat = 0
             for (k, place) in range.enumerated() {
                 let l = pageLengths[k]
@@ -444,7 +480,8 @@ extension TabSplit {
         let other = wide ? size.height : size.width
         let leastAlong = wide ? least.width : least.height
         let leastOther = wide ? least.height : least.width
-        guard along - CGFloat(max(0, lanes.count - 1)) * gutter >= CGFloat(lanes.count) * leastAlong else { return false }
+        guard along - CGFloat(max(0, lanes.count - 1)) * gutter >= CGFloat(lanes.count) * leastAlong
+        else { return false }
         return lanes.allSatisfy { count in
             other - CGFloat(max(0, count - 1)) * gutter >= CGFloat(count) * leastOther
         }

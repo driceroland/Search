@@ -12,7 +12,8 @@ final class HomeGridTests: XCTestCase {
         super.setUp()
     }
 
-    private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
+    private func site(_ title: String)
+        -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
     func testHomeStopsAfterEnoughAcceptedSites() {
         let list = Bookmarks(file: "home-grid-limit.json")
@@ -37,8 +38,10 @@ final class HomeGridTests: XCTestCase {
         XCTAssertTrue(list.homeSites.isEmpty, "no Home folder, no grid")
 
         let many = (0..<20).map { site("S\($0)") }
-        list.adopt([.folder("Work", [.folder("Home", [site("Nested")])]),
-                    .folder(" home ", [site("A"), .folder("Sub", [site("Deep")]), site("B")] + many)])
+        list.adopt([
+            .folder("Work", [.folder("Home", [site("Nested")])]),
+            .folder(" home ", [site("A"), .folder("Sub", [site("Deep")]), site("B")] + many),
+        ])
         XCTAssertEqual(list.homeSites.prefix(2).map(\.title), ["A", "B"], "any case, top level only, pages only")
         XCTAssertEqual(list.homeSites.count, 16, "four rows of four")
 
@@ -66,14 +69,19 @@ final class HomeGridTests: XCTestCase {
         XCTAssertFalse(HomeBackground.behind(prefs))
         let shape = RoundedRectangle(cornerRadius: 14)
         prefs.homeTheme = .solid
-        XCTAssertGreaterThan(NSHostingView(rootView: WallBacking(shape: shape).frame(width: 40, height: 20)).fittingSize.width, 0)
+        XCTAssertGreaterThan(
+            NSHostingView(rootView: WallBacking(shape: shape).frame(width: 40, height: 20)).fittingSize.width,
+            0
+        )
     }
 
     func testGridIsDrawnOnABlankTabOnlyWithSites() {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
-        defer { browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         let was = browser.prefs.homeGrid
         defer { browser.prefs.homeGrid = was }
         browser.prefs.homeGrid = true
@@ -90,7 +98,6 @@ final class HomeGridTests: XCTestCase {
         browser.active?.restore(url: URL(string: "https://example.com/")!, title: "x")
         XCTAssertEqual(size().height, 0, "gone once the tab has a page")
         XCTAssertEqual(HomeGrid.height(browser), 0, "and what lies under it doesn't make room for it (#1381)")
-
     }
 
     /// A Split View's empty side lists the open tabs under the field; with
@@ -99,7 +106,9 @@ final class HomeGridTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
-        defer { browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         let was = browser.prefs.homeGrid
         defer { browser.prefs.homeGrid = was }
         browser.prefs.homeGrid = true
@@ -117,6 +126,5 @@ final class HomeGridTests: XCTestCase {
         XCTAssertEqual(drawn(), 4 * 50 + 3 * 8, "four rows at most")
         browser.prefs.homeGrid = false
         XCTAssertEqual(drawn(), 0, "nothing with the switch off")
-
     }
 }

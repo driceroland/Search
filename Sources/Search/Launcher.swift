@@ -115,8 +115,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     var wants: Bool {
         let prefs = Shared.prefs
         guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else { return false }
-        return up || !Self.standsAside(active: NSApp.isActive, windowShowing: Self.windowShowing,
-                                       little: prefs.launcherLittle || prefs.launcherInSearch)
+        return up || !Self.standsAside(
+            active: NSApp.isActive,
+            windowShowing: Self.windowShowing,
+            little: prefs.launcherLittle || prefs.launcherInSearch
+        )
     }
 
     /// Once, at launch: the key follows the switch, the key chosen, and
@@ -126,14 +129,18 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         started = true
         HotKey.pressed = { [weak self] in self?.toggle() }
         let names: [Notification.Name] = [
-            NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
-            NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification,
-            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+            NSApplication.didBecomeActiveNotification,
+            NSApplication.didResignActiveNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.willCloseNotification,
+            NSWindow.didMiniaturizeNotification,
+            NSWindow.didDeminiaturizeNotification,
         ]
         for name in names {
-            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                MainActor.assumeIsolated { self?.noticed(note) }
-            }
+            let observer = NotificationCenter.default
+                .addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                    MainActor.assumeIsolated { self?.noticed(note) }
+                }
             watching.append(observer)
         }
         // Published as they are about to change: read once they have.
@@ -273,8 +280,10 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard !app.isTerminated, !shared.up,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+            guard
+                !app.isTerminated,
+                !shared.up,
+                NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
             else { return }
             app.activate()
         }
@@ -288,7 +297,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         panel.present()
         // A click anywhere else: in another app's window, the panel never
         // sees it, but this does.
-        clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+        clicks = NSEvent.addGlobalMonitorForEvents(matching: [
+            .leftMouseDown,
+            .rightMouseDown,
+            .otherMouseDown,
+        ]) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss(away: .elsewhere) }
         }
     }
@@ -411,8 +424,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         var found: [Suggestion] = []
         for browser in windows(for: target) {
             for offer in browser.openPages(matching: typed, front: true) {
-                guard let id = offer.tab, let tab = browser.tabs.first(where: { $0.id == id }),
-                      !tab.shy, !tab.bench else { continue }
+                guard
+                    let id = offer.tab,
+                    let tab = browser.tabs.first(where: { $0.id == id }),
+                    !tab.shy,
+                    !tab.bench else { continue }
                 found.append(offer)
                 if found.count == 3 { return found }
             }
@@ -425,7 +441,10 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// than opening the page a second time.
     private func openTab(for url: URL, in target: Browser) -> (owner: Browser, id: Tab.ID)? {
         for browser in windows(for: target) {
-            if let tab = browser.tabs.first(where: { !$0.shy && !$0.bench && !browser.hides($0) && Browser.samePage(url, $0.address) }) {
+            if let tab = browser.tabs.first(where: { !$0.shy && !$0.bench && !browser.hides($0) && Browser.samePage(
+                url,
+                $0.address
+            ) }) {
                 return (browser, tab.id)
             }
         }
@@ -456,8 +475,11 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         guard up, let target = target ?? Browsers.front else { return }
         let chosen = address == nil ? picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil } : nil
 
-        if let chosen, let id = chosen.tab,
-           let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
+        if
+            let chosen,
+            let id = chosen.tab,
+            let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } })
+        {
             dismiss(keeping: false, away: .opened)
             go(to: id, in: owner)
             comeForward()
@@ -553,8 +575,12 @@ final class LauncherPanel: NSPanel {
     static let margin: CGFloat = 32
 
     convenience init(size: NSSize, content: NSView) {
-        self.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
-                  backing: .buffered, defer: true)
+        self.init(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
         isFloatingPanel = true
         // Over every ordinary window, the floating video's included, on
         // whichever desktop is on screen and over an app in full screen.
@@ -577,7 +603,10 @@ final class LauncherPanel: NSPanel {
     /// Spotlight's: keys to it, while the app in front stays in front.
     func present() {
         if let area = Self.area {
-            setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: area.maxY - area.height * Self.drop - frame.height))
+            setFrameOrigin(NSPoint(
+                x: area.midX - frame.width / 2,
+                y: area.maxY - area.height * Self.drop - frame.height
+            ))
         }
         orderFrontRegardless()
         makeKey()
@@ -794,8 +823,10 @@ private struct LauncherField: NSViewRepresentable {
                 // letter was taken with ⌫ (idea 1334).
                 deleting = true
                 let selected = textView.selectedRange()
-                guard launcher.ending != nil, selected.length > 0,
-                      NSMaxRange(selected) == (textView.string as NSString).length
+                guard
+                    launcher.ending != nil,
+                    selected.length > 0,
+                    NSMaxRange(selected) == (textView.string as NSString).length
                 else { return false }
                 textView.delete(nil)
                 deleting = true
@@ -848,8 +879,10 @@ struct LauncherKeyBox: View {
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .frame(minWidth: 64, minHeight: 24)
-                    .background(listening || hovering ? Palette.hover : Palette.ground,
-                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(
+                        listening || hovering ? Palette.hover : Palette.ground,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .strokeBorder(listening ? Palette.ink.opacity(0.4) : Palette.hairline, lineWidth: 1)

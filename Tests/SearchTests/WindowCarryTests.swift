@@ -30,8 +30,11 @@ final class WindowCarryTests: XCTestCase {
             file = Browsers.carried([first, opened, a], over: file)
             let ids = file.map(\.id)
             XCTAssertEqual(ids.count, Set(ids).count, "save \(save) wrote a window twice")
-            XCTAssertEqual(ids, [first.id, opened.id, a.id, last[2].id, last[3].id],
-                           "save \(save): the open windows, then the ones not yet back, none lost")
+            XCTAssertEqual(
+                ids,
+                [first.id, opened.id, a.id, last[2].id, last[3].id],
+                "save \(save): the open windows, then the ones not yet back, none lost"
+            )
             XCTAssertEqual(file[1].frame, "new \(save)")
             XCTAssertEqual(file[2].frame, "a now \(save)", "the open window's state wins over the stored one")
         }
@@ -87,63 +90,111 @@ final class WindowCarryTests: XCTestCase {
         // Plain cold launch with no browser window at all -> summon.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: false, hidden: false, testing: false,
-                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+                plain: true,
+                keptAway: false,
+                hidden: false,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: false,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .summon
         )
         // Plain cold launch with an invisible/occluded restored window -> front.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: false, hidden: false, testing: false,
-                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: false
+                plain: true,
+                keptAway: false,
+                hidden: false,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: true,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .front
         )
         // Normal visible launch -> no recovery needed.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: false, hidden: false, testing: false,
-                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: true, everShown: false
+                plain: true,
+                keptAway: false,
+                hidden: false,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: true,
+                hasShownBrowserWindow: true,
+                everShown: false
             ),
             .none
         )
         // Already shown once (e.g. user moved away or hid it) -> never yank back.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: false, hidden: false, testing: false,
-                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: true
+                plain: true,
+                keptAway: false,
+                hidden: false,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: true,
+                hasShownBrowserWindow: false,
+                everShown: true
             ),
             .none
         )
         // Hidden non-default launch (open -j / hidden probe) with no window -> summon quietly.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: false, keptAway: false, hidden: true, testing: true,
-                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+                plain: false,
+                keptAway: false,
+                hidden: true,
+                testing: true,
+                hasLittle: false,
+                hasBrowserWindow: false,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .summon
         )
         // Hidden launch once the window exists -> stay hidden.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: false, keptAway: false, hidden: true, testing: false,
-                hasLittle: false, hasBrowserWindow: true, hasShownBrowserWindow: false, everShown: false
+                plain: false,
+                keptAway: false,
+                hidden: true,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: true,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .none
         )
         // Small-window or link-chooser launch keeps browser windows away.
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: true, hidden: false, testing: false,
-                hasLittle: false, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+                plain: true,
+                keptAway: true,
+                hidden: false,
+                testing: false,
+                hasLittle: false,
+                hasBrowserWindow: false,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .none
         )
         XCTAssertEqual(
             Browsers.launchRecovery(
-                plain: true, keptAway: false, hidden: false, testing: false,
-                hasLittle: true, hasBrowserWindow: false, hasShownBrowserWindow: false, everShown: false
+                plain: true,
+                keptAway: false,
+                hidden: false,
+                testing: false,
+                hasLittle: true,
+                hasBrowserWindow: false,
+                hasShownBrowserWindow: false,
+                everShown: false
             ),
             .none
         )

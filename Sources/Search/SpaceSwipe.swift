@@ -104,13 +104,19 @@ final class SpaceSwipe {
         if !browser.tucked || self.browser == nil { self.browser = browser }
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-            MainActor.assumeIsolated { SpaceSwipe.shared.turnsRun(event) || SpaceSwipe.shared.takes(event) } ? nil : event
+            MainActor
+                .assumeIsolated { SpaceSwipe.shared.turnsRun(event) || SpaceSwipe.shared.takes(event) } ? nil : event
         }
         buttons = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .swipe]) { event in
             MainActor.assumeIsolated { SpaceSwipe.shared.pressed(event) } ? nil : event
         }
         // ⌃1–⌃9 go on from the space on its way in (Browser.goToSpace).
-        interrupts = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .tabletProximity]) { event in
+        interrupts = NSEvent.addLocalMonitorForEvents(matching: [
+            .keyDown,
+            .leftMouseDown,
+            .rightMouseDown,
+            .tabletProximity,
+        ]) { event in
             MainActor.assumeIsolated { PenPan.note(event) }
             if event.type == .tabletProximity { return event }
             if event.type != .keyDown || !event.modifierFlags.contains(.control) {
@@ -146,7 +152,10 @@ final class SpaceSwipe {
         case .otherMouseDown where event.buttonNumber == 4:
             return go(1, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: false)
         case .swipe where event.deltaX != 0:
-            return swiped(event.deltaX, event) || Self.ownPageStep(Browsers.browser(for: window(of: event)), back: event.deltaX > 0)
+            return swiped(event.deltaX, event) || Self.ownPageStep(
+                Browsers.browser(for: window(of: event)),
+                back: event.deltaX > 0
+            )
         default: return false
         }
     }
@@ -158,8 +167,12 @@ final class SpaceSwipe {
     /// they went nowhere. Not with the page in a pair or under a peek,
     /// where the pointer may be over the other page. True when it stepped.
     static func ownPageStep(_ browser: Browser?, back: Bool) -> Bool {
-        guard let browser, !browser.peekInFront, let tab = browser.active, tab.page != nil,
-              browser.split(for: tab) == nil else { return false }
+        guard
+            let browser,
+            !browser.peekInFront,
+            let tab = browser.active,
+            tab.page != nil,
+            browser.split(for: tab) == nil else { return false }
         if back {
             guard tab.canGoBack else { return false }
             browser.back()
@@ -190,9 +203,14 @@ final class SpaceSwipe {
 
     /// One space on (1) or back (-1), from a button or a swipe over the tabs.
     private func go(_ step: Int, _ event: NSEvent) -> Bool {
-        guard let browser = Browsers.browser(for: window(of: event)), !browser.isPopup, browser.showsSpaces,
-              !browser.spacesSpread,
-              !browser.folded || browser.peeking, overTabs(event, in: browser), !overEditing(event) else { return false }
+        guard
+            let browser = Browsers.browser(for: window(of: event)),
+            !browser.isPopup,
+            browser.showsSpaces,
+            !browser.spacesSpread,
+            !browser.folded || browser.peeking,
+            overTabs(event, in: browser),
+            !overEditing(event) else { return false }
         self.browser = browser
         let here = shown(browser)
         let target = browser.spaceIndex(here, step: step)
@@ -216,7 +234,8 @@ final class SpaceSwipe {
     /// Going round (Browser.spacesWrap), never: past the last is the first.
     private func furthest(_ browser: Browser, stroke: Bool = false) -> Int {
         if browser.spacesWrap { return browser.spaces.count - 1 }
-        return browser.spaces.count > 1 || browser.makingSpace || stroke ? browser.spaces.count : browser.spaces.count - 1
+        return browser.spaces.count > 1 || browser.makingSpace || stroke ? browser.spaces.count : browser.spaces
+            .count - 1
     }
 
     /// How many times `enough` a stroke takes to bring the card for a new
@@ -374,8 +393,11 @@ final class SpaceSwipe {
     private func glide(_ browser: Browser, to id: UUID, step: Int, width: CGFloat) {
         SwipeGlide.pause()
         // One that came from further along is taken before going on.
-        if let coming = browser.spaceComing, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
-           !browser.naturalSlot(browser.comingSlot, of: at, from: taken(browser)) {
+        if
+            let coming = browser.spaceComing,
+            let at = browser.spaces.firstIndex(where: { $0.id == coming }),
+            !browser.naturalSlot(browser.comingSlot, of: at, from: taken(browser))
+        {
             land(browser)
         }
         let here = taken(browser), from = shown(browser)
@@ -529,13 +551,23 @@ final class SpaceSwipe {
         let run = over.topRun
         // The run's frame is SwiftUI's, from the window's top left.
         let flipped = CGPoint(x: point.x, y: window.frame.height - point.y)
-        guard WheelSteps.sideways(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                                  precise: event.hasPreciseScrollingDeltas, phase: event.phase,
-                                  momentum: event.momentumPhase, sidebar: over.prefs.sidebar,
-                                  overflowing: run.overflowing, overRun: run.frame.contains(flipped)),
-              let content = window.contentView,
-              let scroller = Self.scrollView(at: content.convert(point, from: nil), in: content) else { return false }
-        Self.shift(scroller, by: WheelSteps.runShift(dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas))
+        guard
+            WheelSteps.sideways(
+                dx: event.scrollingDeltaX,
+                dy: event.scrollingDeltaY,
+                precise: event.hasPreciseScrollingDeltas,
+                phase: event.phase,
+                momentum: event.momentumPhase,
+                sidebar: over.prefs.sidebar,
+                overflowing: run.overflowing,
+                overRun: run.frame.contains(flipped)
+            ),
+            let content = window.contentView,
+            let scroller = Self.scrollView(at: content.convert(point, from: nil), in: content) else { return false }
+        Self.shift(
+            scroller,
+            by: WheelSteps.runShift(dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
+        )
         return true
     }
 
@@ -554,8 +586,11 @@ final class SpaceSwipe {
     static func scrollView(at point: NSPoint, in content: NSView) -> NSScrollView? {
         var view = content.hitTest(point)
         while let at = view {
-            if let scroller = at as? NSScrollView,
-               let document = scroller.documentView, document.frame.width > scroller.contentView.bounds.width + 0.5 {
+            if
+                let scroller = at as? NSScrollView,
+                let document = scroller.documentView,
+                document.frame.width > scroller.contentView.bounds.width + 0.5
+            {
                 return scroller
             }
             view = at.superview
@@ -568,8 +603,12 @@ final class SpaceSwipe {
     /// is gone to, so it keeps them. The window's field editor tells which
     /// field it is; a page's own fields are under the page, not the tabs.
     private func overEditing(_ event: NSEvent) -> Bool {
-        guard let window = window(of: event), let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
-              let field = editor.delegate as? NSTextField, field.window === window else { return false }
+        guard
+            let window = window(of: event),
+            let editor = window.firstResponder as? NSTextView,
+            editor.isFieldEditor,
+            let field = editor.delegate as? NSTextField,
+            field.window === window else { return false }
         return field.convert(field.bounds, to: nil).contains(point(of: event))
     }
 
@@ -589,7 +628,11 @@ final class SpaceSwipe {
     private func takes(_ event: NSEvent) -> Bool {
         // The window the fingers are over, at the start of a gesture or a
         // turn of the wheel; the rest of a gesture stays with it.
-        let wheeled = WheelSteps.isWheel(precise: event.hasPreciseScrollingDeltas, phase: event.phase, momentum: event.momentumPhase)
+        let wheeled = WheelSteps.isWheel(
+            precise: event.hasPreciseScrollingDeltas,
+            phase: event.phase,
+            momentum: event.momentumPhase
+        )
         if event.phase == .began || wheeled, let over = Browsers.browser(for: window(of: event)) {
             browser = over
         }
@@ -612,7 +655,12 @@ final class SpaceSwipe {
         if wheeled {
             // A pen's pan carries the spaces the way it carries the page (PenPan).
             let pen = PenPan.isPen(event)
-            let along = WheelSteps.along(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, sidebar: browser.prefs.sidebar, pen: pen)
+            let along = WheelSteps.along(
+                dx: event.scrollingDeltaX,
+                dy: event.scrollingDeltaY,
+                sidebar: browser.prefs.sidebar,
+                pen: pen
+            )
             guard along != 0, overTabs(event, in: browser), !overEditing(event) else { return false }
             let step = wheel.feed(along, notched: !event.hasPreciseScrollingDeltas, pen: pen, at: CACurrentMediaTime())
             guard step != 0 else { return true }
@@ -759,7 +807,12 @@ final class SpaceSwipe {
         ringCheck?.cancel()
         let check = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.tracking, !self.ringUp, self.headed != nil, let browser = self.browser else { return }
+                guard
+                    let self,
+                    self.tracking,
+                    !self.ringUp,
+                    self.headed != nil,
+                    let browser = self.browser else { return }
                 self.arm(browser)
                 if !self.ringUp { self.lookAgain() }
             }
@@ -904,7 +957,10 @@ final class SpaceSwipe {
     private func resisted(_ travel: CGFloat, in browser: Browser) -> CGFloat {
         let here = shown(browser)
         let blocked = !browser.spacesWrap
-            && ((travel > 0 && here == 0 && browser.profileBeyond(-1) == nil) || (travel < 0 && here >= furthest(browser, stroke: true)))
+            && ((travel > 0 && here == 0 && browser.profileBeyond(-1) == nil) || (travel < 0 && here >= furthest(
+                browser,
+                stroke: true
+            )))
         return blocked ? Self.blockedGive(travel, sidebar: browser.prefs.sidebar)
             : toCard(travel, in: browser) ? travel * 0.6 : travel
     }
@@ -1077,7 +1133,9 @@ struct NewSpaceCard: View {
         .onAppear { icon = browser.freeIcon }
         // The card is drawn during the swipe. Only the landed card takes the keys.
         .onChange(of: browser.makingSpace, initial: true) { _, making in
-            guard making else { shown = false; return }
+            guard making else { shown = false
+                return
+            }
             DispatchQueue.main.async {
                 guard browser.makingSpace else { return }
                 shown = true
@@ -1147,7 +1205,9 @@ struct NewSpaceCard: View {
 
     private func create() {
         let named = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !named.isEmpty else { typing = true; return }
+        guard !named.isEmpty else { typing = true
+            return
+        }
         browser.addSpace(named: named, icon: icon, sharesSignIns: shared)
     }
 
@@ -1203,9 +1263,13 @@ struct CardRing: View {
                 .animation(Motion.timed(.easeOut(duration: 0.16)), value: armed)
                 // Out of focus as it goes, smaller and clear, as the Saved
                 // line; with Reduce Motion it only fades.
-                .transition(Motion.reduced ? .opacity
-                            : .modifier(active: RingFocus(blur: 6, scale: 0.85, opacity: 0),
-                                        identity: RingFocus(blur: 0, scale: 1, opacity: 1)))
+                .transition(
+                    Motion.reduced ? .opacity
+                        : .modifier(
+                            active: RingFocus(blur: 6, scale: 0.85, opacity: 0),
+                            identity: RingFocus(blur: 0, scale: 1, opacity: 1)
+                        )
+                )
             }
         }
         .padding(.horizontal, 12)
@@ -1412,8 +1476,14 @@ final class SwipeGlide: NSObject {
         return x * x0 < 0 ? 0 : x
     }
 
-    private init(_ browser: Browser, to: CGFloat, speed: CGFloat?, land: (() -> CGFloat)?,
-                 halfway: (() -> Void)?, done: @escaping () -> Void) {
+    private init(
+        _ browser: Browser,
+        to: CGFloat,
+        speed: CGFloat?,
+        land: (() -> CGFloat)?,
+        halfway: (() -> Void)?,
+        done: @escaping () -> Void
+    ) {
         self.browser = browser
         from = browser.spaceSwipe
         self.to = to
@@ -1430,8 +1500,14 @@ final class SwipeGlide: NSObject {
     /// second — the fingers' own; without, at half the spring's own pace —
     /// `halfway` once half the way is behind them, `land` as they come
     /// within a few points of it, and then `done`.
-    static func start(_ browser: Browser, to: CGFloat = 0, speed: CGFloat? = nil,
-                      land: (() -> CGFloat)? = nil, halfway: (() -> Void)? = nil, done: @escaping () -> Void = {}) {
+    static func start(
+        _ browser: Browser,
+        to: CGFloat = 0,
+        speed: CGFloat? = nil,
+        land: (() -> CGFloat)? = nil,
+        halfway: (() -> Void)? = nil,
+        done: @escaping () -> Void = {}
+    ) {
         stop()
         started += 1
         let glide = SwipeGlide(browser, to: to, speed: speed, land: land, halfway: halfway, done: done)
@@ -1583,4 +1659,3 @@ private final class NextFrame: NSObject {
         run?()
     }
 }
-

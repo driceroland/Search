@@ -6,11 +6,17 @@ import XCTest
 /// whichever browser a trade puts in it.
 @MainActor
 final class FullScreenRevealRebindTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     func testOneRevealPerWindowRebound() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+            styleMask: [.titled, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let a = Browser(record: WindowRecord()), b = Browser(record: WindowRecord())
         let first = FullScreenReveal.of(window, browser: a)
@@ -27,8 +33,12 @@ final class FullScreenRevealRebindTests: XCTestCase {
     /// browser the other window's reveal now follows.
     func testTradeKeepsTheInsetOfTheBrowserNowInTheOtherWindow() {
         func window() -> NSWindow {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                                  styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
+                styleMask: [.titled, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             return window
         }

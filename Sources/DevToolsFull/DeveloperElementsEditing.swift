@@ -100,7 +100,12 @@ final class DeveloperElementsState: ObservableObject {
         /// The completion highlighted with the arrow keys.
         var highlight = 0
 
-        init(style: DeveloperToolsSession.StyleID, field: Field, properties: [DeveloperToolsSession.Detail], selector: String) {
+        init(
+            style: DeveloperToolsSession.StyleID,
+            field: Field,
+            properties: [DeveloperToolsSession.Detail],
+            selector: String
+        ) {
             self.style = style
             self.field = field
             original = properties
@@ -123,7 +128,9 @@ final class DeveloperElementsState: ObservableObject {
                     value = working[index].value + (working[index].important ? " !important" : "")
                 }
             case .newName:
-                if !same { name = ""; value = "" }
+                if !same { name = ""
+                    value = ""
+                }
             case .newValue:
                 if !same { value = "" }
             }
@@ -158,10 +165,18 @@ final class DeveloperElementsState: ObservableObject {
         }
     }
 
-    func recordChange(_ rule: DeveloperToolsSession.StyleRule, from original: [DeveloperToolsSession.Detail],
-                      to properties: [DeveloperToolsSession.Detail]) {
-        let key = [rule.selector, rule.origin, rule.sourceURL ?? "", rule.sourceLine.map(String.init) ?? "",
-                   rule.inline ? "inline" : ""].joined(separator: "\n")
+    func recordChange(
+        _ rule: DeveloperToolsSession.StyleRule,
+        from original: [DeveloperToolsSession.Detail],
+        to properties: [DeveloperToolsSession.Detail]
+    ) {
+        let key = [
+            rule.selector,
+            rule.origin,
+            rule.sourceURL ?? "",
+            rule.sourceLine.map(String.init) ?? "",
+            rule.inline ? "inline" : "",
+        ].joined(separator: "\n")
         if let index = changes.firstIndex(where: { $0.key == key }) {
             changes[index].current = properties
             if changes[index].current == changes[index].original { changes.remove(at: index) }
@@ -172,9 +187,13 @@ final class DeveloperElementsState: ObservableObject {
 
     /// Copy all CSS changes: every edited rule, removed lines commented out.
     var changesText: String {
-        changes.map { DeveloperStyleEditing.changesText(selector: $0.selector, original: $0.original, current: $0.current) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
+        changes.map { DeveloperStyleEditing.changesText(
+            selector: $0.selector,
+            original: $0.original,
+            current: $0.current
+        ) }
+        .filter { !$0.isEmpty }
+        .joined(separator: "\n\n")
     }
 
     struct GridOptions: Equatable {
@@ -187,8 +206,13 @@ final class DeveloperElementsState: ObservableObject {
         var areaNames = false
         var extendedLines = false
         var protocolValue: [String: Any] {
-            ["lineNumbers": labels == .numbers, "lineNames": labels == .names, "trackSizes": trackSizes,
-             "areaNames": areaNames, "extendedLines": extendedLines]
+            [
+                "lineNumbers": labels == .numbers,
+                "lineNames": labels == .names,
+                "trackSizes": trackSizes,
+                "areaNames": areaNames,
+                "extendedLines": extendedLines,
+            ]
         }
     }
 
@@ -305,7 +329,8 @@ extension DeveloperToolsSession {
         Task { [weak self] in
             guard let self else { return }
             let raw = try? await self.elementsBridge("return searchElements.details(ids, target);", [
-                "ids": Array(ids), "target": target,
+                "ids": Array(ids),
+                "target": target,
             ]) as? [String: [String: Any]]
             guard self.domRevision == revision, let raw else { return }
             self.apply(details: raw)
@@ -318,7 +343,8 @@ extension DeveloperToolsSession {
         var changed = false
         for (key, item) in raw {
             guard let id = Int(key), var node = tree[id] else { continue }
-            let attributes = (item["attributes"] as? [String] ?? node.attributes).prefix(60).map { String($0.prefix(300)) }
+            let attributes = (item["attributes"] as? [String] ?? node.attributes).prefix(60)
+                .map { String($0.prefix(300)) }
             let text = String((item["nodeValue"] as? String ?? node.text).prefix(300))
             let count = item["childNodeCount"] as? Int ?? node.count
             if node.attributes != attributes || node.text != text || node.count != max(count, node.children.count) {
@@ -339,7 +365,8 @@ extension DeveloperToolsSession {
         guard nodes[parent] != nil else { return }
         let target = self.target
         guard let children = try? await elementsBridge("return await searchElements.children(node, target);", [
-            "node": parent, "target": target,
+            "node": parent,
+            "target": target,
         ]) as? [[String: Any]] else { return }
         var tree = nodes
         let old = Set(tree[parent]?.children ?? [])
@@ -354,12 +381,15 @@ extension DeveloperToolsSession {
     /// A node and its ancestors (nearest first) placed under the first one
     /// the tree already has.
     private func insertChain(_ chain: [[String: Any]]) {
-        guard let start = chain.firstIndex(where: { ($0["parentId"] as? Int).map { nodes[$0] != nil } ?? false }) else { return }
+        guard let start = chain.firstIndex(where: { ($0["parentId"] as? Int).map { nodes[$0] != nil } ?? false })
+        else { return }
         var tree = nodes
         var added = Set<Int>()
         for item in chain[...start].reversed() {
-            guard let parent = item["parentId"] as? Int, tree[parent] != nil,
-                  let id = Self.addNodes([item], into: &tree, parent: parent).first else { break }
+            guard
+                let parent = item["parentId"] as? Int,
+                tree[parent] != nil,
+                let id = Self.addNodes([item], into: &tree, parent: parent).first else { break }
             if let siblings = tree[parent]?.children, !siblings.contains(id) {
                 let ordered = DOMNode.treeOrder(siblings + [id], in: tree)
                 tree[parent]?.children = ordered
@@ -392,7 +422,8 @@ extension DeveloperToolsSession {
     func expandRecursively(_ id: Int) {
         run(inCurrentDocument: true) { session in
             let raw = try await session.elementsBridge("return await searchElements.subtree(node, target);", [
-                "node": id, "target": session.target,
+                "node": id,
+                "target": session.target,
             ]) as? [String: Any]
             guard let raw, let node = session.nodes[id] else { return }
             var tree = session.nodes
@@ -426,7 +457,8 @@ extension DeveloperToolsSession {
         guard ready, !query.isEmpty else { return [] }
         let revision = domRevision
         guard let found = try? await elementsBridge("return await searchElements.search(query, target);", [
-            "query": query, "target": target,
+            "query": query,
+            "target": target,
         ]) as? [[String: Any]], domRevision == revision else { return [] }
         var ids: [Int] = []
         for item in found {
@@ -461,7 +493,11 @@ extension DeveloperToolsSession {
         guard let node = nodes[id], let parent = node.parent else { return }
         let index = nodes[parent]?.children.firstIndex(of: id)
         edit { session in
-            _ = try await session.command("DOM.setOuterHTML", ["nodeId": id, "outerHTML": html], targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.setOuterHTML",
+                ["nodeId": id, "outerHTML": html],
+                targetID: session.domTargetID
+            )
             await session.reloadChildren(of: parent)
             let children = session.nodes[parent]?.children ?? []
             if let index, children.indices.contains(index) { session.selectNode(children[index]) }
@@ -487,17 +523,28 @@ extension DeveloperToolsSession {
         guard let parent = nodes[id]?.parent else { return }
         edit { session in
             let html = try await session.outerHTML(of: id)
-            _ = try await session.command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "afterend", "html": html],
-                                          targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.insertAdjacentHTML",
+                ["nodeId": id, "position": "afterend", "html": html],
+                targetID: session.domTargetID
+            )
             await session.reloadChildren(of: parent)
         }
     }
 
     func setTagName(_ id: Int, _ name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, let node = nodes[id], node.name != name.lowercased(), let parent = node.parent else { return }
+        guard
+            !name.isEmpty,
+            let node = nodes[id],
+            node.name != name.lowercased(),
+            let parent = node.parent else { return }
         edit { session in
-            let reply = try await session.command("DOM.setNodeName", ["nodeId": id, "name": name], targetID: session.domTargetID)
+            let reply = try await session.command(
+                "DOM.setNodeName",
+                ["nodeId": id, "name": name],
+                targetID: session.domTargetID
+            )
             await session.reloadChildren(of: parent)
             if let new = reply["nodeId"] as? Int { session.selectNode(new) }
         }
@@ -510,7 +557,11 @@ extension DeveloperToolsSession {
         guard original != nil || !text.isEmpty else { return }
         edit { session in
             if text.isEmpty, let original {
-                _ = try await session.command("DOM.removeAttribute", ["nodeId": id, "name": original], targetID: session.domTargetID)
+                _ = try await session.command(
+                    "DOM.removeAttribute",
+                    ["nodeId": id, "name": original],
+                    targetID: session.domTargetID
+                )
             } else {
                 var params: [String: Any] = ["nodeId": id, "text": text]
                 if let original { params["name"] = original }
@@ -522,14 +573,22 @@ extension DeveloperToolsSession {
 
     func removeAttribute(_ id: Int, name: String) {
         edit { session in
-            _ = try await session.command("DOM.removeAttribute", ["nodeId": id, "name": name], targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.removeAttribute",
+                ["nodeId": id, "name": name],
+                targetID: session.domTargetID
+            )
             await session.refreshAttributes(id)
         }
     }
 
     func setText(_ id: Int, _ text: String) {
         edit { session in
-            _ = try await session.command("DOM.setNodeValue", ["nodeId": id, "value": text], targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.setNodeValue",
+                ["nodeId": id, "value": text],
+                targetID: session.domTargetID
+            )
             session.nodes[id]?.text = String(text.prefix(300))
         }
     }
@@ -588,12 +647,14 @@ extension DeveloperToolsSession {
         case .styles:
             if selectedNode == id { return copiedStyles() }
             let raw = try await elementsBridge("return await searchElements.styles(node, target);", [
-                "node": id, "target": target,
+                "node": id,
+                "target": target,
             ]) as? [[String: Any]] ?? []
             return copiedStyles(StyleRule.cascade(raw.enumerated().compactMap { StyleRule(raw: $1, id: $0) }))
         default:
             let paths = try await elementsBridge("return await searchElements.paths(node, target);", [
-                "node": id, "target": target,
+                "node": id,
+                "target": target,
             ]) as? [String: String] ?? [:]
             switch kind {
             case .selector: return paths["selector"] ?? ""
@@ -615,7 +676,9 @@ extension DeveloperToolsSession {
     /// DevTools copies them (inherited ones only where they inherit).
     func copiedStyles(_ rules: [StyleRule]? = nil) -> String {
         var lines: [String] = []
-        for rule in (rules ?? matchedStyles).reversed() where rule.pseudo == nil && rule.origin != "user-agent" && !rule.atRule {
+        for rule in (rules ?? matchedStyles).reversed()
+            where rule.pseudo == nil && rule.origin != "user-agent" && !rule.atRule
+        {
             for property in rule.properties where property.enabled && property.parsed && !property.overridden {
                 if rule.inherited && !property.inheritable { continue }
                 lines.append("    \(property.name): \(property.value)\(property.important ? " !important" : "");")
@@ -629,9 +692,14 @@ extension DeveloperToolsSession {
         guard nodes[id]?.type == 1 else { return }
         let hide = !elements.hidden.contains(id)
         run(inCurrentDocument: true) { session in
-            let hidden = try await session.elementsBridge("return await searchElements.toggleHidden(node, target, hide);", [
-                "node": id, "target": session.target, "hide": hide,
-            ]) as? Bool ?? hide
+            let hidden = try await session.elementsBridge(
+                "return await searchElements.toggleHidden(node, target, hide);",
+                [
+                    "node": id,
+                    "target": session.target,
+                    "hide": hide,
+                ]
+            ) as? Bool ?? hide
             if hidden { session.elements.hidden.insert(id) } else { session.elements.hidden.remove(id) }
             _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
             await session.refreshAttributes(id)
@@ -642,7 +710,8 @@ extension DeveloperToolsSession {
     func storeAsGlobal(_ id: Int) {
         run(inCurrentDocument: true) { session in
             let name = try await session.elementsBridge("return await searchElements.storeAsGlobal(node, target);", [
-                "node": id, "target": session.target,
+                "node": id,
+                "target": session.target,
             ]) as? String
             if let name { session.evaluate(name) }
         }
@@ -651,7 +720,8 @@ extension DeveloperToolsSession {
     func scrollIntoView(_ id: Int) {
         run(inCurrentDocument: true) { session in
             _ = try await session.elementsBridge("return await searchElements.scrollIntoView(node, target);", [
-                "node": id, "target": session.target,
+                "node": id,
+                "target": session.target,
             ])
         }
     }
@@ -671,8 +741,11 @@ extension DeveloperToolsSession {
             guard let domTargetID else { throw error }
             reply = try await command("Page.snapshotNode", ["nodeId": id, "targetId": domTargetID])
         }
-        guard let url = reply["dataURL"] as? String, let comma = url.firstIndex(of: ","),
-              let data = Data(base64Encoded: String(url[url.index(after: comma)...])) else {
+        guard
+            let url = reply["dataURL"] as? String,
+            let comma = url.firstIndex(of: ","),
+            let data = Data(base64Encoded: String(url[url.index(after: comma)...]))
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return data
@@ -693,12 +766,18 @@ extension DeveloperToolsSession {
     /// Chromium's DOMNode.simpleSelector, for a new rule's selector.
     func simpleSelector(_ id: Int) -> String {
         guard let node = nodes[id], node.type == 1 else { return nodes[id]?.name ?? "" }
-        if node.name == "input", let type = node.attribute("type"), node.attribute("id") == nil, node.attribute("class") == nil {
+        if
+            node.name == "input",
+            let type = node.attribute("type"),
+            node.attribute("id") == nil,
+            node.attribute("class") == nil
+        {
             return "input[type=\"\(Self.cssEscape(type))\"]"
         }
         if let id = node.attribute("id"), !id.isEmpty { return node.name + "#" + Self.cssEscape(id) }
         if let classes = node.attribute("class")?.split(whereSeparator: \.isWhitespace), !classes.isEmpty {
-            return (node.name == "div" ? "" : node.name) + "." + classes.map { Self.cssEscape(String($0)) }.joined(separator: ".")
+            return (node.name == "div" ? "" : node.name) + "." + classes.map { Self.cssEscape(String($0)) }
+                .joined(separator: ".")
         }
         return node.name
     }
@@ -706,8 +785,10 @@ extension DeveloperToolsSession {
     static func cssEscape(_ text: String) -> String {
         var output = ""
         for (index, character) in text.enumerated() {
-            if character.isLetter || character == "-" || character == "_" || (character.isNumber && index > 0)
-                || character.unicodeScalars.first.map({ $0.value > 0x7F }) == true {
+            if
+                character.isLetter || character == "-" || character == "_" || (character.isNumber && index > 0)
+                || character.unicodeScalars.first.map({ $0.value > 0x7F }) == true
+            {
                 output.append(character)
             } else if character.isNumber, let scalar = character.unicodeScalars.first {
                 output += "\\" + String(scalar.value, radix: 16) + " "
@@ -727,7 +808,8 @@ extension DeveloperToolsSession {
         guard !selector.isEmpty else { return }
         run(inCurrentDocument: true) { session in
             let added = try await session.elementsBridge("return await searchElements.addRule(selector, target);", [
-                "selector": selector, "target": session.target,
+                "selector": selector,
+                "target": session.target,
             ]) as? [String: Any]
             if let sheet = added?["styleSheetId"] as? String {
                 session.elements.pendingSelector = StyleID(sheet: sheet, ordinal: added?["ordinal"] as? Int ?? 0)
@@ -739,11 +821,16 @@ extension DeveloperToolsSession {
 
     func setSelector(_ ruleID: Int, _ selector: String) {
         let selector = selector.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !selector.isEmpty, let rule = matchedStyles.first(where: { $0.id == ruleID })?.rule,
-              let selected = selectedNode else { return }
+        guard
+            !selector.isEmpty,
+            let rule = matchedStyles.first(where: { $0.id == ruleID })?.rule,
+            let selected = selectedNode else { return }
         run(inCurrentDocument: true) { session in
-            _ = try await session.command("CSS.setRuleSelector", ["ruleId": rule.protocolValue, "selector": selector],
-                                          targetID: session.domTargetID)
+            _ = try await session.command(
+                "CSS.setRuleSelector",
+                ["ruleId": rule.protocolValue, "selector": selector],
+                targetID: session.domTargetID
+            )
             _ = try? await session.command("DOM.markUndoableState", targetID: session.domTargetID)
             if session.selectedNode == selected { session.selectNode(selected) }
         }
@@ -819,12 +906,21 @@ extension DeveloperToolsSession {
     func foldStyleEdit(_ edit: inout DeveloperElementsState.StyleEdit) -> Int {
         if edit.field == .selector {
             let selector = edit.selector.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let rule = matchedStyles.first(where: { $0.style == edit.style }), !selector.isEmpty, selector != rule.selector {
+            if
+                let rule = matchedStyles.first(where: { $0.style == edit.style }),
+                !selector.isEmpty,
+                selector != rule.selector
+            {
                 setSelector(rule.id, selector)
             }
             return 1
         }
-        let (properties, change) = DeveloperStyleEditing.fold(edit.working, field: edit.field, name: edit.name, value: edit.value)
+        let (properties, change) = DeveloperStyleEditing.fold(
+            edit.working,
+            field: edit.field,
+            name: edit.name,
+            value: edit.value
+        )
         if properties != edit.working {
             edit.working = properties
             edit.written = true
@@ -868,7 +964,10 @@ extension DeveloperToolsSession {
     /// highlightSelector(_:config:) directly.
     func highlightBox(_ layer: String?) {
         let layers: [String: DeveloperHighlight.Layer] = [
-            "content": .content, "padding": .padding, "border": .border, "margin": .margin,
+            "content": .content,
+            "padding": .padding,
+            "border": .border,
+            "margin": .margin,
         ]
         guard let node = selectedNode, let layer, let box = layers[layer] else {
             hideHighlight()
@@ -928,7 +1027,9 @@ extension DeveloperToolsSession {
         elements.offClasses[id] = off.isEmpty ? nil : off
         edit { session in
             _ = try await session.command("DOM.setAttributeValue", [
-                "nodeId": id, "name": "class", "value": classes.joined(separator: " "),
+                "nodeId": id,
+                "name": "class",
+                "value": classes.joined(separator: " "),
             ], targetID: session.domTargetID)
             await session.refreshAttributes(id)
         }
@@ -938,7 +1039,10 @@ extension DeveloperToolsSession {
         guard elements.catalog.isEmpty, ready else { return }
         Task { [weak self] in
             guard let self else { return }
-            if let raw = try? await self.elementsBridge("return await searchElements.cssCatalog();") as? [[String: Any]] {
+            if
+                let raw = try? await self
+                    .elementsBridge("return await searchElements.cssCatalog();") as? [[String: Any]]
+            {
                 self.elements.setCatalog(raw)
             }
         }
@@ -947,15 +1051,19 @@ extension DeveloperToolsSession {
     func loadFonts(_ id: Int) {
         run(inCurrentDocument: true) { session in
             let raw = (try? await session.elementsBridge("return await searchElements.fonts(node, target);", [
-                "node": id, "target": session.target,
+                "node": id,
+                "target": session.target,
             ])) as? [[String: Any]] ?? []
             guard session.selectedNode == id else { return }
             session.elements.fontsNode = id
             session.elements.fonts = raw.compactMap {
                 guard let name = $0["name"] as? String else { return nil }
-                return DeveloperElementsState.RenderedFont(name: name, url: $0["url"] as? String,
-                                                           glyphs: $0["glyphs"] as? Int ?? 0,
-                                                           synthesized: $0["synthesized"] as? Bool == true)
+                return DeveloperElementsState.RenderedFont(
+                    name: name,
+                    url: $0["url"] as? String,
+                    glyphs: $0["glyphs"] as? Int ?? 0,
+                    synthesized: $0["synthesized"] as? Bool == true
+                )
             }
         }
     }
@@ -970,9 +1078,14 @@ extension DeveloperToolsSession {
             let old = Dictionary(session.elements.containers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             session.elements.containers = raw.compactMap {
                 guard let id = $0["nodeId"] as? Int, let kind = $0["kind"] as? String else { return nil }
-                return DeveloperElementsState.LayoutContainer(id: id, kind: kind, label: $0["label"] as? String ?? "",
-                                                              showing: old[id]?.showing ?? false,
-                                                              color: old[id]?.color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2"))
+                return DeveloperElementsState.LayoutContainer(
+                    id: id,
+                    kind: kind,
+                    label: $0["label"] as? String ?? "",
+                    showing: old[id]?.showing ?? false,
+                    color: old[id]?
+                        .color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2")
+                )
             }
             for container in session.elements.containers { session.elements.layout[container.id] = container.kind }
         }
@@ -984,16 +1097,28 @@ extension DeveloperToolsSession {
             elements.containers[index].showing = on
             if let color { elements.containers[index].color = color }
         } else {
-            elements.containers.append(.init(id: id, kind: kind, label: nodes[id].map(Self.label) ?? "",
-                                             showing: on, color: color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2")))
+            elements.containers.append(.init(
+                id: id,
+                kind: kind,
+                label: nodes[id].map(Self.label) ?? "",
+                showing: on,
+                color: color ?? (kind == "grid" ? "#9c27b0" : "#7b1fa2")
+            ))
         }
         let shown = elements.containers.first { $0.id == id }?.color
         let options = elements.gridOptions.protocolValue
         run(inCurrentDocument: true) { session in
-            _ = try await session.elementsBridge("return await searchElements.setOverlay(node, target, on, kind, color, options);", [
-                "node": id, "target": session.target, "on": on, "kind": kind,
-                "color": shown as Any? ?? NSNull(), "options": options,
-            ])
+            _ = try await session.elementsBridge(
+                "return await searchElements.setOverlay(node, target, on, kind, color, options);",
+                [
+                    "node": id,
+                    "target": session.target,
+                    "on": on,
+                    "kind": kind,
+                    "color": shown as Any? ?? NSNull(),
+                    "options": options,
+                ]
+            )
         }
     }
 
@@ -1010,7 +1135,8 @@ extension DeveloperToolsSession {
         Task { [weak self] in
             guard let self, self.ready else { return }
             let found = try? await self.elementsBridge("return await searchElements.anchorOf(node, target);", [
-                "node": id, "target": target,
+                "node": id,
+                "target": target,
             ])
             guard self.domRevision == revision, let node = (found as? NSNumber)?.intValue, node > 0 else { return }
             for _ in 0..<40 where self.nodes[node] == nil {
@@ -1066,12 +1192,19 @@ extension DeveloperToolsSession {
     func properties(of id: Int, object: String? = nil) async -> [PropertyItem] {
         guard ready else { return [] }
         let raw = (try? await elementsBridge("return await searchElements.properties(node, object, target);", [
-            "node": id, "object": object as Any? ?? NSNull(), "target": target,
+            "node": id,
+            "object": object as Any? ?? NSNull(),
+            "target": target,
         ])) as? [[String: Any]] ?? []
         return raw.compactMap {
             guard let name = $0["name"] as? String else { return nil }
-            return PropertyItem(name: name, value: $0["value"] as? String ?? "", type: $0["type"] as? String ?? "",
-                                objectID: $0["objectId"] as? String, own: $0["own"] as? Bool ?? true)
+            return PropertyItem(
+                name: name,
+                value: $0["value"] as? String ?? "",
+                type: $0["type"] as? String ?? "",
+                objectID: $0["objectId"] as? String,
+                own: $0["own"] as? Bool ?? true
+            )
         }
     }
 
@@ -1114,8 +1247,12 @@ extension DeveloperToolsSession {
             ancestors = links("ancestors")
             selected = (raw["selected"] as? [String: Any]).flatMap(NodeLink.init)
             children = links("children")
-            relations = [("labelledBy", "Labelled by"), ("controls", "Controls"), ("owns", "Owns"),
-                         ("activeDescendant", "Active descendant")].compactMap { key, title in
+            relations = [
+                ("labelledBy", "Labelled by"),
+                ("controls", "Controls"),
+                ("owns", "Owns"),
+                ("activeDescendant", "Active descendant"),
+            ].compactMap { key, title in
                 let nodes = links(key)
                 return nodes.isEmpty ? nil : Relation(title: title, nodes: nodes)
             }
@@ -1125,25 +1262,35 @@ extension DeveloperToolsSession {
     func accessibility(of id: Int) async -> AccessibilityDetails {
         guard ready else { return AccessibilityDetails() }
         let raw = (try? await elementsBridge("return await searchElements.accessibility(node, target);", [
-            "node": id, "target": target,
+            "node": id,
+            "target": target,
         ])) as? [String: Any] ?? [:]
         return AccessibilityDetails(raw)
     }
 
     func styleContrast(of id: Int) async -> DeveloperStyleContrast? {
-        guard ready,
-              let raw = (try? await elementsBridge("return await searchElements.contrast(node, target);", [
-                "node": id, "target": target,
-              ])) as? [String: Any],
-              let backgrounds = raw["backgrounds"] as? [[String: Any]], !backgrounds.isEmpty else { return nil }
+        guard
+            ready,
+            let raw = (try? await elementsBridge("return await searchElements.contrast(node, target);", [
+                "node": id,
+                "target": target,
+            ])) as? [String: Any],
+            let backgrounds = raw["backgrounds"] as? [[String: Any]],
+            !backgrounds.isEmpty else { return nil }
         let layers = backgrounds.enumerated().map { index, layer in
-            DeveloperCSSOverview.Element(index: index, parent: index + 1 < backgrounds.count ? index + 1 : nil,
-                                         label: "", backgroundImage: layer["image"] as? Bool ?? false,
-                                         values: ["backgroundColor": layer["color"] as? String ?? ""])
+            DeveloperCSSOverview.Element(
+                index: index,
+                parent: index + 1 < backgrounds.count ? index + 1 : nil,
+                label: "",
+                backgroundImage: layer["image"] as? Bool ?? false,
+                values: ["backgroundColor": layer["color"] as? String ?? ""]
+            )
         }
         guard let background = DeveloperCSSOverview.effectiveBackground(of: 0, in: layers) else { return nil }
-        let largeText = DeveloperCSSOverview.isLargeText(fontSize: raw["fontSize"] as? String ?? "",
-                                                          fontWeight: raw["fontWeight"] as? String ?? "")
+        let largeText = DeveloperCSSOverview.isLargeText(
+            fontSize: raw["fontSize"] as? String ?? "",
+            fontWeight: raw["fontWeight"] as? String ?? ""
+        )
         return DeveloperStyleContrast(background: background, largeText: largeText)
     }
 
@@ -1157,7 +1304,10 @@ extension DeveloperToolsSession {
             for rule in matchedStyles {
                 if let found = rule.properties.first(where: { $0.name == name && $0.enabled && !$0.overridden }) {
                     let location = rule.inline ? "" : rule.location(document: address)
-                    return Declared(value: found.value, place: rule.selector + (location.isEmpty ? "" : " (\(location))"))
+                    return Declared(
+                        value: found.value,
+                        place: rule.selector + (location.isEmpty ? "" : " (\(location))")
+                    )
                 }
             }
             return styles.first(where: { $0.name == name }).map { Declared(value: $0.value, place: "computed") }
@@ -1167,8 +1317,11 @@ extension DeveloperToolsSession {
     /// Each math step (DeveloperStyleEditing.mathSteps) as `property`
     /// computes it on the node, nil where it isn't valid there.
     func styleMathResults(of id: Int, property: String, steps: [String]) async -> [String?] {
-        guard let raw = (try? await inspectElementValue(id, function: Self.mathStepsScript,
-                                                       arguments: [property, steps])) as? [Any] else { return [] }
+        guard let raw = (try? await inspectElementValue(
+            id,
+            function: Self.mathStepsScript,
+            arguments: [property, steps]
+        )) as? [Any] else { return [] }
         return raw.map { $0 as? String }
     }
 
@@ -1194,8 +1347,11 @@ extension DeveloperToolsSession {
         }
         edit { session in
             let html = try await session.outerHTML(of: clip.node)
-            _ = try await session.command("DOM.insertAdjacentHTML", ["nodeId": id, "position": "beforeend", "html": html],
-                                          targetID: session.domTargetID)
+            _ = try await session.command(
+                "DOM.insertAdjacentHTML",
+                ["nodeId": id, "position": "beforeend", "html": html],
+                targetID: session.domTargetID
+            )
             session.expanded.insert(id)
             await session.reloadChildren(of: id)
         }
@@ -1210,8 +1366,12 @@ extension DeveloperToolsSession {
     /// its sheet's CSS source map is loaded, as Chrome's rule links read;
     /// nil for a rule no map has.
     func authoredLocation(of rule: StyleRule) -> (url: String, line: Int)? {
-        guard !rule.inline, let url = rule.sourceURL, !url.isEmpty, let line = rule.sourceLine,
-              let original = sourceMaps.original(url: url, line: line, column: rule.sourceColumn ?? 0) else { return nil }
+        guard
+            !rule.inline,
+            let url = rule.sourceURL,
+            !url.isEmpty,
+            let line = rule.sourceLine,
+            let original = sourceMaps.original(url: url, line: line, column: rule.sourceColumn ?? 0) else { return nil }
         return (original.url, original.line + 1)
     }
 
@@ -1251,23 +1411,34 @@ extension DeveloperToolsSession {
 
 extension DeveloperToolsSession.StyleRule {
     init?(raw: [String: Any], id: Int) {
-        guard let selector = raw["selector"] as? String,
-              let properties = raw["properties"] as? [[String: Any]] else { return nil }
+        guard
+            let selector = raw["selector"] as? String,
+            let properties = raw["properties"] as? [[String: Any]] else { return nil }
         func styleID(_ value: Any?) -> DeveloperToolsSession.StyleID? {
             guard let value = value as? [String: Any], let sheet = value["styleSheetId"] as? String else { return nil }
             return DeveloperToolsSession.StyleID(sheet: sheet, ordinal: value["ordinal"] as? Int ?? 0)
         }
         func declaration(_ item: [String: Any]) -> DeveloperToolsSession.Detail? {
             guard let name = item["name"] as? String, let value = item["value"] as? String else { return nil }
-            var detail = DeveloperToolsSession.Detail(name: name, value: value, enabled: item.bool("enabled") ?? true,
-                                                      important: item.flag("important"), parsed: item.bool("parsed") ?? true)
+            var detail = DeveloperToolsSession.Detail(
+                name: name,
+                value: value,
+                enabled: item.bool("enabled") ?? true,
+                important: item.flag("important"),
+                parsed: item.bool("parsed") ?? true
+            )
             detail.overridden = item.flag("inactive")
             detail.inheritable = item.bool("inheritable") ?? true
             detail.longhands = (item.objects("longhands") ?? []).compactMap(declaration)
             return detail
         }
-        self.init(id: id, selector: selector, origin: raw["origin"] as? String ?? "",
-                  properties: properties.compactMap(declaration), style: styleID(raw["styleId"]))
+        self.init(
+            id: id,
+            selector: selector,
+            origin: raw["origin"] as? String ?? "",
+            properties: properties.compactMap(declaration),
+            style: styleID(raw["styleId"])
+        )
         rule = styleID(raw["ruleId"])
         section = raw["section"] as? String
         sectionNode = raw["sectionNode"] as? Int
@@ -1291,7 +1462,8 @@ extension DeveloperToolsSession.StyleRule {
         if origin == "inspector" { return "inspector-stylesheet" + line }
         guard let sourceURL, !sourceURL.isEmpty else { return "" }
         if let document, sourceURL == document.absoluteString { return "(index)" + line }
-        let name = URL(string: sourceURL).map { $0.lastPathComponent.isEmpty ? ($0.host() ?? sourceURL) : $0.lastPathComponent }
+        let name = URL(string: sourceURL)
+            .map { $0.lastPathComponent.isEmpty ? ($0.host() ?? sourceURL) : $0.lastPathComponent }
         return (name ?? sourceURL) + line
     }
 
@@ -1308,7 +1480,11 @@ extension DeveloperToolsSession.StyleRule {
     /// inherited value loses to the element's own and to closer ancestors.
     static func cascade(_ rules: [Self]) -> [Self] {
         var rules = rules
-        struct Winner { let rule: Int; let property: Int; let important: Bool; let level: Int }
+        struct Winner { let rule: Int
+            let property: Int
+            let important: Bool
+            let level: Int
+        }
         var winners: [String: [String: Winner]] = [:]
         var levels: [Int?] = []
         for r in rules.indices {
@@ -1333,7 +1509,12 @@ extension DeveloperToolsSession.StyleRule {
                             wins = true
                         }
                     } else {
-                        winners[group, default: [:]][key] = Winner(rule: r, property: p, important: property.important, level: level)
+                        winners[group, default: [:]][key] = Winner(
+                            rule: r,
+                            property: p,
+                            important: property.important,
+                            level: level
+                        )
                         wins = true
                     }
                 }
@@ -1365,6 +1546,7 @@ extension DeveloperToolsSession.DOMNode {
 
     /// The value of the first attribute called `name`; nil when there is none.
     func attribute(_ name: String) -> String? {
-        stride(from: 0, to: max(0, attributes.count - 1), by: 2).first { attributes[$0] == name }.map { attributes[$0 + 1] }
+        stride(from: 0, to: max(0, attributes.count - 1), by: 2).first { attributes[$0] == name }
+            .map { attributes[$0 + 1] }
     }
 }

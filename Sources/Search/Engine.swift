@@ -65,9 +65,10 @@ enum Engine: String, CaseIterable, Identifiable {
 
     static func url(for text: String, template: String) -> URL? {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty,
-              let escaped = words.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let base = URL(string: template.replacingOccurrences(of: "%s", with: mark))?.absoluteString
+        guard
+            !words.isEmpty,
+            let escaped = words.addingPercentEncoding(withAllowedCharacters: unreserved),
+            let base = URL(string: template.replacingOccurrences(of: "%s", with: mark))?.absoluteString
         else { return nil }
         return URL(string: base.replacingOccurrences(of: mark, with: escaped), encodingInvalidCharacters: false)
     }
@@ -80,11 +81,15 @@ enum Engine: String, CaseIterable, Identifiable {
 
     private static func host(of template: String) -> String? {
         let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.contains("%s"),
-              let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: "a")),
-              let other = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: "b")),
-              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = parts.host, !host.isEmpty, host == other.host
+        guard
+            trimmed.contains("%s"),
+            let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: "a")),
+            let other = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: "b")),
+            let scheme = parts.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let host = parts.host,
+            !host.isEmpty,
+            host == other.host
         else { return nil }
         return host.lowercased()
     }

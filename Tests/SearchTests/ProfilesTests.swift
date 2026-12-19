@@ -118,8 +118,13 @@ final class ProfilesTests: XCTestCase {
         // The old reader always put the home first. A second profile's home
         // moved within its own block shows that the old writer had persisted
         // a user's order, which this reader must keep.
-        let anotherSecond = Space(id: UUID(), name: "Elsewhere Two", colour: 0,
-                                  sharesSignIns: true, profile: another.id)
+        let anotherSecond = Space(
+            id: UUID(),
+            name: "Elsewhere Two",
+            colour: 0,
+            sharesSignIns: true,
+            profile: another.id
+        )
         Spaces.write([Space.first(), work, anotherSecond, elsewhere])
         XCTAssertEqual(Spaces.read(profile: Profile.personalID).map(\.id), [Space.firstID, work.id])
         XCTAssertEqual(Spaces.read(profile: another.id).map(\.id), [anotherSecond.id, elsewhere.id])
@@ -128,8 +133,13 @@ final class ProfilesTests: XCTestCase {
     func testAProfilesHomeSpaceIsHomeWhereverItSits() throws {
         let made = Profiles.shared.add(named: "Ordered")
         defer { Profiles.shared.delete(made.id) }
-        let second = Space(id: UUID(), name: "Second", colour: 0,
-                           sharesSignIns: true, profile: made.id)
+        let second = Space(
+            id: UUID(),
+            name: "Second",
+            colour: 0,
+            sharesSignIns: true,
+            profile: made.id
+        )
         Spaces.write(Spaces.read() + [second])
         Store.settings.removeObject(forKey: "spaces.orderKept")
         let home = try XCTUnwrap(Spaces.read(profile: made.id).first { $0.id == made.home })
@@ -150,8 +160,11 @@ final class ProfilesTests: XCTestCase {
         let browser = Browser(record: nil)
         defer { browser.closeAll() }
         XCTAssertEqual(browser.spaces.map(\.id), [work.id, Space.firstID])
-        XCTAssertEqual(browser.spaceID, Space.firstID,
-                       "with spaces off, the window must use the profile home, not the leftmost space")
+        XCTAssertEqual(
+            browser.spaceID,
+            Space.firstID,
+            "with spaces off, the window must use the profile home, not the leftmost space"
+        )
     }
 
     func testANewProfileHasItsOwnSpacesHistoryAndBookmarks() throws {
@@ -187,7 +200,10 @@ final class ProfilesTests: XCTestCase {
         XCTAssertFalse(Profiles.shared.list.contains { $0.id == made.id })
         XCTAssertTrue(Spaces.read(profile: made.id).isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: Store.file("history-\(made.id.uuidString).json").path))
-        XCTAssertFalse(Profiles.history(made.id).everything().contains { $0.url == url }, "a deleted profile's history is not read back")
+        XCTAssertFalse(
+            Profiles.history(made.id).everything().contains { $0.url == url },
+            "a deleted profile's history is not read back"
+        )
     }
 
     func testManageProfilesMenuOpensSpacesSettings() throws {

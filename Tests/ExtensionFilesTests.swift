@@ -24,7 +24,10 @@ private struct ExtensionFilesTests {
 
     private static func run() throws {
         let files = FileManager.default
-        let root = files.temporaryDirectory.appendingPathComponent("Extension Swap Tests – \(UUID().uuidString)", isDirectory: true)
+        let root = files.temporaryDirectory.appendingPathComponent(
+            "Extension Swap Tests – \(UUID().uuidString)",
+            isDirectory: true
+        )
         try files.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: root) }
 
@@ -72,7 +75,10 @@ private struct ExtensionFilesTests {
 
     private static func testMissingStagingRetry(staged: URL, target: URL) throws {
         try makeExtension(at: target, version: "1.0", asset: "kept asset")
-        try require(!FileManager.default.fileExists(atPath: staged.path), "staging unexpectedly exists before missing-stage test")
+        try require(
+            !FileManager.default.fileExists(atPath: staged.path),
+            "staging unexpectedly exists before missing-stage test"
+        )
 
         try expectFailure("missing staging") { try ExtensionFiles.replace(staged, at: target) }
         try verifyExtension(at: target, version: "1.0", asset: "kept asset")
@@ -125,7 +131,10 @@ private struct ExtensionFilesTests {
 
     private static func verifyExtension(at folder: URL, version: String, asset: String) throws {
         let manifest = try String(contentsOf: folder.appendingPathComponent("manifest.json"), encoding: .utf8)
-        try require(manifest == "{\"name\":\"Swap Test\",\"version\":\"\(version)\"}", "unexpected manifest at \(folder.path): \(manifest)")
+        try require(
+            manifest == "{\"name\":\"Swap Test\",\"version\":\"\(version)\"}",
+            "unexpected manifest at \(folder.path): \(manifest)"
+        )
         let icon = try String(contentsOf: folder.appendingPathComponent("assets/icon data.txt"), encoding: .utf8)
         try require(icon == asset, "unexpected asset at \(folder.path): \(icon)")
     }

@@ -20,7 +20,7 @@ enum FolderPeek {
     static let grace: TimeInterval = 0.3
 
     private static var panel: Panel?
-    private static weak var browser: Browser?
+    private weak static var browser: Browser?
     private static var folder: UUID?
     private static var pages: [Tab.ID] = []
     /// The heading on screen, as the list opened.
@@ -89,7 +89,12 @@ enum FolderPeek {
         let host = Host(rootView: AnyView(FolderPeekList(browser: browser, name: name, pages: tabs)))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
-        let panel = Panel(contentRect: host.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = Panel(
+            contentRect: host.frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.contentView = host
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -122,12 +127,21 @@ enum FolderPeek {
 
         // Away at a click or a key anywhere but the list, and as Search goes
         // to the back.
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [
+            .leftMouseDown,
+            .rightMouseDown,
+            .otherMouseDown,
+            .keyDown,
+            .scrollWheel,
+        ]) { event in
             MainActor.assumeIsolated { if event.window !== self.panel { hide() } }
             return event
         }
-        resign = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
-                                                        queue: .main) { _ in MainActor.assumeIsolated { hide() } }
+        resign = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in MainActor.assumeIsolated { hide() } }
         watch()
     }
 
@@ -137,11 +151,16 @@ enum FolderPeek {
         let work = DispatchWorkItem {
             MainActor.assumeIsolated {
                 guard let panel, let browser, let folder else { return hide() }
-                guard refusal(folder, in: browser, opening: false) == nil, listed(folder, in: browser).map(\.id) == pages
+                guard
+                    refusal(folder, in: browser, opening: false) == nil,
+                    listed(folder, in: browser).map(\.id) == pages
                 else { return hide() }
                 let pointer = NSEvent.mouseLocation
                 let now = ProcessInfo.processInfo.systemUptime
-                if heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4).contains(pointer) {
+                if
+                    heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4)
+                        .contains(pointer)
+                {
                     awaySince = nil
                 } else if let since = awaySince {
                     if now - since > grace { return hide() }
@@ -268,7 +287,9 @@ private struct FolderPeekRow: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.hover : .clear))
         .contentShape(Rectangle())
         .background(FolderPeek.Holder(spot: spot))
-        .onHover { hovering = $0; PinPreview.hover($0, tab: tab, in: browser, anchor: spot.view) }
+        .onHover { hovering = $0
+            PinPreview.hover($0, tab: tab, in: browser, anchor: spot.view)
+        }
         .onTapGesture { FolderPeek.open(tab, in: browser) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tab.label)

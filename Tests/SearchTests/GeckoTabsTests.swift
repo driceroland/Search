@@ -20,21 +20,36 @@ final class GeckoTabsTests: XCTestCase {
     }
 
     static func firefoxStore() -> [String: Any] {
-        func tab(_ url: String, _ title: String, pinned: Bool = false, group: String? = nil, index: Int = 1) -> [String: Any] {
-            var out: [String: Any] = ["entries": [["url": "https://earlier.example/", "title": "Earlier"], ["url": url, "title": title]],
-                                      "index": index, "pinned": pinned]
+        func tab(
+            _ url: String,
+            _ title: String,
+            pinned: Bool = false,
+            group: String? = nil,
+            index: Int = 1
+        ) -> [String: Any] {
+            var out: [String: Any] = [
+                "entries": [["url": "https://earlier.example/", "title": "Earlier"], ["url": url, "title": title]],
+                "index": index,
+                "pinned": pinned,
+            ]
             if let group { out["groupId"] = group }
             return out
         }
         return ["windows": [
-            ["tabs": [tab("https://pinned.example/", "Pinned", pinned: true, index: 2),
-                      tab("https://one.example/", "One", group: "1712-1", index: 2),
-                      tab("https://two.example/", "", group: "1712-1", index: 2),
-                      tab("https://three.example/", "Three", group: "1712-2", index: 2),
-                      tab("about:preferences", "Settings", index: 2),
-                      tab("https://back.example/", "Back", index: 1)],
-             "groups": [["id": "1712-1", "name": "Trip", "color": "blue", "collapsed": true],
-                        ["id": "1712-2", "name": "", "color": "red", "collapsed": false]]],
+            [
+                "tabs": [
+                    tab("https://pinned.example/", "Pinned", pinned: true, index: 2),
+                    tab("https://one.example/", "One", group: "1712-1", index: 2),
+                    tab("https://two.example/", "", group: "1712-1", index: 2),
+                    tab("https://three.example/", "Three", group: "1712-2", index: 2),
+                    tab("about:preferences", "Settings", index: 2),
+                    tab("https://back.example/", "Back", index: 1),
+                ],
+                "groups": [
+                    ["id": "1712-1", "name": "Trip", "color": "blue", "collapsed": true],
+                    ["id": "1712-2", "name": "", "color": "red", "collapsed": false],
+                ],
+            ],
             ["isPopup": true, "tabs": [tab("https://popup.example/", "Popup", index: 2)]],
             ["tabs": [tab("https://second.example/", "Second", index: 2)]],
         ], "_closedWindows": [["tabs": [tab("https://closed.example/", "Closed", index: 2)]]]]
@@ -43,9 +58,16 @@ final class GeckoTabsTests: XCTestCase {
     func testFirefoxOpenTabsAndGroups() throws {
         let snapshot = MozillaSession.read(Self.firefoxStore(), leavingPins: false)
         XCTAssertEqual(snapshot.windows.count, 2, "the popup and the closed window stay behind")
-        XCTAssertEqual(snapshot.windows[0].map(\.url.absoluteString),
-                       ["https://pinned.example/", "https://one.example/", "https://two.example/", "https://three.example/",
-                        "https://earlier.example/"])
+        XCTAssertEqual(
+            snapshot.windows[0].map(\.url.absoluteString),
+            [
+                "https://pinned.example/",
+                "https://one.example/",
+                "https://two.example/",
+                "https://three.example/",
+                "https://earlier.example/",
+            ]
+        )
         XCTAssertEqual(snapshot.windows[0].map(\.pinned), [true, false, false, false, false])
         XCTAssertEqual(snapshot.windows[0][2].title, "two.example", "a page with no title is called by its site")
         let trip = try XCTUnwrap(snapshot.windows[0][1].group)
@@ -65,14 +87,29 @@ final class GeckoTabsTests: XCTestCase {
 
     func testMozillaSessionPicksTheNewestStore() throws {
         let profile = scratch.appendingPathComponent("fx", isDirectory: true)
-        try FileManager.default.createDirectory(at: profile.appendingPathComponent("sessionstore-backups"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: profile.appendingPathComponent("sessionstore-backups"),
+            withIntermediateDirectories: true
+        )
         let old = profile.appendingPathComponent("sessionstore.jsonlz4")
         let new = profile.appendingPathComponent("sessionstore-backups/recovery.jsonlz4")
-        try ZenImportTests.mozlz4(json: ["windows": [["tabs": [["entries": [["url": "https://old.example/"]], "index": 1]]]]]).write(to: old)
-        try ZenImportTests.mozlz4(json: ["windows": [["tabs": [["entries": [["url": "https://new.example/"]], "index": 1]]]]]).write(to: new)
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: old.path)
+        try ZenImportTests.mozlz4(json: ["windows": [["tabs": [[
+            "entries": [["url": "https://old.example/"]],
+            "index": 1,
+        ]]]]]).write(to: old)
+        try ZenImportTests.mozlz4(json: ["windows": [["tabs": [[
+            "entries": [["url": "https://new.example/"]],
+            "index": 1,
+        ]]]]]).write(to: new)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -3600)],
+            ofItemAtPath: old.path
+        )
         let top = try XCTUnwrap(MozillaSession.store(in: profile))
-        XCTAssertEqual(MozillaSession.read(top, leavingPins: false).windows.first?.first?.url.absoluteString, "https://new.example/")
+        XCTAssertEqual(
+            MozillaSession.read(top, leavingPins: false).windows.first?.first?.url.absoluteString,
+            "https://new.example/"
+        )
     }
 
     /// A Mac browser open with its last window closed keeps that window only
@@ -89,7 +126,8 @@ final class GeckoTabsTests: XCTestCase {
     func testZenTabsKeepTheirSpaceFromZensOwnFile() throws {
         let profile = scratch.appendingPathComponent("zen", isDirectory: true)
         try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
-        try ZenImportTests.mozlz4(json: ZenImportTests.sidebarFixture()).write(to: profile.appendingPathComponent("zen-sessions.jsonlz4"))
+        try ZenImportTests.mozlz4(json: ZenImportTests.sidebarFixture())
+            .write(to: profile.appendingPathComponent("zen-sessions.jsonlz4"))
         let snapshot = Zen.sessionTabs(inProfile: profile)
         let open = try XCTUnwrap(snapshot.windows.first?.first)
         XCTAssertEqual(open.url.absoluteString, "https://open.example/")

@@ -15,8 +15,12 @@ final class WindowTitleTests: XCTestCase {
     /// 1327). The window is never ordered in.
     func testAQuickRunOfTitlesNamesTheWindowOnce() async throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 300),
-                              styleMask: [.titled], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.title = "The page before"

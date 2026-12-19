@@ -32,8 +32,13 @@ final class ApplePasswordsOfferTests: XCTestCase {
     /// As a person would have it: no test run, the helper there.
     private let person = ApplePasswordsOffer.Settings()
 
-    private func field(_ url: URL? = nil, privateTab: Bool = false, frame: String? = nil,
-                       passwords: Bool = true, kept: Int = 0) -> ApplePasswordsOffer.Field {
+    private func field(
+        _ url: URL? = nil,
+        privateTab: Bool = false,
+        frame: String? = nil,
+        passwords: Bool = true,
+        kept: Int = 0
+    ) -> ApplePasswordsOffer.Field {
         .init(page: url ?? page, privateTab: privateTab, frameHost: frame, passwords: passwords, kept: kept)
     }
 
@@ -82,7 +87,10 @@ final class ApplePasswordsOfferTests: XCTestCase {
         let offer = ApplePasswordsOffer(store: store)
         offer.shown(on: "example.com")
         XCTAssertNil(offer.site(for: field(), person))
-        XCTAssertNil(offer.site(for: field(URL(string: "https://www.example.com/")), person), "the same site, another host")
+        XCTAssertNil(
+            offer.site(for: field(URL(string: "https://www.example.com/")), person),
+            "the same site, another host"
+        )
         XCTAssertEqual(offer.site(for: field(URL(string: "https://bank.test/")), person), "bank.test")
     }
 
@@ -127,7 +135,9 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     func testClickingTurnsItOnAndPairs() async throws {
         let browser = browser()
-        defer { browser.closeAll(); browser.prefs.applePasswords = false }
+        defer { browser.closeAll()
+            browser.prefs.applePasswords = false
+        }
         browser.prefs.applePasswords = false
         let tab = UUID()
         browser.testOffer(on: tab, site: "example.com")
@@ -145,7 +155,9 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     func testAClickTooSoonIsNotAChoice() {
         let browser = browser()
-        defer { browser.closeAll(); browser.prefs.applePasswords = false }
+        defer { browser.closeAll()
+            browser.prefs.applePasswords = false
+        }
         browser.prefs.applePasswords = false
         browser.testOffer(on: UUID(), site: "example.com", age: 0)
         browser.useApplePasswords()

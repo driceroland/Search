@@ -25,9 +25,21 @@ final class BookmarksBarFoldTests: XCTestCase {
     func testTheBarStaysUnderTheAddressRowWhenFolded() {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let previous = (prefs.bookmarksBar, prefs.bookmarksNewTabOnly, prefs.addressLine, prefs.addressPlace, prefs.sidebar)
+        let previous = (
+            prefs.bookmarksBar,
+            prefs.bookmarksNewTabOnly,
+            prefs.addressLine,
+            prefs.addressPlace,
+            prefs.sidebar
+        )
         restore = {
-            (prefs.bookmarksBar, prefs.bookmarksNewTabOnly, prefs.addressLine, prefs.addressPlace, prefs.sidebar) = previous
+            (
+                prefs.bookmarksBar,
+                prefs.bookmarksNewTabOnly,
+                prefs.addressLine,
+                prefs.addressPlace,
+                prefs.sidebar
+            ) = previous
         }
         prefs.sidebar = true
         prefs.bookmarksBar = true

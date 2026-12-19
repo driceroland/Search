@@ -83,13 +83,19 @@ enum TileAddress {
     private static func namesOtherScheme(_ text: String) -> Bool {
         guard let colon = text.firstIndex(of: ":") else { return false }
         let scheme = text[..<colon].lowercased()
-        guard let first = scheme.first, first.isASCII, first.isLetter,
-              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }),
-              !["http", "https"].contains(scheme)
+        guard
+            let first = scheme.first,
+            first.isASCII,
+            first.isLetter,
+            scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }),
+            !["http", "https"].contains(scheme)
         else { return false }
         let rest = text[text.index(after: colon)...]
         let port = rest.prefix { $0.isNumber }
-        return !(port.count > 0 && (rest.count == port.count || "/?#".contains(rest[rest.index(rest.startIndex, offsetBy: port.count)])))
+        return !(port.count > 0 && (rest.count == port.count || "/?#".contains(rest[rest.index(
+            rest.startIndex,
+            offsetBy: port.count
+        )])))
     }
 
     /// The site as a tile says it under its name, or as its name when it
@@ -118,7 +124,19 @@ enum TileName {
     /// U+2066–U+2069, U+200E/F) taken out so a name can't read backwards,
     /// and cut to `most` characters.
     static func clean(_ text: String) -> String {
-        let turning: Set<UInt32> = [0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069]
+        let turning: Set<UInt32> = [
+            0x200E,
+            0x200F,
+            0x202A,
+            0x202B,
+            0x202C,
+            0x202D,
+            0x202E,
+            0x2066,
+            0x2067,
+            0x2068,
+            0x2069,
+        ]
         var out = String.UnicodeScalarView()
         var space = false
         for scalar in text.unicodeScalars {
@@ -140,7 +158,11 @@ enum TileName {
 extension Bookmarks {
     /// The top-level folder called Home, any case, as the grid finds it.
     var homeFolder: Bookmark? {
-        roots.first { $0.isFolder && $0.title.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("Home") == .orderedSame }
+        roots
+            .first {
+                $0.isFolder && $0.title.trimmingCharacters(in: .whitespaces)
+                    .caseInsensitiveCompare("Home") == .orderedSame
+            }
     }
 
     /// The tiles: the Home folder's sites with a web address, in its order,
@@ -159,7 +181,11 @@ extension Bookmarks {
         guard !now.contains(where: { $0.url == url.absoluteString }) else { return .failure(.already) }
         let folder = homeFolder?.id ?? insert(.folder("Home", []), into: nil).id
         let named = TileName.clean(name)
-        let made = Bookmark(title: named.isEmpty ? TileAddress.shown(url) : named, url: url.absoluteString, children: nil)
+        let made = Bookmark(
+            title: named.isEmpty ? TileAddress.shown(url) : named,
+            url: url.absoluteString,
+            children: nil
+        )
         // After the last tile, so it lands where the + was even with
         // other things kept in the folder after the tiles.
         let after = (homeFolder?.children ?? []).lastIndex { $0.id == now.last?.id }.map { $0 + 1 }
@@ -189,8 +215,10 @@ extension Bookmarks {
         let now = tiles
         guard let folder = homeFolder, let from = now.firstIndex(where: { $0.id == id }) else { return }
         let to = min(max(place, 0), now.count - 1)
-        guard to != from, let kids = folder.children,
-              let target = kids.firstIndex(where: { $0.id == now[to].id }) else { return }
+        guard
+            to != from,
+            let kids = folder.children,
+            let target = kids.firstIndex(where: { $0.id == now[to].id }) else { return }
         // `move` counts the place as the folder reads before the move.
         move(id, into: folder.id, at: to > from ? target + 1 : target)
     }
@@ -477,7 +505,10 @@ struct HomeTiles: View {
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(lit ? Palette.ink : Palette.muted)
                         .frame(width: HomeTiles.iconSize, height: HomeTiles.iconSize)
-                        .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Palette.ink.opacity(0.05)))
+                        .background(
+                            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                .fill(Palette.ink.opacity(0.05))
+                        )
                 }
             }
             Text(verbatim: label)
@@ -527,25 +558,38 @@ struct HomeTiles: View {
         .focused($focus, equals: .tile(tile.id))
         .onKeyPress(phases: .down) { press in key(press, tile: tile, at: index, editable: editable) }
         .contextMenu {
-            Button("Open in New Tab") { if let url { browser.open(url, foreground: true, from: browser.active, loose: browser.launching) } }
+            Button("Open in New Tab") { if let url { browser.open(
+                url,
+                foreground: true,
+                from: browser.active,
+                loose: browser.launching
+            ) } }
             if editable {
                 Button("Edit\u{2026}") { begin(.tile(tile.id)) }
                 Button("Remove") { remove(tile.id) }
             }
         }
-        .modifier(TileDragging(on: editable, id: tile.id, dragged: $dragged, order: $order, tiles: { browser.bookmarks.tiles },
-                               put: { id, place in browser.bookmarks.moveTile(id, to: place) }))
+        .modifier(TileDragging(
+            on: editable,
+            id: tile.id,
+            dragged: $dragged,
+            order: $order,
+            tiles: { browser.bookmarks.tiles },
+            put: { id, place in browser.bookmarks.moveTile(id, to: place) }
+        ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: site))
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(editable ? "Opens the site. Actions to edit, move or remove it." : "Opens the site.")
         .accessibilityAction { open(tile) }
-        .modifier(TileActions(on: editable,
-                              edit: { begin(.tile(tile.id)) },
-                              earlier: { move(tile.id, to: index - 1) },
-                              later: { move(tile.id, to: index + 1) },
-                              remove: { remove(tile.id) }))
+        .modifier(TileActions(
+            on: editable,
+            edit: { begin(.tile(tile.id)) },
+            earlier: { move(tile.id, to: index - 1) },
+            later: { move(tile.id, to: index + 1) },
+            remove: { remove(tile.id) }
+        ))
     }
 
     /// Returns focus from the chips back up to the suggestions list (if any)
@@ -665,7 +709,8 @@ struct HomeTiles: View {
         .onKeyPress(phases: .down) { press in
             let tiles = shownTiles
             switch press.key {
-            case .return, .space: begin(.new); return .handled
+            case .return, .space: begin(.new)
+                return .handled
             case .leftArrow:
                 if let last = tiles.last { focus = .tile(last.id) }
                 return .handled
@@ -763,7 +808,10 @@ struct HomeTiles: View {
             .padding(.horizontal, 9)
             .frame(height: 26)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.ink.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(focus == which ? Palette.faint : Palette.hairline))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(focus == which ? Palette.faint : Palette.hairline)
+            )
             .focused($focus, equals: which)
             .accessibilityLabel(title)
     }
@@ -883,7 +931,10 @@ struct ChipFlow: Layout {
             let lineHeight = line.map { sizes[$0].height }.max() ?? 0
             var x = bounds.minX + (bounds.width - lineWidth) / 2
             for i in line {
-                subviews[i].place(at: CGPoint(x: x, y: y + (lineHeight - sizes[i].height) / 2), proposal: ProposedViewSize(sizes[i]))
+                subviews[i].place(
+                    at: CGPoint(x: x, y: y + (lineHeight - sizes[i].height) / 2),
+                    proposal: ProposedViewSize(sizes[i])
+                )
                 x += sizes[i].width + gap
             }
             y += lineHeight + gap
@@ -945,8 +996,12 @@ private struct TileDragging: ViewModifier {
         func validateDrop(info: DropInfo) -> Bool { dragged != nil }
 
         func dropEntered(info: DropInfo) {
-            guard let dragged, dragged != id, var now = order,
-                  let from = now.firstIndex(of: dragged), let to = now.firstIndex(of: id) else { return }
+            guard
+                let dragged,
+                dragged != id,
+                var now = order,
+                let from = now.firstIndex(of: dragged),
+                let to = now.firstIndex(of: id) else { return }
             now.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
             withAnimation(Motion.quick) { order = now }
         }

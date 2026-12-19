@@ -27,12 +27,18 @@ struct ExtensionPanelRegistry: Equatable {
     /// Nil for a page that isn't one of the extension's own files, or past
     /// the limit.
     mutating func add(extensionID: String, title: String, icon: String, page: String) -> ExtensionPanelItem? {
-        guard ExtensionDevtools.ownPage(page) != nil,
-              items.filter({ $0.extensionID == extensionID }).count < Self.limit else { return nil }
+        guard
+            ExtensionDevtools.ownPage(page) != nil,
+            items.filter({ $0.extensionID == extensionID }).count < Self.limit else { return nil }
         made += 1
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let item = ExtensionPanelItem(id: "\(extensionID):\(made)", extensionID: extensionID,
-                                      title: name.isEmpty ? "Panel" : String(name.prefix(40)), icon: icon, page: page)
+        let item = ExtensionPanelItem(
+            id: "\(extensionID):\(made)",
+            extensionID: extensionID,
+            title: name.isEmpty ? "Panel" : String(name.prefix(40)),
+            icon: icon,
+            page: page
+        )
         items.append(item)
         return item
     }
@@ -65,8 +71,9 @@ enum ExtensionDevtools {
         let path = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty, !path.hasPrefix("//") else { return nil }
         let file = String(path.prefix { $0 != "?" && $0 != "#" })
-        guard let normalized = ExtensionDevtools.normalized(file),
-              ["html", "htm"].contains((normalized as NSString).pathExtension.lowercased()) else { return nil }
+        guard
+            let normalized = ExtensionDevtools.normalized(file),
+            ["html", "htm"].contains((normalized as NSString).pathExtension.lowercased()) else { return nil }
         return normalized + String(path.dropFirst(file.count))
     }
 
@@ -76,13 +83,21 @@ enum ExtensionDevtools {
         guard let decoded = path.removingPercentEncoding else { return nil }
         var parts = decoded.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         if parts.first == "" { parts.removeFirst() }
-        guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.contains(where: { "\0\\:?#".contains($0) }) })
+        guard
+            !parts.isEmpty,
+            !parts
+                .contains(where: {
+                    $0.isEmpty || $0 == "." || $0 == ".." || $0.contains(where: { "\0\\:?#".contains($0) })
+                })
         else { return nil }
         return parts.joined(separator: "/")
     }
 
     static func failure(_ message: String) -> [Any] {
-        [NSNull(), ["isError": true, "code": "E_FAILED", "description": message, "details": [] as [Any]] as [String: Any]]
+        [
+            NSNull(),
+            ["isError": true, "code": "E_FAILED", "description": message, "details": [] as [Any]] as [String: Any],
+        ]
     }
 
     static func reply(error: Error) -> [Any] {
@@ -109,9 +124,19 @@ enum ExtensionDevtools {
 @available(macOS 15.4, *)
 extension ExtensionDevtools {
     @MainActor
-    static func run(_ api: String, _ args: [Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
-        guard let token = args.first as? String, let host = ExtensionDevtoolsHost.active(token),
-              host.context === context, let panels = host.panels, let target = host.target(owner: owner) else {
+    static func run(
+        _ api: String,
+        _ args: [Any],
+        context: WKWebExtensionContext,
+        owner: Extensions
+    ) async throws -> Any? {
+        guard
+            let token = args.first as? String,
+            let host = ExtensionDevtoolsHost.active(token),
+            host.context === context,
+            let panels = host.panels,
+            let target = host.target(owner: owner)
+        else {
             throw ExtensionShims.Unsupported(what: "DevTools is unavailable for this extension and inspected page.")
         }
         let rest = Array(args.dropFirst())
@@ -121,7 +146,10 @@ extension ExtensionDevtools {
                 return failure("Missing or oversized DevTools expression.")
             }
             let options = rest.dropFirst().first as? [String: Any] ?? [:]
-            guard options.keys.allSatisfy({ $0 == "useContentScriptContext" }), options["useContentScriptContext"] as? Bool != true else {
+            guard
+                options.keys.allSatisfy({ $0 == "useContentScriptContext" }),
+                options["useContentScriptContext"] as? Bool != true
+            else {
                 return failure("DevTools evaluation supports the inspected tab's main page world.")
             }
             return await evaluate(expression, host: host, target: target, owner: owner)
@@ -134,9 +162,17 @@ extension ExtensionDevtools {
             else { _ = target.web.reload() }
             return nil
         case "devtools.panels.create":
-            guard rest.count == 3, let title = rest[0] as? String, let icon = rest[1] as? String,
-                  let page = rest[2] as? String, let item = panels.add(from: host, title: title, icon: icon, page: page) else {
-                throw ExtensionShims.Unsupported(what: "Could not add the panel. Select an HTML file from this extension and check the panel limit.")
+            guard
+                rest.count == 3,
+                let title = rest[0] as? String,
+                let icon = rest[1] as? String,
+                let page = rest[2] as? String,
+                let item = panels.add(from: host, title: title, icon: icon, page: page)
+            else {
+                throw ExtensionShims
+                    .Unsupported(
+                        what: "Could not add the panel. Select an HTML file from this extension and check the panel limit."
+                    )
             }
             return item.id
         case "devtools.panels.show":
@@ -151,36 +187,60 @@ extension ExtensionDevtools {
     }
 
     @MainActor
-    private static func evaluate(_ expression: String, host: ExtensionDevtoolsHost, target: ExtensionDevtoolsHost.Target,
-                                 owner: Extensions) async -> [Any] {
+    private static func evaluate(
+        _ expression: String,
+        host: ExtensionDevtoolsHost,
+        target: ExtensionDevtoolsHost.Target,
+        owner: Extensions
+    ) async -> [Any] {
         // The public evaluation defaults to a user gesture. Use the same
         // no-gesture entry point as ExtensionPageScript.
-        let selector = NSSelectorFromString("_evaluateJavaScript:withSourceURL:inFrame:inContentWorld:withUserGesture:completionHandler:")
-        guard target.web.responds(to: selector),
-              let encoded = try? JSONEncoder().encode([target.address, expression]),
-              let input = String(data: encoded, encoding: .utf8) else { return failure("DevTools evaluation is unavailable.") }
+        let selector =
+            NSSelectorFromString(
+                "_evaluateJavaScript:withSourceURL:inFrame:inContentWorld:withUserGesture:completionHandler:"
+            )
+        guard
+            target.web.responds(to: selector),
+            let encoded = try? JSONEncoder().encode([target.address, expression]),
+            let input = String(data: encoded, encoding: .utf8)
+        else { return failure("DevTools evaluation is unavailable.") }
         let script = """
         (([address, source]) => {
           if (location.origin + location.pathname + location.search !== address) throw new Error('The inspected document changed.');
           return (0, eval)(source);
         })(\(input))
         """
-        typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, NSURL?, WKFrameInfo?, WKContentWorld, Bool,
-                                             @escaping @convention(block) (Any?, Error?) -> Void) -> Void
+        typealias Evaluate = @convention(c) (
+            AnyObject,
+            Selector,
+            NSString,
+            NSURL?,
+            WKFrameInfo?,
+            WKContentWorld,
+            Bool,
+            @escaping @convention(block) (Any?, Error?) -> Void
+        ) -> Void
         let call = unsafeBitCast(target.web.method(for: selector), to: Evaluate.self)
         let (value, error): (Any?, Error?) = await withCheckedContinuation { done in
             call(target.web, selector, script as NSString, nil, nil, .page, false) { value, error in
                 done.resume(returning: (value, error))
             }
         }
-        guard let current = host.target(owner: owner), current.web === target.web,
-              current.generation == target.generation, current.address == target.address else {
+        guard
+            let current = host.target(owner: owner),
+            current.web === target.web,
+            current.generation == target.generation,
+            current.address == target.address
+        else {
             return failure("The inspected document changed.")
         }
         if let error { return reply(error: error) }
         let result = value ?? NSNull()
-        guard JSONSerialization.isValidJSONObject([result]),
-              let encoded = try? JSONSerialization.data(withJSONObject: [result]), encoded.count <= 1_048_576 else {
+        guard
+            JSONSerialization.isValidJSONObject([result]),
+            let encoded = try? JSONSerialization.data(withJSONObject: [result]),
+            encoded.count <= 1_048_576
+        else {
             return failure("DevTools evaluation must return a JSON value no larger than 1 MB.")
         }
         return [result, NSNull()]
@@ -189,9 +249,15 @@ extension ExtensionDevtools {
     @MainActor
     static func icon(_ path: String, for context: WKWebExtensionContext) -> NSImage? {
         let size = CGSize(width: 16, height: 16)
-        if let relative = normalized(path),
-           let file = ExtensionPageScript.file(relative, in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)),
-           let image = NSImage(contentsOf: file), image.isValid {
+        if
+            let relative = normalized(path),
+            let file = ExtensionPageScript.file(
+                relative,
+                in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)
+            ),
+            let image = NSImage(contentsOf: file),
+            image.isValid
+        {
             image.size = size
             return image
         }
@@ -226,14 +292,26 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     private var phase = Phase.probing
     private var deadline: Task<Void, Never>?
 
-    init?(context: WKWebExtensionContext, path: String, inspecting tab: Tab, browser: Browser,
-          theme: String, panels: DeveloperExtensionPanels) {
+    init?(
+        context: WKWebExtensionContext,
+        path: String,
+        inspecting tab: Tab,
+        browser: Browser,
+        theme: String,
+        panels: DeveloperExtensionPanels
+    ) {
         let filePath = String(path.prefix { $0 != "?" && $0 != "#" })
-        guard ExtensionPageScript.file(filePath, in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)) != nil,
-              let page = ExtensionShims.page(path, in: context), page.user == nil, page.password == nil,
-              let probe = ExtensionShims.page(ExtensionDevtools.probeFile, in: context),
-              let configuration = context.webViewConfiguration,
-              let preferences = configuration.preferences.copy() as? WKPreferences else { return nil }
+        guard
+            ExtensionPageScript.file(
+                filePath,
+                in: (Extensions.owner(of: context) ?? Extensions.shared).package(context.uniqueIdentifier)
+            ) != nil,
+            let page = ExtensionShims.page(path, in: context),
+            page.user == nil,
+            page.password == nil,
+            let probe = ExtensionShims.page(ExtensionDevtools.probeFile, in: context),
+            let configuration = context.webViewConfiguration,
+            let preferences = configuration.preferences.copy() as? WKPreferences else { return nil }
         preferences.inactiveSchedulingPolicy = .none
         configuration.preferences = preferences
         self.context = context
@@ -249,24 +327,41 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
         web.navigationDelegate = self
     }
 
-    static func authorized(context: WKWebExtensionContext, for tab: Tab, in browser: Browser, owner: Extensions) -> Target? {
-        guard context.isLoaded, owner.contexts[context.uniqueIdentifier] === context,
-              !tab.shy, tab.held == nil, browser.tabs.contains(where: { $0 === tab }), owner.seen(tab, for: context),
-              let web = tab.built, let url = tab.committed, let address = ExtensionPageScript.pageAddress(url),
-              web.url.flatMap(ExtensionPageScript.pageAddress) == address,
-              context.hasAccess(to: url, in: owner.adapter(for: tab)), let site = SiteAccess.site(of: url) else { return nil }
+    static func authorized(
+        context: WKWebExtensionContext,
+        for tab: Tab,
+        in browser: Browser,
+        owner: Extensions
+    ) -> Target? {
+        guard
+            context.isLoaded,
+            owner.contexts[context.uniqueIdentifier] === context,
+            !tab.shy,
+            tab.held == nil,
+            browser.tabs.contains(where: { $0 === tab }),
+            owner.seen(tab, for: context),
+            let web = tab.built,
+            let url = tab.committed,
+            let address = ExtensionPageScript.pageAddress(url),
+            web.url.flatMap(ExtensionPageScript.pageAddress) == address,
+            context.hasAccess(to: url, in: owner.adapter(for: tab)),
+            let site = SiteAccess.site(of: url) else { return nil }
         // The click grant is held in WebKit for the origin, while Search
         // tracks which tab was actually granted access.
         let access = owner.siteAccess(context.uniqueIdentifier)
-        guard access.covers(site) || owner.clickGrants[context.uniqueIdentifier]?[tab.id]?.host == site else { return nil }
+        guard access.covers(site) || owner.clickGrants[context.uniqueIdentifier]?[tab.id]?.host == site
+        else { return nil }
         return Target(web: web, address: address, generation: tab.documentGeneration)
     }
 
     func target(owner: Extensions) -> Target? {
-        guard phase == .loading || phase == .ready,
-              let inspected, let browser, let inspectedWeb,
-              let target = Self.authorized(context: context, for: inspected, in: browser, owner: owner),
-              target.web === inspectedWeb else { return nil }
+        guard
+            phase == .loading || phase == .ready,
+            let inspected,
+            let browser,
+            let inspectedWeb,
+            let target = Self.authorized(context: context, for: inspected, in: browser, owner: owner),
+            target.web === inspectedWeb else { return nil }
         return target
     }
 
@@ -310,23 +405,39 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     }
 
     private func findInspectedTab() {
-        web.callAsyncJavaScript(ExtensionDevtools.probeScript, arguments: [:], in: nil, in: .page) { [weak self] result in
-            guard let self, self.phase == .probing else { return }
-            guard let owner = Extensions.owner(of: self.context) else { return self.close() }
-            guard case .success(let value) = result, let tabs = value as? [[String: Any]],
-                  let inspected = self.inspected, let browser = self.browser,
-                  Self.authorized(context: self.context, for: inspected, in: browser, owner: owner)?.web === self.inspectedWeb,
-                  let found = tabs.first(where: { ExtensionShims.located($0, context: self.context, owner: owner) === inspected })?["id"] as? Int,
-                  var parts = URLComponents(url: self.page, resolvingAgainstBaseURL: true) else { return self.close() }
-            let fields = [URLQueryItem(name: "searchDevtools", value: self.token),
-                          URLQueryItem(name: "searchDevtoolsTab", value: String(found)),
-                          URLQueryItem(name: "searchDevtoolsTheme", value: self.theme)]
-            parts.queryItems = (parts.queryItems ?? []).filter { item in !fields.contains { $0.name == item.name } } + fields
-            guard let address = parts.url else { return self.close() }
-            self.phase = .loading
-            Self.activeHosts.setObject(self, forKey: self.token as NSString)
-            self.web.load(URLRequest(url: address))
-        }
+        web
+            .callAsyncJavaScript(
+                ExtensionDevtools.probeScript,
+                arguments: [:],
+                in: nil,
+                in: .page
+            ) { [weak self] result in
+                guard let self, self.phase == .probing else { return }
+                guard let owner = Extensions.owner(of: self.context) else { return self.close() }
+                guard
+                    case .success(let value) = result,
+                    let tabs = value as? [[String: Any]],
+                    let inspected = self.inspected,
+                    let browser = self.browser,
+                    Self.authorized(context: self.context, for: inspected, in: browser, owner: owner)?.web === self
+                        .inspectedWeb,
+                    let found = tabs
+                        .first(where: { ExtensionShims.located($0, context: self.context, owner: owner) === inspected
+                        })?["id"] as? Int,
+                    var parts = URLComponents(url: self.page, resolvingAgainstBaseURL: true)
+                else { return self.close() }
+                let fields = [
+                    URLQueryItem(name: "searchDevtools", value: self.token),
+                    URLQueryItem(name: "searchDevtoolsTab", value: String(found)),
+                    URLQueryItem(name: "searchDevtoolsTheme", value: self.theme),
+                ]
+                parts.queryItems = (parts.queryItems ?? [])
+                    .filter { item in !fields.contains { $0.name == item.name } } + fields
+                guard let address = parts.url else { return self.close() }
+                self.phase = .loading
+                Self.activeHosts.setObject(self, forKey: self.token as NSString)
+                self.web.load(URLRequest(url: address))
+            }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -354,16 +465,27 @@ final class ExtensionDevtoolsHost: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { close() }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { close() }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let frame = navigationAction.targetFrame, let url = navigationAction.request.url,
-              !navigationAction.shouldPerformDownload else { return decisionHandler(.cancel) }
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard
+            let frame = navigationAction.targetFrame,
+            let url = navigationAction.request.url,
+            !navigationAction.shouldPerformDownload else { return decisionHandler(.cancel) }
         if !frame.isMainFrame {
-            decisionHandler(url.scheme == page.scheme && url.host == page.host || url.absoluteString == "about:blank" ? .allow : .cancel)
+            decisionHandler(
+                url.scheme == page.scheme && url.host == page.host || url
+                    .absoluteString == "about:blank" ? .allow : .cancel
+            )
             return
         }
         let allowed = phase == .probing ? probe : page
-        decisionHandler(url.scheme == allowed.scheme && url.host == allowed.host && url.path == allowed.path ? .allow : .cancel)
+        decisionHandler(
+            url.scheme == allowed.scheme && url.host == allowed.host && url.path == allowed
+                .path ? .allow : .cancel
+        )
     }
 }
 
@@ -392,13 +514,16 @@ final class DeveloperExtensionPanels {
         self.inspected = tab
         self.browser = browser
         self.theme = theme
-        watch = Extensions.of(browser.profileID).$contexts.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.reconcile() }
-        }
-        let notices = [WKWebExtensionContext.permissionMatchPatternsWereGrantedNotification,
-                       WKWebExtensionContext.permissionMatchPatternsWereDeniedNotification,
-                       WKWebExtensionContext.grantedPermissionMatchPatternsWereRemovedNotification,
-                       WKWebExtensionContext.deniedPermissionMatchPatternsWereRemovedNotification]
+        watch = Extensions.of(browser.profileID).$contexts.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.reconcile() }
+            }
+        let notices = [
+            WKWebExtensionContext.permissionMatchPatternsWereGrantedNotification,
+            WKWebExtensionContext.permissionMatchPatternsWereDeniedNotification,
+            WKWebExtensionContext.grantedPermissionMatchPatternsWereRemovedNotification,
+            WKWebExtensionContext.deniedPermissionMatchPatternsWereRemovedNotification,
+        ]
         permissionWatch = Publishers.MergeMany(notices.map { NotificationCenter.default.publisher(for: $0) })
             .receive(on: DispatchQueue.main).sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.reconcile() }
@@ -418,7 +543,9 @@ final class DeveloperExtensionPanels {
         icons = [:]
         selected = nil
         if #available(macOS 15.4, *) {
-            for case let host as ExtensionDevtoolsHost in all { host.hide(); host.close() }
+            for case let host as ExtensionDevtoolsHost in all { host.hide()
+                host.close()
+            }
         }
         if hadPanels { changed?() }
     }
@@ -434,8 +561,11 @@ final class DeveloperExtensionPanels {
     }
 
     func web(for item: ExtensionPanelItem) -> WKWebView? {
-        guard #available(macOS 15.4, *), registry.item(item.id) == item,
-              let host = host(item.extensionID), host.target(owner: Extensions.of(browser?.profileID ?? Profile.personalID)) != nil else { return nil }
+        guard
+            #available(macOS 15.4, *),
+            registry.item(item.id) == item,
+            let host = host(item.extensionID),
+            host.target(owner: Extensions.of(browser?.profileID ?? Profile.personalID)) != nil else { return nil }
         return host.web
     }
 
@@ -452,16 +582,26 @@ final class DeveloperExtensionPanels {
         let owner = Extensions.of(browser.profileID)
         var eligible: [(String, WKWebExtensionContext, String)] = []
         for (id, context) in owner.contexts.sorted(by: { $0.key < $1.key }) {
-            guard let path = ExtensionDevtools.page(in: context.webExtension.manifest),
-                  ExtensionDevtoolsHost.authorized(context: context, for: inspected, in: browser, owner: owner) != nil else { continue }
+            guard
+                let path = ExtensionDevtools.page(in: context.webExtension.manifest),
+                ExtensionDevtoolsHost.authorized(context: context, for: inspected, in: browser, owner: owner) != nil
+            else { continue }
             eligible.append((id, context, path))
         }
         for case let host as ExtensionDevtoolsHost in Array(hosts.values) {
-            if !eligible.contains(where: { $0.0 == host.extensionID && host.matches($0.1, tab: inspected) }) { host.close() }
+            if
+                !eligible
+                    .contains(where: { $0.0 == host.extensionID && host.matches($0.1, tab: inspected) }) { host.close() }
         }
         for (id, context, path) in eligible where hosts[id] == nil {
-            guard let host = ExtensionDevtoolsHost(context: context, path: path, inspecting: inspected, browser: browser,
-                                                   theme: theme, panels: self) else { continue }
+            guard let host = ExtensionDevtoolsHost(
+                context: context,
+                path: path,
+                inspecting: inspected,
+                browser: browser,
+                theme: theme,
+                panels: self
+            ) else { continue }
             hosts[id] = host
             host.start()
         }
@@ -472,10 +612,16 @@ final class DeveloperExtensionPanels {
 
     @available(macOS 15.4, *)
     func add(from host: ExtensionDevtoolsHost, title: String, icon: String, page: String) -> ExtensionPanelItem? {
-        guard hosts[host.extensionID] === host, let own = ExtensionDevtools.ownPage(page),
-              ExtensionShims.page(own, in: host.context) != nil,
-              ExtensionPageScript.file(String(own.prefix { $0 != "?" && $0 != "#" }), in: Extensions.of(browser?.profileID ?? Profile.personalID).package(host.extensionID)) != nil,
-              let item = registry.add(extensionID: host.extensionID, title: title, icon: icon, page: page) else { return nil }
+        guard
+            hosts[host.extensionID] === host,
+            let own = ExtensionDevtools.ownPage(page),
+            ExtensionShims.page(own, in: host.context) != nil,
+            ExtensionPageScript.file(
+                String(own.prefix { $0 != "?" && $0 != "#" }),
+                in: Extensions.of(browser?.profileID ?? Profile.personalID).package(host.extensionID)
+            ) != nil,
+            let item = registry.add(extensionID: host.extensionID, title: title, icon: icon, page: page)
+        else { return nil }
         icons[item.id] = ExtensionDevtools.icon(icon, for: host.context)
         changed?()
         return item

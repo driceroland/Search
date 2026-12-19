@@ -61,11 +61,17 @@ final class ListedPinsTilesTests: XCTestCase {
         XCTAssertEqual(cells.count, 5)
         let widths = Set(cells.map(\.width))
         XCTAssertEqual(widths.count, 1, "every cell the same width")
-        XCTAssertLessThan(cells[3].minX, cells[0].minX + cells[0].width,
-                          "second row starts at the left, not stretched")
+        XCTAssertLessThan(
+            cells[3].minX,
+            cells[0].minX + cells[0].width,
+            "second row starts at the left, not stretched"
+        )
         let spread = SideBar.pinCells(2, room: room, square: 34, uniform: false)
-        XCTAssertGreaterThan(spread[0].width, cells[0].width,
-                             "a single non-uniform row still spreads")
+        XCTAssertGreaterThan(
+            spread[0].width,
+            cells[0].width,
+            "a single non-uniform row still spreads"
+        )
     }
 
     func testGridSlotPicksNearestListedCell() {

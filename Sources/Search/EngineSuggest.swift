@@ -42,9 +42,11 @@ enum EngineSuggest {
         let written = Engine.written(custom)
         guard Engine.accepts(written) else { return nil }
         if written.lowercased().hasPrefix("https://") { return written }
-        guard Store.testing, written.lowercased().hasPrefix("http://"),
-              let host = URLComponents(string: written.replacingOccurrences(of: "%s", with: "x"))?.host?.lowercased(),
-              ["127.0.0.1", "localhost"].contains(host)
+        guard
+            Store.testing,
+            written.lowercased().hasPrefix("http://"),
+            let host = URLComponents(string: written.replacingOccurrences(of: "%s", with: "x"))?.host?.lowercased(),
+            ["127.0.0.1", "localhost"].contains(host)
         else { return nil }
         return written
     }
@@ -55,8 +57,10 @@ enum EngineSuggest {
     /// world's settings).
     static func url(for words: String, engine: Engine, custom: String = "", test: String? = nil) -> URL? {
         let template = test ?? endpoint(for: engine, custom: custom)
-        guard let template, let url = Engine.url(for: words, template: template),
-              let scheme = url.scheme?.lowercased()
+        guard
+            let template,
+            let url = Engine.url(for: words, template: template),
+            let scheme = url.scheme?.lowercased()
         else { return nil }
         let loopback = ["127.0.0.1", "localhost"].contains(url.host() ?? "")
         if scheme == "https" { return url }
@@ -69,7 +73,10 @@ enum EngineSuggest {
     /// The fake engine a test run asks instead, if it set one. Never read
     /// outside a test run.
     static var testEndpoint: String? {
-        guard Store.testing, let text = Store.settings.string(forKey: "suggest.testURL"), !text.isEmpty else { return nil }
+        guard
+            Store.testing,
+            let text = Store.settings.string(forKey: "suggest.testURL"),
+            !text.isEmpty else { return nil }
         return text
     }
 
@@ -85,14 +92,19 @@ enum EngineSuggest {
         let tokens = text.split(whereSeparator: \.isWhitespace)
         let first = tokens.first.map(String.init) ?? text
         // A scheme, of any kind: mailto:x, javascript:…, localhost:3000.
-        if first.first?.isLetter == true, let colon = first.firstIndex(of: ":"),
-           first.index(after: colon) < first.endIndex,
-           first[..<colon].allSatisfy({ $0.isLetter || $0.isNumber || "+.-".contains($0) }) {
+        if
+            first.first?.isLetter == true,
+            let colon = first.firstIndex(of: ":"),
+            first.index(after: colon) < first.endIndex,
+            first[..<colon].allSatisfy({ $0.isLetter || $0.isNumber || "+.-".contains($0) })
+        {
             return false
         }
         // A path on this Mac, or one of a project's files.
-        if first.hasPrefix("/") || first.hasPrefix("~") || first.hasPrefix("./") || first.hasPrefix("../")
-            || text.contains("\\") {
+        if
+            first.hasPrefix("/") || first.hasPrefix("~") || first.hasPrefix("./") || first.hasPrefix("../")
+            || text.contains("\\")
+        {
             return false
         }
         for token in tokens {
@@ -123,16 +135,21 @@ enum EngineSuggest {
     /// The words in an OpenSearch answer, ["what was asked", ["one", "two"]]:
     /// trimmed, each once, none the same as what was typed, at most `most`.
     static func parse(_ data: Data, asked: String) -> [String] {
-        guard let top = try? JSONSerialization.jsonObject(with: data) as? [Any],
-              top.count >= 2, let words = top[1] as? [Any]
+        guard
+            let top = try? JSONSerialization.jsonObject(with: data) as? [Any],
+            top.count >= 2,
+            let words = top[1] as? [Any]
         else { return [] }
         let typed = asked.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var seen: Set<String> = [typed]
         var out: [String] = []
         for case let word as String in words {
             let clean = word.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !clean.isEmpty, clean.count <= 200, !clean.contains(where: \.isNewline),
-                  seen.insert(clean.lowercased()).inserted
+            guard
+                !clean.isEmpty,
+                clean.count <= 200,
+                !clean.contains(where: \.isNewline),
+                seen.insert(clean.lowercased()).inserted
             else { continue }
             out.append(clean)
             if out.count == most { break }
@@ -168,12 +185,21 @@ enum EngineSuggest {
     /// there: the words would go to a host nobody picked.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         static let shared = NoRedirects()
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
             completionHandler(nil)
         }
-        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didReceive challenge: URLAuthenticationChallenge,
+            completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
             // Never a password: only the server's own certificate is judged.
             if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
                 completionHandler(.performDefaultHandling, nil)
@@ -205,7 +231,11 @@ final class EngineSuggester {
             defer { if let self, self.round == mine { self.task = nil } }
             do { try await Task.sleep(for: EngineSuggest.pause) } catch { return }
             self?.asked += 1
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: EngineSuggest.patience)
+            var request = URLRequest(
+                url: url,
+                cachePolicy: .reloadIgnoringLocalCacheData,
+                timeoutInterval: EngineSuggest.patience
+            )
             request.httpShouldHandleCookies = false
             request.setValue("application/json, text/javascript;q=0.9", forHTTPHeaderField: "Accept")
             do {

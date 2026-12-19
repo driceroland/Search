@@ -59,8 +59,10 @@ struct PillStyle: ButtonStyle {
                 .foregroundStyle(filled ? Palette.ground : tint)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(filled ? Palette.ink : (hovering || configuration.isPressed ? Palette.hover : Palette.ground),
-                            in: Capsule())
+                .background(
+                    filled ? Palette.ink : (hovering || configuration.isPressed ? Palette.hover : Palette.ground),
+                    in: Capsule()
+                )
                 .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
                 .contentShape(Capsule())
                 .opacity(enabled ? 1 : 0.45)

@@ -64,20 +64,40 @@ final class OptInTests: XCTestCase {
         defer { prefs.updateNote = before }
         prefs.updateNote = true
         store.set("1.0.24", forKey: "whatsnew.seen")
-        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.9"), testing: false))
+        XCTAssertTrue(WhatsNew.due(
+            prefs: prefs,
+            welcoming: false,
+            store: store,
+            release: .init(version: "9.9.9"),
+            testing: false
+        ))
         XCTAssertFalse(OptIn.cardOffers(store))
         // Coming from before the block was on any card: offered once.
         store.removePersistentDomain(forName: suite)
         store.set("1.0.17", forKey: "whatsnew.seen")
-        XCTAssertTrue(WhatsNew.due(prefs: prefs, welcoming: false, store: store, release: .init(version: "9.9.9"), testing: false))
+        XCTAssertTrue(WhatsNew.due(
+            prefs: prefs,
+            welcoming: false,
+            store: store,
+            release: .init(version: "9.9.9"),
+            testing: false
+        ))
         XCTAssertTrue(OptIn.cardOffers(store))
     }
 
     func testCardAndWelcomeMarkItShown() throws {
-        let card = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/WhatsNew.swift"), encoding: .utf8)
+        let card = try String(
+            contentsOfFile: #filePath
+                .replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/WhatsNew.swift"),
+            encoding: .utf8
+        )
         XCTAssertTrue(card.contains("offering = OptIn.cardOffers()"))
         XCTAssertTrue(card.contains("OptIn.markShown()"))
-        let page = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/OptIn.swift"), encoding: .utf8)
+        let page = try String(
+            contentsOfFile: #filePath
+                .replacingOccurrences(of: "Tests/SearchTests/OptInTests.swift", with: "Sources/Search/OptIn.swift"),
+            encoding: .utf8
+        )
         XCTAssertTrue(page.contains(".onAppear { if !forceOnline, start == .idle { OptIn.markShown() } }"))
     }
 
@@ -111,8 +131,12 @@ final class OptInTests: XCTestCase {
     // MARK: - the request
 
     func testNewsBodyIsEmailSourceArchOnly() throws {
-        let request = OptIn.request(email: "test+a@example.com", list: .news(iPhoneBeta: false), source: .whatsNew,
-                                    base: URL(string: "https://searchbrowser.app/api/")!)
+        let request = OptIn.request(
+            email: "test+a@example.com",
+            list: .news(iPhoneBeta: false),
+            source: .whatsNew,
+            base: URL(string: "https://searchbrowser.app/api/")!
+        )
         XCTAssertEqual(request.url?.absoluteString, "https://searchbrowser.app/api/mac-list")
         XCTAssertEqual(request.httpMethod, "POST")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
@@ -131,8 +155,12 @@ final class OptInTests: XCTestCase {
     }
 
     func testBetaAloneGoesToIOSBetaWithEmailAndSource() throws {
-        let request = OptIn.request(email: "test+c@example.com", list: .iPhoneBeta, source: .settings,
-                                    base: URL(string: "https://searchbrowser.app/api/")!)
+        let request = OptIn.request(
+            email: "test+c@example.com",
+            list: .iPhoneBeta,
+            source: .settings,
+            base: URL(string: "https://searchbrowser.app/api/")!
+        )
         XCTAssertEqual(request.url?.absoluteString, "https://searchbrowser.app/api/ios-beta")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
         XCTAssertEqual(Set(body.keys), ["email", "source"])
@@ -150,7 +178,10 @@ final class OptInTests: XCTestCase {
 
     func testSourcesFitTheSitesRule() {
         for source in OptIn.Source.allCases {
-            XCTAssertNotNil(source.rawValue.range(of: #"^[a-z0-9/#._-]{1,64}$"#, options: [.regularExpression, .caseInsensitive]))
+            XCTAssertNotNil(source.rawValue.range(
+                of: #"^[a-z0-9/#._-]{1,64}$"#,
+                options: [.regularExpression, .caseInsensitive]
+            ))
         }
     }
 
@@ -170,7 +201,13 @@ final class OptInTests: XCTestCase {
         let session = URLSession(configuration: config)
         let done = expectation(description: "answered")
         var outcome: Result<Void, OptIn.Failure>?
-        OptIn.send(email: email, list: list, source: .whatsNew, base: URL(string: "https://optin.test/api/")!, session: session) {
+        OptIn.send(
+            email: email,
+            list: list,
+            source: .whatsNew,
+            base: URL(string: "https://optin.test/api/")!,
+            session: session
+        ) {
             outcome = $0
             done.fulfill()
         }
@@ -214,10 +251,15 @@ final class OptInTests: XCTestCase {
 /// The site, as far as these tests go: it notes what came and answers with
 /// the status it is given.
 private final class Site: URLProtocol {
-    struct Seen { let url: String; let body: [String: Any]; let headers: [String: String] }
+    struct Seen { let url: String
+        let body: [String: Any]
+        let headers: [String: String]
+    }
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var seen: [Seen] = []
-    static func reset() { status = 200; seen = [] }
+    static func reset() { status = 200
+        seen = []
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -235,8 +277,17 @@ private final class Site: URLProtocol {
             stream.close()
         }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        Site.seen.append(Seen(url: request.url?.absoluteString ?? "", body: body, headers: request.allHTTPHeaderFields ?? [:]))
-        let response = HTTPURLResponse(url: request.url!, statusCode: Site.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        Site.seen.append(Seen(
+            url: request.url?.absoluteString ?? "",
+            body: body,
+            headers: request.allHTTPHeaderFields ?? [:]
+        ))
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: Site.status,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]
+        )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"ok":true}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)

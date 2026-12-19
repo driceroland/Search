@@ -35,8 +35,12 @@ final class DeveloperAccessibilityTree: ObservableObject {
     static func nodes(_ raw: Any?) -> [Node] {
         (raw as? [[String: Any]] ?? []).compactMap { item in
             guard let id = item["nodeId"] as? Int else { return nil }
-            return Node(id: id, role: item["role"] as? String ?? "", name: item["name"] as? String ?? "",
-                        childCount: item["childCount"] as? Int ?? 0)
+            return Node(
+                id: id,
+                role: item["role"] as? String ?? "",
+                name: item["name"] as? String ?? "",
+                childCount: item["childCount"] as? Int ?? 0
+            )
         }
     }
 
@@ -105,7 +109,8 @@ extension DeveloperToolsSession {
         let body = child(of: html, named: "body")
         let candidates = [root, html, body].compactMap { $0 }
         let raw = try? await elementsBridge("return await searchElements.accessibilityTreeRoot(candidates, target);", [
-            "candidates": candidates, "target": domTargetID as Any? ?? NSNull(),
+            "candidates": candidates,
+            "target": domTargetID as Any? ?? NSNull(),
         ])
         return DeveloperAccessibilityTree.nodes(raw)
     }
@@ -114,7 +119,8 @@ extension DeveloperToolsSession {
     func accessibilityTreeChildren(of id: Int) async -> [DeveloperAccessibilityTree.Node] {
         guard ready else { return [] }
         let raw = try? await elementsBridge("return await searchElements.accessibilityTreeChildren(node, target);", [
-            "node": id, "target": domTargetID as Any? ?? NSNull(),
+            "node": id,
+            "target": domTargetID as Any? ?? NSNull(),
         ])
         return DeveloperAccessibilityTree.nodes(raw)
     }
@@ -150,8 +156,11 @@ struct DeveloperAccessibilityTreeView: View {
         let height = DeveloperDOMTreeView.rowHeight
         return HStack(spacing: 1) {
             if row.node.childCount > 0 {
-                DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
-                                   title: open ? "Collapse node" : "Expand node", size: height) {
+                DeveloperPanelIcon(
+                    symbol: open ? "chevron.down" : "chevron.right",
+                    title: open ? "Collapse node" : "Expand node",
+                    size: height
+                ) {
                     tree.toggle(row.id, session)
                 }
                 .frame(width: height)

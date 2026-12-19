@@ -56,8 +56,11 @@ extension Tab {
 
     private func reviewMarkdownChanges(discarding discard: inout [(Tab, MarkdownDocument)]) -> Bool {
         guard let document = markdown, document.isDirty else { return true }
-        if let browser = delegate as? Browser, browser.active !== self,
-           browser.tabs.contains(where: { $0 === self }) {
+        if
+            let browser = delegate as? Browser,
+            browser.active !== self,
+            browser.tabs.contains(where: { $0 === self })
+        {
             browser.select(self, taking: true)
         }
         let alert = NSAlert()
@@ -187,8 +190,12 @@ final class MarkdownEditor: NSObject, NSTextViewDelegate {
         // Undo and redo edit the text storage too, but don't always send
         // textDidChange to this view's delegate.
         if let storage = view.textStorage {
-            NotificationCenter.default.addObserver(self, selector: #selector(storageChanged(_:)),
-                                                  name: NSTextStorage.didProcessEditingNotification, object: storage)
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(storageChanged(_:)),
+                name: NSTextStorage.didProcessEditingNotification,
+                object: storage
+            )
         }
     }
 
@@ -200,7 +207,9 @@ final class MarkdownEditor: NSObject, NSTextViewDelegate {
     }
 
     @objc private func storageChanged(_ notification: Notification) {
-        guard let storage = notification.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters) else { return }
+        guard
+            let storage = notification.object as? NSTextStorage,
+            storage.editedMask.contains(.editedCharacters) else { return }
         document.text = storage.string
     }
 }
@@ -212,9 +221,16 @@ private final class MarkdownTextView: NSTextView {
         super.viewDidMoveToWindow()
         guard let window else { return }
         DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, self.window === window,
-                  let tab, tab.markdown?.isEditing == true, let browser = tab.delegate as? Browser,
-                  browser.active === tab, !browser.fieldShowing, !browser.peekInFront else { return }
+            guard
+                let self,
+                let window,
+                self.window === window,
+                let tab,
+                tab.markdown?.isEditing == true,
+                let browser = tab.delegate as? Browser,
+                browser.active === tab,
+                !browser.fieldShowing,
+                !browser.peekInFront else { return }
             window.makeFirstResponder(self)
         }
     }

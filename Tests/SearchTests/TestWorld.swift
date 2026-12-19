@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 import NoWindows
+import XCTest
 @testable import Search
 
 /// The unit tests' world: one for the whole run, in a temporary folder, and
@@ -26,7 +26,7 @@ enum TestWorld {
     /// agent socket (Agent/agent.sock in Store.folder) past the 104 bytes a
     /// Unix socket's path can have.
     static let home = URL(fileURLWithPath: "/tmp/search-unit-\(getpid())", isDirectory: true)
-    nonisolated(unsafe) private static var entered = false
+    private nonisolated(unsafe) static var entered = false
 
     static func enter() {
         // Never a window on the person's screen (Tests/NoWindows). Already
@@ -43,9 +43,11 @@ enum TestWorld {
         // mid-test can announce itself in the window under measurement.
         // Respect an explicit feed for tests of the updater itself.
         setenv("SEARCH_FEED", home.appendingPathComponent("appcast.json").absoluteString, 0)
-        precondition(Store.testing && Store.folder.resolvingSymlinksInPath().path
-                        .hasPrefix(home.resolvingSymlinksInPath().path + "/"),
-                     "the unit tests' world must be in \(home.path), not \(Store.folder.path)")
+        precondition(
+            Store.testing && Store.folder.resolvingSymlinksInPath().path
+                .hasPrefix(home.resolvingSymlinksInPath().path + "/"),
+            "the unit tests' world must be in \(home.path), not \(Store.folder.path)"
+        )
         MainActor.assumeIsolated {
             // A clean windows.json, and last launch's windows brought back —
             // none — so saving writes the windows open and nothing more.
@@ -92,15 +94,19 @@ enum TestWorld {
     /// The real ~/Library/Preferences, whatever CFFIXED_USER_HOME says.
     private static var preferences: URL? {
         guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else { return nil }
-        return URL(fileURLWithPath: String(cString: dir)).appendingPathComponent("Library/Preferences", isDirectory: true)
+        return URL(fileURLWithPath: String(cString: dir)).appendingPathComponent(
+            "Library/Preferences",
+            isDirectory: true
+        )
     }
 
     /// Settings files of earlier runs that never reached their cleanup (a
     /// crash, a run stopped by hand): com.officecommun.search.test.unit-<pid>
     /// whose process is gone. A run still going keeps its own.
     private static func sweepEarlierRuns() {
-        guard let preferences,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: preferences.path) else { return }
+        guard
+            let preferences,
+            let names = try? FileManager.default.contentsOfDirectory(atPath: preferences.path) else { return }
         let prefix = "com.officecommun.search.test.unit-", suffix = ".plist"
         for name in names where name.hasPrefix(prefix) && name.hasSuffix(suffix) {
             let digits = name.dropFirst(prefix.count).dropLast(suffix.count)

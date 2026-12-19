@@ -11,13 +11,32 @@ enum DeveloperResponseMedia {
     }
 
     private static let fontTypes: Set<String> = [
-        "application/font-woff", "application/x-font-woff", "application/font-woff2", "application/x-font-woff2",
-        "application/x-font-ttf", "application/x-font-truetype", "application/x-font-otf",
-        "application/x-font-opentype", "application/font-sfnt", "application/vnd.ms-opentype",
-        "application/font-ttf", "application/font-otf",
+        "application/font-woff",
+        "application/x-font-woff",
+        "application/font-woff2",
+        "application/x-font-woff2",
+        "application/x-font-ttf",
+        "application/x-font-truetype",
+        "application/x-font-otf",
+        "application/x-font-opentype",
+        "application/font-sfnt",
+        "application/vnd.ms-opentype",
+        "application/font-ttf",
+        "application/font-otf",
     ]
     private static let fontExtensions: Set<String> = ["woff", "woff2", "ttf", "otf", "ttc", "otc"]
-    private static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "oga", "opus", "flac", "weba", "aif", "aiff"]
+    private static let audioExtensions: Set<String> = [
+        "mp3",
+        "m4a",
+        "aac",
+        "wav",
+        "oga",
+        "opus",
+        "flac",
+        "weba",
+        "aif",
+        "aiff",
+    ]
     private static let videoExtensions: Set<String> = ["mp4", "m4v", "mov", "webm", "ogv", "ogg"]
 
     /// The MIME type without its parameters.
@@ -47,7 +66,11 @@ enum DeveloperResponseMedia {
     /// The file extension the player needs to recognise the body.
     static func fileExtension(mimeType: String?, url: String) -> String {
         let mime = essence(mimeType)
-        if !mime.isEmpty, mime != "application/octet-stream", let ending = UTType(mimeType: mime)?.preferredFilenameExtension {
+        if
+            !mime.isEmpty,
+            mime != "application/octet-stream",
+            let ending = UTType(mimeType: mime)?.preferredFilenameExtension
+        {
             return ending
         }
         let ending = pathExtension(url)
@@ -188,7 +211,10 @@ struct DeveloperMediaPreview: View {
             DeveloperResponseMedia.remove(written)
             written = nil
             if let data, !data.isEmpty, !DevHost.isPrivate(DeveloperTools.shared.session?.web) {
-                written = DeveloperResponseMedia.write(data, fileExtension: DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url))
+                written = DeveloperResponseMedia.write(
+                    data,
+                    fileExtension: DeveloperResponseMedia.fileExtension(mimeType: mimeType, url: url)
+                )
                 file = written
             } else {
                 file = nil

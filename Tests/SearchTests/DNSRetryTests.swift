@@ -1,6 +1,6 @@
 import AppKit
-import XCTest
 import WebKit
+import XCTest
 @testable import Search
 
 /// A site that couldn't be found is tried again by itself, as Chrome does
@@ -38,7 +38,13 @@ final class DNSRetryTests: XCTestCase {
     func testAPlainGetOfAWebAddressIsRetried() {
         XCTAssertTrue(DNSRetryPolicy.mayRetry(site, method: "GET", form: false, guessed: false, known: false))
         XCTAssertTrue(DNSRetryPolicy.mayRetry(site, method: nil, form: false, guessed: false, known: false))
-        XCTAssertTrue(DNSRetryPolicy.mayRetry(URL(string: "http://a.b.example.org/x?y")!, method: "get", form: false, guessed: false, known: false))
+        XCTAssertTrue(DNSRetryPolicy.mayRetry(
+            URL(string: "http://a.b.example.org/x?y")!,
+            method: "get",
+            form: false,
+            guessed: false,
+            known: false
+        ))
     }
 
     func testPostAndFormsAreNeverRetried() {
@@ -50,14 +56,38 @@ final class DNSRetryTests: XCTestCase {
 
     func testTyposAndNamesWithNoDotAreNotRetried() {
         // No dot: never a site the field takes, a machine's name on some network.
-        XCTAssertFalse(DNSRetryPolicy.mayRetry(URL(string: "http://intranet/")!, method: "GET", form: false, guessed: false, known: true))
-        XCTAssertFalse(DNSRetryPolicy.mayRetry(URL(string: "http://intranet./")!, method: "GET", form: false, guessed: false, known: true))
+        XCTAssertFalse(DNSRetryPolicy.mayRetry(
+            URL(string: "http://intranet/")!,
+            method: "GET",
+            form: false,
+            guessed: false,
+            known: true
+        ))
+        XCTAssertFalse(DNSRetryPolicy.mayRetry(
+            URL(string: "http://intranet./")!,
+            method: "GET",
+            form: false,
+            guessed: false,
+            known: true
+        ))
         // Typed with no scheme to a site never visited: a typo, most likely.
-        XCTAssertFalse(DNSRetryPolicy.mayRetry(URL(string: "https://gogle.cmo/")!, method: "GET", form: false, guessed: true, known: false))
+        XCTAssertFalse(DNSRetryPolicy.mayRetry(
+            URL(string: "https://gogle.cmo/")!,
+            method: "GET",
+            form: false,
+            guessed: true,
+            known: false
+        ))
         // The same guess at a site you've been to is worth another go.
         XCTAssertTrue(DNSRetryPolicy.mayRetry(site, method: "GET", form: false, guessed: true, known: true))
         // Not the web.
-        XCTAssertFalse(DNSRetryPolicy.mayRetry(URL(string: "ftp://files.example.com/")!, method: "GET", form: false, guessed: false, known: true))
+        XCTAssertFalse(DNSRetryPolicy.mayRetry(
+            URL(string: "ftp://files.example.com/")!,
+            method: "GET",
+            form: false,
+            guessed: false,
+            known: true
+        ))
     }
 
     func testWordingNoLongerSaysTheSiteDoesNotExist() {
@@ -81,7 +111,9 @@ final class DNSRetryTests: XCTestCase {
         return (tab, retry, counter)
     }
 
-    final class Counter { var loads = 0; var inSight = true }
+    final class Counter { var loads = 0
+        var inSight = true
+    }
 
     /// What Browser.fail does with a lookup failure.
     private func fail(_ tab: Tab, _ url: URL, known: Bool = false) {
@@ -99,7 +131,7 @@ final class DNSRetryTests: XCTestCase {
         for (n, wait) in [(1, 3.0), (2, 8.0)] {
             retry.fire()
             XCTAssertEqual(counter.loads, n)
-            retry.going(to: site, method: "GET", form: false)   // the try itself
+            retry.going(to: site, method: "GET", form: false) // the try itself
             fail(tab, site)
             XCTAssertEqual(tab.failure, DNSRetryPolicy.trying)
             XCTAssertEqual(retry.nextWait, wait)
@@ -117,7 +149,7 @@ final class DNSRetryTests: XCTestCase {
         let (tab, retry, counter) = tab()
         fail(tab, site)
         XCTAssertTrue(retry.pending)
-        tab.failure = nil   // the page came (Browser's didCommit)
+        tab.failure = nil // the page came (Browser's didCommit)
         XCTAssertFalse(retry.pending)
         retry.fire()
         XCTAssertEqual(counter.loads, 0)
@@ -162,11 +194,11 @@ final class DNSRetryTests: XCTestCase {
         fail(tab, site)
         XCTAssertEqual(tab.failure, DNSRetryPolicy.trying)
         XCTAssertTrue(retry.waitingForSight)
-        retry.fire()   // the time came, nobody looking
+        retry.fire() // the time came, nobody looking
         XCTAssertEqual(counter.loads, 0)
         XCTAssertTrue(retry.waitingForSight)
         counter.inSight = true
-        retry.fire()   // looked at (DNSRetry.shown)
+        retry.fire() // looked at (DNSRetry.shown)
         XCTAssertEqual(counter.loads, 1)
         XCTAssertFalse(retry.waitingForSight)
     }

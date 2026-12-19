@@ -11,7 +11,10 @@ extension DeveloperToolsSession {
         let id = listener.id
         run(inCurrentDocument: true) { session in
             _ = try await session.elementsBridge("return await searchElements.listener(id, node, target, action);", [
-                "id": id, "node": selected, "target": session.domTargetID as Any? ?? NSNull(), "action": "remove",
+                "id": id,
+                "node": selected,
+                "target": session.domTargetID as Any? ?? NSNull(),
+                "action": "remove",
             ])
             session.elements.listenerBreakpoints.remove(id)
             session.loadListeners()
@@ -26,10 +29,14 @@ extension DeveloperToolsSession {
         if on { elements.listenerBreakpoints.insert(id) } else { elements.listenerBreakpoints.remove(id) }
         run(inCurrentDocument: true) { session in
             do {
-                _ = try await session.command(on ? "DOM.setBreakpointForEventListener" : "DOM.removeBreakpointForEventListener",
-                                              ["eventListenerId": id], targetID: session.domTargetID)
+                _ = try await session.command(
+                    on ? "DOM.setBreakpointForEventListener" : "DOM.removeBreakpointForEventListener",
+                    ["eventListenerId": id],
+                    targetID: session.domTargetID
+                )
             } catch {
-                if on { session.elements.listenerBreakpoints.remove(id) } else { session.elements.listenerBreakpoints.insert(id) }
+                if on { session.elements.listenerBreakpoints.remove(id) }
+                else { session.elements.listenerBreakpoints.insert(id) }
                 throw error
             }
         }
@@ -40,9 +47,13 @@ extension DeveloperToolsSession {
     func readListenerBreakpoints() async {
         guard ready, let selected = selectedNode, nodes[selected]?.type == 1 else { return }
         let ancestors = listenerAncestors
-        guard let reply = try? await command("DOM.getEventListenersForNode",
-                                             ["nodeId": selected, "includeAncestors": ancestors], targetID: domTargetID),
-              selectedNode == selected else { return }
+        guard
+            let reply = try? await command(
+                "DOM.getEventListenersForNode",
+                ["nodeId": selected, "includeAncestors": ancestors],
+                targetID: domTargetID
+            ),
+            selectedNode == selected else { return }
         let raw = reply["listeners"] as? [[String: Any]] ?? []
         elements.listenerBreakpoints = Set(raw.compactMap { item in
             item["hasBreakpoint"] as? Bool == true ? item["eventListenerId"] as? Int : nil
@@ -54,7 +65,10 @@ extension DeveloperToolsSession {
     func listenerSource(_ listener: EventListener) async -> String? {
         guard ready, listener.id > 0, let selected = selectedNode else { return nil }
         return try? await elementsBridge("return await searchElements.listener(id, node, target, action);", [
-            "id": listener.id, "node": selected, "target": domTargetID as Any? ?? NSNull(), "action": "source",
+            "id": listener.id,
+            "node": selected,
+            "target": domTargetID as Any? ?? NSNull(),
+            "action": "source",
         ]) as? String
     }
 }

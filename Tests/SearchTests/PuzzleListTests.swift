@@ -34,7 +34,15 @@ final class PuzzleListTests: XCTestCase {
         XCTAssertNil(PuzzleList.pressed(owner: nil, key: key, live: false), "the hidden copy can't open it")
         XCTAssertEqual(PuzzleList.pressed(owner: key, key: key, live: false), key, "nor close it")
         let theirs = ObjectIdentifier(other)
-        XCTAssertEqual(PuzzleList.pressed(owner: theirs, key: key, live: true), key, "this window's press takes the list")
-        XCTAssertEqual(PuzzleList.closed(owner: theirs, key: key, live: true), theirs, "closing here leaves another window's list")
+        XCTAssertEqual(
+            PuzzleList.pressed(owner: theirs, key: key, live: true),
+            key,
+            "this window's press takes the list"
+        )
+        XCTAssertEqual(
+            PuzzleList.closed(owner: theirs, key: key, live: true),
+            theirs,
+            "closing here leaves another window's list"
+        )
     }
 }

@@ -51,8 +51,12 @@ enum SharedSignInsListing {
         }
         let sharedSet = Set(shared)
         var rows = found.map { site, mine in
-            SharedSignInsSite(name: site, cookies: mine.keys.count, places: mine.places,
-                              shared: sharedSet.contains(site))
+            SharedSignInsSite(
+                name: site,
+                cookies: mine.keys.count,
+                places: mine.places,
+                shared: sharedSet.contains(site)
+            )
         }
         for site in sharedSet where found[site] == nil {
             rows.append(SharedSignInsSite(name: site, cookies: 0, places: [], shared: true))
@@ -133,17 +137,21 @@ struct SharedSignInsSettings: View {
                         Image(systemName: "info.circle")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Palette.muted)
-                        Text("A shared sign-in is one session, even after you stop sharing it: the spaces still hold the same cookie, so signing out in one can sign out the others. To give a space its own, sign in there again.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(Palette.muted)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            "A shared sign-in is one session, even after you stop sharing it: the spaces still hold the same cookie, so signing out in one can sign out the others. To give a space its own, sign in there again."
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
 
             if !prefs.usesSpaces {
                 Card {
-                    Nothing("Spaces are off. Turn them on in Settings › Tabs to choose which sites share their sign-ins.")
+                    Nothing(
+                        "Spaces are off. Turn them on in Settings › Tabs to choose which sites share their sign-ins."
+                    )
                 }
             } else if reading && sites.isEmpty {
                 Card {
@@ -176,7 +184,9 @@ struct SharedSignInsSettings: View {
                 }
                 if ownSpaces.isEmpty {
                     Card {
-                        Nothing("Every space here already shares all its sign-ins. Make a space signed out with its own cookies to share only some sites.")
+                        Nothing(
+                            "Every space here already shares all its sign-ins. Make a space signed out with its own cookies to share only some sites."
+                        )
                     }
                 }
             }
@@ -298,11 +308,15 @@ struct SharedSignInsSettings: View {
             // The row goes at once, as the switch does. The question decides
             // what happens to the cookies; put away, the row comes back.
             settleOff(site)
-            SharedSignIns.askToUnshare(site.name, of: browser.profileID, preferring: browser.spaceID,
-                                       cancelled: {
-                                           asking = nil
-                                           settleOn(site)
-                                       }) { separated in
+            SharedSignIns.askToUnshare(
+                site.name,
+                of: browser.profileID,
+                preferring: browser.spaceID,
+                cancelled: {
+                    asking = nil
+                    settleOn(site)
+                }
+            ) { separated in
                 asking = nil
                 if separated { reloadAfterMove() }
             }
@@ -332,8 +346,10 @@ struct SharedSignInsSettings: View {
     }
 
     private func share(_ site: SharedSignInsSite) {
-        guard asking == nil,
-              let at = sites.firstIndex(where: { $0.id == site.id }), !sites[at].shared else { return }
+        guard
+            asking == nil,
+            let at = sites.firstIndex(where: { $0.id == site.id }),
+            !sites[at].shared else { return }
         settle(moving: site.id, to: true) { sites[at].shared = true }
         // The sign-in in the space the window is in is the one shared, as
         // the site card does. The profile's store may hold an older,
@@ -343,8 +359,10 @@ struct SharedSignInsSettings: View {
     }
 
     private func stopSharing(_ site: SharedSignInsSite) {
-        guard asking == nil,
-              let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else { return }
+        guard
+            asking == nil,
+            let at = sites.firstIndex(where: { $0.id == site.id }),
+            sites[at].shared else { return }
         settle(moving: site.id, to: false) { sites[at].shared = false }
         SharedSignIns.unshare(site.name, profile: browser.profileID)
     }
@@ -386,14 +404,23 @@ struct SharedSignInsSettings: View {
     private func askToSeparate(_ site: SharedSignInsSite) {
         guard asking == nil else { return }
         Task { @MainActor in
-            guard let keeper = await SharedSignIns.keeperName(for: site.name, of: browser.profileID,
-                                                              preferring: browser.spaceID) else {
-                Ask.tell("No Sign-In to Keep", detail: "No space has cookies for \(site.name). Stop sharing it instead.")
+            guard let keeper = await SharedSignIns.keeperName(
+                for: site.name,
+                of: browser.profileID,
+                preferring: browser.spaceID
+            ) else {
+                Ask.tell(
+                    "No Sign-In to Keep",
+                    detail: "No space has cookies for \(site.name). Stop sharing it instead."
+                )
                 return
             }
-            Ask.sure("Separate \(site.name)?",
-                     detail: "Keep this sign-in in \(keeper) and sign out the other spaces. They'll need to sign in again to have their own sessions.",
-                     confirm: "Separate", returnCancels: true) {
+            Ask.sure(
+                "Separate \(site.name)?",
+                detail: "Keep this sign-in in \(keeper) and sign out the other spaces. They'll need to sign in again to have their own sessions.",
+                confirm: "Separate",
+                returnCancels: true
+            ) {
                 separate(site)
             }
         }

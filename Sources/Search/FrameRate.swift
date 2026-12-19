@@ -74,8 +74,10 @@ enum FrameRate {
         // typed into when the adapter was pulled lost its caret. So whoever
         // had them in a page gets them back.
         let focus = shown.compactMap { page -> (NSWindow, NSView)? in
-            guard let window = page.window, let held = window.firstResponder as? NSView,
-                  held === page || held.isDescendant(of: page) else { return nil }
+            guard
+                let window = page.window,
+                let held = window.firstResponder as? NSView,
+                held === page || held.isDescendant(of: page) else { return nil }
             return (window, held)
         }
         let hasPanel = panels.contains { shown.contains($0) }
@@ -99,8 +101,9 @@ enum FrameRate {
     /// The Mac is on its adapter, or has no battery to spare: only a laptop
     /// running on its battery says otherwise.
     private static var onPower: Bool {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
+        guard
+            let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+            let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
         else { return true }
         return (source as String) != kIOPSBatteryPowerValue
     }
@@ -110,10 +113,11 @@ enum FrameRate {
     @MainActor private static var watching = false
 
     @MainActor private static func watchPower() {
-        guard !watching,
-              let source = IOPSNotificationCreateRunLoopSource({ _ in
-                  Task { @MainActor in FrameRate.update() }
-              }, nil)?.takeRetainedValue()
+        guard
+            !watching,
+            let source = IOPSNotificationCreateRunLoopSource({ _ in
+                Task { @MainActor in FrameRate.update() }
+            }, nil)?.takeRetainedValue()
         else { return }
         watching = true
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
@@ -150,8 +154,9 @@ enum FrameRate {
     private static let near60: NSObject? = {
         let list = NSSelectorFromString("_features")
         let type: AnyObject = WKPreferences.self
-        guard type.responds(to: list),
-              let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
+        guard
+            type.responds(to: list),
+            let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
         else { return nil }
         return all.first { $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled" }
     }()

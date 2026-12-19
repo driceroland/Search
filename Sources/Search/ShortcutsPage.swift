@@ -65,10 +65,12 @@ struct ShortcutsPage: View {
                     Caption("Added single-key shortcuts")
                     let tabKey = store.key(for: "file.newTab")?.display ?? "None"
                     let windowKey = store.key(for: "file.newWindow")?.display ?? "None"
-                    Text("Press Space or / to search in a new tab. New Tab (\(tabKey)) and New Window (\(windowKey)) are menu shortcuts.")
-                        .font(.callout)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Press Space or / to search in a new tab. New Tab (\(tabKey)) and New Window (\(windowKey)) are menu shortcuts."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                     Card {
                         ForEach(Array(singleKeys.enumerated()), id: \.element.keys) { index, binding in
                             if index > 0 { Rule() }
@@ -87,30 +89,30 @@ struct ShortcutsPage: View {
                 let commands = found.filter { $0.section == section }
                 let numbered = section == .tabs && numbers
                 if !commands.isEmpty || numbered {
-                VStack(alignment: .leading, spacing: 6) {
-                    Caption(section.rawValue)
-                    Card {
-                        ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                            if index > 0 { Rule() }
-                            Line(command.title) {
-                                KeyBox(browser: browser, store: store, id: command.id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Caption(section.rawValue)
+                        Card {
+                            ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
+                                if index > 0 { Rule() }
+                                Line(command.title) {
+                                    KeyBox(browser: browser, store: store, id: command.id)
+                                }
+                                .contextMenu {
+                                    Button("Clear Shortcut") { store.clear(command.id) }
+                                        .disabled(store.key(for: command.id) == nil)
+                                    Button("Reset to Default") { store.reset(command.id) }
+                                        .disabled(!store.isChanged(command.id))
+                                }
                             }
-                            .contextMenu {
-                                Button("Clear Shortcut") { store.clear(command.id) }
-                                    .disabled(store.key(for: command.id) == nil)
-                                Button("Reset to Default") { store.reset(command.id) }
-                                    .disabled(!store.isChanged(command.id))
-                            }
-                        }
-                        if numbered {
-                            if !commands.isEmpty { Rule() }
-                            Line("Tab 1 to 9", numbersNote) {
-                                FixedKey(text: KeyCombo.tabNumbers)
-                                    .help("Set in Settings › Spaces & Pins")
+                            if numbered {
+                                if !commands.isEmpty { Rule() }
+                                Line("Tab 1 to 9", numbersNote) {
+                                    FixedKey(text: KeyCombo.tabNumbers)
+                                        .help("Set in Settings › Spaces & Pins")
+                                }
                             }
                         }
                     }
-                }
                 }
             }
             if #available(macOS 15.4, *) { extensionCommands }
@@ -133,7 +135,10 @@ extension ShortcutsPage {
         let commands = store.extensionCommands().filter { item in
             words.isEmpty || item.command.title.localizedCaseInsensitiveContains(words)
                 || item.extensionName.localizedCaseInsensitiveContains(words)
-                || (store.key(for: item.id)?.display ?? "").localizedCaseInsensitiveContains(words.replacingOccurrences(of: " ", with: ""))
+                || (store.key(for: item.id)?.display ?? "").localizedCaseInsensitiveContains(words.replacingOccurrences(
+                    of: " ",
+                    with: ""
+                ))
         }
         if !commands.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -199,8 +204,10 @@ private struct KeyBox: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .frame(minWidth: 64, minHeight: 24)
-                .background(listening ? Palette.hover : (hovering ? Palette.hover : Palette.ground),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(
+                    listening ? Palette.hover : (hovering ? Palette.hover : Palette.ground),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .strokeBorder(listening ? Palette.ink.opacity(0.4) : Palette.hairline, lineWidth: 1)
@@ -268,7 +275,10 @@ private struct KeyBox: View {
         // A key macOS keeps for itself, as Spotlight's ⌘Space, reaches
         // Search only while macOS lets go of it (#1956): said, not refused.
         if HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) {
-            browser.announce("macOS uses \(combo.display) too: change it in System Settings › Keyboard › Keyboard Shortcuts")
+            browser
+                .announce(
+                    "macOS uses \(combo.display) too: change it in System Settings › Keyboard › Keyboard Shortcuts"
+                )
         } else if combo == KeyCombo("space") {
             browser.announce("⌘Space is yours while Spotlight doesn’t use it")
         }

@@ -45,8 +45,17 @@ final class GroundedMenuTests: XCTestCase {
             item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier" + name)
             menu.addItem(item)
         }
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ))
         tab.web.willOpenMenu(menu, with: event)
         return menu
     }
@@ -148,12 +157,20 @@ final class GroundedMenuTests: XCTestCase {
         let callA = tab("https://\(meetHost)/call")
         windowA.showRow([callA], active: callA.id)
         let autoMeet = MeetPiPWindow(
-            opener: callA, browser: windowA, configuration: WKWebViewConfiguration(),
-            size: NSSize(width: 300, height: 220), host: meetHost, auto: true
+            opener: callA,
+            browser: windowA,
+            configuration: WKWebViewConfiguration(),
+            size: NSSize(width: 300, height: 220),
+            host: meetHost,
+            auto: true
         )
         let manualMeet = MeetPiPWindow(
-            opener: callA, browser: windowA, configuration: WKWebViewConfiguration(),
-            size: NSSize(width: 300, height: 220), host: meetHost, auto: false
+            opener: callA,
+            browser: windowA,
+            configuration: WKWebViewConfiguration(),
+            size: NSSize(width: 300, height: 220),
+            host: meetHost,
+            auto: false
         )
         let callB = tab("https://\(meetHost)/other")
         windowB.showRow([callB], active: callB.id)
@@ -218,13 +235,19 @@ final class GroundedMenuTests: XCTestCase {
 
         try await waitFor {
             guard browser.spaceFloat.pending == nil else { return false }
-            return (try? await self.inPage(videoTab, "document.documentElement.classList.contains('office-floating')") as? Bool) == false
+            return (try? await self.inPage(
+                videoTab,
+                "document.documentElement.classList.contains('office-floating')"
+            ) as? Bool) == false
         }
         XCTAssertNil(browser.spaceFloat.pending)
         XCTAssertNil(browser.floating)
         XCTAssertFalse(browser.floater.showing)
         XCTAssertNil(videoTab.web.superview)
-        let isolated = try await inPage(videoTab, "document.documentElement.classList.contains('office-floating')") as? Bool
+        let isolated = try await inPage(
+            videoTab,
+            "document.documentElement.classList.contains('office-floating')"
+        ) as? Bool
         XCTAssertEqual(isolated, false)
 
         // Manual ⌘⇧P still floats on a grounded site.
@@ -275,7 +298,13 @@ final class GroundedMenuTests: XCTestCase {
             Grounded.set(false, for: host)
         }
 
-        let videoTab = try await playingTab(in: browser, owner: owner, stage: stage, baseURL: "https://\(host)/", systemPiP: true)
+        let videoTab = try await playingTab(
+            in: browser,
+            owner: owner,
+            stage: stage,
+            baseURL: "https://\(host)/",
+            systemPiP: true
+        )
         let other = Tab(configuration: Web.configuration(space: second))
         other.setAddressOptimistically(URL(string: "https://example.org/")!)
         browser.parked[second] = Parked(tabs: [other], active: other.id, splits: [], groups: [])
@@ -288,7 +317,10 @@ final class GroundedMenuTests: XCTestCase {
 
         try await waitFor {
             guard browser.spaceFloat.pending == nil else { return false }
-            return (try? await self.inPage(videoTab, "document.querySelector('video').webkitPresentationMode") as? String) == "inline"
+            return (try? await self.inPage(
+                videoTab,
+                "document.querySelector('video').webkitPresentationMode"
+            ) as? String) == "inline"
         }
         XCTAssertNil(browser.spaceFloat.pending)
         XCTAssertNil(browser.pictured)
@@ -336,12 +368,12 @@ final class GroundedMenuTests: XCTestCase {
         }
         try await waitFor { !call.web.isLoading }
         call.web.loadHTMLString("""
-            <script>
-              navigator.mediaSession.setActionHandler('enterpictureinpicture', function () {
-                return documentPictureInPicture.requestWindow({ width: 300, height: 220 });
-              });
-            </script>
-            """, baseURL: URL(string: "https://\(host)/call"))
+        <script>
+          navigator.mediaSession.setActionHandler('enterpictureinpicture', function () {
+            return documentPictureInPicture.requestWindow({ width: 300, height: 220 });
+          });
+        </script>
+        """, baseURL: URL(string: "https://\(host)/call"))
         try await waitFor { call.meetPiPArmed }
         XCTAssertTrue(call.meetPiPArmed)
 
@@ -358,7 +390,11 @@ final class GroundedMenuTests: XCTestCase {
 
         // Manual in-page click (switched == false) still opens MeetPiPWindow when grounded.
         call.popupGesture.record(origin: "https://\(host):0", kind: "click", mainFrame: true)
-        call.web.evaluateJavaScript("documentPictureInPicture.requestWindow({ width: 300, height: 220 }); true;", in: nil, in: .page)
+        call.web.evaluateJavaScript(
+            "documentPictureInPicture.requestWindow({ width: 300, height: 220 }); true;",
+            in: nil,
+            in: .page
+        )
         try await waitFor { !MeetPiPWindow.all.isEmpty }
         XCTAssertEqual(MeetPiPWindow.all.count, 1)
         XCTAssertEqual(MeetPiPWindow.all.first?.auto, false)
@@ -367,14 +403,20 @@ final class GroundedMenuTests: XCTestCase {
     private func offscreenWindow() -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
-            styleMask: [.borderless], backing: .buffered, defer: false
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
         )
         window.isReleasedWhenClosed = false
         return window
     }
 
     private func playingTab(
-        in browser: Browser, owner: NSWindow, stage: StageView?, baseURL: String, systemPiP: Bool = false
+        in browser: Browser,
+        owner: NSWindow,
+        stage: StageView?,
+        baseURL: String,
+        systemPiP: Bool = false
     ) async throws -> Tab {
         let tab = browser.benchOpen(try XCTUnwrap(URL(string: "about:blank")))
         browser.activeID = tab.id
@@ -395,39 +437,39 @@ final class GroundedMenuTests: XCTestCase {
         }
         try await waitFor { !tab.web.isLoading }
         tab.web.loadHTMLString("""
-            <canvas width=64 height=36></canvas>
-            <video muted playsinline style='width:320px;height:180px'></video>
-            <script>
-              var canvas = document.querySelector('canvas'), paint = canvas.getContext('2d'), n = 0;
-              setInterval(function () {
-                paint.fillStyle = 'hsl(' + (n++ * 7 % 360) + ', 80%, 50%)';
-                paint.fillRect(0, 0, 64, 36);
-              }, 33);
-              var video = document.querySelector('video');
-              video.srcObject = canvas.captureStream(30);
-              video.play();
-            </script>
-            """, baseURL: URL(string: baseURL))
+        <canvas width=64 height=36></canvas>
+        <video muted playsinline style='width:320px;height:180px'></video>
+        <script>
+          var canvas = document.querySelector('canvas'), paint = canvas.getContext('2d'), n = 0;
+          setInterval(function () {
+            paint.fillStyle = 'hsl(' + (n++ * 7 % 360) + ', 80%, 50%)';
+            paint.fillRect(0, 0, 64, 36);
+          }, 33);
+          var video = document.querySelector('video');
+          video.srcObject = canvas.captureStream(30);
+          video.play();
+        </script>
+        """, baseURL: URL(string: baseURL))
         try await waitFor { (try? await self.inPage(tab, "document.querySelector('video').paused") as? Bool) == false }
         _ = try await inPage(tab, """
-            var sound = new AudioContext(), tone = sound.createOscillator(), none = sound.createGain();
-            var out = sound.createMediaStreamDestination(), video = document.querySelector('video');
-            none.gain.value = 0;
-            tone.connect(none).connect(out);
-            tone.start();
-            video.srcObject.addTrack(out.stream.getAudioTracks()[0]);
-            video.muted = false;
-            true;
-            """)
+        var sound = new AudioContext(), tone = sound.createOscillator(), none = sound.createGain();
+        var out = sound.createMediaStreamDestination(), video = document.querySelector('video');
+        none.gain.value = 0;
+        tone.connect(none).connect(out);
+        tone.start();
+        video.srcObject.addTrack(out.stream.getAudioTracks()[0]);
+        video.muted = false;
+        true;
+        """)
         try await waitFor { tab.noisy }
         if systemPiP {
             _ = try await inPage(tab, """
-                Object.defineProperties(document.querySelector('video'), {
-                    webkitPresentationMode: {value: 'inline', writable: true},
-                    webkitSupportsPresentationMode: {value: function () { return true; }},
-                    webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
-                }); true;
-                """)
+            Object.defineProperties(document.querySelector('video'), {
+                webkitPresentationMode: {value: 'inline', writable: true},
+                webkitSupportsPresentationMode: {value: function () { return true; }},
+                webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
+            }); true;
+            """)
         }
         return tab
     }

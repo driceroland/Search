@@ -8,7 +8,8 @@ import XCTest
 @MainActor
 final class ExtensionLimitsTests: XCTestCase {
     private let bitwarden: [String: Any] = [
-        "manifest_version": 3, "name": "Bitwarden",
+        "manifest_version": 3,
+        "name": "Bitwarden",
         "content_security_policy": ["extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"],
     ]
 
@@ -19,12 +20,19 @@ final class ExtensionLimitsTests: XCTestCase {
         noWasm["content_security_policy"] = ["extension_pages": "script-src 'self'; object-src 'self'"]
         XCTAssertNil(Extensions.cantDo(noWasm, macOS: 15), "one that doesn't ask for it")
         XCTAssertNil(Extensions.cantDo(["manifest_version": 3, "name": "Plain"], macOS: 15), "nor one with no policy")
-        let v2: [String: Any] = ["manifest_version": 2, "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"]
+        let v2: [String: Any] = [
+            "manifest_version": 2,
+            "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+        ]
         XCTAssertNil(Extensions.cantDo(v2, macOS: 15), "Manifest V2's pages run it on 15")
     }
 
     func testBlockingStillSaidAndBothTogether() {
-        let ubo: [String: Any] = ["manifest_version": 2, "name": "uBlock Origin", "permissions": ["webRequest", "webRequestBlocking"]]
+        let ubo: [String: Any] = [
+            "manifest_version": 2,
+            "name": "uBlock Origin",
+            "permissions": ["webRequest", "webRequestBlocking"],
+        ]
         XCTAssertNotNil(Extensions.cantDo(ubo, macOS: 26)?.range(of: "Can’t block requests"))
         var both = bitwarden
         both["permissions"] = ["webRequestBlocking"]

@@ -22,14 +22,24 @@ final class ActiveMarkDarkTests: XCTestCase {
     func testLiveMarkStandsApartInDarkOnly() throws {
         _ = NSApplication.shared
         for greys in [Greys.white, Greys.frame] {
-            let light = (mark: try grey(greys.markLive, dark: false), wash: try grey(greys.wash, dark: false),
-                         tile: try grey(greys.tile, dark: false))
+            let light = (
+                mark: try grey(greys.markLive, dark: false),
+                wash: try grey(greys.wash, dark: false),
+                tile: try grey(greys.tile, dark: false)
+            )
             XCTAssertEqual(light.mark, light.wash, accuracy: 0.004, "a light window is as it was")
-            let dark = (mark: try grey(greys.markLive, dark: true), wash: try grey(greys.wash, dark: true),
-                        tile: try grey(greys.tile, dark: true), pin: try grey(greys.pinLive, dark: true))
+            let dark = (
+                mark: try grey(greys.markLive, dark: true),
+                wash: try grey(greys.wash, dark: true),
+                tile: try grey(greys.tile, dark: true),
+                pin: try grey(greys.pinLive, dark: true)
+            )
             XCTAssertEqual(dark.mark, dark.pin, accuracy: 0.004, "the live pin's grey")
-            XCTAssertGreaterThan(dark.mark - dark.tile, 1.5 * (dark.wash - dark.tile),
-                                 "in a dark window the live mark is well above the others")
+            XCTAssertGreaterThan(
+                dark.mark - dark.tile,
+                1.5 * (dark.wash - dark.tile),
+                "in a dark window the live mark is well above the others"
+            )
         }
     }
 
@@ -55,20 +65,31 @@ final class ActiveMarkDarkTests: XCTestCase {
         }
         browser.select(tabs[4])
         for dark in [false, true] {
-            let host = NSHostingView(rootView: ZStack { Palette.ground; TabBar(browser: browser) })
-            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 560, height: Metrics.strip),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
+            let host = NSHostingView(rootView: ZStack { Palette.ground
+                TabBar(browser: browser)
+            })
+            let window = NSWindow(
+                contentRect: NSRect(x: -20_000, y: -20_000, width: 560, height: Metrics.strip),
+                styleMask: .borderless,
+                backing: .buffered,
+                defer: false
+            )
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.contentView = host
-            defer { window.contentView = nil; window.close() }
+            defer { window.contentView = nil
+                window.close()
+            }
             try await Task.sleep(for: .milliseconds(450))
             host.layoutSubtreeIfNeeded()
             let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
             if let folder = ProcessInfo.processInfo.environment["SEARCH_RENDER_DIR"] {
                 try? rep.representation(using: .png, properties: [:])?
-                    .write(to: URL(fileURLWithPath: folder).appendingPathComponent("active-mark-\(dark ? "dark" : "light").png"))
+                    .write(
+                        to: URL(fileURLWithPath: folder)
+                            .appendingPathComponent("active-mark-\(dark ? "dark" : "light").png")
+                    )
             }
         }
     }
@@ -76,8 +97,10 @@ final class ActiveMarkDarkTests: XCTestCase {
     /// A colour drawn over the window's ground, as a grey from 0 to 1.
     private func grey(_ colour: Color, dark: Bool) throws -> CGFloat {
         let size = NSSize(width: 20, height: 20)
-        let host = NSHostingView(rootView: Rectangle().fill(colour).frame(width: size.width, height: size.height)
-            .background(Palette.ground))
+        let host = NSHostingView(
+            rootView: Rectangle().fill(colour).frame(width: size.width, height: size.height)
+                .background(Palette.ground)
+        )
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()

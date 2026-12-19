@@ -21,7 +21,13 @@ enum WheelZoom {
 
     /// The factor to zoom by, or nil when the notch is the page's.
     static func factor(_ notch: Notch, on: Bool) -> CGFloat? {
-        guard on, notch.command, !notch.otherModifiers, !notch.precise, !notch.phased, notch.deltaY != 0 else { return nil }
+        guard
+            on,
+            notch.command,
+            !notch.otherModifiers,
+            !notch.precise,
+            !notch.phased,
+            notch.deltaY != 0 else { return nil }
         return notch.deltaY > 0 ? step : 1 / step
     }
 }
@@ -29,10 +35,12 @@ enum WheelZoom {
 extension NSEvent {
     var wheel: WheelZoom.Notch {
         let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
-        return WheelZoom.Notch(command: flags.contains(.command),
-                               otherModifiers: !flags.intersection([.shift, .option, .control]).isEmpty,
-                               precise: hasPreciseScrollingDeltas,
-                               phased: phase != [] || momentumPhase != [],
-                               deltaY: scrollingDeltaY)
+        return WheelZoom.Notch(
+            command: flags.contains(.command),
+            otherModifiers: !flags.intersection([.shift, .option, .control]).isEmpty,
+            precise: hasPreciseScrollingDeltas,
+            phased: phase != [] || momentumPhase != [],
+            deltaY: scrollingDeltaY
+        )
     }
 }

@@ -22,8 +22,12 @@ final class SplitZonesTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil; window.close() }
-        for browser in browsers { browser.window = nil; browser.closeAll() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
+        for browser in browsers { browser.window = nil
+            browser.closeAll()
+        }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
@@ -63,7 +67,8 @@ final class SplitZonesTests: XCTestCase {
         try await update(t[2], at: 0.33, in: window, browser: browser)
         XCTAssertEqual(TabDrag.shared.preview?.side, .left, "the left half split, shown")
         let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
-        guard case .stage(let page, let edge) = finished.drop else { return XCTFail("splits where shown: \(finished.drop)") }
+        guard case .stage(let page, let edge) = finished.drop
+        else { return XCTFail("splits where shown: \(finished.drop)") }
         XCTAssertEqual(page.id, t[0].id)
         XCTAssertEqual(edge, .left)
     }
@@ -79,7 +84,12 @@ final class SplitZonesTests: XCTestCase {
         XCTAssertEqual(TabDrag.band(for: 200), 100, "never more than half")
         XCTAssertGreaterThanOrEqual(TabDrag.band(for: 1400), 1400 / 3, "at least the outer third")
         // A page from 200 to 1200.
-        func side(_ x: CGFloat, shown: TabDrag.Side? = nil) -> TabDrag.Side? { TabDrag.side(at: x, from: 200, to: 1200, shown: shown) }
+        func side(_ x: CGFloat, shown: TabDrag.Side? = nil) -> TabDrag.Side? { TabDrag.side(
+            at: x,
+            from: 200,
+            to: 1200,
+            shown: shown
+        ) }
         XCTAssertEqual(side(200), .left)
         XCTAssertEqual(side(533), .left, "a third in")
         XCTAssertEqual(side(600), .left, "two fifths in")
@@ -138,8 +148,12 @@ final class SplitZonesTests: XCTestCase {
         }
         let t = browser.tabs
         browser.select(t[0])
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 400),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 400),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZonesPage(browser: browser))
         window.orderFrontRegardless()

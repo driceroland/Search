@@ -77,13 +77,24 @@ struct ImportPanel: View {
                     Text("Looking on this Mac…").font(.system(size: 12)).foregroundStyle(Palette.muted)
                 }
             } else if sources.isEmpty {
-                Card { Nothing(unreadable.isEmpty ? "No other browser found on this Mac." : "Choose a browser's data folder below to allow Search to read it.") }
+                Card {
+                    Nothing(
+                        unreadable
+                            .isEmpty ? "No other browser found on this Mac." :
+                            "Choose a browser's data folder below to allow Search to read it."
+                    )
+                }
             } else {
                 Caption("On this Mac")
                 Card {
                     ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
                         if index > 0 { Rule() }
-                        Row(name: source.name, detail: detail(of: source), can: source.canBringLine, chosen: pick == source) {
+                        Row(
+                            name: source.name,
+                            detail: detail(of: source),
+                            can: source.canBringLine,
+                            chosen: pick == source
+                        ) {
                             guard !bringing else { return }
                             pick = source
                             replaceBookmarks = false
@@ -156,9 +167,13 @@ struct ImportPanel: View {
                         Pill("Show passwords") { browser.lead(to: InternalPage(.passwords)) }
                     } else if let source = pick {
                         Pill(bringing ? "Bringing…" : "Bring them in", filled: true) { bring(from: source) }
-                            .disabled(bringing || !(wantsPasswords || wantsBookmarks || wantsHistory || (wantsExtensions && !fresh(source).isEmpty)
-                                                     || (wantsArc && arcCounts[key(source, profile(of: source))] != nil)
-                                                     || (wantsTabs && bringsTabs(source))))
+                            .disabled(
+                                bringing ||
+                                    !(wantsPasswords || wantsBookmarks || wantsHistory ||
+                                        (wantsExtensions && !fresh(source).isEmpty)
+                                        || (wantsArc && arcCounts[key(source, profile(of: source))] != nil)
+                                        || (wantsTabs && bringsTabs(source)))
+                            )
                         if bringing { Ring(size: 10) }
                     }
                     Spacer(minLength: 8)
@@ -185,8 +200,11 @@ struct ImportPanel: View {
             look()
         }
         .onChange(of: previews) { _, _ in
-            guard forExtensions, let pick, fresh(pick).isEmpty,
-                  let other = sources.first(where: { !fresh($0).isEmpty }) else { return }
+            guard
+                forExtensions,
+                let pick,
+                fresh(pick).isEmpty,
+                let other = sources.first(where: { !fresh($0).isEmpty }) else { return }
             self.pick = other
         }
         // Asked for again at another browser while still open.
@@ -255,9 +273,11 @@ struct ImportPanel: View {
                         Pill(safariSteps ? "Hide" : "How") { withAnimation(Motion.settle) { safariSteps.toggle() } }
                     }
                     if safariSteps {
-                        Text("In Safari, choose File › Export Browsing Data to File…, keep Bookmarks, History and Passwords, and save. Then press File… below and choose the ZIP it made.")
-                            .foregroundStyle(Palette.muted)
-                            .transition(.opacity)
+                        Text(
+                            "In Safari, choose File › Export Browsing Data to File…, keep Bookmarks, History and Passwords, and save. Then press File… below and choose the ZIP it made."
+                        )
+                        .foregroundStyle(Palette.muted)
+                        .transition(.opacity)
                     }
                 }
                 ForEach(unreadable.indices, id: \.self) { index in
@@ -319,8 +339,11 @@ struct ImportPanel: View {
         let preview = previews[key(source, profile(of: source))]
         let extensions = fresh(source)
         return Card {
-            if case .chromium(let chromium) = source,
-               let root = Chromium.chosenRoot(for: chromium.name), !Store.testing {
+            if
+                case .chromium(let chromium) = source,
+                let root = Chromium.chosenRoot(for: chromium.name),
+                !Store.testing
+            {
                 Text("From \(root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
@@ -342,7 +365,8 @@ struct ImportPanel: View {
                         }
                     )) {
                         ForEach(choices) { profile in
-                            Text(profile.id == usual[source.id] ? "Most recent: \(profile.name)" : profile.name).tag(profile.id)
+                            Text(profile.id == usual[source.id] ? "Most recent: \(profile.name)" : profile.name)
+                                .tag(profile.id)
                         }
                         Divider()
                         Text("All profiles").tag("")
@@ -354,14 +378,22 @@ struct ImportPanel: View {
                 Rule()
             }
             // A kind the browser has none of is said so, and can't be picked.
-            Line("Passwords", !source.importsPasswords ? (!source.passwordsInPasswordsApp ? "Not supported for \(source.name)"
-                                                          : "\(source.name) keeps them in the Passwords app: export them from there and bring in the CSV file") : preview?.passwords == 0 ? "None in \(source.name)" : source.asksForKey
-                 ? "macOS asks once for \(source.name)'s keychain key"
-                 : "Read from \(source.name)'s own files, unless it has a primary password") {
+            Line(
+                "Passwords",
+                !source.importsPasswords ? (!source.passwordsInPasswordsApp ? "Not supported for \(source.name)"
+                    :
+                    "\(source.name) keeps them in the Passwords app: export them from there and bring in the CSV file") :
+                    preview?.passwords == 0 ? "None in \(source.name)" : source.asksForKey
+                    ? "macOS asks once for \(source.name)'s keychain key"
+                    : "Read from \(source.name)'s own files, unless it has a primary password"
+            ) {
                 option($wantsPasswords, none: !source.importsPasswords || preview?.passwords == 0)
             }
             Rule()
-            Line("Bookmarks", preview?.hasBookmarks == false ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet") {
+            Line(
+                "Bookmarks",
+                preview?.hasBookmarks == false ? "None in \(source.name)" : "In a “\(source.name)” folder, or at the top if you have none yet"
+            ) {
                 option($wantsBookmarks, none: preview?.hasBookmarks == false)
             }
             // Brought before: only what is new comes, unless what came from
@@ -370,14 +402,19 @@ struct ImportPanel: View {
             if wantsBookmarks, preview?.hasBookmarks != false, let record = ImportRecords.of(source.name) {
                 Rule()
                 let recorded = !record.bookmarkIDs.isEmpty
-                Line("Replace what came from \(source.name) before",
-                     recorded ? "Its bookmarks from \(record.date.formatted(.dateTime.day().month())) go, and these come fresh; passwords only ever add"
-                              : "Nothing recorded from \(source.name) yet — only what is new comes") {
+                Line(
+                    "Replace what came from \(source.name) before",
+                    recorded ? "Its bookmarks from \(record.date.formatted(.dateTime.day().month())) go, and these come fresh; passwords only ever add"
+                        : "Nothing recorded from \(source.name) yet — only what is new comes"
+                ) {
                     option($replaceBookmarks, none: !recorded)
                 }
             }
             Rule()
-            Line("History", preview?.places == 0 ? "None in \(source.name)" : "The last \((preview.map { $0.places } ?? 3000).formatted()) places") {
+            Line(
+                "History",
+                preview?.places == 0 ? "None in \(source.name)" : "The last \((preview.map { $0.places } ?? 3000).formatted()) places"
+            ) {
                 option($wantsHistory, none: preview?.places == 0)
             }
             // Its open tabs and tab groups, asleep at the end of this space.
@@ -401,9 +438,11 @@ struct ImportPanel: View {
                 // found afterwards.
                 if wantsArc, arc.pinned > 0, !browser.prefs.listsPins {
                     Rule()
-                    Line("Keep them as pinned rows",
-                         "As in \(source.name): each pinned page a row with its name, under your pins. Turned on, it stays in Settings › Spaces & Pins › Pinned rows"
-                         + (browser.prefs.sidebar ? "" : "; rows show with the tabs down the side")) {
+                    Line(
+                        "Keep them as pinned rows",
+                        "As in \(source.name): each pinned page a row with its name, under your pins. Turned on, it stays in Settings › Spaces & Pins › Pinned rows"
+                            + (browser.prefs.sidebar ? "" : "; rows show with the tabs down the side")
+                    ) {
                         Pill("Turn on pinned rows") {
                             withAnimation(Motion.glide) { browser.prefs.listsPins = true }
                         }
@@ -413,25 +452,39 @@ struct ImportPanel: View {
                 // offered here, the moment they would be wanted, as the rows are.
                 if wantsArc, arc.pinned > 0, browser.prefs.listsPins, !browser.prefs.pinFolders {
                     Rule()
-                    Line("Keep its folders as folders",
-                         "As in \(source.name): each folder of pinned pages a folder of rows, nested as it was, rather than a tab group. Turned on, it stays in Settings › Spaces & Pins › Folders in pinned rows") {
+                    Line(
+                        "Keep its folders as folders",
+                        "As in \(source.name): each folder of pinned pages a folder of rows, nested as it was, rather than a tab group. Turned on, it stays in Settings › Spaces & Pins › Folders in pinned rows"
+                    ) {
                         Pill("Turn on folders") {
                             withAnimation(Motion.glide) { browser.prefs.pinFolders = true }
                         }
                     }
                 }
             }
-            if #available(macOS 15.4, *), let preview, !preview.extensions.isEmpty,
-               Extensions.separate || !extensions.isEmpty {
+            if
+                #available(macOS 15.4, *),
+                let preview,
+                !preview.extensions.isEmpty,
+                Extensions.separate || !extensions.isEmpty
+            {
                 Rule()
-                Line("Extensions", extensions.isEmpty
-                     ? "No new extensions for this profile."
-                     : "\(extensions.count) found — installed fresh from the Chrome Web Store, you say yes to each one") {
+                Line(
+                    "Extensions",
+                    extensions.isEmpty
+                        ? "No new extensions for this profile."
+                        :
+                        "\(extensions.count) found — installed fresh from the Chrome Web Store, you say yes to each one"
+                ) {
                     Switch(on: $wantsExtensions)
                 }
                 if wantsExtensions {
-                    ExtensionImportProfile(profiles: destinations, current: browser.profileID, choice: $extensionDestination)
-                        .disabled(bringing)
+                    ExtensionImportProfile(
+                        profiles: destinations,
+                        current: browser.profileID,
+                        choice: $extensionDestination
+                    )
+                    .disabled(bringing)
                 }
             }
         }
@@ -475,9 +528,14 @@ struct ImportPanel: View {
     /// places and 58 passwords, 27 Sep".
     private func broughtBefore(_ record: ImportRecord) -> String {
         func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
-        let parts = [(record.bookmarks, "bookmark"), (record.places, "place"), (record.passwords, "password"),
-                     (record.spaces ?? 0, "space"), (record.pinned ?? 0, "pinned tab")]
-            .filter { $0.0 > 0 }.map { count($0.0, $0.1) }
+        let parts = [
+            (record.bookmarks, "bookmark"),
+            (record.places, "place"),
+            (record.passwords, "password"),
+            (record.spaces ?? 0, "space"),
+            (record.pinned ?? 0, "pinned tab"),
+        ]
+        .filter { $0.0 > 0 }.map { count($0.0, $0.1) }
         let what = parts.isEmpty ? "Nothing new" : ListFormatter.localizedString(byJoining: parts)
         return "\(what), \(record.date.formatted(.dateTime.day().month()))"
     }
@@ -571,12 +629,21 @@ struct ImportPanel: View {
                         // brought nothing says why rather than "0 passwords".
                         let locked = found.undecrypted > 0
                             ? " — \(found.undecrypted.formatted()) couldn't be decrypted with \(source.name)'s key" : ""
-                        said[0] = Said(ok: kept > 0 || found.undecrypted == 0,
-                                       text: (kept == 1 ? "1 password" : "\(kept.formatted()) passwords") + skipped + locked)
+                        said[0] = Said(
+                            ok: kept > 0 || found.undecrypted == 0,
+                            text: (kept == 1 ? "1 password" : "\(kept.formatted()) passwords") + skipped +
+                                locked
+                        )
                     case .failure(Chromium.Trouble.noPassphrase):
-                        said[0] = Said(ok: false, text: "macOS didn't hand over \(source.name)'s key — allow it and try again")
+                        said[0] = Said(
+                            ok: false,
+                            text: "macOS didn't hand over \(source.name)'s key — allow it and try again"
+                        )
                     case .failure(Mozilla.Trouble.primaryPassword):
-                        said[0] = Said(ok: false, text: "\(source.name) has a primary password: export your passwords from it and bring in the CSV file")
+                        said[0] = Said(
+                            ok: false,
+                            text: "\(source.name) has a primary password: export your passwords from it and bring in the CSV file"
+                        )
                     case .failure:
                         said[0] = Said(ok: false, text: "No passwords readable in \(source.name)")
                     }
@@ -585,13 +652,23 @@ struct ImportPanel: View {
             }
         }
         if marks {
-            let (added, already, kept) = browser.takeBookmarks(from: source, profile: profile, replacing: replaceBookmarks)
+            let (added, already, kept) = browser.takeBookmarks(
+                from: source,
+                profile: profile,
+                replacing: replaceBookmarks
+            )
             marksLanded = added + already > 0
             said[1] = kept
-                ? Said(ok: false, text: "Couldn't read all of \(source.name)'s bookmarks: what came from it before was kept, \(added.formatted()) new")
-                : Said(ok: true, text: added == 0 && already == 0 ? "No bookmarks in \(source.name)"
-                           : already == 0 ? "\(added.formatted()) bookmarks"
-                           : "\(added.formatted()) new bookmarks, \(already.formatted()) already here")
+                ? Said(
+                    ok: false,
+                    text: "Couldn't read all of \(source.name)'s bookmarks: what came from it before was kept, \(added.formatted()) new"
+                )
+                : Said(
+                    ok: true,
+                    text: added == 0 && already == 0 ? "No bookmarks in \(source.name)"
+                        : already == 0 ? "\(added.formatted()) bookmarks"
+                        : "\(added.formatted()) new bookmarks, \(already.formatted()) already here"
+                )
         }
         if places {
             group.enter()
@@ -601,18 +678,27 @@ struct ImportPanel: View {
             }
         }
         // Capture the destination once, before the first permission sheet.
-        if #available(macOS 15.4, *), !extensions.isEmpty,
-           let target = Extensions.importTarget(extensionDestination, from: browser.profileID) {
+        if
+            #available(macOS 15.4, *),
+            !extensions.isEmpty,
+            let target = Extensions.importTarget(extensionDestination, from: browser.profileID)
+        {
             Task { for id in extensions { await target.install(id: id) } }
-            said[3] = Said(ok: true, text: extensions.count == 1 ? "1 extension to confirm" : "\(extensions.count) extensions to confirm")
+            said[3] = Said(
+                ok: true,
+                text: extensions.count == 1 ? "1 extension to confirm" : "\(extensions.count) extensions to confirm"
+            )
         }
         func land(_ sidebar: ArcSidebar) {
             let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
             ImportRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
             arcLanded = source.sessionRepeatsSpaces
             func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
-            said[4] = Said(ok: true, text: spaces + pins + tabs == 0 ? "\(source.name)'s spaces and pins were all here already"
-                           : "\(count(spaces, "new space")), \(count(pins, "pin")), \(count(tabs, "pinned tab"))")
+            said[4] = Said(
+                ok: true,
+                text: spaces + pins + tabs == 0 ? "\(source.name)'s spaces and pins were all here already"
+                    : "\(count(spaces, "new space")), \(count(pins, "pin")), \(count(tabs, "pinned tab"))"
+            )
         }
         if wantsArc, arcCounts[key(source, profile)] != nil {
             if source.sidebarAsksKey {
@@ -623,7 +709,10 @@ struct ImportPanel: View {
                     let sidebar = source.arcSidebar(profile: profile)
                     DispatchQueue.main.async {
                         if let sidebar { land(sidebar) } else {
-                            said[4] = Said(ok: false, text: "\(source.name)'s spaces couldn't be read — allow macOS to hand over its key and try again")
+                            said[4] = Said(
+                                ok: false,
+                                text: "\(source.name)'s spaces couldn't be read — allow macOS to hand over its key and try again"
+                            )
                         }
                         group.leave()
                     }
@@ -639,8 +728,11 @@ struct ImportPanel: View {
             var parts = [count(got.tabs, "open tab")]
             if got.groups > 0 { parts.append(count(got.groups, "new group")) }
             if got.pins > 0 { parts.append(count(got.pins, "pin")) }
-            said[5] = Said(ok: true, text: got.tabs + got.pins == 0 ? "\(source.name)'s open tabs were all here already"
-                           : parts.joined(separator: ", "))
+            said[5] = Said(
+                ok: true,
+                text: got.tabs + got.pins == 0 ? "\(source.name)'s open tabs were all here already"
+                    : parts.joined(separator: ", ")
+            )
         }
         group.notify(queue: .main) {
             bringing = false

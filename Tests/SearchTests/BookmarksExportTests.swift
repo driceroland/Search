@@ -46,15 +46,26 @@ final class BookmarksExportTests: XCTestCase {
         XCTAssertTrue(html.hasPrefix("<!DOCTYPE NETSCAPE-Bookmark-file-1>"))
         XCTAssertTrue(html.contains("<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">"))
         XCTAssertTrue(html.contains("<TITLE>Bookmarks</TITLE>"))
-        XCTAssertTrue(html.contains("<DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">Bookmarks bar</H3>"), "the top level in the bar's folder")
+        XCTAssertTrue(
+            html.contains("<DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">Bookmarks bar</H3>"),
+            "the top level in the bar's folder"
+        )
         XCTAssertTrue(html.contains("HREF=\"https://docs.example.com/?a=1&amp;b=2\""), "attributes escaped")
         XCTAssertTrue(html.contains(">Work &amp; &lt;Play&gt;</H3>"), "names escaped")
-        XCTAssertEqual(html.components(separatedBy: "<DL><p>").count, html.components(separatedBy: "</DL><p>").count, "every list closed")
+        XCTAssertEqual(
+            html.components(separatedBy: "<DL><p>").count,
+            html.components(separatedBy: "</DL><p>").count,
+            "every list closed"
+        )
     }
 
     func testWhatGoesOutComesBackAsItWent() {
         let back = BookmarksFile.parse(BookmarksFile.html(sample()))
-        XCTAssertEqual(back.map(Shape.init), sample().map(Shape.init), "the bar's folder lifted back to the top, folders empty or not")
+        XCTAssertEqual(
+            back.map(Shape.init),
+            sample().map(Shape.init),
+            "the bar's folder lifted back to the top, folders empty or not"
+        )
     }
 
     func testNothingKeptIsStillAPageAnyBrowserReads() {

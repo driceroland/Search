@@ -88,7 +88,10 @@ enum PinTree {
         let ids = Set(out.map(\.id))
         let live = Set(out.filter(\.isLive).map(\.id))
         for index in out.indices {
-            if let parent = out[index].parent, !ids.contains(parent) || parent == out[index].id || live.contains(parent) {
+            if
+                let parent = out[index].parent,
+                !ids.contains(parent) || parent == out[index].id || live.contains(parent)
+            {
                 out[index].parent = nil
             }
         }
@@ -97,7 +100,9 @@ enum PinTree {
             var visited: Set<UUID> = [out[index].id]
             var current = out[index].parent
             while let id = current, let at = out.firstIndex(where: { $0.id == id }) {
-                guard visited.insert(id).inserted else { out[index].parent = nil; break }
+                guard visited.insert(id).inserted else { out[index].parent = nil
+                    break
+                }
                 current = out[at].parent
             }
         }
@@ -192,7 +197,8 @@ enum PinTree {
     /// after its own folders, the folders inside it keeping their places
     /// under it. Unchanged when `id` isn't in `source`.
     static func carrying(_ id: UUID, from source: [PinFolder], onto target: [PinFolder])
-        -> (left: [PinFolder], there: [PinFolder]) {
+        -> (left: [PinFolder], there: [PinFolder])
+    {
         let carried = subtree(id, in: source)
         guard !carried.isEmpty else { return (source, target) }
         // The root lands at the top: the folder it sat in stays behind.
@@ -212,8 +218,12 @@ enum PinTree {
     /// drawn under their folder's heading while it is folded, as Arc keeps
     /// the pages you have open (#1603): only a folded folder's own, not
     /// those of a folder inside one.
-    static func lines(pins: [(id: UUID, folder: UUID?)], folders: [PinFolder], showing: UUID? = nil,
-                      kept: Set<UUID> = []) -> [Line] {
+    static func lines(
+        pins: [(id: UUID, folder: UUID?)],
+        folders: [PinFolder],
+        showing: UUID? = nil,
+        kept: Set<UUID> = []
+    ) -> [Line] {
         let folders = sanitized(folders)
         // A pin can't be in a live folder: one that says it is, is at the top.
         let ids = Set(folders.filter { !$0.isLive }.map(\.id))
@@ -232,7 +242,8 @@ enum PinTree {
                 walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed, heading: !folded)
             }
             for pin in pins where home(pin.folder) == parent
-                && (!folded || pin.id == showing || (heading && kept.contains(pin.id))) {
+                && (!folded || pin.id == showing || (heading && kept.contains(pin.id)))
+            {
                 out.append(.pin(pin.id, depth: depth))
             }
         }
@@ -266,7 +277,10 @@ enum PinTree {
     /// every one that has, in the order given, the folder's. None for a
     /// folder that is open, live, or gone.
     static func peek(_ id: UUID, pins: [(id: UUID, folder: UUID?, looked: Date?)], folders: [PinFolder]) -> [UUID] {
-        guard let folder = sanitized(folders).first(where: { $0.id == id }), folder.collapsed, !folder.isLive else { return [] }
+        guard
+            let folder = sanitized(folders).first(where: { $0.id == id }),
+            folder.collapsed,
+            !folder.isLive else { return [] }
         return lookedFirst(pins.filter { $0.folder == id }.map { ($0.id, $0.looked) })
     }
 
@@ -303,11 +317,17 @@ enum PinTree {
     /// last at the top. The line under the hand is never the carried pin's
     /// own: drawn where the hand takes it, it is always there, and found
     /// first it hid the line it was over from every pin carried down (#1406).
-    static func place(y: CGFloat, lines: [(line: Line, frame: CGRect)], folders pinFolder: [UUID: UUID?],
-                      carrying: UUID) -> Place? {
+    static func place(
+        y: CGFloat,
+        lines: [(line: Line, frame: CGRect)],
+        folders pinFolder: [UUID: UUID?],
+        carrying: UUID
+    ) -> Place? {
         guard let first = lines.first, let last = lines.last else { return nil }
         if y < first.frame.minY {
-            let top = lines.first { if case .pin(let id, 0) = $0.line { return id != carrying }; return false }
+            let top = lines.first { if case .pin(let id, 0) = $0.line { return id != carrying }
+                return false
+            }
             if case .pin(let id, _)? = top?.line { return Place(folder: nil, anchor: id) }
             return Place(folder: nil)
         }
@@ -344,11 +364,21 @@ enum PinTree {
     /// itself, anything inside it, between lines, or where it would go too
     /// deep (canMove): nil, nothing moves. The carried heading's own line
     /// is left out: it goes along under the hand, over the lines it passes.
-    static func folderPlace(y: CGFloat, lines: [(line: Line, frame: CGRect)], folders: [PinFolder],
-                            pinFolder: [UUID: UUID?], carrying: UUID) -> FolderPlace? {
+    static func folderPlace(
+        y: CGFloat,
+        lines: [(line: Line, frame: CGRect)],
+        folders: [PinFolder],
+        pinFolder: [UUID: UUID?],
+        carrying: UUID
+    ) -> FolderPlace? {
         let folders = sanitized(folders)
-        let lines = lines.filter { if case .folder(let folder, _) = $0.line { return folder.id != carrying }; return true }
-        guard folders.contains(where: { $0.id == carrying }), let first = lines.first, let last = lines.last else { return nil }
+        let lines = lines.filter { if case .folder(let folder, _) = $0.line { return folder.id != carrying }
+            return true
+        }
+        guard
+            folders.contains(where: { $0.id == carrying }),
+            let first = lines.first,
+            let last = lines.last else { return nil }
         func inside(_ id: UUID?) -> Bool {
             guard let id else { return false }
             return id == carrying || ancestors(of: id, in: folders).contains(carrying)
@@ -414,7 +444,8 @@ enum PinTree {
     /// folder's pages go into the deepest one that may hold them. Returns
     /// the folders as they now are and each page with the folder it goes in.
     static func fromArc(_ nodes: [ArcSidebar.Node], into folders: [PinFolder], parent: UUID? = nil)
-        -> (folders: [PinFolder], pages: [(item: ArcSidebar.Item, folder: UUID?)]) {
+        -> (folders: [PinFolder], pages: [(item: ArcSidebar.Item, folder: UUID?)])
+    {
         var folders = folders
         var pages: [(item: ArcSidebar.Item, folder: UUID?)] = []
         func take(_ nodes: [ArcSidebar.Node], parent: UUID?, depth: Int) {
@@ -428,7 +459,13 @@ enum PinTree {
                         continue
                     }
                     let id: UUID
-                    if let same = folders.first(where: { $0.parent == parent && !$0.isLive && $0.name.localizedCaseInsensitiveCompare(inner.title) == .orderedSame }) {
+                    if
+                        let same = folders
+                            .first(where: {
+                                $0.parent == parent && !$0.isLive && $0.name
+                                    .localizedCaseInsensitiveCompare(inner.title) == .orderedSame
+                            })
+                    {
                         id = same.id
                     } else {
                         id = UUID()
@@ -512,9 +549,11 @@ enum PinFolders {
         guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
         var out: [UUID: [PinFolder]] = [:]
         for (key, value) in top {
-            guard let space = UUID(uuidString: key),
-                  let raw = try? JSONSerialization.data(withJSONObject: value),
-                  let folders = try? JSONDecoder().decode([PinFolder].self, from: raw), !folders.isEmpty
+            guard
+                let space = UUID(uuidString: key),
+                let raw = try? JSONSerialization.data(withJSONObject: value),
+                let folders = try? JSONDecoder().decode([PinFolder].self, from: raw),
+                !folders.isEmpty
             else { continue }
             out[space] = folders
         }

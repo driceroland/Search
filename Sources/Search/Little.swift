@@ -74,8 +74,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         // (WebKit hands it the opener's configuration), whatever space the
         // browser's window shows by now; a lifted tab has its row's.
         let opener = lifted ? nil : tab.opener.flatMap(holding)
-        let little = LittleWindow(tab: tab, browser: browser, space: space,
-                                  loaded: space ?? opener?.loadedSpace ?? browser.spaceID)
+        let little = LittleWindow(
+            tab: tab,
+            browser: browser,
+            space: space,
+            loaded: space ?? opener?.loadedSpace ?? browser.spaceID
+        )
         little.lifted = lifted
         little.liftedSpace = lifted ? browser.spaceID : nil
         // A tab from the row has its own history: back from its first page
@@ -197,7 +201,7 @@ final class LittleWindow: NSObject, NSWindowDelegate {
 
     /// The browser whose tabs are the planet for this gesture: the window
     /// in front, as Open in Search takes.
-    private(set) static weak var planet: Browser?
+    private(set) weak static var planet: Browser?
 
     /// The last one brought forward on a test run, which never puts one
     /// on a screen — for the bench.
@@ -259,8 +263,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         let others = LittleWindow.open.contains { $0 !== self && $0.window.isVisible && !$0.window.isMiniaturized }
         let inUse = Store.testing || (NSApp.isActive && window.isKeyWindow)
-        guard let pid = LittleWindow.handBack(cameOver: cameOver, own: ProcessInfo.processInfo.processIdentifier,
-                                              inUse: inUse, othersShown: others)
+        guard let pid = LittleWindow.handBack(
+            cameOver: cameOver,
+            own: ProcessInfo.processInfo.processIdentifier,
+            inUse: inUse,
+            othersShown: others
+        )
         else { return true }
         cameOver = nil
         guard !Store.testing else {
@@ -291,7 +299,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// over an app in full screen that activation slid you to another
     /// desktop to show it. With the move kept, being made active never
     /// switches desktops: the window comes to the one on screen.
-    nonisolated static let behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling, .moveToActiveSpace]
+    nonisolated static let behavior: NSWindow.CollectionBehavior = [
+        .fullScreenAuxiliary,
+        .fullScreenDisallowsTiling,
+        .moveToActiveSpace,
+    ]
 
     /// The card the switcher is on, or the one clicked: a small window
     /// forward, or a tab in its browser window.
@@ -320,16 +332,24 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             guard let height = little.window.contentView?.bounds.height else { return event }
             let at = event.locationInWindow
             return switcher.click(at: CGPoint(x: at.x, y: height - at.y), pick: { commit(picking: $0) }, close: { id in
-                if let card = holding(id) { card.act(.close, in: switcher) } else { planet?.act(.close, onCard: id, in: switcher) }
+                if let card = holding(id) { card.act(.close, in: switcher) } else { planet?.act(
+                    .close,
+                    onCard: id,
+                    in: switcher
+                ) }
             }) ? nil : event
         }) {
             watching.append(monitor)
         }
         watching.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
         ) { _ in MainActor.assumeIsolated { switcher.cancel() } })
         watching.append(NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
         ) { note in
             guard let window = note.object as? NSWindow else { return }
             MainActor.assumeIsolated {
@@ -346,7 +366,8 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 640),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: false
+            backing: .buffered,
+            defer: false
         )
         super.init()
         window.titlebarAppearsTransparent = true
@@ -363,18 +384,25 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         }
         window.delegate = self
         let id = tab.id
-        window.contentView = NSHostingView(rootView: LittleView(tab: tab, note: note, keep: { [weak self] in self?.keep() },
-                                                             keepIn: { [weak self] in self?.keep(in: $0) },
-                                                             spaces: spaces,
-                                                             home: { [weak self] in self?.home })
+        window.contentView = NSHostingView(
+            rootView: LittleView(
+                tab: tab,
+                note: note,
+                keep: { [weak self] in self?.keep() },
+                keepIn: { [weak self] in self?.keep(in: $0) },
+                spaces: spaces,
+                home: { [weak self] in self?.home }
+            )
             .overlay {
                 TabSwitcherOverlay(
                     switcher: LittleWindow.switcher,
                     tab: { id in LittleWindow.holding(id)?.tab ?? LittleWindow.planet?.tabs.first { $0.id == id } },
-                    current: id, host: id,
+                    current: id,
+                    host: id,
                     pick: { LittleWindow.commit(picking: $0) }
                 )
-            })
+            }
+        )
         // Back from the page it opened on is back to before it opened: a
         // swipe closes it (see PageView.leave).
         tab.leave = { [weak self] in self?.close() }
@@ -415,9 +443,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private static var passed: [NSEvent] = []
 
     private func pageFirst(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-              let key = event.charactersIgnoringModifiers, key == "[" || key == "]",
-              let page = tab.built, window.firstResponder === page else { return false }
+        guard
+            event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+            let key = event.charactersIgnoringModifiers,
+            key == "[" || key == "]",
+            let page = tab.built,
+            window.firstResponder === page else { return false }
         if let index = LittleWindow.passed.firstIndex(where: { PageView.same($0, event) }) {
             LittleWindow.passed.remove(at: index)
             return false
@@ -432,9 +463,11 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// the field's. Delivered directly so the menu bar never runs the command
     /// on the window behind (#1734).
     private func leaveCaretKey(_ event: NSEvent) -> Bool {
-        guard let combo = KeyCombo(event: event), combo.movesCaret,
-              ShortcutStore.shared.customCommand(on: combo) != nil,
-              event.window?.firstResponder is NSTextView || tab.typing || tab.built?.inputContext != nil
+        guard
+            let combo = KeyCombo(event: event),
+            combo.movesCaret,
+            ShortcutStore.shared.customCommand(on: combo) != nil,
+            event.window?.firstResponder is NSTextView || tab.typing || tab.built?.inputContext != nil
         else { return false }
         if ContentView.deliverCaretKey(event) { return true }
         let stolen = ContentView.silenceCaretEquivalents()
@@ -452,31 +485,52 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     func take(_ event: NSEvent) -> Bool {
         // Handle the toggle before spacesKey dismisses the menu on a modified key.
         let combo = KeyCombo(event: event)
-        if combo == LittleSpaces.shortcut, LittleSpaces.shortcutAvailable,
-           !OpenInPill.choices(home: home).others.isEmpty {
+        if
+            combo == LittleSpaces.shortcut,
+            LittleSpaces.shortcutAvailable,
+            !OpenInPill.choices(home: home).others.isEmpty
+        {
             if !event.isARepeat { spaces.toggle() }
             return true
         }
         if spaces.open, spacesKey(event) { return true }
         if let combo {
             let keys = ShortcutStore.shared
-            if combo == keys.key(for: "tabs.copyAddress") { copy(markdown: false); return true }
-            if combo == keys.key(for: "tabs.copyMarkdown") { copy(markdown: true); return true }
-            if combo == keys.key(for: "view.reload") { tab.reload(fromOrigin: false); return true }
-            if combo == keys.key(for: "view.reloadOrigin") { tab.reload(fromOrigin: true); return true }
+            if combo == keys.key(for: "tabs.copyAddress") { copy(markdown: false)
+                return true
+            }
+            if combo == keys.key(for: "tabs.copyMarkdown") { copy(markdown: true)
+                return true
+            }
+            if combo == keys.key(for: "view.reload") { tab.reload(fromOrigin: false)
+                return true
+            }
+            if combo == keys.key(for: "view.reloadOrigin") { tab.reload(fromOrigin: true)
+                return true
+            }
             // By the same factor as the browser's window, and remembered
             // for the site the same way (see Tab.magnify).
-            if combo == keys.key(for: "view.zoomIn") { tab.magnify(by: 1.1); return true }
-            if combo == keys.key(for: "view.zoomOut") { tab.magnify(by: 1 / 1.1); return true }
-            if combo == keys.key(for: "view.actualSize") { tab.resetZoom(); return true }
+            if combo == keys.key(for: "view.zoomIn") { tab.magnify(by: 1.1)
+                return true
+            }
+            if combo == keys.key(for: "view.zoomOut") { tab.magnify(by: 1 / 1.1)
+                return true
+            }
+            if combo == keys.key(for: "view.actualSize") { tab.resetZoom()
+                return true
+            }
             // An arrow the text system uses moves the caret in this page.
             if combo.movesCaret, tab.typing || tab.built?.inputContext != nil { return false }
             if combo == keys.key(for: SiteDataReload.command) {
                 if !event.isARepeat { tab.clearSiteAndReload() }
                 return true
             }
-            if combo == keys.key(for: "tabs.back") { tab.back(); return true }
-            if combo == keys.key(for: "tabs.forward") { tab.forward(); return true }
+            if combo == keys.key(for: "tabs.back") { tab.back()
+                return true
+            }
+            if combo == keys.key(for: "tabs.forward") { tab.forward()
+                return true
+            }
             if combo == keys.key(for: "tabs.backHistory") {
                 if !event.isARepeat { Rewind.show(tab, back: true, in: window) }
                 return true
@@ -487,8 +541,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             }
             // Previous and next tab walk the small windows, not the row
             // in the window behind this one.
-            if combo == keys.key(for: "tabs.next") { step(1); return true }
-            if combo == keys.key(for: "tabs.previous") { step(-1); return true }
+            if combo == keys.key(for: "tabs.next") { step(1)
+                return true
+            }
+            if combo == keys.key(for: "tabs.previous") { step(-1)
+                return true
+            }
             if let id = Self.pageCommands.first(where: { combo == keys.key(for: $0) }) {
                 if !event.isARepeat { run(id) }
                 return true
@@ -506,8 +564,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
                 LittleWindow.planet = browser
                 switcher.partners = browser?.switcherPartners ?? [:]
             }
-            switcher.step(fromMoon: tab.id, moons: LittleWindow.stacked,
-                          planet: LittleWindow.planet?.switcherPlanet ?? [], backwards: backwards)
+            switcher.step(
+                fromMoon: tab.id,
+                moons: LittleWindow.stacked,
+                planet: LittleWindow.planet?.switcherPlanet ?? [],
+                backwards: backwards
+            )
             return true
         }
         // While the switcher is up, ⌃ and the arrows move through it; any
@@ -561,9 +623,19 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     /// (Browser.littleInFront). Find, Duplicate and Float have nowhere to
     /// go in a small window, and do nothing rather than act behind it.
     static let pageCommands = [
-        "file.closeWindow", "file.print", "file.savePage", "file.exportPDF",
-        "edit.copyCleanLink", "tabs.pasteAndGo", "tabs.mute", "view.reader",
-        "view.dusk", "bookmarks.add", "edit.find", "tabs.duplicate", "view.float",
+        "file.closeWindow",
+        "file.print",
+        "file.savePage",
+        "file.exportPDF",
+        "edit.copyCleanLink",
+        "tabs.pasteAndGo",
+        "tabs.mute",
+        "view.reader",
+        "view.dusk",
+        "bookmarks.add",
+        "edit.find",
+        "tabs.duplicate",
+        "view.float",
     ]
 
     /// One of them on this page.
@@ -615,8 +687,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             _ = window.firstResponder?.tryToPerform(#selector(NSTextView.pasteAsPlainText(_:)), with: nil)
             return
         }
-        guard let text = NSPasteboard.general.string(forType: .string),
-              let url = browser?.destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard
+            let text = NSPasteboard.general.string(forType: .string),
+            let url = browser?.destination(for: text.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return NSSound.beep() }
         tab.go(to: url)
     }
@@ -627,7 +700,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private func spacesKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let ids = OpenInPill.choices(home: home).others.map(\.space)
-        guard flags.isEmpty, !ids.isEmpty else { spaces.close(); return false }
+        guard flags.isEmpty, !ids.isEmpty else { spaces.close()
+            return false
+        }
         switch event.keyCode {
         case 53:
             spaces.close()
@@ -637,7 +712,9 @@ final class LittleWindow: NSObject, NSWindowDelegate {
             let next = here.map { min(max($0 + step, 0), ids.count - 1) } ?? (step > 0 ? 0 : ids.count - 1)
             spaces.marked = ids[next]
         case 36, 76:
-            guard let marked = spaces.marked else { spaces.close(); return true }
+            guard let marked = spaces.marked else { spaces.close()
+                return true
+            }
             spaces.close()
             keep(in: marked)
         default:
@@ -683,7 +760,10 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private func copy(markdown: Bool) {
         guard let url = tab.address else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(
+            markdown ? Browser.markdownLink(Browser.ownTitle(of: tab), url) : url.absoluteString,
+            forType: .string
+        )
         note.say(markdown ? "Link copied" : "Address copied")
     }
 
@@ -716,9 +796,12 @@ final class LittleWindow: NSObject, NSWindowDelegate {
         let name = Spaces.known[space]?.name ?? "that Space"
         tab.unsaved { unsaved in
             guard unsaved else { return go() }
-            Ask.sure("Open in “\(name)”?",
-                     detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
-                     confirm: "Open", then: go)
+            Ask.sure(
+                "Open in “\(name)”?",
+                detail: "This page has unsaved form entries. It will reopen in “\(name)” with that Space’s sign-ins, so the entries may be lost.",
+                confirm: "Open",
+                then: go
+            )
         }
     }
 
@@ -774,8 +857,10 @@ final class LittleWindow: NSObject, NSWindowDelegate {
     private static var remembered: NSRect? {
         guard let text = Store.settings.string(forKey: "little.frame") else { return nil }
         let frame = NSRectFromString(text)
-        guard [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
-              frame.width >= smallest.width, frame.height >= smallest.height else { return nil }
+        guard
+            [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
+            frame.width >= smallest.width,
+            frame.height >= smallest.height else { return nil }
         return NSScreen.screens.contains {
             let seen = $0.visibleFrame.intersection(frame)
             return !seen.isNull && seen.width * seen.height > 0.6 * frame.width * frame.height
@@ -874,8 +959,11 @@ struct LittleView: View {
                 if let cards { CardsOverPage(browser: cards, tab: tab.id) }
                 // A page that never came says so, with Try again, as in a tab.
                 if let failure = tab.failure {
-                    Trouble(message: failure, address: tab.failedAt ?? tab.address,
-                            back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
+                    Trouble(
+                        message: failure,
+                        address: tab.failedAt ?? tab.address,
+                        back: tab.canGoBack ? { tab.back() } : nil
+                    ) { tab.reload() }
                         .transition(.opacity)
                 }
                 Swiping(pulling: tab.pulling)
@@ -1118,8 +1206,10 @@ struct OpenInPill: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering = $0 ? .more : (hovering == .more ? nil : hovering) }
-                .help(LittleSpaces.shortcutAvailable
-                      ? "Open in Another Space   \(LittleSpaces.shortcut.display)" : "Open in Another Space")
+                .help(
+                    LittleSpaces.shortcutAvailable
+                        ? "Open in Another Space   \(LittleSpaces.shortcut.display)" : "Open in Another Space"
+                )
             }
             .fixedSize()
             .modifier(LittleGlass.Capsuled())
@@ -1183,7 +1273,10 @@ struct LittleSpacesMenu: View {
         let others = OpenInPill.choices(home: home).others
         if spaces.open, !others.isEmpty {
             let profiles = Set(others.map(\.profile)).count > 1
-            let text = min(others.map { LittleSpaces.width(of: $0.name, size: Self.size) }.max() ?? 0, LittleSpaces.longest)
+            let text = min(
+                others.map { LittleSpaces.width(of: $0.name, size: Self.size) }.max() ?? 0,
+                LittleSpaces.longest
+            )
             // Icon, gap, name, and the row's own room either side.
             let width = 16 + 8 + text + 10 * 2 + Self.inset * 2 + 2
             let headers = profiles ? Set(others.map(\.profile)).count : 0
@@ -1214,7 +1307,10 @@ struct LittleSpacesMenu: View {
                     .scrollDisabled(tall <= room.size.height - 50)
                     .frame(width: width, height: min(tall, max(room.size.height - 50, Self.row + Self.inset * 2)))
                     .background(Palette.ground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(
+                        Palette.hairline,
+                        lineWidth: 1
+                    ))
                     .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
                     // Just under the pill, its right edge on the chevron's.
                     .padding(.top, 34 + 4)

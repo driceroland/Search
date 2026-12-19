@@ -47,8 +47,9 @@ enum DNSRetryPolicy {
     /// site that is down.
     static func mayRetry(_ url: URL, method: String?, form: Bool, guessed: Bool, known: Bool) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
-        guard let host = url.host()?.lowercased(),
-              host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2
+        guard
+            let host = url.host()?.lowercased(),
+            host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2
         else { return false }
         let method = (method ?? "GET").uppercased()
         guard method == "GET" || method == "HEAD", !form else { return false }
@@ -108,8 +109,13 @@ final class DNSRetry {
             done = 0
             let ask = asked.flatMap { Self.same($0.url, url) ? $0 : nil }
             let guess = guessed.map { $0.host()?.lowercased() == url.host()?.lowercased() } ?? false
-            eligible = DNSRetryPolicy.mayRetry(url, method: ask?.method, form: ask?.form ?? false,
-                                               guessed: guess, known: guess ? known(url.host()?.lowercased() ?? "") : true)
+            eligible = DNSRetryPolicy.mayRetry(
+                url,
+                method: ask?.method,
+                form: ask?.form ?? false,
+                guessed: guess,
+                known: guess ? known(url.host()?.lowercased() ?? "") : true
+            )
         }
         cancelTimer()
         nextWait = eligible ? DNSRetryPolicy.delay(after: done) : nil
@@ -227,7 +233,11 @@ final class DNSRetry {
 
     /// Whether a load of `url` should fail as if its lookup had (test runs).
     static func failsForTest(_ url: URL) -> Bool {
-        guard Store.testing, let host = url.host()?.lowercased(), let left = testFailures[host], left > 0 else { return false }
+        guard
+            Store.testing,
+            let host = url.host()?.lowercased(),
+            let left = testFailures[host],
+            left > 0 else { return false }
         testFailures[host] = left - 1
         return true
     }

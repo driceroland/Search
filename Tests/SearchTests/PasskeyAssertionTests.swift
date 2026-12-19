@@ -35,8 +35,12 @@ final class PasskeyAssertionTests: XCTestCase {
     private func reply(from got: ASAuthorizationPublicKeyCredentialAssertion) -> [String: Any] {
         // Exercise the native protocol's implicitly unwrapped userID, as the delegate does.
         Passkeys.assertionReply(
-            id: got.credentialID, clientData: got.rawClientDataJSON, authenticatorData: got.rawAuthenticatorData,
-            signature: got.signature, user: got.userID, attachment: "cross-platform"
+            id: got.credentialID,
+            clientData: got.rawClientDataJSON,
+            authenticatorData: got.rawAuthenticatorData,
+            signature: got.signature,
+            user: got.userID,
+            attachment: "cross-platform"
         )
     }
 }

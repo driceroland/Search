@@ -32,14 +32,23 @@ final class OtherBrowsersTests: XCTestCase {
     func testPrivateOrNonWebAddressesNeverLookUpApps() {
         let tab = Tab()
         let url = URL(string: "https://example.com/")
-        func unexpected() -> [OtherBrowsers.App] { XCTFail("No browser lookup expected"); return [] }
+        func unexpected() -> [OtherBrowsers.App] { XCTFail("No browser lookup expected")
+            return []
+        }
         XCTAssertNil(OtherBrowsers(url, from: tab, enabled: false, installed: unexpected))
         XCTAssertNil(OtherBrowsers(url, from: Tab(shy: true), enabled: true, installed: unexpected))
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         XCTAssertNil(OtherBrowsers(url, from: Tab(configuration: config), enabled: true, installed: unexpected))
-        for address in ["about:blank", "search://settings", "file:///test.html", "javascript:void(0)",
-                        "https:///noHost", "https://name:password@example.com", "http://name@example.com"] {
+        for address in [
+            "about:blank",
+            "search://settings",
+            "file:///test.html",
+            "javascript:void(0)",
+            "https:///noHost",
+            "https://name:password@example.com",
+            "http://name@example.com",
+        ] {
             XCTAssertNil(OtherBrowsers(URL(string: address), from: tab, enabled: true, installed: unexpected), address)
         }
     }
@@ -54,8 +63,17 @@ final class OtherBrowsersTests: XCTestCase {
         }
         let tab = browser.benchOpen(try XCTUnwrap(URL(string: "about:blank")))
         let link = try XCTUnwrap(URL(string: "https://example.com/target"))
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                                     windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ))
         func offered() -> Bool {
             let menu = NSMenu()
             let open = NSMenuItem()

@@ -104,6 +104,9 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertEqual(zone([main, short], at: 200), Fold.screenEdge)
         // Off the screen's edge, the band as before; on no screen, too.
         XCTAssertEqual(zone([main], window: window.offsetBy(dx: 40, dy: 0)), Fold.hiddenEdge)
-        XCTAssertEqual(Fold.hiddenZone(window: window, screen: nil, screens: [], right: false, at: 500), Fold.hiddenEdge)
+        XCTAssertEqual(
+            Fold.hiddenZone(window: window, screen: nil, screens: [], right: false, at: 500),
+            Fold.hiddenEdge
+        )
     }
 }

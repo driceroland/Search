@@ -43,7 +43,10 @@ enum ExtensionNative {
     static func processEnded(of extensionID: String, _ why: String) {
         processEnds[extensionID] = (Date(), why)
         let held = Live.pipes.values.filter { $0.extensionID == extensionID }.count
-        log.notice("An extension's process ended (\(why, privacy: .public)) with \(held, privacy: .public) port(s) to apps open: they go with it")
+        log
+            .notice(
+                "An extension's process ended (\(why, privacy: .public)) with \(held, privacy: .public) port(s) to apps open: they go with it"
+            )
     }
 
     /// Why an extension let go of a port, as far as Search can tell.
@@ -90,9 +93,10 @@ enum ExtensionNative {
         let origin = "chrome-extension://\(extensionID)/"
         for folder in folders {
             let file = folder.appendingPathComponent(name + ".json")
-            guard let data = try? Data(contentsOf: file),
-                  let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let path = manifest["path"] as? String
+            guard
+                let data = try? Data(contentsOf: file),
+                let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let path = manifest["path"] as? String
             else { continue }
             let allowed = manifest["allowed_origins"] as? [String] ?? []
             guard allowed.contains(origin) else {
@@ -133,7 +137,10 @@ enum ExtensionNative {
         let started = Date()
         log.notice("Host \(name, privacy: .public) started for a port")
         pipe.onTerminated = { note in
-            log.notice("Host \(name, privacy: .public) ended: \(note, privacy: .public), \(since(started), privacy: .public) after it started")
+            log
+                .notice(
+                    "Host \(name, privacy: .public) ended: \(note, privacy: .public), \(since(started), privacy: .public) after it started"
+                )
         }
         pipe.onMessage = { message in
             // Never to a port that has gone: what the app says after the
@@ -151,7 +158,9 @@ enum ExtensionNative {
         // Listened to before it runs: a host may answer at once. One that
         // can't run is let go as one that has exited.
         Live.keep(pipe, for: port, of: scope, name: name, started: started)
-        do { try pipe.start() } catch { pipe.stop(); throw error }
+        do { try pipe.start() } catch { pipe.stop()
+            throw error
+        }
         var beating: Timer?
         port.messageHandler = { message, _ in
             guard let message else { return }
@@ -172,7 +181,9 @@ enum ExtensionNative {
                 // counts.
                 if beating == nil {
                     beating = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { timer in
-                        guard !port.isDisconnected else { timer.invalidate(); return }
+                        guard !port.isDisconnected else { timer.invalidate()
+                            return
+                        }
                         port.sendMessage(["__searchNative": "alive"], completionHandler: nil)
                     }
                     // Some slack lets macOS batch the beat; 30 s at most is still far inside
@@ -182,7 +193,10 @@ enum ExtensionNative {
                 return
             }
             do { try pipe.write(message) } catch {
-                log.notice("A message to host \(name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)")
+                log
+                    .notice(
+                        "A message to host \(name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)"
+                    )
             }
         }
         port.disconnectHandler = { error in
@@ -193,7 +207,10 @@ enum ExtensionNative {
             // the process that took it down.
             let when = since(started), failed = error != nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                log.notice("Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(letGoReason(of: extensionID), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped")
+                log
+                    .notice(
+                        "Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(letGoReason(of: extensionID), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped"
+                    )
             }
             beating?.invalidate()
             pipe.stop()
@@ -211,7 +228,10 @@ enum ExtensionNative {
     static func stopOrphans() {
         let gone = Live.pipes.values.filter { $0.port.isDisconnected }
         for live in gone {
-            log.notice("Stopping host \(live.name, privacy: .public): its port went unannounced (\(letGoReason(of: live.extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started")
+            log
+                .notice(
+                    "Stopping host \(live.name, privacy: .public): its port went unannounced (\(letGoReason(of: live.extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started"
+                )
             live.pipe.stop()
         }
     }
@@ -228,7 +248,10 @@ enum ExtensionNative {
     static func stopWorkerHosts(of extensionID: String) {
         let last = Live.pipes.values.filter { $0.worker && $0.extensionID == extensionID }
         for live in last {
-            log.notice("Stopping host \(live.name, privacy: .public): the extension's worker started again (\(letGoReason(of: extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started")
+            log
+                .notice(
+                    "Stopping host \(live.name, privacy: .public): the extension's worker started again (\(letGoReason(of: extensionID), privacy: .public)), \(since(live.started), privacy: .public) after it started"
+                )
             // Its own disconnect handler would log the port as closed by
             // the extension; said above instead. Its keep-alive timer stops
             // itself once the port reads as disconnected.
@@ -247,8 +270,21 @@ enum ExtensionNative {
 
     /// Hosts that are connected, held until they end.
     private enum Live {
-        nonisolated(unsafe) static var pipes: [ObjectIdentifier: (pipe: HostPipe, port: WKWebExtension.MessagePort, extensionID: String, worker: Bool, name: String, started: Date)] = [:]
-        static func keep(_ pipe: HostPipe, for port: WKWebExtension.MessagePort, of extensionID: String, name: String, started: Date) {
+        nonisolated(unsafe) static var pipes: [ObjectIdentifier: (
+            pipe: HostPipe,
+            port: WKWebExtension.MessagePort,
+            extensionID: String,
+            worker: Bool,
+            name: String,
+            started: Date
+        )] = [:]
+        static func keep(
+            _ pipe: HostPipe,
+            for port: WKWebExtension.MessagePort,
+            of extensionID: String,
+            name: String,
+            started: Date
+        ) {
             pipes[ObjectIdentifier(pipe)] = (pipe, port, extensionID, false, name, started)
             let previous = pipe.onExit
             pipe.onExit = {
@@ -309,8 +345,10 @@ final class HostPipe: @unchecked Sendable {
 
     /// Every host running, for a quit (weakly: the connection holds it).
     private static let runningLock = NSLock()
-    nonisolated(unsafe) private static var running: [ObjectIdentifier: Weak] = [:]
-    private final class Weak { weak var pipe: HostPipe?; init(_ pipe: HostPipe) { self.pipe = pipe } }
+    private nonisolated(unsafe) static var running: [ObjectIdentifier: Weak] = [:]
+    private final class Weak { weak var pipe: HostPipe?
+        init(_ pipe: HostPipe) { self.pipe = pipe }
+    }
 
     private static var exited: Error { ExtensionNative.Refused(why: "Native host has exited.") }
 
@@ -358,13 +396,20 @@ final class HostPipe: @unchecked Sendable {
             fileHandleForWriting = FileHandle(fileDescriptor: fds[1], closeOnDealloc: false)
         }
 
-        var reading: Int32 { lock.lock(); defer { lock.unlock() }; return fds[0] }
-        var writing: Int32 { lock.lock(); defer { lock.unlock() }; return fds[1] }
+        var reading: Int32 { lock.lock()
+            defer { lock.unlock() }
+            return fds[0]
+        }
+        var writing: Int32 { lock.lock()
+            defer { lock.unlock() }
+            return fds[1]
+        }
         func closeReading() { close(0) }
         func closeWriting() { close(1) }
         /// Runs `body` with the ends as they are, none closing meanwhile.
         func whileOpen<T>(_ body: (_ reading: Int32, _ writing: Int32) -> T) -> T {
-            lock.lock(); defer { lock.unlock() }
+            lock.lock()
+            defer { lock.unlock() }
             return body(fds[0], fds[1])
         }
 
@@ -429,11 +474,16 @@ final class HostPipe: @unchecked Sendable {
             // of the process it started, so the connection stays, and goes
             // with the whole group when either end lets go (see signal).
             let handedOver = !now && self.handedOver
-            self.onTerminated?("\(how), \(handedOver ? "handed over to a process of its own that holds the connection" : first)")
+            self
+                .onTerminated?(
+                    "\(how), \(handedOver ? "handed over to a process of its own that holds the connection" : first)"
+                )
             if now {
                 self.finish()
             } else if !handedOver {
-                DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { self.finish(); self.end() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + Self.exitGrace) { self.finish()
+                    self.end()
+                }
             }
         }
         // The host's start, should it be gone (and reaped) before it can be
@@ -454,7 +504,10 @@ final class HostPipe: @unchecked Sendable {
         let pid = process.processIdentifier
         // Taken while the child's ends are still ours: the kernel names a
         // pipe's end after its own, so what holds them later can be told.
-        let known: Set<UInt64> = wholeGroup ? Set([input.writing, output.reading].compactMap { Self.pipeName(getpid(), $0) }) : []
+        let known: Set<UInt64> = wholeGroup ? Set([input.writing, output.reading].compactMap { Self.pipeName(
+            getpid(),
+            $0
+        ) }) : []
         let started = wholeGroup ? (Self.began(pid) ?? spawning) : nil
         // The child has its own copies now. Ours held on, its input would
         // never end and its output never close (Foundation's Pipe did this).
@@ -555,7 +608,12 @@ final class HostPipe: @unchecked Sendable {
         let room = proc_listpids(UInt32(PROC_UID_ONLY), UInt32(getuid()), nil, 0)
         guard room > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(room) / MemoryLayout<pid_t>.size + 64)
-        let got = proc_listpids(UInt32(PROC_UID_ONLY), UInt32(getuid()), &pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        let got = proc_listpids(
+            UInt32(PROC_UID_ONLY),
+            UInt32(getuid()),
+            &pids,
+            Int32(pids.count * MemoryLayout<pid_t>.size)
+        )
         guard got > 0 else { return [] }
         var found: [pid_t] = []
         for pid in pids.prefix(Int(got) / MemoryLayout<pid_t>.size) where pid > 0 && pid != me {
@@ -565,7 +623,8 @@ final class HostPipe: @unchecked Sendable {
             let listed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * MemoryLayout<proc_fdinfo>.size))
             guard listed > 0 else { continue }
             let holds = fds.prefix(Int(listed) / MemoryLayout<proc_fdinfo>.size).contains { fd in
-                fd.proc_fdtype == UInt32(PROX_FDTYPE_PIPE) && pipeEnds(pid, fd.proc_fd).map { ends.contains($0.peer) } == true
+                fd.proc_fdtype == UInt32(PROX_FDTYPE_PIPE) && pipeEnds(pid, fd.proc_fd)
+                    .map { ends.contains($0.peer) } == true
             }
             if holds { found.append(pid) }
         }
@@ -660,12 +719,15 @@ final class HostPipe: @unchecked Sendable {
         // once what holds the host's ends has been looked for.
         // Ended too when the host itself has already exited: what it left
         // running in its group goes with it.
-        if process.isRunning { end() } else { finish(); end() }
+        if process.isRunning { end() } else { finish()
+            end()
+        }
     }
 
     func write(_ message: Any) throws {
         let json = try JSONSerialization.data(withJSONObject: message, options: [.fragmentsAllowed])
-        guard json.count <= Self.frameCap else { throw ExtensionNative.Refused(why: "Message too long for a native host") }
+        guard json.count <= Self.frameCap
+        else { throw ExtensionNative.Refused(why: "Message too long for a native host") }
         var length = UInt32(json.count).littleEndian
         var frame = Data(bytes: &length, count: 4)
         frame.append(json)
@@ -718,7 +780,10 @@ final class HostPipe: @unchecked Sendable {
         var dropped = 0
         while buffer.count >= 4 {
             let length = Int(buffer.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
-            if length > Self.frameCap { overlong = true; buffer = Data(); break }
+            if length > Self.frameCap { overlong = true
+                buffer = Data()
+                break
+            }
             guard buffer.count >= 4 + length else { break }
             let body = buffer.subdata(in: 4..<(4 + length))
             buffer.removeSubrange(0..<(4 + length))
@@ -739,11 +804,18 @@ final class HostPipe: @unchecked Sendable {
         // As in Chrome, a host claiming a message past the cap is done with;
         // what it sent before that in the same read is still heard.
         if dropped > 0 {
-            ExtensionNative.log.notice("Host \(self.name, privacy: .public) sent \(dropped, privacy: .public) message(s) that aren't JSON: not passed on")
+            ExtensionNative.log
+                .notice(
+                    "Host \(self.name, privacy: .public) sent \(dropped, privacy: .public) message(s) that aren't JSON: not passed on"
+                )
         }
         if overlong {
-            ExtensionNative.log.notice("Host \(self.name, privacy: .public) announced a message over 1 MB: the connection ends, as in Chrome")
-            finish(); end()
+            ExtensionNative.log
+                .notice(
+                    "Host \(self.name, privacy: .public) announced a message over 1 MB: the connection ends, as in Chrome"
+                )
+            finish()
+            end()
         }
     }
 
@@ -762,7 +834,10 @@ final class HostPipe: @unchecked Sendable {
         DispatchQueue.global().async {
             let strays = self.strays()
             if !strays.isEmpty {
-                ExtensionNative.log.notice("Host \(self.name, privacy: .public) left \(strays.count, privacy: .public) process(es) outside its group holding its connection: stopped with it")
+                ExtensionNative.log
+                    .notice(
+                        "Host \(self.name, privacy: .public) left \(strays.count, privacy: .public) process(es) outside its group holding its connection: stopped with it"
+                    )
                 Self.signal(strays, SIGTERM)
                 DispatchQueue.global().asyncAfter(deadline: .now() + Self.killGrace) { Self.signal(strays, SIGKILL) }
             }

@@ -25,8 +25,9 @@ private func url(_ string: String) -> URL {
 }
 
 private func sameRouteIgnoringFragment(_ leftURL: URL, _ rightURL: URL) -> Bool {
-    guard let left = URLComponents(url: leftURL, resolvingAgainstBaseURL: false),
-          let right = URLComponents(url: rightURL, resolvingAgainstBaseURL: false)
+    guard
+        let left = URLComponents(url: leftURL, resolvingAgainstBaseURL: false),
+        let right = URLComponents(url: rightURL, resolvingAgainstBaseURL: false)
     else { return false }
     return left.scheme?.lowercased() == right.scheme?.lowercased()
         && left.host?.lowercased() == right.host?.lowercased()
@@ -50,7 +51,7 @@ private func testRecordAndTakeKeepCanonicalIdentityComponents() {
         "https://identity.example.test:9090/A?Q=One",
         "https://identity.example.test:8080/a?Q=One",
         "https://identity.example.test:8080/A?q=One",
-        "https://identity.example.test:8080/A?Q=one"
+        "https://identity.example.test:8080/A?Q=one",
     ]
 
     history.record(url(addresses[0]), title: "HTTP")
@@ -85,13 +86,16 @@ private func testRecordAndTakeKeepCanonicalIdentityComponents() {
         "http://localhost:3000/a",
         "http://localhost:4000/a",
         "http://localhost:3000/A",
-        "http://localhost:4000/A"
+        "http://localhost:4000/A",
     ] {
         recorded.record(url(address), title: address)
     }
     let localPages = traces(recorded, host: "localhost").filter { $0.url.path() != "/" }
     Checks.expect(localPages.count == 4, "record should preserve localhost port and /A versus /a identity")
-    Checks.expect(Set(localPages.map(\.key)).count == 4, "recorded localhost variants should each have a unique identity")
+    Checks.expect(
+        Set(localPages.map(\.key)).count == 4,
+        "recorded localhost variants should each have a unique identity"
+    )
 }
 
 @MainActor
@@ -113,7 +117,10 @@ private func testRetitleAndForgetUseIndependentIdentities() {
 
     if let httpTrace { history.forget(httpTrace.key) }
     pages = traces(history, host: "titles.example.test").filter { $0.url.path() == "/A" }
-    Checks.expect(pages.count == 1 && pages.first?.url.scheme == "https", "forget should remove only the selected identity")
+    Checks.expect(
+        pages.count == 1 && pages.first?.url.scheme == "https",
+        "forget should remove only the selected identity"
+    )
 }
 
 @MainActor
@@ -121,9 +128,27 @@ private func testLegacyLoadRebuildsIdentityFromStoredURL() {
     Store.use("legacy-load")
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let legacy = [
-        LegacyVisit(url: "https://legacy.example.test:8080/A?Q=One#first", key: "stale-collision", title: "Upper", count: 2, last: now),
-        LegacyVisit(url: "https://legacy.example.test:8080/a?Q=One", key: "stale-collision", title: "Lower", count: 3, last: now.addingTimeInterval(1)),
-        LegacyVisit(url: "https://legacy.example.test:8080/A?Q=One#again", key: "old-third-key", title: "Duplicate fragment", count: 7, last: now.addingTimeInterval(2))
+        LegacyVisit(
+            url: "https://legacy.example.test:8080/A?Q=One#first",
+            key: "stale-collision",
+            title: "Upper",
+            count: 2,
+            last: now
+        ),
+        LegacyVisit(
+            url: "https://legacy.example.test:8080/a?Q=One",
+            key: "stale-collision",
+            title: "Lower",
+            count: 3,
+            last: now.addingTimeInterval(1)
+        ),
+        LegacyVisit(
+            url: "https://legacy.example.test:8080/A?Q=One#again",
+            key: "old-third-key",
+            title: "Duplicate fragment",
+            count: 7,
+            last: now.addingTimeInterval(2)
+        ),
     ]
     do {
         try JSONEncoder().encode(legacy).write(to: Store.file("history.json"))
@@ -138,7 +163,11 @@ private func testLegacyLoadRebuildsIdentityFromStoredURL() {
     Checks.expect(pages.count == 2, "legacy keys should be rebuilt so path case survives loading")
     Checks.expect(upper?.count == 9, "legacy records for the same fragment-free URL should merge their counts")
     Checks.expect(lower?.count == 3, "legacy path-case variant should retain its own count")
-    Checks.expect(Set(pages.map(\.key)).count == pages.count && pages.allSatisfy { !$0.key.hasPrefix("stale-") && $0.key != "old-third-key" }, "loaded identities should come from stored URLs, not stale keys")
+    Checks.expect(
+        Set(pages.map(\.key)).count == pages.count && pages
+            .allSatisfy { !$0.key.hasPrefix("stale-") && $0.key != "old-third-key" },
+        "loaded identities should come from stored URLs, not stale keys"
+    )
 }
 
 @MainActor
@@ -148,7 +177,7 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
     for address in [
         "http://origin.example.test:8080/page",
         "https://origin.example.test:8080/page",
-        "https://origin.example.test:9090/page"
+        "https://origin.example.test:9090/page",
     ] {
         history.record(url(address), title: "Page")
     }
@@ -157,8 +186,14 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
         $0.url.host()?.lowercased() == "origin.example.test" && $0.url.path() == "/"
     }
     let origins = Set(roots.map { "\($0.url.scheme ?? ""):\($0.url.port ?? 0)" })
-    Checks.expect(origins == ["http:8080", "https:8080", "https:9090"], "root credits should preserve the visited scheme and port")
-    Checks.expect(traces(history, host: "origin.example.test").count == 3, "synthetic root credits should not add rows to visible history")
+    Checks.expect(
+        origins == ["http:8080", "https:8080", "https:9090"],
+        "root credits should preserve the visited scheme and port"
+    )
+    Checks.expect(
+        traces(history, host: "origin.example.test").count == 3,
+        "synthetic root credits should not add rows to visible history"
+    )
 
     Store.use("direct-root")
     let direct = History()
@@ -167,7 +202,10 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
     Checks.expect(home.count == 1 && home.first?.count == 1, "recording a homepage should credit its root only once")
     direct.record(url("https://home.example.test/deep"), title: "Deep page")
     home = traces(direct, host: "home.example.test").filter { $0.url.path() == "/" }
-    Checks.expect(home.count == 1 && home.first?.count == 2 && home.first?.title == "Home", "later deep-page credits should update the titled homepage once")
+    Checks.expect(
+        home.count == 1 && home.first?.count == 2 && home.first?.title == "Home",
+        "later deep-page credits should update the titled homepage once"
+    )
 
     Store.use("canonical-root")
     let canonical = History()
@@ -191,7 +229,10 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
 
     let options = history.suggestions(for: "SUGGEST.EXAMPLE.TEST", limit: 50)
     Checks.expect(options.contains { $0.url.path() == "/A" }, "suggestion matching should ignore host letter case")
-    Checks.expect(Set(options.map(\.id)).count == options.count, "suggestion ids should remain unique across case-sensitive URLs")
+    Checks.expect(
+        Set(options.map(\.id)).count == options.count,
+        "suggestion ids should remain unique across case-sensitive URLs"
+    )
 
     let upper = options.first { $0.url.path() == "/A" && $0.url.query() == "Q=One" }
     if let upper {
@@ -200,7 +241,10 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
         let unsafe = history.completion(for: "suggest.example.test/a?Q=", among: [upper])
         Checks.expect(unsafe == nil, "completion must not suggest a suffix that changes a case-sensitive path")
         let partialHostWithPath = history.completion(for: "suggest/A", among: [upper])
-        Checks.expect(partialHostWithPath == nil, "completion must not append a host remainder after the user already typed a path")
+        Checks.expect(
+            partialHostWithPath == nil,
+            "completion must not append a host remainder after the user already typed a path"
+        )
     } else {
         Checks.expect(false, "upper-case path suggestion should be available for completion checks")
     }
@@ -212,8 +256,14 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
     let schemeOptions = schemeHistory.suggestions(for: "scheme-id.example.test", limit: 50).filter {
         $0.url.host() == "scheme-id.example.test" && $0.url.path() == "/a" && $0.url.query() == "Q=One"
     }
-    Checks.expect(Set(schemeOptions.map(\.url.scheme)).count == 2, "scheme-only URL variants should both remain suggestions")
-    Checks.expect(Set(schemeOptions.map(\.id)).count == schemeOptions.count, "scheme-only URL variants should have unique suggestion ids")
+    Checks.expect(
+        Set(schemeOptions.map(\.url.scheme)).count == 2,
+        "scheme-only URL variants should both remain suggestions"
+    )
+    Checks.expect(
+        Set(schemeOptions.map(\.id)).count == schemeOptions.count,
+        "scheme-only URL variants should have unique suggestion ids"
+    )
     for candidate in schemeOptions where candidate.key.count > 2 {
         let typed = String(candidate.key.dropLast())
         guard let ending = schemeHistory.completion(for: typed, among: [candidate]) else {
@@ -234,7 +284,9 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
     let knownHistory = History()
     knownHistory.record(url("https://github.com/"), title: "GitHub home")
     let github = knownHistory.suggestions(for: "github", limit: 50)
-    Checks.expect(!github.contains { if case .known = $0.kind { return true }; return false }, "a visited known site should not also appear as a known-site suggestion")
+    Checks.expect(!github.contains { if case .known = $0.kind { return true }
+        return false
+    }, "a visited known site should not also appear as a known-site suggestion")
 }
 
 /// Lets the coalesced save reach the disk, then reads what it wrote.
@@ -253,30 +305,69 @@ private func testCredentialsNeverReachTheFile() {
     history.retitle(url("https://user:secret@cred.example.test/page"), "Retitled")
     let pages = traces(history, host: "cred.example.test")
     Checks.expect(pages.count == 2, "a page with a name and password in its address should still be kept")
-    Checks.expect(pages.first { $0.url.path() == "/page" }?.title == "Retitled", "retitle should find a page recorded with credentials")
-    Checks.expect(pages.allSatisfy { !$0.key.contains("secret") && !$0.url.absoluteString.contains("secret") && !$0.address.contains("secret") },
-                  "history identities, URLs and addresses should never hold a password")
+    Checks.expect(
+        pages.first { $0.url.path() == "/page" }?.title == "Retitled",
+        "retitle should find a page recorded with credentials"
+    )
+    Checks.expect(
+        pages
+            .allSatisfy {
+                !$0.key.contains("secret") && !$0.url.absoluteString.contains("secret") && !$0.address
+                    .contains("secret")
+            },
+        "history identities, URLs and addresses should never hold a password"
+    )
     Checks.expect(!savedFile().contains("secret"), "history.json should never hold a password")
 
     Store.use("legacy-credentials")
-    let legacy = [LegacyVisit(url: "https://user:secret@oldcred.example.test/page", key: "oldcred.example.test/page", title: "Old", count: 4, last: Date())]
+    let legacy = [LegacyVisit(
+        url: "https://user:secret@oldcred.example.test/page",
+        key: "oldcred.example.test/page",
+        title: "Old",
+        count: 4,
+        last: Date()
+    )]
     do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
     let loaded = History()
-    Checks.expect(traces(loaded, host: "oldcred.example.test").first?.count == 4, "a legacy page kept with credentials should survive loading")
+    Checks.expect(
+        traces(loaded, host: "oldcred.example.test").first?.count == 4,
+        "a legacy page kept with credentials should survive loading"
+    )
     // Written again at once, with nothing else visited.
-    Checks.expect(!savedFile().contains("secret"), "a password kept by an older version should leave history.json as soon as it is loaded")
+    Checks.expect(
+        !savedFile().contains("secret"),
+        "a password kept by an older version should leave history.json as soon as it is loaded"
+    )
 
     Store.use("huge-counts")
     let huge = [
-        LegacyVisit(url: "https://big.example.test/", key: "big.example.test", title: "Big", count: Int.max, last: Date()),
-        LegacyVisit(url: "https://big.example.test/#again", key: "big.example.test", title: "Big", count: Int.max, last: Date()),
+        LegacyVisit(
+            url: "https://big.example.test/",
+            key: "big.example.test",
+            title: "Big",
+            count: Int.max,
+            last: Date()
+        ),
+        LegacyVisit(
+            url: "https://big.example.test/#again",
+            key: "big.example.test",
+            title: "Big",
+            count: Int.max,
+            last: Date()
+        ),
         LegacyVisit(url: "https://neg.example.test/", key: "neg.example.test", title: "Neg", count: -5, last: Date()),
     ]
     do { try JSONEncoder().encode(huge).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
     let big = History()
     big.record(url("https://big.example.test/"), title: "Big")
-    Checks.expect(traces(big, host: "big.example.test").first?.count == History.mostVisits, "counts from a hand-edited file are held, added to without overflowing")
-    Checks.expect(traces(big, host: "neg.example.test").first?.count == 0, "a negative count from a hand-edited file becomes none")
+    Checks.expect(
+        traces(big, host: "big.example.test").first?.count == History.mostVisits,
+        "counts from a hand-edited file are held, added to without overflowing"
+    )
+    Checks.expect(
+        traces(big, host: "neg.example.test").first?.count == 0,
+        "a negative count from a hand-edited file becomes none"
+    )
 }
 
 @MainActor
@@ -286,8 +377,20 @@ private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
     let legacy = [
         // Pages on www, credited to the bare https host by the old rule.
         LegacyVisit(url: "https://site.example.test/", key: "site.example.test", title: "", count: 5, last: now),
-        LegacyVisit(url: "https://www.site.example.test/a", key: "site.example.test/a", title: "A", count: 3, last: now),
-        LegacyVisit(url: "https://www.site.example.test/b", key: "site.example.test/b", title: "B", count: 2, last: now),
+        LegacyVisit(
+            url: "https://www.site.example.test/a",
+            key: "site.example.test/a",
+            title: "A",
+            count: 3,
+            last: now
+        ),
+        LegacyVisit(
+            url: "https://www.site.example.test/b",
+            key: "site.example.test/b",
+            title: "B",
+            count: 2,
+            last: now
+        ),
         // A dev server: credited to https:// without its port.
         LegacyVisit(url: "https://localhost/", key: "localhost", title: "", count: 4, last: now),
         LegacyVisit(url: "http://localhost:3000/app", key: "localhost/app", title: "App", count: 4, last: now),
@@ -295,25 +398,51 @@ private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
         LegacyVisit(url: "https://bare.example.test/", key: "bare.example.test", title: "", count: 6, last: now),
         LegacyVisit(url: "https://bare.example.test/x", key: "bare.example.test/x", title: "X", count: 6, last: now),
         // A titled front door is a real visit, never moved.
-        LegacyVisit(url: "https://titled.example.test/", key: "titled.example.test", title: "Titled", count: 2, last: now),
-        LegacyVisit(url: "https://www.titled.example.test/x", key: "titled.example.test/x", title: "X", count: 2, last: now),
+        LegacyVisit(
+            url: "https://titled.example.test/",
+            key: "titled.example.test",
+            title: "Titled",
+            count: 2,
+            last: now
+        ),
+        LegacyVisit(
+            url: "https://www.titled.example.test/x",
+            key: "titled.example.test/x",
+            title: "X",
+            count: 2,
+            last: now
+        ),
     ]
     do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
     let history = History()
 
     let site = history.suggestions(for: "site.example", limit: 50).filter { $0.url.path() == "/" }
-    Checks.expect(site.count == 1 && site.first?.url.host() == "www.site.example.test", "a legacy credit should move to the www its pages were on")
+    Checks.expect(
+        site.count == 1 && site.first?.url.host() == "www.site.example.test",
+        "a legacy credit should move to the www its pages were on"
+    )
     history.record(url("https://www.site.example.test/c"), title: "C")
     let after = history.suggestions(for: "site.example", limit: 50).filter { $0.url.path() == "/" }
-    Checks.expect(after.count == 1 && after.first.map { history.completion(for: "site.ex", among: [$0]) } == "ample.test",
-                  "new visits should credit the same front door, which still completes without its www")
+    Checks.expect(
+        after.count == 1 && after.first.map { history.completion(for: "site.ex", among: [$0]) } == "ample.test",
+        "new visits should credit the same front door, which still completes without its www"
+    )
 
     let local = history.suggestions(for: "localhost", limit: 50).filter { $0.url.path() == "/" }
-    Checks.expect(local.count == 1 && local.first?.url.absoluteString == "http://localhost:3000/", "a legacy credit should move to the scheme and port its pages used")
+    Checks.expect(
+        local.count == 1 && local.first?.url.absoluteString == "http://localhost:3000/",
+        "a legacy credit should move to the scheme and port its pages used"
+    )
     let bare = history.suggestions(for: "bare.example", limit: 50).filter { $0.url.path() == "/" }
-    Checks.expect(bare.count == 1 && bare.first?.url.host() == "bare.example.test", "a legacy credit on its pages' own origin should stay")
+    Checks.expect(
+        bare.count == 1 && bare.first?.url.host() == "bare.example.test",
+        "a legacy credit on its pages' own origin should stay"
+    )
     let titled = history.suggestions(for: "titled.example", limit: 50).filter { $0.url.path() == "/" }
-    Checks.expect(titled.count == 1 && titled.first?.url.host() == "titled.example.test", "a titled front door should never move")
+    Checks.expect(
+        titled.count == 1 && titled.first?.url.host() == "titled.example.test",
+        "a titled front door should never move"
+    )
 }
 
 @MainActor
@@ -322,14 +451,29 @@ private func testCompletionFinishesWWWSitesWithoutTheirWWW() {
     let history = History()
     history.record(url("https://www.apple-test.example/iPhone"), title: "iPhone")
     let options = history.suggestions(for: "apple-t", limit: 3)
-    Checks.expect(history.completion(for: "apple-t", among: options) == "est.example", "a www site should complete from its name, as before")
-    Checks.expect(history.completion(for: "www.apple-t", among: options) == "est.example", "typing the www should still complete")
+    Checks.expect(
+        history.completion(for: "apple-t", among: options) == "est.example",
+        "a www site should complete from its name, as before"
+    )
+    Checks.expect(
+        history.completion(for: "www.apple-t", among: options) == "est.example",
+        "typing the www should still complete"
+    )
     let page = options.filter { $0.url.path() == "/iPhone" }
-    Checks.expect(history.completion(for: "apple-test.example/iP", among: page) == "hone", "a www page should complete without its www")
-    Checks.expect(history.completion(for: "apple-test.example/ip", among: page) == nil, "completion without the www must still keep the path's case")
+    Checks.expect(
+        history.completion(for: "apple-test.example/iP", among: page) == "hone",
+        "a www page should complete without its www"
+    )
+    Checks.expect(
+        history.completion(for: "apple-test.example/ip", among: page) == nil,
+        "completion without the www must still keep the path's case"
+    )
     history.record(url("http://www.plain-test.example/"), title: "Plain")
     let plain = history.suggestions(for: "plain-t", limit: 3)
-    Checks.expect(history.completion(for: "plain-t", among: plain) == nil, "dropping the www must not turn an http page into https")
+    Checks.expect(
+        history.completion(for: "plain-t", among: plain) == nil,
+        "dropping the www must not turn an http page into https"
+    )
 }
 
 @MainActor
@@ -340,17 +484,26 @@ private func testOneLetterCompletesOnlyTheTopVisitedSite() {
     history.record(url("https://x.com/home"), title: "Home")
     let options = history.suggestions(for: "x", limit: 3)
     Checks.expect(options.first?.key == "x.com", "x.com should be the top row for x, got \(options.map(\.key))")
-    Checks.expect(history.completion(for: "x", among: options) == ".com", "one letter should finish the top visited site (#696)")
+    Checks.expect(
+        history.completion(for: "x", among: options) == ".com",
+        "one letter should finish the top visited site (#696)"
+    )
     Checks.expect(history.completion(for: "X", among: options) == ".com", "one letter should finish whatever its case")
     let room = options.filter { $0.url.path() == "/home" }
     Checks.expect(history.completion(for: "x", among: room) == nil, "one letter must not finish a page inside a site")
     let known = history.suggestions(for: "q", limit: 3)
-    Checks.expect(history.completion(for: "q", among: known) == nil, "one letter must not finish a name the app merely knows")
+    Checks.expect(
+        history.completion(for: "q", among: known) == nil,
+        "one letter must not finish a name the app merely knows"
+    )
     history.record(url("https://netflix-test.example/"), title: "N")
     let inside = history.suggestions(for: "e", limit: 3).filter { $0.key.hasPrefix("netflix") }
     Checks.expect(history.completion(for: "e", among: inside) == nil, "a letter inside a name still finishes nothing")
     if let top = options.first {
-        let lower = [Suggestion(key: "q-test.example", title: "", url: url("https://q-test.example/"), kind: .known), top]
+        let lower = [
+            Suggestion(key: "q-test.example", title: "", url: url("https://q-test.example/"), kind: .known),
+            top,
+        ]
         Checks.expect(history.completion(for: "x", among: lower) == nil, "one letter finishes only the top row")
     }
     Checks.expect(history.completion(for: "x.", among: options) == "com", "two letters still complete as before")
@@ -365,22 +518,46 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     for _ in 0..<3 { history.record(url("https://hackerspace.example/"), title: "Space") }
 
     let byTitle = history.suggestions(for: "daily", limit: 5)
-    Checks.expect(byTitle.contains { $0.url.host() == "news.example-test.org" }, "a word of the title should find its page, got \(byTitle.map(\.key))")
+    Checks.expect(
+        byTitle.contains { $0.url.host() == "news.example-test.org" },
+        "a word of the title should find its page, got \(byTitle.map(\.key))"
+    )
     let byPath = history.suggestions(for: "concurrency", limit: 5)
-    Checks.expect(byPath.contains { $0.url.path() == "/guide/concurrency" }, "a word of the path should find its page, got \(byPath.map(\.key))")
+    Checks.expect(
+        byPath.contains { $0.url.path() == "/guide/concurrency" },
+        "a word of the path should find its page, got \(byPath.map(\.key))"
+    )
     let bySlip = history.suggestions(for: "concurency", limit: 5)
-    Checks.expect(bySlip.contains { $0.url.path() == "/guide/concurrency" }, "a word with a slip should still find it, got \(bySlip.map(\.key))")
+    Checks.expect(
+        bySlip.contains { $0.url.path() == "/guide/concurrency" },
+        "a word with a slip should still find it, got \(bySlip.map(\.key))"
+    )
     let words = history.suggestions(for: "guide swift", limit: 5)
-    Checks.expect(words.contains { $0.url.path() == "/guide/concurrency" }, "every word, in any order, got \(words.map(\.key))")
-    Checks.expect(history.suggestions(for: "guide kotlin", limit: 5).allSatisfy { $0.url.path() != "/guide/concurrency" }, "a word found nowhere finds nothing")
+    Checks.expect(
+        words.contains { $0.url.path() == "/guide/concurrency" },
+        "every word, in any order, got \(words.map(\.key))"
+    )
+    Checks.expect(
+        history.suggestions(for: "guide kotlin", limit: 5).allSatisfy { $0.url.path() != "/guide/concurrency" },
+        "a word found nowhere finds nothing"
+    )
 
     // The address as typed always comes first, whatever the title says.
     let hacker = history.suggestions(for: "hacker", limit: 5)
-    Checks.expect(hacker.first?.url.host() == "hackerspace.example", "the address as typed should lead, got \(hacker.map(\.key))")
-    Checks.expect(hacker.contains { $0.url.host() == "news.example-test.org" }, "the title's match should still be offered under it")
+    Checks.expect(
+        hacker.first?.url.host() == "hackerspace.example",
+        "the address as typed should lead, got \(hacker.map(\.key))"
+    )
+    Checks.expect(
+        hacker.contains { $0.url.host() == "news.example-test.org" },
+        "the title's match should still be offered under it"
+    )
     Checks.expect(history.completion(for: "daily", among: byTitle) == nil, "a title's match has no ending to finish")
 
-    Checks.expect(history.suggestions(for: "da", limit: 5).allSatisfy { !$0.title.contains("Daily") }, "two letters match no title")
+    Checks.expect(
+        history.suggestions(for: "da", limit: 5).allSatisfy { !$0.title.contains("Daily") },
+        "two letters match no title"
+    )
     Checks.expect(history.suggestions(for: "dai", limit: 5).contains { $0.title.contains("Daily") }, "three letters do")
 
     // score = fit × log(2 + popularity)
@@ -389,7 +566,10 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     slip.record(url("https://wiki.example/notes"), title: "Pipline notes")
     for _ in 0..<40 { slip.record(url("https://git.example/team/api/-/pipelines"), title: "Pipelines") }
     let often = slip.suggestions(for: "pipline", limit: 5).map(\.key)
-    Checks.expect(often.first == "git.example/team/api/-/pipelines", "a page used daily, with a slip, should beat one seen once, got \(often)")
+    Checks.expect(
+        often.first == "git.example/team/api/-/pipelines",
+        "a page used daily, with a slip, should beat one seen once, got \(often)"
+    )
 
     Store.use("score-tie")
     let tie = History()
@@ -415,22 +595,40 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     for _ in 0..<5 { under.record(url("https://rapid.example/"), title: "Rapid") }
     let repo = under.suggestions(for: "api", limit: 3).map(\.key)
     Checks.expect(repo.first == "git.example/team/api", "a repository should lead its merge requests, got \(repo)")
-    Checks.expect(repo.dropFirst().first == "git.example/team/api/-/merge_requests/1", "then the busiest page under it, got \(repo)")
+    Checks.expect(
+        repo.dropFirst().first == "git.example/team/api/-/merge_requests/1",
+        "then the busiest page under it, got \(repo)"
+    )
 
     // As often visited, the fit decides.
     Store.use("score-fit")
     let fits = History()
-    for page in ["https://api.example/", "https://dev-api.example/", "https://git.example/team/api", "https://rapid.example/"] {
+    for page in [
+        "https://api.example/",
+        "https://dev-api.example/",
+        "https://git.example/team/api",
+        "https://rapid.example/",
+    ] {
         fits.record(url(page), title: "")
     }
     let fit = fits.suggestions(for: "api", limit: 5).map(\.key)
-    Checks.expect(fit.prefix(2).map { $0.hasPrefix("api.") || $0.hasPrefix("dev-api.") } == [true, true] && fit.first?.hasPrefix("api.") == true, "the start of the address, then of a word of the name, got \(fit)")
-    Checks.expect(fit.firstIndex(of: "git.example/team/api") ?? 9 < fit.firstIndex { $0.hasPrefix("rapid") } ?? 9, "a word of the path before a word it is hidden in, got \(fit)")
+    Checks.expect(
+        fit.prefix(2).map { $0.hasPrefix("api.") || $0.hasPrefix("dev-api.") } == [true, true] && fit.first?
+            .hasPrefix("api.") == true,
+        "the start of the address, then of a word of the name, got \(fit)"
+    )
+    Checks.expect(
+        fit.firstIndex(of: "git.example/team/api") ?? 9 < fit.firstIndex { $0.hasPrefix("rapid") } ?? 9,
+        "a word of the path before a word it is hidden in, got \(fit)"
+    )
 
     // A name the app knows, typed with a slip, while nothing visited is near.
     Store.use("loose-known")
     let github = History().suggestions(for: "githb", limit: 5)
-    Checks.expect(github.contains { $0.key == "github.com" }, "a known site with a slip should be offered, got \(github.map(\.key))")
+    Checks.expect(
+        github.contains { $0.key == "github.com" },
+        "a known site with a slip should be offered, got \(github.map(\.key))"
+    )
 }
 
 /// A title that keeps changing — an inbox counting its mail — waits for the

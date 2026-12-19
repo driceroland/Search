@@ -52,8 +52,12 @@ struct ProxySettingsValue: Codable, Equatable {
     var bare: String? {
         var text = host.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.hasPrefix("["), text.hasSuffix("]") { text = String(text.dropFirst().dropLast()) }
-        guard !text.isEmpty, !text.contains(where: { $0.isWhitespace }),
-              !text.contains("://"), !text.contains("/"), !text.contains("@")
+        guard
+            !text.isEmpty,
+            !text.contains(where: { $0.isWhitespace }),
+            !text.contains("://"),
+            !text.contains("/"),
+            !text.contains("@")
         else { return nil }
         if text.contains(":"), IPv6Address(text) == nil { return nil }
         return text
@@ -72,8 +76,12 @@ struct ProxySettingsValue: Codable, Equatable {
     /// Nil when nothing should be proxied, which is also what a half-filled
     /// setting gives: a proxy is either whole and used, or absent.
     func configuration(password: String) -> ProxyConfiguration? {
-        guard mode != .system, validation == nil,
-              let host = bare, let number = UInt16(port), let port = NWEndpoint.Port(rawValue: number)
+        guard
+            mode != .system,
+            validation == nil,
+            let host = bare,
+            let number = UInt16(port),
+            let port = NWEndpoint.Port(rawValue: number)
         else { return nil }
         let endpoint = NWEndpoint.hostPort(host: .init(host), port: port)
         var proxy = mode == .http
@@ -101,13 +109,15 @@ enum ProxySecret {
     private static let service = "com.officecommun.search.proxy"
     private static let account = "global"
     /// A test run's, gone when it quits, as AIKeys keeps its own.
-    nonisolated(unsafe) private static var rehearsal: String?
+    private nonisolated(unsafe) static var rehearsal: String?
 
     private static var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecUseDataProtectionKeychain as String: true,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account]
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecUseDataProtectionKeychain as String: true,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
     }
 
     /// Read only when a proxy with a username is set, so a browser with no
@@ -117,15 +127,21 @@ enum ProxySecret {
         var asked = query
         asked[kSecReturnData as String] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let text = String(data: data, encoding: .utf8)
+        guard
+            SecItemCopyMatching(asked as CFDictionary, &result) == errSecSuccess,
+            let data = result as? Data,
+            let text = String(data: data, encoding: .utf8)
         else { return "" }
         return text
     }
 
     static func write(_ password: String) throws {
-        guard !password.isEmpty else { forget(); return }
-        if Store.testing { rehearsal = password; return }
+        guard !password.isEmpty else { forget()
+            return
+        }
+        if Store.testing { rehearsal = password
+            return
+        }
         SecItemDelete(query as CFDictionary)
         var item = query
         item[kSecValueData as String] = Data(password.utf8)
@@ -156,7 +172,7 @@ enum ProxySecret {
 /// hopping: the value is small, copied under a lock, and changes only when
 /// Settings saves.
 enum ProxyNetwork {
-    nonisolated(unsafe) private static var current: ProxyConfiguration?
+    private nonisolated(unsafe) static var current: ProxyConfiguration?
     private static let lock = NSLock()
 
     static var configuration: ProxyConfiguration? {
@@ -170,7 +186,7 @@ enum ProxyNetwork {
     /// change of password alone leaves a ProxyConfiguration describing itself
     /// exactly as before, so the old session, with the old credential, would
     /// have been handed back.
-    nonisolated(unsafe) private static var generation = 0
+    private nonisolated(unsafe) static var generation = 0
 
     fileprivate static func keep(_ proxy: ProxyConfiguration?) {
         lock.lock()
@@ -185,7 +201,7 @@ enum ProxyNetwork {
     /// a test that stands in for what Search fetches itself says so here
     /// (as AI.mock and AIEngine.testEngine do for theirs). Only a test world
     /// can set it, so a shipping run is left with nothing of this.
-    nonisolated(unsafe) private static var stand: [AnyClass] = []
+    private nonisolated(unsafe) static var stand: [AnyClass] = []
 
     static var testProtocols: [AnyClass] {
         get {
@@ -217,7 +233,7 @@ enum ProxyNetwork {
     /// `static let` would go on fetching directly for the rest of the run
     /// after a proxy was turned on. These are made again, once, the first
     /// time they are asked for after the proxy changed.
-    nonisolated(unsafe) private static var kept: [String: (mark: Int, session: URLSession)] = [:]
+    private nonisolated(unsafe) static var kept: [String: (mark: Int, session: URLSession)] = [:]
 
     static func kept(_ purpose: String, make: () -> URLSession) -> URLSession {
         lock.lock()
@@ -242,9 +258,14 @@ enum ProxyNetwork {
     /// go, an extension's proxy included, and a private tab's only when the
     /// extension is let in. What Search fetches for itself takes `stamp(_:)`,
     /// the proxy in Settings alone.
-    @MainActor static func stamp(_ configuration: URLSessionConfiguration, for profile: UUID, private inPrivate: Bool = false) {
+    @MainActor static func stamp(
+        _ configuration: URLSessionConfiguration,
+        for profile: UUID,
+        private inPrivate: Bool = false
+    ) {
         stamp(configuration)
-        configuration.proxyConfigurations = [BrowserProxy.shared.effective(for: profile, private: inPrivate)].compactMap { $0 }
+        configuration.proxyConfigurations = [BrowserProxy.shared.effective(for: profile, private: inPrivate)]
+            .compactMap { $0 }
     }
 
     /// The way a page with this store goes: its profile, and whether private.
@@ -255,8 +276,12 @@ enum ProxyNetwork {
 
     /// A kept session for pages of one profile, private or not; `make`
     /// stamps its configuration with `stamp(_:for:private:)`.
-    @MainActor static func kept(_ purpose: String, for profile: UUID, private inPrivate: Bool = false,
-                                make: () -> URLSession) -> URLSession {
+    @MainActor static func kept(
+        _ purpose: String,
+        for profile: UUID,
+        private inPrivate: Bool = false,
+        make: () -> URLSession
+    ) -> URLSession {
         kept("\(purpose) \(BrowserProxy.owner(of: profile).uuidString)\(inPrivate ? " private" : "")", make: make)
     }
 
@@ -270,7 +295,6 @@ enum ProxyNetwork {
             return URLSession(configuration: configuration)
         }
     }
-
 }
 
 /// Settings' side of it, and what the stores are given.
@@ -294,7 +318,9 @@ final class BrowserProxy: ObservableObject {
     final class Place {
         let profile: UUID
         let inPrivate: Bool
-        init(_ profile: UUID, _ inPrivate: Bool) { self.profile = profile; self.inPrivate = inPrivate }
+        init(_ profile: UUID, _ inPrivate: Bool) { self.profile = profile
+            self.inPrivate = inPrivate
+        }
     }
 
     /// An extension holding the proxy in one profile, and its relay.
@@ -305,7 +331,10 @@ final class BrowserProxy: ObservableObject {
         let relay: ExtensionProxyRelay
         var port: UInt16?
         init(id: String, value: NSObject?, goesPrivate: Bool, relay: ExtensionProxyRelay) {
-            self.id = id; self.value = value; self.goesPrivate = goesPrivate; self.relay = relay
+            self.id = id
+            self.value = value
+            self.goesPrivate = goesPrivate
+            self.relay = relay
         }
     }
 
@@ -316,11 +345,13 @@ final class BrowserProxy: ObservableObject {
     /// The name of the extension in control, by the same profile.
     @Published private(set) var names: [UUID: String] = [:]
 
-    init(defaults: UserDefaults = Store.settings,
-         password: String? = nil,
-         keep: @escaping (String) throws -> Void = { try ProxySecret.write($0) },
-         forget: @escaping () -> Void = { ProxySecret.forget() },
-         ownerOf: @escaping (UUID) -> UUID = BrowserProxy.owner(of:)) {
+    init(
+        defaults: UserDefaults = Store.settings,
+        password: String? = nil,
+        keep: @escaping (String) throws -> Void = { try ProxySecret.write($0) },
+        forget: @escaping () -> Void = { ProxySecret.forget() },
+        ownerOf: @escaping (UUID) -> UUID = BrowserProxy.owner(of:)
+    ) {
         self.defaults = defaults
         self.ownerOf = ownerOf
         self.keep = keep
@@ -350,8 +381,10 @@ final class BrowserProxy: ObservableObject {
         // Port 1, which refuses, until the relay listens: fail closed.
         let port = held.port.flatMap { NWEndpoint.Port(rawValue: $0) } ?? 1
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
-        proxy.applyCredential(username: ExtensionProxyRelay.username,
-                              password: inPrivate ? held.relay.privateSecret : held.relay.secret)
+        proxy.applyCredential(
+            username: ExtensionProxyRelay.username,
+            password: inPrivate ? held.relay.privateSecret : held.relay.secret
+        )
         proxy.allowFailover = false
         proxy.excludedDomains = ProxySettingsValue.direct
         return proxy
@@ -381,7 +414,10 @@ final class BrowserProxy: ObservableObject {
     @available(macOS 15.4, *)
     static func controller(in owner: Extensions) -> String? {
         owner.installed.last { item in
-            guard item.enabled, Self.allowed(item), let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            guard
+                item.enabled,
+                Self.allowed(item),
+                let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
             return (try? ExtensionProxyRules.read(set)) != nil
         }?.id
     }
@@ -418,8 +454,15 @@ final class BrowserProxy: ObservableObject {
     @available(macOS 15.4, *)
     private func askAboutProxy(_ owner: Extensions) {
         let waiting = owner.installed.filter { item in
-            guard item.enabled, !Self.allowed(item), !askingAboutProxy.contains(owner.scoped(item.id)), !Self.declined(item.id, in: owner.defaults),
-                  let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            guard
+                item.enabled,
+                !Self.allowed(item),
+                !askingAboutProxy.contains(owner.scoped(item.id)),
+                !Self.declined(
+                    item.id,
+                    in: owner.defaults
+                ),
+                let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
             return (try? ExtensionProxyRules.read(set)) != nil
         }
         for item in waiting {
@@ -428,7 +471,9 @@ final class BrowserProxy: ObservableObject {
                 guard let owner else { return }
                 let yes = await owner.ask(proxy: item.name, id: item.id)
                 BrowserProxy.shared.askingAboutProxy.remove(owner.scoped(item.id))
-                guard yes else { Self.decline(item.id, in: owner.defaults); return }
+                guard yes else { Self.decline(item.id, in: owner.defaults)
+                    return
+                }
                 owner.allowProxy(item.id)
                 BrowserProxy.shared.extensionsChanged(owner)
             }
@@ -441,15 +486,24 @@ final class BrowserProxy: ObservableObject {
     func extensionsChanged(_ owner: Extensions) {
         askAboutProxy(owner)
         let holder = Self.controller(in: owner)
-        follow(holder, named: owner.installed.first { $0.id == holder }?.name,
-               set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
-               private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
-               in: owner.profile) { [weak owner] in (owner?.browser ?? Browsers.front)?.announce($0) }
+        follow(
+            holder,
+            named: owner.installed.first { $0.id == holder }?.name,
+            set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
+            private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
+            in: owner.profile
+        ) { [weak owner] in (owner?.browser ?? Browsers.front)?.announce($0) }
     }
 
     /// What a profile's extension in control set, or nil when none is.
-    func follow(_ holder: String?, named name: String?, set: NSObject?, private goes: Bool, in profile: UUID,
-                say: @escaping @MainActor (String) -> Void) {
+    func follow(
+        _ holder: String?,
+        named name: String?,
+        set: NSObject?,
+        private goes: Bool,
+        in profile: UUID,
+        say: @escaping @MainActor (String) -> Void
+    ) {
         let was = held[profile]
         // Nothing held before and nothing now is no change either.
         if was?.id == holder, was?.value == set, was?.goesPrivate == goes { return }
@@ -480,7 +534,9 @@ final class BrowserProxy: ObservableObject {
                     guard let self, let now = self.held[profile], now.relay === made else { return }
                     guard let port else {
                         // Still port 1, failing closed; said once, for this relay.
-                        say("\(self.names[profile] ?? "An extension")'s proxy couldn't start, so pages won't load until it's turned off")
+                        say(
+                            "\(self.names[profile] ?? "An extension")'s proxy couldn't start, so pages won't load until it's turned off"
+                        )
                         return
                     }
                     now.port = port
@@ -552,9 +608,15 @@ struct ProxySettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Line("Send everything through a proxy", draft.mode != .system ? note
-                 : proxy.names[BrowserProxy.owner(of: Browsers.front?.profileID ?? Profile.personalID)].map { "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it." }
-                 ?? "Off: Search follows the Mac's own network settings.") {
+            Line(
+                "Send everything through a proxy",
+                draft.mode != .system ? note
+                    : proxy.names[BrowserProxy.owner(of: Browsers.front?.profileID ?? Profile.personalID)]
+                    .map {
+                        "Off: \($0) sets the proxy for pages and extensions, as an extension can; Search's own requests, such as its updates and the Web Store, follow the Mac's settings. A video call goes around it: WebRTC sends its own traffic over UDP, so a call can still show a site your address. Turning one on here takes over from it."
+                    }
+                    ?? "Off: Search follows the Mac's own network settings."
+            ) {
                 Picker("Proxy", selection: $draft.mode) {
                     ForEach(ProxySettingsValue.Mode.allCases) { Text($0.title).tag($0) }
                 }
@@ -568,11 +630,15 @@ struct ProxySettings: View {
                 TextField("Port, such as 7890", text: $draft.port)
                 TextField("User name, if the proxy asks for one", text: $draft.username)
                 SecureField("Password, if the proxy asks for one", text: $password)
-                small(draft.mode == .http
-                    ? "HTTP proxies are reached with CONNECT, so the proxy has to allow tunnelling."
-                    : "SOCKS5, as an SSH tunnel or a local client offers.")
+                small(
+                    draft.mode == .http
+                        ? "HTTP proxies are reached with CONNECT, so the proxy has to allow tunnelling."
+                        : "SOCKS5, as an SSH tunnel or a local client offers."
+                )
                 if !draft.username.isEmpty {
-                    small("The user name and password are sent to the proxy as they are, which anyone between this Mac and the proxy can read. For a proxy that isn't on this Mac or your own network, prefer one that needs no password. The password itself is kept in the keychain, and removed when the proxy is turned off.")
+                    small(
+                        "The user name and password are sent to the proxy as they are, which anyone between this Mac and the proxy can read. For a proxy that isn't on this Mac or your own network, prefer one that needs no password. The password itself is kept in the keychain, and removed when the proxy is turned off."
+                    )
                 }
             }
             if let validation = draft.validation { small(validation) }

@@ -27,9 +27,18 @@ final class SidePanelToolbarTests: XCTestCase {
     func testTheFieldGoesOnlyToTheWeb() {
         XCTAssertEqual(SidePanelToolbar.target("example.com")?.absoluteString, "https://example.com")
         XCTAssertEqual(SidePanelToolbar.target("http://example.com/a")?.absoluteString, "http://example.com/a")
-        for typed in ["javascript:alert(1)", "javascript://%0aalert(1)", "file:///etc/passwd",
-                      "data:text/html,<b>hi</b>", "search://settings", "about:blank",
-                      "webkit-extension://abc/page.html", "ftp://example.com", "hello world", ""] {
+        for typed in [
+            "javascript:alert(1)",
+            "javascript://%0aalert(1)",
+            "file:///etc/passwd",
+            "data:text/html,<b>hi</b>",
+            "search://settings",
+            "about:blank",
+            "webkit-extension://abc/page.html",
+            "ftp://example.com",
+            "hello world",
+            "",
+        ] {
             XCTAssertNil(SidePanelToolbar.target(typed), typed)
         }
     }

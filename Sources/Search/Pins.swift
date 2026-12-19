@@ -99,8 +99,11 @@ enum Pins {
         // it lost every folder, pair and shared pin, and was written over
         // the one that didn't read. Set aside, and the newest copy that
         // reads brought back instead.
-        if FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
-           let data = Store.recover(file, reads: { decode($0) != nil }), let saved = decode(data) {
+        if
+            FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
+            let data = Store.recover(file, reads: { decode($0) != nil }),
+            let saved = decode(data)
+        {
             bySpace = saved.bySpace
             sharedBy = sharedLists(data)
             return
@@ -108,8 +111,13 @@ enum Pins {
         for space in Spaces.read() {
             let defs = Session.read(space: space.id).tabs.compactMap { entry -> PinDef? in
                 guard let letter = entry.pin else { return nil }
-                return PinDef(id: entry.pinID ?? UUID(), letter: letter, home: entry.home ?? entry.url,
-                              title: entry.title, name: entry.name)
+                return PinDef(
+                    id: entry.pinID ?? UUID(),
+                    letter: letter,
+                    home: entry.home ?? entry.url,
+                    title: entry.title,
+                    name: entry.name
+                )
             }
             if !defs.isEmpty { bySpace[space.id] = defs }
         }
@@ -157,7 +165,11 @@ enum Pins {
             NotificationCenter.default.post(name: Pins.changed, object: nil, userInfo: ["space": space])
         }
         if sharedChanged {
-            NotificationCenter.default.post(name: Pins.changed, object: nil, userInfo: ["shared": true, "profile": profile])
+            NotificationCenter.default.post(
+                name: Pins.changed,
+                object: nil,
+                userInfo: ["shared": true, "profile": profile]
+            )
         }
     }
 
@@ -178,8 +190,11 @@ enum Pins {
     private static func save() {
         let bySpace = bySpace, all = sharedBy
         Disk.write(file) {
-            encode(bySpace: bySpace, shared: all[Profile.personalID] ?? [],
-                   others: all.filter { $0.key != Profile.personalID })
+            encode(
+                bySpace: bySpace,
+                shared: all[Profile.personalID] ?? [],
+                others: all.filter { $0.key != Profile.personalID }
+            )
         }
     }
 
@@ -238,14 +253,20 @@ enum Pins {
         var out: [UUID: [PinDef]] = [:]
         for (key, defs) in saved where !defs.isEmpty {
             if key == sharedKey { out[Profile.personalID] = defs }
-            else if key.hasPrefix(sharedKey + ":"), let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) { out[id] = defs }
+            else if
+                key.hasPrefix(sharedKey + ":"),
+                let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) { out[id] = defs }
         }
         return out
     }
 
     /// No shared pins, no "shared" key: the file stays what it was for
     /// anyone who never turns them on.
-    nonisolated static func encode(bySpace: [UUID: [PinDef]], shared: [PinDef], others: [UUID: [PinDef]] = [:]) -> Data? {
+    nonisolated static func encode(
+        bySpace: [UUID: [PinDef]],
+        shared: [PinDef],
+        others: [UUID: [PinDef]] = [:]
+    ) -> Data? {
         var out: [String: [PinDef]] = [:]
         for (space, defs) in bySpace { out[space.uuidString] = defs }
         if !shared.isEmpty { out[sharedKey] = shared }

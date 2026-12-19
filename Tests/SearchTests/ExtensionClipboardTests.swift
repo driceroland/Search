@@ -102,7 +102,11 @@ final class ExtensionClipboardTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 1)
         XCTAssertEqual(js.evaluateScript("nativeCalls[0].api")?.toString(), "clipboard.writeText")
         XCTAssertEqual(js.evaluateScript("nativeCalls[0].args[0]")?.toString(), "https://example.com/yy")
-        XCTAssertTrue(js.evaluateScript("typeof nativeCalls[0].args[1] === 'string' && nativeCalls[0].args[1].length > 0")?.toBool() ?? false)
+        XCTAssertTrue(
+            js
+                .evaluateScript("typeof nativeCalls[0].args[1] === 'string' && nativeCalls[0].args[1].length > 0")?
+                .toBool() ?? false
+        )
         XCTAssertTrue(js.evaluateScript("tokenVerifiedInCall[0].first")?.toBool() ?? false)
         XCTAssertFalse(js.evaluateScript("tokenVerifiedInCall[0].second")?.toBool() ?? true)
 
@@ -126,7 +130,10 @@ final class ExtensionClipboardTests: XCTestCase {
         XCTAssertTrue(js.evaluateScript("tokenVerifiedInCall[0].first")?.toBool() ?? false)
 
         let image = "[{ types: ['image/png'], getType: () => Promise.resolve({}) }]"
-        XCTAssertTrue(try XCTUnwrap(settle(js, "navigator.clipboard.write(\(image))")).hasPrefix("err:NotAllowedError:"))
+        XCTAssertTrue(
+            try XCTUnwrap(settle(js, "navigator.clipboard.write(\(image))"))
+                .hasPrefix("err:NotAllowedError:")
+        )
         XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 1)
     }
 
@@ -135,7 +142,11 @@ final class ExtensionClipboardTests: XCTestCase {
         js.evaluateScript("webkitReadBehavior = 'notAllowed'; nativeReply = { value: 'https://example.org' };")
         XCTAssertEqual(settle(js, "navigator.clipboard.readText()"), #"ok:"https://example.org""#)
         XCTAssertEqual(js.evaluateScript("nativeCalls[0].api")?.toString(), "clipboard.readText")
-        XCTAssertTrue(js.evaluateScript("typeof nativeCalls[0].args[0] === 'string' && nativeCalls[0].args[0].length > 0")?.toBool() ?? false)
+        XCTAssertTrue(
+            js
+                .evaluateScript("typeof nativeCalls[0].args[0] === 'string' && nativeCalls[0].args[0].length > 0")?
+                .toBool() ?? false
+        )
         XCTAssertTrue(js.evaluateScript("tokenVerifiedInCall[0].first")?.toBool() ?? false)
 
         js.evaluateScript("nativeReply = { error: 'Refused' };")
@@ -175,8 +186,13 @@ final class ExtensionClipboardTests: XCTestCase {
         //    and clipboard stays untouched.
         do {
             try await ExtensionShims.writeClipboard(
-                "hijacked", id: id, token: "bg-token", hasWritePermission: false,
-                activeShy: false, owner: owner, to: board
+                "hijacked",
+                id: id,
+                token: "bg-token",
+                hasWritePermission: false,
+                activeShy: false,
+                owner: owner,
+                to: board
             ) { web, token, embeddedOnly in
                 XCTAssertTrue(web === tabA)
                 XCTAssertTrue(embeddedOnly)
@@ -191,8 +207,13 @@ final class ExtensionClipboardTests: XCTestCase {
         owner.pageTouchedView = tabB
         do {
             try await ExtensionShims.writeClipboard(
-                "wrong-tab", id: id, token: "hud-in-tabA", hasWritePermission: false,
-                activeShy: false, owner: owner, to: board
+                "wrong-tab",
+                id: id,
+                token: "hud-in-tabA",
+                hasWritePermission: false,
+                activeShy: false,
+                owner: owner,
+                to: board
             ) { web, _, _ in web === tabA }
             XCTFail("Frame in another tab must not use tabB's gesture")
         } catch {}
@@ -202,8 +223,13 @@ final class ExtensionClipboardTests: XCTestCase {
         owner.pageTouched = Date()
         owner.pageTouchedView = tabA
         try await ExtensionShims.writeClipboard(
-            "https://example.com/yy", id: id, token: "hud-in-tabA", hasWritePermission: false,
-            activeShy: false, owner: owner, to: board
+            "https://example.com/yy",
+            id: id,
+            token: "hud-in-tabA",
+            hasWritePermission: false,
+            activeShy: false,
+            owner: owner,
+            to: board
         ) { web, token, embeddedOnly in
             web === tabA && token == "hud-in-tabA" && embeddedOnly
         }
@@ -214,8 +240,13 @@ final class ExtensionClipboardTests: XCTestCase {
         // 4. A second write immediately after without a new real key/click is refused.
         do {
             try await ExtensionShims.writeClipboard(
-                "second-write", id: id, token: "hud-in-tabA-2", hasWritePermission: false,
-                activeShy: false, owner: owner, to: board
+                "second-write",
+                id: id,
+                token: "hud-in-tabA-2",
+                hasWritePermission: false,
+                activeShy: false,
+                owner: owner,
+                to: board
             ) { _, _, _ in true }
             XCTFail("Spent gesture must not authorize a second write")
         } catch {}
@@ -223,15 +254,25 @@ final class ExtensionClipboardTests: XCTestCase {
 
         // 5. With clipboardWrite permission: allowed even without a gesture (e.g. offscreen document).
         try await ExtensionShims.writeClipboard(
-            "https://permitted.example", id: id, token: "", hasWritePermission: true,
-            activeShy: false, owner: owner, to: board
+            "https://permitted.example",
+            id: id,
+            token: "",
+            hasWritePermission: true,
+            activeShy: false,
+            owner: owner,
+            to: board
         ) { _, _, _ in false }
         XCTAssertEqual(board.string(forType: .string), "https://permitted.example")
 
         // 6. Private-tab write marks pasteboard entry transient.
         try await ExtensionShims.writeClipboard(
-            "https://private.example", id: id, token: "", hasWritePermission: true,
-            activeShy: true, owner: owner, to: board
+            "https://private.example",
+            id: id,
+            token: "",
+            hasWritePermission: true,
+            activeShy: true,
+            owner: owner,
+            to: board
         ) { _, _, _ in false }
         XCTAssertNotNil(board.data(forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType")))
     }
@@ -256,7 +297,11 @@ final class ExtensionClipboardTests: XCTestCase {
         // Pre-existing extension installed BEFORE Search warned about clipboardRead:
         // item.permissions lacks "search:clipboardRead", so hasApprovedClipboardRead is false.
         var installed = [Installed(
-            id: id, name: "OldExt", version: "1.0", enabled: true, fromStore: true,
+            id: id,
+            name: "OldExt",
+            version: "1.0",
+            enabled: true,
+            fromStore: true,
             permissions: ["tabs"]
         )]
         XCTAssertFalse(ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults))
@@ -272,11 +317,19 @@ final class ExtensionClipboardTests: XCTestCase {
         var prompts = 0
         do {
             _ = try await ExtensionShims.readClipboard(
-                id: id, token: "offscreen-token",
-                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-                owner: owner, from: board,
+                id: id,
+                token: "offscreen-token",
+                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                    id,
+                    installed: installed,
+                    defaults: owner.defaults
+                ),
+                owner: owner,
+                from: board,
                 claimInWeb: { _, token, _ in token == "hud-token" }
-            ) { prompts += 1; return true }
+            ) { prompts += 1
+                return true
+            }
             XCTFail("Hidden page must not read clipboard using pageTouched")
         } catch {}
         XCTAssertEqual(prompts, 0)
@@ -284,11 +337,19 @@ final class ExtensionClipboardTests: XCTestCase {
         // Framed page inside tabA: consumes gesture and asks once; denial is remembered for this run.
         do {
             _ = try await ExtensionShims.readClipboard(
-                id: id, token: "hud-token",
-                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-                owner: owner, from: board,
+                id: id,
+                token: "hud-token",
+                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                    id,
+                    installed: installed,
+                    defaults: owner.defaults
+                ),
+                owner: owner,
+                from: board,
                 claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token" && embeddedOnly }
-            ) { prompts += 1; return false }
+            ) { prompts += 1
+                return false
+            }
             XCTFail("Expected refusal when user denies")
         } catch {}
         XCTAssertEqual(prompts, 1)
@@ -300,11 +361,19 @@ final class ExtensionClipboardTests: XCTestCase {
         owner.pageTouched = Date()
         owner.pageTouchedView = tabA
         let first = try await ExtensionShims.readClipboard(
-            id: id, token: "hud-token-1",
-            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-            owner: owner, from: board,
+            id: id,
+            token: "hud-token-1",
+            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                id,
+                installed: installed,
+                defaults: owner.defaults
+            ),
+            owner: owner,
+            from: board,
             claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token-1" && embeddedOnly }
-        ) { prompts += 1; return true }
+        ) { prompts += 1
+            return true
+        }
         XCTAssertEqual(first, "https://pasted.example")
         XCTAssertEqual(prompts, 1)
         XCTAssertNil(owner.pageTouched, "One keypress must not allow repeated reads")
@@ -312,11 +381,19 @@ final class ExtensionClipboardTests: XCTestCase {
         // Immediate second read with no new keypress must fail even after one-time consent.
         do {
             _ = try await ExtensionShims.readClipboard(
-                id: id, token: "hud-token-2",
-                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-                owner: owner, from: board,
+                id: id,
+                token: "hud-token-2",
+                hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                    id,
+                    installed: installed,
+                    defaults: owner.defaults
+                ),
+                owner: owner,
+                from: board,
                 claimInWeb: { _, _, _ in true }
-            ) { prompts += 1; return true }
+            ) { prompts += 1
+                return true
+            }
             XCTFail("Second read without a fresh gesture must be refused")
         } catch {}
 
@@ -324,11 +401,19 @@ final class ExtensionClipboardTests: XCTestCase {
         owner.pageTouched = Date()
         owner.pageTouchedView = tabA
         let second = try await ExtensionShims.readClipboard(
-            id: id, token: "hud-token-3",
-            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-            owner: owner, from: board,
+            id: id,
+            token: "hud-token-3",
+            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                id,
+                installed: installed,
+                defaults: owner.defaults
+            ),
+            owner: owner,
+            from: board,
             claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token-3" && embeddedOnly }
-        ) { prompts += 1; return false }
+        ) { prompts += 1
+            return false
+        }
         XCTAssertEqual(second, "https://pasted.example")
         XCTAssertEqual(prompts, 1)
 
@@ -337,11 +422,19 @@ final class ExtensionClipboardTests: XCTestCase {
         installed[0].permissions.append("search:clipboardRead")
         XCTAssertTrue(ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults))
         let approved = try await ExtensionShims.readClipboard(
-            id: id, token: "",
-            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(id, installed: installed, defaults: owner.defaults),
-            owner: owner, from: board,
+            id: id,
+            token: "",
+            hasApprovedRead: ExtensionShims.hasApprovedClipboardRead(
+                id,
+                installed: installed,
+                defaults: owner.defaults
+            ),
+            owner: owner,
+            from: board,
             claimInWeb: { _, _, _ in false }
-        ) { prompts += 1; return false }
+        ) { prompts += 1
+            return false
+        }
         XCTAssertEqual(approved, "https://pasted.example")
         XCTAssertEqual(prompts, 1)
     }

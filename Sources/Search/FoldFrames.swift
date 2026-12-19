@@ -23,24 +23,40 @@ enum FoldFrames {
     private static var staged: NSWindow?
 
     static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
-        guard NSApp.isHidden else { answer(["error": "foldframes needs a probe started hidden"]); return }
-        guard let window = browser.window else { answer(["error": "no window"]); return }
+        guard NSApp.isHidden else { answer(["error": "foldframes needs a probe started hidden"])
+            return
+        }
+        guard let window = browser.window else { answer(["error": "no window"])
+            return
+        }
         // "census": the window's layers and pages as they are now, nothing pressed.
-        if request["census"] as? Bool == true { answer(census(window)); return }
+        if request["census"] as? Bool == true { answer(census(window))
+            return
+        }
         let times = min(40, max(1, request["times"] as? Int ?? 10))
         let span = request["span"] as? Double ?? 0.6
         let rest = request["rest"] as? Double ?? 0.35
         if let slides = request["slides"] as? Bool { browser.prefs.slidesColumn = slides }
-        guard stage(window) else { answer(["error": "the window would have shown"]); return }
+        guard stage(window) else { answer(["error": "the window would have shown"])
+            return
+        }
         // Half a second for WebKit and the column to draw where they now are.
         later(0.5) {
             var presses: [[String: Any]] = []
             @MainActor func press(_ n: Int) {
                 guard n < times else {
-                    answer(["presses": presses, "slides": browser.prefs.slidesColumn,
-                            "hz": window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 0,
-                            "frame": [Int(window.frame.minX), Int(window.frame.minY), Int(window.frame.width), Int(window.frame.height)],
-                            "atRest": census(window)])
+                    answer([
+                        "presses": presses,
+                        "slides": browser.prefs.slidesColumn,
+                        "hz": window.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 0,
+                        "frame": [
+                            Int(window.frame.minX),
+                            Int(window.frame.minY),
+                            Int(window.frame.width),
+                            Int(window.frame.height),
+                        ],
+                        "atRest": census(window),
+                    ])
                     return
                 }
                 once(browser, window, span: span, track: request["track"] as? Bool == true) { found in
@@ -75,7 +91,9 @@ enum FoldFrames {
         staged = window
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-        func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews.flatMap(pages) }
+        func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews
+            .flatMap(pages)
+        }
         for web in window.contentView.map(pages) ?? [] where web.responds(to: occlusion) {
             unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, false)
         }
@@ -107,7 +125,8 @@ enum FoldFrames {
         var tracked: [[String: Any]] = []
         var started: CFTimeInterval = 0
         @objc func tick(_ link: CADisplayLink) {
-            ticks.append((link.timestamp, column())); look()
+            ticks.append((link.timestamp, column()))
+            look()
             if var at = track?() {
                 at["t"] = ((link.timestamp - started) * 10000).rounded() / 10
                 tracked.append(at)
@@ -119,7 +138,12 @@ enum FoldFrames {
     /// handed again. Moved (position, bounds, opacity, hidden) and redrawn
     /// (new contents), counted per frame, with who redrew.
     private final class Layers {
-        struct State: Equatable { var position: CGPoint; var bounds: CGRect; var opacity: Swift.Float; var hidden: Bool; var contents: UInt }
+        struct State: Equatable { var position: CGPoint
+            var bounds: CGRect
+            var opacity: Swift.Float
+            var hidden: Bool
+            var contents: UInt
+        }
         var last: [ObjectIdentifier: State] = [:]
         var moved = 0, redrawn = 0, added = 0, maxMoved = 0
         var redrawers: [String: Int] = [:]
@@ -127,19 +151,32 @@ enum FoldFrames {
             var now: [ObjectIdentifier: State] = [:]
             var movedHere = 0
             func walk(_ layer: CALayer) {
-                let state = State(position: layer.position, bounds: layer.bounds, opacity: layer.opacity, hidden: layer.isHidden,
-                                  contents: layer.contents.map { UInt(bitPattern: Unmanaged.passUnretained($0 as AnyObject).toOpaque()) } ?? 0)
+                let state = State(
+                    position: layer.position,
+                    bounds: layer.bounds,
+                    opacity: layer.opacity,
+                    hidden: layer.isHidden,
+                    contents: layer.contents
+                        .map { UInt(bitPattern: Unmanaged.passUnretained($0 as AnyObject).toOpaque()) } ?? 0
+                )
                 let id = ObjectIdentifier(layer)
                 now[id] = state
                 if let was = last[id] {
-                    if was.position != state.position || was.bounds != state.bounds || was.opacity != state.opacity || was.hidden != state.hidden {
+                    if
+                        was.position != state.position || was.bounds != state.bounds || was.opacity != state
+                            .opacity || was.hidden != state.hidden
+                    {
                         movedHere += 1
                     }
                     if was.contents != state.contents, state.contents != 0 {
                         redrawn += 1
                         var owner = "-"
                         var l: CALayer? = layer
-                        while let at = l { if let d = at.delegate { owner = String(describing: type(of: d)); break }; l = at.superlayer }
+                        while let at = l { if let d = at.delegate { owner = String(describing: type(of: d))
+                            break
+                        }
+                        l = at.superlayer
+                        }
                         redrawers["\(owner) \(Int(layer.bounds.width))x\(Int(layer.bounds.height))", default: 0] += 1
                     }
                 } else if !last.isEmpty {
@@ -155,9 +192,16 @@ enum FoldFrames {
     }
 
     /// One ⌘S, timed for `span` seconds.
-    private static func once(_ browser: Browser, _ window: NSWindow, span: Double, track: Bool = false,
-                             _ done: @escaping @MainActor ([String: Any]) -> Void) {
-        guard let root = window.contentView?.superview else { done([:]); return }
+    private static func once(
+        _ browser: Browser,
+        _ window: NSWindow,
+        span: Double,
+        track: Bool = false,
+        _ done: @escaping @MainActor ([String: Any]) -> Void
+    ) {
+        guard let root = window.contentView?.superview else { done([:])
+            return
+        }
         func catches(in view: NSView) -> [NSView] {
             (String(describing: type(of: view)) == "Catch" ? [view] : []) + view.subviews.flatMap(catches)
         }
@@ -174,22 +218,37 @@ enum FoldFrames {
         if let top = root.layer {
             ticker.look = {
                 layers.look(top)
-                if let w = browser.active?.built.map({ Int($0.frame.width) }), pageWidths.last != w { pageWidths.append(w) }
+                if
+                    let w = browser.active?.built.map({ Int($0.frame.width) }),
+                    pageWidths.last != w { pageWidths.append(w) }
             }
         }
         var passes: [Double] = []
         var woke: CFAbsoluteTime = 0
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
+        let wake = CFRunLoopObserverCreateWithHandler(
+            nil,
+            CFRunLoopActivity.afterWaiting.rawValue,
+            true,
+            CFIndex.min
+        ) { _, _ in
             woke = CFAbsoluteTimeGetCurrent()
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+        let sleep = CFRunLoopObserverCreateWithHandler(
+            nil,
+            CFRunLoopActivity.beforeWaiting.rawValue,
+            true,
+            CFIndex.max
+        ) { _, _ in
             guard woke > 0 else { return }
             passes.append((CFAbsoluteTimeGetCurrent() - woke) * 1000)
             woke = 0
         }
         let observers = [wake, sleep].compactMap { $0 }
         for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
-        let link = (NSScreen.main ?? NSScreen.screens[0]).displayLink(target: ticker, selector: #selector(Ticker.tick(_:)))
+        let link = (NSScreen.main ?? NSScreen.screens[0]).displayLink(
+            target: ticker,
+            selector: #selector(Ticker.tick(_:))
+        )
         // Asked for the full pace, as the app asks for its own animations: a
         // 60 Hz Air gives 60, a ProMotion 120 where it can, an external
         // monitor what it runs at. What it gives is then the pace to keep.
@@ -220,8 +279,10 @@ enum FoldFrames {
                 // the column at rest, not a stall.
                 var moves: [CFTimeInterval] = []
                 let rest = ticks.last?.column ?? .nan
-                for (a, b) in zip(ticks, ticks.dropFirst()) where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
-                    && !(abs(a.column - rest) <= 1) {
+                for (a, b) in zip(ticks, ticks.dropFirst())
+                    where !a.column.isNaN && !b.column.isNaN && abs(b.column - a.column) > 0.01
+                    && !(abs(a.column - rest) <= 1)
+                {
                     moves.append(b.at)
                 }
                 let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
@@ -233,17 +294,32 @@ enum FoldFrames {
                 let frameMs = pct(restGaps, 0.5)
                 let first = moves.first.map { (($0 - started) * 1000).rounded() } ?? -1
                 let last = moves.last.map { (($0 - started) * 1000).rounded() } ?? -1
-                done(["folded": browser.folded, "was": before,
-                      "frameMs": frameMs,
-                      "ticks": ticks.count, "tickWorst": pct(tickGaps, 1), "tickP95": pct(tickGaps, 0.95),
-                      "moved": moves.count, "firstMs": first, "lastMs": last,
-                      "worst": pct(gaps, 1), "p95": pct(gaps, 0.95), "median": pct(gaps, 0.5),
-                      "passes": passes.count, "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
-                      "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
-                      "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
-                      "layersMoved": layers.moved, "layersMovedMax": layers.maxMoved, "redrawn": layers.redrawn, "addedLayers": layers.added,
-                      "redrawers": layers.redrawers, "pageWidths": pageWidths,
-                      "middle": middle, "track": ticker.tracked])
+                done([
+                    "folded": browser.folded,
+                    "was": before,
+                    "frameMs": frameMs,
+                    "ticks": ticks.count,
+                    "tickWorst": pct(tickGaps, 1),
+                    "tickP95": pct(tickGaps, 0.95),
+                    "moved": moves.count,
+                    "firstMs": first,
+                    "lastMs": last,
+                    "worst": pct(gaps, 1),
+                    "p95": pct(gaps, 0.95),
+                    "median": pct(gaps, 0.5),
+                    "passes": passes.count,
+                    "busyMs": (passes.reduce(0, +) * 10).rounded() / 10,
+                    "longestPass": ((passes.max() ?? 0) * 10).rounded() / 10,
+                    "cpuMs": ((cpu1 - cpu0) * 10000).rounded() / 10,
+                    "layersMoved": layers.moved,
+                    "layersMovedMax": layers.maxMoved,
+                    "redrawn": layers.redrawn,
+                    "addedLayers": layers.added,
+                    "redrawers": layers.redrawers,
+                    "pageWidths": pageWidths,
+                    "middle": middle,
+                    "track": ticker.tracked,
+                ])
             }
         }
     }
@@ -257,7 +333,8 @@ enum FoldFrames {
         guard let root = window.contentView?.superview, let top = root.layer else { return [:] }
         let height = top.bounds.height
         func flip(_ r: CGRect) -> [Double] {
-            [Double(r.minX), Double(height - r.maxY), Double(r.width), Double(r.height)].map { ($0 * 10).rounded() / 10 }
+            [Double(r.minX), Double(height - r.maxY), Double(r.width), Double(r.height)]
+                .map { ($0 * 10).rounded() / 10 }
         }
         var out: [String: Any] = ["window": flip(top.bounds)]
         if let web = browser.active?.built, var layer = web.layer {
@@ -327,10 +404,18 @@ enum FoldFrames {
             let seen = seen && !layer.isHidden && layer.opacity > 0
             if seen {
                 shown += 1
-                if layer.mask != nil { masks += 1; kinds["mask " + String(describing: type(of: layer)), default: 0] += 1 }
-                if layer.shadowOpacity > 0, layer.shadowPath == nil { shadows += 1; kinds["shadow " + String(describing: type(of: layer)), default: 0] += 1 }
-                if !(layer.filters ?? []).isEmpty || !(layer.backgroundFilters ?? []).isEmpty || layer.compositingFilter != nil {
-                    filters += 1; kinds["filter " + String(describing: type(of: layer)), default: 0] += 1
+                if layer.mask != nil { masks += 1
+                    kinds["mask " + String(describing: type(of: layer)), default: 0] += 1
+                }
+                if layer.shadowOpacity > 0, layer.shadowPath == nil { shadows += 1
+                    kinds["shadow " + String(describing: type(of: layer)), default: 0] += 1
+                }
+                if
+                    !(layer.filters ?? []).isEmpty || !(layer.backgroundFilters ?? []).isEmpty || layer
+                        .compositingFilter != nil
+                {
+                    filters += 1
+                    kinds["filter " + String(describing: type(of: layer)), default: 0] += 1
                 }
                 if layer.masksToBounds, layer.cornerRadius > 0, !(layer.sublayers ?? []).isEmpty { rounded += 1 }
                 let place = layer.convert(layer.bounds, to: top)
@@ -342,9 +427,16 @@ enum FoldFrames {
                 let off = layer.mask != nil || (layer.shadowOpacity > 0 && layer.shadowPath == nil)
                     || !(layer.backgroundFilters ?? []).isEmpty || !(layer.filters ?? []).isEmpty
                 if off {
-                    let what = (layer.mask != nil ? "mask" : "") + (layer.shadowOpacity > 0 ? "shadow\(layer.shadowOpacity)r\(Int(layer.shadowRadius))a\(layer.shadowColor?.alpha ?? -1)" : "")
+                    let what = (layer.mask != nil ? "mask" : "") +
+                        (layer
+                            .shadowOpacity > 0 ?
+                            "shadow\(layer.shadowOpacity)r\(Int(layer.shadowRadius))a\(layer.shadowColor?.alpha ?? -1)" :
+                            "")
                         + (!(layer.filters ?? []).isEmpty || !(layer.backgroundFilters ?? []).isEmpty ? "filter" : "")
-                    apart.append("\(what) \(owner(layer)) \(Int(place.minX)),\(Int(place.minY)) \(Int(place.width))x\(Int(place.height))")
+                    apart
+                        .append(
+                            "\(what) \(owner(layer)) \(Int(place.minX)),\(Int(place.minY)) \(Int(place.width))x\(Int(place.height))"
+                        )
                 }
             }
             for sub in layer.sublayers ?? [] { walk(sub, seen) }
@@ -352,13 +444,39 @@ enum FoldFrames {
         walk(top, true)
         // Pages drawing no ground of their own (PaneStage.backPages): clear,
         // so blended over what is under them, and painted afresh each switch.
-        func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews.flatMap(pages) }
+        func pages(_ view: NSView) -> [WKWebView] { ((view as? WKWebView).map { [$0] } ?? []) + view.subviews
+            .flatMap(pages)
+        }
         let webs = window.contentView.map(pages) ?? []
-        let clearPages = webs.filter { $0.responds(to: NSSelectorFromString("_drawsBackground")) && ($0.value(forKey: "drawsBackground") as? Bool) == false }.count
-        let covers = webs.reduce(0) { $0 + $1.subviews.filter { String(describing: type(of: $0)) == "FoldCover" }.count }
-        return ["clearPages": clearPages, "covers": covers,
-                "webPids": webs.compactMap { $0.responds(to: NSSelectorFromString("_webProcessIdentifier")) ? ($0.value(forKey: "_webProcessIdentifier") as? Int) : nil },
-                "layers": total, "shown": shown, "masks": masks, "shadows": shadows, "filters": filters,
-                "roundedClips": rounded, "outside": outside, "big": big, "clearBig": clearBig, "kinds": kinds, "apart": apart]
+        let clearPages = webs
+            .filter {
+                $0
+                    .responds(to: NSSelectorFromString("_drawsBackground")) &&
+                    ($0.value(forKey: "drawsBackground") as? Bool) ==
+                    false
+            }.count
+        let covers = webs
+            .reduce(0) { $0 + $1.subviews.filter { String(describing: type(of: $0)) == "FoldCover" }.count }
+        return [
+            "clearPages": clearPages,
+            "covers": covers,
+            "webPids": webs
+                .compactMap {
+                    $0
+                        .responds(to: NSSelectorFromString("_webProcessIdentifier")) ?
+                        ($0.value(forKey: "_webProcessIdentifier") as? Int) : nil
+                },
+            "layers": total,
+            "shown": shown,
+            "masks": masks,
+            "shadows": shadows,
+            "filters": filters,
+            "roundedClips": rounded,
+            "outside": outside,
+            "big": big,
+            "clearBig": clearBig,
+            "kinds": kinds,
+            "apart": apart,
+        ]
     }
 }

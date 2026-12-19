@@ -12,8 +12,12 @@ final class GlassPanesTests: XCTestCase {
 
     func testWholeBlurFollowsTheViewsSize() throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: 0, width: 1000, height: 700),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: 0, width: 1000, height: 700),
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let glass = GlassPanes(frame: .zero)

@@ -44,8 +44,11 @@ final class PeekMissionTests: XCTestCase {
         XCTAssertEqual(stacks[0].owner.id, two.id)
         XCTAssertEqual(stacks[0].pages.map(ObjectIdentifier.init), [third].map(ObjectIdentifier.init))
         XCTAssertEqual(stacks[1].owner.id, one.id)
-        XCTAssertEqual(stacks[1].pages.map(ObjectIdentifier.init), [first, second].map(ObjectIdentifier.init),
-                       "the waiting stack keeps its order, bottom first")
+        XCTAssertEqual(
+            stacks[1].pages.map(ObjectIdentifier.init),
+            [first, second].map(ObjectIdentifier.init),
+            "the waiting stack keeps its order, bottom first"
+        )
 
         // Back on the first tab, its stack is the one in front, and the
         // waiting one is listed after it.
@@ -65,11 +68,18 @@ final class PeekMissionTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let stays = browser.prefs.peekStays
         browser.prefs.peekStays = true
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
-                              styleMask: .borderless, backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         defer {
-            window.close(); browser.closeAllPeeks(); browser.closeAll(); browser.prefs.peekStays = stays
+            window.close()
+            browser.closeAllPeeks()
+            browser.closeAll()
+            browser.prefs.peekStays = stays
         }
         window.contentView = NSHostingView(rootView: PeekLayer(browser: browser).frame(width: 1000, height: 700))
         browser.window = window
@@ -112,9 +122,12 @@ final class PeekMissionTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browser.welcoming = false
         browser.newsShowing = false
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         defer {
             ContentView.forget(browser)
@@ -127,10 +140,10 @@ final class PeekMissionTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         let server = try LocalPageServer([
             "/one": .init(type: "text/html", body: """
-                <!doctype html><title>one</title>
-                <a id="out" href="/two" target="_blank"
-                   style="display:block;margin:200px 0 0;width:200px;height:60px">open</a>
-                """),
+            <!doctype html><title>one</title>
+            <a id="out" href="/two" target="_blank"
+               style="display:block;margin:200px 0 0;width:200px;height:60px">open</a>
+            """),
             "/two": .init(type: "text/html", body: "<!doctype html><title>two</title><p>two"),
         ])
         defer { server.stop() }
@@ -142,9 +155,9 @@ final class PeekMissionTests: XCTestCase {
         let first = try XCTUnwrap(browser.peekTab)
         try await settle(first, at: "/one")
         let located = try await first.web.evaluateJavaScript("""
-            (() => { const r = document.getElementById('out').getBoundingClientRect();
-                     return [r.x + r.width / 2, r.y + r.height / 2] })()
-            """) as? [Double]
+        (() => { const r = document.getElementById('out').getBoundingClientRect();
+                 return [r.x + r.width / 2, r.y + r.height / 2] })()
+        """) as? [Double]
         let point = try XCTUnwrap(located)
         XCTAssertTrue(PageHands.click(first.web, at: point))
         for _ in 0..<200 where browser.peekTab === first {
@@ -163,7 +176,9 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         browser.openPeekMission()
         XCTAssertFalse(browser.peekMission)
         XCTAssertTrue(browser.peekStacks.isEmpty)
@@ -173,7 +188,9 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
         let first = try XCTUnwrap(browser.peekTab)
@@ -188,8 +205,11 @@ final class PeekMissionTests: XCTestCase {
 
         XCTAssertFalse(browser.peekMission)
         XCTAssertTrue(browser.peekTab === second)
-        XCTAssertEqual(browser.peekBelow.map(ObjectIdentifier.init), [first, third].map(ObjectIdentifier.init),
-                       "the pages that were over it go under it, their order kept")
+        XCTAssertEqual(
+            browser.peekBelow.map(ObjectIdentifier.init),
+            [first, third].map(ObjectIdentifier.init),
+            "the pages that were over it go under it, their order kept"
+        )
         XCTAssertEqual(browser.peekFrom, tab.id)
         XCTAssertTrue(browser.allPeekPages.contains { $0 === first })
         XCTAssertTrue(browser.allPeekPages.contains { $0 === third })
@@ -229,15 +249,20 @@ final class PeekMissionTests: XCTestCase {
         XCTAssertTrue(browser.peekTab === first)
         XCTAssertEqual(browser.peekBelow.map(ObjectIdentifier.init), [second].map(ObjectIdentifier.init))
         let waiting = try XCTUnwrap(browser.parkedPeeks[two.id])
-        XCTAssertEqual(waiting.map(ObjectIdentifier.init), [third, fourth].map(ObjectIdentifier.init),
-                       "the other tab's stack waits intact")
+        XCTAssertEqual(
+            waiting.map(ObjectIdentifier.init),
+            [third, fourth].map(ObjectIdentifier.init),
+            "the other tab's stack waits intact"
+        )
     }
 
     func testClosingAPeekInTheMissionKeepsTheRestOfItsStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
         let first = try XCTUnwrap(browser.peekTab)
@@ -307,7 +332,9 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
         let first = try XCTUnwrap(browser.peekTab)
@@ -339,8 +366,11 @@ final class PeekMissionTests: XCTestCase {
             browser.peek(URL(string: "https://example.com/\(index)")!, from: owner)
         }
 
-        let layout = PeekMissionLayout(stacks: browser.peekStacks,
-                                       size: CGSize(width: 1280, height: 800), pageRatio: 0.66)
+        let layout = PeekMissionLayout(
+            stacks: browser.peekStacks,
+            size: CGSize(width: 1280, height: 800),
+            pageRatio: 0.66
+        )
         XCTAssertEqual(layout.stacks.count, 3)
         let cards = layout.stacks.compactMap { $0.cards.first }
         XCTAssertEqual(cards.count, 3)
@@ -396,8 +426,10 @@ final class PeekMissionTests: XCTestCase {
         let layout = PeekMissionLayout(stacks: browser.peekStacks, size: size, pageRatio: 0.66)
         XCTAssertEqual(layout.stacks.count, 2)
         XCTAssertEqual(layout.slots.count, 6)
-        XCTAssertTrue(layout.stacks.first { $0.owner === two }?.pages.first === twoTop,
-                      "each stack reads top of the peek first")
+        XCTAssertTrue(
+            layout.stacks.first { $0.owner === two }?.pages.first === twoTop,
+            "each stack reads top of the peek first"
+        )
         XCTAssertTrue(layout.stacks.first { $0.owner === one }?.pages.first === oneTop)
         var placed: [CGRect] = []
         for stack in layout.stacks {
@@ -417,8 +449,10 @@ final class PeekMissionTests: XCTestCase {
         }
         for i in placed.indices {
             for j in placed.indices where j > i {
-                XCTAssertFalse(placed[i].insetBy(dx: 0.5, dy: 0.5).intersects(placed[j].insetBy(dx: 0.5, dy: 0.5)),
-                               "cards do not overlap: \(placed[i]) and \(placed[j])")
+                XCTAssertFalse(
+                    placed[i].insetBy(dx: 0.5, dy: 0.5).intersects(placed[j].insetBy(dx: 0.5, dy: 0.5)),
+                    "cards do not overlap: \(placed[i]) and \(placed[j])"
+                )
             }
         }
         let rowTops = Set(placed.map { ($0.minY * 2).rounded() })
@@ -431,7 +465,9 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let owner = browser.benchOpen(URL(string: "about:blank")!)
         browser.activeID = owner.id
         var top = owner
@@ -455,10 +491,16 @@ final class PeekMissionTests: XCTestCase {
         let cards = try XCTUnwrap(overflowing.stacks.first?.cards)
         XCTAssertEqual(cards.count, 36)
         XCTAssertGreaterThan(overflowing.maxScroll, 0, "the grid scrolls instead of running off the bottom")
-        XCTAssertEqual(overflowing.stacks.first?.header.y, PeekMissionLayout.topSpace,
-                       "an overflowing grid starts at the top for scrolling")
-        XCTAssertGreaterThan(cards.map(\.maxY).max() ?? 0, size.height,
-                             "the lower rows extend past the visible window, to be scrolled to")
+        XCTAssertEqual(
+            overflowing.stacks.first?.header.y,
+            PeekMissionLayout.topSpace,
+            "an overflowing grid starts at the top for scrolling"
+        )
+        XCTAssertGreaterThan(
+            cards.map(\.maxY).max() ?? 0,
+            size.height,
+            "the lower rows extend past the visible window, to be scrolled to"
+        )
         for card in cards {
             XCTAssertGreaterThanOrEqual(card.width, 176 - 0.01, "cards stop shrinking at a readable width")
             XCTAssertGreaterThanOrEqual(card.minX, 0)
@@ -501,9 +543,13 @@ final class PeekMissionTests: XCTestCase {
 
     private func settle(_ tab: Search.Tab, at path: String) async throws {
         for _ in 0..<600 {
-            if tab.painted, !tab.loading, !tab.web.isLoading,
-               let done = try? await tab.web.evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
-               done as? Bool == true { return }
+            if
+                tab.painted,
+                !tab.loading,
+                !tab.web.isLoading,
+                let done = try? await tab.web
+                    .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
+                done as? Bool == true { return }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("the page at \(path) did not finish loading")

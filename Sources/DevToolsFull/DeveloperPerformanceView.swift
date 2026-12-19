@@ -126,13 +126,19 @@ struct DeveloperPerformanceView: View {
         if !profile.network.isEmpty { list.append((track: .network, height: Self.auxiliaryTrackHeight)) }
         if !profile.frames.isEmpty { list.append((track: .frames, height: Self.trackHeight + 18)) }
         if !profile.animations.isEmpty {
-            list.append((track: .animations, height: Self.trackHeight + 4 + CGFloat(max(1, profile.animationRows)) * Self.barHeight))
+            list.append((
+                track: .animations,
+                height: Self.trackHeight + 4 + CGFloat(max(1, profile.animationRows)) * Self.barHeight
+            ))
         }
         if !profile.markers.isEmpty || !profile.pageTimings.isEmpty || !profile.extensionMarkers.isEmpty {
             list.append((track: .timings, height: Self.trackHeight + 18 + CGFloat(profile.timingRows) * Self.barHeight))
         }
         if !profile.interactions.isEmpty {
-            list.append((track: .interactions, height: Self.trackHeight + 4 + CGFloat(max(1, profile.interactionRows)) * Self.barHeight))
+            list.append((
+                track: .interactions,
+                height: Self.trackHeight + 4 + CGFloat(max(1, profile.interactionRows)) * Self.barHeight
+            ))
         }
         if !profile.layoutShifts.isEmpty { list.append((track: .layoutShifts, height: Self.trackHeight + 20)) }
         if !profile.heap.isEmpty { list.append((track: .heap, height: Self.auxiliaryTrackHeight)) }
@@ -146,7 +152,10 @@ struct DeveloperPerformanceView: View {
             } else {
                 group = nil
             }
-            list.append((track: .custom(index), height: Self.trackHeight + 4 + CGFloat(max(1, custom.rows)) * Self.barHeight))
+            list.append((
+                track: .custom(index),
+                height: Self.trackHeight + 4 + CGFloat(max(1, custom.rows)) * Self.barHeight
+            ))
         }
         return list
     }
@@ -224,13 +233,17 @@ struct DeveloperPerformanceView: View {
         }
         .onChange(of: timelineKey) { _, _ in if !session.recordingTimeline { rebuild() } }
         .onChange(of: session.recordingTimeline) { _, recording in
-            if recording { cleared = nil } else { stopAfterLoad = false; rebuild() }
+            if recording { cleared = nil } else { stopAfterLoad = false
+                rebuild()
+            }
         }
         .onChange(of: session.timelineAnnotations) { _, now in annotationsChanged(now) }
         .onChange(of: findQuery) { _, _ in refind(jump: true) }
         .onReceive(loads) { loading in
             guard stopAfterLoad else { return }
-            if loading { sawLoading = true; return }
+            if loading { sawLoading = true
+                return
+            }
             guard sawLoading else { return }
             stopAfterLoad = false
             // As in Chrome, a little of what follows the load is kept.
@@ -251,7 +264,8 @@ struct DeveloperPerformanceView: View {
     }
 
     private var loads: AnyPublisher<Bool, Never> {
-        session.web?.publisher(for: \.isLoading, options: [.new]).eraseToAnyPublisher() ?? Empty<Bool, Never>().eraseToAnyPublisher()
+        session.web?.publisher(for: \.isLoading, options: [.new]).eraseToAnyPublisher() ?? Empty<Bool, Never>()
+            .eraseToAnyPublisher()
     }
 
     // MARK: Toolbar
@@ -263,7 +277,7 @@ struct DeveloperPerformanceView: View {
                 .toggleStyle(.developerCheckbox).font(.system(size: 11))
                 .help("Reduce recording overhead by turning off sampled JavaScript call frames.")
                 .accessibilityIdentifier("developer-performance-disable-js-samples")
-            .disabled(session.recordingTimeline)
+                .disabled(session.recordingTimeline)
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                 Image(systemName: "wifi").font(.system(size: 10)).foregroundStyle(.secondary)
                 Text("Network:").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -296,14 +310,19 @@ struct DeveloperPerformanceView: View {
     private var toolbar: some View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                DeveloperPanelIcon(symbol: "sidebar.left", title: showSidebar ? "Collapse sidebar" : "Expand sidebar",
-                                   active: showSidebar) { showSidebar.toggle() }
+                DeveloperPanelIcon(
+                    symbol: "sidebar.left",
+                    title: showSidebar ? "Collapse sidebar" : "Expand sidebar",
+                    active: showSidebar
+                ) { showSidebar.toggle() }
                     .disabled(session.recordingTimeline || profile.isEmpty)
                     .accessibilityIdentifier("developer-performance-sidebar-toggle")
                 Divider().frame(height: 16).padding(.horizontal, 2)
-                DeveloperPanelIcon(symbol: session.recordingTimeline ? "stop.circle.fill" : "record.circle",
-                                   title: session.recordingTimeline ? "Stop (⌘E)" : "Record (⌘E)",
-                                   active: session.recordingTimeline) { record() }
+                DeveloperPanelIcon(
+                    symbol: session.recordingTimeline ? "stop.circle.fill" : "record.circle",
+                    title: session.recordingTimeline ? "Stop (⌘E)" : "Record (⌘E)",
+                    active: session.recordingTimeline
+                ) { record() }
                     .accessibilityIdentifier("developer-performance-record")
                 DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Start profiling and reload page (⇧⌘E)") {
                     reloadAndRecord()
@@ -346,15 +365,23 @@ struct DeveloperPerformanceView: View {
                     .accessibilityIdentifier("developer-performance-dim-third-parties")
                 Divider().frame(height: 16).padding(.horizontal, 2)
                 if !profile.isEmpty && !session.recordingTimeline {
-                    Text("\(DeveloperPerformanceRuler.label(window.lower)) – \(DeveloperPerformanceRuler.label(window.upper))")
-                        .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                    DeveloperPanelIcon(symbol: "arrow.up.left.and.arrow.down.right", title: "Show the whole recording") {
+                    Text(
+                        "\(DeveloperPerformanceRuler.label(window.lower)) – \(DeveloperPerformanceRuler.label(window.upper))"
+                    )
+                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                    DeveloperPanelIcon(
+                        symbol: "arrow.up.left.and.arrow.down.right",
+                        title: "Show the whole recording"
+                    ) {
                         window = breadcrumbs.select(0)
                     }
                 }
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "gearshape", title: captureSettingsShown ? "Hide capture settings" : "Capture settings",
-                                   active: captureSettingsShown || jsSamplesDisabled || session.throttle != .unrestricted) {
+                DeveloperPanelIcon(
+                    symbol: "gearshape",
+                    title: captureSettingsShown ? "Hide capture settings" : "Capture settings",
+                    active: captureSettingsShown || jsSamplesDisabled || session.throttle != .unrestricted
+                ) {
                     captureSettingsShown.toggle()
                 }
                 .accessibilityIdentifier("developer-performance-capture-settings")
@@ -378,7 +405,10 @@ struct DeveloperPerformanceView: View {
         if session.recordingTimeline {
             VStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text(stopAfterLoad ? "Recording the page load…" : "Recording…").font(.system(size: 13, weight: .semibold))
+                Text(stopAfterLoad ? "Recording the page load…" : "Recording…").font(.system(
+                    size: 13,
+                    weight: .semibold
+                ))
                 Text("\(session.timeline.count) events").monospacedDigit().foregroundStyle(.secondary)
                 Button("Stop") { record() }
             }
@@ -389,8 +419,14 @@ struct DeveloperPerformanceView: View {
                     DeveloperLiveMetricsView(session: session)
                         .padding(.bottom, 10)
                     landing("record.circle", "Click Record or press ⌘E to start a new recording.")
-                    landing("arrow.clockwise", "Click Start profiling and reload page or press ⇧⌘E to record the page load.")
-                    landing("arrow.up.to.line", "Click Load profile or press ⌘O to open a saved profile, from Search or Chrome.")
+                    landing(
+                        "arrow.clockwise",
+                        "Click Start profiling and reload page or press ⇧⌘E to record the page load."
+                    )
+                    landing(
+                        "arrow.up.to.line",
+                        "Click Load profile or press ⌘O to open a saved profile, from Search or Chrome."
+                    )
                     HStack {
                         Button("Record") { record() }
                         Button("Record and reload") { reloadAndRecord() }
@@ -405,13 +441,16 @@ struct DeveloperPerformanceView: View {
             HStack(spacing: 0) {
                 if showSidebar {
                     DeveloperPerformanceSidebar(
-                        insights: insights, annotations: session.timelineAnnotations,
-                        open: $openInsight, hovered: $hoveredInsight,
+                        insights: insights,
+                        annotations: session.timelineAnnotations,
+                        open: $openInsight,
+                        hovered: $hoveredInsight,
                         chooseInsight: { chooseInsight($0) },
                         chooseRow: { chooseRow($0, $1) },
                         showAnnotation: { show($0.range) },
-                        deleteAnnotation: { session.removeTimelineAnnotation($0) })
-                        .frame(width: 270)
+                        deleteAnnotation: { session.removeTimelineAnnotation($0) }
+                    )
+                    .frame(width: 270)
                     Divider()
                 }
                 timeline
@@ -419,14 +458,18 @@ struct DeveloperPerformanceView: View {
         }
     }
 
-
     private var timeline: some View {
         VSplitView {
             VStack(spacing: 0) {
                 if findShown {
-                    DeveloperPerformanceFindBar(query: $findQuery, current: findIndex, count: findMatches.count,
-                                                focusRequest: findFocus, step: { stepFind(backwards: $0) },
-                                                close: { closeFind() })
+                    DeveloperPerformanceFindBar(
+                        query: $findQuery,
+                        current: findIndex,
+                        count: findMatches.count,
+                        focusRequest: findFocus,
+                        step: { stepFind(backwards: $0) },
+                        close: { closeFind() }
+                    )
                 }
                 if breadcrumbs.crumbs.count > 1 {
                     breadcrumbBar
@@ -448,16 +491,28 @@ struct DeveloperPerformanceView: View {
                 flame
             }
             .frame(minHeight: 150, idealHeight: 280)
-            DeveloperPerformanceDetails(session: session, profile: profile, range: window.range,
-                                        selected: selected.flatMap { profile.events.indices.contains($0) ? profile.events[$0] : nil },
-                                        shift: selectedShift.flatMap { profile.layoutShifts.indices.contains($0) ? $0 : nil },
-                                        custom: selectedCustom.flatMap { profile.customSummary($0) },
-                                        choose: { selected = $0; selectedShift = nil; selectedCustom = nil },
-                                        reveal: { index, node in
-                                            DeveloperLiveMetricsModel.model(for: session).revealShiftNode(index: index, node: node)
-                                        })
-                .equatable()
-                .frame(minHeight: 110, idealHeight: 200)
+            DeveloperPerformanceDetails(
+                session: session,
+                profile: profile,
+                range: window.range,
+                selected: selected
+                    .flatMap { profile.events.indices.contains($0) ? profile.events[$0] : nil },
+                shift: selectedShift
+                    .flatMap { profile.layoutShifts.indices.contains($0) ? $0 : nil },
+                custom: selectedCustom.flatMap { profile.customSummary($0) },
+                choose: { selected = $0
+                    selectedShift = nil
+                    selectedCustom = nil
+                },
+                reveal: { index, node in
+                    DeveloperLiveMetricsModel.model(for: session).revealShiftNode(
+                        index: index,
+                        node: node
+                    )
+                }
+            )
+            .equatable()
+            .frame(minHeight: 110, idealHeight: 200)
         }
     }
 
@@ -487,8 +542,10 @@ struct DeveloperPerformanceView: View {
                         .monospacedDigit()
                         .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(active ? DeveloperToolsStyle.tint.opacity(0.14) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 3))
+                        .background(
+                            active ? DeveloperToolsStyle.tint.opacity(0.14) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 3)
+                        )
                         .accessibilityIdentifier("developer-performance-breadcrumb-\(index)")
                 }
             }
@@ -510,12 +567,19 @@ struct DeveloperPerformanceView: View {
                     let lower = CGFloat(window.lower / total) * size.width
                     let upper = CGFloat(window.upper / total) * size.width
                     let shade = Color.black.opacity(0.12)
-                    context.fill(Path(CGRect(x: 0, y: 0, width: max(0, lower), height: size.height)), with: .color(shade))
-                    context.fill(Path(CGRect(x: upper, y: 0, width: max(0, size.width - upper), height: size.height)),
-                                 with: .color(shade))
+                    context.fill(
+                        Path(CGRect(x: 0, y: 0, width: max(0, lower), height: size.height)),
+                        with: .color(shade)
+                    )
+                    context.fill(
+                        Path(CGRect(x: upper, y: 0, width: max(0, size.width - upper), height: size.height)),
+                        with: .color(shade)
+                    )
                     for x in [lower, upper] {
-                        context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)),
-                                     with: .color(DeveloperToolsStyle.tint))
+                        context.fill(
+                            Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)),
+                            with: .color(DeveloperToolsStyle.tint)
+                        )
                     }
                 }
                 .allowsHitTesting(false)
@@ -526,14 +590,25 @@ struct DeveloperPerformanceView: View {
                 if overviewDrag == nil {
                     let lowerX = window.lower / total * width, upperX = window.upper / total * width
                     let startX = Double(value.startLocation.x)
-                    overviewDrag = OverviewDrag(grab: DeveloperOverviewDrag.grab(atX: startX, lowerX: lowerX,
-                                                                                 upperX: upperX),
-                                                original: window, from: time(value.startLocation.x))
+                    overviewDrag = OverviewDrag(
+                        grab: DeveloperOverviewDrag.grab(
+                            atX: startX,
+                            lowerX: lowerX,
+                            upperX: upperX
+                        ),
+                        original: window,
+                        from: time(value.startLocation.x)
+                    )
                 }
                 guard let drag = overviewDrag else { return }
                 if drag.grab == .choose, abs(value.translation.width) < 3 { return }
-                window = DeveloperOverviewDrag.window(drag.grab, original: drag.original, from: drag.from,
-                                                      to: time(value.location.x), bounds: profile.bounds)
+                window = DeveloperOverviewDrag.window(
+                    drag.grab,
+                    original: drag.original,
+                    from: drag.from,
+                    to: time(value.location.x),
+                    bounds: profile.bounds
+                )
             }.onEnded { _ in
                 // A range chosen or resized is a breadcrumb, as Chrome adds one.
                 if let drag = overviewDrag, drag.original != window { breadcrumbs.push(window) }
@@ -544,15 +619,21 @@ struct DeveloperPerformanceView: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Recording overview")
-        .accessibilityValue("\(DeveloperPerformanceRuler.label(window.lower)) to \(DeveloperPerformanceRuler.label(window.upper))")
+        .accessibilityValue(
+            "\(DeveloperPerformanceRuler.label(window.lower)) to \(DeveloperPerformanceRuler.label(window.upper))"
+        )
     }
 
     /// Chrome's screenshot under the pointer, enlarged below the overview.
     @ViewBuilder private var hoverShot: some View {
         GeometryReader { geometry in
-            if let point = overviewHover, !profile.screenshots.isEmpty,
-               let shot = profile.screenshot(at: Double(point.x / max(geometry.size.width, 1)) * profile.bounds.upperBound),
-               let image = shot.image {
+            if
+                let point = overviewHover,
+                !profile.screenshots.isEmpty,
+                let shot = profile
+                    .screenshot(at: Double(point.x / max(geometry.size.width, 1)) * profile.bounds.upperBound),
+                let image = shot.image
+            {
                 let height: CGFloat = 180
                 let width = height * image.size.width / max(image.size.height, 1)
                 VStack(alignment: .leading, spacing: 2) {
@@ -563,8 +644,10 @@ struct DeveloperPerformanceView: View {
                 .padding(4)
                 .background(DeveloperToolsStyle.raised, in: RoundedRectangle(cornerRadius: 4))
                 .shadow(radius: 3)
-                .offset(x: min(max(0, point.x - width / 2), max(0, geometry.size.width - width - 8)),
-                        y: geometry.size.height + 4)
+                .offset(
+                    x: min(max(0, point.x - width / 2), max(0, geometry.size.width - width - 8)),
+                    y: geometry.size.height + 4
+                )
                 .allowsHitTesting(false)
             }
         }
@@ -595,14 +678,17 @@ struct DeveloperPerformanceView: View {
                     flameFocused = true
                 })
                 .contextMenu { entryMenu }
-                .simultaneousGesture(DragGesture(minimumDistance: 4).onChanged { value in
-                    // Dragging pans, as in Chrome's flame chart.
-                    let start = flameDrag ?? FlameDrag(window: window, offset: offset)
-                    flameDrag = start
-                    let delta = -Double(value.translation.width) / max(Double(flameSize.width), 1) * start.window.span
-                    window = start.window.panned(by: delta, in: profile.bounds)
-                    offset = clampedOffset(start.offset - value.translation.height)
-                }.onEnded { _ in flameDrag = nil })
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 4).onChanged { value in
+                        // Dragging pans, as in Chrome's flame chart.
+                        let start = flameDrag ?? FlameDrag(window: window, offset: offset)
+                        flameDrag = start
+                        let delta = -Double(value.translation.width) / max(Double(flameSize.width), 1) * start.window
+                            .span
+                        window = start.window.panned(by: delta, in: profile.bounds)
+                        offset = clampedOffset(start.offset - value.translation.height)
+                    }.onEnded { _ in flameDrag = nil }
+                )
                 .onAppear { flameSize = geometry.size }
                 .onChange(of: geometry.size) { _, size in
                     flameSize = size
@@ -643,22 +729,38 @@ struct DeveloperPerformanceView: View {
     private func draw(in context: inout GraphicsContext, size: CGSize) {
         let width = Double(size.width)
         let ruler = Self.rulerHeight, row = Self.rowHeight
-        context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: ruler)), with: .color(DeveloperToolsStyle.chrome))
+        context.fill(
+            Path(CGRect(x: 0, y: 0, width: size.width, height: ruler)),
+            with: .color(DeveloperToolsStyle.chrome)
+        )
         for tick in DeveloperPerformanceRuler.ticks(in: window, width: width) {
             let x = CGFloat(window.x(tick, width: width))
-            context.fill(Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)), with: .color(DeveloperToolsStyle.rule))
-            context.draw(Text(DeveloperPerformanceRuler.label(tick)).font(.system(size: 9)).foregroundColor(.secondary),
-                         at: CGPoint(x: x + 3, y: ruler / 2), anchor: .leading)
+            context.fill(
+                Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)),
+                with: .color(DeveloperToolsStyle.rule)
+            )
+            context.draw(
+                Text(DeveloperPerformanceRuler.label(tick)).font(.system(size: 9)).foregroundColor(.secondary),
+                at: CGPoint(x: x + 3, y: ruler / 2),
+                anchor: .leading
+            )
         }
         let mainTop = drawAuxiliaryTracks(in: &context, width: size.width, from: ruler + annotationHeight)
         // Main's header stays put as its lanes scroll.
-        context.fill(Path(CGRect(x: 0, y: mainTop, width: size.width, height: Self.trackHeight)),
-                     with: .color(DeveloperToolsStyle.chrome))
-        context.fill(Path(CGRect(x: 0, y: mainTop + Self.trackHeight - 0.5, width: size.width, height: 0.5)),
-                     with: .color(DeveloperToolsStyle.rule))
+        context.fill(
+            Path(CGRect(x: 0, y: mainTop, width: size.width, height: Self.trackHeight)),
+            with: .color(DeveloperToolsStyle.chrome)
+        )
+        context.fill(
+            Path(CGRect(x: 0, y: mainTop + Self.trackHeight - 0.5, width: size.width, height: 0.5)),
+            with: .color(DeveloperToolsStyle.rule)
+        )
         let page = session.address.map { " — " + $0.absoluteString } ?? ""
-        context.draw(Text("Main" + page).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary),
-                     at: CGPoint(x: 8, y: mainTop + Self.trackHeight / 2), anchor: .leading)
+        context.draw(
+            Text("Main" + page).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary),
+            at: CGPoint(x: 8, y: mainTop + Self.trackHeight / 2),
+            anchor: .leading
+        )
         let top = lanesTop
         let first = max(0, Int(offset / row)), last = Int((offset + size.height - top) / row)
         var lanes = context
@@ -667,11 +769,16 @@ struct DeveloperPerformanceView: View {
         let highlighted = Set(insight?.events ?? [])
         let found: Set<Int> = findShown ? findMatchSet : []
         for event in profile.shown where !event.isHidden && event.row >= first && event.row <= last
-            && event.end >= window.lower && event.start <= window.upper {
+            && event.end >= window.lower && event.start <= window.upper
+        {
             let left = CGFloat(max(-1, window.x(event.start, width: width)))
             let right = CGFloat(min(width + 1, window.x(event.end, width: width)))
-            let rect = CGRect(x: left, y: top + CGFloat(event.row) * row - offset,
-                              width: max(1, right - left), height: row - 1)
+            let rect = CGRect(
+                x: left,
+                y: top + CGFloat(event.row) * row - offset,
+                width: max(1, right - left),
+                height: row - 1
+            )
             var color = event.category.color
             let dim = dimThirdParties && thirdParty.contains(event.id)
             if dim { color = Self.dimmedColor }
@@ -681,7 +788,10 @@ struct DeveloperPerformanceView: View {
                 // A long task: what ran past 50 ms striped red, as Chrome marks it.
                 let over = CGFloat(window.x(event.start + DeveloperPerformanceProfile.longTask, width: width))
                 let from = max(rect.minX, over)
-                Self.overrun(&lanes, CGRect(x: from, y: rect.minY, width: max(0, rect.maxX - from), height: rect.height))
+                Self.overrun(
+                    &lanes,
+                    CGRect(x: from, y: rect.minY, width: max(0, rect.maxX - from), height: rect.height)
+                )
             }
             if highlighted.contains(event.id) {
                 lanes.stroke(Path(rect.insetBy(dx: 0.5, dy: 0.5)), with: .color(Self.insightColor), lineWidth: 2)
@@ -692,7 +802,11 @@ struct DeveloperPerformanceView: View {
                 lanes.stroke(Path(rect.insetBy(dx: 0.5, dy: 0.5)), with: .color(Self.findColor), lineWidth: 1.5)
             }
             if selected == event.id {
-                lanes.stroke(Path(rect.insetBy(dx: 0.75, dy: 0.75)), with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
+                lanes.stroke(
+                    Path(rect.insetBy(dx: 0.75, dy: 0.75)),
+                    with: .color(DeveloperToolsStyle.tint),
+                    lineWidth: 1.5
+                )
             }
             let decorated = event.hidesChildren && rect.width > 8
             if decorated {
@@ -707,11 +821,18 @@ struct DeveloperPerformanceView: View {
             }
             if rect.width > 28 {
                 var label = lanes
-                label.clip(to: Path(CGRect(x: rect.minX + 3, y: rect.minY,
-                                           width: max(0, rect.width - 6 - (decorated ? 8 : 0)), height: rect.height)))
-                label.draw(Text(event.detail.map { "\(event.title) · \($0)" } ?? event.title)
-                    .font(.system(size: 10)).foregroundColor(.black.opacity(dim ? 0.45 : 0.82)),
-                           at: CGPoint(x: rect.minX + 3, y: rect.midY), anchor: .leading)
+                label.clip(to: Path(CGRect(
+                    x: rect.minX + 3,
+                    y: rect.minY,
+                    width: max(0, rect.width - 6 - (decorated ? 8 : 0)),
+                    height: rect.height
+                )))
+                label.draw(
+                    Text(event.detail.map { "\(event.title) · \($0)" } ?? event.title)
+                        .font(.system(size: 10)).foregroundColor(.black.opacity(dim ? 0.45 : 0.82)),
+                    at: CGPoint(x: rect.minX + 3, y: rect.midY),
+                    anchor: .leading
+                )
             }
         }
         drawLinks(in: &lanes, width: width, top: top)
@@ -723,8 +844,12 @@ struct DeveloperPerformanceView: View {
     private func entryRect(_ event: DeveloperPerformanceEvent, width: Double, top: CGFloat) -> CGRect {
         let left = CGFloat(window.x(event.start, width: width))
         let right = CGFloat(window.x(event.end, width: width))
-        return CGRect(x: left, y: top + CGFloat(event.row) * Self.rowHeight - offset,
-                      width: max(1, right - left), height: Self.rowHeight - 1)
+        return CGRect(
+            x: left,
+            y: top + CGFloat(event.row) * Self.rowHeight - offset,
+            width: max(1, right - left),
+            height: Self.rowHeight - 1
+        )
     }
 
     /// Chrome's entries links: an arrow from the end of one entry to the
@@ -734,8 +859,12 @@ struct DeveloperPerformanceView: View {
             let from = profile.shown[link.from], to = profile.shown[link.to]
             guard !from.isHidden, !to.isHidden else { continue }
             let start = entryRect(from, width: width, top: top), end = entryRect(to, width: width, top: top)
-            Self.arrow(&context, from: CGPoint(x: start.maxX, y: start.midY), to: CGPoint(x: end.minX, y: end.midY),
-                       dashed: false)
+            Self.arrow(
+                &context,
+                from: CGPoint(x: start.maxX, y: start.midY),
+                to: CGPoint(x: end.minX, y: end.midY),
+                dashed: false
+            )
         }
         if let linkingFrom, profile.shown.indices.contains(linkingFrom), let pointer {
             let start = entryRect(profile.shown[linkingFrom], width: width, top: top)
@@ -747,8 +876,11 @@ struct DeveloperPerformanceView: View {
         let bend = max(16, abs(end.x - start.x) / 3)
         var path = Path()
         path.move(to: start)
-        path.addCurve(to: end, control1: CGPoint(x: start.x + bend, y: start.y),
-                      control2: CGPoint(x: end.x - bend, y: end.y))
+        path.addCurve(
+            to: end,
+            control1: CGPoint(x: start.x + bend, y: start.y),
+            control2: CGPoint(x: end.x - bend, y: end.y)
+        )
         context.stroke(path, with: .color(linkColor), style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [4, 3] : []))
         var head = Path()
         head.move(to: CGPoint(x: end.x - 7, y: end.y - 4))
@@ -756,8 +888,10 @@ struct DeveloperPerformanceView: View {
         head.addLine(to: CGPoint(x: end.x - 7, y: end.y + 4))
         head.closeSubpath()
         context.fill(head, with: .color(linkColor))
-        context.fill(Path(ellipseIn: CGRect(x: start.x - 2.5, y: start.y - 2.5, width: 5, height: 5)),
-                     with: .color(linkColor))
+        context.fill(
+            Path(ellipseIn: CGRect(x: start.x - 2.5, y: start.y - 2.5, width: 5, height: 5)),
+            with: .color(linkColor)
+        )
     }
 
     /// An insight's ranges as bands down the tracks and lanes, as Chrome
@@ -765,14 +899,18 @@ struct DeveloperPerformanceView: View {
     private func drawInsight(_ insight: DeveloperPerformanceInsight, in context: inout GraphicsContext, size: CGSize) {
         let width = Double(size.width)
         let top = Self.rulerHeight
-        for range in insight.ranges.prefix(300) where range.upperBound >= window.lower && range.lowerBound <= window.upper {
+        for range in insight.ranges.prefix(300)
+            where range.upperBound >= window.lower && range.lowerBound <= window.upper
+        {
             let left = CGFloat(max(-2, window.x(range.lowerBound, width: width)))
             let right = CGFloat(min(width + 2, window.x(range.upperBound, width: width)))
             let band = CGRect(x: left, y: top, width: max(2, right - left), height: max(0, size.height - top))
             context.fill(Path(band), with: .color(Self.insightColor.opacity(0.12)))
             for x in [band.minX, band.maxX] {
-                context.fill(Path(CGRect(x: x - 0.5, y: top, width: 1, height: band.height)),
-                             with: .color(Self.insightColor.opacity(0.7)))
+                context.fill(
+                    Path(CGRect(x: x - 0.5, y: top, width: 1, height: band.height)),
+                    with: .color(Self.insightColor.opacity(0.7))
+                )
             }
         }
     }
@@ -788,8 +926,11 @@ struct DeveloperPerformanceView: View {
                     context.fill(Path(bar), with: .color(DeveloperToolsStyle.tint))
                     var label = context
                     label.clip(to: Path(CGRect(x: x, y: 0, width: max(0, size.width - x), height: size.height)))
-                    label.draw(Text(annotation.label).font(.system(size: 10, weight: .medium)).foregroundColor(.primary),
-                               at: CGPoint(x: x + 4, y: (size.height - 3) / 2), anchor: .leading)
+                    label.draw(
+                        Text(annotation.label).font(.system(size: 10, weight: .medium)).foregroundColor(.primary),
+                        at: CGPoint(x: x + 4, y: (size.height - 3) / 2),
+                        anchor: .leading
+                    )
                 }
             }
             .frame(height: annotationHeight)
@@ -827,32 +968,51 @@ struct DeveloperPerformanceView: View {
     /// children, and undoing it.
     @ViewBuilder private var entryMenu: some View {
         if let id = hovered, profile.shown.indices.contains(id), !profile.shown[id].isHidden {
-            Button("Hide function") { profile.hideFunction(id); afterHide() }
-            Button("Hide children") { profile.hideChildren(id); afterHide() }
-                .disabled(!profile.canHideChildren(id))
-            Button("Hide repeating children") { profile.hideRepeatingChildren(id); afterHide() }
-                .disabled(!profile.canHideRepeatingChildren(id))
-            Button("Reset children") { profile.resetChildren(id); afterHide() }
-                .disabled(!profile.canResetChildren(id))
+            Button("Hide function") { profile.hideFunction(id)
+                afterHide()
+            }
+            Button("Hide children") { profile.hideChildren(id)
+                afterHide()
+            }
+            .disabled(!profile.canHideChildren(id))
+            Button("Hide repeating children") { profile.hideRepeatingChildren(id)
+                afterHide()
+            }
+            .disabled(!profile.canHideRepeatingChildren(id))
+            Button("Reset children") { profile.resetChildren(id)
+                afterHide()
+            }
+            .disabled(!profile.canResetChildren(id))
             Divider()
             // Chrome's entries link: this entry, then a click on the other.
-            Button("Link entries") { linkingFrom = id; flameFocused = true }
-                .disabled(session.timelineAnnotations.count >= 256)
+            Button("Link entries") { linkingFrom = id
+                flameFocused = true
+            }
+            .disabled(session.timelineAnnotations.count >= 256)
             Divider()
         }
-        Button("Reset trace") { profile.resetTrace(); afterHide() }
-            .disabled(profile.hides.isEmpty)
+        Button("Reset trace") { profile.resetTrace()
+            afterHide()
+        }
+        .disabled(profile.hides.isEmpty)
     }
 
     /// After a hide: what's selected or hovered may have merged away.
     private func afterHide() {
-        if let selected, profile.shown.indices.contains(selected), profile.shown[selected].isHidden { self.selected = nil }
+        if
+            let selected,
+            profile.shown.indices.contains(selected),
+            profile.shown[selected].isHidden { self.selected = nil }
         hovered = nil
         offset = clampedOffset(offset)
         if findShown { refind(jump: false) }
     }
 
-    private func drawAuxiliaryTracks(in context: inout GraphicsContext, width: CGFloat, from start: CGFloat) -> CGFloat {
+    private func drawAuxiliaryTracks(
+        in context: inout GraphicsContext,
+        width: CGFloat,
+        from start: CGFloat
+    ) -> CGFloat {
         var y = start
         for entry in tracks {
             let height: CGFloat = entry.height
@@ -877,13 +1037,20 @@ struct DeveloperPerformanceView: View {
                 drawLayoutShiftsTrack(in: &context, width: width, y: y)
             case .heap:
                 let maximum = max(1, profile.heap.map(\.bytes).max() ?? 0)
-                trackHeader("JS heap size (\(DeveloperFormat.bytes(maximum)) max)", in: &context, width: width,
-                            y: y, height: height)
+                trackHeader(
+                    "JS heap size (\(DeveloperFormat.bytes(maximum)) max)",
+                    in: &context,
+                    width: width,
+                    y: y,
+                    height: height
+                )
                 let graph = CGRect(x: 0, y: y + Self.trackHeight, width: width, height: height - Self.trackHeight)
                 var line = Path()
                 for (index, point) in profile.heap.enumerated() {
-                    let position = CGPoint(x: window.x(point.time, width: width),
-                                           y: graph.maxY - 3 - (graph.height - 6) * point.bytes / maximum)
+                    let position = CGPoint(
+                        x: window.x(point.time, width: width),
+                        y: graph.maxY - 3 - (graph.height - 6) * point.bytes / maximum
+                    )
                     if profile.heap.count == 1 {
                         line.addEllipse(in: CGRect(x: position.x - 1, y: position.y - 1, width: 2, height: 2))
                     } else if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
@@ -893,8 +1060,13 @@ struct DeveloperPerformanceView: View {
                 clipped.stroke(line, with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
             case .cpu:
                 let busiest = profile.cpu.map(\.usage).max() ?? 0
-                trackHeader("CPU (\(DeveloperPerformanceCPU.percent(busiest)) max)", in: &context, width: width,
-                            y: y, height: height)
+                trackHeader(
+                    "CPU (\(DeveloperPerformanceCPU.percent(busiest)) max)",
+                    in: &context,
+                    width: width,
+                    y: y,
+                    height: height
+                )
                 let graph = CGRect(x: 0, y: y + Self.trackHeight, width: width, height: height - Self.trackHeight - 1)
                 var clipped = context
                 clipped.clip(to: Path(graph))
@@ -905,8 +1077,13 @@ struct DeveloperPerformanceView: View {
             case .custom(let index):
                 guard profile.customTracks.indices.contains(index) else { break }
                 let custom = profile.customTracks[index]
-                trackHeader(custom.group == nil ? custom.name : "    " + custom.name, in: &context, width: width,
-                            y: y, height: height)
+                trackHeader(
+                    custom.group == nil ? custom.name : "    " + custom.name,
+                    in: &context,
+                    width: width,
+                    y: y,
+                    height: height
+                )
                 drawCustomTrack(index, in: &context, width: width, y: y)
             }
             y += height
@@ -915,12 +1092,26 @@ struct DeveloperPerformanceView: View {
     }
 
     /// A track's title bar, and the rule under the track.
-    private func trackHeader(_ title: String, in context: inout GraphicsContext, width: CGFloat, y: CGFloat,
-                             height: CGFloat) {
-        context.fill(Path(CGRect(x: 0, y: y, width: width, height: Self.trackHeight)), with: .color(DeveloperToolsStyle.chrome))
-        context.draw(Text(title).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary),
-                     at: CGPoint(x: 8, y: y + Self.trackHeight / 2), anchor: .leading)
-        context.fill(Path(CGRect(x: 0, y: y + height - 0.5, width: width, height: 0.5)), with: .color(DeveloperToolsStyle.rule))
+    private func trackHeader(
+        _ title: String,
+        in context: inout GraphicsContext,
+        width: CGFloat,
+        y: CGFloat,
+        height: CGFloat
+    ) {
+        context.fill(
+            Path(CGRect(x: 0, y: y, width: width, height: Self.trackHeight)),
+            with: .color(DeveloperToolsStyle.chrome)
+        )
+        context.draw(
+            Text(title).font(.system(size: 10, weight: .semibold)).foregroundColor(.secondary),
+            at: CGPoint(x: 8, y: y + Self.trackHeight / 2),
+            anchor: .leading
+        )
+        context.fill(
+            Path(CGRect(x: 0, y: y + height - 0.5, width: width, height: 0.5)),
+            with: .color(DeveloperToolsStyle.rule)
+        )
     }
 
     /// Where a stretch of time starts and ends across the track, a point
@@ -930,13 +1121,21 @@ struct DeveloperPerformanceView: View {
     }
 
     /// A bar's name inside it, when it has room for one.
-    private static func trackLabel(_ text: String, in rect: CGRect, context: GraphicsContext, size: CGFloat = 9,
-                                   color: Color = .black.opacity(0.82)) {
+    private static func trackLabel(
+        _ text: String,
+        in rect: CGRect,
+        context: GraphicsContext,
+        size: CGFloat = 9,
+        color: Color = .black.opacity(0.82)
+    ) {
         guard rect.width > 24 else { return }
         var clipped = context
         clipped.clip(to: Path(rect.insetBy(dx: 2, dy: 0)))
-        clipped.draw(Text(text).font(.system(size: size)).foregroundColor(color),
-                     at: CGPoint(x: rect.minX + 3, y: rect.midY), anchor: .leading)
+        clipped.draw(
+            Text(text).font(.system(size: size)).foregroundColor(color),
+            at: CGPoint(x: rect.minX + 3, y: rect.midY),
+            anchor: .leading
+        )
     }
 
     private func drawNetworkTrack(in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
@@ -948,14 +1147,19 @@ struct DeveloperPerformanceView: View {
             let left: CGFloat = max(0, window.x(bar.start, width: width))
             let right: CGFloat = min(width, window.x(bar.end, width: width))
             let barY: CGFloat = y + Self.trackHeight + CGFloat(row) * 9 + 2
-            context.fill(Path(CGRect(x: left, y: barY, width: max(1, right - left), height: 7)),
-                         with: .color(DeveloperPerformanceCategory.loading.color))
+            context.fill(
+                Path(CGRect(x: left, y: barY, width: max(1, right - left), height: 7)),
+                with: .color(DeveloperPerformanceCategory.loading.color)
+            )
             if right - left > 30 {
                 var named = context
                 named.clip(to: Path(CGRect(x: left + 2, y: barY, width: right - left - 4, height: 7)))
                 let file = URL(string: bar.url)?.lastPathComponent ?? bar.url
-                named.draw(Text(file).font(.system(size: 7)).foregroundColor(.black.opacity(0.8)),
-                           at: CGPoint(x: left + 2, y: barY + 3.5), anchor: .leading)
+                named.draw(
+                    Text(file).font(.system(size: 7)).foregroundColor(.black.opacity(0.8)),
+                    at: CGPoint(x: left + 2, y: barY + 3.5),
+                    anchor: .leading
+                )
             }
         }
     }
@@ -972,7 +1176,11 @@ struct DeveloperPerformanceView: View {
             context.fill(Path(rect), with: .color(fill))
             context.stroke(Path(rect), with: .color(DeveloperToolsStyle.rule), lineWidth: 0.5)
             if selected == id {
-                context.stroke(Path(rect.insetBy(dx: 0.75, dy: 0.75)), with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
+                context.stroke(
+                    Path(rect.insetBy(dx: 0.75, dy: 0.75)),
+                    with: .color(DeveloperToolsStyle.tint),
+                    lineWidth: 1.5
+                )
             }
             Self.trackLabel(DeveloperPerformanceRuler.label(frame.duration), in: rect, context: context)
         }
@@ -981,12 +1189,21 @@ struct DeveloperPerformanceView: View {
     private func drawAnimationsTrack(in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         for bar in profile.animations where bar.end >= window.lower && bar.start <= window.upper {
             let (left, right) = trackSpan(bar.start, bar.end, width: width)
-            let rect = CGRect(x: left, y: y + Self.trackHeight + 2 + CGFloat(bar.row) * Self.barHeight,
-                              width: max(2, right - left), height: Self.barHeight - 2)
+            let rect = CGRect(
+                x: left,
+                y: y + Self.trackHeight + 2 + CGFloat(bar.row) * Self.barHeight,
+                width: max(2, right - left),
+                height: Self.barHeight - 2
+            )
             // The delay lighter, as Chrome draws an animation's.
             let (_, delayEnd) = trackSpan(bar.start, bar.activeStart, width: width)
             let activeStart: CGFloat = max(rect.minX, delayEnd)
-            let active = CGRect(x: activeStart, y: rect.minY, width: max(0, rect.maxX - activeStart), height: rect.height)
+            let active = CGRect(
+                x: activeStart,
+                y: rect.minY,
+                width: max(0, rect.maxX - activeStart),
+                height: rect.height
+            )
             let opacity: Double = bar.state == "canceled" ? 0.5 : 0.85
             context.fill(Path(rect), with: .color(Self.animationColor.opacity(0.3)))
             context.fill(Path(active), with: .color(Self.animationColor.opacity(opacity)))
@@ -998,7 +1215,8 @@ struct DeveloperPerformanceView: View {
         let chipY: CGFloat = y + Self.trackHeight + 1
         for marker in profile.markers where marker.start >= window.lower && marker.start <= window.upper {
             let x = CGFloat(window.x(marker.start, width: width))
-            let text = context.resolve(Text(marker.kind).font(.system(size: 9, weight: .semibold)).foregroundColor(.white))
+            let text = context
+                .resolve(Text(marker.kind).font(.system(size: 9, weight: .semibold)).foregroundColor(.white))
             let size: CGSize = text.measure(in: CGSize(width: 80, height: 14))
             let chip = CGRect(x: x - size.width / 2 - 3, y: chipY, width: size.width + 6, height: 14)
             context.fill(Path(roundedRect: chip, cornerRadius: 3), with: .color(Self.markerColor(marker.kind)))
@@ -1006,7 +1224,8 @@ struct DeveloperPerformanceView: View {
         }
         // The page's own markers, named, as Chrome draws them.
         for (index, marker) in profile.extensionMarkers.enumerated()
-            where marker.time >= window.lower && marker.time <= window.upper {
+            where marker.time >= window.lower && marker.time <= window.upper
+        {
             let x = CGFloat(window.x(marker.time, width: width))
             let ink: Color = DeveloperPerformanceExtensions.isLight(marker.color) ? .black.opacity(0.82) : .white
             let text = context.resolve(Text(marker.name).font(.system(size: 9, weight: .semibold)).foregroundColor(ink))
@@ -1015,8 +1234,11 @@ struct DeveloperPerformanceView: View {
             let chip = CGRect(x: x - chipWidth / 2 - 3, y: chipY, width: chipWidth + 6, height: 14)
             context.fill(Path(roundedRect: chip, cornerRadius: 3), with: .color(Self.extensionColor(marker.color)))
             if selectedCustom == DeveloperPerformanceExtensions.Selection(track: nil, index: index) {
-                context.stroke(Path(roundedRect: chip.insetBy(dx: -1, dy: -1), cornerRadius: 3),
-                               with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
+                context.stroke(
+                    Path(roundedRect: chip.insetBy(dx: -1, dy: -1), cornerRadius: 3),
+                    with: .color(DeveloperToolsStyle.tint),
+                    lineWidth: 1.5
+                )
             }
             var clipped = context
             clipped.clip(to: Path(chip))
@@ -1033,20 +1255,31 @@ struct DeveloperPerformanceView: View {
                 Self.trackLabel(timing.name, in: rect, context: context, color: light ? .black.opacity(0.82) : .white)
             } else {
                 // A mark: a tick, named beside it.
-                context.fill(Path(CGRect(x: left - 0.5, y: barY, width: 1.5, height: Self.barHeight - 2)),
-                             with: .color(Self.markerColor("mark")))
-                Self.trackLabel(timing.name, in: CGRect(x: left + 1, y: barY, width: 140, height: Self.barHeight - 2),
-                                context: context, color: .secondary)
+                context.fill(
+                    Path(CGRect(x: left - 0.5, y: barY, width: 1.5, height: Self.barHeight - 2)),
+                    with: .color(Self.markerColor("mark"))
+                )
+                Self.trackLabel(
+                    timing.name,
+                    in: CGRect(x: left + 1, y: barY, width: 140, height: Self.barHeight - 2),
+                    context: context,
+                    color: .secondary
+                )
             }
         }
     }
 
     private func drawInteractionsTrack(in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         for interaction in profile.interactions
-            where interaction.end >= window.lower && interaction.start <= window.upper {
+            where interaction.end >= window.lower && interaction.start <= window.upper
+        {
             let (left, right) = trackSpan(interaction.start, interaction.end, width: width)
-            let whole = CGRect(x: left, y: y + Self.trackHeight + 2 + CGFloat(interaction.row) * Self.barHeight,
-                               width: max(2, right - left), height: Self.barHeight - 2)
+            let whole = CGRect(
+                x: left,
+                y: y + Self.trackHeight + 2 + CGFloat(interaction.row) * Self.barHeight,
+                width: max(2, right - left),
+                height: Self.barHeight - 2
+            )
             // As Chrome: the handlers' time a box, the input delay
             // and presentation delay whiskers either side of it.
             let (boxLeft, boxRight) = trackSpan(interaction.processingStart, interaction.processingEnd, width: width)
@@ -1068,12 +1301,22 @@ struct DeveloperPerformanceView: View {
             context.fill(Path(rect), with: .color(Self.interactionColor))
             if interaction.duration > DeveloperPerformanceProfile.longInteraction {
                 // Past 200 ms, Chrome's long interaction: striped red, a triangle at its end.
-                let over = CGFloat(window.x(interaction.start + DeveloperPerformanceProfile.longInteraction, width: width))
+                let over = CGFloat(window.x(
+                    interaction.start + DeveloperPerformanceProfile.longInteraction,
+                    width: width
+                ))
                 let from: CGFloat = max(rect.minX, over)
-                Self.overrun(&context, CGRect(x: from, y: rect.minY, width: max(0, rect.maxX - from), height: rect.height))
+                Self.overrun(
+                    &context,
+                    CGRect(x: from, y: rect.minY, width: max(0, rect.maxX - from), height: rect.height)
+                )
             }
             if selected == interaction.event {
-                context.stroke(Path(whole.insetBy(dx: 0.75, dy: 0.75)), with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
+                context.stroke(
+                    Path(whole.insetBy(dx: 0.75, dy: 0.75)),
+                    with: .color(DeveloperToolsStyle.tint),
+                    lineWidth: 1.5
+                )
             }
             Self.trackLabel(interaction.type, in: rect, context: context)
         }
@@ -1090,7 +1333,8 @@ struct DeveloperPerformanceView: View {
         }
         let slack: Double = window.span * 0.01
         for (index, shift) in profile.layoutShifts.enumerated()
-            where shift.time >= window.lower - slack && shift.time <= window.upper + slack {
+            where shift.time >= window.lower - slack && shift.time <= window.upper + slack
+        {
             let x = CGFloat(window.x(shift.time, width: width))
             var diamond = Path()
             diamond.move(to: CGPoint(x: x, y: midY - 5))
@@ -1108,13 +1352,22 @@ struct DeveloperPerformanceView: View {
     private func drawCustomTrack(_ index: Int, in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         let custom = profile.customTracks[index]
         for (entryIndex, entry) in custom.entries.enumerated()
-            where entry.end >= window.lower && entry.start <= window.upper {
+            where entry.end >= window.lower && entry.start <= window.upper
+        {
             let (left, right) = trackSpan(entry.start, entry.end, width: width)
-            let rect = CGRect(x: left, y: y + Self.trackHeight + 2 + CGFloat(entry.row) * Self.barHeight,
-                              width: max(2, right - left), height: Self.barHeight - 2)
+            let rect = CGRect(
+                x: left,
+                y: y + Self.trackHeight + 2 + CGFloat(entry.row) * Self.barHeight,
+                width: max(2, right - left),
+                height: Self.barHeight - 2
+            )
             context.fill(Path(rect), with: .color(Self.extensionColor(entry.color)))
             if selectedCustom == DeveloperPerformanceExtensions.Selection(track: index, index: entryIndex) {
-                context.stroke(Path(rect.insetBy(dx: 0.75, dy: 0.75)), with: .color(DeveloperToolsStyle.tint), lineWidth: 1.5)
+                context.stroke(
+                    Path(rect.insetBy(dx: 0.75, dy: 0.75)),
+                    with: .color(DeveloperToolsStyle.tint),
+                    lineWidth: 1.5
+                )
             }
             let ink: Color = DeveloperPerformanceExtensions.isLight(entry.color) ? .black.opacity(0.82) : .white
             Self.trackLabel(entry.name, in: rect, context: context, color: ink)
@@ -1165,8 +1418,13 @@ struct DeveloperPerformanceView: View {
 
     /// The CPU track's stacked area: each reading covers the half second
     /// before it, as WebKit samples.
-    private static func drawCPU(_ samples: [DeveloperPerformanceCPU.Sample], in context: inout GraphicsContext,
-                                graph: CGRect, window: DeveloperFlameWindow, scale: Double) {
+    private static func drawCPU(
+        _ samples: [DeveloperPerformanceCPU.Sample],
+        in context: inout GraphicsContext,
+        graph: CGRect,
+        window: DeveloperFlameWindow,
+        scale: Double
+    ) {
         guard !samples.isEmpty else { return }
         let width = Double(graph.width)
         func y(_ value: Double) -> CGFloat {
@@ -1197,22 +1455,41 @@ struct DeveloperPerformanceView: View {
 
     /// The CPU track's reading under the pointer, broken down by thread.
     @ViewBuilder private func cpuTooltip(width: CGFloat) -> some View {
-        if let pointer, flameDrag == nil, track(at: pointer.y)?.track == .cpu,
-           let sample = DeveloperPerformanceCPU.sample(
-               at: window.time(atX: Double(pointer.x), width: Double(max(flameSize.width, 1))), in: profile.cpu) {
+        if
+            let pointer,
+            flameDrag == nil,
+            track(at: pointer.y)?.track == .cpu,
+            let sample = DeveloperPerformanceCPU.sample(
+                at: window.time(atX: Double(pointer.x), width: Double(max(flameSize.width, 1))),
+                in: profile.cpu
+            )
+        {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(DeveloperPerformanceRuler.label(sample.time)).monospacedDigit().foregroundStyle(.secondary)
                     Text("CPU usage \(DeveloperPerformanceCPU.percent(sample.usage))").fontWeight(.medium)
                 }
                 if sample.hasThreads {
-                    let values = [sample.main ?? 0, sample.workers ?? 0, sample.webkit ?? 0,
-                                  max(0, sample.usage - (sample.main ?? 0) - (sample.workers ?? 0) - (sample.webkit ?? 0))]
+                    let values = [
+                        sample.main ?? 0,
+                        sample.workers ?? 0,
+                        sample.webkit ?? 0,
+                        max(
+                            0,
+                            sample.usage - (sample.main ?? 0) - (sample.workers ?? 0) - (sample.webkit ?? 0)
+                        ),
+                    ]
                     ForEach(Self.cpuLayers.indices, id: \.self) { index in
                         HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 2).fill(Self.cpuLayers[index].color).frame(width: 9, height: 9)
-                            Text(index == 1 && sample.workerCount > 0
-                                 ? "\(Self.cpuLayers[index].name) (\(sample.workerCount))" : Self.cpuLayers[index].name)
+                            RoundedRectangle(cornerRadius: 2).fill(Self.cpuLayers[index].color).frame(
+                                width: 9,
+                                height: 9
+                            )
+                            Text(
+                                index == 1 && sample.workerCount > 0
+                                    ? "\(Self.cpuLayers[index].name) (\(sample.workerCount))" : Self.cpuLayers[index]
+                                    .name
+                            )
                             Spacer(minLength: 8)
                             Text(DeveloperPerformanceCPU.percent(values[index])).monospacedDigit()
                         }
@@ -1237,8 +1514,11 @@ struct DeveloperPerformanceView: View {
             var line = Path()
             line.move(to: CGPoint(x: x, y: Self.rulerHeight))
             line.addLine(to: CGPoint(x: x, y: size.height))
-            context.stroke(line, with: .color(Self.markerColor(marker.kind).opacity(0.7)),
-                           style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            context.stroke(
+                line,
+                with: .color(Self.markerColor(marker.kind).opacity(0.7)),
+                style: StrokeStyle(lineWidth: 1, dash: [3, 3])
+            )
         }
         for marker in profile.extensionMarkers where marker.time >= window.lower && marker.time <= window.upper {
             let x = CGFloat(window.x(marker.time, width: width))
@@ -1296,7 +1576,8 @@ struct DeveloperPerformanceView: View {
         let slack = 3 / width * window.span
         switch found.track {
         case .frames:
-            selected = profile.frames.first { profile.events[$0].start - slack <= time && time <= profile.events[$0].end + slack }
+            selected = profile.frames
+                .first { profile.events[$0].start - slack <= time && time <= profile.events[$0].end + slack }
         case .interactions:
             let row = Int((location.y - top - Self.trackHeight - 2) / Self.barHeight)
             selected = profile.interactions.first {
@@ -1330,14 +1611,16 @@ struct DeveloperPerformanceView: View {
         switch found.track {
         case .custom(let index):
             let row = Int((location.y - found.top - Self.trackHeight - 2) / Self.barHeight)
-            guard let entry = profile.customEntry(track: index, at: time, row: row, tolerance: 3 / width * window.span) else {
+            guard let entry = profile.customEntry(track: index, at: time, row: row, tolerance: 3 / width * window.span)
+            else {
                 return nil
             }
             return DeveloperPerformanceExtensions.Selection(track: index, index: entry)
         case .timings:
             // The chips' row, where the markers are named.
-            guard location.y < found.top + Self.trackHeight + 16,
-                  let marker = profile.customMarker(at: time, tolerance: 30 / width * window.span) else { return nil }
+            guard
+                location.y < found.top + Self.trackHeight + 16,
+                let marker = profile.customMarker(at: time, tolerance: 30 / width * window.span) else { return nil }
             return DeveloperPerformanceExtensions.Selection(track: nil, index: marker)
         default:
             return nil
@@ -1408,13 +1691,19 @@ struct DeveloperPerformanceView: View {
         let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let move = DeveloperFlameChartNavigation.current.move(
-            dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale,
-            zoomKey: flags.contains(.command) || flags.contains(.control), shift: flags.contains(.shift))
+            dx: event.scrollingDeltaX * scale,
+            dy: event.scrollingDeltaY * scale,
+            zoomKey: flags.contains(.command) || flags.contains(.control),
+            shift: flags.contains(.shift)
+        )
         if move.zoom != 0 {
             window = window.zoomed(by: pow(1.01, Double(move.zoom)), around: anchor, in: profile.bounds)
         }
         if move.pan != 0 {
-            window = window.panned(by: -Double(move.pan) / Double(max(flameSize.width, 1)) * window.span, in: profile.bounds)
+            window = window.panned(
+                by: -Double(move.pan) / Double(max(flameSize.width, 1)) * window.span,
+                in: profile.bounds
+            )
         }
         if move.scroll != 0 { offset = clampedOffset(offset - move.scroll) }
         return true
@@ -1423,11 +1712,15 @@ struct DeveloperPerformanceView: View {
     /// ⌘E and ⇧⌘E while DevTools, not the page, has the keyboard.
     private func pressed(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard flags == .command || flags == [.command, .shift],
-              event.charactersIgnoringModifiers?.lowercased() == "e",
-              DeveloperTools.shared.session === session else { return false }
-        if let web = session.web, let responder = event.window?.firstResponder as? NSView,
-           responder === web || responder.isDescendant(of: web) {
+        guard
+            flags == .command || flags == [.command, .shift],
+            event.charactersIgnoringModifiers?.lowercased() == "e",
+            DeveloperTools.shared.session === session else { return false }
+        if
+            let web = session.web,
+            let responder = event.window?.firstResponder as? NSView,
+            responder === web || responder.isDescendant(of: web)
+        {
             return false
         }
         if flags.contains(.shift) {
@@ -1590,13 +1883,14 @@ struct DeveloperPerformanceView: View {
 
     // MARK: Annotations and AI
 
-
     /// An entries link from one Main track entry to another.
     private func link(_ from: Int, to: Int) {
         guard profile.shown.indices.contains(from), profile.shown.indices.contains(to) else { return }
         let a = profile.shown[from], b = profile.shown[to]
-        session.linkTimelineEntries(.init(name: a.title, range: a.start...max(a.start, a.end)),
-                                    to: .init(name: b.title, range: b.start...max(b.start, b.end)))
+        session.linkTimelineEntries(
+            .init(name: a.title, range: a.start...max(a.start, a.end)),
+            to: .init(name: b.title, range: b.start...max(b.start, b.end))
+        )
     }
 
     /// The annotations changed: the links found again among the entries,
@@ -1608,9 +1902,10 @@ struct DeveloperPerformanceView: View {
 
     private func relink(_ annotations: [DeveloperPerformanceAnnotation]) {
         links = annotations.compactMap { annotation -> (from: Int, to: Int)? in
-            guard let link = annotation.link,
-                  let from = DeveloperPerformanceAnnotation.find(link.from, in: profile.shown),
-                  let to = DeveloperPerformanceAnnotation.find(link.to, in: profile.shown) else { return nil }
+            guard
+                let link = annotation.link,
+                let from = DeveloperPerformanceAnnotation.find(link.from, in: profile.shown),
+                let to = DeveloperPerformanceAnnotation.find(link.to, in: profile.shown) else { return nil }
             return (from: from.id, to: to.id)
         }
     }
@@ -1646,7 +1941,8 @@ struct DeveloperPerformanceView: View {
         DeveloperPanelKeys.performance = DeveloperPanelKeys.Performance(
             save: { saveProfile() },
             load: { loadProfile() },
-            find: { openFind() })
+            find: { openFind() }
+        )
     }
 
     private func rebuild() {
@@ -1670,11 +1966,14 @@ struct DeveloperPerformanceView: View {
         refind(jump: false)
         // Each recording shown joins the session's history, newest first.
         if !session.timeline.isEmpty {
-            history.history.add(session.timeline, annotations: session.timelineAnnotations,
-                                url: session.address?.absoluteString, scripts: session.timelineScripts)
+            history.history.add(
+                session.timeline,
+                annotations: session.timelineAnnotations,
+                url: session.address?.absoluteString,
+                scripts: session.timelineScripts
+            )
         }
     }
-
 }
 
 /// The save and open panels for Performance profiles, for the panel's
@@ -1712,7 +2011,12 @@ enum DeveloperPerformanceFiles {
                     }
                 }
                 do {
-                    let data = try DeveloperPerformanceTrace.export(timings, url: address, annotations: annotations, scripts: scripts)
+                    let data = try DeveloperPerformanceTrace.export(
+                        timings,
+                        url: address,
+                        annotations: annotations,
+                        scripts: scripts
+                    )
                     try data.write(to: url, options: .atomic)
                 } catch {
                     report(error)
@@ -1774,9 +2078,15 @@ private struct DeveloperPerformanceOverviewChart: View, Equatable {
             let whole = DeveloperFlameWindow(profile.bounds)
             for tick in DeveloperPerformanceRuler.ticks(in: whole, width: width, spacing: 100) {
                 let x = CGFloat(whole.x(tick, width: width))
-                context.fill(Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)), with: .color(DeveloperToolsStyle.rule))
-                context.draw(Text(DeveloperPerformanceRuler.label(tick)).font(.system(size: 9)).foregroundColor(.secondary),
-                             at: CGPoint(x: x + 3, y: 7), anchor: .leading)
+                context.fill(
+                    Path(CGRect(x: x, y: 0, width: 0.5, height: size.height)),
+                    with: .color(DeveloperToolsStyle.rule)
+                )
+                context.draw(
+                    Text(DeveloperPerformanceRuler.label(tick)).font(.system(size: 9)).foregroundColor(.secondary),
+                    at: CGPoint(x: x + 3, y: 7),
+                    anchor: .leading
+                )
             }
             let top: CGFloat = 16
             let height = size.height - top - 2
@@ -1787,8 +2097,10 @@ private struct DeveloperPerformanceOverviewChart: View, Equatable {
                 for category in DeveloperPerformanceCategory.allCases {
                     guard let share = bucket[category], share > 0 else { continue }
                     let bar = CGFloat(share) * height
-                    context.fill(Path(CGRect(x: CGFloat(index) * step, y: y - bar, width: step, height: bar)),
-                                 with: .color(category.color))
+                    context.fill(
+                        Path(CGRect(x: CGFloat(index) * step, y: y - bar, width: step, height: bar)),
+                        with: .color(category.color)
+                    )
                     y -= bar
                 }
             }
@@ -1858,7 +2170,8 @@ private struct DeveloperPerformanceDetails: View, Equatable {
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.profile == b.profile && a.range == b.range && a.selected == b.selected && a.shift == b.shift && a.custom == b.custom
+        a.profile == b.profile && a.range == b.range && a.selected == b.selected && a.shift == b.shift && a.custom == b
+            .custom
     }
 
     var body: some View {
@@ -1884,9 +2197,11 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                     option(".*", "Use regular expression", isOn: $regex)
                 }
                 if tab == .bottomUp {
-                    DeveloperPanelIcon(symbol: "sidebar.right",
-                                       title: showHeaviestStack ? "Hide heaviest stack" : "Show heaviest stack",
-                                       active: showHeaviestStack) { showHeaviestStack.toggle() }
+                    DeveloperPanelIcon(
+                        symbol: "sidebar.right",
+                        title: showHeaviestStack ? "Hide heaviest stack" : "Show heaviest stack",
+                        active: showHeaviestStack
+                    ) { showHeaviestStack.toggle() }
                         .padding(.leading, DeveloperToolsStyle.controlSpacing)
                         .accessibilityIdentifier("developer-performance-heaviest-stack")
                 }
@@ -1910,8 +2225,16 @@ private struct DeveloperPerformanceDetails: View, Equatable {
             }
         }
         .font(.system(size: 11))
-        .task(id: Work(profile: profile, range: range, tab: tab, filter: filter, minimum: minimum, grouping: grouping,
-                       matchCase: matchCase, regex: regex)) {
+        .task(id: Work(
+            profile: profile,
+            range: range,
+            tab: tab,
+            filter: filter,
+            minimum: minimum,
+            grouping: grouping,
+            matchCase: matchCase,
+            regex: regex
+        )) {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             if tab == .bottomUp || tab == .callTree {
@@ -1941,8 +2264,10 @@ private struct DeveloperPerformanceDetails: View, Equatable {
             Text(label).font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(isOn.wrappedValue ? Palette.ink : .secondary)
                 .frame(width: 22, height: 20)
-                .background(isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1995,8 +2320,13 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                     // Chrome's Function row: the script place, through source maps, opening Sources.
                     GridRow {
                         Text("Details").foregroundStyle(.secondary)
-                        DeveloperSourceLocationLink(session: session, url: source.url, line: source.line, column: source.column)
-                            .accessibilityIdentifier("developer-performance-summary-source")
+                        DeveloperSourceLocationLink(
+                            session: session,
+                            url: source.url,
+                            line: source.line,
+                            column: source.column
+                        )
+                        .accessibilityIdentifier("developer-performance-summary-source")
                     }
                 } else if let detail = event.detail {
                     field("Details", detail)
@@ -2034,9 +2364,12 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                 Text(frame.name).font(DeveloperToolsStyle.code).lineLimit(1).textSelection(.enabled)
                 if frame.hasSource {
                     Text(" @ ").font(DeveloperToolsStyle.code).foregroundStyle(.secondary)
-                    DeveloperSourceLocationLink(session: session, url: frame.url,
-                                                line: frame.lineNumber > 0 ? frame.lineNumber : nil,
-                                                column: frame.columnNumber > 0 ? frame.columnNumber : nil)
+                    DeveloperSourceLocationLink(
+                        session: session,
+                        url: frame.url,
+                        line: frame.lineNumber > 0 ? frame.lineNumber : nil,
+                        column: frame.columnNumber > 0 ? frame.columnNumber : nil
+                    )
                 }
                 Spacer(minLength: 0)
             }
@@ -2058,8 +2391,11 @@ private struct DeveloperPerformanceDetails: View, Equatable {
     private func interactionSummary(_ interaction: DeveloperPerformanceProfile.Interaction) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if interaction.duration > DeveloperPerformanceProfile.longInteraction {
-                Label("Long interaction took \(time(interaction.duration)).", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color(red: 0.85, green: 0.19, blue: 0.15))
+                Label(
+                    "Long interaction took \(time(interaction.duration)).",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .foregroundStyle(Color(red: 0.85, green: 0.19, blue: 0.15))
             }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 field("Interaction", interaction.type)
@@ -2079,7 +2415,8 @@ private struct DeveloperPerformanceDetails: View, Equatable {
         let cluster = profile.cluster(of: index)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Rectangle().fill(DeveloperPerformanceView.layoutShiftColor).frame(width: 8, height: 8).rotationEffect(.degrees(45))
+                Rectangle().fill(DeveloperPerformanceView.layoutShiftColor).frame(width: 8, height: 8)
+                    .rotationEffect(.degrees(45))
                 Text("Layout shift").font(.system(size: 13, weight: .semibold))
             }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
@@ -2216,12 +2553,21 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                         RoundedRectangle(cornerRadius: 2).fill(node.category.color).frame(width: 9, height: 9)
                             .padding(.leading, 12).padding(.trailing, 5)
                     }
-                    if !node.isGroup, let id = node.event, profile.shown.indices.contains(id),
-                       let source = profile.shown[id].source {
+                    if
+                        !node.isGroup,
+                        let id = node.event,
+                        profile.shown.indices.contains(id),
+                        let source = profile.shown[id].source
+                    {
                         // As Chrome's rows: the activity, then its script place as a link.
                         Text(profile.shown[id].title).lineLimit(1).textSelection(.enabled)
                         Text(" — ").foregroundStyle(.secondary)
-                        DeveloperSourceLocationLink(session: session, url: source.url, line: source.line, column: source.column)
+                        DeveloperSourceLocationLink(
+                            session: session,
+                            url: source.url,
+                            line: source.line,
+                            column: source.column
+                        )
                         Spacer(minLength: 0)
                     } else {
                         Text(node.activity).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -2338,10 +2684,13 @@ final class DeveloperPerformanceInput {
 
     func start() {
         guard monitors.isEmpty else { return }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify], handler: { [weak self] event in
-            let handled = MainActor.assumeIsolated { self?.scroll?(event) ?? false }
-            return handled ? nil : event
-        }) {
+        if let monitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.scrollWheel, .magnify],
+            handler: { [weak self] event in
+                let handled = MainActor.assumeIsolated { self?.scroll?(event) ?? false }
+                return handled ? nil : event
+            }
+        ) {
             monitors.append(monitor)
         }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in

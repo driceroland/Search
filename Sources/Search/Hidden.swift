@@ -113,7 +113,9 @@ struct HiddenPanelPlace: View {
     @State private var opened: Bool
     @State private var drag: CGSize = .zero
 
-    struct Spot { var leading: Bool; var offset: CGSize }
+    struct Spot { var leading: Bool
+        var offset: CGSize
+    }
 
     private static let width: CGFloat = 380, margin: CGFloat = 14
 
@@ -130,8 +132,14 @@ struct HiddenPanelPlace: View {
                     DragGesture(minimumDistance: 3, coordinateSpace: .global)
                         .onChanged { drag = $0.translation }
                         .onEnded { end in
-                            browser.hiddenPanelSpot = Spot(leading: spot.leading,
-                                                           offset: Self.kept(spot, moved: end.translation, in: room.size))
+                            browser.hiddenPanelSpot = Spot(
+                                leading: spot.leading,
+                                offset: Self.kept(
+                                    spot,
+                                    moved: end.translation,
+                                    in: room.size
+                                )
+                            )
                             drag = .zero
                         }
                 )
@@ -148,7 +156,9 @@ struct HiddenPanelPlace: View {
     static func kept(_ spot: Spot, moved: CGSize, in room: CGSize) -> CGSize {
         let across = max(0, room.width - width - 2 * margin)
         let x = spot.offset.width + moved.width, y = spot.offset.height + moved.height
-        return CGSize(width: spot.leading ? min(max(x, 0), across) : min(max(x, -across), 0),
-                      height: min(max(y, -Metrics.strip), max(0, room.height - Metrics.strip - 8 - 60)))
+        return CGSize(
+            width: spot.leading ? min(max(x, 0), across) : min(max(x, -across), 0),
+            height: min(max(y, -Metrics.strip), max(0, room.height - Metrics.strip - 8 - 60))
+        )
     }
 }

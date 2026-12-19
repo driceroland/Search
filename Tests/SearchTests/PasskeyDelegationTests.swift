@@ -25,8 +25,11 @@ final class PasskeyDelegationTests: XCTestCase {
 
     private func allowed(_ frames: String, for origin: String, index: Int = 0) async throws -> Bool {
         let web = try await page(frames)
-        let value = try await web.callAsyncJavaScript(Passkeys.delegationScript, arguments: ["origin": origin, "index": index],
-                                                      contentWorld: Web.world)
+        let value = try await web.callAsyncJavaScript(
+            Passkeys.delegationScript,
+            arguments: ["origin": origin, "index": index],
+            contentWorld: Web.world
+        )
         return value as? Bool == true
     }
 
@@ -42,21 +45,30 @@ final class PasskeyDelegationTests: XCTestCase {
         XCTAssertTrue(result)
         result = try await allowed(frames, for: meta, index: 5)
         XCTAssertFalse(result, "no such frame")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get https://ACCOUNTS.example/"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get https://ACCOUNTS.example/"></iframe>"#,
+            for: meta
+        )
         XCTAssertTrue(result, "an origin in the list is read as an address")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get 'SRC'"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get 'SRC'"></iframe>"#,
+            for: meta
+        )
         XCTAssertTrue(result, "'src' in any case")
     }
 
     /// The frame's own place: the page's frames only, never the page itself
     /// nor a frame inside a frame.
     func testOnlyTheFramesOfThePageItself() async throws {
-        let web = try await page(#"<iframe srcdoc="a"></iframe><iframe srcdoc="<iframe srcdoc='c'></iframe>"></iframe>"#)
+        let web =
+            try await page(#"<iframe srcdoc="a"></iframe><iframe srcdoc="<iframe srcdoc='c'></iframe>"></iframe>"#)
         let deadline = Date().addingTimeInterval(10)
         func place(_ path: String) async throws -> Int? {
             let value = try await web.callAsyncJavaScript(
                 "const w = \(path); if (!w || !w.document || !w.document.body) return null; return w.Function(body)();",
-                arguments: ["body": Passkeys.frameIndexScript], contentWorld: Web.world)
+                arguments: ["body": Passkeys.frameIndexScript],
+                contentWorld: Web.world
+            )
             return (value as? NSNumber)?.intValue
         }
         var nested: Int?
@@ -82,13 +94,25 @@ final class PasskeyDelegationTests: XCTestCase {
         XCTAssertFalse(result, "another site's frame isn't the one allowed")
         result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/login"></iframe>"#, for: meta)
         XCTAssertFalse(result, "no allow attribute")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get 'none'"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get 'none'"></iframe>"#,
+            for: meta
+        )
         XCTAssertFalse(result, "'none'")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get https://else.example"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-get https://else.example"></iframe>"#,
+            for: meta
+        )
         XCTAssertFalse(result, "a list that doesn't name it")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="camera; publickey-credentials-get *"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="camera; publickey-credentials-get *"></iframe>"#,
+            for: meta
+        )
         XCTAssertTrue(result, "a list that allows everyone")
-        result = try await allowed(#"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-create"></iframe>"#, for: meta)
+        result = try await allowed(
+            #"<iframe srcdoc="x" src="https://accounts.example/" allow="publickey-credentials-create"></iframe>"#,
+            for: meta
+        )
         XCTAssertFalse(result, "making a passkey isn't signing in")
     }
 }

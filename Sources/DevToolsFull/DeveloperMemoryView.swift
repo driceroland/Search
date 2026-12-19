@@ -95,11 +95,14 @@ struct DeveloperMemoryView: View {
     private var toolbar: some View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                DeveloperPanelIcon(symbol: memory.recordingAllocations ? "stop.circle" : "record.circle",
-                                   title: recordingTitle,
-                                   active: memory.progress != nil || memory.recordingAllocations, action: record)
-                    .disabled(memory.progress != nil || !session.ready)
-                    .accessibilityIdentifier("developer-memory-snapshot")
+                DeveloperPanelIcon(
+                    symbol: memory.recordingAllocations ? "stop.circle" : "record.circle",
+                    title: recordingTitle,
+                    active: memory.progress != nil || memory.recordingAllocations,
+                    action: record
+                )
+                .disabled(memory.progress != nil || !session.ready)
+                .accessibilityIdentifier("developer-memory-snapshot")
                 DeveloperPanelIcon(symbol: "nosign", title: "Clear all profiles") { memory.clear() }
                     .disabled(memory.snapshots.isEmpty || memory.progress != nil || memory.recordingAllocations)
                 DeveloperPanelIcon(symbol: "trash", title: "Collect garbage") { memory.collectGarbage() }
@@ -138,7 +141,10 @@ struct DeveloperMemoryView: View {
                     if entry.detached != nil {
                         TextField("Filter", text: $filter).developerToolsField().frame(minWidth: 90, maxWidth: 180)
                     } else if entry.allocations != nil || perspective == .summary || perspective == .comparison {
-                        TextField("Class filter", text: $filter).developerToolsField().frame(minWidth: 90, maxWidth: 180)
+                        TextField("Class filter", text: $filter).developerToolsField().frame(
+                            minWidth: 90,
+                            maxWidth: 180
+                        )
                     }
                     if perspective == .summary, entry.allocations == nil, entry.detached == nil {
                         let options = DeveloperMemory.allocationFilters(for: entry, in: memory.snapshots)
@@ -184,12 +190,16 @@ struct DeveloperMemoryView: View {
             if profile == .snapshot {
                 Text("See how memory is spread among the page’s JavaScript objects and the DOM nodes they hold.")
                     .foregroundStyle(.secondary)
-                Label("Take another snapshot and use Comparison to see what was allocated and freed in between.",
-                      systemImage: "arrow.left.arrow.right")
-                    .foregroundStyle(.secondary)
+                Label(
+                    "Take another snapshot and use Comparison to see what was allocated and freed in between.",
+                    systemImage: "arrow.left.arrow.right"
+                )
+                .foregroundStyle(.secondary)
             } else if profile == .detached {
-                Text("Find DOM nodes that are no longer in the document but that JavaScript still keeps alive, and what retains them.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Find DOM nodes that are no longer in the document but that JavaScript still keeps alive, and what retains them."
+                )
+                .foregroundStyle(.secondary)
             } else {
                 Text("Record to see objects allocated during that time that are still alive when you stop.")
                     .foregroundStyle(.secondary)
@@ -197,9 +207,11 @@ struct DeveloperMemoryView: View {
             DeveloperHeapTotal(session: session)
                 .padding(.top, 6)
             HStack(spacing: 8) {
-                Button(profile == .snapshot ? "Take snapshot" : profile == .detached ? "Start" : recordingTitle,
-                       action: record)
-                    .disabled(!session.ready)
+                Button(
+                    profile == .snapshot ? "Take snapshot" : profile == .detached ? "Start" : recordingTitle,
+                    action: record
+                )
+                .disabled(!session.ready)
                 if profile == .snapshot {
                     Button("Load profile") { DeveloperMemoryFiles.load(into: memory) }
                 }
@@ -224,12 +236,15 @@ struct DeveloperMemoryView: View {
                     ForEach(memory.snapshots) { entry in
                         Button { memory.selected = entry.id } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: entry.detached != nil ? "square.dashed"
-                                      : entry.allocations == nil ? "square.stack.3d.up" : "chart.bar.xaxis")
-                                    .foregroundStyle(.secondary)
+                                Image(
+                                    systemName: entry.detached != nil ? "square.dashed"
+                                        : entry.allocations == nil ? "square.stack.3d.up" : "chart.bar.xaxis"
+                                )
+                                .foregroundStyle(.secondary)
                                 Text(entry.title).lineLimit(1)
                                 Spacer(minLength: 4)
-                                Text(Self.megabytes(entry.snapshot.totalSize)).monospacedDigit().foregroundStyle(.secondary)
+                                Text(Self.megabytes(entry.snapshot.totalSize)).monospacedDigit()
+                                    .foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, DeveloperToolsStyle.gutter)
                             .frame(height: DeveloperToolsStyle.rowHeight)
@@ -243,7 +258,10 @@ struct DeveloperMemoryView: View {
                             Button("Delete") { memory.remove(entry.id) }
                         }
                     }
-                    if let progress = memory.progress ?? (memory.recordingAllocations ? "Recording allocations…" : nil) {
+                    if
+                        let progress = memory
+                            .progress ?? (memory.recordingAllocations ? "Recording allocations…" : nil)
+                    {
                         HStack(spacing: 6) {
                             ProgressView().controlSize(.mini)
                             Text(progress).foregroundStyle(.secondary).lineLimit(1)
@@ -285,7 +303,10 @@ struct DeveloperMemoryView: View {
                 placeholder("Take another snapshot to compare this one against.")
             }
         } else {
-            placeholder(memory.progress ?? (memory.recordingAllocations ? "Recording allocations…" : "Select a profile."))
+            placeholder(
+                memory
+                    .progress ?? (memory.recordingAllocations ? "Recording allocations…" : "Select a profile.")
+            )
         }
     }
 
@@ -317,8 +338,12 @@ private struct DeveloperHeapCollectionStrip: View {
             Canvas { context, size in
                 for mark in marks {
                     let width = min(size.width, max(2, mark.width * size.width))
-                    let rect = CGRect(x: max(0, min(size.width - width, mark.offset * size.width - (mark.width > 0 ? 0 : width / 2))),
-                                      y: 0, width: width, height: size.height)
+                    let rect = CGRect(
+                        x: max(0, min(size.width - width, mark.offset * size.width - (mark.width > 0 ? 0 : width / 2))),
+                        y: 0,
+                        width: width,
+                        height: size.height
+                    )
                     context.fill(Path(rect), with: .color(DeveloperToolsStyle.tint.opacity(mark.full ? 1 : 0.5)))
                 }
             }
@@ -367,14 +392,22 @@ private enum DeveloperHeapTable {
 
     /// A sortable header cell: the column's name and, when it's the one
     /// sorted by, which way.
-    static func header(_ title: String, width: CGFloat?, sorted: Bool, ascending: Bool,
-                       action: @escaping () -> Void) -> some View {
+    static func header(
+        _ title: String,
+        width: CGFloat?,
+        sorted: Bool,
+        ascending: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {
                 if width != nil { Spacer(minLength: 0) }
                 Text(title).lineLimit(1)
                 if sorted {
-                    Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .semibold))
+                    Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(
+                        size: 8,
+                        weight: .semibold
+                    ))
                 }
                 if width == nil { Spacer(minLength: 0) }
             }
@@ -413,7 +446,8 @@ private struct DeveloperHeapSummary: View {
     private static let baseCountWidth: CGFloat = 70
     private static let baseSizeWidth: CGFloat = 130
     @State private var tableWidth: CGFloat = 0
-    private var scale: CGFloat { DeveloperHeapTable.scale(Self.baseCountWidth + 2 * Self.baseSizeWidth, in: tableWidth) }
+    private var scale: CGFloat { DeveloperHeapTable.scale(Self.baseCountWidth + 2 * Self.baseSizeWidth, in: tableWidth)
+    }
     private var countWidth: CGFloat { (Self.baseCountWidth * scale).rounded() }
     private var sizeWidth: CGFloat { (Self.baseSizeWidth * scale).rounded() }
     private static let pageSize = 100
@@ -815,7 +849,11 @@ private struct DeveloperHeapContainment: View {
     private static let baseDistanceWidth: CGFloat = 70
     private static let baseSizeWidth: CGFloat = 130
     @State private var tableWidth: CGFloat = 0
-    private var scale: CGFloat { DeveloperHeapTable.scale(Self.baseDistanceWidth + 2 * Self.baseSizeWidth, in: tableWidth, name: 180) }
+    private var scale: CGFloat { DeveloperHeapTable.scale(
+        Self.baseDistanceWidth + 2 * Self.baseSizeWidth,
+        in: tableWidth,
+        name: 180
+    ) }
     private var distanceWidth: CGFloat { (Self.baseDistanceWidth * scale).rounded() }
     private var sizeWidth: CGFloat { (Self.baseSizeWidth * scale).rounded() }
 
@@ -979,8 +1017,10 @@ private struct DeveloperHeapStatisticsView: View {
                     var x: CGFloat = 0
                     for bucket in shown {
                         let width = size.width * CGFloat(bucket.size) / CGFloat(statistics.total)
-                        context.fill(Path(CGRect(x: x, y: 0, width: width, height: size.height)),
-                                     with: .color(Self.color(bucket.category)))
+                        context.fill(
+                            Path(CGRect(x: x, y: 0, width: width, height: size.height)),
+                            with: .color(Self.color(bucket.category))
+                        )
                         x += width
                     }
                 }
@@ -1131,12 +1171,19 @@ private struct DeveloperHeapComparison: View {
     private static let baseCountWidth: CGFloat = 70
     private static let baseSizeWidth: CGFloat = 96
     @State private var tableWidth: CGFloat = 0
-    private var scale: CGFloat { DeveloperHeapTable.scale(3 * Self.baseCountWidth + 3 * Self.baseSizeWidth, in: tableWidth, name: 120) }
+    private var scale: CGFloat { DeveloperHeapTable.scale(
+        3 * Self.baseCountWidth + 3 * Self.baseSizeWidth,
+        in: tableWidth,
+        name: 120
+    ) }
     private var countWidth: CGFloat { (Self.baseCountWidth * scale).rounded() }
     private var sizeWidth: CGFloat { (Self.baseSizeWidth * scale).rounded() }
 
     private struct Pair: Equatable { let entry: Int, base: Int }
-    private struct Key: Equatable { let ready: Bool; let filter: String; let sort: DeveloperHeapDeltaSort }
+    private struct Key: Equatable { let ready: Bool
+        let filter: String
+        let sort: DeveloperHeapDeltaSort
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1155,9 +1202,11 @@ private struct DeveloperHeapComparison: View {
             if deltas == nil {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if rows.isEmpty {
-                Text(filter.isEmpty ? "No objects were allocated or freed between \(base.title) and \(entry.title)."
-                                    : "No classes match the filter.")
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(
+                    filter.isEmpty ? "No objects were allocated or freed between \(base.title) and \(entry.title)."
+                        : "No classes match the filter."
+                )
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {

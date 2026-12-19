@@ -80,8 +80,11 @@ struct DeveloperNetworkSearchView: View {
                         .padding(.top, DeveloperToolsStyle.controlSpacing)
                     ForEach(groups[id] ?? []) { hit in
                         Button {
-                            reveal(hit.request, hit.place == "response" ? .response
-                                   : hit.place == "payload" ? .payload : .headers)
+                            reveal(
+                                hit.request,
+                                hit.place == "response" ? .response
+                                    : hit.place == "payload" ? .payload : .headers
+                            )
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: DeveloperToolsStyle.controlSpacing) {
                                 Text(hit.place == "response" || hit.place == "payload" ? "\(hit.line)" : hit.place)
@@ -118,8 +121,10 @@ struct DeveloperNetworkSearchView: View {
             Text(title).font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(isOn.wrappedValue ? DeveloperToolsStyle.tint : .secondary)
                 .frame(width: 20, height: DeveloperToolsStyle.controlHeight)
-                .background(isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    isOn.wrappedValue ? DeveloperToolsStyle.selected : .clear,
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -185,8 +190,10 @@ struct DeveloperNetworkBlockingView: View {
                     if tools.blockPatterns.isEmpty && !adding {
                         VStack(spacing: 6) {
                             Text("No request blocking patterns").font(.system(size: 11, weight: .semibold))
-                            Text("To block or throttle a network request, add a pattern here manually or via the Network panel’s context menu. Choose Block or a throttling profile for each pattern.")
-                                .multilineTextAlignment(.center)
+                            Text(
+                                "To block or throttle a network request, add a pattern here manually or via the Network panel’s context menu. Choose Block or a throttling profile for each pattern."
+                            )
+                            .multilineTextAlignment(.center)
                             Button("Add pattern") {
                                 adding = true
                                 focused = true
@@ -218,10 +225,13 @@ struct DeveloperNetworkBlockingView: View {
                     }
                     if adding {
                         HStack(spacing: DeveloperToolsStyle.gutter) {
-                            TextField("Text pattern to block or throttle matching requests; use * for wildcard", text: $draft)
-                                .developerToolsField()
-                                .focused($focused)
-                                .onSubmit(add)
+                            TextField(
+                                "Text pattern to block or throttle matching requests; use * for wildcard",
+                                text: $draft
+                            )
+                            .developerToolsField()
+                            .focused($focused)
+                            .onSubmit(add)
                             Button("Add", action: add)
                             Button("Cancel") {
                                 adding = false
@@ -314,17 +324,23 @@ struct DeveloperThrottlingProfileForm: View {
                 TextField("Upload (kbit/s)", text: $upload)
                 TextField("Latency (ms)", text: $latency)
             }
-            Text(bandwidth ? "Download is applied with WebKit’s network emulation; WebKit has one limit for both directions."
-                 : "This version of WebKit can’t limit bandwidth, so only the latency applies.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                bandwidth ? "Download is applied with WebKit’s network emulation; WebKit has one limit for both directions."
+                    : "This version of WebKit can’t limit bandwidth, so only the latency applies."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add") {
-                    save(.init(name: name.trimmingCharacters(in: .whitespaces), download: Double(download) ?? 0,
-                               upload: Double(upload) ?? 0, latency: min(5_000, max(0, Double(latency) ?? 0))))
+                    save(.init(
+                        name: name.trimmingCharacters(in: .whitespaces),
+                        download: Double(download) ?? 0,
+                        upload: Double(upload) ?? 0,
+                        latency: min(5_000, max(0, Double(latency) ?? 0))
+                    ))
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -372,9 +388,12 @@ struct DeveloperNetworkMessagesView: View {
                     .fixedSize()
                     .controlSize(.small)
                 }
-                TextField(request.isEventSource ? "Filter events" : "Filter using regex (example: (web)?socket)", text: $filter)
-                    .developerToolsField()
-                    .accessibilityIdentifier("developer-network-messages-filter")
+                TextField(
+                    request.isEventSource ? "Filter events" : "Filter using regex (example: (web)?socket)",
+                    text: $filter
+                )
+                .developerToolsField()
+                .accessibilityIdentifier("developer-network-messages-filter")
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
             .frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -470,9 +489,15 @@ struct DeveloperNetworkMessagesView: View {
                     Text(frame.eventType ?? "").lineLimit(1).frame(width: 76, alignment: .leading)
                     Text(frame.eventID ?? "").lineLimit(1).frame(width: 60, alignment: .leading)
                 } else {
-                    Image(systemName: frame.kind == .sent ? "arrow.up" : frame.kind == .error ? "exclamationmark.circle" : "arrow.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(frame.kind == .sent ? Color.green : frame.kind == .error ? .red : .red.opacity(0.8))
+                    Image(
+                        systemName: frame.kind == .sent ? "arrow.up" : frame
+                            .kind == .error ? "exclamationmark.circle" : "arrow.down"
+                    )
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(
+                        frame.kind == .sent ? Color.green : frame.kind == .error ? .red : .red
+                            .opacity(0.8)
+                    )
                 }
                 Text(Self.summary(frame)).lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -505,7 +530,9 @@ struct DeveloperNetworkMessagesView: View {
         if frame.binary {
             guard let data = Data(base64Encoded: frame.data) else { return frame.data }
             return data.prefix(4_096).enumerated().reduce(into: "") { text, item in
-                if item.offset % 16 == 0 { text += (item.offset == 0 ? "" : "\n") + String(format: "%08x ", item.offset) }
+                if
+                    item
+                        .offset % 16 == 0 { text += (item.offset == 0 ? "" : "\n") + String(format: "%08x ", item.offset) }
                 text += String(format: " %02x", item.element)
             }
         }
@@ -559,7 +586,9 @@ struct DeveloperNetworkFilterField: View {
             .overlay(alignment: .topLeading) {
                 if !suggestions.isEmpty { list(suggestions) }
             }
-            .help("e.g. /small[\\d]+/ url:a.com/b domain:*.example.com -method:GET status-code:404 larger-than:1k mime-type:text/html is:from-cache")
+            .help(
+                "e.g. /small[\\d]+/ url:a.com/b domain:*.example.com -method:GET status-code:404 larger-than:1k mime-type:text/html is:from-cache"
+            )
             .accessibilityIdentifier("developer-network-filter")
     }
 
@@ -585,7 +614,9 @@ struct DeveloperNetworkFilterField: View {
         .frame(minWidth: 180, maxWidth: 320, alignment: .leading)
         .fixedSize(horizontal: true, vertical: true)
         .background(DeveloperToolsStyle.surface, in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
-        .overlay { RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius).strokeBorder(DeveloperToolsStyle.rule) }
+        .overlay {
+            RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius).strokeBorder(DeveloperToolsStyle.rule)
+        }
         .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
         .offset(y: DeveloperToolsStyle.controlHeight)
         .accessibilityIdentifier("developer-network-filter-suggestions")

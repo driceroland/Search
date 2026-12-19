@@ -39,12 +39,13 @@ final class MeCard {
     init() {
         // Any change to Contacts, anyone's card: yours is read again now,
         // not when the caret next lands in a box.
-        watch = NotificationCenter.default.addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.read else { return }
-                Task { await self.reload() }
+        watch = NotificationCenter.default
+            .addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.read else { return }
+                    Task { await self.reload() }
+                }
             }
-        }
     }
 
     static var allowed: Bool { CNContactStore.authorizationStatus(for: .contacts) == .authorized }
@@ -69,7 +70,10 @@ final class MeCard {
         if let reading { return await reading.value }
         let task = Task<Bool, Never> {
             defer { reading = nil }
-            guard Self.allowed else { card = nil; read = true; return false }
+            guard Self.allowed else { card = nil
+                read = true
+                return false
+            }
             card = await Task.detached(priority: .userInitiated) {
                 try? CNContactStore().unifiedMeContactWithKeys(toFetch: MeCard.keys())
             }.value
@@ -80,9 +84,16 @@ final class MeCard {
         return await task.value
     }
 
-    nonisolated private static func keys() -> [CNKeyDescriptor] {
-        [CNContactGivenNameKey, CNContactMiddleNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey,
-         CNContactEmailAddressesKey, CNContactPhoneNumbersKey, CNContactPostalAddressesKey] as [CNKeyDescriptor]
+    private nonisolated static func keys() -> [CNKeyDescriptor] {
+        [
+            CNContactGivenNameKey,
+            CNContactMiddleNameKey,
+            CNContactFamilyNameKey,
+            CNContactOrganizationNameKey,
+            CNContactEmailAddressesKey,
+            CNContactPhoneNumbersKey,
+            CNContactPostalAddressesKey,
+        ] as [CNKeyDescriptor]
             + [CNContactFormatter.descriptorForRequiredKeys(for: .fullName)]
     }
 
@@ -93,7 +104,6 @@ final class MeCard {
         if !read { Task { await reload() } }
         return card.map { Self.offers(from: $0, for: kind) } ?? []
     }
-
 
     /// The rows for a box of `kind`: one per address under an address's
     /// box, per email under an email's, per number under a phone's; under
@@ -107,9 +117,14 @@ final class MeCard {
 
         func fields(email: String?, phone: String?, place: CNPostalAddress?) -> [String: String] {
             var out: [String: String] = [
-                "name": name, "given-name": card.givenName, "additional-name": card.middleName,
-                "family-name": card.familyName, "organization": card.organizationName,
-                "email": email ?? "", "tel": phone ?? "", "tel-national": national(phone),
+                "name": name,
+                "given-name": card.givenName,
+                "additional-name": card.middleName,
+                "family-name": card.familyName,
+                "organization": card.organizationName,
+                "email": email ?? "",
+                "tel": phone ?? "",
+                "tel-national": national(phone),
             ]
             if let place {
                 let lines = place.street.components(separatedBy: .newlines)
@@ -148,7 +163,12 @@ final class MeCard {
                 ? all["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : all[kind]
             guard let title = shown, !title.isEmpty else { return nil }
             let rest = detail.compactMap { $0 }.filter { !$0.isEmpty && $0 != title }
-            return Offer(id: id, title: title, detail: rest.isEmpty ? "Your card" : rest.joined(separator: " · "), fields: all)
+            return Offer(
+                id: id,
+                title: title,
+                detail: rest.isEmpty ? "Your card" : rest.joined(separator: " · "),
+                fields: all
+            )
         }
 
         let email = emails.first?.value
@@ -158,16 +178,31 @@ final class MeCard {
         switch kind {
         case "email":
             for (i, e) in emails.enumerated() {
-                out.append(offer("email\(i)", fields(email: e.value, phone: phone, place: place), detail: [name, label(e.label)]))
+                out.append(offer(
+                    "email\(i)",
+                    fields(email: e.value, phone: phone, place: place),
+                    detail: [name, label(e.label)]
+                ))
             }
         case "tel", "tel-national":
             for (i, p) in phones.enumerated() {
-                out.append(offer("tel\(i)", fields(email: email, phone: p.value, place: place), detail: [name, label(p.label)]))
+                out.append(offer(
+                    "tel\(i)",
+                    fields(email: email, phone: p.value, place: place),
+                    detail: [name, label(p.label)]
+                ))
             }
-        case let k where k.hasPrefix("address-") || ["street-address", "postal-code", "country", "country-name"].contains(k):
+        case let k
+            where k.hasPrefix("address-") || ["street-address", "postal-code", "country", "country-name"].contains(k):
             for (i, p) in places.enumerated() {
-                out.append(offer("place\(i)", fields(email: email, phone: phone, place: p.value),
-                                 detail: [label(p.label), k == "address-line1" || k == "street-address" ? name : oneLine(p.value)]))
+                out.append(offer(
+                    "place\(i)",
+                    fields(email: email, phone: phone, place: p.value),
+                    detail: [
+                        label(p.label),
+                        k == "address-line1" || k == "street-address" ? name : oneLine(p.value),
+                    ]
+                ))
             }
         default:
             // A name or a company: with each address, or with none.
@@ -175,8 +210,11 @@ final class MeCard {
                 out.append(offer("card", fields(email: email, phone: phone, place: nil), detail: [email, phone]))
             }
             for (i, p) in places.enumerated() {
-                out.append(offer("place\(i)", fields(email: email, phone: phone, place: p.value),
-                                 detail: [oneLine(p.value), label(p.label)]))
+                out.append(offer(
+                    "place\(i)",
+                    fields(email: email, phone: phone, place: p.value),
+                    detail: [oneLine(p.value), label(p.label)]
+                ))
             }
         }
         return Array(out.compactMap { $0 }.prefix(4))

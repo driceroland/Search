@@ -19,7 +19,10 @@ final class TabSelectionTests: XCTestCase {
         browser.extendTabSelection(to: tabs[0], modifiers: .command)
         browser.extendTabSelection(to: tabs[2], modifiers: .command)
         XCTAssertEqual(browser.selectedTabIDs, Set([tabs[0].id, tabs[2].id, tabs[3].id]))
-        XCTAssertEqual(browser.selectedTabLinks, ["https://one.example/", "https://three.example/", "https://four.example/"])
+        XCTAssertEqual(
+            browser.selectedTabLinks,
+            ["https://one.example/", "https://three.example/", "https://four.example/"]
+        )
 
         browser.extendTabSelection(to: tabs[1], modifiers: .shift)
         XCTAssertEqual(browser.selectedTabIDs, Set([tabs[1].id, tabs[2].id]))
@@ -63,7 +66,10 @@ final class TabSelectionTests: XCTestCase {
         browser.clearTabSelection()
         browser.extendTabSelection(to: tabs[1], modifiers: .shift)
         browser.copyAddress(to: board)
-        XCTAssertEqual(board.string(forType: .string), "https://two.example/\nhttps://three.example/\nhttps://four.example/")
+        XCTAssertEqual(
+            board.string(forType: .string),
+            "https://two.example/\nhttps://three.example/\nhttps://four.example/"
+        )
 
         browser.extendTabSelection(to: tabs[2], modifiers: .command)
         browser.extendTabSelection(to: tabs[3], modifiers: .command)
@@ -138,7 +144,10 @@ final class TabSelectionTests: XCTestCase {
         browser.extendTabSelection(to: tabs[0], modifiers: .command)
         browser.extendTabSelection(to: tabs[1], modifiers: .command)
         XCTAssertEqual(browser.selectedTabIDs, Set([tabs[0].id, tabs[1].id, tabs[3].id]))
-        XCTAssertEqual(browser.selectedTabLinks, ["https://one.example/", "https://two.example/", "https://four.example/"])
+        XCTAssertEqual(
+            browser.selectedTabLinks,
+            ["https://one.example/", "https://two.example/", "https://four.example/"]
+        )
 
         browser.clearTabSelection()
         browser.extendTabSelection(to: tabs[0], modifiers: .shift)

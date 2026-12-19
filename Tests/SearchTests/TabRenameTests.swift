@@ -30,7 +30,9 @@ final class TabRenameTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         let loose = tab(pin: false), pinned = tab(pin: true)
-        defer { loose.close(); pinned.close() }
+        defer { loose.close()
+            pinned.close()
+        }
 
         // Tabs across the top: as before.
         prefs.sidebar = false

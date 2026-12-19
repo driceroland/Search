@@ -38,9 +38,13 @@ final class Lights: NSObject {
     /// taller, so zoom is neither cut off nor out of reach under it. Asked
     /// once when the card starts floating and once when it docks, not on
     /// every frame of the slide, so the title bar isn't resized as it goes.
-    static func keep(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                     vertical: @escaping (NSWindow) -> Bool = { _ in false },
-                     drop: @escaping (NSWindow) -> CGFloat = { _ in 0 }, moved: @escaping () -> Void) {
+    static func keep(
+        _ window: NSWindow,
+        centreX: @escaping (NSWindow) -> CGFloat,
+        vertical: @escaping (NSWindow) -> Bool = { _ in false },
+        drop: @escaping (NSWindow) -> CGFloat = { _ in 0 },
+        moved: @escaping () -> Void
+    ) {
         // A freed window's entry goes, and with it the one a new window at
         // the same address would otherwise be taken for.
         kept = kept.filter { $0.value.window != nil }
@@ -109,9 +113,13 @@ final class Lights: NSObject {
     /// from the one before. Reproduced with ./bench resize, 23 Sep 2026.
     private let spacing: CGFloat
 
-    private init(_ window: NSWindow, centreX: @escaping (NSWindow) -> CGFloat,
-                 vertical: @escaping (NSWindow) -> Bool, drop: @escaping (NSWindow) -> CGFloat,
-                 moved: @escaping () -> Void) {
+    private init(
+        _ window: NSWindow,
+        centreX: @escaping (NSWindow) -> CGFloat,
+        vertical: @escaping (NSWindow) -> Bool,
+        drop: @escaping (NSWindow) -> CGFloat,
+        moved: @escaping () -> Void
+    ) {
         self.window = window
         self.centreX = centreX
         self.vertical = vertical
@@ -123,9 +131,12 @@ final class Lights: NSObject {
         super.init()
         let centre = NotificationCenter.default
         for name in [
-            NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification,
-            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
-            NSWindow.didExitFullScreenNotification, NSWindow.didChangeScreenNotification,
+            NSWindow.didResizeNotification,
+            NSWindow.didEndLiveResizeNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.didResignKeyNotification,
+            NSWindow.didExitFullScreenNotification,
+            NSWindow.didChangeScreenNotification,
         ] {
             centre.addObserver(self, selector: #selector(place), name: name, object: window)
         }
@@ -135,14 +146,20 @@ final class Lights: NSObject {
         if let bar = buttons.first?.superview, let container = bar.superview {
             for view in [container, bar] + buttons {
                 view.postsFrameChangedNotifications = true
-                centre.addObserver(self, selector: #selector(place), name: NSView.frameDidChangeNotification, object: view)
+                centre.addObserver(
+                    self,
+                    selector: #selector(place),
+                    name: NSView.frameDidChangeNotification,
+                    object: view
+                )
             }
         }
         place()
     }
 
     private var buttons: [NSButton] {
-        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window?.standardWindowButton($0) }
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+            .compactMap { window?.standardWindowButton($0) }
     }
 
     /// Whether `place` would move anything: the same arithmetic, changing nothing.
@@ -151,7 +168,12 @@ final class Lights: NSObject {
         let buttons = self.buttons
         guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else { return false }
         if container.frame.height != band(window) || container.frame.maxY != window.frame.height { return true }
-        for (index, button) in buttons.enumerated() where button.frame.origin != origin(of: button, at: index, in: bar, window) {
+        for (index, button) in buttons.enumerated() where button.frame.origin != origin(
+            of: button,
+            at: index,
+            in: bar,
+            window
+        ) {
             return true
         }
         return false
@@ -169,11 +191,15 @@ final class Lights: NSObject {
     private func origin(of button: NSButton, at index: Int, in bar: NSView, _ window: NSWindow) -> NSPoint {
         let size = button.frame.size
         if vertical(window) {
-            return NSPoint(x: centreX(window) - size.width / 2,
-                           y: bar.bounds.height - (Lights.stackTop + CGFloat(index) * spacing) - size.height / 2)
+            return NSPoint(
+                x: centreX(window) - size.width / 2,
+                y: bar.bounds.height - (Lights.stackTop + CGFloat(index) * spacing) - size.height / 2
+            )
         }
-        return NSPoint(x: centreX(window) - size.width / 2 + CGFloat(index) * spacing,
-                       y: bar.bounds.height - Lights.centre.y - size.height / 2)
+        return NSPoint(
+            x: centreX(window) - size.width / 2 + CGFloat(index) * spacing,
+            y: bar.bounds.height - Lights.centre.y - size.height / 2
+        )
     }
 
     /// The close button's centre from the top, with the three stacked.
@@ -185,7 +211,9 @@ final class Lights: NSObject {
     }
 
     private func placeOnce() {
-        if placing { heard = true; return }
+        if placing { heard = true
+            return
+        }
         // Full screen keeps its title bar in a window of its own, laid out by
         // macOS; it is left to it.
         guard let window, !window.styleMask.contains(.fullScreen) else { return }

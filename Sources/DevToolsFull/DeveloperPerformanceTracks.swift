@@ -60,16 +60,25 @@ struct DeveloperPerformanceNetworkRecording {
 
     /// `start` is the recording's start: a request sent before it (an event
     /// still queued when Record was pressed) isn't part of the recording.
-    mutating func capture(_ method: String, params: [String: Any], targetID: String?, since start: Double = -.infinity) {
-        guard let id = params["requestId"] as? String, let time = params["timestamp"] as? Double,
-              time.isFinite else { return }
+    mutating func capture(
+        _ method: String,
+        params: [String: Any],
+        targetID: String?,
+        since start: Double = -.infinity
+    ) {
+        guard
+            let id = params["requestId"] as? String,
+            let time = params["timestamp"] as? Double,
+            time.isFinite else { return }
         let key = (targetID ?? "") + ":" + id
         switch method {
         case "Network.requestWillBeSent", "Network.requestServedFromMemoryCache":
             // The cap is on new requests: a redirect hop replaces its request.
-            guard time >= start, requests[key] != nil || requests.count < 2_000,
-                  let resource = (params["request"] ?? params["resource"]) as? [String: Any],
-                  let url = resource["url"] as? String else { return }
+            guard
+                time >= start,
+                requests[key] != nil || requests.count < 2_000,
+                let resource = (params["request"] ?? params["resource"]) as? [String: Any],
+                let url = resource["url"] as? String else { return }
             let type = (params["type"] ?? resource["type"]) as? String ?? "Other"
             let cachedAt = method == "Network.requestServedFromMemoryCache" ? time : nil
             var request = Request(start: time, end: cachedAt, url: url, type: type)
@@ -97,9 +106,14 @@ struct DeveloperPerformanceNetworkRecording {
                     if let response = resource["response"] as? [String: Any] {
                         // WebKit gives a memory-cache hit no bodySize; its
                         // headers still carry the file's length.
-                        if request.decodedSize == nil, let headers = response["headers"] as? [String: Any],
-                           let length = headers.first(where: { $0.key.lowercased() == "content-length" })?.value as? String,
-                           let size = Int(length.trimmingCharacters(in: .whitespaces)), size > 0 {
+                        if
+                            request.decodedSize == nil,
+                            let headers = response["headers"] as? [String: Any],
+                            let length = headers.first(where: { $0.key.lowercased() == "content-length" })?
+                                .value as? String,
+                            let size = Int(length.trimmingCharacters(in: .whitespaces)),
+                            size > 0
+                        {
                             request.decodedSize = size
                         }
                         request.mimeType = request.mimeType ?? response["mimeType"] as? String
@@ -130,11 +144,16 @@ struct DeveloperPerformanceNetworkRecording {
                 if let source = response["source"] as? String { requests[key]?.source = String(source.prefix(40)) }
             }
         case "Network.dataReceived":
-            let bytes = (params["encodedDataLength"] as? NSNumber)?.intValue ?? (params["dataLength"] as? NSNumber)?.intValue ?? 0
+            let bytes = (params["encodedDataLength"] as? NSNumber)?.intValue ?? (params["dataLength"] as? NSNumber)?
+                .intValue ?? 0
             if bytes > 0, let received = requests[key]?.received {
                 requests[key]?.received = received &+ bytes
             }
-            if let length = (params["dataLength"] as? NSNumber)?.intValue, length > 0, let decoded = requests[key]?.decoded {
+            if
+                let length = (params["dataLength"] as? NSNumber)?.intValue,
+                length > 0,
+                let decoded = requests[key]?.decoded
+            {
                 requests[key]?.decoded = decoded &+ length
             }
         case "Network.loadingFinished", "Network.loadingFailed":
@@ -151,7 +170,9 @@ struct DeveloperPerformanceNetworkRecording {
                 if let value = metrics["protocol"] as? String, !value.isEmpty {
                     requests[key]?.networkProtocol = String(value.prefix(40))
                 }
-                if let value = metrics["priority"] as? String, !value.isEmpty { requests[key]?.priority = String(value.prefix(20)) }
+                if
+                    let value = metrics["priority"] as? String,
+                    !value.isEmpty { requests[key]?.priority = String(value.prefix(20)) }
             }
         default: break
         }
@@ -213,17 +234,29 @@ enum DeveloperPerformancePageTimings {
     /// Returns the page time and timeline time it lined up, for other
     /// page-clock times (Performance's screenshots).
     @discardableResult
-    static func merge(_ page: [String: Any], into record: inout [Timing],
-                      bounds: ClosedRange<Double>) -> (page: Double, timeline: Double)? {
+    static func merge(
+        _ page: [String: Any],
+        into record: inout [Timing],
+        bounds: ClosedRange<Double>
+    ) -> (page: Double, timeline: Double)? {
         var sync: (page: Double, timeline: Double)?
-        if let index = record.lastIndex(where: { $0.type == "TimeStamp" && ($0.data["message"] ?? "").hasPrefix(syncPrefix) }) {
+        if
+            let index = record
+                .lastIndex(where: { $0.type == "TimeStamp" && ($0.data["message"] ?? "").hasPrefix(syncPrefix) })
+        {
             let stamp = record[index]
-            if let message = stamp.data["message"], let value = Double(message.dropFirst(syncPrefix.count)), value.isFinite {
+            if
+                let message = stamp.data["message"],
+                let value = Double(message.dropFirst(syncPrefix.count)),
+                value.isFinite
+            {
                 sync = (page: value, timeline: stamp.start)
             }
             record.remove(at: index)
         }
-        if sync == nil, let now = DeveloperMeasure.finite(page["now"]) { sync = (page: now, timeline: bounds.upperBound) }
+        if
+            sync == nil,
+            let now = DeveloperMeasure.finite(page["now"]) { sync = (page: now, timeline: bounds.upperBound) }
         guard let sync else { return nil }
         record += timings(page, sync: sync, bounds: bounds)
         return sync
@@ -232,30 +265,49 @@ enum DeveloperPerformancePageTimings {
     /// Screenshots taken at `images`' times as Screenshot records on the
     /// timeline: `pageNow` was the page's clock at `pageDate`, and `sync`
     /// lines the page's clock up with the timeline's.
-    static func screenshots(_ images: [(time: Date, jpeg: String)], pageNow: Double, pageDate: Date,
-                            sync: (page: Double, timeline: Double), bounds: ClosedRange<Double>) -> [Timing] {
+    static func screenshots(
+        _ images: [(time: Date, jpeg: String)],
+        pageNow: Double,
+        pageDate: Date,
+        sync: (page: Double, timeline: Double),
+        bounds: ClosedRange<Double>
+    ) -> [Timing] {
         images.compactMap { image in
             let page = pageNow - pageDate.timeIntervalSince(image.time) * 1_000
             let at = sync.timeline + (page - sync.page) / 1_000
             guard bounds.contains(at) else { return nil }
-            return Timing(type: "Screenshot", start: at, end: at, data: ["imageData": "data:image/jpeg;base64," + image.jpeg])
+            return Timing(
+                type: "Screenshot",
+                start: at,
+                end: at,
+                data: ["imageData": "data:image/jpeg;base64," + image.jpeg]
+            )
         }
     }
 
     /// The page's entries as records: "PageTiming" (data kind and name),
     /// "PerformanceExtension" (DeveloperPerformanceExtensions) and
     /// "LayoutShift" (data score, index and nodes).
-    static func timings(_ page: [String: Any], sync: (page: Double, timeline: Double),
-                        bounds: ClosedRange<Double>) -> [Timing] {
+    static func timings(
+        _ page: [String: Any],
+        sync: (page: Double, timeline: Double),
+        bounds: ClosedRange<Double>
+    ) -> [Timing] {
         func time(_ milliseconds: Double) -> Double { sync.timeline + (milliseconds - sync.page) / 1_000 }
         var result: [Timing] = []
         for entry in (page["entries"] as? [[String: Any]] ?? []).prefix(2_000) {
-            guard let kind = entry["kind"] as? String, let start = DeveloperMeasure.finite(entry["start"]) else { continue }
+            guard
+                let kind = entry["kind"] as? String,
+                let start = DeveloperMeasure.finite(entry["start"]) else { continue }
             let from = time(start), to = time(max(start, DeveloperMeasure.finite(entry["end"]) ?? start))
             guard to >= bounds.lowerBound, from <= bounds.upperBound else { continue }
             let name = (entry["name"] as? String).map { String($0.prefix(200)) } ?? kind
-            result.append(Timing(type: "PageTiming", start: max(from, bounds.lowerBound), end: min(to, bounds.upperBound),
-                                 data: ["kind": kind, "name": name]))
+            result.append(Timing(
+                type: "PageTiming",
+                start: max(from, bounds.lowerBound),
+                end: min(to, bounds.upperBound),
+                data: ["kind": kind, "name": name]
+            ))
         }
         // Chrome's extensibility API: marks and measures with a
         // detail.devtools, and extended console.timeStamps
@@ -263,11 +315,18 @@ enum DeveloperPerformancePageTimings {
         for item in DeveloperPerformanceExtensions.pageRecords(page) {
             let from = time(item.start), to = time(max(item.start, item.end))
             guard to >= bounds.lowerBound, from <= bounds.upperBound else { continue }
-            result.append(Timing(type: item.type, start: max(from, bounds.lowerBound), end: min(to, bounds.upperBound),
-                                 data: item.data))
+            result.append(Timing(
+                type: item.type,
+                start: max(from, bounds.lowerBound),
+                end: min(to, bounds.upperBound),
+                data: item.data
+            ))
         }
         for shift in (page["shifts"] as? [[String: Any]] ?? []).suffix(500) {
-            guard let at = DeveloperMeasure.finite(shift["time"]), let score = DeveloperMeasure.finite(shift["value"]), score >= 0 else { continue }
+            guard
+                let at = DeveloperMeasure.finite(shift["time"]),
+                let score = DeveloperMeasure.finite(shift["value"]),
+                score >= 0 else { continue }
             let when = time(at)
             guard bounds.contains(when) else { continue }
             var data = ["score": String(score)]
@@ -288,7 +347,9 @@ enum DeveloperPerformancePageTimings {
         // the viewport, images, @font-face rules and the LCP element, each
         // a string the page made, JSON for the lists.
         for key in DeveloperPerformanceInsightsPage.keys {
-            if let value = page[key] as? String, value.count <= DeveloperPerformanceInsightsPage.limit { info[key] = value }
+            if
+                let value = page[key] as? String,
+                value.count <= DeveloperPerformanceInsightsPage.limit { info[key] = value }
         }
         if !info.isEmpty {
             result.append(Timing(type: "PageInfo", start: bounds.upperBound, end: bounds.upperBound, data: info))

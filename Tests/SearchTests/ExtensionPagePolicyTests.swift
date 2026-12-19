@@ -16,7 +16,10 @@ final class ExtensionPagePolicyTests: XCTestCase {
     }
 
     private func pages(_ policy: String) -> String? {
-        (held(["extension_pages": policy, "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval'"]) as? [String: Any])?["extension_pages"] as? String
+        (held([
+            "extension_pages": policy,
+            "sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval'",
+        ]) as? [String: Any])?["extension_pages"] as? String
     }
 
     func testAPolicyWithinTheMinimumIsLeftAlone() {
@@ -55,13 +58,22 @@ final class ExtensionPagePolicyTests: XCTestCase {
     }
 
     func testHoldingAgainChangesNothing() {
-        let once = ExtensionShims.holdingPagesPolicy(["manifest_version": 3, "content_security_policy": ["extension_pages": "object-src 'self'"]])
+        let once = ExtensionShims.holdingPagesPolicy([
+            "manifest_version": 3,
+            "content_security_policy": ["extension_pages": "object-src 'self'"],
+        ])
         let twice = ExtensionShims.holdingPagesPolicy(once)
-        XCTAssertEqual((twice["content_security_policy"] as? [String: Any])?["extension_pages"] as? String, "object-src 'self', " + minimum)
+        XCTAssertEqual(
+            (twice["content_security_policy"] as? [String: Any])?["extension_pages"] as? String,
+            "object-src 'self', " + minimum
+        )
         XCTAssertFalse(ExtensionSandbox.mayLeaveEvalToFrames(twice), "WebKit's Manifest V3 mode stays")
     }
 
     func testManifestV2IsLeftAsItIs() {
-        XCTAssertEqual(held("script-src 'self' 'unsafe-eval'; object-src 'self'", version: 2) as? String, "script-src 'self' 'unsafe-eval'; object-src 'self'")
+        XCTAssertEqual(
+            held("script-src 'self' 'unsafe-eval'; object-src 'self'", version: 2) as? String,
+            "script-src 'self' 'unsafe-eval'; object-src 'self'"
+        )
     }
 }

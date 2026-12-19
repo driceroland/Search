@@ -17,10 +17,10 @@ extension DevToolsFullTests {
         XCTAssertEqual(models["beforeFirstPaint"] as? Bool, true, "\(models)")
 
         _ = try await web.evaluateJavaScript("""
-            window.addEventListener('search-fixture-window', function globalProbe() {});
-            document.addEventListener('search-fixture-document', function documentProbe() {});
-            true
-            """)
+        window.addEventListener('search-fixture-window', function globalProbe() {});
+        document.addEventListener('search-fixture-document', function documentProbe() {});
+        true
+        """)
         let listeners = try await perform("sources.globalListeners", [:])
         XCTAssertNil(listeners["error"])
         XCTAssertTrue((listeners["types"] as? [String] ?? []).contains("search-fixture-window"), "\(listeners)")
@@ -36,7 +36,8 @@ extension DevToolsFullTests {
         XCTAssertEqual(cleared["cleared"] as? Bool, true)
         try await Task.sleep(for: .milliseconds(300))
 
-        _ = try await web.evaluateJavaScript("document.getElementById('title').style.transform = 'translateX(35px)'; true")
+        _ = try await web
+            .evaluateJavaScript("document.getElementById('title').style.transform = 'translateX(35px)'; true")
         try await Task.sleep(for: .milliseconds(500))
         let transformed = try await perform("performance.liveMetrics", [:])
         XCTAssertEqual(transformed["layoutShifts"] as? [[String]], [], "compositing is not a layout shift")

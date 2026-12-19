@@ -22,23 +22,37 @@ struct CaptureSign: View {
 
     var body: some View {
         if tab.capture.camera != .none {
-            mark(live: tab.capture.camera == .active, on: "video.fill", off: "video.slash.fill",
-                 tint: Color(nsColor: .systemGreen),
-                 label: tab.capture.camera == .active ? "Pause Camera" : "Resume Camera") {
+            mark(
+                live: tab.capture.camera == .active,
+                on: "video.fill",
+                off: "video.slash.fill",
+                tint: Color(nsColor: .systemGreen),
+                label: tab.capture.camera == .active ? "Pause Camera" : "Resume Camera"
+            ) {
                 tab.pauseCamera(tab.capture.camera == .active)
             }
         }
         if tab.capture.microphone != .none {
-            mark(live: tab.capture.microphone == .active, on: "mic.fill", off: "mic.slash.fill",
-                 tint: Color(nsColor: .systemOrange),
-                 label: tab.capture.microphone == .active ? "Pause Microphone" : "Resume Microphone") {
+            mark(
+                live: tab.capture.microphone == .active,
+                on: "mic.fill",
+                off: "mic.slash.fill",
+                tint: Color(nsColor: .systemOrange),
+                label: tab.capture.microphone == .active ? "Pause Microphone" : "Resume Microphone"
+            ) {
                 tab.pauseMicrophone(tab.capture.microphone == .active)
             }
         }
     }
 
-    private func mark(live: Bool, on: String, off: String, tint: Color, label: String,
-                      act: @escaping () -> Void) -> some View {
+    private func mark(
+        live: Bool,
+        on: String,
+        off: String,
+        tint: Color,
+        label: String,
+        act: @escaping () -> Void
+    ) -> some View {
         Button(action: act) {
             Image(systemName: live ? on : off)
                 .font(.system(size: 9))

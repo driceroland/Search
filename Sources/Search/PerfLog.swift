@@ -39,10 +39,20 @@ enum PerfLog {
     static func install() {
         guard on, !installed else { return }
         installed = true
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { _, _ in
+        let wake = CFRunLoopObserverCreateWithHandler(
+            nil,
+            CFRunLoopActivity.afterWaiting.rawValue,
+            true,
+            CFIndex.min
+        ) { _, _ in
             woke = CFAbsoluteTimeGetCurrent()
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { _, _ in
+        let sleep = CFRunLoopObserverCreateWithHandler(
+            nil,
+            CFRunLoopActivity.beforeWaiting.rawValue,
+            true,
+            CFIndex.max
+        ) { _, _ in
             guard woke > 0 else { return }
             let t = CFAbsoluteTimeGetCurrent()
             let ms = (t - woke) * 1000
@@ -71,7 +81,13 @@ enum PerfLog {
     static func summary(_ passes: [[String: Any]]) -> [String: Any] {
         let ms = passes.compactMap { $0["ms"] as? Double }.sorted()
         let rows = passes.compactMap { $0["rows"] as? Int }.reduce(0, +)
-        return ["passes": ms.count, "busyMs": (ms.reduce(0, +) * 10).rounded() / 10, "longestMs": ms.last ?? 0,
-                "over16": ms.filter { $0 > 16 }.count, "over50": ms.filter { $0 > 50 }.count, "rows": rows]
+        return [
+            "passes": ms.count,
+            "busyMs": (ms.reduce(0, +) * 10).rounded() / 10,
+            "longestMs": ms.last ?? 0,
+            "over16": ms.filter { $0 > 16 }.count,
+            "over50": ms.filter { $0 > 50 }.count,
+            "rows": rows,
+        ]
     }
 }

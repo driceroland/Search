@@ -34,10 +34,12 @@ struct SavedCookie: Codable, Equatable {
     /// A session cookie worth keeping, or nil: one with an expiry is the
     /// store's own to keep, a partitioned one can't be set back as it was.
     init?(_ cookie: HTTPCookie) {
-        guard cookie.isSessionOnly, cookie.expiresDate == nil,
-              cookie.properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
-              cookie.properties?[HTTPCookiePropertyKey("Partitioned")] == nil,
-              !cookie.name.isEmpty else { return nil }
+        guard
+            cookie.isSessionOnly,
+            cookie.expiresDate == nil,
+            cookie.properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
+            cookie.properties?[HTTPCookiePropertyKey("Partitioned")] == nil,
+            !cookie.name.isEmpty else { return nil }
         name = cookie.name
         value = cookie.value
         domain = cookie.domain
@@ -50,7 +52,10 @@ struct SavedCookie: Codable, Equatable {
     /// The cookie again, a session cookie as it was.
     var cookie: HTTPCookie? {
         var properties: [HTTPCookiePropertyKey: Any] = [
-            .name: name, .value: value, .domain: domain, .path: path.isEmpty ? "/" : path,
+            .name: name,
+            .value: value,
+            .domain: domain,
+            .path: path.isEmpty ? "/" : path,
         ]
         if secure { properties[.secure] = "TRUE" }
         if httpOnly { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
@@ -266,7 +271,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         store.identifier?.uuidString.lowercased() ?? "default"
     }
 
-    nonisolated private static func file(_ key: String) -> URL { Store.file("session-cookies-\(key).json") }
+    private nonisolated static func file(_ key: String) -> URL { Store.file("session-cookies-\(key).json") }
 
     /// A store of tabs that stay: its session cookies come back now, and are
     /// kept from here on. Called when the store is first told something
@@ -323,7 +328,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// changed written, `done` called once that is over or after
     /// `quitLimit` at most. False, and `done` never called, if there is
     /// nothing to read.
-    static func saveBeforeQuit(within limit: TimeInterval = quitLimit, then done: @escaping @MainActor () -> Void) -> Bool {
+    static func saveBeforeQuit(
+        within limit: TimeInterval = quitLimit,
+        then done: @escaping @MainActor () -> Void
+    ) -> Bool {
         shared.saveAll(within: limit, then: done)
     }
 
@@ -467,7 +475,9 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
                 try? await Task.sleep(for: .seconds(CookiePolls.every))
                 if Task.isCancelled { return }
                 let due = self.polls.due()
-                if due.isEmpty { self.polling = nil; return }
+                if due.isEmpty { self.polling = nil
+                    return
+                }
                 for key in due { await self.save(key) }
             }
         }
@@ -476,7 +486,8 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     private func saveAll(within limit: TimeInterval, then done: @escaping @MainActor () -> Void) -> Bool {
         guard !quitSave, !watched.isEmpty else { return false }
         quitSave = true
-        polling?.cancel(); polling = nil
+        polling?.cancel()
+        polling = nil
         for task in waiting.values { task.cancel() }
         waiting.removeAll()
         for task in retrying.values { task.cancel() }
@@ -634,8 +645,13 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 
     private func bringBackIfRestarted(_ key: String, then go: @escaping @MainActor () -> Void) {
-        guard !clearingSites.contains(key), watched[key] != nil, restarted(key),
-              let back = written[key]?.fresh(), !back.isEmpty else {
+        guard
+            !clearingSites.contains(key),
+            watched[key] != nil,
+            restarted(key),
+            let back = written[key]?.fresh(),
+            !back.isEmpty
+        else {
             return whenRestored(key, go)
         }
         // What to set back, and the generation it belongs to, taken now:
@@ -723,19 +739,19 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
 
     // MARK: - the file
 
-    nonisolated private static func read(_ key: String) -> SavedCookies? {
+    private nonisolated static func read(_ key: String) -> SavedCookies? {
         guard let data = try? Data(contentsOf: file(key)) else { return nil }
         return try? JSONDecoder().decode(SavedCookies.self, from: data)
     }
 
-    nonisolated private static func remove(_ key: String) {
+    private nonisolated static func remove(_ key: String) {
         try? FileManager.default.removeItem(at: file(key))
         clearLeftovers(key)
     }
 
     /// A half-written copy a crash left beside the file holds the cookies
     /// too: it goes with the file, and at the next launch.
-    nonisolated private static func clearLeftovers(_ key: String) {
+    private nonisolated static func clearLeftovers(_ key: String) {
         let target = file(key)
         let folder = target.deletingLastPathComponent()
         let prefix = ".\(target.lastPathComponent)."
@@ -750,7 +766,7 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
     /// True once the file holds `saved`; false if it couldn't be written
     /// (a full disk), the file left as it was and nothing beside it.
     @discardableResult
-    nonisolated private static func write(_ saved: SavedCookies, _ key: String) -> Bool {
+    private nonisolated static func write(_ saved: SavedCookies, _ key: String) -> Bool {
         write(saved, to: file(key))
     }
 
@@ -761,7 +777,10 @@ final class SessionCookies: NSObject, WKHTTPCookieStoreObserver {
         let aside = folder.appendingPathComponent(".\(target.lastPathComponent).\(UUID().uuidString).writing")
         // createFile writes the bytes and closes; a short write on a full
         // disk fails it, and leaves the half-written copy, which goes.
-        guard FileManager.default.createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+        guard
+            FileManager.default
+                .createFile(atPath: aside.path, contents: data, attributes: [.posixPermissions: 0o600])
+        else {
             try? FileManager.default.removeItem(at: aside)
             return false
         }

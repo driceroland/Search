@@ -1,5 +1,5 @@
-import CryptoKit
 import CoreFoundation
+import CryptoKit
 import Foundation
 import Security
 
@@ -273,14 +273,14 @@ enum ApplePasswordsError: Error, Equatable {
 /// connection, or kept for the next Search while the keeper holds its helper.
 struct SRPClient {
     static let group = SRPNumber(hex: """
-        FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B\
-        302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE6\
-        49286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D\
-        670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718\
-        3995497CEA956AE515D2261898FA051015728E5A8AAAC42DAD33170D04507A33A85521ABDF1CBA64ECFB850458DBEF0A8AEA71575D060C7D\
-        B3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D2261AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200C\
-        BBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFCE0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF
-        """)!
+    FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B\
+    302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE6\
+    49286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D\
+    670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718\
+    3995497CEA956AE515D2261898FA051015728E5A8AAAC42DAD33170D04507A33A85521ABDF1CBA64ECFB850458DBEF0A8AEA71575D060C7D\
+    B3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D2261AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200C\
+    BBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFCE0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF
+    """)!
     static let generator = SRPNumber(5)
     static let groupBytes = 384
     static let modulus = SRPModulus(group)
@@ -385,7 +385,11 @@ enum SecretChannel {
     static func open(_ sealed: [UInt8], key: SymmetricKey) throws -> Data {
         guard sealed.count >= 32 else { throw ApplePasswordsError.malformed("short answer") }
         let iv = Array(sealed.prefix(16)), rest = sealed.dropFirst(16)
-        let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: iv), ciphertext: rest.dropLast(16), tag: rest.suffix(16))
+        let box = try AES.GCM.SealedBox(
+            nonce: AES.GCM.Nonce(data: iv),
+            ciphertext: rest.dropLast(16),
+            tag: rest.suffix(16)
+        )
         return try AES.GCM.open(box, using: key)
     }
 }
@@ -482,64 +486,140 @@ enum AppleMessages {
 
     /// The opening of a pairing: the helper puts its code on screen.
     static func start(_ client: SRPClient) -> [String: Any] {
-        let pake = b64json(["TID": client.tid, "MSG": 0, "A": client.serialize(client.publicKey.bytes),
-                            "VER": "1.0", "PROTO": [1]] as [String: Any])
-        return ["cmd": AppleCommand.handshake.rawValue,
-                "msg": json(["QID": "m0", "PAKE": pake, "HSTBRSR": browser])]
+        let pake = b64json([
+            "TID": client.tid,
+            "MSG": 0,
+            "A": client.serialize(client.publicKey.bytes),
+            "VER": "1.0",
+            "PROTO": [1],
+        ] as [String: Any])
+        return [
+            "cmd": AppleCommand.handshake.rawValue,
+            "msg": json(["QID": "m0", "PAKE": pake, "HSTBRSR": browser]),
+        ]
     }
 
     static func verify(_ client: SRPClient, proof: SRPClient.Proof) -> [String: Any] {
-        let pake = b64json(["TID": client.tid, "MSG": 2, "M": client.serialize(proof.m, prefix: false)] as [String: Any])
+        let pake = b64json(["TID": client.tid, "MSG": 2, "M": client.serialize(
+            proof.m,
+            prefix: false
+        )] as [String: Any])
         return ["cmd": AppleCommand.handshake.rawValue, "msg": json(["QID": "m2", "PAKE": pake])]
     }
 
     /// A sealed question about one site.
-    static func ask(_ command: AppleCommand, query: String, body: [String: Any], host: String, tab: Int,
-                    client: SRPClient, key: SymmetricKey, iv: [UInt8]? = nil) throws -> [String: Any] {
+    static func ask(
+        _ command: AppleCommand,
+        query: String,
+        body: [String: Any],
+        host: String,
+        tab: Int,
+        client: SRPClient,
+        key: SymmetricKey,
+        iv: [UInt8]? = nil
+    ) throws -> [String: Any] {
         let sealed = try SecretChannel.seal(Data(json(body).utf8), key: key, iv: iv)
         let smsg = json(["TID": client.tid, "SDATA": client.serialize(sealed, prefix: false)])
-        return ["cmd": command.rawValue, "url": host, "tabId": tab, "frameId": 0,
-                "payload": json(["QID": query, "SMSG": smsg])]
+        return [
+            "cmd": command.rawValue,
+            "url": host,
+            "tabId": tab,
+            "frameId": 0,
+            "payload": json(["QID": query, "SMSG": smsg]),
+        ]
     }
 
     static func loginNames(host: String, tab: Int, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        try ask(.loginNames, query: "CmdGetLoginNames4URL", body: ["ACT": 5, "URL": host],
-                host: host, tab: tab, client: client, key: key)
+        try ask(
+            .loginNames,
+            query: "CmdGetLoginNames4URL",
+            body: ["ACT": 5, "URL": host],
+            host: host,
+            tab: tab,
+            client: client,
+            key: key
+        )
     }
 
     /// iCloud Passwords sends command 6 for a new account, with QID
     /// CmdNewAccount4URL and the old account fields empty (ACT 4).
-    static func savePassword(_ credential: (user: String, password: String), origin: String, tab: Int,
-                             updating: Bool, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
+    static func savePassword(
+        _ credential: (user: String, password: String),
+        origin: String,
+        tab: Int,
+        updating: Bool,
+        client: SRPClient,
+        key: SymmetricKey
+    ) throws -> [String: Any] {
         // Apple's extension uses the same sealed fields for changes.
         let query = updating ? "CmdChangePasswordForLoginName_URL" : "CmdNewAccount4URL"
-        var message = try ask(.savePassword, query: query,
-                              body: ["ACT": 4, "URL": "", "USR": "", "PWD": "",
-                                     "NURL": origin, "NUSR": credential.user, "NPWD": credential.password],
-                              host: origin, tab: tab, client: client, key: key)
+        var message = try ask(
+            .savePassword,
+            query: query,
+            body: [
+                "ACT": 4,
+                "URL": "",
+                "USR": "",
+                "PWD": "",
+                "NURL": origin,
+                "NUSR": credential.user,
+                "NPWD": credential.password,
+            ],
+            host: origin,
+            tab: tab,
+            client: client,
+            key: key
+        )
         // The site goes only inside the sealed body of a save request.
         message["url"] = nil
         return message
     }
 
-    static func password(user: String, host: String, tab: Int, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        try ask(.password, query: "CmdGetPassword4LoginName", body: ["ACT": 2, "URL": host, "USR": user],
-                host: host, tab: tab, client: client, key: key)
+    static func password(
+        user: String,
+        host: String,
+        tab: Int,
+        client: SRPClient,
+        key: SymmetricKey
+    ) throws -> [String: Any] {
+        try ask(
+            .password,
+            query: "CmdGetPassword4LoginName",
+            body: ["ACT": 2, "URL": host, "USR": user],
+            host: host,
+            tab: tab,
+            client: client,
+            key: key
+        )
     }
 
     /// Which verification codes are kept for a site. The helper reads the
     /// page's address and the action: 5 lists them without the codes, and
     /// asks nothing of you.
     static func codes(host: String, tab: Int, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        try ask(.codes, query: "CmdGetOneTimeCodes", body: codeQuestion(action: 5, host: host),
-                host: host, tab: tab, client: client, key: key)
+        try ask(
+            .codes,
+            query: "CmdGetOneTimeCodes",
+            body: codeQuestion(action: 5, host: host),
+            host: host,
+            tab: tab,
+            client: client,
+            key: key
+        )
     }
 
     /// The codes themselves, for the one you picked: 2, under the command
     /// that puts up the Mac's own prompt first.
     static func code(host: String, tab: Int, client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        try ask(.codeFilled, query: "CmdDidFillOneTimeCode", body: codeQuestion(action: 2, host: host),
-                host: host, tab: tab, client: client, key: key)
+        try ask(
+            .codeFilled,
+            query: "CmdDidFillOneTimeCode",
+            body: codeQuestion(action: 2, host: host),
+            host: host,
+            tab: tab,
+            client: client,
+            key: key
+        )
     }
 
     private static func codeQuestion(action: Int, host: String) -> [String: Any] {
@@ -557,9 +637,11 @@ enum AppleMessages {
     }
 
     private static func pake(_ reply: [String: Any], _ client: SRPClient) throws -> [String: Any] {
-        guard let payload = object(reply["payload"]), let encoded = payload["PAKE"] as? String,
-              let data = Data(base64Encoded: encoded),
-              let pake = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard
+            let payload = object(reply["payload"]),
+            let encoded = payload["PAKE"] as? String,
+            let data = Data(base64Encoded: encoded),
+            let pake = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { throw ApplePasswordsError.malformed("no PAKE") }
         guard (pake["TID"] as? String).flatMap(client.deserialize) == client.deserialize(client.tid) else {
             throw ApplePasswordsError.malformed("another session's message")
@@ -575,14 +657,21 @@ enum AppleMessages {
 
     private static func saveStatus(_ answer: [String: Any]) throws -> Int {
         let value = answer["STATUS"]
-        guard let status = int(value),
-              (value as? NSNumber).map({ CFGetTypeID($0) != CFBooleanGetTypeID() }) ?? true
+        guard
+            let status = int(value),
+            (value as? NSNumber).map({ CFGetTypeID($0) != CFBooleanGetTypeID() }) ?? true
         else { throw ApplePasswordsError.malformed("missing or invalid save status") }
         return status
     }
 
-    static func confirmsSave(_ reply: [String: Any], user: String, host: String, updating: Bool,
-                             client: SRPClient, key: SymmetricKey) throws -> Bool {
+    static func confirmsSave(
+        _ reply: [String: Any],
+        user: String,
+        host: String,
+        updating: Bool,
+        client: SRPClient,
+        key: SymmetricKey
+    ) throws -> Bool {
         guard reply["payload"] != nil else {
             if let status = try? saveStatus(reply), status != 0 { throw ApplePasswordsError.status(status) }
             return false
@@ -608,8 +697,9 @@ enum AppleMessages {
         // Only the RFC's proof: an older, weaker one is refused rather than
         // fallen back to.
         guard int(pake["PROTO"]) == 1 else { throw ApplePasswordsError.badHello("unsupported protocol") }
-        guard let b = (pake["B"] as? String).flatMap(client.deserialize),
-              let s = (pake["s"] as? String).flatMap(client.deserialize)
+        guard
+            let b = (pake["B"] as? String).flatMap(client.deserialize),
+            let s = (pake["s"] as? String).flatMap(client.deserialize)
         else { throw ApplePasswordsError.badHello("missing numbers") }
         return (b, s)
     }
@@ -623,16 +713,19 @@ enum AppleMessages {
         case 1: throw ApplePasswordsError.wrongCode
         case let code: throw ApplePasswordsError.badHello("error \(code.map(String.init) ?? "none")")
         }
-        guard let hamk = (pake["HAMK"] as? String).flatMap(client.deserialize),
-              hamk.count == proof.expected.count,
-              zip(hamk, proof.expected).reduce(0, { $0 | ($1.0 ^ $1.1) }) == 0
+        guard
+            let hamk = (pake["HAMK"] as? String).flatMap(client.deserialize),
+            hamk.count == proof.expected.count,
+            zip(hamk, proof.expected).reduce(0, { $0 | ($1.0 ^ $1.1) }) == 0
         else { throw ApplePasswordsError.notTheHelper }
     }
 
     /// A sealed answer, opened.
     static func readSealed(_ reply: [String: Any], _ client: SRPClient, key: SymmetricKey) throws -> [String: Any] {
-        guard let payload = object(reply["payload"]), let smsg = object(payload["SMSG"]),
-              let sdata = (smsg["SDATA"] as? String).flatMap(client.deserialize)
+        guard
+            let payload = object(reply["payload"]),
+            let smsg = object(payload["SMSG"]),
+            let sdata = (smsg["SDATA"] as? String).flatMap(client.deserialize)
         else { throw ApplePasswordsError.malformed("no SMSG") }
         guard (smsg["TID"] as? String).flatMap(client.deserialize) == client.deserialize(client.tid) else {
             throw ApplePasswordsError.malformed("another session's answer")
@@ -662,8 +755,10 @@ enum AppleMessages {
     /// only might be a sign-in's still needs the host itself.
     static func sites(of entry: [String: Any]) -> [String] {
         let listed = entry["sites"] as? [String] ?? []
-        guard !listed.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
-              let domain = (entry["highLevelDomain"] as? String)?.trimmingCharacters(in: .whitespaces), !domain.isEmpty
+        guard
+            !listed.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
+            let domain = (entry["highLevelDomain"] as? String)?.trimmingCharacters(in: .whitespaces),
+            !domain.isEmpty
         else { return listed }
         return [domain]
     }
@@ -690,8 +785,9 @@ enum AppleMessages {
         case 3: return []
         case 0:
             let list = entries(answer)
-            guard list.allSatisfy({ $0["USR"] is String }),
-                  answer["Entries"] is [[String: Any]] || !list.isEmpty
+            guard
+                list.allSatisfy({ $0["USR"] is String }),
+                answer["Entries"] is [[String: Any]] || !list.isEmpty
             else { throw ApplePasswordsError.malformed("invalid list of saved accounts") }
             if list.contains(where: {
                 let user = $0["USR"] as? String
@@ -713,12 +809,19 @@ enum AppleMessages {
     }
 
     /// The one account asked for, with its password — or nothing.
-    static func readPassword(_ answer: [String: Any], user: String) throws -> (user: String, password: String, sites: [String])? {
+    static func readPassword(
+        _ answer: [String: Any],
+        user: String
+    ) throws -> (user: String, password: String, sites: [String])? {
         switch int(answer["STATUS"]) {
         case 0:
             for entry in entries(answer) {
-                guard let name = entry["USR"] as? String, name == user,
-                      let password = entry["PWD"] as? String, !password.isEmpty, password != "Not Included"
+                guard
+                    let name = entry["USR"] as? String,
+                    name == user,
+                    let password = entry["PWD"] as? String,
+                    !password.isEmpty,
+                    password != "Not Included"
                 else { continue }
                 return (name, password, sites(of: entry))
             }
@@ -732,8 +835,12 @@ enum AppleMessages {
     /// came by message (it has a guid, or says another source) is the Mac's
     /// to deliver and isn't one of these.
     private static func kept(_ entry: [String: Any]) -> AppleCode? {
-        guard let user = entry["username"] as? String, let domain = entry["domain"] as? String, !domain.isEmpty,
-              (entry["guid"] as? String ?? "").isEmpty, (entry["source"] as? String ?? "totp") == "totp"
+        guard
+            let user = entry["username"] as? String,
+            let domain = entry["domain"] as? String,
+            !domain.isEmpty,
+            (entry["guid"] as? String ?? "").isEmpty,
+            (entry["source"] as? String ?? "totp") == "totp"
         else { return nil }
         return AppleCode(user: user, domain: domain)
     }
@@ -754,7 +861,9 @@ enum AppleMessages {
         case 0:
             for entry in entries(answer) where kept(entry) == wanted {
                 let code = (entry["code"] as? String ?? "").filter { !$0.isWhitespace }
-                if (4...12).contains(code.count), code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { return code }
+                if
+                    (4...12).contains(code.count),
+                    code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { return code }
             }
             return nil
         case 3: return nil

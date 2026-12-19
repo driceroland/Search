@@ -9,8 +9,12 @@ final class PanelFrameFallbackTests: XCTestCase {
     }
 
     func testClaudesPanelFrameGetsTheFallback() {
-        for text in ["https://claude.ai/cic/new?surface=cic_sidepanel", "https://claude.ai/cic",
-                     "https://CLAUDE.ai/cic/new", "https://preview.claude.ai/cic/new?surface=cic_sidepanel"] {
+        for text in [
+            "https://claude.ai/cic/new?surface=cic_sidepanel",
+            "https://claude.ai/cic",
+            "https://CLAUDE.ai/cic/new",
+            "https://preview.claude.ai/cic/new?surface=cic_sidepanel",
+        ] {
             let found = script(text)
             XCTAssertNotNil(found, text)
             XCTAssertTrue(found?.contains("cic_sidepanel_cowork_unavailable") == true, text)
@@ -19,9 +23,17 @@ final class PanelFrameFallbackTests: XCTestCase {
     }
 
     func testEveryOtherFrameIsLeftAlone() {
-        for text in ["https://claude.ai/new", "https://claude.ai/login?returnTo=%2Fcic%2Fnew", "https://claude.ai/cicada",
-                     "http://claude.ai/cic/new", "https://evil.example/cic/new", "https://claude.ai.evil.example/cic/new",
-                     "https://chatgpt.com/cic/new", "https://a.claude.ai/cic/new", "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/cic/x"] {
+        for text in [
+            "https://claude.ai/new",
+            "https://claude.ai/login?returnTo=%2Fcic%2Fnew",
+            "https://claude.ai/cicada",
+            "http://claude.ai/cic/new",
+            "https://evil.example/cic/new",
+            "https://claude.ai.evil.example/cic/new",
+            "https://chatgpt.com/cic/new",
+            "https://a.claude.ai/cic/new",
+            "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/cic/x",
+        ] {
             XCTAssertNil(script(text), text)
         }
         XCTAssertNil(PanelFrameFallback.script(for: nil))
@@ -29,7 +41,9 @@ final class PanelFrameFallbackTests: XCTestCase {
 
     func testAStandInIsOnlyWhatTheTestNames() {
         XCTAssertNil(script("http://localhost:8080/cic/new"))
-        XCTAssertNotNil(PanelFrameFallback.script(for: URL(string: "http://localhost:8080/cic/new"),
-                                                  hosts: PanelFrameFallback.claudeHosts + ["localhost"]))
+        XCTAssertNotNil(PanelFrameFallback.script(
+            for: URL(string: "http://localhost:8080/cic/new"),
+            hosts: PanelFrameFallback.claudeHosts + ["localhost"]
+        ))
     }
 }

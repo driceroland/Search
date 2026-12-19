@@ -46,7 +46,11 @@ enum Session {
         /// and so not written, for every other tab and in older sessions.
         var unseen: Bool? = nil
 
-        enum CodingKeys: String, CodingKey { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted, unseen }
+        enum CodingKeys: String,
+            CodingKey
+        { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
+               unseen
+        }
     }
 
     struct Shape: Codable {
@@ -105,7 +109,10 @@ enum Session {
             let left = fresh(shape)
             let discardedTwins = mirroring
                 ? Set(shape.tabs.compactMap(\.twinID)).subtracting(left.tabs.compactMap(\.twinID)) : []
-            rows[space] = FreshRow(hasUnpinnedTabs: left.tabs.contains { $0.pin == nil }, discardedTwins: discardedTwins)
+            rows[space] = FreshRow(
+                hasUnpinnedTabs: left.tabs.contains { $0.pin == nil },
+                discardedTwins: discardedTwins
+            )
             if left.tabs.count != shape.tabs.count || shape.active >= 0 {
                 write(now: true, space: space, left)
             }
@@ -180,7 +187,11 @@ enum Session {
 // key it isn't asked for. In extensions, so the memberwise initialisers stay.
 
 extension Session.Entry {
-    private enum Keys: String, CodingKey { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted, unseen }
+    private enum Keys: String,
+        CodingKey
+    { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
+           unseen
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)

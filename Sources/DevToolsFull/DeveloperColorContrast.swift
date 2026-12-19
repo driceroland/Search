@@ -55,20 +55,38 @@ enum DeveloperContrastFix {
     /// "Lc 63.1".
     static func apcaLabel(_ lc: Double) -> String { "Lc " + String(format: "%.1f", lc) }
 
-    static func lines(foreground: DeveloperCSSColor, background: DeveloperCSSColor, large: Bool, apca: Bool = false) -> [Line] {
+    static func lines(
+        foreground: DeveloperCSSColor,
+        background: DeveloperCSSColor,
+        large: Bool,
+        apca: Bool = false
+    ) -> [Line] {
         if apca {
             let threshold = apcaThreshold(large: large)
             let measure = { (fore: DeveloperCSSColor, back: DeveloperCSSColor) in abs(Self.apca(fore, back)) }
             let passes = measure(foreground, background) >= threshold
-            return [Line(level: "APCA", threshold: threshold, passes: passes,
-                         fix: passes ? nil : suggestion(for: foreground, on: background, ratio: threshold, measure: measure))]
+            return [Line(
+                level: "APCA",
+                threshold: threshold,
+                passes: passes,
+                fix: passes ? nil : suggestion(
+                    for: foreground,
+                    on: background,
+                    ratio: threshold,
+                    measure: measure
+                )
+            )]
         }
         let ratio = DeveloperCSSColor.contrast(foreground, background)
         let (aa, aaa) = thresholds(large: large)
         return [("AA", aa), ("AAA", aaa)].map { level, threshold in
             let passes = ratio >= threshold
-            return Line(level: level, threshold: threshold, passes: passes,
-                        fix: passes ? nil : suggestion(for: foreground, on: background, ratio: threshold))
+            return Line(
+                level: level,
+                threshold: threshold,
+                passes: passes,
+                fix: passes ? nil : suggestion(for: foreground, on: background, ratio: threshold)
+            )
         }
     }
 
@@ -82,9 +100,14 @@ enum DeveloperContrastFix {
     /// alpha kept; nil when neither lighter nor darker gets there. A
     /// foreground that already passes is its own answer. `measure` is the
     /// WCAG ratio, or APCA's |Lc|.
-    static func suggestion(for foreground: DeveloperCSSColor, on background: DeveloperCSSColor, ratio: Double,
-                           measure: (DeveloperCSSColor, DeveloperCSSColor) -> Double = DeveloperCSSColor.contrast)
-        -> DeveloperCSSColor? {
+    static func suggestion(
+        for foreground: DeveloperCSSColor,
+        on background: DeveloperCSSColor,
+        ratio: Double,
+        measure: (DeveloperCSSColor, DeveloperCSSColor) -> Double = DeveloperCSSColor.contrast
+    )
+        -> DeveloperCSSColor?
+    {
         if measure(foreground, background) >= ratio { return foreground }
         let (hue, saturation, lightness) = hsl(foreground)
         let back = background.isOpaque ? background : background.over(.white)
@@ -127,8 +150,12 @@ enum DeveloperContrastFix {
     }
 
     private static func rounded(_ color: DeveloperCSSColor) -> DeveloperCSSColor {
-        DeveloperCSSColor(red: color.red.rounded(), green: color.green.rounded(), blue: color.blue.rounded(),
-                          alpha: color.alpha)
+        DeveloperCSSColor(
+            red: color.red.rounded(),
+            green: color.green.rounded(),
+            blue: color.blue.rounded(),
+            alpha: color.alpha
+        )
     }
 
     /// Hue in degrees, saturation and lightness 0…1.
@@ -140,7 +167,8 @@ enum DeveloperContrastFix {
         let d = high - low
         let s = l > 0.5 ? d / (2 - high - low) : d / (high + low)
         var h: Double
-        if high == r { h = (g - b) / d + (g < b ? 6 : 0) } else if high == g { h = (b - r) / d + 2 } else { h = (r - g) / d + 4 }
+        if high == r { h = (g - b) / d + (g < b ? 6 : 0) } else if high == g { h = (b - r) / d + 2 }
+        else { h = (r - g) / d + 4 }
         h *= 60
         return (h, s, l)
     }
@@ -179,12 +207,18 @@ struct DeveloperContrastDetails: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(apca ? "APCA contrast" : "Contrast ratio").fontWeight(.semibold)
-                Text(apca ? DeveloperContrastFix.apcaLabel(DeveloperContrastFix.apca(foreground, contrast.background))
-                     : DeveloperCSSOverview.ratioLabel(ratio)).monospacedDigit()
+                Text(
+                    apca ? DeveloperContrastFix.apcaLabel(DeveloperContrastFix.apca(foreground, contrast.background))
+                        : DeveloperCSSOverview.ratioLabel(ratio)
+                ).monospacedDigit()
                 sample
             }
-            ForEach(DeveloperContrastFix.lines(foreground: foreground, background: contrast.background,
-                                               large: contrast.largeText, apca: apca), id: \.level) { line in
+            ForEach(DeveloperContrastFix.lines(
+                foreground: foreground,
+                background: contrast.background,
+                large: contrast.largeText,
+                apca: apca
+            ), id: \.level) { line in
                 HStack(spacing: 6) {
                     Text("\(line.level): \(DeveloperContrastFix.label(line.threshold))").monospacedDigit()
                     Image(systemName: line.passes ? "checkmark" : "exclamationmark.triangle.fill")
@@ -223,7 +257,9 @@ struct DeveloperContrastDetails: View {
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Color(nsColor: DeveloperContrastFix.nsColor(foreground)))
             .padding(.horizontal, 4)
-            .background(Color(nsColor: DeveloperContrastFix.nsColor(contrast.background)),
-                        in: RoundedRectangle(cornerRadius: 2))
+            .background(
+                Color(nsColor: DeveloperContrastFix.nsColor(contrast.background)),
+                in: RoundedRectangle(cornerRadius: 2)
+            )
     }
 }

@@ -35,7 +35,7 @@ import WebKit
 public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     public static var apiVersion: Int { SearchDevToolsAPI.version }
 
-    static weak var current: FullPlugin?
+    weak static var current: FullPlugin?
 
     private(set) var host: SearchDevToolsHost?
     /// Lighthouse, the Recorder and the device toolbar, each tab its own.
@@ -59,7 +59,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         DeveloperResponseMedia.clear()
         for session in shared.values {
             session.end()
-            if let web = session.web { host?.rearm(web); host?.keepAwake(false, webView: web) }
+            if let web = session.web { host?.rearm(web)
+                host?.keepAwake(false, webView: web)
+            }
         }
         shared.removeAll()
         bars.removeAll()
@@ -70,8 +72,11 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     var world: WKContentWorld { host?.isolatedWorld ?? .defaultClient }
 
     public func menuItems() -> [[String: String]] {
-        [["id": "devtools", "title": "Developer Tools"], ["id": "console", "title": "Console"],
-         ["id": "pick", "title": "Inspect Element"]]
+        [
+            ["id": "devtools", "title": "Developer Tools"],
+            ["id": "console", "title": "Console"],
+            ["id": "pick", "title": "Inspect Element"],
+        ]
             + DevTool.allCases.map { ["id": $0.rawValue, "title": $0.title] }
     }
 
@@ -91,7 +96,10 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         let tools = DeveloperTools.shared
         switch item {
         case "devtools":
-            if tools.isOpen(on: webView) { tools.close() } else { tools.open(web: webView, panel: tools.session?.panel ?? .elements) }
+            if tools.isOpen(on: webView) { tools.close() } else { tools.open(
+                web: webView,
+                panel: tools.session?.panel ?? .elements
+            ) }
         case "console":
             tools.open(web: webView, panel: .console)
         case "pick":
@@ -146,8 +154,11 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // F12 on the page, as in Chrome; in the tools it closes them
         // (DeveloperToolsKeys).
-        if event.keyCode == DeveloperToolsKeyRouting.f12, flags.isEmpty,
-           DeveloperToolsKeys.host(of: event.window?.firstResponder) == nil {
+        if
+            event.keyCode == DeveloperToolsKeyRouting.f12,
+            flags.isEmpty,
+            DeveloperToolsKeys.host(of: event.window?.firstResponder) == nil
+        {
             open("devtools", webView: webView)
             return true
         }
@@ -232,8 +243,12 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         host?.invalidate()
     }
 
-    public func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
-                        completion: @escaping ([String: Any]) -> Void) {
+    public func perform(
+        _ command: String,
+        arguments: [String: Any],
+        webView: WKWebView?,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
         FullAutomation.perform(command, arguments, webView, plugin: self, completion: completion)
     }
 }
@@ -245,7 +260,9 @@ struct DeveloperToolsRoot: View {
 
     var body: some View {
         DeveloperToolsView(session: session, tools: tools, extensionPanels: session.extensionPanels, retry: {
-            if let web = session.web { tools.close(); tools.open(web: web, panel: session.panel) }
+            if let web = session.web { tools.close()
+                tools.open(web: web, panel: session.panel)
+            }
         })
         .overlay { DeveloperSheetLayer() }
         .defaultAppStorage(DevDefaults.store)

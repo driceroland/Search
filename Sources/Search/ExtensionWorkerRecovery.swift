@@ -75,25 +75,31 @@ final class ExtensionWorkerRecovery {
         // it replaced anything. WebKit's read-only view identity distinguishes
         // a running background from a connect that is about to wake a new one.
         let selector = NSSelectorFromString("_backgroundWebView")
-        guard context.responds(to: selector),
-              let view = context.perform(selector)?.takeUnretainedValue() as? WKWebView else { return nil }
+        guard
+            context.responds(to: selector),
+            let view = context.perform(selector)?.takeUnretainedValue() as? WKWebView else { return nil }
         created(view, in: context)
         return backgrounds[id]?.lifetime
     }
 
     func observe(_ id: String, generation: Int, token: String) async -> Int? {
         await withCheckedContinuation { done in
-            observe(id, generation: generation, token: token, lifetime: lifetime(for: id)) { done.resume(returning: $0) }
+            observe(id, generation: generation, token: token, lifetime: lifetime(for: id)) { done.resume(returning: $0)
+            }
         }
     }
 
     func observe(_ id: String, generation: Int, token: String, lifetime: UUID?, reply: @escaping (Int?) -> Void) {
         let current = self.generation(for: id)
-        guard !token.isEmpty, token.count <= 128, generation >= 0, generation <= current else { reply(nil); return }
+        guard !token.isEmpty, token.count <= 128, generation >= 0, generation <= current else { reply(nil)
+            return
+        }
         if generation < current { reply(current) }
         else {
             cancel(id, token: token)
-            guard waiting[id, default: [:]].count < Self.observerLimit else { reply(nil); return }
+            guard waiting[id, default: [:]].count < Self.observerLimit else { reply(nil)
+                return
+            }
             waiting[id, default: [:]][token] = Observation(lifetime: lifetime, reply: reply)
         }
     }
@@ -113,8 +119,10 @@ final class ExtensionWorkerRecovery {
 
     func created(_ view: WKWebView, in context: WKWebExtensionContext) {
         let id = context.uniqueIdentifier
-        guard contexts[id]?.value === context, context.isLoaded,
-              backgrounds[id]?.view !== view else { return }
+        guard
+            contexts[id]?.value === context,
+            context.isLoaded,
+            backgrounds[id]?.view !== view else { return }
         let background = Background(view)
         backgrounds[id] = background
         watchRetirement(of: view, id: id, lifetime: background.lifetime)
@@ -125,14 +133,16 @@ final class ExtensionWorkerRecovery {
         createdWorker(id, lifetime: background.lifetime)
     }
 
-    nonisolated(unsafe) private static var sentinelKey: UInt8 = 0
+    private nonisolated(unsafe) static var sentinelKey: UInt8 = 0
 
     /// Released with the background view it hangs on: WebKit closes and drops
     /// that view when the worker unloads, before any replacement exists.
     private final class Sentinel {
         let gone: @MainActor () -> Void
         init(_ gone: @escaping @MainActor () -> Void) { self.gone = gone }
-        deinit { let gone = gone; Task { @MainActor in gone() } }
+        deinit { let gone = gone
+            Task { @MainActor in gone() }
+        }
     }
 
     /// WebKit closes and releases a worker's view when it unloads it after
@@ -204,11 +214,19 @@ final class ExtensionWorkerRecovery {
             pageScript.detach(controller)
         }
 
-        func userContentController(_ userContentController: WKUserContentController,
-                                   didReceive message: WKScriptMessage,
-                                   replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-            guard let request = message.body as? [String: Any], let token = request["token"] as? String,
-                  !token.isEmpty, token.count <= 128 else { replyHandler(nil, "Invalid observer"); return }
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage,
+            replyHandler: @escaping @MainActor (Any?, String?) -> Void
+        ) {
+            guard
+                let request = message.body as? [String: Any],
+                let token = request["token"] as? String,
+                !token.isEmpty,
+                token.count <= 128
+            else { replyHandler(nil, "Invalid observer")
+                return
+            }
             guard let owner, owner.handlers[id] === self else {
                 replyHandler(nil, "Extension registration was replaced")
                 return
@@ -222,9 +240,17 @@ final class ExtensionWorkerRecovery {
                 replyHandler(nil, "Extension context is not loaded")
                 return
             }
-            guard let generation = request["generation"] as? Int, generation >= 0,
-                  generation <= owner.generation(for: id) else { replyHandler(nil, "Invalid worker generation"); return }
-            owner.observe(id, generation: generation, token: token, lifetime: owner.lifetime(for: id)) { replyHandler($0, nil) }
+            guard
+                let generation = request["generation"] as? Int,
+                generation >= 0,
+                generation <= owner.generation(for: id)
+            else { replyHandler(nil, "Invalid worker generation")
+                return
+            }
+            owner.observe(id, generation: generation, token: token, lifetime: owner.lifetime(for: id)) { replyHandler(
+                $0,
+                nil
+            ) }
         }
     }
 }

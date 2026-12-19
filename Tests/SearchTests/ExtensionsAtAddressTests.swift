@@ -12,7 +12,10 @@ final class ExtensionsAtAddressTests: XCTestCase {
         XCTAssertEqual(columns(10, width: 260), 5)
         XCTAssertEqual(columns(10, width: 600), 5, "never more than five")
         XCTAssertEqual(columns(10, width: 156), 3, "the narrowest column: three of 40 or more")
-        XCTAssertTrue(ExtensionsAtAddress.cells(10, width: 156).allSatisfy { $0.width >= ExtensionsAtAddress.narrowest })
+        XCTAssertTrue(
+            ExtensionsAtAddress.cells(10, width: 156)
+                .allSatisfy { $0.width >= ExtensionsAtAddress.narrowest }
+        )
     }
 
     func testRowsAreEvenedOutAndEachFillsTheLine() {
@@ -33,8 +36,11 @@ final class ExtensionsAtAddressTests: XCTestCase {
         let down = ExtensionSlot.cells(3, vertical: true)
         XCTAssertEqual(down.map(\.minX), [0, 0, 0])
         XCTAssertEqual(down.map(\.minY), [0, ExtensionSlot.step, 2 * ExtensionSlot.step])
-        XCTAssertEqual(PinCarried.target(travel: CGSize(width: 0, height: ExtensionSlot.step), from: 0, cells: down), 1,
-                       "carried down a step, it lands in the next cell")
+        XCTAssertEqual(
+            PinCarried.target(travel: CGSize(width: 0, height: ExtensionSlot.step), from: 0, cells: down),
+            1,
+            "carried down a step, it lands in the next cell"
+        )
         XCTAssertEqual(ExtensionSlot.cells(3).map(\.minY), [0, 0, 0], "the row is still a row")
     }
 
@@ -45,11 +51,21 @@ final class ExtensionsAtAddressTests: XCTestCase {
         let wrapped = ExtensionSlot.cells(4, perRow: 2)
         XCTAssertEqual(wrapped.map(\.minX), [0, ExtensionSlot.step, 0, ExtensionSlot.step])
         XCTAssertEqual(wrapped.map(\.minY), [0, 0, ExtensionSlot.step, ExtensionSlot.step])
-        XCTAssertEqual(PinCarried.target(travel: CGSize(width: ExtensionSlot.step, height: 0), from: 0, cells: wrapped), 1,
-                       "carried a step right, it lands in the next cell of the row")
-        XCTAssertEqual(PinCarried.target(travel: CGSize(width: 0, height: ExtensionSlot.step), from: 0, cells: wrapped), 2,
-                       "carried a step down, it lands in the cell under it")
-        XCTAssertEqual(ExtensionSlot.cells(4, perRow: 0).map(\.minX), [0, 0, 0, 0], "no room across still stacks, never crashes")
+        XCTAssertEqual(
+            PinCarried.target(travel: CGSize(width: ExtensionSlot.step, height: 0), from: 0, cells: wrapped),
+            1,
+            "carried a step right, it lands in the next cell of the row"
+        )
+        XCTAssertEqual(
+            PinCarried.target(travel: CGSize(width: 0, height: ExtensionSlot.step), from: 0, cells: wrapped),
+            2,
+            "carried a step down, it lands in the cell under it"
+        )
+        XCTAssertEqual(
+            ExtensionSlot.cells(4, perRow: 0).map(\.minX),
+            [0, 0, 0, 0],
+            "no room across still stacks, never crashes"
+        )
     }
 
     func testNoneMakesNoCells() {
@@ -68,8 +84,15 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
         super.setUp()
     }
 
-    private let keys = ["extensions.atAddress", "sidebar", "sidebar.icons", "sidebar.narrowIcons", "sidebar.narrowed",
-                        "address.shown", "address.place"]
+    private let keys = [
+        "extensions.atAddress",
+        "sidebar",
+        "sidebar.icons",
+        "sidebar.narrowIcons",
+        "sidebar.narrowed",
+        "address.shown",
+        "address.place",
+    ]
     private var saved: [(String, Any?)] = []
 
     override func setUp() async throws {
@@ -88,7 +111,8 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
 
         let cases: [(String, (Preferences) -> Void)] = [
             ("icons only", { $0.sideIcons = true }),
-            ("narrowed to icons", { $0.narrowsToIcons = true; $0.narrowed = true }),
+            ("narrowed to icons", { $0.narrowsToIcons = true
+                $0.narrowed = true }),
             ("address above the page", { $0.addressPlace = .page }),
             ("no address", { $0.addressLine = false }),
             ("tabs across the top", { $0.sidebar = false }),

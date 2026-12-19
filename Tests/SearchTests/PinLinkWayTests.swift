@@ -55,7 +55,10 @@ final class PinLinkWayTests: XCTestCase {
 
     func testPlainLinksInThePageAsBefore() {
         XCTAssertEqual(way(URL(string: "https://x.com/explore")!, from: x, newWindow: false, tab: true), .tab)
-        XCTAssertEqual(way(URL(string: "https://x.com/someone/status/1#reply")!, from: x, newWindow: false, tab: true), .stays)
+        XCTAssertEqual(
+            way(URL(string: "https://x.com/someone/status/1#reply")!, from: x, newWindow: false, tab: true),
+            .stays
+        )
         XCTAssertEqual(way(article, from: x, newWindow: false, peek: false, tab: false), .stays)
     }
 

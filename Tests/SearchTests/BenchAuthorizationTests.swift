@@ -13,7 +13,10 @@ final class BenchAuthorizationTests: XCTestCase {
         XCTAssertFalse(Bench.authorized(["token": 1], token: token, testing: false))
         XCTAssertFalse(Bench.authorized(["token": token], token: next, testing: false))
         XCTAssertFalse(Bench.authorized(["token": token], token: nil, testing: false))
-        XCTAssertFalse(Bench.authorized(["token": String(token.dropLast())], token: token, testing: false), "a shorter guess")
+        XCTAssertFalse(
+            Bench.authorized(["token": String(token.dropLast())], token: token, testing: false),
+            "a shorter guess"
+        )
         XCTAssertFalse(Bench.authorized(["token": token + "0"], token: token, testing: false), "a longer one")
         XCTAssertTrue(Bench.authorized(["token": token], token: token, testing: false))
     }

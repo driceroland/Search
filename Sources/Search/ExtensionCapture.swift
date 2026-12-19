@@ -61,7 +61,8 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     static func declares(_ context: WKWebExtensionContext) -> Bool {
         let manifest = context.webExtension.manifest
         let required = manifest["permissions"] as? [String] ?? []
-        let granted = Extensions.owner(of: context)?.defaults.stringArray(forKey: "extensions.granted.\(context.uniqueIdentifier)") ?? []
+        let granted = Extensions.owner(of: context)?.defaults
+            .stringArray(forKey: "extensions.granted.\(context.uniqueIdentifier)") ?? []
         return required.contains("desktopCapture") || granted.contains("desktopCapture")
     }
 
@@ -111,7 +112,11 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// given now, and the recording starts when one of its pages hands it to
     /// getUserMedia (see `consume`).
     func grant(for context: WKWebExtensionContext) async -> String {
-        guard let owner = Extensions.owner(of: context), ExtensionCapture.declares(context), await consent(context), let token = ExtensionCapture.token() else { return "" }
+        guard
+            let owner = Extensions.owner(of: context),
+            ExtensionCapture.declares(context),
+            await consent(context),
+            let token = ExtensionCapture.token() else { return "" }
         grants = grants.filter { Date().timeIntervalSince($0.value.made) < 60 }
         grants[token] = Grant(extensionID: owner.scoped(context.uniqueIdentifier), made: Date())
         return token
@@ -122,8 +127,11 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// What the bench reads.
     private(set) var last: [String: String] = [:]
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+    func userContentController(
+        _ controller: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor (Any?, String?) -> Void
+    ) {
         guard let body = message.body as? [String: Any], let op = body["op"] as? String else {
             return replyHandler(nil, "Not a request")
         }
@@ -141,7 +149,10 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         if op == "lend" {
             guard let reasons = ExtensionOffscreen.reasons(of: web) else { return replyHandler(["ok": true], nil) }
             guard !reasons.isDisjoint(with: ["USER_MEDIA", "DISPLAY_MEDIA"]) else {
-                return replyHandler(["error": "NotAllowedError", "message": "This offscreen document wasn't made to record"], nil)
+                return replyHandler(
+                    ["error": "NotAllowedError", "message": "This offscreen document wasn't made to record"],
+                    nil
+                )
             }
             lendAwhile(web)
             return replyHandler(["ok": true], nil)
@@ -155,21 +166,34 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
 
     static func sender(of message: WKScriptMessage) -> (WKWebExtensionContext, WKWebView)? {
         let origin = message.frameInfo.securityOrigin
-        guard message.frameInfo.isMainFrame, let web = message.webView, Browser.extensionScheme(origin.protocol),
-              let url = web.url, url.scheme?.lowercased() == origin.protocol.lowercased(),
-              url.host()?.lowercased() == origin.host.lowercased(),
-              let context = Extensions.owner(of: web)?.contexts.values.first(where: { $0.uniqueIdentifier.lowercased() == origin.host.lowercased() }),
-              web.configuration.websiteDataStore.isPersistent
+        guard
+            message.frameInfo.isMainFrame,
+            let web = message.webView,
+            Browser.extensionScheme(origin.protocol),
+            let url = web.url,
+            url.scheme?.lowercased() == origin.protocol.lowercased(),
+            url.host()?.lowercased() == origin.host.lowercased(),
+            let context = Extensions.owner(of: web)?.contexts.values
+                .first(where: { $0.uniqueIdentifier.lowercased() == origin.host.lowercased() }),
+            web.configuration.websiteDataStore.isPersistent
         else { return nil }
         return (context, web)
     }
 
-    private func answer(_ op: String, _ body: [String: Any], context: WKWebExtensionContext, in web: WKWebView) async -> [String: Any] {
+    private func answer(
+        _ op: String,
+        _ body: [String: Any],
+        context: WKWebExtensionContext,
+        in web: WKWebView
+    ) async -> [String: Any] {
         guard ExtensionCapture.declares(context) || op == "display" else {
             return ["error": "NotAllowedError", "message": "It didn't ask to record your screen"]
         }
         // An offscreen document records only if it was made to.
-        if let reasons = ExtensionOffscreen.reasons(of: web), reasons.isDisjoint(with: ["USER_MEDIA", "DISPLAY_MEDIA"]) {
+        if let reasons = ExtensionOffscreen.reasons(of: web), reasons.isDisjoint(with: [
+            "USER_MEDIA",
+            "DISPLAY_MEDIA",
+        ]) {
             return ["error": "NotAllowedError", "message": "This offscreen document wasn't made to record"]
         }
         let video = body["video"] ?? true
@@ -189,8 +213,11 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
             return await record(in: web, token: token, video: video, window: window, context: context)
         // An id the worker was given, handed to getUserMedia in a page.
         case "consume":
-            guard let token = body["token"] as? String, let grant = grants.removeValue(forKey: token),
-                  grant.extensionID == Extensions.owner(of: context)?.scoped(context.uniqueIdentifier), Date().timeIntervalSince(grant.made) < 60
+            guard
+                let token = body["token"] as? String,
+                let grant = grants.removeValue(forKey: token),
+                grant.extensionID == Extensions.owner(of: context)?.scoped(context.uniqueIdentifier),
+                Date().timeIntervalSince(grant.made) < 60
             else { return ["error": "NotAllowedError", "message": "Invalid state"] }
             return await record(in: web, token: token, video: video, window: window, context: context)
         default:
@@ -209,7 +236,13 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// window (the same in the WebKit this runs on and in WebKit's main).
     func displayDecision(for web: WKWebView) -> Int { inFlight[ObjectIdentifier(web)] ?? 0 }
 
-    private func record(in web: WKWebView, token: String, video: Any, window: Bool, context: WKWebExtensionContext) async -> [String: Any] {
+    private func record(
+        in web: WKWebView,
+        token: String,
+        video: Any,
+        window: Bool,
+        context: WKWebExtensionContext
+    ) async -> [String: Any] {
         // An offscreen document has no window: it is lent to the pill while
         // it records, so what makes WebKit count it as seen is what says it
         // is recording. A page in a tab is brought forward.
@@ -222,14 +255,22 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         return answer
     }
 
-    private func force(in web: WKWebView, token: String, video: Any, context: WKWebExtensionContext) async -> [String: Any] {
+    private func force(
+        in web: WKWebView,
+        token: String,
+        video: Any,
+        context: WKWebExtensionContext
+    ) async -> [String: Any] {
         do {
             // Called by the app, so WebKit counts it as a click: the page's
             // own getDisplayMedia, kept by the shim before any of the
             // extension's code ran, is called at once, before any await.
             let result = try await web.callAsyncJavaScript(
                 "return await globalThis[Symbol.for('search.capture')](token, video);",
-                arguments: ["token": token, "video": video], in: nil, contentWorld: .page)
+                arguments: ["token": token, "video": video],
+                in: nil,
+                contentWorld: .page
+            )
             guard let reply = result as? [String: Any] else { return ["error": "AbortError", "message": "No answer"] }
             if reply["ok"] as? Bool == true {
                 watch(web, id: context.uniqueIdentifier)
@@ -266,8 +307,9 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         RecordingIndicator.shared.host(web)
         guard !Store.testing else { return }
         for _ in 0..<20 {
-            if web.window?.isVisible == true,
-               (try? await web.evaluateJavaScript("document.visibilityState")) as? String == "visible" { return }
+            if
+                web.window?.isVisible == true,
+                (try? await web.evaluateJavaScript("document.visibilityState")) as? String == "visible" { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
@@ -289,8 +331,10 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
             break
         }
         for _ in 0..<20 {
-            if web.window?.isVisible == true, web.window?.occlusionState.contains(.visible) == true,
-               (try? await web.evaluateJavaScript("document.visibilityState")) as? String == "visible" { return }
+            if
+                web.window?.isVisible == true,
+                web.window?.occlusionState.contains(.visible) == true,
+                (try? await web.evaluateJavaScript("document.visibilityState")) as? String == "visible" { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
@@ -305,7 +349,9 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         /// its screen, which the pill names by its site.
         var extensionID: String?
         var capturing = false
-        init(_ web: WKWebView, _ id: String?) { self.web = web; self.extensionID = id }
+        init(_ web: WKWebView, _ id: String?) { self.web = web
+            self.extensionID = id
+        }
 
         var id: String { extensionID ?? "site:" + (web?.url?.host() ?? "") }
 
@@ -347,14 +393,20 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
             return changed()
         }
         watched[key] = Watched(web, id)
-        for path in ExtensionCapture.keys where path != "_displayCaptureState" || web.responds(to: NSSelectorFromString(path)) {
+        for path in ExtensionCapture.keys
+            where path != "_displayCaptureState" || web.responds(to: NSSelectorFromString(path))
+        {
             web.addObserver(self, forKeyPath: path, options: [], context: nil)
         }
         changed()
     }
 
-    nonisolated override func observeValue(forKeyPath keyPath: String?, of object: Any?,
-                                           change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+    override nonisolated func observeValue(
+        forKeyPath keyPath: String?,
+        of object: Any?,
+        change: [NSKeyValueChangeKey: Any]?,
+        context: UnsafeMutableRawPointer?
+    ) {
         DispatchQueue.main.async { MainActor.assumeIsolated { ExtensionCapture.shared.changed() } }
     }
 
@@ -392,7 +444,9 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
         var by: [String: Recording] = [:]
         for (key, entry) in watched {
             // A page gone: WebKit's views let their observers go with them.
-            guard let web = entry.web else { watched[key] = nil; continue }
+            guard let web = entry.web else { watched[key] = nil
+                continue
+            }
             let now = entry.live
             // Stopped: an offscreen page lent to the pill goes back.
             if entry.capturing, !now { giveBack(web) }
@@ -401,18 +455,23 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
             let before = by[entry.id]
             let site = entry.extensionID == nil
             by[entry.id] = Recording(
-                id: entry.id, name: site ? (web.url.map(SiteCard.site) ?? "A page") : Browser.extensionName(String(entry.id.split(separator: ":").last ?? "")),
+                id: entry.id,
+                name: site ? (web.url.map(SiteCard.site) ?? "A page") : Browser
+                    .extensionName(String(entry.id.split(separator: ":").last ?? "")),
                 site: site,
                 screen: (before?.screen ?? false) || ExtensionCapture.screen(web),
                 camera: (before?.camera ?? false) || web.cameraCaptureState != .none,
-                microphone: (before?.microphone ?? false) || web.microphoneCaptureState != .none)
+                microphone: (before?.microphone ?? false) || web.microphoneCaptureState != .none
+            )
         }
         let now = by.values.sorted { $0.name < $1.name }
         guard now != recordings else { return }
         recordings = now
         // The pill, and the mark on each recording tab (RecordingIndicator).
-        RecordingIndicator.shared.update(now.map { RecordingLine(id: $0.id, name: $0.name, what: $0.what, dismissible: $0.site) },
-                                         pages: now.flatMap { webViews(of: $0.id) })
+        RecordingIndicator.shared.update(
+            now.map { RecordingLine(id: $0.id, name: $0.name, what: $0.what, dismissible: $0.site) },
+            pages: now.flatMap { webViews(of: $0.id) }
+        )
     }
 
     /// The pages of an extension that are capturing now: for the mark on
@@ -447,12 +506,16 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
 
     /// What the bench sees.
     var state: [String: Any] {
-        ["grants": grants.count, "last": last,
-         "recordings": recordings.map { ["id": $0.id, "what": $0.what] },
-         "allowed": ExtensionCapture.allowedIDs(in: .front),
-         "pill": RecordingIndicator.shared.lines.map { "\($0.name) \($0.what)" },
-         "lent": lent.count, "lendings": lendings,
-         "watching": watched.values.filter { $0.web != nil }.count]
+        [
+            "grants": grants.count,
+            "last": last,
+            "recordings": recordings.map { ["id": $0.id, "what": $0.what] },
+            "allowed": ExtensionCapture.allowedIDs(in: .front),
+            "pill": RecordingIndicator.shared.lines.map { "\($0.name) \($0.what)" },
+            "lent": lent.count,
+            "lendings": lendings,
+            "watching": watched.values.filter { $0.web != nil }.count,
+        ]
     }
 
     // MARK: - test runs
@@ -470,7 +533,10 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
     /// One of WebKit's preferences it doesn't make public, if it has it.
     nonisolated static func set(_ name: String, _ on: Bool, in preferences: WKPreferences) {
         let selector = NSSelectorFromString(name)
-        guard preferences.responds(to: selector), let method = class_getMethodImplementation(type(of: preferences), selector) else { return }
+        guard preferences.responds(to: selector), let method = class_getMethodImplementation(
+            type(of: preferences),
+            selector
+        ) else { return }
         typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(method, to: Set.self)(preferences, selector, on)
     }
@@ -493,8 +559,13 @@ final class ExtensionPageDelegate: NSObject, WKUIDelegate {
     override func forwardingTarget(for selector: Selector!) -> Any? { next }
 
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
-    func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+    func displayCapture(
+        _ web: WKWebView,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        systemAudio: Bool,
+        decisionHandler: @escaping (Int) -> Void
+    ) {
         MainActor.assumeIsolated { decisionHandler(ExtensionCapture.shared.displayDecision(for: web)) }
     }
 }

@@ -22,8 +22,14 @@ enum LinkChooser {
             spaces(profile.id).map { (space: $0, profile: profile.name) }
         }
         return all.enumerated().map { index, entry in
-            Row(space: entry.space.id, name: entry.space.name, symbol: entry.space.symbol,
-                tint: entry.space.tint, profile: entry.profile, digit: index < 10 ? (index + 1) % 10 : nil)
+            Row(
+                space: entry.space.id,
+                name: entry.space.name,
+                symbol: entry.space.symbol,
+                tint: entry.space.tint,
+                profile: entry.profile,
+                digit: index < 10 ? (index + 1) % 10 : nil
+            )
         }
     }
 
@@ -57,8 +63,10 @@ enum LinkChooser {
         }
 
         init?(plist: Any) {
-            guard let entry = plist as? [String: String],
-                  let site = entry["site"], let space = entry["space"].flatMap(UUID.init)
+            guard
+                let entry = plist as? [String: String],
+                let site = entry["site"],
+                let space = entry["space"].flatMap(UUID.init)
             else { return nil }
             self.init(site: site, space: space)
         }

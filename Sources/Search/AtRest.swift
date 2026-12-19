@@ -36,7 +36,8 @@ struct AtRest: Equatable {
     /// (Hosts.display). With Settings › Tabs › Show the address on the tab
     /// you're on, every page is said; without it, only these.
     var warns: Bool {
-        kind == .notSecure || ((kind == .secure) && (lead + name).split(separator: ".").contains { $0.hasPrefix("xn--") })
+        kind == .notSecure ||
+            ((kind == .secure) && (lead + name).split(separator: ".").contains { $0.hasPrefix("xn--") })
     }
 
     /// What the tab you're on says at rest: everything with the setting on,
@@ -75,7 +76,7 @@ struct AtRest: Equatable {
         init(_ value: AtRest?) { self.value = value }
     }
     /// Worked out once per address: a row asks on every update it gets.
-    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+    private nonisolated(unsafe) static let cache: NSCache<NSString, Box> = {
         let cache = NSCache<NSString, Box>()
         cache.countLimit = 256
         return cache
@@ -88,7 +89,8 @@ struct AtRest: Equatable {
             guard let raw = url.host(percentEncoded: false), !raw.isEmpty else { return nil }
             let ascii = Hosts.ascii(raw)
             let ip = Hosts.isAddress(ascii)
-            let bare = !ip && ascii.hasPrefix("www.") && ascii.split(separator: ".").count > 2 ? String(ascii.dropFirst(4)) : ascii
+            let bare = !ip && ascii.hasPrefix("www.") && ascii.split(separator: ".")
+                .count > 2 ? String(ascii.dropFirst(4)) : ascii
             let domain = ip ? bare : Registrable.domain(of: bare, isSuffix: isSuffix)
             let shown = Hosts.display(bare)
             // The same labels, as shown: the registrable part is the last
@@ -140,7 +142,8 @@ enum Hosts {
     static func isLoopback(_ host: String) -> Bool {
         // 127.x written as an address only: 127.0.0.1.example.com is a
         // website like any other (see Dialogs.isLoopback).
-        host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || (isAddress(host) && host.hasPrefix("127."))
+        host == "localhost" || host
+            .hasSuffix(".localhost") || host == "::1" || (isAddress(host) && host.hasPrefix("127."))
     }
 
     /// The host in ASCII: each label written in another alphabet turned to
@@ -169,12 +172,16 @@ enum Hosts {
         }
         var shown: [String] = []
         for label in labels {
-            guard label.hasPrefix("xn--") else { shown.append(label); continue }
-            guard let decoded = Punycode.decode(String(label.dropFirst(4))), !decoded.isEmpty,
-                  // A label that comes back plain ASCII was never a real
-                  // international one: it stays as it was written.
-                  !decoded.allSatisfy(\.isASCII),
-                  safe(decoded)
+            guard label.hasPrefix("xn--") else { shown.append(label)
+                continue
+            }
+            guard
+                let decoded = Punycode.decode(String(label.dropFirst(4))),
+                !decoded.isEmpty,
+                // A label that comes back plain ASCII was never a real
+                // international one: it stays as it was written.
+                !decoded.allSatisfy(\.isASCII),
+                safe(decoded)
             else { return ascii }
             shown.append(decoded)
         }
@@ -204,9 +211,9 @@ enum Punycode {
 
     private static func digit(_ c: UInt8) -> Int? {
         switch c {
-        case 0x30...0x39: return Int(c) - 22         // 0–9 → 26–35
-        case 0x41...0x5A: return Int(c) - 0x41       // A–Z
-        case 0x61...0x7A: return Int(c) - 0x61       // a–z
+        case 0x30...0x39: return Int(c) - 22 // 0–9 → 26–35
+        case 0x41...0x5A: return Int(c) - 0x41 // A–Z
+        case 0x61...0x7A: return Int(c) - 0x61 // a–z
         default: return nil
         }
     }

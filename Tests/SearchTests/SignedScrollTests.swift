@@ -13,9 +13,11 @@ final class SignedScrollTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        for (layout, axis, offset) in [("flex-direction:column-reverse", "scrollTop", -400),
-                                       ("direction:rtl", "scrollLeft", -400),
-                                       ("flex-direction:column", "scrollTop", 400)] {
+        for (layout, axis, offset) in [
+            ("flex-direction:column-reverse", "scrollTop", -400),
+            ("direction:rtl", "scrollLeft", -400),
+            ("flex-direction:column", "scrollTop", 400),
+        ] {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             let tab = Tab(configuration: config)
@@ -25,11 +27,11 @@ final class SignedScrollTests: XCTestCase {
             let web = tab.web
             web.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
             web.loadHTMLString("""
-                <!doctype html><title>Ready</title>
-                <div id="panel" style="display:flex;width:740px;height:530px;overflow:auto;\(layout)">
-                  <div id="content" style="flex:none;width:2400px;height:2400px"></div>
-                </div>
-                """, baseURL: url)
+            <!doctype html><title>Ready</title>
+            <div id="panel" style="display:flex;width:740px;height:530px;overflow:auto;\(layout)">
+              <div id="content" style="flex:none;width:2400px;height:2400px"></div>
+            </div>
+            """, baseURL: url)
             let deadline = Date().addingTimeInterval(5)
             while (web.title != "Ready" || web.isLoading || tab.loading) && Date() < deadline {
                 try await Task.sleep(for: .milliseconds(20))
@@ -42,11 +44,11 @@ final class SignedScrollTests: XCTestCase {
             let restore = try XCTUnwrap(KeptPlace.script(for: tab), layout)
             let next = WKWebView(frame: web.frame, configuration: WKWebViewConfiguration())
             next.loadHTMLString("""
-                <!doctype html><title>Waking</title>
-                <div id="panel" style="display:flex;width:740px;height:530px;overflow:auto;\(layout)">
-                  <div id="content" style="flex:none;width:800px;height:600px"></div>
-                </div>
-                """, baseURL: url)
+            <!doctype html><title>Waking</title>
+            <div id="panel" style="display:flex;width:740px;height:530px;overflow:auto;\(layout)">
+              <div id="content" style="flex:none;width:800px;height:600px"></div>
+            </div>
+            """, baseURL: url)
             let loaded = Date().addingTimeInterval(5)
             while (next.title != "Waking" || next.isLoading) && Date() < loaded {
                 try await Task.sleep(for: .milliseconds(20))
@@ -55,7 +57,10 @@ final class SignedScrollTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(350))
             let early = try await next.evaluateJavaScript(position)
             XCTAssertEqual(early as? Int, 0, layout)
-            _ = try await next.evaluateJavaScript("document.querySelector('#content').style.cssText = 'flex:none;width:2400px;height:2400px'")
+            _ = try await next
+                .evaluateJavaScript(
+                    "document.querySelector('#content').style.cssText = 'flex:none;width:2400px;height:2400px'"
+                )
             let end = Date().addingTimeInterval(4)
             var actual: Int?
             repeat {

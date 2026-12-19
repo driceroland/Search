@@ -9,21 +9,53 @@ import Foundation
 
 enum EmailTypo {
     static let providers = [
-        "gmail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com",
-        "live.com", "yahoo.com", "proton.me", "protonmail.com", "pm.me", "fastmail.com",
-        "hey.com", "aol.com", "gmx.com", "web.de", "qq.com", "163.com",
+        "gmail.com",
+        "icloud.com",
+        "me.com",
+        "mac.com",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "yahoo.com",
+        "proton.me",
+        "protonmail.com",
+        "pm.me",
+        "fastmail.com",
+        "hey.com",
+        "aol.com",
+        "gmx.com",
+        "web.de",
+        "qq.com",
+        "163.com",
     ]
 
     /// Real providers a letter or two away from one above: never "corrected".
-    static let alsoReal: Set<String> = ["mail.com", "email.com", "ymail.com", "foxmail.com", "googlemail.com", "126.com", "msn.com", "gmx.de", "gmx.net"]
+    static let alsoReal: Set<String> = [
+        "mail.com",
+        "email.com",
+        "ymail.com",
+        "foxmail.com",
+        "googlemail.com",
+        "126.com",
+        "msn.com",
+        "gmx.de",
+        "gmx.net",
+    ]
 
     static let tlds = ["com", "co", "net", "org", "io", "me", "app", "dev", "fr", "de", "uk"]
 
     static let slips = [
-        "gmail.con": "gmail.com", "gmail.cin": "gmail.com", "gnail.com": "gmail.com",
-        "gmial.com": "gmail.com", "gmal.com": "gmail.com", "gamil.com": "gmail.com",
-        "icloud.con": "icloud.com", "iclod.com": "icloud.com", "outlok.com": "outlook.com",
-        "hotmial.com": "hotmail.com", "yaho.com": "yahoo.com",
+        "gmail.con": "gmail.com",
+        "gmail.cin": "gmail.com",
+        "gnail.com": "gmail.com",
+        "gmial.com": "gmail.com",
+        "gmal.com": "gmail.com",
+        "gamil.com": "gmail.com",
+        "icloud.con": "icloud.com",
+        "iclod.com": "icloud.com",
+        "outlok.com": "outlook.com",
+        "hotmial.com": "hotmail.com",
+        "yaho.com": "yahoo.com",
     ]
 
     static let tldSlips = ["col": "com", "cmo": "com", "vom": "com"]

@@ -34,7 +34,7 @@ final class FilterResponsesTests: XCTestCase {
             "/record*send\n/record*send$xhr,redirect=noopjson,domain=alpha.example",
             "/record\n/record$xhr,redirect=noopjson",
             "/record\n/record$xhr,redirect=noopjson,domain=alpha.example,third-party",
-            "/record\n/record$xhr,redirect=noopjson,domain=alpha.example|~beta.example"
+            "/record\n/record$xhr,redirect=noopjson,domain=alpha.example|~beta.example",
         ] {
             XCTAssertNil(FilterRules.convert(text).responses.script(for: "alpha.example"), text)
         }
@@ -87,42 +87,57 @@ final class FilterResponsesTests: XCTestCase {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         for script in ["window.fetch = async () => new Response('original')", source] {
-            config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart,
-                                                                   forMainFrameOnly: true))
+            config.userContentController.addUserScript(WKUserScript(
+                source: script,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            ))
         }
         let web = WKWebView(frame: .zero, configuration: config)
         web.loadHTMLString("<title>Local</title>", baseURL: URL(string: "https://sub.alpha.example/"))
         for _ in 0..<250 where web.isLoading { try await Task.sleep(for: .milliseconds(20)) }
         let values = try await web.callAsyncJavaScript("""
-            const results = [];
-            for (const method of ['GET', 'POST', 'HEAD', 'PUT', 'DELETE']) {
-              const reply = await fetch('/api/v2/result?q=1', {method});
-              results.push(reply.headers.get('Content-Type') + ':' + await reply.text());
-            }
-            for (const path of ['/note', '/lib', '/style', '/frame']) {
-              results.push((await fetch(path)).headers.get('Content-Type'));
-            }
-            for (const path of ['/NOTE', '/note2', '/api/a/results', '/api/keep/result', '/conflict']) {
-              results.push(await (await fetch(path)).text());
-            }
-            for (const method of ['GET', 'POST', 'PUT']) {
-              const reply = await new Promise((resolve, reject) => {
-                const xhr = new XMLHttpRequest();
-                xhr.open(method, '/api/v2/result');
-                xhr.responseType = 'json';
-                xhr.onload = () => resolve(xhr.status + ':' + JSON.stringify(xhr.response));
-                xhr.onerror = () => reject(Error('local XHR failed'));
-                xhr.send();
-              });
-              results.push(reply);
-            }
-            return results;
-            """, in: nil, contentWorld: .page)
+        const results = [];
+        for (const method of ['GET', 'POST', 'HEAD', 'PUT', 'DELETE']) {
+          const reply = await fetch('/api/v2/result?q=1', {method});
+          results.push(reply.headers.get('Content-Type') + ':' + await reply.text());
+        }
+        for (const path of ['/note', '/lib', '/style', '/frame']) {
+          results.push((await fetch(path)).headers.get('Content-Type'));
+        }
+        for (const path of ['/NOTE', '/note2', '/api/a/results', '/api/keep/result', '/conflict']) {
+          results.push(await (await fetch(path)).text());
+        }
+        for (const method of ['GET', 'POST', 'PUT']) {
+          const reply = await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open(method, '/api/v2/result');
+            xhr.responseType = 'json';
+            xhr.onload = () => resolve(xhr.status + ':' + JSON.stringify(xhr.response));
+            xhr.onerror = () => reject(Error('local XHR failed'));
+            xhr.send();
+          });
+          results.push(reply);
+        }
+        return results;
+        """, in: nil, contentWorld: .page)
         let json = "application/json:{}"
-        let expected = [json, json, "application/json:", json, json,
-                        "text/plain", "application/javascript", "text/css", "text/html"]
-        XCTAssertEqual(values as? [String], expected + Array(repeating: "original", count: 5)
-                       + Array(repeating: "200:{}", count: 3))
+        let expected = [
+            json,
+            json,
+            "application/json:",
+            json,
+            json,
+            "text/plain",
+            "application/javascript",
+            "text/css",
+            "text/html",
+        ]
+        XCTAssertEqual(
+            values as? [String],
+            expected + Array(repeating: "original", count: 5)
+                + Array(repeating: "200:{}", count: 3)
+        )
     }
 
     func testExceptionsCanExcludeOneSiteOrTheWholePair() {
@@ -157,8 +172,11 @@ final class FilterResponsesTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let controller = configuration.userContentController
-        controller.addUserScript(WKUserScript(source: "window.fetch = async () => new Response('forwarded')",
-                                              injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(
+            source: "window.fetch = async () => new Response('forwarded')",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
         let web = WKWebView(frame: .zero, configuration: configuration)
         shield.enabled = false
         XCTAssertNil(shield.responseScript(for: site, in: web))
@@ -175,24 +193,33 @@ final class FilterResponsesTests: XCTestCase {
         }
         try await load(site)
         let replies = try await web.callAsyncJavaScript("""
-            const post = {method:'POST'};
-            const request = new Request(new URL('/events/send', location.href), post);
-            const results = await Promise.all([
-              fetch(request), fetch('/app/record?kind=sample-1', post),
-              fetch(request, {method:'GET'}), fetch('/events/keep', post),
-              fetch('/events/send'), fetch('/control', post),
-              fetch('https://other.example/events/send', post), fetch('/record?kind=other', post)
-            ].map(async p => (await p).text()));
-            try { await fetch('/events/send', {...post, signal: AbortSignal.abort()}); }
-            catch (error) { results.push(error.name); }
-            return results;
-            """, in: nil, contentWorld: .page)
-        XCTAssertEqual(replies as? [String], ["{}", "{}", "{}", "forwarded", "{}", "forwarded",
-                                                  "forwarded", "forwarded", "AbortError"])
+        const post = {method:'POST'};
+        const request = new Request(new URL('/events/send', location.href), post);
+        const results = await Promise.all([
+          fetch(request), fetch('/app/record?kind=sample-1', post),
+          fetch(request, {method:'GET'}), fetch('/events/keep', post),
+          fetch('/events/send'), fetch('/control', post),
+          fetch('https://other.example/events/send', post), fetch('/record?kind=other', post)
+        ].map(async p => (await p).text()));
+        try { await fetch('/events/send', {...post, signal: AbortSignal.abort()}); }
+        catch (error) { results.push(error.name); }
+        return results;
+        """, in: nil, contentWorld: .page)
+        XCTAssertEqual(replies as? [String], [
+            "{}",
+            "{}",
+            "{}",
+            "forwarded",
+            "{}",
+            "forwarded",
+            "forwarded",
+            "forwarded",
+            "AbortError",
+        ])
         func checkForwarded() async throws {
             let reply = try await web.callAsyncJavaScript("""
-                return (await fetch('/events/send', {method:'POST'})).text();
-                """, in: nil, contentWorld: .page)
+            return (await fetch('/events/send', {method:'POST'})).text();
+            """, in: nil, contentWorld: .page)
             XCTAssertEqual(reply as? String, "forwarded")
         }
         shield.pause("alpha.example", true)
@@ -206,8 +233,13 @@ final class FilterResponsesTests: XCTestCase {
 
         let restoredShield = Shield(store: store, settings: settings)
         var preparations = 0
-        let restored = CustomFilters(settings: settings, cache: directory, store: store, shield: restoredShield,
-                                     onPrepare: { preparations += 1 })
+        let restored = CustomFilters(
+            settings: settings,
+            cache: directory,
+            store: store,
+            shield: restoredShield,
+            onPrepare: { preparations += 1 }
+        )
         restored.start()
         try await waitForFilters(restored)
         XCTAssertEqual(preparations, 0, "Expected the cached list")

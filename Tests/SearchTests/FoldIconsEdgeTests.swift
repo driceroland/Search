@@ -29,8 +29,14 @@ final class FoldIconsEdgeTests: XCTestCase {
 
     private func set(foldsToIcons: Bool, staysPut: Bool) -> (Preferences, Browser) {
         let prefs = Shared.prefs
-        let previous = (prefs.tabsLayout, prefs.sideHides, prefs.foldsToIcons, prefs.narrowsToIcons,
-                        prefs.iconsTurnedByFold, prefs.foldStaysPut)
+        let previous = (
+            prefs.tabsLayout,
+            prefs.sideHides,
+            prefs.foldsToIcons,
+            prefs.narrowsToIcons,
+            prefs.iconsTurnedByFold,
+            prefs.foldStaysPut
+        )
         restore = {
             prefs.iconsOpened = false
             prefs.foldsToIcons = false
@@ -98,26 +104,36 @@ final class FoldIconsEdgeTests: XCTestCase {
         wait(for: [folded], timeout: 2)
         XCTAssertTrue(browser.folded, "⌘S folds the column away")
         XCTAssertFalse(prefs.edgeOpensIcons)
-        XCTAssertTrue(Fold.edgeWatched(sidebar: prefs.sidebar, hides: prefs.sideHides,
-                                       staysPut: prefs.foldStaysPut, peeking: browser.peeking))
+        XCTAssertTrue(Fold.edgeWatched(
+            sidebar: prefs.sidebar,
+            hides: prefs.sideHides,
+            staysPut: prefs.foldStaysPut,
+            peeking: browser.peeking
+        ))
     }
 
     func testTheEdgeOpensAndThePointerOverTheColumnKeepsIt() {
         // Shut: anywhere on the icons, not only the edge itself, and not with
         // the button held.
         XCTAssertTrue(Fold.iconsOpen(opened: false, over: true, distance: 2, width: 52, pressed: 0, holding: false))
-        XCTAssertTrue(Fold.iconsOpen(opened: false, over: true, distance: 30, width: 52, pressed: 0, holding: false),
-                      "on a tile: the titles are what the pointer went there for")
-        XCTAssertFalse(Fold.iconsOpen(opened: false, over: true, distance: 60, width: 52, pressed: 0, holding: false),
-                       "past the icons, over the page")
+        XCTAssertTrue(
+            Fold.iconsOpen(opened: false, over: true, distance: 30, width: 52, pressed: 0, holding: false),
+            "on a tile: the titles are what the pointer went there for"
+        )
+        XCTAssertFalse(
+            Fold.iconsOpen(opened: false, over: true, distance: 60, width: 52, pressed: 0, holding: false),
+            "past the icons, over the page"
+        )
         XCTAssertFalse(Fold.iconsOpen(opened: false, over: true, distance: 2, width: 52, pressed: 1, holding: false))
         XCTAssertFalse(Fold.iconsOpen(opened: false, over: false, distance: 2, width: 52, pressed: 0, holding: false))
         // Open: as long as the pointer is over the titles' width.
         XCTAssertTrue(Fold.iconsOpen(opened: true, over: true, distance: 200, width: 240, pressed: 0, holding: false))
         XCTAssertFalse(Fold.iconsOpen(opened: true, over: true, distance: 260, width: 240, pressed: 0, holding: false))
         XCTAssertFalse(Fold.iconsOpen(opened: true, over: false, distance: 100, width: 240, pressed: 0, holding: false))
-        XCTAssertTrue(Fold.iconsOpen(opened: true, over: false, distance: 400, width: 240, pressed: 0, holding: true),
-                      "a popover of the column's holds it")
+        XCTAssertTrue(
+            Fold.iconsOpen(opened: true, over: false, distance: 400, width: 240, pressed: 0, holding: true),
+            "a popover of the column's holds it"
+        )
     }
 
     /// The titles come over the page without the tiles moving: a hand on a
@@ -126,8 +142,12 @@ final class FoldIconsEdgeTests: XCTestCase {
         let (prefs, browser) = set(foldsToIcons: true, staysPut: false)
         browser.toggleFold()
         XCTAssertTrue(prefs.iconColumn)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: prefs.columnWidth, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: prefs.columnWidth, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: prefs))
         window.orderFrontRegardless()
@@ -176,8 +196,12 @@ final class FoldIconsEdgeTests: XCTestCase {
         browser.toggleFold()
         XCTAssertTrue(prefs.iconColumn)
         // Room for the titles as they open: the column leads in it.
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 320, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 320, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: HStack(spacing: 0) {
             SideBar(browser: browser, prefs: prefs)
@@ -201,8 +225,9 @@ final class FoldIconsEdgeTests: XCTestCase {
 
     /// The column as it is drawn, for the eye: `SEARCH_ICONS_OPEN_PNG`.
     private func dumpIfAsked(_ window: NSWindow, _ name: String) throws {
-        guard let folder = ProcessInfo.processInfo.environment["SEARCH_ICONS_OPEN_PNG"],
-              let host = window.contentView else { return }
+        guard
+            let folder = ProcessInfo.processInfo.environment["SEARCH_ICONS_OPEN_PNG"],
+            let host = window.contentView else { return }
         for _ in 0..<4 {
             host.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))

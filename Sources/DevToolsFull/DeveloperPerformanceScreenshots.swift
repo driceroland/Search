@@ -60,8 +60,12 @@ enum DeveloperPerformanceScreenshots {
 
     /// The frames to draw along a strip `width` points wide, each `slot`
     /// points apart: for each slot, the last frame taken by its time.
-    nonisolated static func strip(_ shots: [DeveloperPerformanceScreenshot], duration: Double, width: Double,
-                                  slot: Double) -> [(x: Double, shot: DeveloperPerformanceScreenshot)] {
+    nonisolated static func strip(
+        _ shots: [DeveloperPerformanceScreenshot],
+        duration: Double,
+        width: Double,
+        slot: Double
+    ) -> [(x: Double, shot: DeveloperPerformanceScreenshot)] {
         guard !shots.isEmpty, duration > 0, width > 0, slot > 0 else { return [] }
         var result: [(Double, DeveloperPerformanceScreenshot)] = []
         var x = 0.0
@@ -88,8 +92,12 @@ struct DeveloperPerformanceFilmstrip: View, Equatable {
             let first = profile.screenshots.first?.image
             let aspect = first.map { $0.size.width / max($0.size.height, 1) } ?? 1.6
             let slot = max(12, Double(height * aspect) + 2)
-            let frames = DeveloperPerformanceScreenshots.strip(profile.screenshots, duration: profile.bounds.upperBound,
-                                                                width: Double(geometry.size.width), slot: slot)
+            let frames = DeveloperPerformanceScreenshots.strip(
+                profile.screenshots,
+                duration: profile.bounds.upperBound,
+                width: Double(geometry.size.width),
+                slot: slot
+            )
             ZStack(alignment: .topLeading) {
                 ForEach(frames.indices, id: \.self) { index in
                     if let image = frames[index].shot.image {

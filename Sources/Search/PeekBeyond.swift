@@ -51,15 +51,20 @@ extension Browser {
     /// were smooth. Nothing is made for a stroke from a space in the middle.
     /// OneWindowSwipeTests holds this.
     func makeBeyond() {
-        guard merges, showsSpaces, !retired,
-              let at = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
+        guard
+            merges,
+            showsSpaces,
+            !retired,
+            let at = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
         for step in [-1, 1] where step < 0 ? at == 0 : at == spaces.count - 1 {
             // A window of that profile already, merged or standing on its
             // own: nothing made, and one on its own joins only on a switch
             // (Browsers.sibling), never for a stroke that may not get there.
-            guard let profile = profileBeyond(step),
-                  !Browsers.all.contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
-                  let space = spaceBeyond(step) else { continue }
+            guard
+                let profile = profileBeyond(step),
+                !Browsers.all
+                    .contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
+                let space = spaceBeyond(step) else { continue }
             // Made at this window's frame (Browsers.sibling); its first
             // layout now too, at the size it will come in at.
             Browsers.sibling(of: self, in: profile, at: space).window?.contentView?.layoutSubtreeIfNeeded()
@@ -82,7 +87,12 @@ extension Browser {
             guard let space = step > 0 ? theirs.first : theirs.last else { continue }
             if let window = OneWindow.siblings(of: self).first(where: { $0.profileID == profile }) {
                 let row = window.spaceID == space.id
-                    ? Parked(tabs: window.tabs, active: window.activeID, splits: window.splits, groups: window.tabGroups)
+                    ? Parked(
+                        tabs: window.tabs,
+                        active: window.activeID,
+                        splits: window.splits,
+                        groups: window.tabGroups
+                    )
                     : window.parked[space.id]
                 if let row {
                     found[step] = BeyondPage(space: space, profile: profile, row: row, live: true)
@@ -92,7 +102,12 @@ extension Browser {
             if let kept = beyond[step], !kept.live, kept.space.id == space.id {
                 found[step] = BeyondPage(space: space, profile: profile, row: kept.row, live: false)
             } else {
-                found[step] = BeyondPage(space: space, profile: profile, row: Self.drawnRow(space.id, profile: profile, prefs: prefs), live: false)
+                found[step] = BeyondPage(
+                    space: space,
+                    profile: profile,
+                    row: Self.drawnRow(space.id, profile: profile, prefs: prefs),
+                    live: false
+                )
             }
         }
         let changed = [-1, 1].contains { (beyond[$0]?.drawn ?? []) != (found[$0]?.drawn ?? []) }
@@ -145,10 +160,16 @@ extension Browser {
         var taken = Set<Tab.ID>()
         for pair in saved.splits {
             let members = pair.tabs.compactMap { bySaved[$0] }
-            guard members.count == pair.tabs.count, members.count <= TabSplit.most,
-                  !members.contains(where: { taken.contains($0.id) }) else { continue }
-            let split = TabSplit(tabs: members.map(\.id), axis: pair.axis, sizes: pair.sizes,
-                                 focused: pair.focused.flatMap { bySaved[$0]?.id })
+            guard
+                members.count == pair.tabs.count,
+                members.count <= TabSplit.most,
+                !members.contains(where: { taken.contains($0.id) }) else { continue }
+            let split = TabSplit(
+                tabs: members.map(\.id),
+                axis: pair.axis,
+                sizes: pair.sizes,
+                focused: pair.focused.flatMap { bySaved[$0]?.id }
+            )
             guard Browser.holds(split, in: row) else { continue }
             splits.append(split)
             taken.formUnion(split.tabs)

@@ -64,6 +64,6 @@ let package = Package(
             dependencies: ["Search", "NoWindows"],
             path: "Tests/SearchTests",
             swiftSettings: [.swiftLanguageMode(.v5)]
-        )
+        ),
     ]
 )

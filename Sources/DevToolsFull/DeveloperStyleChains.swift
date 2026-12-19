@@ -57,7 +57,11 @@ extension DeveloperStyleEditing {
             return output
         }
         let result = substitute(reference, depth: 0, visiting: [])
-        lines.append(result.map { "Value: \($0.trimmingCharacters(in: .whitespaces))" } ?? "Invalid at computed-value time")
+        lines
+            .append(
+                result
+                    .map { "Value: \($0.trimmingCharacters(in: .whitespaces))" } ?? "Invalid at computed-value time"
+            )
         return lines
     }
 
@@ -71,13 +75,20 @@ extension DeveloperStyleEditing {
         var steps: [String] = []
         func add(_ step: String) {
             let step = step.trimmingCharacters(in: .whitespaces)
-            if !step.isEmpty, step.range(of: #"^[+-]?(\d+\.?\d*|\.\d+)(px)?$"#, options: .regularExpression) == nil,
-               !steps.contains(step) { steps.append(step) }
+            if
+                !step.isEmpty,
+                step.range(of: #"^[+-]?(\d+\.?\d*|\.\d+)(px)?$"#, options: .regularExpression) == nil,
+                !steps.contains(step) { steps.append(step) }
         }
         func walk(_ text: String) {
             for call in calls(in: text) {
-                guard mathFunctions.contains(call.name) else { walk(call.arguments); continue }
-                let parts = topLevel(call.arguments, splitting: call.name == "calc" || call.name.isEmpty ? [" + ", " - "] : [","])
+                guard mathFunctions.contains(call.name) else { walk(call.arguments)
+                    continue
+                }
+                let parts = topLevel(
+                    call.arguments,
+                    splitting: call.name == "calc" || call.name.isEmpty ? [" + ", " - "] : [","]
+                )
                 for part in parts {
                     walk(part)
                     if parts.count > 1 { add(part) }
@@ -97,20 +108,31 @@ extension DeveloperStyleEditing {
         var found: [(name: String, arguments: String, text: String)] = []
         var index = 0
         while index < characters.count {
-            guard characters[index] == "(" else { index += 1; continue }
+            guard characters[index] == "(" else { index += 1
+                continue
+            }
             var start = index
-            while start > 0, characters[start - 1].isLetter || characters[start - 1].isNumber || characters[start - 1] == "-" {
+            while
+                start > 0,
+                characters[start - 1].isLetter || characters[start - 1].isNumber || characters[start - 1] == "-"
+            {
                 start -= 1
             }
             var depth = 0
             var end = characters.count - 1
             for position in index..<characters.count {
                 if characters[position] == "(" { depth += 1 }
-                if characters[position] == ")" { depth -= 1; if depth == 0 { end = position; break } }
+                if characters[position] == ")" { depth -= 1
+                    if depth == 0 { end = position
+                        break
+                    }
+                }
             }
-            found.append((name: String(characters[start..<index]).lowercased(),
-                           arguments: String(characters[(index + 1)..<max(index + 1, end)]),
-                           text: String(characters[start...end])))
+            found.append((
+                name: String(characters[start..<index]).lowercased(),
+                arguments: String(characters[(index + 1)..<max(index + 1, end)]),
+                text: String(characters[start...end])
+            ))
             index = end + 1
         }
         return found
@@ -129,7 +151,8 @@ extension DeveloperStyleEditing {
             if character == ")" { depth -= 1 }
             if depth == 0 {
                 for separator in separators where index + separator.count <= characters.count
-                    && String(characters[index..<(index + separator.count)]) == separator {
+                    && String(characters[index..<(index + separator.count)]) == separator
+                {
                     parts.append(current)
                     current = ""
                     index += separator.count

@@ -13,23 +13,47 @@ final class LocalServersTests: XCTestCase {
     private let studio = URL(string: "https://studio.example.com/thread?x=1")!
 
     func testOnlyThisMac() {
-        XCTAssertEqual(LocalServers.target(URL(string: "search-local://127.0.0.1:2024/runs?a=%20b")!)?.absoluteString,
-                       "http://127.0.0.1:2024/runs?a=%20b")
-        XCTAssertEqual(LocalServers.target(URL(string: "search-local://[::1]:2024/")!)?.absoluteString, "http://[::1]:2024/")
+        XCTAssertEqual(
+            LocalServers.target(URL(string: "search-local://127.0.0.1:2024/runs?a=%20b")!)?.absoluteString,
+            "http://127.0.0.1:2024/runs?a=%20b"
+        )
+        XCTAssertEqual(
+            LocalServers.target(URL(string: "search-local://[::1]:2024/")!)?.absoluteString,
+            "http://[::1]:2024/"
+        )
         XCTAssertNotNil(LocalServers.target(URL(string: "search-local://localhost:2024/")!))
-        for other in ["search-local://example.com/", "search-local://192.168.1.1/", "search-local://127.0.0.1.example.com/",
-                      "search-local://app.test/", "search-local://me:pw@localhost/", "http://localhost/",
-                      "search-local://0.0.0.0/", "search-local://[::ffff:127.0.0.1]/", "search-local://2130706433/",
-                      "search-local://0177.0.0.1/", "search-local://0x7f.0.0.1/", "search-local://127.1/",
-                      "search-local://localhost./", "search-local://127.0.0.1./", "search-local://127.0.0.256/",
-                      "search-local://localhost.example.com/", "search-local://127.0.0.1%2Eexample.com/"] {
+        for other in [
+            "search-local://example.com/",
+            "search-local://192.168.1.1/",
+            "search-local://127.0.0.1.example.com/",
+            "search-local://app.test/",
+            "search-local://me:pw@localhost/",
+            "http://localhost/",
+            "search-local://0.0.0.0/",
+            "search-local://[::ffff:127.0.0.1]/",
+            "search-local://2130706433/",
+            "search-local://0177.0.0.1/",
+            "search-local://0x7f.0.0.1/",
+            "search-local://127.1/",
+            "search-local://localhost./",
+            "search-local://127.0.0.1./",
+            "search-local://127.0.0.256/",
+            "search-local://localhost.example.com/",
+            "search-local://127.0.0.1%2Eexample.com/",
+        ] {
             XCTAssertNil(LocalServers.target(URL(string: other)!), other)
         }
     }
 
     func testOnlyThePagesOwnRequests() {
         XCTAssertTrue(LocalServers.own(origin: "https://studio.example.com", page: studio))
-        for origin in ["https://ads.example.net", "http://studio.example.com", "https://studio.example.com:8443", "null", ""] {
+        for origin in [
+            "https://ads.example.net",
+            "http://studio.example.com",
+            "https://studio.example.com:8443",
+            "null",
+            "",
+        ] {
             XCTAssertFalse(LocalServers.own(origin: origin, page: studio), origin)
         }
         XCTAssertFalse(LocalServers.own(origin: nil, page: studio))
@@ -59,30 +83,57 @@ final class LocalServersTests: XCTestCase {
     /// Cache-Control or Priority beyond what the browser sends asks first.
     func testSafelistedHeadersByValue() {
         XCTAssertNil(LocalServers.preflight(for: request("GET", [
-            "Accept": "text/event-stream", "Accept-Language": "en-GB,en;q=0.9", "Content-Language": "de",
-            "Cache-Control": "no-cache", "Pragma": "no-cache", "Priority": "u=3, i",
+            "Accept": "text/event-stream",
+            "Accept-Language": "en-GB,en;q=0.9",
+            "Content-Language": "de",
+            "Cache-Control": "no-cache",
+            "Pragma": "no-cache",
+            "Priority": "u=3, i",
         ])))
         XCTAssertNil(LocalServers.preflight(for: request("GET", ["Cache-Control": "max-age=0"])))
-        for (name, value) in [("Accept", "text/html(evil)"), ("Accept", String(repeating: "a", count: 129)),
-                              ("Accept-Language", "en/US"), ("Content-Language", "de\u{e9}"),
-                              ("Content-Type", "text/plain; x=\"y\""), ("Cache-Control", "max-age=60"),
-                              ("Pragma", "x"), ("Priority", "u=9"), ("Range", "bytes=0-1")] {
-            XCTAssertEqual(LocalServers.preflight(for: request("GET", [name: value]))?
-                .value(forHTTPHeaderField: "Access-Control-Request-Headers"), name.lowercased(), "\(name): \(value)")
+        for (name, value) in [
+            ("Accept", "text/html(evil)"),
+            ("Accept", String(repeating: "a", count: 129)),
+            ("Accept-Language", "en/US"),
+            ("Content-Language", "de\u{e9}"),
+            ("Content-Type", "text/plain; x=\"y\""),
+            ("Cache-Control", "max-age=60"),
+            ("Pragma", "x"),
+            ("Priority", "u=9"),
+            ("Range", "bytes=0-1"),
+        ] {
+            XCTAssertEqual(
+                LocalServers.preflight(for: request("GET", [name: value]))?
+                    .value(forHTTPHeaderField: "Access-Control-Request-Headers"),
+                name.lowercased(),
+                "\(name): \(value)"
+            )
         }
     }
 
     func testTheServersAnswer() {
         func agrees(_ request: URLRequest, _ headers: [String: String], status: Int = 200) -> Bool {
-            LocalServers.agrees(HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!, to: request)
+            LocalServers.agrees(
+                HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!,
+                to: request
+            )
         }
         let json = request("POST", ["Content-Type": "application/json"])
         let any = ["Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*"]
         XCTAssertTrue(agrees(json, any))
-        XCTAssertTrue(agrees(json, ["Access-Control-Allow-Origin": "https://studio.example.com", "Access-Control-Allow-Headers": "Content-Type"]))
+        XCTAssertTrue(agrees(
+            json,
+            [
+                "Access-Control-Allow-Origin": "https://studio.example.com",
+                "Access-Control-Allow-Headers": "Content-Type",
+            ]
+        ))
         XCTAssertFalse(agrees(json, any, status: 405))
         XCTAssertFalse(agrees(json, ["Access-Control-Allow-Origin": "*"]))
-        XCTAssertFalse(agrees(json, ["Access-Control-Allow-Origin": "https://other.example", "Access-Control-Allow-Headers": "*"]))
+        XCTAssertFalse(agrees(
+            json,
+            ["Access-Control-Allow-Origin": "https://other.example", "Access-Control-Allow-Headers": "*"]
+        ))
         XCTAssertFalse(agrees(json, [:]))
         XCTAssertFalse(agrees(request("DELETE"), any))
         XCTAssertFalse(agrees(request("GET", ["Authorization": "x"]), any), "* doesn't cover it")

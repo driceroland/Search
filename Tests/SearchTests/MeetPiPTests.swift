@@ -22,8 +22,12 @@ final class MeetPiPTests: XCTestCase {
         browser.showRow([call], active: call.id)
 
         let pip = MeetPiPWindow(
-            opener: call, browser: browser, configuration: WKWebViewConfiguration(),
-            size: NSSize(width: 320, height: 240), host: "meet.google.com", auto: false
+            opener: call,
+            browser: browser,
+            configuration: WKWebViewConfiguration(),
+            size: NSSize(width: 320, height: 240),
+            host: "meet.google.com",
+            auto: false
         )
         defer { pip.close() }
 
@@ -98,8 +102,12 @@ final class MeetPiPTests: XCTestCase {
         XCTAssertEqual(browser.spaceID, second)
 
         let pip = MeetPiPWindow(
-            opener: call, browser: browser, configuration: WKWebViewConfiguration(),
-            size: NSSize(width: 300, height: 240), host: "meet.google.com", auto: true
+            opener: call,
+            browser: browser,
+            configuration: WKWebViewConfiguration(),
+            size: NSSize(width: 300, height: 240),
+            host: "meet.google.com",
+            auto: true
         )
 
         // Untrusted JS back() without a recent click on the web view still does nothing.

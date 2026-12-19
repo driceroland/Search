@@ -3,8 +3,13 @@ import XCTest
 
 /// ⌘ and a mouse wheel's notch zoom the page with the switch on (#2451).
 final class WheelZoomTests: XCTestCase {
-    private func notch(command: Bool = true, others: Bool = false, precise: Bool = false,
-                       phased: Bool = false, deltaY: CGFloat = 1) -> WheelZoom.Notch {
+    private func notch(
+        command: Bool = true,
+        others: Bool = false,
+        precise: Bool = false,
+        phased: Bool = false,
+        deltaY: CGFloat = 1
+    ) -> WheelZoom.Notch {
         WheelZoom.Notch(command: command, otherModifiers: others, precise: precise, phased: phased, deltaY: deltaY)
     }
 

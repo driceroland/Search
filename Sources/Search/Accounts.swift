@@ -47,7 +47,9 @@ struct AccountList: View {
             let place = Self.place(spot: spot, height: space.size.height)
             card(room: place.room)
                 // Measured inside the offset, so where it is drawn, not laid out.
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<AccountList>.space)) }) { onFrame?($0) }
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(FromTopLeft<AccountList>.space)) }) {
+                    onFrame?($0)
+                }
                 // Above the box: its foot 6 points over the box's top.
                 .frame(height: place.up ? max(0, spot.minY - 6) : nil, alignment: .bottom)
                 // Just under the box (or over it), left edges lined up. The
@@ -60,35 +62,35 @@ struct AccountList: View {
 
     private func card(room: CGFloat) -> some View {
         Capped(room: room) {
-        VStack(alignment: .leading, spacing: 0) {
-            // As tall as the rows when they fit; otherwise they scroll under
-            // a footer that stays.
-            ScrollViewReader { scroller in
-                ViewThatFits(in: .vertical) {
-                    rows(marked: false)
-                    ScrollView(.vertical) { rows(marked: true) }
-                        .scrollIndicators(.automatic)
+            VStack(alignment: .leading, spacing: 0) {
+                // As tall as the rows when they fit; otherwise they scroll under
+                // a footer that stays.
+                ScrollViewReader { scroller in
+                    ViewThatFits(in: .vertical) {
+                        rows(marked: false)
+                        ScrollView(.vertical) { rows(marked: true) }
+                            .scrollIndicators(.automatic)
+                    }
+                    .onChange(of: asked.lit) { _, lit in
+                        guard let lit else { return }
+                        scroller.scrollTo(lit)
+                    }
                 }
-                .onChange(of: asked.lit) { _, lit in
-                    guard let lit else { return }
-                    scroller.scrollTo(lit)
+                if !offerOnly && !openOnly && asked.generation == nil {
+                    HStack(spacing: 6) {
+                        Image(systemName: contactsOnly ? "person.crop.rectangle" : "key")
+                            .font(.system(size: 9, weight: .medium))
+                        Text(footer)
+                            .font(.system(size: 10.5))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(onGlass ? Palette.ink : Palette.faint)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Palette.wash.opacity(0.5))
                 }
             }
-            if !offerOnly && !openOnly && asked.generation == nil {
-            HStack(spacing: 6) {
-                Image(systemName: contactsOnly ? "person.crop.rectangle" : "key")
-                    .font(.system(size: 9, weight: .medium))
-                Text(footer)
-                    .font(.system(size: 10.5))
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(onGlass ? Palette.ink : Palette.faint)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Palette.wash.opacity(0.5))
-            }
-        }
-        .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
+            .frame(width: max(240, min(360, asked.spot.width)), alignment: .leading)
         }
         .environment(\.onAccountGlass, onGlass)
         .background {
@@ -136,32 +138,68 @@ struct AccountList: View {
     private func row(_ choice: Browser.Suggesting.Choice, lit: Bool) -> some View {
         switch choice {
         case .passkey(let passkey):
-            Row(mark: .symbol("person.badge.key"), name: passkey.label,
-                detail: "Passkey" + (passkey.provider.map { " · \($0)" } ?? ""), lit: lit) { browser.choose(passkey) }
+            Row(
+                mark: .symbol("person.badge.key"),
+                name: passkey.label,
+                detail: "Passkey" + (passkey.provider.map { " · \($0)" } ?? ""),
+                lit: lit
+            ) { browser.choose(passkey) }
         case .login(let login):
-            Row(mark: .letter(login.user.first.map { String($0).uppercased() } ?? "•"),
-                name: login.user.isEmpty ? "No name" : login.user, detail: login.host, lit: lit) { browser.choose(login) }
+            Row(
+                mark: .letter(login.user.first.map { String($0).uppercased() } ?? "•"),
+                name: login.user.isEmpty ? "No name" : login.user,
+                detail: login.host,
+                lit: lit
+            ) {
+                browser.choose(login)
+            }
         case .apple(let login):
             // The Mac's Passwords app, when turned on (ApplePasswords.swift):
             // the entry's title or site, marked as Apple's.
-            Row(mark: .letter(login.user.first.map { String($0).uppercased() } ?? "•"),
-                name: login.user.isEmpty ? "No name" : login.user, detail: login.detail, lit: lit) { browser.choose(login) }
+            Row(
+                mark: .letter(login.user.first.map { String($0).uppercased() } ?? "•"),
+                name: login.user.isEmpty ? "No name" : login.user,
+                detail: login.detail,
+                lit: lit
+            ) {
+                browser.choose(login)
+            }
         case .code(let code):
-            Row(mark: .symbol("number"), name: code.user.isEmpty ? "Verification code" : code.user,
-                detail: code.user.isEmpty ? "Apple Passwords" : "Verification code · Apple Passwords", lit: lit) { browser.choose(code) }
+            Row(
+                mark: .symbol("number"),
+                name: code.user.isEmpty ? "Verification code" : code.user,
+                detail: code.user.isEmpty ? "Apple Passwords" : "Verification code · Apple Passwords",
+                lit: lit
+            ) {
+                browser.choose(code)
+            }
         case .generate:
-            Row(mark: .symbol("key.fill"), name: "Use Strong Password",
-                detail: "Generated by macOS", lit: lit) { browser.generatePassword() }
+            Row(
+                mark: .symbol("key.fill"),
+                name: "Use Strong Password",
+                detail: "Generated by macOS",
+                lit: lit
+            ) { browser.generatePassword() }
         case .connect:
-            Row(mark: .symbol("key.icloud"), name: "Connect Apple Passwords…",
-                detail: "Pair once with a code from your Mac", lit: lit) { browser.connectApplePasswords() }
+            Row(
+                mark: .symbol("key.icloud"),
+                name: "Connect Apple Passwords…",
+                detail: "Pair once with a code from your Mac",
+                lit: lit
+            ) { browser.connectApplePasswords() }
         case .openApp:
             // Apple's extension's own row: alone it says what it is for, at
             // the foot of accounts it is quieter than any of them.
             if openOnly {
-                Row(mark: .symbol("key"), name: "Open Passwords App",
-                    detail: "Look up this site's password", lit: lit) { browser.openApplePasswordsApp() }
-                    .help("Opens the Passwords app looking for this site. A login another site shares can be copied from there, or this site added to it.")
+                Row(
+                    mark: .symbol("key"),
+                    name: "Open Passwords App",
+                    detail: "Look up this site's password",
+                    lit: lit
+                ) { browser.openApplePasswordsApp() }
+                    .help(
+                        "Opens the Passwords app looking for this site. A login another site shares can be copied from there, or this site added to it."
+                    )
             } else {
                 QuietRow(title: "Open Passwords App", lit: lit, pick: browser.openApplePasswordsApp)
                     .help("Opens the Passwords app looking for this site.")
@@ -186,12 +224,13 @@ struct AccountList: View {
     var usesGlass: Bool {
         browser.glassy && !browser.isPopup && top == 0 &&
             (!asked.logins.isEmpty || !asked.passkeys.isEmpty || !asked.apple.isEmpty || !asked.codes.isEmpty ||
-             asked.appleConnect || asked.appleOpen || asked.appleOffer != nil)
+                asked.appleConnect || asked.appleOpen || asked.appleOffer != nil)
     }
 
     /// Nothing but the offer: no footer under it, the row says it all.
     private var offerOnly: Bool {
-        asked.appleOffer != nil && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect
+        asked.appleOffer != nil && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes
+            .isEmpty && !asked.appleConnect
             && asked.contacts.isEmpty && asked.cards.isEmpty
     }
 
@@ -204,14 +243,20 @@ struct AccountList: View {
 
     /// Nothing but your card's rows.
     private var contactsOnly: Bool {
-        !asked.contacts.isEmpty && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty
+        !asked.contacts.isEmpty && asked.logins.isEmpty && asked.passkeys.isEmpty && asked.apple.isEmpty && asked.codes
+            .isEmpty
             && !asked.appleConnect
     }
 
     private var footer: String {
         if !asked.cards.isEmpty { return "Saved in Search · Touch ID to fill" }
-        if contactsOnly { return asked.contacts.allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts" }
-        if asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked.appleConnect { return "Passkeys on this Mac" }
+        if contactsOnly {
+            return asked.contacts
+                .allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts"
+        }
+        if
+            asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked
+                .appleConnect { return "Passkeys on this Mac" }
         if asked.logins.isEmpty { return "From Apple Passwords" }
         return asked.apple.isEmpty ? "From your keychain" : "From your keychain and Apple Passwords"
     }
@@ -298,7 +343,9 @@ struct AccountList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Turns on Apple Passwords and pairs with a code from your Mac. Settings › Passwords turns it off.")
+                .help(
+                    "Turns on Apple Passwords and pairs with a code from your Mac. Settings › Passwords turns it off."
+                )
                 Button(action: never) {
                     Image(systemName: "xmark")
                         .font(.system(size: 7.5, weight: .semibold))

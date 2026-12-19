@@ -28,7 +28,11 @@ final class AtRestTests: XCTestCase {
 
     func testWwwIsLeftOff() throws {
         XCTAssertEqual(rest("https://www.apple.com/")?.text, "apple.com")
-        XCTAssertEqual(rest("https://WWW.Apple.COM./mac")?.text, "apple.com", "case and a trailing dot don't change the site")
+        XCTAssertEqual(
+            rest("https://WWW.Apple.COM./mac")?.text,
+            "apple.com",
+            "case and a trailing dot don't change the site"
+        )
     }
 
     func testUserinfoNeverPassesForTheSite() throws {
@@ -117,7 +121,15 @@ final class AtRestTests: XCTestCase {
     }
 
     func testLatinLookalikesAndCJKStrokesShowPunycode() throws {
-        for name in ["gıthub.com", "þaypal.com", "ĸoogle.com", "app丨e.com", "goo一gle.com", "faceノbook.com", "appᅵe.com"] {
+        for name in [
+            "gıthub.com",
+            "þaypal.com",
+            "ĸoogle.com",
+            "app丨e.com",
+            "goo一gle.com",
+            "faceノbook.com",
+            "appᅵe.com",
+        ] {
             let ascii = Hosts.ascii(name)
             XCTAssertEqual(Hosts.display(ascii), ascii, name)
         }
@@ -136,8 +148,13 @@ final class AtRestTests: XCTestCase {
 
     func testPunycodeRoundTrips() throws {
         // RFC 3492's own sample strings and a few more.
-        for (text, code) in [("münchen", "mnchen-3ya"), ("bücher", "bcher-kva"), ("例え", "r8jz45g"),
-                             ("аррӏе", "80ak6aa92e"), ("한국", "3e0b707e")] {
+        for (text, code) in [
+            ("münchen", "mnchen-3ya"),
+            ("bücher", "bcher-kva"),
+            ("例え", "r8jz45g"),
+            ("аррӏе", "80ak6aa92e"),
+            ("한국", "3e0b707e"),
+        ] {
             XCTAssertEqual(Punycode.encode(text), code, text)
             XCTAssertEqual(Punycode.decode(code), text, code)
         }
@@ -154,7 +171,10 @@ final class AtRestTests: XCTestCase {
     /// Drice's middle ground: with the setting off, only a warning is said.
     func testWarningsAreSaidWithTheSettingOff() throws {
         XCTAssertTrue(try XCTUnwrap(rest("http://example.com/")).warns, "plain http")
-        XCTAssertTrue(try XCTUnwrap(rest("https://xn--80ak6aa92e.com/")).warns, "a Cyrillic look-alike shown as punycode")
+        XCTAssertTrue(
+            try XCTUnwrap(rest("https://xn--80ak6aa92e.com/")).warns,
+            "a Cyrillic look-alike shown as punycode"
+        )
         XCTAssertTrue(try XCTUnwrap(rest("https://xn--80ak6aa92e.example.com/")).warns, "a look-alike subdomain")
         XCTAssertFalse(try XCTUnwrap(rest("https://github.com/")).warns)
         XCTAssertFalse(try XCTUnwrap(rest("http://localhost:3000/")).warns, "this Mac")

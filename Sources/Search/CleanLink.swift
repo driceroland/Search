@@ -10,8 +10,21 @@ enum CleanLink {
     /// Names that track and do nothing else, on any site. `utm_` covers
     /// every one of Google Analytics' campaign tags.
     static let tracking: Set<String> = [
-        "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid",
-        "twclid", "ttclid", "mc_eid", "igshid", "igsh", "_hsenc", "_hsmi", "mkt_tok",
+        "fbclid",
+        "gclid",
+        "dclid",
+        "gbraid",
+        "wbraid",
+        "msclkid",
+        "yclid",
+        "twclid",
+        "ttclid",
+        "mc_eid",
+        "igshid",
+        "igsh",
+        "_hsenc",
+        "_hsmi",
+        "mkt_tok",
     ]
 
     /// Names that track on some sites and may mean something on others: a
@@ -22,20 +35,27 @@ enum CleanLink {
 
     /// A signed address: S3, Google Cloud, CloudFront and the like.
     static let signatures: Set<String> = [
-        "x-amz-signature", "x-goog-signature", "signature", "sig",
+        "x-amz-signature",
+        "x-goog-signature",
+        "signature",
+        "sig",
     ]
 
     /// The address without its tracking parameters, or the same address
     /// when there is nothing to take out or it can't be touched safely.
     static func clean(_ url: URL) -> URL {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let query = parts.percentEncodedQuery, !query.isEmpty
+        guard
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let query = parts.percentEncodedQuery,
+            !query.isEmpty
         else { return url }
         let host = (parts.host ?? "").lowercased()
         let pieces = query.split(separator: "&", omittingEmptySubsequences: false).map(String.init)
         let names = pieces.map { piece -> String in
-            let raw = piece.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            let raw = piece.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first
+                .map(String.init) ?? ""
             return (raw.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? raw).lowercased()
         }
         if names.contains(where: signatures.contains) { return url }
@@ -64,7 +84,8 @@ enum CleanLink {
     @MainActor static func rewrite(_ board: NSPasteboard = .general, since count: Int, tries: Int = 20) {
         guard board.changeCount != count else {
             if tries > 0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { rewrite(board, since: count, tries: tries - 1) }
+                DispatchQueue.main
+                    .asyncAfter(deadline: .now() + 0.05) { rewrite(board, since: count, tries: tries - 1) }
             }
             return
         }

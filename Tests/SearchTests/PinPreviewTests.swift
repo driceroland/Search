@@ -12,8 +12,14 @@ final class PinPreviewTests: XCTestCase {
 
     func testUnreadFromTitles() {
         XCTAssertEqual(Glance.unread(title: "Inbox (3) - someone@example.com - Gmail", host: "mail.google.com"), "3")
-        XCTAssertEqual(Glance.unread(title: "Boîte de réception (1 204) - someone@example.com - Gmail", host: "mail.google.com"), "99+")
-        XCTAssertEqual(Glance.unread(title: "Inbox (1,204) - someone@example.com - Gmail", host: "mail.google.com"), "99+")
+        XCTAssertEqual(
+            Glance.unread(title: "Boîte de réception (1 204) - someone@example.com - Gmail", host: "mail.google.com"),
+            "99+"
+        )
+        XCTAssertEqual(
+            Glance.unread(title: "Inbox (1,204) - someone@example.com - Gmail", host: "mail.google.com"),
+            "99+"
+        )
         XCTAssertNil(Glance.unread(title: "Inbox - someone@example.com - Gmail", host: "mail.google.com"))
         // The front count, anywhere: WhatsApp, Outlook.
         XCTAssertEqual(Glance.unread(title: "(12) WhatsApp", host: "web.whatsapp.com"), "12")
@@ -28,7 +34,10 @@ final class PinPreviewTests: XCTestCase {
     func testOnByDefault() {
         let store = Store.settings
         let saved = store.object(forKey: "pins.preview")
-        defer { if let saved { store.set(saved, forKey: "pins.preview") } else { store.removeObject(forKey: "pins.preview") } }
+        defer {
+            if let saved { store.set(saved, forKey: "pins.preview") }
+            else { store.removeObject(forKey: "pins.preview") }
+        }
         store.removeObject(forKey: "pins.preview")
         XCTAssertTrue(Preferences().pinPreviews)
         store.set(false, forKey: "pins.preview")
@@ -37,7 +46,10 @@ final class PinPreviewTests: XCTestCase {
         // Every tab's card is a switch of its own under the peek's row, off
         // unless turned on (#2057).
         let saved2 = store.object(forKey: "tabs.preview")
-        defer { if let saved2 { store.set(saved2, forKey: "tabs.preview") } else { store.removeObject(forKey: "tabs.preview") } }
+        defer {
+            if let saved2 { store.set(saved2, forKey: "tabs.preview") }
+            else { store.removeObject(forKey: "tabs.preview") }
+        }
         store.removeObject(forKey: "tabs.preview")
         XCTAssertFalse(Preferences().tabPreviews)
         let item = SettingsIndex.items.first { $0.id == "tabs.preview" }
@@ -77,16 +89,31 @@ final class PinPreviewTests: XCTestCase {
         let was = CornerSpeaker.hovered
         defer { CornerSpeaker.hovered = was }
         let press = try XCTUnwrap(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            with: .leftMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
         ))
         CornerSpeaker.hovered = []
         XCTAssertTrue(PinPreview.dismisses(press), "any other press puts the card away")
         CornerSpeaker.hovered.insert(UUID())
         XCTAssertFalse(PinPreview.dismisses(press), "the pointer is on the speaker, and still on its tab")
         let key = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-            characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "a",
+            charactersIgnoringModifiers: "a",
+            isARepeat: false,
+            keyCode: 0
         ))
         XCTAssertTrue(PinPreview.dismisses(key), "a key still puts the card away")
     }

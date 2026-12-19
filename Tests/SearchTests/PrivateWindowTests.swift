@@ -31,7 +31,10 @@ final class PrivateWindowTests: XCTestCase {
         defer { for browser in [first, second, secret] { browser.closeAll() } }
         XCTAssertFalse(secret.regularWindow)
         XCTAssertTrue(second.regularWindow)
-        XCTAssertTrue(Browsers.nextFront(in: [first, second, secret]) === second, "the last regular one, not the private one after it")
+        XCTAssertTrue(
+            Browsers.nextFront(in: [first, second, secret]) === second,
+            "the last regular one, not the private one after it"
+        )
         XCTAssertTrue(Browsers.nextFront(in: [secret, first]) === first)
         XCTAssertNil(Browsers.nextFront(in: [secret]), "a private window alone is never picked")
     }
@@ -53,7 +56,11 @@ final class PrivateWindowTests: XCTestCase {
         XCTAssertTrue(secret.pinFolders.isEmpty)
         XCTAssertFalse(secret.showsPinFolderRows)
         XCTAssertNil(secret.newPinFolder(rename: false), "no folder is made from a private window")
-        XCTAssertEqual(PinFolders.folders(regular.spaceID).map(\.name), ["Work"], "nor are the home space's folders written over")
+        XCTAssertEqual(
+            PinFolders.folders(regular.spaceID).map(\.name),
+            ["Work"],
+            "nor are the home space's folders written over"
+        )
     }
 
     /// #2533: the space's name over the rows stayed in the private window,

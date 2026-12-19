@@ -35,8 +35,16 @@ final class BlockedPopupsTests: XCTestCase {
     func testOnlyWebAddressesCanBeOpened() {
         XCTAssertNotNil(BlockedPopups.openable(URL(string: "https://hark.com/a?b=1")))
         XCTAssertNotNil(BlockedPopups.openable(URL(string: "http://127.0.0.1:8080/x")))
-        for refused in ["javascript:alert(1)", "data:text/html,hi", "blob:https://hark.com/1234",
-                        "file:///etc/hosts", "about:blank", "about:srcdoc", "ftp://example.com/", "https://"] {
+        for refused in [
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "blob:https://hark.com/1234",
+            "file:///etc/hosts",
+            "about:blank",
+            "about:srcdoc",
+            "ftp://example.com/",
+            "https://",
+        ] {
             XCTAssertNil(BlockedPopups.openable(URL(string: refused)), refused)
         }
         XCTAssertNil(BlockedPopups.openable(nil))
@@ -62,7 +70,12 @@ final class BlockedPopupsTests: XCTestCase {
         // A sandboxed frame's opaque origin has no host.
         XCTAssertFalse(BlockedPopups.allows(sites, top: top, frameScheme: "", frameHost: ""))
         // The allowed site's frame on a page of another site.
-        XCTAssertFalse(BlockedPopups.allows(sites, top: URL(string: "https://example.com"), frameScheme: "https", frameHost: "hark.com"))
+        XCTAssertFalse(BlockedPopups.allows(
+            sites,
+            top: URL(string: "https://example.com"),
+            frameScheme: "https",
+            frameHost: "hark.com"
+        ))
         XCTAssertFalse(BlockedPopups.allows([], top: top, frameScheme: "https", frameHost: "app.hark.com"))
         XCTAssertFalse(BlockedPopups.allows(sites, top: nil, frameScheme: "https", frameHost: "app.hark.com"))
     }
@@ -129,8 +142,12 @@ final class BlockedPopupsTests: XCTestCase {
         XCTAssertTrue(Preferences().popupSites.isEmpty)
         // But the saved list does apply in a private tab.
         browser.prefs.popupSites = ["example.com"]
-        XCTAssertTrue(BlockedPopups.allows(browser.prefs.popupSites.union(tab("https://example.com", privateMode: true).popupSites),
-                                           top: URL(string: "https://example.com"), frameScheme: "https", frameHost: "example.com"))
+        XCTAssertTrue(BlockedPopups.allows(
+            browser.prefs.popupSites.union(tab("https://example.com", privateMode: true).popupSites),
+            top: URL(string: "https://example.com"),
+            frameScheme: "https",
+            frameHost: "example.com"
+        ))
     }
 
     func testOpenMakesAPlainTabAtTheAddressWithNoOpener() throws {

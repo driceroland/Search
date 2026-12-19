@@ -41,7 +41,10 @@ final class PageSaveTests: XCTestCase {
 
         let file = try await save(captured, in: browser)
         defer { try? FileManager.default.removeItem(at: file) }
-        let archive = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any])
+        let archive = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: file),
+            format: nil
+        ) as? [String: Any])
         let main = try XCTUnwrap(archive["WebMainResource"] as? [String: Any])
         let html = String(decoding: try XCTUnwrap(main["WebResourceData"] as? Data), as: UTF8.self)
         XCTAssertTrue(html.contains("Requested page"), "Saved the wrong tab: \(html)")
@@ -56,13 +59,18 @@ final class PageSaveTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
 
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
-        web.load(try Data(contentsOf: file), mimeType: "application/x-webarchive", characterEncodingName: "utf-8",
-                 baseURL: try XCTUnwrap(URL(string: "https://example.invalid/")))
+        web.load(
+            try Data(contentsOf: file),
+            mimeType: "application/x-webarchive",
+            characterEncodingName: "utf-8",
+            baseURL: try XCTUnwrap(URL(string: "https://example.invalid/"))
+        )
         try await waitFor("Kept for later", in: web)
     }
 
     private func save(_ tab: Search.Tab, in browser: Browser) async throws -> URL {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Page-\(UUID().uuidString).webarchive")
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Search-Page-\(UUID().uuidString).webarchive")
         let worked = await withCheckedContinuation { continuation in
             browser.savePage(tab, to: file) { continuation.resume(returning: $0) }
         }
@@ -75,7 +83,8 @@ final class PageSaveTests: XCTestCase {
         // window holds its first load back for up to a second (see
         // Tab.continueLoadAndVerify), so HTML put into its web view
         // meanwhile was replaced by that load, on a slow first window.
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Page-\(UUID().uuidString).html")
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Search-Page-\(UUID().uuidString).html")
         try "<html><body><h1>\(text)</h1></body></html>".write(to: file, atomically: true, encoding: .utf8)
         pages.append(file)
         let tab = browser.open(file, foreground: true)
@@ -88,13 +97,19 @@ final class PageSaveTests: XCTestCase {
     private func waitFor(_ text: String, in web: WKWebView) async throws {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if !web.isLoading,
-               let body = try? await web.evaluateJavaScript("document.body.innerText"),
-               (body as? String)?.contains(text) == true {
+            if
+                !web.isLoading,
+                let body = try? await web.evaluateJavaScript("document.body.innerText"),
+                (body as? String)?.contains(text) == true
+            {
                 return
             }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        throw NSError(domain: "PageSaveTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "\"\(text)\" did not load"])
+        throw NSError(
+            domain: "PageSaveTests",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "\"\(text)\" did not load"]
+        )
     }
 }

@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // A space's gradient: two or three colours instead of one, the way Arc and
 // Ardia theme a space. Only for whoever wants one (the space's menu ›
@@ -49,7 +49,8 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     init(from decoder: Decoder) throws {
         let fields = try? decoder.container(keyedBy: CodingKeys.self)
         colours = (try? fields?.decodeIfPresent([String].self, forKey: .colours)) ?? []
-        angle = (try? fields?.decodeIfPresent(Double.self, forKey: .angle)).flatMap { $0?.isFinite == true ? $0 : nil } ?? Self.defaultAngle
+        angle = (try? fields?.decodeIfPresent(Double.self, forKey: .angle))
+            .flatMap { $0?.isFinite == true ? $0 : nil } ?? Self.defaultAngle
         grain = (try? fields?.decodeIfPresent(Bool.self, forKey: .grain)) ?? false
     }
 
@@ -77,7 +78,9 @@ struct SpaceGradient: Codable, Equatable, Hashable {
 
     /// Its first colour as drawn: for the space's dot and its menu.
     var lead: Color? {
-        drawn.first.map { lab in let (r, g, b) = lab.srgb; return Color(.sRGB, red: r, green: g, blue: b) }
+        drawn.first.map { lab in let (r, g, b) = lab.srgb
+            return Color(.sRGB, red: r, green: g, blue: b)
+        }
     }
 
     /// Where it starts and ends, as unit points of a box at `frame` in a
@@ -86,7 +89,10 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     /// The column, the bars and the ground then each show their part of
     /// one gradient. No room (drawn off screen) is the box alone.
     func points(frame: CGRect, room: CGSize) -> (start: UnitPoint, end: UnitPoint) {
-        let box = room.width > 0 && room.height > 0 ? CGRect(origin: .zero, size: room) : CGRect(origin: frame.origin, size: frame.size)
+        let box = room.width > 0 && room.height > 0 ? CGRect(origin: .zero, size: room) : CGRect(
+            origin: frame.origin,
+            size: frame.size
+        )
         let radians = angle * .pi / 180
         let dx = sin(radians), dy = -cos(radians)
         let length = abs(box.width * dx) + abs(box.height * dy)
@@ -94,8 +100,10 @@ struct SpaceGradient: Codable, Equatable, Hashable {
         let start = CGPoint(x: mid.x - dx * length / 2, y: mid.y - dy * length / 2)
         let end = CGPoint(x: mid.x + dx * length / 2, y: mid.y + dy * length / 2)
         func unit(_ p: CGPoint) -> UnitPoint {
-            UnitPoint(x: frame.width > 0 ? (p.x - frame.minX) / frame.width : 0,
-                      y: frame.height > 0 ? (p.y - frame.minY) / frame.height : 0)
+            UnitPoint(
+                x: frame.width > 0 ? (p.x - frame.minX) / frame.width : 0,
+                y: frame.height > 0 ? (p.y - frame.minY) / frame.height : 0
+            )
         }
         return (unit(start), unit(end))
     }
@@ -106,12 +114,24 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     /// chroma, so each washes as strongly as the next, and two quiet ones.
     static let swatches: [(name: String, hex: String)] = {
         let hues: [(String, Double)] = [
-            ("Red", 25), ("Orange", 55), ("Amber", 85), ("Lime", 125), ("Green", 150), ("Teal", 185), ("Cyan", 215),
-            ("Blue", 250), ("Indigo", 275), ("Violet", 300), ("Magenta", 330), ("Pink", 355),
+            ("Red", 25),
+            ("Orange", 55),
+            ("Amber", 85),
+            ("Lime", 125),
+            ("Green", 150),
+            ("Teal", 185),
+            ("Cyan", 215),
+            ("Blue", 250),
+            ("Indigo", 275),
+            ("Violet", 300),
+            ("Magenta", 330),
+            ("Pink", 355),
         ]
         return hues.map { ($0.0, OKLab(lightness: 0.70, chroma: 0.14, hue: $0.1).hex) }
-            + [("Graphite", OKLab(lightness: 0.62, chroma: 0.015, hue: 260).hex),
-               ("Sand", OKLab(lightness: 0.78, chroma: 0.045, hue: 75).hex)]
+            + [
+                ("Graphite", OKLab(lightness: 0.62, chroma: 0.015, hue: 260).hex),
+                ("Sand", OKLab(lightness: 0.78, chroma: 0.045, hue: 75).hex),
+            ]
     }()
 
     private static func swatch(_ name: String) -> String { swatches.first { $0.name == name }?.hex ?? "#808080" }
@@ -240,7 +260,10 @@ struct OKLab: Equatable {
     var a: Double
     var b: Double
 
-    init(L: Double, a: Double, b: Double) { self.L = L; self.a = a; self.b = b }
+    init(L: Double, a: Double, b: Double) { self.L = L
+        self.a = a
+        self.b = b
+    }
 
     init(lightness: Double, chroma: Double, hue degrees: Double) {
         let h = degrees * .pi / 180
@@ -263,7 +286,11 @@ struct OKLab: Equatable {
         var text = hex.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("#") { text.removeFirst() }
         guard text.count == 6, text.allSatisfy(\.isHexDigit), let value = UInt32(text, radix: 16) else { return nil }
-        self.init(r: Double((value >> 16) & 0xFF) / 255, g: Double((value >> 8) & 0xFF) / 255, b: Double(value & 0xFF) / 255)
+        self.init(
+            r: Double((value >> 16) & 0xFF) / 255,
+            g: Double((value >> 8) & 0xFF) / 255,
+            b: Double(value & 0xFF) / 255
+        )
     }
 
     var chroma: Double { (a * a + b * b).squareRoot() }
@@ -273,9 +300,11 @@ struct OKLab: Equatable {
         let l = pow(L + 0.3963377774 * a + 0.2158037573 * b, 3)
         let m = pow(L - 0.1055613458 * a - 0.0638541728 * b, 3)
         let s = pow(L - 0.0894841775 * a - 1.2914855480 * b, 3)
-        return (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-                -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-                -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        return (
+            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        )
     }
 
     private var inGamut: Bool {
@@ -306,7 +335,12 @@ struct OKLab: Equatable {
 
     var hex: String {
         let (r, g, b) = srgb
-        return String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+        return String(
+            format: "#%02X%02X%02X",
+            Int((r * 255).rounded()),
+            Int((g * 255).rounded()),
+            Int((b * 255).rounded())
+        )
     }
 
     /// The band a wash colour is held to: the plain colours' own, about
@@ -328,7 +362,9 @@ struct OKLab: Equatable {
         var out = OKLab(L: L + (other.L - L) * t, a: a + (other.a - a) * t, b: b + (other.b - b) * t)
         let wanted = chroma + (other.chroma - chroma) * t
         let has = out.chroma
-        if has > 1e-4 { out.a *= wanted / has; out.b *= wanted / has }
+        if has > 1e-4 { out.a *= wanted / has
+            out.b *= wanted / has
+        }
         return out
     }
 
@@ -434,8 +470,12 @@ struct GradientWash: View {
             let dark = scheme == .dark
             WindowGradient(gradient: gradient, frame: geo.frame(in: .global)) { ends in
                 ZStack {
-                    LinearGradient(stops: gradient.stops(strength: strength, dark: dark), startPoint: ends.start, endPoint: ends.end)
-                        .opacity(strength.opacity(dark: dark) * weight)
+                    LinearGradient(
+                        stops: gradient.stops(strength: strength, dark: dark),
+                        startPoint: ends.start,
+                        endPoint: ends.end
+                    )
+                    .opacity(strength.opacity(dark: dark) * weight)
                     if gradient.grain {
                         Image(nsImage: Grain.tile)
                             .resizable(resizingMode: .tile)
@@ -460,19 +500,33 @@ enum Grain {
         // The same noise every launch: a little generator of our own.
         var seed: UInt32 = 0x9E3779B9
         func next() -> Double {
-            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5
+            seed ^= seed << 13
+            seed ^= seed >> 17
+            seed ^= seed << 5
             return Double(seed) / Double(UInt32.max)
         }
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                   bytesPerRow: side * 4, bitsPerPixel: 32)
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: side,
+            pixelsHigh: side,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: side * 4,
+            bitsPerPixel: 32
+        )
         if let pixels = rep?.bitmapData {
             for i in 0..<(side * side) {
                 // Premultiplied: white or black, by how far from the middle.
                 let v = next() * 2 - 1
                 let alpha = UInt8(min(abs(v), 1) * 255)
                 let ink: UInt8 = v > 0 ? alpha : 0
-                pixels[i * 4] = ink; pixels[i * 4 + 1] = ink; pixels[i * 4 + 2] = ink; pixels[i * 4 + 3] = alpha
+                pixels[i * 4] = ink
+                pixels[i * 4 + 1] = ink
+                pixels[i * 4 + 2] = ink
+                pixels[i * 4 + 3] = alpha
             }
         }
         // Two pixels a point: one grain to a pixel on a Retina screen.
@@ -525,9 +579,11 @@ extension Browser {
         case .colour(let colour): setSpaceColour(id, to: colour)
         case .preset(let at):
             guard SpaceGradient.presets.indices.contains(at) else { return }
-            setSpaceGradient(id, to: SpaceGradient(colours: SpaceGradient.presets[at].gradient.colours,
-                                                   angle: current?.angle ?? SpaceGradient.defaultAngle,
-                                                   grain: current?.grain ?? false))
+            setSpaceGradient(id, to: SpaceGradient(
+                colours: SpaceGradient.presets[at].gradient.colours,
+                angle: current?.angle ?? SpaceGradient.defaultAngle,
+                grain: current?.grain ?? false
+            ))
         case .custom:
             setSpaceGradient(id, to: current ?? SpaceGradient.starting(from: space.colour))
         }
@@ -561,8 +617,11 @@ struct ColourSwatches: View {
     var body: some View {
         HStack(spacing: 10) {
             ForEach(Spaces.colours.indices, id: \.self) { index in
-                Self.swatch(selected: selected == index, name: Spaces.colourNames[index],
-                            action: { choose(index) }) {
+                Self.swatch(
+                    selected: selected == index,
+                    name: Spaces.colourNames[index],
+                    action: { choose(index) }
+                ) {
                     if index == 0 {
                         ZStack {
                             Circle().strokeBorder(Palette.faint, lineWidth: 1)
@@ -578,8 +637,12 @@ struct ColourSwatches: View {
     }
 
     /// One size for every choice: the dot, and a ring round the one chosen.
-    static func swatch(selected: Bool, name: String, action: @escaping () -> Void,
-                        @ViewBuilder _ fill: () -> some View) -> some View {
+    static func swatch(
+        selected: Bool,
+        name: String,
+        action: @escaping () -> Void,
+        @ViewBuilder _ fill: () -> some View
+    ) -> some View {
         Button(action: action) {
             fill()
                 .frame(width: Self.dot, height: Self.dot)
@@ -632,9 +695,18 @@ struct SpaceLookPicker: View {
     }
 
     static let directions: [(angle: Double, symbol: String, name: String)] = [
-        (0, "arrow.up", "Up"), (45, "arrow.up.right", "Up and right"), (90, "arrow.right", "Right"),
-        (135, "arrow.down.right", "Down and right"), (180, "arrow.down", "Down"), (225, "arrow.down.left", "Down and left"),
-        (270, "arrow.left", "Left"), (315, "arrow.up.left", "Up and left"),
+        (0, "arrow.up", "Up"),
+        (45, "arrow.up.right", "Up and right"),
+        (90, "arrow.right", "Right"),
+        (135, "arrow.down.right", "Down and right"),
+        (180, "arrow.down", "Down"),
+        (
+            225,
+            "arrow.down.left",
+            "Down and left"
+        ),
+        (270, "arrow.left", "Left"),
+        (315, "arrow.up.left", "Up and left"),
     ]
 
     var body: some View {
@@ -651,10 +723,16 @@ struct SpaceLookPicker: View {
                 HStack(spacing: 10) {
                     ForEach(SpaceGradient.presets.indices, id: \.self) { at in
                         let preset = SpaceGradient.presets[at]
-                        ColourSwatches.swatch(selected: choice == .preset(at), name: preset.name,
-                                              action: { browser.chooseLook(id, .preset(at)) }) {
-                            Circle().fill(LinearGradient(stops: preset.gradient.stops(count: 8),
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                        ColourSwatches.swatch(
+                            selected: choice == .preset(at),
+                            name: preset.name,
+                            action: { browser.chooseLook(id, .preset(at)) }
+                        ) {
+                            Circle().fill(LinearGradient(
+                                stops: preset.gradient.stops(count: 8),
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ))
                         }
                     }
                 }
@@ -668,8 +746,14 @@ struct SpaceLookPicker: View {
             if browser.prefs.glass {
                 section("Glass") {
                     VStack(alignment: .leading, spacing: 10) {
-                        GlassSlider(name: "Transparency", value: Binding(get: { browser.prefs.glassClear }, set: { browser.prefs.glassClear = $0 }))
-                        GlassSlider(name: "Grain", value: Binding(get: { browser.prefs.glassGrain }, set: { browser.prefs.glassGrain = $0 }))
+                        GlassSlider(
+                            name: "Transparency",
+                            value: Binding(get: { browser.prefs.glassClear }, set: { browser.prefs.glassClear = $0 })
+                        )
+                        GlassSlider(
+                            name: "Grain",
+                            value: Binding(get: { browser.prefs.glassGrain }, set: { browser.prefs.glassGrain = $0 })
+                        )
                     }
                 }
             }
@@ -780,7 +864,11 @@ struct SpaceLookPicker: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 ForEach(gradient.colours.indices, id: \.self) { index in
-                    ColourSwatches.swatch(selected: well == index, name: "Colour \(index + 1)", action: { well = index }) {
+                    ColourSwatches.swatch(
+                        selected: well == index,
+                        name: "Colour \(index + 1)",
+                        action: { well = index }
+                    ) {
                         Circle().fill(colour(gradient.colours[index]))
                     }
                 }
@@ -796,16 +884,24 @@ struct SpaceLookPicker: View {
                     }
                 }
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(ColourSwatches.dot), spacing: 10), count: 7), alignment: .leading, spacing: 10) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.fixed(ColourSwatches.dot), spacing: 10), count: 7),
+                alignment: .leading,
+                spacing: 10
+            ) {
                 ForEach(SpaceGradient.swatches, id: \.hex) { pick in
                     let on = gradient.colours.indices.contains(well) && gradient.colours[well] == pick.hex
                     Button {
-                        browser.editGradient(id) { if $0.colours.indices.contains(well) { $0.colours[well] = pick.hex } }
+                        browser
+                            .editGradient(id) { if $0.colours.indices.contains(well) { $0.colours[well] = pick.hex } }
                     } label: {
                         Circle().fill(colour(pick.hex))
                             .frame(width: ColourSwatches.dot, height: ColourSwatches.dot)
                             .overlay {
-                                if on { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white) }
+                                if on {
+                                    Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
                             }
                     }
                     .buttonStyle(.plain)
@@ -842,10 +938,16 @@ struct SpaceLookPicker: View {
                 HStack {
                     Text("Grain").font(.system(size: 12)).foregroundStyle(Palette.ink)
                     Spacer()
-                    Toggle("Grain", isOn: Binding(get: { gradient.grain }, set: { on in browser.editGradient(id) { $0.grain = on } }))
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .labelsHidden()
+                    Toggle(
+                        "Grain",
+                        isOn: Binding(
+                            get: { gradient.grain },
+                            set: { on in browser.editGradient(id) { $0.grain = on } }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
                 }
             }
         }
@@ -900,7 +1002,11 @@ private struct PickerGlassTint: View {
                 Spaces.toned(colour, strength, dark: dark)
             case .gradient(let gradient)?:
                 let ends = gradient.points(frame: CGRect(x: 0, y: 0, width: 1, height: 1), room: .zero)
-                LinearGradient(stops: gradient.stops(strength: strength, dark: dark), startPoint: ends.start, endPoint: ends.end)
+                LinearGradient(
+                    stops: gradient.stops(strength: strength, dark: dark),
+                    startPoint: ends.start,
+                    endPoint: ends.end
+                )
             case nil:
                 Color.clear
             }
@@ -929,8 +1035,11 @@ enum SpaceLookPopover {
     static func show(for browser: Browser) {
         // A probe's window is never shown (Tests/space_gradient.py chooses
         // through the bench), and a popover is a window.
-        guard ProcessInfo.processInfo.environment["SEARCH_PROBE"] == nil,
-              let window = browser.window, window.isVisible, let content = window.contentView else { return }
+        guard
+            ProcessInfo.processInfo.environment["SEARCH_PROBE"] == nil,
+            let window = browser.window,
+            window.isVisible,
+            let content = window.contentView else { return }
         shown?.close()
         let space = browser.space
         let before = (colour: space.colour, gradient: space.gradient, strength: space.strength)
@@ -944,7 +1053,10 @@ enum SpaceLookPopover {
         shown = popover
         // Escape puts back what the space had; a click elsewhere keeps it.
         watch.keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak browser, weak popover] event in
-            guard event.keyCode == 53, let popover, event.window === popover.contentViewController?.view.window else { return event }
+            guard
+                event.keyCode == 53,
+                let popover,
+                event.window === popover.contentViewController?.view.window else { return event }
             browser?.restoreLook(space.id, colour: before.colour, gradient: before.gradient, strength: before.strength)
             popover.close()
             return nil
@@ -959,7 +1071,9 @@ enum SpaceLookPopover {
             let bounds = content.bounds
             spot = NSRect(x: bounds.minX + 24, y: flipped ? bounds.maxY - 24 : bounds.minY + 24, width: 1, height: 1)
         }
-        if !content.bounds.contains(spot.origin) { spot.origin = NSPoint(x: content.bounds.midX, y: content.bounds.midY) }
+        if
+            !content.bounds
+                .contains(spot.origin) { spot.origin = NSPoint(x: content.bounds.midX, y: content.bounds.midY) }
         let edge: NSRectEdge = browser.prefs.sidebar
             ? (browser.prefs.sidePosition == .right ? .minX : .maxX)
             : (flipped ? .maxY : .minY)

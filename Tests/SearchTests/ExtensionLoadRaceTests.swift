@@ -29,7 +29,10 @@ final class ExtensionLoadRaceTests: XCTestCase {
     func testSwitchedOffWhileLoadingStaysOffAndOnlyNewestLoadLands() async throws {
         _ = NSApplication.shared
         let extensions = Extensions.shared
-        let source = FileManager.default.temporaryDirectory.appendingPathComponent("load-race-\(UUID().uuidString)", isDirectory: true)
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "load-race-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: source) }
         try Data(#"{"manifest_version": 3, "name": "Load race", "version": "1.0"}"#.utf8)

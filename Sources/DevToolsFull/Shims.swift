@@ -100,7 +100,7 @@ struct CursorGround: NSViewRepresentable {
 /// Search, for the parts that only need to reach it (FullPlugin sets it).
 @MainActor
 enum DevHost {
-    static weak var host: SearchDevToolsHost?
+    weak static var host: SearchDevToolsHost?
 
     /// An address in a new tab in front, http(s) only.
     static func open(_ url: URL) { host?.openURL(url) }
@@ -151,7 +151,10 @@ struct Card<Content: View>: View {
         VStack(spacing: 0) { content() }
             .background(Palette.ground)
             .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(
+                Palette.hairline,
+                lineWidth: 1
+            ))
     }
 }
 
@@ -176,7 +179,10 @@ struct Door: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
                 .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.hover : .clear))
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(hovering ? Palette.hover : .clear)
+                )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)

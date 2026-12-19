@@ -11,10 +11,45 @@ import AppKit
 enum SourceHoverExpression {
     /// Words that aren't values. `this` is, and stays.
     static let keywords: Set<String> = [
-        "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do",
-        "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in",
-        "instanceof", "let", "new", "null", "return", "static", "super", "switch", "throw", "true", "try",
-        "typeof", "var", "void", "while", "with", "yield",
+        "await",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "import",
+        "in",
+        "instanceof",
+        "let",
+        "new",
+        "null",
+        "return",
+        "static",
+        "super",
+        "switch",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "var",
+        "void",
+        "while",
+        "with",
+        "yield",
     ]
 
     /// The expression under a UTF-16 offset in a line of JavaScript: the
@@ -65,7 +100,14 @@ enum SourceHoverExpression {
 extension SourceTextView {
     /// Token kinds a hover never evaluates: text and literals, not code.
     private static let notCode: Set<SourceTokenKind> = [
-        .string, .stringSpecial, .comment, .number, .meta, .tag, .attribute, .attributeValue,
+        .string,
+        .stringSpecial,
+        .comment,
+        .number,
+        .meta,
+        .tag,
+        .attribute,
+        .attributeValue,
     ]
 
     /// The expression under a point, as a range in the text.
@@ -79,7 +121,11 @@ extension SourceTextView {
         guard text.length > 0 else { return nil }
         let local = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         var fraction: CGFloat = 0
-        let index = layoutManager.characterIndex(for: local, in: textContainer, fractionOfDistanceBetweenInsertionPoints: &fraction)
+        let index = layoutManager.characterIndex(
+            for: local,
+            in: textContainer,
+            fractionOfDistanceBetweenInsertionPoints: &fraction
+        )
         guard index < text.length else { return nil }
         let glyph = layoutManager.glyphIndexForCharacter(at: index)
         let box = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
@@ -122,7 +168,9 @@ extension SourceTextView {
         let range = hoverRange
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self, self.hoverRange == range, let popover = self.hoverPopover, popover.isShown else { return }
-            if let frame = popover.contentViewController?.view.window?.frame, frame.contains(NSEvent.mouseLocation) { return }
+            if
+                let frame = popover.contentViewController?.view.window?.frame,
+                frame.contains(NSEvent.mouseLocation) { return }
             if let window = self.window {
                 let point = self.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
                 if let target = self.hoverTarget(at: point), target.range == range { return }
@@ -138,13 +186,22 @@ extension SourceTextView {
         let serial = hoverSerial
         Task { @MainActor [weak self] in
             guard let controller = await evaluate(target.text, serial) else { return }
-            guard let self, self.hoverSerial == serial, self.hoverRange == target.range, self.window != nil,
-                  let layoutManager = self.layoutManager, let textContainer = self.textContainer else { return }
+            guard
+                let self,
+                self.hoverSerial == serial,
+                self.hoverRange == target.range,
+                self.window != nil,
+                let layoutManager = self.layoutManager,
+                let textContainer = self.textContainer else { return }
             let glyphs = layoutManager.glyphRange(forCharacterRange: target.range, actualCharacterRange: nil)
             var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
             rect.origin.x += self.textContainerOrigin.x
             rect.origin.y += self.textContainerOrigin.y
-            layoutManager.addTemporaryAttribute(.backgroundColor, value: SourceTheme.executionLine, forCharacterRange: target.range)
+            layoutManager.addTemporaryAttribute(
+                .backgroundColor,
+                value: SourceTheme.executionLine,
+                forCharacterRange: target.range
+            )
             let popover = NSPopover()
             popover.contentViewController = controller
             popover.behavior = .semitransient

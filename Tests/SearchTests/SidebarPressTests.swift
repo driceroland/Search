@@ -11,7 +11,9 @@ final class SidebarPressTests: XCTestCase {
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         // Pins are kept for the space in every window (Pins.swift): put down,
         // or the next test's column starts with them, its rows lower than
         // rowPoint has them, and a drag from there carries a pin, not the row.
@@ -109,7 +111,11 @@ final class SidebarPressTests: XCTestCase {
         var selected = 0
         var muted = 0
         var closed = 0
-        let window = makeWindow(root: ControlsFixture(select: { selected += 1 }, mute: { muted += 1 }, close: { closed += 1 }))
+        let window = makeWindow(root: ControlsFixture(
+            select: { selected += 1 },
+            mute: { muted += 1 },
+            close: { closed += 1 }
+        ))
         try await settle()
         for x in [200.0, 235] {
             let point = NSPoint(x: x, y: 20)
@@ -247,8 +253,10 @@ final class SidebarPressTests: XCTestCase {
         // Through the app's own queue, as a real click comes: which button
         // went down is the event's, and only an event the app took off its
         // queue says so.
-        for (down, up) in [(NSEvent.EventType.rightMouseDown, NSEvent.EventType.rightMouseUp),
-                           (.otherMouseDown, .otherMouseUp)] {
+        for (down, up) in [
+            (NSEvent.EventType.rightMouseDown, NSEvent.EventType.rightMouseUp),
+            (.otherMouseDown, .otherMouseUp),
+        ] {
             try await post(down, at: point, in: window)
             try await post(up, at: point, in: window)
         }
@@ -270,7 +278,11 @@ final class SidebarPressTests: XCTestCase {
         }
         try await send(.leftMouseUp, at: NSPoint(x: start.x + 80, y: start.y), in: window)
         try await settle()
-        XCTAssertEqual(browser.tabs.prefix(2).map(\.id), [second.id, first.id], "A pin carried past the next swaps with it")
+        XCTAssertEqual(
+            browser.tabs.prefix(2).map(\.id),
+            [second.id, first.id],
+            "A pin carried past the next swaps with it"
+        )
         XCTAssertNil(browser.editingPin)
     }
 
@@ -281,15 +293,23 @@ final class SidebarPressTests: XCTestCase {
         for kind in ["row", "pin"] {
             let browser = makeBrowser()
             let tabs = browser.tabs
-            if kind == "pin" { browser.pin(tabs[0]); browser.pin(tabs[1]) }
+            if kind == "pin" { browser.pin(tabs[0])
+                browser.pin(tabs[1])
+            }
             let window = makeWindow(browser)
             try await settle()
             let before = browser.tabs.map(\.id)
-            let start = kind == "pin" ? NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17) : rowPoint(0, in: window)
+            let start = kind == "pin" ? NSPoint(x: 40, y: window.frame.height - Metrics.strip - 17) : rowPoint(
+                0,
+                in: window
+            )
             try await send(.leftMouseDown, at: start, in: window)
             var last = start
             for distance in [8.0, 20, 40, 60, 80] {
-                last = kind == "pin" ? NSPoint(x: start.x + distance, y: start.y) : NSPoint(x: start.x, y: start.y - distance * 0.8)
+                last = kind == "pin" ? NSPoint(x: start.x + distance, y: start.y) : NSPoint(
+                    x: start.x,
+                    y: start.y - distance * 0.8
+                )
                 try await send(.leftMouseDragged, at: last, in: window)
             }
             try await Task.sleep(for: .milliseconds(100))
@@ -298,7 +318,11 @@ final class SidebarPressTests: XCTestCase {
             if kind == "pin" {
                 XCTAssertNotEqual(browser.tabs.map(\.id), before, "\(kind): moved while the button is still down")
             } else {
-                XCTAssertEqual(browser.tabs.map(\.id), before, "\(kind): the tabs wait for the release, a ghost shows the place")
+                XCTAssertEqual(
+                    browser.tabs.map(\.id),
+                    before,
+                    "\(kind): the tabs wait for the release, a ghost shows the place"
+                )
             }
             // Held still a little, then let go (not long: a window off the
             // screen gets no real button, and a pin's tooltip ends the drag).
@@ -320,7 +344,11 @@ final class SidebarPressTests: XCTestCase {
         try await settle()
         XCTAssertNotEqual(browser.activeID, second.id)
         try await send(.leftMouseDown, at: pillPoint(1), in: window)
-        XCTAssertEqual(browser.activeID, second.id, "The tab must come forward while the button is held, not on the release")
+        XCTAssertEqual(
+            browser.activeID,
+            second.id,
+            "The tab must come forward while the button is held, not on the release"
+        )
         XCTAssertNil(browser.editingTab)
         try await send(.leftMouseUp, at: pillPoint(1), in: window)
         XCTAssertNil(browser.editingTab, "Releasing the press that picked the tab must not open its address")
@@ -374,8 +402,12 @@ final class SidebarPressTests: XCTestCase {
     }
 
     private func makeWindow<V: View>(root: V, width: CGFloat = 250, height: CGFloat = 40) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: root)
         window.orderFrontRegardless()
@@ -410,8 +442,12 @@ final class SidebarPressTests: XCTestCase {
         // twenty, and the press was never sent.
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {
-            guard let queued = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.2),
-                                               inMode: .default, dequeue: true) else { break }
+            guard let queued = NSApp.nextEvent(
+                matching: .any,
+                until: Date(timeIntervalSinceNow: 0.2),
+                inMode: .default,
+                dequeue: true
+            ) else { break }
             NSApp.sendEvent(queued)
             if queued.type == type, queued.window === window { break }
         }
@@ -426,10 +462,21 @@ final class SidebarPressTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(30))
     }
 
-    private func event(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, clicks: Int = 1) throws -> NSEvent {
+    private func event(
+        _ type: NSEvent.EventType,
+        at point: NSPoint,
+        in window: NSWindow,
+        clicks: Int = 1
+    ) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: clicks,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
     }

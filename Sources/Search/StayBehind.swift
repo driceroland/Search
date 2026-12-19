@@ -41,7 +41,9 @@ enum StayBehind {
         guard watching.isEmpty else { return }
         let own = ProcessInfo.processInfo.processIdentifier
         watching.append(NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
         ) { note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
@@ -50,7 +52,9 @@ enum StayBehind {
             }
         })
         watching.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
         ) { _ in
             MainActor.assumeIsolated { settle() }
         })
@@ -72,9 +76,10 @@ enum StayBehind {
         guard let other, other != own else { return }
         // The app to hand the front back to once the small window closes.
         cameOver = (other, now)
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]],
-              let cover = frontWindow(of: other, in: list)
+        guard
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]],
+            let cover = frontWindow(of: other, in: list)
         else { return }
         pending = (cover, now + window)
         if NSApp.isActive { settle() }
@@ -104,9 +109,10 @@ enum StayBehind {
     /// (layer 0), not its menu bar items or panels above.
     nonisolated static func frontWindow(of pid: pid_t, in list: [[String: Any]]) -> Int? {
         for info in list {
-            guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
-                  (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let number = (info[kCGWindowNumber as String] as? NSNumber)?.intValue
+            guard
+                (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                let number = (info[kCGWindowNumber as String] as? NSNumber)?.intValue
             else { continue }
             return number
         }

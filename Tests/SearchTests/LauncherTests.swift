@@ -57,8 +57,10 @@ final class LauncherTests: XCTestCase {
 
     func testCarbonGetsTheModifiersHeld() {
         XCTAssertEqual(HotKey.modifiers(of: LauncherKey.suggested.combo), UInt32(cmdKey | shiftKey))
-        XCTAssertEqual(HotKey.modifiers(of: KeyCombo("k", command: false, option: true, control: true)),
-                       UInt32(optionKey | controlKey))
+        XCTAssertEqual(
+            HotKey.modifiers(of: KeyCombo("k", command: false, option: true, control: true)),
+            UInt32(optionKey | controlKey)
+        )
         XCTAssertEqual(HotKey.modifiers(of: KeyCombo("f5", command: false)), 0)
     }
 
@@ -112,9 +114,15 @@ final class LauncherTests: XCTestCase {
         prefs.launcherLittle = false
         prefs.launcherInSearch = true
         XCTAssertTrue(Preferences().launcherInSearch, "kept")
-        XCTAssertFalse(Launcher.standsAside(active: true, windowShowing: true,
-                                            little: prefs.launcherLittle || prefs.launcherInSearch))
-        XCTAssertTrue(SettingsIndex.find("also with search in front").contains { $0.id == "launcher.inSearch" && $0.within == "launcher.on" })
+        XCTAssertFalse(Launcher.standsAside(
+            active: true,
+            windowShowing: true,
+            little: prefs.launcherLittle || prefs.launcherInSearch
+        ))
+        XCTAssertTrue(
+            SettingsIndex.find("also with search in front")
+                .contains { $0.id == "launcher.inSearch" && $0.within == "launcher.on" }
+        )
     }
 
     /// Escape gives the app the field came up over its place in front back;

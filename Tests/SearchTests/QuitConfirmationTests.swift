@@ -48,10 +48,18 @@ final class QuitConfirmationTests: XCTestCase {
 
     func testEscapeDeclinesQuit() {
         XCTAssertFalse(answer {
-            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-                                        windowNumber: NSApp.modalWindow!.windowNumber, context: nil,
-                                        characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-                                        isARepeat: false, keyCode: 53)!
+            let event = NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: NSApp.modalWindow!.windowNumber,
+                context: nil,
+                characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}",
+                isARepeat: false,
+                keyCode: 53
+            )!
             NSApp.sendEvent(event)
         })
     }
@@ -66,11 +74,19 @@ final class QuitConfirmationTests: XCTestCase {
 
     func testConfirmationWithoutBrowserWindowsAndOverExistingSheet() {
         XCTAssertTrue(answer("Quit"))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 200),
-                              styleMask: .titled, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 200),
+            styleMask: .titled,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
-                             styleMask: .titled, backing: .buffered, defer: false)
+        let sheet = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: .titled,
+            backing: .buffered,
+            defer: false
+        )
         sheet.isReleasedWhenClosed = false
         window.beginSheet(sheet)
         XCTAssertFalse(answer("Cancel"))

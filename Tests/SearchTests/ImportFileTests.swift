@@ -1,7 +1,7 @@
+import AppKit
+import Darwin
 import Foundation
 import XCTest
-import Darwin
-import AppKit
 @testable import Search
 
 final class ImportFileTests: XCTestCase {
@@ -14,8 +14,14 @@ final class ImportFileTests: XCTestCase {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let profile = try makeProfile("Default", under: root)
-        let source = Chromium.Source(name: "Fixture", folder: "", service: UUID().uuidString,
-                                     account: "Fixture", app: "", rootOverride: root)
+        let source = Chromium.Source(
+            name: "Fixture",
+            folder: "",
+            service: UUID().uuidString,
+            account: "Fixture",
+            app: "",
+            rootOverride: root
+        )
         try "bookmark-fixture".write(to: root.appendingPathComponent("Safe Storage"), atomically: true, encoding: .utf8)
         let plainFile = profile.appendingPathComponent("Bookmarks")
         let stale = [chromiumURL("Stale", "https://stale.example/")]
@@ -28,8 +34,9 @@ final class ImportFileTests: XCTestCase {
         try FileManager.default.removeItem(at: plainFile)
 
         // v10 AES-CBC over the SHA-256 of the fixture JSON followed by the JSON.
-        let encrypted = try XCTUnwrap(Data(base64Encoded:
-            "djEwnOZ3UnqWivY+njOc8qFM72Y5avu9jtnXUUIkrxIpxyTH8uJDEsF9GX18zBp8kEBWI9OX6rL86o7LPlP6rU0A/SvjTkdZ7h/mmNGNyaxvQrXg0HKbtNsrpWBB6V5QBgho9Fv/0U8Zde1ATxOqRiVSJDC0OjVLllasy/4QUoQOvVoCmedmlOfOTbastefDw0ie"))
+        let encrypted = try XCTUnwrap(Data(
+            base64Encoded: "djEwnOZ3UnqWivY+njOc8qFM72Y5avu9jtnXUUIkrxIpxyTH8uJDEsF9GX18zBp8kEBWI9OX6rL86o7LPlP6rU0A/SvjTkdZ7h/mmNGNyaxvQrXg0HKbtNsrpWBB6V5QBgho9Fv/0U8Zde1ATxOqRiVSJDC0OjVLllasy/4QUoQOvVoCmedmlOfOTbastefDw0ie"
+        ))
         let encryptedFile = profile.appendingPathComponent("EncryptedBookmarks2")
         try encrypted.write(to: encryptedFile)
         XCTAssertEqual(source.profiles.map(\.lastPathComponent), ["Default"])
@@ -81,11 +88,23 @@ final class ImportFileTests: XCTestCase {
         try FileManager.default.createDirectory(at: hiddenFolder, withIntermediateDirectories: true)
 
         try writeBookmark("Root", url: "https://root.example/", to: root.appendingPathComponent("a.html"))
-        try writeBookmark("Inside", url: "https://inside.example/", to: prefixFolder.appendingPathComponent("inside.html"))
-        try writeBookmark("Sibling", url: "https://sibling.example/", to: siblingFolder.appendingPathComponent("inside.html"))
+        try writeBookmark(
+            "Inside",
+            url: "https://inside.example/",
+            to: prefixFolder.appendingPathComponent("inside.html")
+        )
+        try writeBookmark(
+            "Sibling",
+            url: "https://sibling.example/",
+            to: siblingFolder.appendingPathComponent("inside.html")
+        )
         try writeBookmark("Deep", url: "https://deep.example/", to: deepFolder.appendingPathComponent("too-deep.html"))
         try writeBookmark("Hidden", url: "https://hidden.example/", to: root.appendingPathComponent(".hidden.html"))
-        try writeBookmark("Hidden folder", url: "https://hidden-folder.example/", to: hiddenFolder.appendingPathComponent("hidden.html"))
+        try writeBookmark(
+            "Hidden folder",
+            url: "https://hidden-folder.example/",
+            to: hiddenFolder.appendingPathComponent("hidden.html")
+        )
         let unreadable = root.appendingPathComponent("unreadable.csv")
         try "unreadable fixture".write(to: unreadable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
@@ -100,8 +119,14 @@ final class ImportFileTests: XCTestCase {
         }
         let outsideFile = outside.appendingPathComponent("outside.html")
         try writeBookmark("Symlink", url: "https://outside.example/", to: outsideFile)
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("linked.html"), withDestinationURL: outsideFile)
-        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("linked-folder", isDirectory: true), withDestinationURL: outside)
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("linked.html"),
+            withDestinationURL: outsideFile
+        )
+        try FileManager.default.createSymbolicLink(
+            at: root.appendingPathComponent("linked-folder", isDirectory: true),
+            withDestinationURL: outside
+        )
 
         let first = try ImportFile.read(root)
         let second = try ImportFile.read(root)
@@ -109,7 +134,10 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(first.bookmarks.map(\.title), expected)
         XCTAssertEqual(second.bookmarks.map(\.title), expected)
         if !canReadUnreadable {
-            XCTAssertTrue(first.passwords.isEmpty, "an unreadable folder member must not discard the valid bookmarks or become a password file")
+            XCTAssertTrue(
+                first.passwords.isEmpty,
+                "an unreadable folder member must not discard the valid bookmarks or become a password file"
+            )
         }
     }
 
@@ -163,7 +191,11 @@ final class ImportFileTests: XCTestCase {
         let count = updates.count
         lock.unlock()
 
-        XCTAssertLessThanOrEqual(count, Int(elapsed / 0.1) + 1, "filename and finished-file changes must share the global throttle")
+        XCTAssertLessThanOrEqual(
+            count,
+            Int(elapsed / 0.1) + 1,
+            "filename and finished-file changes must share the global throttle"
+        )
     }
 
     func testHTMLParserProgressCanCancelDuringRegexEnumeration() throws {
@@ -342,7 +374,10 @@ final class ImportFileTests: XCTestCase {
         XCTAssertTrue(urls.contains(readableURL), "readable profiles still contribute their current bookmarks")
         let afterMalformed = try XCTUnwrap(ImportRecords.of(source.name))
         XCTAssertEqual(afterMalformed.bookmarks, 2)
-        XCTAssertTrue(originalRecord.bookmarkIDs.allSatisfy(afterMalformed.bookmarkIDs.contains), "prior source provenance must remain attached")
+        XCTAssertTrue(
+            originalRecord.bookmarkIDs.allSatisfy(afterMalformed.bookmarkIDs.contains),
+            "prior source provenance must remain attached"
+        )
     }
 
     @MainActor
@@ -363,7 +398,9 @@ final class ImportFileTests: XCTestCase {
             try? FileManager.default.removeItem(at: root)
             _ = bookmarks.withdraw([manual.id])
             _ = bookmarks.withdraw(fileBookmarks.map(\.id))
-            if let folder = bookmarks.roots.first(where: { $0.isFolder && $0.title == fileName }) { _ = bookmarks.withdraw([folder.id]) }
+            if
+                let folder = bookmarks.roots
+                    .first(where: { $0.isFolder && $0.title == fileName }) { _ = bookmarks.withdraw([folder.id]) }
             if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
             else { Store.settings.removeObject(forKey: "bookmarks.top") }
             if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
@@ -389,13 +426,19 @@ final class ImportFileTests: XCTestCase {
         XCTAssertFalse(replacement.kept)
         XCTAssertEqual(merged.added, fileBookmarks.count)
         let urls = Set(Bookmarks.urls(bookmarks.roots).map(\.absoluteString))
-        XCTAssertFalse(urls.contains(sourceURL), "a prepared async merge must not resurrect a source bookmark removed by Replace")
+        XCTAssertFalse(
+            urls.contains(sourceURL),
+            "a prepared async merge must not resurrect a source bookmark removed by Replace"
+        )
         XCTAssertTrue(urls.contains(manualURL.absoluteString))
         XCTAssertTrue(urls.contains("https://file-0.example/"))
         XCTAssertTrue(urls.contains("https://file-9999.example/"))
         XCTAssertEqual(urls.intersection(Set(fileBookmarks.compactMap(\.url))).count, fileBookmarks.count)
         let sourceRecord = try XCTUnwrap(ImportRecords.of(source.name))
-        XCTAssertTrue(sourceRecord.bookmarkIDs.isEmpty, "the file import must not acquire the replaced browser's provenance")
+        XCTAssertTrue(
+            sourceRecord.bookmarkIDs.isEmpty,
+            "the file import must not acquire the replaced browser's provenance"
+        )
     }
 
     @MainActor
@@ -442,7 +485,12 @@ final class ImportFileTests: XCTestCase {
         }
 
         let source = ImportSource.chromium(Chromium.Source(
-            name: "Arc", folder: "Arc/User Data", service: "Arc Safe Storage", account: "Arc", app: "Arc.app"))
+            name: "Arc",
+            folder: "Arc/User Data",
+            service: "Arc Safe Storage",
+            account: "Arc",
+            app: "Arc.app"
+        ))
         let sidebar = try makeArcSidebarFixture(workName: workName, personalName: personalName)
         try sidebar.write(to: Arc.file, options: .atomic)
         browser.prefs.usesSpaces = false
@@ -452,7 +500,11 @@ final class ImportFileTests: XCTestCase {
         XCTAssertEqual(source.arcCounts(profile: nil)?.spaces, 2)
         XCTAssertEqual(source.arcCounts(profile: nil)?.pinned, 5)
         XCTAssertEqual(imported.spaces.map(\.name), [workName, personalName])
-        XCTAssertEqual(imported.spaces[0].pinned.count, 1, "Arc folders remain folders until Search places their tabs in a group")
+        XCTAssertEqual(
+            imported.spaces[0].pinned.count,
+            1,
+            "Arc folders remain folders until Search places their tabs in a group"
+        )
         if case .folder(let folder) = imported.spaces[0].pinned[0] {
             XCTAssertEqual(folder.title, "Research")
             XCTAssertEqual(Arc.count([imported.spaces[0].pinned[0]]), 2)
@@ -477,9 +529,15 @@ final class ImportFileTests: XCTestCase {
         let work = try XCTUnwrap(browser.spaces.first { $0.name == workName })
         // The window's home had nothing in it: Arc's spaces take its place
         // rather than sit beside a "Personal" nobody uses.
-        XCTAssertFalse(browser.spaces.contains { $0.id == previousHome }, "an untouched home is replaced by Arc's spaces")
+        XCTAssertFalse(
+            browser.spaces.contains { $0.id == previousHome },
+            "an untouched home is replaced by Arc's spaces"
+        )
         XCTAssertEqual(browser.homeSpaceID, work.id)
-        XCTAssertNil(browser.spaces.first { $0.name == personalName }, "another profile's space never shows in this window")
+        XCTAssertNil(
+            browser.spaces.first { $0.name == personalName },
+            "another profile's space never shows in this window"
+        )
         let personal = try XCTUnwrap(Spaces.read().first { $0.name == personalName })
         XCTAssertEqual(work.sharesSignIns, true)
         XCTAssertEqual(work.profileID, browser.profileID)
@@ -517,7 +575,12 @@ final class ImportFileTests: XCTestCase {
         try writeBookmark("From zip", url: "https://zip.example/", to: export.appendingPathComponent("bookmarks.html"))
         let history: [String: Any] = [
             "metadata": ["data_type": "history"],
-            "history": [["url": "https://history.example/", "title": "History", "time_usec": 1_000_000, "visits_count": 1]],
+            "history": [[
+                "url": "https://history.example/",
+                "title": "History",
+                "time_usec": 1_000_000,
+                "visits_count": 1,
+            ]],
         ]
         let historyData = try JSONSerialization.data(withJSONObject: history)
         try historyData.write(to: export.appendingPathComponent("history.json"))
@@ -550,7 +613,10 @@ final class ImportFileTests: XCTestCase {
 }
 
 private func makeTemporaryDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("search-import-test-\(UUID().uuidString)", isDirectory: true)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "search-import-test-\(UUID().uuidString)",
+        isDirectory: true
+    )
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory
 }
@@ -566,7 +632,10 @@ private func makeChromiumSource(name: String) throws -> (Chromium.Source, URL) {
     let folder = "SearchTests/\(UUID().uuidString)"
     let root = Chromium.base.appendingPathComponent(folder, isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return (Chromium.Source(name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"), root)
+    return (
+        Chromium.Source(name: name, folder: folder, service: "Test Safe Storage", account: "Test", app: "Test.app"),
+        root
+    )
 }
 
 private func makeProfile(_ name: String, under root: URL) throws -> URL {
@@ -595,7 +664,12 @@ private func makeArcSidebarFixture(workName: String, personalName: String) throw
 
     let items: [[String: Any]] = [
         ["id": "work-pins", "childrenIds": ["work-folder"]],
-        ["id": "work-folder", "title": "Research", "data": ["list": [String: Any]()], "childrenIds": ["work-one", "work-two"]],
+        [
+            "id": "work-folder",
+            "title": "Research",
+            "data": ["list": [String: Any]()],
+            "childrenIds": ["work-one", "work-two"],
+        ],
         tab("work-one", "One", "https://work-one.example/", name: "Compiler notes"),
         tab("work-two", "Two", "https://work-two.example/"),
         ["id": "personal-pins", "childrenIds": ["personal-tab"]],
@@ -607,8 +681,12 @@ private func makeArcSidebarFixture(workName: String, personalName: String) throw
     ]
     let profileOne: [String: Any] = ["custom": ["_0": ["directoryBasename": "Profile 1"]]]
     let spaces: [[String: Any]] = [
-        ["title": workName, "profile": ["default": [String: Any]()],
-         "customInfo": ["iconType": ["emoji_v2": "💻"]], "newContainerIDs": ["pinned", "work-pins"]],
+        [
+            "title": workName,
+            "profile": ["default": [String: Any]()],
+            "customInfo": ["iconType": ["emoji_v2": "💻"]],
+            "newContainerIDs": ["pinned", "work-pins"],
+        ],
         ["title": personalName, "profile": profileOne, "newContainerIDs": ["pinned", "personal-pins"]],
     ]
     let main: [String: Any] = [
@@ -636,6 +714,9 @@ private func runDitto(arguments: [String]) throws {
 }
 
 private func officeImportFolders() -> Set<String> {
-    let items = (try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+    let items = (try? FileManager.default.contentsOfDirectory(
+        at: FileManager.default.temporaryDirectory,
+        includingPropertiesForKeys: nil
+    )) ?? []
     return Set(items.filter { $0.lastPathComponent.hasPrefix("office-import-") }.map(\.lastPathComponent))
 }

@@ -21,17 +21,24 @@ final class PeekStackTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let server = try LocalPageServer([
             "/page": .init(type: "text/html", body: #"""
-                <!doctype html><title>page</title>
-                <a id="out" href="/opened" target="_blank"
-                   style="display:block;margin:300px 0 0;width:200px;height:40px">open</a>
-                """#),
+            <!doctype html><title>page</title>
+            <a id="out" href="/opened" target="_blank"
+               style="display:block;margin:300px 0 0;width:200px;height:40px">open</a>
+            """#),
             "/opened": .init(type: "text/html", body: "<!doctype html><title>opened</title><p>opened"),
         ])
         defer { server.stop() }
         let browser = Browser(record: WindowRecord())
-        defer { browser.window = nil; browser.closeAllPeeks(); browser.closeAll() }
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
-                              styleMask: .borderless, backing: .buffered, defer: true)
+        defer { browser.window = nil
+            browser.closeAllPeeks()
+            browser.closeAll()
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
@@ -53,9 +60,9 @@ final class PeekStackTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
 
         let located = try await first.web.evaluateJavaScript("""
-            (() => { const r = document.getElementById('out').getBoundingClientRect();
-                     return [r.x + r.width / 2, r.y + r.height / 2] })()
-            """) as? [Double]
+        (() => { const r = document.getElementById('out').getBoundingClientRect();
+                 return [r.x + r.width / 2, r.y + r.height / 2] })()
+        """) as? [Double]
         let point = try XCTUnwrap(located)
         let tabs = browser.tabs.count
         XCTAssertTrue(PageHands.click(first.web, at: point))
@@ -105,8 +112,11 @@ final class PeekStackTests: XCTestCase {
         let third = try XCTUnwrap(browser.peekTab)
         XCTAssertEqual(browser.peekFrom, two.id)
         let waiting = try XCTUnwrap(browser.parkedPeeks[one.id])
-        XCTAssertEqual(waiting.map(ObjectIdentifier.init), [first, second].map(ObjectIdentifier.init),
-                       "the first tab's whole stack waited")
+        XCTAssertEqual(
+            waiting.map(ObjectIdentifier.init),
+            [first, second].map(ObjectIdentifier.init),
+            "the first tab's whole stack waited"
+        )
         XCTAssertTrue(browser.peekPage(for: one) === second, "its badge shows the top of its stack")
         XCTAssertTrue(browser.allPeekPages.contains { $0 === first })
         XCTAssertTrue(browser.allPeekPages.contains { $0 === second })
@@ -118,15 +128,20 @@ final class PeekStackTests: XCTestCase {
         XCTAssertTrue(browser.peekTab === second)
         XCTAssertTrue(browser.peekBelow.count == 1 && browser.peekBelow[0] === first)
         let parked = try XCTUnwrap(browser.parkedPeeks[two.id])
-        XCTAssertEqual(parked.map(ObjectIdentifier.init), [third].map(ObjectIdentifier.init),
-                       "the second tab's stack waits in its turn")
+        XCTAssertEqual(
+            parked.map(ObjectIdentifier.init),
+            [third].map(ObjectIdentifier.init),
+            "the second tab's stack waits in its turn"
+        )
     }
 
     func testClosingATabClosesItsWholeStack() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "https://example.com/first")!, from: tab)
         let first = try XCTUnwrap(browser.peekTab)
@@ -146,8 +161,10 @@ final class PeekStackTests: XCTestCase {
         let one = Browser(record: WindowRecord())
         let two = Browser(record: WindowRecord())
         defer {
-            one.closeAllPeeks(); one.closeAll()
-            two.closeAllPeeks(); two.closeAll()
+            one.closeAllPeeks()
+            one.closeAll()
+            two.closeAllPeeks()
+            two.closeAll()
         }
         let tab = one.benchOpen(URL(string: "about:blank")!)
         one.peek(URL(string: "about:blank")!, from: tab)
@@ -158,8 +175,11 @@ final class PeekStackTests: XCTestCase {
 
         let moved = try XCTUnwrap(one.handOverPeek(for: tab.id))
         XCTAssertTrue(one.peekTab == nil && one.peekBelow.isEmpty)
-        XCTAssertEqual(moved.map(\.page).map(ObjectIdentifier.init),
-                       [first, second].map(ObjectIdentifier.init), "the stack keeps its order")
+        XCTAssertEqual(
+            moved.map(\.page).map(ObjectIdentifier.init),
+            [first, second].map(ObjectIdentifier.init),
+            "the stack keeps its order"
+        )
 
         let home = two.benchOpen(URL(string: "about:blank")!)
         two.takePeek(moved, over: home)
@@ -172,7 +192,9 @@ final class PeekStackTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks(); browser.closeAll() }
+        defer { browser.closeAllPeeks()
+            browser.closeAll()
+        }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
         browser.peek(URL(string: "about:blank")!, from: tab)
         let first = try XCTUnwrap(browser.peekTab)
@@ -188,9 +210,12 @@ final class PeekStackTests: XCTestCase {
 
     private func settle(_ tab: Search.Tab, at path: String) async throws {
         for _ in 0..<600 {
-            if !tab.loading, !tab.web.isLoading,
-               let done = try? await tab.web.evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
-               done as? Bool == true { return }
+            if
+                !tab.loading,
+                !tab.web.isLoading,
+                let done = try? await tab.web
+                    .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
+                done as? Bool == true { return }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("the page at \(path) did not finish loading")

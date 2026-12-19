@@ -17,8 +17,12 @@ final class KeyLayoutTests: XCTestCase {
 
     /// What a key is as a shortcut, with what the event says it typed
     /// with nothing but ⇧ (the layout's own, as AppKit gives it).
-    private func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags, on current: KeyLayout.Layout,
-                     latin: KeyLayout.Layout? = nil) -> String {
+    private func key(
+        _ code: UInt16,
+        _ flags: NSEvent.ModifierFlags,
+        on current: KeyLayout.Layout,
+        latin: KeyLayout.Layout? = nil
+    ) -> String {
         let shift = flags.contains(.shift)
         let typed = current.type(code, modifiers: shift ? shiftKey : 0)
         return KeyLayout.shortcut(code, flags: flags, shift: shift, typed: typed, current: current, latin: { latin })
@@ -43,8 +47,14 @@ final class KeyLayoutTests: XCTestCase {
         XCTAssertEqual(key(t, .control, on: layout), "y")
         XCTAssertEqual(key(t, [], on: layout), "y")
         // shortcutKey's reading: no ⇧.
-        XCTAssertEqual(KeyLayout.shortcut(t, flags: [.command, .shift], shift: false, typed: "y",
-                                          current: layout, latin: { nil }), "t")
+        XCTAssertEqual(KeyLayout.shortcut(
+            t,
+            flags: [.command, .shift],
+            shift: false,
+            typed: "y",
+            current: layout,
+            latin: { nil }
+        ), "t")
     }
 
     /// Plain Dvorak: ⌘T is the key that types T, as in Safari.

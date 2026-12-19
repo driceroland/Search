@@ -67,8 +67,11 @@ final class MediaKeysKeeper {
 
     init(watching: Bool = true) {
         guard watching else { return }
-        leaving = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification,
-                                                         object: nil, queue: .main) { [weak self] _ in
+        leaving = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.left()?.handBack() }
         }
     }
@@ -242,9 +245,11 @@ final class MediaKeys: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated {
             // This tab's page only: a controller can be shared.
             guard let tab, let web = tab.built, web === message.webView else { return }
-            if let state = body as? [String: Any],
-               let fid = state["id"] as? String,
-               let playing = state["playing"] as? Bool {
+            if
+                let state = body as? [String: Any],
+                let fid = state["id"] as? String,
+                let playing = state["playing"] as? Bool
+            {
                 if playing { playingFrames.insert(fid) } else { playingFrames.remove(fid) }
                 tab.playingVideo = !playingFrames.isEmpty
                 return

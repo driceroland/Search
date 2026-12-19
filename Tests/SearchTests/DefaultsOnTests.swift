@@ -13,34 +13,60 @@ final class DefaultsOnTests: XCTestCase {
         super.setUp()
     }
 
-    static let keys = ["privacy.httpsFirst", "tabs.undoReopens", "video.keys", "tabs.popupWindows", "tabs.frontBeside",
-                       "tabs.swipeBackCloses", "reader.follows", "pages.capture", "sites.styles",
-                       "home.grid", Motion.lightKey, "float.minimize", "pins.folders", "commandbar",
-                       "sidebar.player", "tabs.pinCounts", "tabs.newAfterLast", "menu.goToSelection"]
+    static let keys = [
+        "privacy.httpsFirst",
+        "tabs.undoReopens",
+        "video.keys",
+        "tabs.popupWindows",
+        "tabs.frontBeside",
+        "tabs.swipeBackCloses",
+        "reader.follows",
+        "pages.capture",
+        "sites.styles",
+        "home.grid",
+        Motion.lightKey,
+        "float.minimize",
+        "pins.folders",
+        "commandbar",
+        "sidebar.player",
+        "tabs.pinCounts",
+        "tabs.newAfterLast",
+        "menu.goToSelection",
+    ]
     /// Still off unless turned on.
     /// "wheel.smooth" was on from 25 Nov 2026 until 27 Nov: off again, it
     /// cost about four times the CPU per notch.
-    static let offKeys = ["fold.loadingLine", "search.suggest", "pages.bounce", "passwords.fill.prove", "tabs.lazy", "links.little.tabs", "wheel.smooth"]
+    static let offKeys = [
+        "fold.loadingLine",
+        "search.suggest",
+        "pages.bounce",
+        "passwords.fill.prove",
+        "tabs.lazy",
+        "links.little.tabs",
+        "wheel.smooth",
+    ]
 
     private func read(_ prefs: Preferences) -> [String: Bool] {
-        ["privacy.httpsFirst": prefs.triesHTTPSFirst && HTTPSFirst.on,
-         "tabs.undoReopens": prefs.undoReopensTab,
-         "video.keys": prefs.videoKeys && VideoKeys.on,
-         "tabs.popupWindows": prefs.popupWindows,
-         "tabs.frontBeside": prefs.frontLinksBeside,
-         "tabs.swipeBackCloses": prefs.swipeBackCloses,
-         "reader.follows": prefs.readerFollowsLook,
-         "pages.capture": prefs.capturesPages,
-         "sites.styles": prefs.sitesStyles && SiteStyles.shared.on,
-         "home.grid": prefs.homeGrid,
-         Motion.lightKey: prefs.lightMotion,
-         "float.minimize": prefs.floatMinimizes && Float.minimizes,
-         "pins.folders": prefs.pinFolders,
-         "commandbar": prefs.commandBar,
-         "sidebar.player": prefs.showsPlayer,
-         "tabs.pinCounts": prefs.showsPinCounts,
-         "tabs.newAfterLast": prefs.newTabAfterLast,
-         "menu.goToSelection": prefs.goToSelection]
+        [
+            "privacy.httpsFirst": prefs.triesHTTPSFirst && HTTPSFirst.on,
+            "tabs.undoReopens": prefs.undoReopensTab,
+            "video.keys": prefs.videoKeys && VideoKeys.on,
+            "tabs.popupWindows": prefs.popupWindows,
+            "tabs.frontBeside": prefs.frontLinksBeside,
+            "tabs.swipeBackCloses": prefs.swipeBackCloses,
+            "reader.follows": prefs.readerFollowsLook,
+            "pages.capture": prefs.capturesPages,
+            "sites.styles": prefs.sitesStyles && SiteStyles.shared.on,
+            "home.grid": prefs.homeGrid,
+            Motion.lightKey: prefs.lightMotion,
+            "float.minimize": prefs.floatMinimizes && Float.minimizes,
+            "pins.folders": prefs.pinFolders,
+            "commandbar": prefs.commandBar,
+            "sidebar.player": prefs.showsPlayer,
+            "tabs.pinCounts": prefs.showsPinCounts,
+            "tabs.newAfterLast": prefs.newTabAfterLast,
+            "menu.goToSelection": prefs.goToSelection,
+        ]
     }
 
     func testOnWithNoLineOffWithALineSayingOff() {
@@ -92,13 +118,40 @@ final class DefaultsOnTests: XCTestCase {
     /// built in. Seen with lines not read (Retired.honoured off), whatever an
     /// earlier build left: what someone who never touched them gets. Since
     /// 28 Nov 2026 a line is read for everyone (testEarlierChoicesStand).
-    static let retiredOn = ["tabs.undoReopens", "video.keys", "tabs.popupWindows", "tabs.frontBeside", "tabs.swipeBackCloses",
-                            "reader.follows", "pages.capture", "sites.styles", "home.grid", Motion.lightKey, "float.minimize",
-                            "pins.folders", "commandbar", "sidebar.player", "tabs.pinCounts", "tabs.newAfterLast",
-                            "meet.pip", "pins.preview", "swipe.history", UpdateNotice.key, "pins.home", "pins.peek",
-                            // Off until 27 Nov 2026, on for everyone since.
-                            "newtab.recent"]
-    static let retiredOff = ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"]
+    static let retiredOn = [
+        "tabs.undoReopens",
+        "video.keys",
+        "tabs.popupWindows",
+        "tabs.frontBeside",
+        "tabs.swipeBackCloses",
+        "reader.follows",
+        "pages.capture",
+        "sites.styles",
+        "home.grid",
+        Motion.lightKey,
+        "float.minimize",
+        "pins.folders",
+        "commandbar",
+        "sidebar.player",
+        "tabs.pinCounts",
+        "tabs.newAfterLast",
+        "meet.pip",
+        "pins.preview",
+        "swipe.history",
+        UpdateNotice.key,
+        "pins.home",
+        "pins.peek",
+        // Off until 27 Nov 2026, on for everyone since.
+        "newtab.recent",
+    ]
+    static let retiredOff = [
+        "tabs.reading",
+        "tabs.give",
+        "reader.twins",
+        "field.hidesPage",
+        "tabs.clickAddressOnly",
+        "pages.bounce",
+    ]
 
     func testRetiredSwitchesAreFixedWhateverTheLineSays() {
         let store = Store.settings
@@ -115,16 +168,25 @@ final class DefaultsOnTests: XCTestCase {
         }
         Retired.honoured = false
         func check(_ prefs: Preferences, _ said: String) {
-            XCTAssertTrue(prefs.undoReopensTab && prefs.videoKeys && VideoKeys.on && prefs.popupWindows
-                          && prefs.frontLinksBeside && prefs.swipeBackCloses && prefs.readerFollowsLook, said)
+            XCTAssertTrue(
+                prefs.undoReopensTab && prefs.videoKeys && VideoKeys.on && prefs.popupWindows
+                    && prefs.frontLinksBeside && prefs.swipeBackCloses && prefs.readerFollowsLook,
+                said
+            )
             XCTAssertTrue(prefs.capturesPages && prefs.sitesStyles && SiteStyles.shared.on && prefs.homeGrid, said)
             XCTAssertTrue(prefs.lightMotion && prefs.floatMinimizes && Float.minimizes && prefs.pinFolders, said)
             XCTAssertTrue(prefs.commandBar && prefs.showsPlayer && prefs.showsPinCounts && prefs.newTabAfterLast, said)
-            XCTAssertTrue(prefs.meetPiP && MeetPiP.on && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory, said)
+            XCTAssertTrue(
+                prefs.meetPiP && MeetPiP.on && prefs.pinPreviews && prefs.holdsHistory && PageView.holdsHistory,
+                said
+            )
             XCTAssertTrue(prefs.showsUpdateReady && prefs.pinsKeepSite && prefs.pinsGoHome && prefs.pinsPeek, said)
             XCTAssertTrue(prefs.recentInNewTab, said)
-            XCTAssertFalse(prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
-                           || prefs.tabClickAddressOnly || prefs.bounces || Swipe.bounces, said)
+            XCTAssertFalse(
+                prefs.showsReading || prefs.tabsGive || prefs.readsTwins || prefs.fieldHidesPage
+                    || prefs.tabClickAddressOnly || prefs.bounces || Swipe.bounces,
+                said
+            )
             Motion.testLowPower = true
             XCTAssertTrue(Motion.savingPower, said)
             store.set("dark", forKey: "reader.look")
@@ -153,7 +215,8 @@ final class DefaultsOnTests: XCTestCase {
         let saved = store.object(forKey: "inlinePredictions")
         let kept = UserDefaults.standard.object(forKey: Preferences.inlinePredictionsKey)
         defer {
-            if let saved { store.set(saved, forKey: "inlinePredictions") } else { store.removeObject(forKey: "inlinePredictions") }
+            if let saved { store.set(saved, forKey: "inlinePredictions") }
+            else { store.removeObject(forKey: "inlinePredictions") }
             if let kept { UserDefaults.standard.set(kept, forKey: Preferences.inlinePredictionsKey) }
             else { UserDefaults.standard.removeObject(forKey: Preferences.inlinePredictionsKey) }
         }
@@ -162,7 +225,10 @@ final class DefaultsOnTests: XCTestCase {
         UserDefaults.standard.set(false, forKey: Preferences.inlinePredictionsKey)
         let fresh = Preferences()
         XCTAssertEqual(fresh.inlinePredictions, Preferences.macPredicts)
-        XCTAssertNil(UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Preferences.inlinePredictionsKey])
+        XCTAssertNil(
+            UserDefaults.standard
+                .persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?[Preferences.inlinePredictionsKey]
+        )
         XCTAssertNil(store.object(forKey: "inlinePredictions"))
 
         store.set(false, forKey: "inlinePredictions")
@@ -244,15 +310,19 @@ final class DefaultsOnTests: XCTestCase {
         Self.retiredOn.forEach { store.set(false, forKey: $0) }
         Self.retiredOff.forEach { store.set(true, forKey: $0) }
         prefs = Preferences()
-        XCTAssertFalse(prefs.undoReopensTab || prefs.videoKeys || VideoKeys.on || prefs.popupWindows
-                       || prefs.frontLinksBeside || prefs.swipeBackCloses || prefs.readerFollowsLook)
+        XCTAssertFalse(
+            prefs.undoReopensTab || prefs.videoKeys || VideoKeys.on || prefs.popupWindows
+                || prefs.frontLinksBeside || prefs.swipeBackCloses || prefs.readerFollowsLook
+        )
         XCTAssertFalse(prefs.capturesPages || prefs.sitesStyles || SiteStyles.shared.on || prefs.homeGrid)
         XCTAssertFalse(prefs.lightMotion || prefs.floatMinimizes || Float.minimizes || prefs.pinFolders)
         XCTAssertFalse(prefs.commandBar || prefs.showsPlayer || prefs.showsPinCounts || prefs.newTabAfterLast)
         XCTAssertFalse(prefs.meetPiP || MeetPiP.on || prefs.pinPreviews || prefs.holdsHistory || PageView.holdsHistory)
         XCTAssertFalse(prefs.showsUpdateReady || prefs.pinsKeepSite || prefs.recentInNewTab)
-        XCTAssertTrue(prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
-                      && prefs.tabClickAddressOnly && prefs.bounces && Swipe.bounces)
+        XCTAssertTrue(
+            prefs.showsReading && prefs.tabsGive && prefs.readsTwins && prefs.fieldHidesPage
+                && prefs.tabClickAddressOnly && prefs.bounces && Swipe.bounces
+        )
         Motion.testLowPower = true
         XCTAssertFalse(Motion.savingPower, "Low Power motion turned off stays off")
         store.set("dark", forKey: "reader.look")
@@ -323,7 +393,11 @@ final class DefaultsOnTests: XCTestCase {
         stalled.add(CGVector(dx: 0, dy: -WheelGlide.line * 3))
         let firstJump = stalled.step(dt: 0.15)
         XCTAssertFalse(firstJump.settled)
-        XCTAssertLessThan(abs(firstJump.delta.dy), WheelGlide.line, "Frame-drop clamp prevents huge jumps on stalled frames")
+        XCTAssertLessThan(
+            abs(firstJump.delta.dy),
+            WheelGlide.line,
+            "Frame-drop clamp prevents huge jumps on stalled frames"
+        )
 
         // Chaining notches mid-glide conserves total distance; reversing direction drops leftover momentum.
         var chained = WheelGlide.Spring()

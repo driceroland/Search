@@ -35,7 +35,15 @@ enum AddressCommand: Equatable {
 
     /// The words, which run on Return when typed whole.
     static let allCases: [AddressCommand] = [
-        .settings, .newTab, .newPrivateTab, .newSpace, .bookmarks, .history, .downloads, .passwords, .toggleSidebar,
+        .settings,
+        .newTab,
+        .newPrivateTab,
+        .newSpace,
+        .bookmarks,
+        .history,
+        .downloads,
+        .passwords,
+        .toggleSidebar,
     ]
 
     /// What you'd type to reach it. The first is what the list shows.
@@ -167,20 +175,41 @@ enum AddressCommand: Equatable {
     /// Menu commands that make no sense from the field: it is already open,
     /// there is nothing found to step through, or they are shortcut-only.
     private static let unoffered: Set<String> = [
-        "file.openAddress", "edit.findNext", "edit.findPrevious", Command.recentTabs, "tabs.search",
+        "file.openAddress",
+        "edit.findNext",
+        "edit.findPrevious",
+        Command.recentTabs,
+        "tabs.search",
         Command.downloadsPanel,
     ]
     /// Those the menu greys out without a web page in front.
     private static let needsPage: Set<String> = [
-        "file.share", "file.savePage", "file.exportPDF", "file.print", "edit.copyCleanLink", "view.reader",
-        "view.summarize", "view.ask", "tabs.duplicate", "tabs.copyAddress", "tabs.copyMarkdown", "bookmarks.add",
-        "view.style", "view.developerMode", "tabs.sleep",
+        "file.share",
+        "file.savePage",
+        "file.exportPDF",
+        "file.print",
+        "edit.copyCleanLink",
+        "view.reader",
+        "view.summarize",
+        "view.ask",
+        "tabs.duplicate",
+        "tabs.copyAddress",
+        "tabs.copyMarkdown",
+        "bookmarks.add",
+        "view.style",
+        "view.developerMode",
+        "tabs.sleep",
     ]
     /// More words for a few, the ones other browsers use.
     private static let alsoCalled: [String: String] = [
-        "view.reader": "reader view", "tabs.mute": "mute", "view.float": "picture in picture pip",
-        "view.inspector": "devtools developer tools", "bookmarks.add": "bookmark", "view.hide": "zapper",
-        "view.style": "boost css", "view.developerMode": "dev localhost cache inspector",
+        "view.reader": "reader view",
+        "tabs.mute": "mute",
+        "view.float": "picture in picture pip",
+        "view.inspector": "devtools developer tools",
+        "bookmarks.add": "bookmark",
+        "view.hide": "zapper",
+        "view.style": "boost css",
+        "view.developerMode": "dev localhost cache inspector",
         "tabs.sleep": "discard suspend hibernate",
     ]
 
@@ -229,8 +258,9 @@ enum AddressCommand: Equatable {
             let name = candidate.title.lowercased().replacingOccurrences(of: "…", with: "")
             let extra = candidate.commandID.flatMap { alsoCalled[$0] } ?? ""
             let words = (name + " " + extra).split(separator: " ")
-            guard asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }),
-                  candidate.available(in: browser) else { continue }
+            guard
+                asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }),
+                candidate.available(in: browser) else { continue }
             if name.hasPrefix(needle) { first.append(candidate) } else { rest.append(candidate) }
         }
         return Array((first + rest).prefix(limit))

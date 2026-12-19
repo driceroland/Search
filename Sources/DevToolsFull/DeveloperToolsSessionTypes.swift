@@ -67,8 +67,12 @@ extension DeveloperToolsSession {
         static let inlineTextLimit = 80
 
         func inlineText(in nodes: [Int: DOMNode]) -> String? {
-            guard type == 1, count <= 1, children.count == 1, let child = nodes[children[0]],
-                  child.type == 3 else { return nil }
+            guard
+                type == 1,
+                count <= 1,
+                children.count == 1,
+                let child = nodes[children[0]],
+                child.type == 3 else { return nil }
             let text = Self.collapsed(child.text)
             return !text.isEmpty && text.count <= Self.inlineTextLimit ? text : nil
         }
@@ -258,7 +262,8 @@ extension DeveloperToolsSession {
 
         var initiator: String {
             if let initiatorURL, let address = URL(string: initiatorURL) {
-                return address.path.isEmpty || address.path == "/" ? address.host() ?? initiatorURL : address.lastPathComponent
+                return address.path.isEmpty || address.path == "/" ? address.host() ?? initiatorURL : address
+                    .lastPathComponent
             }
             return initiatorType ?? "—"
         }
@@ -271,8 +276,11 @@ extension DeveloperToolsSession {
             mimeType = response["mimeType"] as? String
             cached = response["fromDiskCache"] as? Bool == true
                 || (response["source"] as? String ?? "").localizedCaseInsensitiveContains("cache")
-            if let timing = response["timing"] as? [String: Any],
-               let fetch = timing["fetchStart"] as? Double, fetch.isFinite {
+            if
+                let timing = response["timing"] as? [String: Any],
+                let fetch = timing["fetchStart"] as? Double,
+                fetch.isFinite
+            {
                 if let request = timing["requestStart"] as? Double, request.isFinite, request >= 0 {
                     sent = fetch + request / 1_000
                 }
@@ -330,7 +338,8 @@ extension DeveloperToolsSession {
             let name = (raw["functionName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "(anonymous)"
             guard let url = raw["url"] as? String, !url.isEmpty else { return name }
             let file = URL(string: url)?.lastPathComponent ?? url
-            let line = (raw["lineNumber"] as? NSNumber).map { ":\($0.intValue)" } ?? ""  // 1-based already (Console.CallFrame)
+            let line = (raw["lineNumber"] as? NSNumber)
+                .map { ":\($0.intValue)" } ?? "" // 1-based already (Console.CallFrame)
             return "\(name) — \(file.isEmpty ? url : file)\(line)"
         }
     }
@@ -402,8 +411,12 @@ struct DeveloperHighlight: Equatable {
     static let marginColor = RGBA(r: 246, g: 178, b: 107, a: 0.66)
 
     /// All four boxes and the label: a hover in the tree, a pick.
-    static let chrome = DeveloperHighlight(content: contentColor, padding: paddingColor,
-                                           border: borderColor, margin: marginColor)
+    static let chrome = DeveloperHighlight(
+        content: contentColor,
+        padding: paddingColor,
+        border: borderColor,
+        margin: marginColor
+    )
 
     enum Layer: CaseIterable { case content, padding, border, margin }
 

@@ -128,8 +128,12 @@ final class BookmarkExtensionsDoorTests: XCTestCase {
     private func hostAndFindCatcher<V: View>(_ view: V) throws -> (NSWindow, RightClick.Catcher) {
         let host = NSHostingView(rootView: view.frame(width: 40, height: 40))
         host.frame = NSRect(x: 0, y: 0, width: 40, height: 40)
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 40, height: 40),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 40, height: 40),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = host
         host.layoutSubtreeIfNeeded()

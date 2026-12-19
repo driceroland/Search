@@ -77,11 +77,23 @@ enum DeveloperPerformanceInsights {
     /// Every insight the recording has the data for, failing ones first.
     static func all(_ profile: Profile, page: URL? = nil) -> [Insight] {
         let found = [
-            lcpBreakdown(profile, page: page), lcpDiscovery(profile, page: page), inpBreakdown(profile),
-            renderBlocking(profile), networkDependencyTree(profile, page: page), documentLatency(profile, page: page),
-            imageDelivery(profile), fontDisplay(profile), layoutShifts(profile), forcedReflow(profile),
-            cacheLifetimes(profile), viewport(profile), modernHTTP(profile, page: page), longTasks(profile),
-            thirdParties(profile, page: page), domSize(profile), characterSet(profile, page: page),
+            lcpBreakdown(profile, page: page),
+            lcpDiscovery(profile, page: page),
+            inpBreakdown(profile),
+            renderBlocking(profile),
+            networkDependencyTree(profile, page: page),
+            documentLatency(profile, page: page),
+            imageDelivery(profile),
+            fontDisplay(profile),
+            layoutShifts(profile),
+            forcedReflow(profile),
+            cacheLifetimes(profile),
+            viewport(profile),
+            modernHTTP(profile, page: page),
+            longTasks(profile),
+            thirdParties(profile, page: page),
+            domSize(profile),
+            characterSet(profile, page: page),
         ].compactMap { $0 }
         return ranked(found)
     }
@@ -142,9 +154,14 @@ enum DeveloperPerformanceInsights {
         let explanation = "Each phase has specific improvement strategies. Ideally, most of the LCP time should be spent "
             + "on loading the resources, not within delays."
         guard let document = mainDocument(profile, page: page), navigationStart(document) <= lcp.start else {
-            return Insight(kind: .lcpBreakdown, title: "LCP breakdown", verdict: .info,
-                           explanation: explanation + " Record the page load to see its phases.",
-                           headline: nil, ranges: [lcp.start...lcp.start])
+            return Insight(
+                kind: .lcpBreakdown,
+                title: "LCP breakdown",
+                verdict: .info,
+                explanation: explanation + " Record the page load to see its phases.",
+                headline: nil,
+                ranges: [lcp.start...lcp.start]
+            )
         }
         let start = navigationStart(document)
         let value = lcp.start - start
@@ -154,8 +171,11 @@ enum DeveloperPerformanceInsights {
         if let address, let request = profile.network.first(where: { !$0.isRedirect && stripped($0.url) == address }) {
             let loadStart = min(lcp.start, max(firstByte, request.start))
             let loadEnd = min(lcp.start, max(loadStart, request.end))
-            phases += [("Resource load delay", firstByte...loadStart), ("Resource load duration", loadStart...loadEnd),
-                       ("Element render delay", loadEnd...lcp.start)]
+            phases += [
+                ("Resource load delay", firstByte...loadStart),
+                ("Resource load duration", loadStart...loadEnd),
+                ("Element render delay", loadEnd...lcp.start),
+            ]
         } else {
             phases.append(("Element render delay", firstByte...lcp.start))
         }
@@ -163,9 +183,15 @@ enum DeveloperPerformanceInsights {
             Row(id: index, label: phase.0, value: time(phase.1.upperBound - phase.1.lowerBound), range: phase.1)
         }
         let failing = value > goodLCP
-        return Insight(kind: .lcpBreakdown, title: "LCP breakdown", verdict: failing ? .fail : .pass,
-                       explanation: explanation, headline: "LCP \(time(value))", rows: rows,
-                       ranges: phases.map { $0.1 })
+        return Insight(
+            kind: .lcpBreakdown,
+            title: "LCP breakdown",
+            verdict: failing ? .fail : .pass,
+            explanation: explanation,
+            headline: "LCP \(time(value))",
+            rows: rows,
+            ranges: phases.map { $0.1 }
+        )
     }
 
     // MARK: INP breakdown
@@ -180,14 +206,26 @@ enum DeveloperPerformanceInsights {
         let longest = phases.map { $0.1.upperBound - $0.1.lowerBound }.max() ?? 0
         let rows = phases.enumerated().map { index, phase in
             let length = phase.1.upperBound - phase.1.lowerBound
-            return Row(id: index, label: phase.0, value: time(length), range: phase.1,
-                       event: index == 1 ? slowest.event : nil, failing: length == longest && slowest.duration > goodINP)
+            return Row(
+                id: index,
+                label: phase.0,
+                value: time(length),
+                range: phase.1,
+                event: index == 1 ? slowest.event : nil,
+                failing: length == longest && slowest.duration > goodINP
+            )
         }
-        return Insight(kind: .inpBreakdown, title: "INP breakdown", verdict: slowest.duration > goodINP ? .fail : .pass,
-                       explanation: "Start investigating with the longest subpart. Delays can be minimized. "
-                           + "To reduce processing duration, optimize the main-thread costs, often JS.",
-                       headline: "\(slowest.type) \(time(slowest.duration))", rows: rows,
-                       ranges: [slowest.start...slowest.end], events: [slowest.event])
+        return Insight(
+            kind: .inpBreakdown,
+            title: "INP breakdown",
+            verdict: slowest.duration > goodINP ? .fail : .pass,
+            explanation: "Start investigating with the longest subpart. Delays can be minimized. "
+                + "To reduce processing duration, optimize the main-thread costs, often JS.",
+            headline: "\(slowest.type) \(time(slowest.duration))",
+            rows: rows,
+            ranges: [slowest.start...slowest.end],
+            events: [slowest.event]
+        )
     }
 
     // MARK: Render blocking requests
@@ -211,15 +249,26 @@ enum DeveloperPerformanceInsights {
         }
         .sorted { $0.duration > $1.duration }
         let rows = blocking.prefix(20).enumerated().map { index, bar in
-            Row(id: index, label: file(bar.url), value: time(bar.duration), detail: bar.url, range: bar.start...bar.end,
-                failing: true)
+            Row(
+                id: index,
+                label: file(bar.url),
+                value: time(bar.duration),
+                detail: bar.url,
+                range: bar.start...bar.end,
+                failing: true
+            )
         }
-        return Insight(kind: .renderBlocking, title: "Render blocking requests", verdict: blocking.isEmpty ? .pass : .fail,
-                       explanation: "Requests are blocking the page's initial render, which may delay LCP. Deferring or "
-                           + "inlining can move these network requests out of the critical path.",
-                       headline: blocking.isEmpty ? "No render blocking requests"
-                           : blocking.count == 1 ? "1 request" : "\(blocking.count) requests",
-                       rows: Array(rows), ranges: blocking.map { $0.start...$0.end })
+        return Insight(
+            kind: .renderBlocking,
+            title: "Render blocking requests",
+            verdict: blocking.isEmpty ? .pass : .fail,
+            explanation: "Requests are blocking the page's initial render, which may delay LCP. Deferring or "
+                + "inlining can move these network requests out of the critical path.",
+            headline: blocking.isEmpty ? "No render blocking requests"
+                : blocking.count == 1 ? "1 request" : "\(blocking.count) requests",
+            rows: Array(rows),
+            ranges: blocking.map { $0.start...$0.end }
+        )
     }
 
     // MARK: Document request latency
@@ -229,28 +278,46 @@ enum DeveloperPerformanceInsights {
         let start = navigationStart(document)
         var rows: [Row] = []
         let redirected = document.redirects > 0
-        rows.append(Row(id: 0, label: redirected ? "Had redirects" : "Avoids redirects",
-                        value: redirected ? "\(document.redirects) · \(time(document.redirectTime))" : "0",
-                        range: redirected ? start...document.start : nil, failing: redirected))
+        rows.append(Row(
+            id: 0,
+            label: redirected ? "Had redirects" : "Avoids redirects",
+            value: redirected ? "\(document.redirects) · \(time(document.redirectTime))" : "0",
+            range: redirected ? start...document.start : nil,
+            failing: redirected
+        ))
         if let response = document.responseStart {
             let wait = response - document.start
             let slow = wait > slowServer
-            rows.append(Row(id: 1, label: slow ? "Server responded slowly" : "Server responds quickly",
-                            value: time(wait), range: document.start...response, failing: slow))
+            rows.append(Row(
+                id: 1,
+                label: slow ? "Server responded slowly" : "Server responds quickly",
+                value: time(wait),
+                range: document.start...response,
+                failing: slow
+            ))
         }
         if let encoding = document.encoding?.lowercased(), !encoding.isEmpty, encoding != "identity" {
             rows.append(Row(id: 2, label: "Applies text compression", value: encoding))
         } else if document.responseStart != nil || document.status != nil {
             let small = (document.transferSize ?? .infinity) < compressionMinimum
-            rows.append(Row(id: 2, label: small ? "Applies text compression" : "No compression applied",
-                            value: small ? "Not needed" : document.transferSize.map(DeveloperFormat.bytes) ?? "None",
-                            failing: !small))
+            rows.append(Row(
+                id: 2,
+                label: small ? "Applies text compression" : "No compression applied",
+                value: small ? "Not needed" : document.transferSize.map(DeveloperFormat.bytes) ?? "None",
+                failing: !small
+            ))
         }
         let failing = rows.contains { $0.failing }
-        return Insight(kind: .documentLatency, title: "Document request latency", verdict: failing ? .fail : .pass,
-                       explanation: "Your first network request is the most important. Reduce its latency by avoiding "
-                           + "redirects, ensuring a fast server response, and enabling text compression.",
-                       headline: file(document.url), rows: rows, ranges: [start...document.end])
+        return Insight(
+            kind: .documentLatency,
+            title: "Document request latency",
+            verdict: failing ? .fail : .pass,
+            explanation: "Your first network request is the most important. Reduce its latency by avoiding "
+                + "redirects, ensuring a fast server response, and enabling text compression.",
+            headline: file(document.url),
+            rows: rows,
+            ranges: [start...document.end]
+        )
     }
 
     // MARK: Layout shift culprits
@@ -261,22 +328,35 @@ enum DeveloperPerformanceInsights {
         guard let worst = profile.shiftClusters.max(by: { $0.score < $1.score }) else {
             // Only when the page's shifts were watched for.
             guard !profile.markers.isEmpty || !profile.pageInfo.isEmpty else { return nil }
-            return Insight(kind: .layoutShifts, title: "Layout shift culprits", verdict: .pass,
-                           explanation: explanation, headline: "No layout shifts")
+            return Insight(
+                kind: .layoutShifts,
+                title: "Layout shift culprits",
+                verdict: .pass,
+                explanation: explanation,
+                headline: "No layout shifts"
+            )
         }
         var rows: [Row] = []
         for index in worst.shifts where profile.layoutShifts.indices.contains(index) {
             let shift = profile.layoutShifts[index]
-            rows.append(Row(id: index, label: "Layout shift at \(time(shift.time))",
-                            value: String(format: "%.4f", shift.score),
-                            detail: shift.nodes.isEmpty ? nil : shift.nodes.joined(separator: ", "),
-                            range: shift.time...shift.time))
+            rows.append(Row(
+                id: index,
+                label: "Layout shift at \(time(shift.time))",
+                value: String(format: "%.4f", shift.score),
+                detail: shift.nodes.isEmpty ? nil : shift.nodes.joined(separator: ", "),
+                range: shift.time...shift.time
+            ))
         }
         let failing = worst.score > goodCLS
-        return Insight(kind: .layoutShifts, title: "Layout shift culprits", verdict: failing ? .fail : .pass,
-                       explanation: explanation,
-                       headline: "Worst cluster \(String(format: "%.4f", worst.score))", rows: rows,
-                       ranges: [worst.start...worst.end])
+        return Insight(
+            kind: .layoutShifts,
+            title: "Layout shift culprits",
+            verdict: failing ? .fail : .pass,
+            explanation: explanation,
+            headline: "Worst cluster \(String(format: "%.4f", worst.score))",
+            rows: rows,
+            ranges: [worst.start...worst.end]
+        )
     }
 
     /// The distinct elements the worst cluster moved, as Chrome lists its culprits.
@@ -330,17 +410,27 @@ enum DeveloperPerformanceInsights {
         let sorted = groups.sorted { $0.value.time != $1.value.time ? $0.value.time > $1.value.time : $0.key < $1.key }
         let rows = sorted.prefix(10).enumerated().map { index, group in
             let longest = group.value.events.max { profile.events[$0].duration < profile.events[$1].duration }
-            return Row(id: index, label: group.key, value: time(group.value.time),
-                       detail: group.value.events.count == 1 ? nil : "\(group.value.events.count) reflows",
-                       event: longest, failing: true)
+            return Row(
+                id: index,
+                label: group.key,
+                value: time(group.value.time),
+                detail: group.value.events.count == 1 ? nil : "\(group.value.events.count) reflows",
+                event: longest,
+                failing: true
+            )
         }
         let total = reflows.reduce(0) { $0 + profile.events[$1.event].duration }
-        return Insight(kind: .forcedReflow, title: "Forced reflow", verdict: reflows.isEmpty ? .pass : .fail,
-                       explanation: "A forced reflow occurs when JavaScript queries geometric properties (such as "
-                           + "offsetWidth) after styles have been invalidated by a change to the DOM state. This can "
-                           + "result in poor performance.",
-                       headline: reflows.isEmpty ? "No forced reflows" : "Total reflow time \(time(total))",
-                       rows: Array(rows), events: Array(reflows.map { $0.event }.prefix(500)))
+        return Insight(
+            kind: .forcedReflow,
+            title: "Forced reflow",
+            verdict: reflows.isEmpty ? .pass : .fail,
+            explanation: "A forced reflow occurs when JavaScript queries geometric properties (such as "
+                + "offsetWidth) after styles have been invalidated by a change to the DOM state. This can "
+                + "result in poor performance.",
+            headline: reflows.isEmpty ? "No forced reflows" : "Total reflow time \(time(total))",
+            rows: Array(rows),
+            events: Array(reflows.map { $0.event }.prefix(500))
+        )
     }
 
     // MARK: Long tasks
@@ -373,15 +463,27 @@ enum DeveloperPerformanceInsights {
         let blocking = totalBlockingTime(profile)
         let rows = tasks.prefix(5).enumerated().map { index, id in
             let task = profile.events[id]
-            return Row(id: index, label: task.activity, value: time(task.duration),
-                       detail: busiest(task, in: profile).joined(separator: ", "), event: id, failing: true)
+            return Row(
+                id: index,
+                label: task.activity,
+                value: time(task.duration),
+                detail: busiest(task, in: profile).joined(separator: ", "),
+                event: id,
+                failing: true
+            )
         }
         let headline = tasks.isEmpty ? "No long tasks"
             : "\(tasks.count == 1 ? "1 long task" : "\(tasks.count) long tasks") · total blocking time \(time(blocking))"
-        return Insight(kind: .longTasks, title: "Long main-thread tasks", verdict: tasks.isEmpty ? .pass : .fail,
-                       explanation: "Tasks over 50 ms block the main thread, so the page can't respond to input. "
-                           + "Break long tasks up, or move their work off the main thread.",
-                       headline: headline, rows: Array(rows), events: tasks)
+        return Insight(
+            kind: .longTasks,
+            title: "Long main-thread tasks",
+            verdict: tasks.isEmpty ? .pass : .fail,
+            explanation: "Tasks over 50 ms block the main thread, so the page can't respond to input. "
+                + "Break long tasks up, or move their work off the main thread.",
+            headline: headline,
+            rows: Array(rows),
+            events: tasks
+        )
     }
 
     // MARK: 3rd parties
@@ -421,7 +523,10 @@ enum DeveloperPerformanceInsights {
             parties[name, default: ThirdParty(site: name)].transferSize += bar.transferSize ?? 0
         }
         for event in profile.events where event.selfTime > 0 {
-            guard let url = event.data["url"] ?? event.data["scriptName"], let name = site(of: url), name != own else { continue }
+            guard
+                let url = event.data["url"] ?? event.data["scriptName"],
+                let name = site(of: url),
+                name != own else { continue }
             parties[name, default: ThirdParty(site: name)].mainThreadTime += event.selfTime
         }
         return parties.values.sorted {
@@ -435,18 +540,26 @@ enum DeveloperPerformanceInsights {
         guard !profile.network.isEmpty else { return nil }
         let parties = thirdPartyUsage(profile, page: page)
         let rows = parties.prefix(10).enumerated().map { index, party in
-            Row(id: index, label: party.site,
+            Row(
+                id: index,
+                label: party.site,
                 value: "\(DeveloperFormat.bytes(party.transferSize)) · \(time(party.mainThreadTime))",
-                detail: party.requests == 1 ? "1 request" : "\(party.requests) requests")
+                detail: party.requests == 1 ? "1 request" : "\(party.requests) requests"
+            )
         }
         let sites = Set(parties.prefix(10).map(\.site))
         let ranges = profile.network.filter { !$0.isRedirect && site(of: $0.url).map { sites.contains($0) } == true }
             .prefix(200).map { $0.start...$0.end }
-        return Insight(kind: .thirdParties, title: "3rd parties", verdict: parties.isEmpty ? .pass : .info,
-                       explanation: "3rd party code can significantly impact load performance. Reduce and defer "
-                           + "loading of 3rd party code to prioritize your page's content.",
-                       headline: parties.isEmpty ? "No 3rd parties" : "Transfer size · main thread time",
-                       rows: Array(rows), ranges: Array(ranges))
+        return Insight(
+            kind: .thirdParties,
+            title: "3rd parties",
+            verdict: parties.isEmpty ? .pass : .info,
+            explanation: "3rd party code can significantly impact load performance. Reduce and defer "
+                + "loading of 3rd party code to prioritize your page's content.",
+            headline: parties.isEmpty ? "No 3rd parties" : "Transfer size · main thread time",
+            rows: Array(rows),
+            ranges: Array(ranges)
+        )
     }
 
     // MARK: DOM size
@@ -455,19 +568,32 @@ enum DeveloperPerformanceInsights {
         guard let elements = profile.pageInfo["domElements"].flatMap({ Int($0) }) else { return nil }
         let depth = profile.pageInfo["domDepth"].flatMap { Int($0) }
         let children = profile.pageInfo["domChildren"].flatMap { Int($0) }
-        var rows = [Row(id: 0, label: "Total elements", value: DeveloperFormat.integer(Double(elements)),
-                        failing: elements > largeDOM)]
+        var rows = [Row(
+            id: 0,
+            label: "Total elements",
+            value: DeveloperFormat.integer(Double(elements)),
+            failing: elements > largeDOM
+        )]
         if let depth {
-            rows.append(Row(id: 1, label: "DOM depth", value: DeveloperFormat.integer(Double(depth)),
-                            failing: depth > deepDOM))
+            rows.append(Row(
+                id: 1,
+                label: "DOM depth",
+                value: DeveloperFormat.integer(Double(depth)),
+                failing: depth > deepDOM
+            ))
         }
         if let children {
             rows.append(Row(id: 2, label: "Most children", value: DeveloperFormat.integer(Double(children))))
         }
         let failing = rows.contains { $0.failing }
-        return Insight(kind: .domSize, title: "DOM size", verdict: failing ? .fail : .pass,
-                       explanation: "A large DOM can increase the duration of style calculations and layout reflows, "
-                           + "impacting page responsiveness. A large DOM will also increase memory usage.",
-                       headline: "\(DeveloperFormat.integer(Double(elements))) elements", rows: rows)
+        return Insight(
+            kind: .domSize,
+            title: "DOM size",
+            verdict: failing ? .fail : .pass,
+            explanation: "A large DOM can increase the duration of style calculations and layout reflows, "
+                + "impacting page responsiveness. A large DOM will also increase memory usage.",
+            headline: "\(DeveloperFormat.integer(Double(elements))) elements",
+            rows: rows
+        )
     }
 }

@@ -49,7 +49,11 @@ final class FloatResizeTests: XCTestCase {
         XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 220, y: 120), in: bounds, docked: false))
         // Docked, or too small for its corners: no resizing cursor at all.
         XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 4, y: 4), in: bounds, docked: true))
-        XCTAssertNil(Float.pointerHandle(at: NSPoint(x: 4, y: 4), in: NSRect(x: 0, y: 0, width: 50, height: 40), docked: false))
+        XCTAssertNil(Float.pointerHandle(
+            at: NSPoint(x: 4, y: 4),
+            in: NSRect(x: 0, y: 0, width: 50, height: 40),
+            docked: false
+        ))
     }
 
     func testDraggingStopsFlushAgainstTheScreensEdges() {
@@ -75,10 +79,14 @@ final class FloatResizeTests: XCTestCase {
     func testEachDisplayHasItsOwnEdgesAndTheDockIsNoWall() {
         // A display with its menu bar 30 tall and a Dock 77 tall along the
         // bottom, and a laptop to its right with a menu bar 32 tall.
-        let main = Float.room(frame: NSRect(x: 0, y: 0, width: 1920, height: 1080),
-                                      visible: NSRect(x: 0, y: 77, width: 1920, height: 973))
-        let laptop = Float.room(frame: NSRect(x: 1920, y: 0, width: 1512, height: 982),
-                                        visible: NSRect(x: 1920, y: 0, width: 1512, height: 950))
+        let main = Float.room(
+            frame: NSRect(x: 0, y: 0, width: 1920, height: 1080),
+            visible: NSRect(x: 0, y: 77, width: 1920, height: 973)
+        )
+        let laptop = Float.room(
+            frame: NSRect(x: 1920, y: 0, width: 1512, height: 982),
+            visible: NSRect(x: 1920, y: 0, width: 1512, height: 950)
+        )
         XCTAssertEqual(main, NSRect(x: 6, y: 6, width: 1908, height: 1038))
         XCTAssertEqual(laptop, NSRect(x: 1926, y: 6, width: 1500, height: 938))
 
@@ -86,7 +94,10 @@ final class FloatResizeTests: XCTestCase {
         // Down over the Dock, to the bottom of the screen, a margin in.
         XCTAssertEqual(Float.kept(NSRect(origin: NSPoint(x: 800, y: -40), size: size), in: main), NSPoint(x: 800, y: 6))
         // Under the menu bar.
-        XCTAssertEqual(Float.kept(NSRect(origin: NSPoint(x: 800, y: 1000), size: size), in: main), NSPoint(x: 800, y: 842))
+        XCTAssertEqual(
+            Float.kept(NSRect(origin: NSPoint(x: 800, y: 1000), size: size), in: main),
+            NSPoint(x: 800, y: 842)
+        )
         // The same place, held by whichever display the pointer is on.
         let moved = NSRect(origin: NSPoint(x: 1700, y: -30), size: size)
         XCTAssertEqual(Float.kept(moved, in: main), NSPoint(x: 1554, y: 6))
@@ -108,39 +119,75 @@ final class FloatResizeTests: XCTestCase {
         let ratio = was.height / was.width
 
         // Bottom-right: dragging right OR down grows, anchoring top-left.
-        let brRight = Float.resizedFrame(from: was, by: CGVector(dx: 80, dy: 0), handle: .bottomRight, minWidth: 260, maxWidth: 1200)
+        let brRight = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 80, dy: 0),
+            handle: .bottomRight,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(brRight.width, 480, accuracy: 0.01)
         XCTAssertEqual(brRight.height, 480 * ratio, accuracy: 0.01)
         XCTAssertEqual(brRight.minX, was.minX, accuracy: 0.01)
         XCTAssertEqual(brRight.maxY, was.maxY, accuracy: 0.01)
 
-        let brDown = Float.resizedFrame(from: was, by: CGVector(dx: 0, dy: -40), handle: .bottomRight, minWidth: 260, maxWidth: 1200)
+        let brDown = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 0, dy: -40),
+            handle: .bottomRight,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(brDown.width, 480, accuracy: 0.01)
         XCTAssertEqual(brDown.height, 240, accuracy: 0.01)
         XCTAssertEqual(brDown.minX, was.minX, accuracy: 0.01)
         XCTAssertEqual(brDown.maxY, was.maxY, accuracy: 0.01)
 
         // Bottom-left: dragging left grows, anchoring top-right.
-        let bl = Float.resizedFrame(from: was, by: CGVector(dx: -80, dy: 0), handle: .bottomLeft, minWidth: 260, maxWidth: 1200)
+        let bl = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -80, dy: 0),
+            handle: .bottomLeft,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(bl.width, 480, accuracy: 0.01)
         XCTAssertEqual(bl.maxX, was.maxX, accuracy: 0.01)
         XCTAssertEqual(bl.maxY, was.maxY, accuracy: 0.01)
 
         // Top-right: dragging up-right grows, anchoring bottom-left.
-        let tr = Float.resizedFrame(from: was, by: CGVector(dx: 60, dy: 50), handle: .topRight, minWidth: 260, maxWidth: 1200)
+        let tr = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 60, dy: 50),
+            handle: .topRight,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(tr.width, 500, accuracy: 0.01)
         XCTAssertEqual(tr.height, 250, accuracy: 0.01)
         XCTAssertEqual(tr.minX, was.minX, accuracy: 0.01)
         XCTAssertEqual(tr.minY, was.minY, accuracy: 0.01)
 
         // Top-left: dragging up-left grows, anchoring bottom-right.
-        let tl = Float.resizedFrame(from: was, by: CGVector(dx: -100, dy: 20), handle: .topLeft, minWidth: 260, maxWidth: 1200)
+        let tl = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -100, dy: 20),
+            handle: .topLeft,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(tl.width, 500, accuracy: 0.01)
         XCTAssertEqual(tl.maxX, was.maxX, accuracy: 0.01)
         XCTAssertEqual(tl.minY, was.minY, accuracy: 0.01)
 
         // Shrinking straight inward along one axis also works 1:1.
-        let shrink = Float.resizedFrame(from: was, by: CGVector(dx: -100, dy: 0), handle: .bottomRight, minWidth: 260, maxWidth: 1200)
+        let shrink = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -100, dy: 0),
+            handle: .bottomRight,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(shrink.width, 300, accuracy: 0.01)
         XCTAssertEqual(shrink.minX, was.minX, accuracy: 0.01)
         XCTAssertEqual(shrink.maxY, was.maxY, accuracy: 0.01)
@@ -149,24 +196,48 @@ final class FloatResizeTests: XCTestCase {
     func testEdgesPreserveAspectRatioAndAnchorOppositeEdge() {
         let was = NSRect(x: 200, y: 100, width: 400, height: 200)
 
-        let right = Float.resizedFrame(from: was, by: CGVector(dx: 100, dy: 30), handle: .right, minWidth: 260, maxWidth: 1200)
+        let right = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 100, dy: 30),
+            handle: .right,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(right.width, 500, accuracy: 0.01)
         XCTAssertEqual(right.height, 250, accuracy: 0.01)
         XCTAssertEqual(right.minX, was.minX, accuracy: 0.01)
         XCTAssertEqual(right.midY, was.midY, accuracy: 0.01)
 
-        let left = Float.resizedFrame(from: was, by: CGVector(dx: -100, dy: 0), handle: .left, minWidth: 260, maxWidth: 1200)
+        let left = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -100, dy: 0),
+            handle: .left,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(left.width, 500, accuracy: 0.01)
         XCTAssertEqual(left.maxX, was.maxX, accuracy: 0.01)
         XCTAssertEqual(left.midY, was.midY, accuracy: 0.01)
 
-        let top = Float.resizedFrame(from: was, by: CGVector(dx: 0, dy: 50), handle: .top, minWidth: 260, maxWidth: 1200)
+        let top = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 0, dy: 50),
+            handle: .top,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(top.width, 500, accuracy: 0.01)
         XCTAssertEqual(top.height, 250, accuracy: 0.01)
         XCTAssertEqual(top.midX, was.midX, accuracy: 0.01)
         XCTAssertEqual(top.minY, was.minY, accuracy: 0.01)
 
-        let bottom = Float.resizedFrame(from: was, by: CGVector(dx: 0, dy: -50), handle: .bottom, minWidth: 260, maxWidth: 1200)
+        let bottom = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: 0, dy: -50),
+            handle: .bottom,
+            minWidth: 260,
+            maxWidth: 1200
+        )
         XCTAssertEqual(bottom.width, 500, accuracy: 0.01)
         XCTAssertEqual(bottom.height, 250, accuracy: 0.01)
         XCTAssertEqual(bottom.midX, was.midX, accuracy: 0.01)
@@ -175,11 +246,23 @@ final class FloatResizeTests: XCTestCase {
 
     func testResizeClampsToMinimumAndMaximumWidth() {
         let was = NSRect(x: 200, y: 100, width: 400, height: 200)
-        let small = Float.resizedFrame(from: was, by: CGVector(dx: -300, dy: 0), handle: .bottomRight, minWidth: 260, maxWidth: 800)
+        let small = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -300, dy: 0),
+            handle: .bottomRight,
+            minWidth: 260,
+            maxWidth: 800
+        )
         XCTAssertEqual(small.width, 260, accuracy: 0.01)
         XCTAssertEqual(small.height, 130, accuracy: 0.01)
 
-        let large = Float.resizedFrame(from: was, by: CGVector(dx: -900, dy: 0), handle: .topLeft, minWidth: 260, maxWidth: 800)
+        let large = Float.resizedFrame(
+            from: was,
+            by: CGVector(dx: -900, dy: 0),
+            handle: .topLeft,
+            minWidth: 260,
+            maxWidth: 800
+        )
         XCTAssertEqual(large.width, 800, accuracy: 0.01)
         XCTAssertEqual(large.height, 400, accuracy: 0.01)
         XCTAssertEqual(large.maxX, was.maxX, accuracy: 0.01)

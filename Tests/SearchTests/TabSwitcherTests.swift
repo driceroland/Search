@@ -20,10 +20,14 @@ final class TabSwitcherTests: XCTestCase {
         switcher.openedBehind(ids[99])
         switcher.openedBehind(UUID()) // No longer in the row.
         let rest = Array(ids[1...7])
-        XCTAssertEqual(switcher.ordered(row: row, current: ids[0], behindFirst: false),
-                       [ids[0], back.id, ids[99]] + rest)
-        XCTAssertEqual(switcher.ordered(row: row, current: ids[0], behindFirst: true),
-                       [ids[0], ids[99], back.id] + rest)
+        XCTAssertEqual(
+            switcher.ordered(row: row, current: ids[0], behindFirst: false),
+            [ids[0], back.id, ids[99]] + rest
+        )
+        XCTAssertEqual(
+            switcher.ordered(row: row, current: ids[0], behindFirst: true),
+            [ids[0], ids[99], back.id] + rest
+        )
         XCTAssertEqual(switcher.ordered(row: [], current: nil, behindFirst: true), [])
     }
 

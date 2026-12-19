@@ -30,7 +30,12 @@ extension DeveloperNetworkTiming {
     static func phases(for request: DeveloperToolsSession.Request, timing: [String: Double]) -> [TimingPhase] {
         guard let started = request.started, started.isFinite else { return [] }
         let end = request.ended.flatMap { $0.isFinite && $0 >= started ? ($0 - started) * 1_000 : nil }
-        guard let fetch = timing["fetchStart"], fetch > 0, let requestStart = timing["requestStart"], requestStart >= 0 else {
+        guard
+            let fetch = timing["fetchStart"],
+            fetch > 0,
+            let requestStart = timing["requestStart"],
+            requestStart >= 0
+        else {
             return fallback(request, started: started, end: end)
         }
         let base = (fetch - (timing["startTime"].flatMap { $0 > 0 ? $0 : nil } ?? started)) * 1_000
@@ -62,13 +67,35 @@ extension DeveloperNetworkTiming {
 
     /// Without ResourceTiming (cached loads, WebSockets), the three spans the
     /// list's own timestamps support.
-    private static func fallback(_ request: DeveloperToolsSession.Request, started: Double, end: Double?) -> [TimingPhase] {
+    private static func fallback(
+        _ request: DeveloperToolsSession.Request,
+        started: Double,
+        end: Double?
+    ) -> [TimingPhase] {
         segments(for: request).compactMap { segment in
             let start = (segment.start - started) * 1_000, finish = (segment.end - started) * 1_000
             switch segment.phase {
-            case .beforeSend: return TimingPhase(label: "Stalled", section: .scheduling, start: start, end: finish, color: .gray)
-            case .waiting: return TimingPhase(label: "Waiting for server response", section: .exchange, start: start, end: finish, color: .green)
-            case .receiving: return TimingPhase(label: "Content download", section: .exchange, start: start, end: finish, color: .blue)
+            case .beforeSend: return TimingPhase(
+                    label: "Stalled",
+                    section: .scheduling,
+                    start: start,
+                    end: finish,
+                    color: .gray
+                )
+            case .waiting: return TimingPhase(
+                    label: "Waiting for server response",
+                    section: .exchange,
+                    start: start,
+                    end: finish,
+                    color: .green
+                )
+            case .receiving: return TimingPhase(
+                    label: "Content download",
+                    section: .exchange,
+                    start: start,
+                    end: finish,
+                    color: .blue
+                )
             case .total: return nil
             }
         }
@@ -85,7 +112,8 @@ extension DeveloperNetworkTiming {
                 var duration: Double?
                 var description = ""
                 for parameter in parts.dropFirst() {
-                    let pair = parameter.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                    let pair = parameter.split(separator: "=", maxSplits: 1)
+                        .map { $0.trimmingCharacters(in: .whitespaces) }
                     guard pair.count == 2 else { continue }
                     switch pair[0].lowercased() {
                     case "dur": duration = Double(pair[1])

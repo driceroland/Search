@@ -36,8 +36,10 @@ struct RowDropLayout {
         func end(_ rect: CGRect) -> CGFloat { vertical ? rect.maxY : rect.maxX }
         func middle(_ rect: CGRect) -> CGFloat { vertical ? rect.midY : rect.midX }
         let position = vertical ? point.y : point.x
-        guard !bounds.isNull, vertical ? (bounds.minX...bounds.maxX).contains(point.x)
-                                       : (bounds.minY...bounds.maxY).contains(point.y) else { return nil }
+        guard
+            !bounds.isNull,
+            vertical ? (bounds.minX...bounds.maxX).contains(point.x)
+            : (bounds.minY...bounds.maxY).contains(point.y) else { return nil }
         var last: UUID?
         for (group, title, tabs) in sections {
             let foot = tabs.last?.rect ?? title
@@ -47,13 +49,21 @@ struct RowDropLayout {
                 // It remains a usable way out when the group fills the column.
                 if vertical, position > end(title), point.x < bounds.minX + memberInset { continue }
                 // A heading takes a tab at the end, including when folded.
-                if !group.collapsed, position >= end(title),
-                   let next = tabs.first(where: { position < middle($0.rect) }), let id = next.tab {
-                    return RowPlacement(destination: .member(.init(group: group.id, member: id)),
-                                        line: .init(id: id, after: false, depth: 1))
+                if
+                    !group.collapsed,
+                    position >= end(title),
+                    let next = tabs.first(where: { position < middle($0.rect) }),
+                    let id = next.tab
+                {
+                    return RowPlacement(
+                        destination: .member(.init(group: group.id, member: id)),
+                        line: .init(id: id, after: false, depth: 1)
+                    )
                 }
-                return RowPlacement(destination: .member(.init(group: group.id)),
-                                    line: .init(id: last ?? group.id, after: true, depth: 1))
+                return RowPlacement(
+                    destination: .member(.init(group: group.id)),
+                    line: .init(id: last ?? group.id, after: true, depth: 1)
+                )
             }
         }
         // The model keeps groups together, followed by loose tabs. A gap
@@ -102,8 +112,12 @@ struct RowPlacementGesture {
     let commit: () -> Void
 
     @MainActor
-    init(browser: Browser, tab: Tab, shown: Binding<RowPlacement?>,
-         resolve: @escaping (CGPoint) -> RowPlacement?) {
+    init(
+        browser: Browser,
+        tab: Tab,
+        shown: Binding<RowPlacement?>,
+        resolve: @escaping (CGPoint) -> RowPlacement?
+    ) {
         preview = { point in
             let outside = browser.isPastEdge(TabDrag.shared.pointer(in: browser))
             var next = outside ? nil : point.flatMap(resolve)
@@ -111,7 +125,9 @@ struct RowPlacementGesture {
             if next != shown.wrappedValue { shown.wrappedValue = next }
         }
         commit = {
-            guard let place = shown.wrappedValue, !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
+            guard
+                let place = shown.wrappedValue,
+                !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
             withAnimation(Motion.settle) {
                 browser.placeTab(tab, at: place.destination)
             }

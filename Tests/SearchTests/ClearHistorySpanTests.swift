@@ -57,12 +57,30 @@ final class ClearHistorySpanTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         // Fixed reference point: 2026-11-30 15:00:00 UTC.
-        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 0)))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 11,
+            day: 30,
+            hour: 15,
+            minute: 0
+        )))
 
-        let thirtyMinAgo = now.addingTimeInterval(-1800)          // 14:30 today (inside last hour)
-        let earlierToday = now.addingTimeInterval(-3 * 3600)      // 12:00 today (outside last hour, inside today)
-        let yesterday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 18, minute: 0)))
-        let threeDaysAgo = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 27, hour: 10, minute: 0)))
+        let thirtyMinAgo = now.addingTimeInterval(-1800) // 14:30 today (inside last hour)
+        let earlierToday = now.addingTimeInterval(-3 * 3600) // 12:00 today (outside last hour, inside today)
+        let yesterday = try XCTUnwrap(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 11,
+            day: 29,
+            hour: 18,
+            minute: 0
+        )))
+        let threeDaysAgo = try XCTUnwrap(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 11,
+            day: 27,
+            hour: 10,
+            minute: 0
+        )))
 
         let recentURL = URL(string: "https://recent.example/")!
         let todayURL = URL(string: "https://today.example/")!
@@ -105,20 +123,36 @@ final class ClearHistorySpanTests: XCTestCase {
     func testSpanCutoffsMatchSafariSemantics() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15, minute: 30)))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(
+            year: 2026,
+            month: 11,
+            day: 30,
+            hour: 15,
+            minute: 30
+        )))
 
         XCTAssertEqual(History.Span.lastHour.cutoff(now: now, calendar: calendar), now.addingTimeInterval(-3600))
-        XCTAssertEqual(History.Span.today.cutoff(now: now, calendar: calendar),
-                       calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 0, minute: 0)))
-        XCTAssertEqual(History.Span.todayAndYesterday.cutoff(now: now, calendar: calendar),
-                       calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 0, minute: 0)))
+        XCTAssertEqual(
+            History.Span.today.cutoff(now: now, calendar: calendar),
+            calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 0, minute: 0))
+        )
+        XCTAssertEqual(
+            History.Span.todayAndYesterday.cutoff(now: now, calendar: calendar),
+            calendar.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 0, minute: 0))
+        )
         XCTAssertNil(History.Span.all.cutoff(now: now, calendar: calendar))
     }
 
     func testSpanTitlesMatchMenuOrder() {
         XCTAssertEqual(History.Span.allCases.map(\.title), [
-            "The last hour", "Today", "Today and yesterday", "Last 24 hours",
-            "Last 7 days", "Last 30 days", "All history", "Custom…",
+            "The last hour",
+            "Today",
+            "Today and yesterday",
+            "Last 24 hours",
+            "Last 7 days",
+            "Last 30 days",
+            "All history",
+            "Custom…",
         ])
     }
 
@@ -194,7 +228,10 @@ final class ClearHistorySpanTests: XCTestCase {
         XCTAssertEqual(left, ["2026-11-27", "2026-11-28", "deleted"])
 
         Backups.wipe(since: now.addingTimeInterval(-3600), calendar: calendar)
-        XCTAssertEqual(try files.contentsOfDirectory(atPath: Backups.folder.path).sorted(), ["2026-11-27", "2026-11-28", "deleted"])
+        XCTAssertEqual(
+            try files.contentsOfDirectory(atPath: Backups.folder.path).sorted(),
+            ["2026-11-27", "2026-11-28", "deleted"]
+        )
     }
 
     /// Clearing the last hour through the browser takes today's copies too.
@@ -221,10 +258,20 @@ final class ClearHistorySpanTests: XCTestCase {
         loot.forgetAll()
         defer { loot.forgetAll() }
         let now = Date()
-        loot.add(Keep(name: "old.zip", from: "old.example", path: "/tmp/span-old.zip",
-                      date: now.addingTimeInterval(-3 * 3600), address: "https://old.example/old.zip"))
-        loot.add(Keep(name: "new.zip", from: "new.example", path: "/tmp/span-new.zip",
-                      date: now.addingTimeInterval(-600), address: "https://new.example/new.zip"))
+        loot.add(Keep(
+            name: "old.zip",
+            from: "old.example",
+            path: "/tmp/span-old.zip",
+            date: now.addingTimeInterval(-3 * 3600),
+            address: "https://old.example/old.zip"
+        ))
+        loot.add(Keep(
+            name: "new.zip",
+            from: "new.example",
+            path: "/tmp/span-new.zip",
+            date: now.addingTimeInterval(-600),
+            address: "https://new.example/new.zip"
+        ))
         loot.forgetAddresses(since: now.addingTimeInterval(-3600))
         let by = Dictionary(uniqueKeysWithValues: loot.kept.map { ($0.name, $0.address) })
         XCTAssertEqual(by["old.zip"] ?? nil, "https://old.example/old.zip")

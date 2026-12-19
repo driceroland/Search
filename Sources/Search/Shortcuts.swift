@@ -36,20 +36,51 @@ struct KeyCombo: Codable, Hashable {
         let named = KeyCombo.names[event.keyCode] ?? ContentView.digits[event.keyCode].map(String.init)
         let key = named ?? event.shortcutKey
         guard !key.isEmpty else { return nil }
-        self.init(key, command: flags.contains(.command), shift: flags.contains(.shift),
-                  option: flags.contains(.option), control: flags.contains(.control))
+        self.init(
+            key,
+            command: flags.contains(.command),
+            shift: flags.contains(.shift),
+            option: flags.contains(.option),
+            control: flags.contains(.control)
+        )
     }
 
     private static let names: [UInt16: String] = [
-        123: "left", 124: "right", 125: "down", 126: "up", 36: "return", 76: "return",
-        51: "delete", 117: "delete", 49: "space", 48: "tab", 53: "escape",
-        122: "f1", 120: "f2", 99: "f3", 118: "f4", 96: "f5", 97: "f6", 98: "f7", 100: "f8",
-        101: "f9", 109: "f10", 103: "f11", 111: "f12",
+        123: "left",
+        124: "right",
+        125: "down",
+        126: "up",
+        36: "return",
+        76: "return",
+        51: "delete",
+        117: "delete",
+        49: "space",
+        48: "tab",
+        53: "escape",
+        122: "f1",
+        120: "f2",
+        99: "f3",
+        118: "f4",
+        96: "f5",
+        97: "f6",
+        98: "f7",
+        100: "f8",
+        101: "f9",
+        109: "f10",
+        103: "f11",
+        111: "f12",
     ]
 
     private static let symbols: [String: String] = [
-        "left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "delete": "⌫", "space": "Space",
-        "tab": "⇥", "escape": "⎋",
+        "left": "←",
+        "right": "→",
+        "up": "↑",
+        "down": "↓",
+        "return": "↩",
+        "delete": "⌫",
+        "space": "Space",
+        "tab": "⇥",
+        "escape": "⎋",
     ]
 
     /// As a menu shows it: ⌃⌥⇧⌘ then the key.
@@ -121,13 +152,27 @@ struct KeyCombo: Codable, Hashable {
     /// and Search never sees it. Never an extension's (isBrowserOnly).
     static func isReserved(_ combo: KeyCombo) -> Bool {
         let system: Set<KeyCombo> = [
-            KeyCombo("q"), KeyCombo("q", option: true), KeyCombo("q", control: true),
-            KeyCombo("q", shift: true), KeyCombo("q", shift: true, option: true),
-            KeyCombo("h"), KeyCombo("h", option: true), KeyCombo("m"), KeyCombo("m", option: true),
-            KeyCombo("c"), KeyCombo("v"), KeyCombo("x"), KeyCombo("a"), KeyCombo("z"), KeyCombo("z", shift: true),
-            KeyCombo("`"), KeyCombo("`", shift: true), KeyCombo("f", control: true),
+            KeyCombo("q"),
+            KeyCombo("q", option: true),
+            KeyCombo("q", control: true),
+            KeyCombo("q", shift: true),
+            KeyCombo("q", shift: true, option: true),
+            KeyCombo("h"),
+            KeyCombo("h", option: true),
+            KeyCombo("m"),
+            KeyCombo("m", option: true),
+            KeyCombo("c"),
+            KeyCombo("v"),
+            KeyCombo("x"),
+            KeyCombo("a"),
+            KeyCombo("z"),
+            KeyCombo("z", shift: true),
+            KeyCombo("`"),
+            KeyCombo("`", shift: true),
+            KeyCombo("f", control: true),
             KeyCombo("space", command: false, control: true),
-            KeyCombo("space", option: true), KeyCombo("space", command: false, option: true, control: true),
+            KeyCombo("space", option: true),
+            KeyCombo("space", command: false, option: true, control: true),
         ]
         if system.contains(combo) || combo.key == "escape" { return true }
         if combo.key == "tab", combo.command || !(combo.control || combo.option) { return true }
@@ -182,16 +227,25 @@ struct KeyCombo: Codable, Hashable {
     /// Spotlight's ⌘Space. Yours to move among Search's commands, not to
     /// give to an extension.
     static func isBrowserOnly(_ combo: KeyCombo) -> Bool {
-        [KeyCombo("w"), KeyCombo("w", shift: true), KeyCombo("w", option: true),
-         KeyCombo("t"), KeyCombo("t", shift: true), KeyCombo("n"), KeyCombo("n", shift: true),
-         KeyCombo("space")].contains(combo)
+        [
+            KeyCombo("w"),
+            KeyCombo("w", shift: true),
+            KeyCombo("w", option: true),
+            KeyCombo("t"),
+            KeyCombo("t", shift: true),
+            KeyCombo("n"),
+            KeyCombo("n", shift: true),
+            KeyCombo("space"),
+        ].contains(combo)
     }
 }
 
 /// A menu command, and the key it has unless you give it another.
 struct Command: Identifiable {
     enum Section: String, CaseIterable {
-        case app = "Search", file = "File", edit = "Edit", view = "View", tabs = "Tabs", spaces = "Spaces", profiles = "Profiles", bookmarks = "Bookmarks", history = "History"
+        case app = "Search", file = "File", edit = "Edit", view = "View", tabs = "Tabs", spaces = "Spaces",
+             profiles = "Profiles",
+             bookmarks = "Bookmarks", history = "History"
     }
 
     /// Settings › Shortcuts' search: by name, by key as the menus write it
@@ -213,7 +267,13 @@ struct Command: Identifiable {
     let baseKey: KeyCombo?
     let run: @MainActor (Browser) -> Void
 
-    init(_ id: String, _ title: String, _ section: Section, _ key: KeyCombo?, _ run: @escaping @MainActor (Browser) -> Void) {
+    init(
+        _ id: String,
+        _ title: String,
+        _ section: Section,
+        _ key: KeyCombo?,
+        _ run: @escaping @MainActor (Browser) -> Void
+    ) {
         self.id = id
         self.title = title
         self.section = section
@@ -266,7 +326,9 @@ struct Command: Identifiable {
         Command("edit.find", "Find on Page…", .edit, KeyCombo("f")) { $0.openFind() },
         Command("edit.findNext", "Find Next", .edit, KeyCombo("g")) { $0.look(forward: true) },
         Command("edit.findPrevious", "Find Previous", .edit, KeyCombo("g", shift: true)) { $0.look(forward: false) },
-        Command("edit.copyCleanLink", "Copy Clean Link", .edit, KeyCombo("c", shift: true, option: true)) { $0.copyCleanLink() },
+        Command("edit.copyCleanLink", "Copy Clean Link", .edit, KeyCombo("c", shift: true, option: true)) {
+            $0.copyCleanLink()
+        },
 
         Command("view.sidebar", "Show Tabs in Sidebar", .view, KeyCombo("s", shift: true)) { $0.toggleSidebar() },
         Command("view.fold", "Hide Sidebar or Tab Bar", .view, KeyCombo("s")) { $0.toggleFold() },
@@ -276,9 +338,12 @@ struct Command: Identifiable {
         // Every tab group of the space at once, as Arc's folders (⌥⌘[ and ⌥⌘],
         // beside ⌘[ and ⌘], which go back and forward).
         Command("view.foldGroups", "Fold All Groups", .view, KeyCombo("[", option: true)) { $0.foldAllGroups(true) },
-        Command("view.unfoldGroups", "Unfold All Groups", .view, KeyCombo("]", option: true)) { $0.foldAllGroups(false) },
+        Command("view.unfoldGroups", "Unfold All Groups", .view, KeyCombo("]", option: true)) { $0.foldAllGroups(false)
+        },
         Command("view.reload", "Reload Page", .view, KeyCombo("r")) { $0.reload() },
-        Command("view.reloadOrigin", "Reload Page From Origin", .view, KeyCombo("r", option: true)) { $0.reload(fromOrigin: true) },
+        Command("view.reloadOrigin", "Reload Page From Origin", .view, KeyCombo("r", option: true)) {
+            $0.reload(fromOrigin: true)
+        },
         Command(SiteDataReload.command, SiteDataReload.title, .view, nil) { $0.clearSiteAndReload() },
         Command("view.reader", "Reading Mode", .view, KeyCombo("r", shift: true)) { $0.toggleReader() },
         Command("view.float", "Float Video", .view, KeyCombo("p", shift: true)) { $0.toggleFloat() },
@@ -288,7 +353,8 @@ struct Command: Identifiable {
         Command("view.alwaysOnTop", "Keep Window on Top", .view, nil) { $0.toggleAlwaysOnTop() },
         Command("view.sitePanel", "Show Side Panel", .view, nil) { $0.toggleSitePanel() },
         Command("view.dusk", "Darken This Site", .view, KeyCombo("d", shift: true)) { $0.toggleDusk() },
-        Command("view.duskPause", "Pause Darkening", .view, KeyCombo("d", shift: true, option: true)) { $0.pauseDusk() },
+        Command("view.duskPause", "Pause Darkening", .view, KeyCombo("d", shift: true, option: true)) { $0.pauseDusk()
+        },
         Command("view.summarize", "Summarize Page", .view, nil) { $0.summarizePage() },
         Command("view.ask", "Ask About This Page…", .view, nil) { $0.askAboutPage() },
         // No key until you give one: Arc's ⇧⌘2 is a shifted digit, which
@@ -374,7 +440,10 @@ struct Command: Identifiable {
         },
         Command("tabs.pinRow", "Pin Tab as Row", .tabs, nil) { browser in
             guard let tab = browser.active else { return }
-            if tab.pin != nil { browser.unpin(tab) } else if tab.isWeb { browser.pin(tab, listed: browser.prefs.showsPinRows) }
+            if tab.pin != nil { browser.unpin(tab) } else if tab.isWeb { browser.pin(
+                tab,
+                listed: browser.prefs.showsPinRows
+            ) }
         },
         Command("tabs.rename", "Rename Tab", .tabs, nil) { browser in
             if let tab = browser.active { browser.beginTabRename(tab) }
@@ -411,11 +480,17 @@ struct Command: Identifiable {
             browser.toggleDownloadsPanel()
         },
         Command("history.archive", "Archived Tabs…", .history, nil) { $0.archiving = true },
-        Command("history.clearData", "Clear Browsing Data…", .history, KeyCombo("delete", shift: true)) { $0.clearBrowsingData() },
+        Command("history.clearData", "Clear Browsing Data…", .history, KeyCombo("delete", shift: true)) {
+            $0.clearBrowsingData()
+        },
         Command("history.clear", "Clear History…", .history, nil) { $0.clearBrowsingData() },
     ] + (1...9).map { number in
-        Command("spaces.\(number)", "Space \(number)", .spaces,
-                KeyCombo(String(number), command: false, control: true)) { browser in
+        Command(
+            "spaces.\(number)",
+            "Space \(number)",
+            .spaces,
+            KeyCombo(String(number), command: false, control: true)
+        ) { browser in
             browser.switchSpace(index: number - 1)
         }
     } + [
@@ -455,7 +530,8 @@ final class ShortcutStore: ObservableObject {
         let saved = Store.settings.data(forKey: "shortcuts")
             .flatMap { try? JSONDecoder().decode([String: Override].self, from: $0) } ?? [:]
         changed = saved.filter { id, override in
-            override.key.map { !KeyCombo.isReserved($0) && !(id.hasPrefix("ext:") && KeyCombo.isBrowserOnly($0)) } ?? true
+            override.key
+                .map { !KeyCombo.isReserved($0) && !(id.hasPrefix("ext:") && KeyCombo.isBrowserOnly($0)) } ?? true
         }
     }
 
@@ -493,8 +569,13 @@ final class ShortcutStore: ObservableObject {
         control.control = true
         if keepsFromExtensions(control) { return nil }
         if let id {
-            if changed.contains(where: { $0.key != id && $0.key.hasPrefix("ext:") && $0.value.key == control }) { return nil }
-            if manifest.contains(where: { $0.key != id && ($0.value.key == control || ($0.value.key == combo && $0.key < id)) }) { return nil }
+            if
+                changed
+                    .contains(where: { $0.key != id && $0.key.hasPrefix("ext:") && $0.value.key == control }) { return nil }
+            if
+                manifest
+                    .contains(where: { $0.key != id && ($0.value.key == control || ($0.value.key == combo && $0.key < id))
+                    }) { return nil }
         }
         return control
     }
@@ -512,7 +593,10 @@ final class ShortcutStore: ObservableObject {
         // As written, a space is on ⌃N and a tab on ⌘N; with the two
         // swapped, each says where it is now.
         for command in Command.all where changed[command.id] != nil || (swapped && command.section == .spaces) {
-            guard let was = command.baseKey?.display, let now = key(for: command.id)?.display, now != was else { continue }
+            guard
+                let was = command.baseKey?.display,
+                let now = key(for: command.id)?.display,
+                now != was else { continue }
             moved[was] = now
         }
         if swapped {
@@ -570,8 +654,9 @@ final class ShortcutStore: ObservableObject {
     /// A key the menus had that no command has now: the page's again —
     /// unless you gave it to an extension's command.
     func isFreed(_ combo: KeyCombo) -> Bool {
-        guard Command.all.contains(where: { $0.defaultKey == combo && changed[$0.id] != nil }),
-              !Command.all.contains(where: { key(for: $0.id) == combo })
+        guard
+            Command.all.contains(where: { $0.defaultKey == combo && changed[$0.id] != nil }),
+            !Command.all.contains(where: { key(for: $0.id) == combo })
         else { return false }
         if #available(macOS 15.4, *), extensionCommands().contains(where: { key(for: $0.id) == combo }) { return false }
         return true
@@ -583,8 +668,10 @@ final class ShortcutStore: ObservableObject {
         if let command = Command.all.first(where: { $0.id != id && key(for: $0.id) == combo }) {
             return (command.id, command.title)
         }
-        if #available(macOS 15.4, *),
-           let other = extensionCommands().first(where: { $0.id != id && key(for: $0.id) == combo }) {
+        if
+            #available(macOS 15.4, *),
+            let other = extensionCommands().first(where: { $0.id != id && key(for: $0.id) == combo })
+        {
             return (other.id, other.command.title)
         }
         return nil
@@ -631,8 +718,10 @@ final class ShortcutStore: ObservableObject {
 
     /// An extension command's key, handed to WebKit, which matches it.
     private func applied(_ id: String) {
-        guard id.hasPrefix("ext:"), #available(macOS 15.4, *),
-              let command = extensionCommands().first(where: { $0.id == id })?.command else { return }
+        guard
+            id.hasPrefix("ext:"),
+            #available(macOS 15.4, *),
+            let command = extensionCommands().first(where: { $0.id == id })?.command else { return }
         // A key WebKit refuses it throws on, and with the key kept Search
         // quit at every launch: such a key is never handed to it.
         let combo = key(for: id), given = combo?.webKitKey
@@ -702,10 +791,21 @@ extension KeyCombo {
     /// keys are written as WebKit's characters; Return, Tab, Escape and
     /// Backspace ("delete" here) it has none for.
     var webKitKey: String? {
-        let named: [String: Unicode.Scalar] = ["up": "\u{F700}", "down": "\u{F701}", "left": "\u{F702}", "right": "\u{F703}", "space": " "]
+        let named: [String: Unicode.Scalar] = [
+            "up": "\u{F700}",
+            "down": "\u{F701}",
+            "left": "\u{F702}",
+            "right": "\u{F703}",
+            "space": " ",
+        ]
         if let scalar = named[key] { return String(Character(scalar)) }
-        if key.count > 1, key.hasPrefix("f"), let n = Int(key.dropFirst()), (1...12).contains(n),
-           let scalar = Unicode.Scalar(0xF704 + n - 1) {
+        if
+            key.count > 1,
+            key.hasPrefix("f"),
+            let n = Int(key.dropFirst()),
+            (1...12).contains(n),
+            let scalar = Unicode.Scalar(0xF704 + n - 1)
+        {
             return String(Character(scalar))
         }
         guard key.unicodeScalars.count == 1, let c = key.unicodeScalars.first else { return nil }
@@ -718,8 +818,13 @@ extension KeyCombo {
     /// An extension command's key, as WebKit holds it.
     init?(activation key: String?, flags: NSEvent.ModifierFlags) {
         guard let key, !key.isEmpty else { return nil }
-        self.init(key, command: flags.contains(.command), shift: flags.contains(.shift),
-                  option: flags.contains(.option), control: flags.contains(.control))
+        self.init(
+            key,
+            command: flags.contains(.command),
+            shift: flags.contains(.shift),
+            option: flags.contains(.option),
+            control: flags.contains(.control)
+        )
     }
 
     var flags: NSEvent.ModifierFlags {
@@ -786,8 +891,15 @@ extension Command {
 
     /// Split View's commands: with it off, not listed, and their keys go on
     /// to the page.
-    static let split: Set<String> = ["tabs.split", "tabs.addPane", "tabs.focusLeftPane", "tabs.focusRightPane", "tabs.focusOtherPane",
-                                     "tabs.swapSplit", "tabs.separateSplit"]
+    static let split: Set<String> = [
+        "tabs.split",
+        "tabs.addPane",
+        "tabs.focusLeftPane",
+        "tabs.focusRightPane",
+        "tabs.focusOtherPane",
+        "tabs.swapSplit",
+        "tabs.separateSplit",
+    ]
     /// The AI add-on's: with it off, not listed.
     static let ai: Set<String> = ["view.summarize", "view.ask"]
     /// Dark pages': with them off, not listed, and their keys go on to the page.

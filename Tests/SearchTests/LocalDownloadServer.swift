@@ -242,12 +242,19 @@ final class LocalDownloadServer {
     }
 
     private static func rangeStart(_ header: String?) -> Int {
-        guard let header, let dash = header.firstIndex(of: "-"),
-              let equals = header.firstIndex(of: "="), equals < dash else { return 0 }
+        guard
+            let header,
+            let dash = header.firstIndex(of: "-"),
+            let equals = header.firstIndex(of: "="),
+            equals < dash else { return 0 }
         return Int(header[header.index(after: equals)..<dash]) ?? 0
     }
 
     private static func socketError(_ operation: String) -> NSError {
-        NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"])
+        NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(errno),
+            userInfo: [NSLocalizedDescriptionKey: "\(operation) failed"]
+        )
     }
 }

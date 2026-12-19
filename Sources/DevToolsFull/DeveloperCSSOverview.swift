@@ -49,8 +49,12 @@ struct DeveloperCSSColor: Equatable, Hashable {
         func channel(_ top: Double, _ bottom: Double) -> Double {
             (top * self.alpha + bottom * background.alpha * (1 - self.alpha)) / alpha
         }
-        return DeveloperCSSColor(red: channel(red, background.red), green: channel(green, background.green),
-                                 blue: channel(blue, background.blue), alpha: alpha)
+        return DeveloperCSSColor(
+            red: channel(red, background.red),
+            green: channel(green, background.green),
+            blue: channel(blue, background.blue),
+            alpha: alpha
+        )
     }
 
     /// WCAG 2's relative luminance, of the colour as if opaque.
@@ -75,12 +79,18 @@ struct DeveloperCSSColor: Equatable, Hashable {
     // MARK: Parsing
 
     private static let named: [String: DeveloperCSSColor] = [
-        "black": .black, "white": .white,
-        "red": .init(red: 255, green: 0, blue: 0), "green": .init(red: 0, green: 128, blue: 0),
-        "blue": .init(red: 0, green: 0, blue: 255), "yellow": .init(red: 255, green: 255, blue: 0),
-        "gray": .init(red: 128, green: 128, blue: 128), "grey": .init(red: 128, green: 128, blue: 128),
-        "silver": .init(red: 192, green: 192, blue: 192), "orange": .init(red: 255, green: 165, blue: 0),
-        "purple": .init(red: 128, green: 0, blue: 128), "navy": .init(red: 0, green: 0, blue: 128),
+        "black": .black,
+        "white": .white,
+        "red": .init(red: 255, green: 0, blue: 0),
+        "green": .init(red: 0, green: 128, blue: 0),
+        "blue": .init(red: 0, green: 0, blue: 255),
+        "yellow": .init(red: 255, green: 255, blue: 0),
+        "gray": .init(red: 128, green: 128, blue: 128),
+        "grey": .init(red: 128, green: 128, blue: 128),
+        "silver": .init(red: 192, green: 192, blue: 192),
+        "orange": .init(red: 255, green: 165, blue: 0),
+        "purple": .init(red: 128, green: 0, blue: 128),
+        "navy": .init(red: 0, green: 0, blue: 128),
         "transparent": .init(red: 0, green: 0, blue: 0, alpha: 0),
     ]
 
@@ -137,7 +147,12 @@ struct DeveloperCSSColor: Equatable, Hashable {
             bytes.append(Double(Int(expanded[index..<next], radix: 16) ?? 0))
             index = next
         }
-        return DeveloperCSSColor(red: bytes[0], green: bytes[1], blue: bytes[2], alpha: bytes.count == 4 ? bytes[3] / 255 : 1)
+        return DeveloperCSSColor(
+            red: bytes[0],
+            green: bytes[1],
+            blue: bytes[2],
+            alpha: bytes.count == 4 ? bytes[3] / 255 : 1
+        )
     }
 
     /// The parts of `rgb(…)`: split on commas, or on spaces with an
@@ -177,8 +192,11 @@ struct DeveloperStyleContrast: Equatable {
 
     func measure(_ foreground: DeveloperCSSColor) -> Result {
         let ratio = DeveloperCSSColor.contrast(foreground, background)
-        return Result(ratio: ratio, aa: ratio >= DeveloperCSSOverview.threshold(large: largeText),
-                      aaa: ratio >= (largeText ? 4.5 : 7))
+        return Result(
+            ratio: ratio,
+            aa: ratio >= DeveloperCSSOverview.threshold(large: largeText),
+            aaa: ratio >= (largeText ? 4.5 : 7)
+        )
     }
 }
 
@@ -197,8 +215,16 @@ enum DeveloperCSSOverview {
         var svgShape: Bool
         var values: [String: String]
 
-        init(index: Int, parent: Int? = nil, label: String, hasText: Bool = false, rendered: Bool = true,
-             backgroundImage: Bool = false, svgShape: Bool = false, values: [String: String] = [:]) {
+        init(
+            index: Int,
+            parent: Int? = nil,
+            label: String,
+            hasText: Bool = false,
+            rendered: Bool = true,
+            backgroundImage: Bool = false,
+            svgShape: Bool = false,
+            values: [String: String] = [:]
+        ) {
             self.index = index
             self.parent = parent
             self.label = label
@@ -234,10 +260,16 @@ enum DeveloperCSSOverview {
                 let value = string(row[offset + 3])
                 if !value.isEmpty { values[field] = value }
             }
-            return Element(index: index, parent: parent.flatMap { $0 >= 0 && $0 < rows.count ? $0 : nil },
-                           label: row.count > 2 ? string(row[2]) : "",
-                           hasText: flags & 1 != 0, rendered: flags & 2 != 0,
-                           backgroundImage: flags & 4 != 0, svgShape: flags & 8 != 0, values: values)
+            return Element(
+                index: index,
+                parent: parent.flatMap { $0 >= 0 && $0 < rows.count ? $0 : nil },
+                label: row.count > 2 ? string(row[2]) : "",
+                hasText: flags & 1 != 0,
+                rendered: flags & 2 != 0,
+                backgroundImage: flags & 4 != 0,
+                svgShape: flags & 8 != 0,
+                values: values
+            )
         }
     }
 
@@ -261,8 +293,14 @@ enum DeveloperCSSOverview {
         var quote: Character?
         var escaped = false
         for character in text {
-            if escaped { current.append(character); escaped = false; continue }
-            if character == "\\" { current.append(character); escaped = true; continue }
+            if escaped { current.append(character)
+                escaped = false
+                continue
+            }
+            if character == "\\" { current.append(character)
+                escaped = true
+                continue
+            }
             if let open = quote {
                 if character == open { quote = nil }
                 current.append(character)
@@ -298,8 +336,14 @@ enum DeveloperCSSOverview {
             current = ""
         }
         for character in selector {
-            if escaped { current.append(character); escaped = false; continue }
-            if character == "\\" { current.append(character); escaped = true; continue }
+            if escaped { current.append(character)
+                escaped = false
+                continue
+            }
+            if character == "\\" { current.append(character)
+                escaped = true
+                continue
+            }
             if let open = quote {
                 if character == open { quote = nil }
                 current.append(character)
@@ -310,7 +354,9 @@ enum DeveloperCSSOverview {
             case "(", "[": depth += 1
             case ")", "]": depth = max(0, depth - 1)
             case " ", "\t", "\n", ">", "+", "~":
-                if depth == 0 { flush(); continue }
+                if depth == 0 { flush()
+                    continue
+                }
             default: break
             }
             current.append(character)
@@ -328,8 +374,12 @@ enum DeveloperCSSOverview {
         var previous: Character?
         for (offset, character) in compound.enumerated() {
             defer { previous = character }
-            if escaped { escaped = false; continue }
-            if character == "\\" { escaped = true; continue }
+            if escaped { escaped = false
+                continue
+            }
+            if character == "\\" { escaped = true
+                continue
+            }
             if let open = quote {
                 if character == open { quote = nil }
                 continue
@@ -431,7 +481,10 @@ enum DeveloperCSSOverview {
     /// parse. Nil for none at all (empty, transparent, currentcolor).
     static func colorKey(_ text: String) -> (key: String, color: DeveloperCSSColor?)? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !["none", "currentcolor", "inherit", "initial", "unset"].contains(trimmed.lowercased()) else { return nil }
+        guard
+            !trimmed.isEmpty,
+            !["none", "currentcolor", "inherit", "initial", "unset"].contains(trimmed.lowercased())
+        else { return nil }
         if let color = DeveloperCSSColor.parse(trimmed) {
             if color.isTransparent { return nil }
             return (key: color.hex, color: color)
@@ -452,7 +505,10 @@ enum DeveloperCSSOverview {
             if element.svgShape, let found = colorKey(element["fill"]) { fill.add(found, element.index) }
             var sides = Set<String>()
             for side in ["borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"] {
-                if let found = colorKey(element[side]), sides.insert(found.key).inserted { border.add(found, element.index) }
+                if let found = colorKey(element[side]), sides.insert(found.key).inserted { border.add(
+                    found,
+                    element.index
+                ) }
             }
         }
         return Colors(background: background.uses, text: text.uses, fill: fill.uses, border: border.uses)
@@ -472,7 +528,9 @@ enum DeveloperCSSOverview {
 
         var uses: [ColorUse] {
             order.compactMap { byKey[$0] }.enumerated()
-                .sorted { $0.element.count != $1.element.count ? $0.element.count > $1.element.count : $0.offset < $1.offset }
+                .sorted {
+                    $0.element.count != $1.element.count ? $0.element.count > $1.element.count : $0.offset < $1.offset
+                }
                 .map(\.element)
         }
     }
@@ -501,7 +559,12 @@ enum DeveloperCSSOverview {
         var families: [String: [String: FontUse]] = [:]
         for element in elements where element.rendered && element.hasText && !element.svgShape {
             let family = element["fontFamily"].isEmpty ? "(default)" : element["fontFamily"]
-            let use = FontUse(size: element["fontSize"], weight: element["fontWeight"], lineHeight: element["lineHeight"], elements: [])
+            let use = FontUse(
+                size: element["fontSize"],
+                weight: element["fontWeight"],
+                lineHeight: element["lineHeight"],
+                elements: []
+            )
             families[family, default: [:]][use.id, default: use].elements.append(element.index)
         }
         return families.map { family, uses in
@@ -522,15 +585,23 @@ enum DeveloperCSSOverview {
     /// The computed values the overview's page script reads, by field,
     /// that DeveloperInactiveCSS judges with, by CSS name.
     private static let contextFields: [(field: String, name: String)] = [
-        ("display", "display"), ("position", "position"),
+        ("display", "display"),
+        ("position", "position"),
     ]
 
     /// The declarations checked, by field and CSS name.
     private static let checked: [(field: String, name: String)] = [
-        ("top", "top"), ("right", "right"), ("bottom", "bottom"), ("left", "left"),
-        ("width", "width"), ("height", "height"), ("verticalAlign", "vertical-align"),
-        ("marginTop", "margin-top"), ("marginRight", "margin-right"),
-        ("marginBottom", "margin-bottom"), ("marginLeft", "margin-left"),
+        ("top", "top"),
+        ("right", "right"),
+        ("bottom", "bottom"),
+        ("left", "left"),
+        ("width", "width"),
+        ("height", "height"),
+        ("verticalAlign", "vertical-align"),
+        ("marginTop", "margin-top"),
+        ("marginRight", "margin-right"),
+        ("marginBottom", "margin-bottom"),
+        ("marginLeft", "margin-left"),
     ]
 
     /// What a computed style sets that its element ignores, as Chrome's
@@ -580,7 +651,12 @@ enum DeveloperCSSOverview {
             for item in unused(element) {
                 if groups[item.reason] == nil {
                     order.append(item.reason)
-                    groups[item.reason] = UnusedGroup(reason: item.reason, property: item.property, elements: [], values: [])
+                    groups[item.reason] = UnusedGroup(
+                        reason: item.reason,
+                        property: item.property,
+                        elements: [],
+                        values: []
+                    )
                 }
                 groups[item.reason]?.elements.append(element.index)
                 values[item.reason, default: [:]][item.value, default: 0] += 1
@@ -588,7 +664,8 @@ enum DeveloperCSSOverview {
         }
         return order.compactMap { reason -> UnusedGroup? in
             guard var group = groups[reason] else { return nil }
-            group.values = (values[reason] ?? [:]).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+            group.values = (values[reason] ?? [:])
+                .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
             return group
         }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.reason < $1.reason }
     }
@@ -620,7 +697,10 @@ enum DeveloperCSSOverview {
 
     /// Large text by WCAG: 24px, or 18.66px (14pt) bold.
     static func isLargeText(fontSize: String, fontWeight: String) -> Bool {
-        let size = Double(fontSize.lowercased().replacingOccurrences(of: "px", with: "").trimmingCharacters(in: .whitespaces)) ?? 16
+        let size = Double(
+            fontSize.lowercased().replacingOccurrences(of: "px", with: "")
+                .trimmingCharacters(in: .whitespaces)
+        ) ?? 16
         let weight: Double
         switch fontWeight.lowercased() {
         case "bold", "bolder": weight = 700
@@ -649,13 +729,17 @@ enum DeveloperCSSOverview {
         var order: [String] = []
         var issues: [String: ContrastIssue] = [:]
         for element in elements where element.rendered && element.hasText && !element.svgShape {
-            guard let text = DeveloperCSSColor.parse(element["color"]), !text.isTransparent,
-                  let background = effectiveBackground(of: element.index, in: elements) else { continue }
+            guard
+                let text = DeveloperCSSColor.parse(element["color"]),
+                !text.isTransparent,
+                let background = effectiveBackground(of: element.index, in: elements) else { continue }
             let ratio = DeveloperCSSColor.contrast(text, background)
             let bar = threshold(large: isLargeText(fontSize: element["fontSize"], fontWeight: element["fontWeight"]))
             guard ratio < bar else { continue }
             let issue = ContrastIssue(text: text, background: background, ratio: ratio, threshold: bar, elements: [])
-            if issues[issue.id] == nil { order.append(issue.id); issues[issue.id] = issue }
+            if issues[issue.id] == nil { order.append(issue.id)
+                issues[issue.id] = issue
+            }
             issues[issue.id]?.elements.append(element.index)
         }
         return order.compactMap { issues[$0] }.sorted {
@@ -697,8 +781,14 @@ enum DeveloperCSSOverview {
         summary.styleRules = int("styleRules")
         summary.mediaQueries = mediaTexts.count
         summary.selectors = Self.selectorCounts(data["selectors"] as? [String] ?? [])
-        return Report(summary: summary, elements: elements, colors: Self.colors(elements), fonts: Self.fonts(elements),
-                      unused: Self.unusedGroups(elements), media: Self.mediaQueries(mediaTexts),
-                      contrast: Self.contrastIssues(elements))
+        return Report(
+            summary: summary,
+            elements: elements,
+            colors: Self.colors(elements),
+            fonts: Self.fonts(elements),
+            unused: Self.unusedGroups(elements),
+            media: Self.mediaQueries(mediaTexts),
+            contrast: Self.contrastIssues(elements)
+        )
     }
 }

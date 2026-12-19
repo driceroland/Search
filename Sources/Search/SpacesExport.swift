@@ -97,11 +97,13 @@ enum SpacesExport {
             for (space, row) in browser.allRows() { rows[space, default: []].append(row) }
         }
         let profiles = Profiles.shared.list.map { profile in
-            Profile(name: profile.name,
-                    everySpace: Pins.shared(profile.id).map(pin),
-                    spaces: Spaces.read(profile: profile.id).map { space in
-                        gather(space, rows: rows[space.id.uuidString] ?? [Session.read(space: space.id)])
-                    })
+            Profile(
+                name: profile.name,
+                everySpace: Pins.shared(profile.id).map(pin),
+                spaces: Spaces.read(profile: profile.id).map { space in
+                    gather(space, rows: rows[space.id.uuidString] ?? [Session.read(space: space.id)])
+                }
+            )
         }
         return Bundle(profiles: profiles.filter { !$0.spaces.isEmpty || !$0.everySpace.isEmpty })
     }
@@ -109,9 +111,17 @@ enum SpacesExport {
     @MainActor
     static func gather(_ space: SearchSpace, rows: [Session.Shape]) -> Space {
         let folders = PinFolders.folders(space.id).map { folder in
-            Folder(id: folder.id.uuidString, name: folder.name, parent: folder.parent?.uuidString, color: folder.color,
-                   feed: folder.feed?.absoluteString,
-                   items: folder.feed == nil ? nil : (folder.items ?? []).map { Link(title: $0.title, url: $0.link.absoluteString) })
+            Folder(
+                id: folder.id.uuidString,
+                name: folder.name,
+                parent: folder.parent?.uuidString,
+                color: folder.color,
+                feed: folder.feed?.absoluteString,
+                items: folder.feed == nil ? nil : (folder.items ?? []).map { Link(
+                    title: $0.title,
+                    url: $0.link.absoluteString
+                ) }
+            )
         }
         let known = Set(folders.map(\.id))
         let pins = Pins.defs(space.id).map { def -> Pin in
@@ -133,13 +143,25 @@ enum SpacesExport {
             return Tab(title: entry.name ?? entry.title, url: entry.url, group: group)
         }
         let used = Set(tabs.compactMap(\.group))
-        return Space(name: space.name, colour: space.colour, icon: space.icon, gradient: space.gradient,
-                     pins: pins, folders: folders, tabs: tabs, groups: groups.filter { used.contains($0.id) })
+        return Space(
+            name: space.name,
+            colour: space.colour,
+            icon: space.icon,
+            gradient: space.gradient,
+            pins: pins,
+            folders: folders,
+            tabs: tabs,
+            groups: groups.filter { used.contains($0.id) }
+        )
     }
 
     private static func pin(_ def: PinDef) -> Pin {
         let name = def.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Pin(title: name.flatMap { $0.isEmpty ? nil : $0 } ?? def.title, url: def.home, listed: def.listed == true)
+        return Pin(
+            title: name.flatMap { $0.isEmpty ? nil : $0 } ?? def.title,
+            url: def.home,
+            listed: def.listed == true
+        )
     }
 
     /// An address worth a bookmark: one with a scheme, not an empty tab.
@@ -193,7 +215,8 @@ enum SpacesExport {
                                 for item in inner.items ?? [] { link(depth + 1, item.title, item.url) }
                             }
                         }
-                        for pin in space.pins where pin.listed && pin.folder == parent { link(depth, pin.title, pin.url) }
+                        for pin in space.pins
+                            where pin.listed && pin.folder == parent { link(depth, pin.title, pin.url) }
                     }
                     let known = Set(space.folders.map(\.id))
                     // A folder whose parent is gone sits at the top, as PinTree has it.
@@ -264,14 +287,24 @@ enum SpacesExport {
             if index == 0 { everySpace = shared }
             for space in profile.spaces {
                 var made = ArcSidebar.Space(
-                    name: space.name, emoji: nil,
-                    symbol: space.icon.flatMap { Spaces.icons.contains($0) ? $0 : nil } ?? Arc.symbol(emoji: nil, name: space.name),
-                    profile: key, pinned: tree(space), colour: Spaces.colours.indices.contains(space.colour) ? space.colour : 0,
-                    gradient: space.gradient)
+                    name: space.name,
+                    emoji: nil,
+                    symbol: space.icon.flatMap { Spaces.icons.contains($0) ? $0 : nil } ?? Arc.symbol(
+                        emoji: nil,
+                        name: space.name
+                    ),
+                    profile: key,
+                    pinned: tree(space),
+                    colour: Spaces.colours.indices.contains(space.colour) ? space.colour : 0,
+                    gradient: space.gradient
+                )
                 // Another profile's shared pins, as pins of each of its spaces.
                 made.favorites = (index == 0 ? [] : shared) + space.pins.filter { !$0.listed }.compactMap(item)
                 made.open = space.tabs.compactMap { tab in
-                    item(tab.title, tab.url).map { ArcSidebar.Open(item: $0, group: space.groups.first { $0.id == tab.group }?.name) }
+                    item(tab.title, tab.url).map { ArcSidebar.Open(
+                        item: $0,
+                        group: space.groups.first { $0.id == tab.group }?.name
+                    ) }
                 }
                 spaces.append(made)
             }
@@ -287,7 +320,9 @@ enum SpacesExport {
         let known = Set(space.folders.map(\.id))
         func nodes(in parent: String?, seen: Set<String>) -> [ArcSidebar.Node] {
             let folders = space.folders.filter { folder in
-                !seen.contains(folder.id) && (parent == nil ? folder.parent.map { !known.contains($0) } ?? true : folder.parent == parent)
+                !seen
+                    .contains(folder.id) &&
+                    (parent == nil ? folder.parent.map { !known.contains($0) } ?? true : folder.parent == parent)
             }
             let inner: [ArcSidebar.Node] = folders.compactMap { folder in
                 guard seen.count < 64 else { return nil }
@@ -327,7 +362,10 @@ extension Browser {
         panel.allowedContentTypes = [.html]
         panel.message = "Every space, with its pins, folders and open tabs."
         let kinds = NSPopUpButton(frame: .zero, pullsDown: false)
-        kinds.addItems(withTitles: ["Bookmarks file (HTML) — for any browser", "Search spaces file (JSON) — keeps colours and icons"])
+        kinds.addItems(withTitles: [
+            "Bookmarks file (HTML) — for any browser",
+            "Search spaces file (JSON) — keeps colours and icons",
+        ])
         let chooser = SpacesExportChooser(panel: panel)
         kinds.target = chooser
         kinds.action = #selector(SpacesExportChooser.chose(_:))
@@ -363,9 +401,12 @@ extension Browser {
     /// File… in Bring Things Over, given a Search spaces file: its spaces
     /// come in as another browser's do. Nil for any other file.
     func takeSpacesFile(_ url: URL) -> String? {
-        guard url.pathExtension.lowercased() == "json",
-              let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= SpacesExport.limit,
-              let data = try? Data(contentsOf: url), let bundle = SpacesExport.bundle(data)
+        guard
+            url.pathExtension.lowercased() == "json",
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+            size <= SpacesExport.limit,
+            let data = try? Data(contentsOf: url),
+            let bundle = SpacesExport.bundle(data)
         else { return nil }
         let (spaces, pins, tabs) = takeArc(SpacesExport.sidebar(bundle))
         func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }

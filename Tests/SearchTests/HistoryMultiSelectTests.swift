@@ -31,7 +31,15 @@ final class HistoryMultiSelectTests: XCTestCase {
         var picked: Set<String> = ["b"]
         var anchor: String? = "b"
         var picking = false
-        HistoryPick.click(order: order, key: "d", command: false, shift: true, picking: &picking, picked: &picked, anchor: &anchor)
+        HistoryPick.click(
+            order: order,
+            key: "d",
+            command: false,
+            shift: true,
+            picking: &picking,
+            picked: &picked,
+            anchor: &anchor
+        )
         XCTAssertTrue(picking)
         XCTAssertEqual(picked, ["b", "c", "d"])
     }
@@ -41,9 +49,25 @@ final class HistoryMultiSelectTests: XCTestCase {
         var picked: Set<String> = ["a"]
         var anchor: String? = "a"
         var picking = true
-        HistoryPick.click(order: order, key: "c", command: true, shift: false, picking: &picking, picked: &picked, anchor: &anchor)
+        HistoryPick.click(
+            order: order,
+            key: "c",
+            command: true,
+            shift: false,
+            picking: &picking,
+            picked: &picked,
+            anchor: &anchor
+        )
         XCTAssertEqual(picked, ["a", "c"])
-        HistoryPick.click(order: order, key: "c", command: true, shift: false, picking: &picking, picked: &picked, anchor: &anchor)
+        HistoryPick.click(
+            order: order,
+            key: "c",
+            command: true,
+            shift: false,
+            picking: &picking,
+            picked: &picked,
+            anchor: &anchor
+        )
         XCTAssertEqual(picked, ["a"])
     }
 

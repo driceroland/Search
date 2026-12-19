@@ -18,10 +18,16 @@ final class TypedAddressHistoryTests: XCTestCase {
         let page = LocalPageServer.Page(type: "text/html", body: "<title>Done</title>")
         let target = try LocalPageServer(["/done": page])
         defer { target.stop() }
-        let url = try XCTUnwrap(URL(string: target.url("/done").absoluteString
-            .replacingOccurrences(of: "127.0.0.1", with: "localhost")))
-        let moved = LocalPageServer.Page(status: "302 Found", type: "text/html",
-            body: "", headers: ["Location": url.absoluteString])
+        let url = try XCTUnwrap(URL(
+            string: target.url("/done").absoluteString
+                .replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        ))
+        let moved = LocalPageServer.Page(
+            status: "302 Found",
+            type: "text/html",
+            body: "",
+            headers: ["Location": url.absoluteString]
+        )
         let server = try LocalPageServer(["/redirect": moved])
         defer { server.stop() }
         let root = try LocalPageServer(["/": moved])

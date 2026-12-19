@@ -20,15 +20,29 @@ final class RestingInkTests: XCTestCase {
 
     /// The view over a ground of one grey, at twice the points, so a
     /// symbol's stroke has pixels it covers whole.
-    private func picture(_ view: some View, on ground: Color, dark: Bool, side: CGFloat = 26) throws -> NSBitmapImageRep {
+    private func picture(
+        _ view: some View,
+        on ground: Color,
+        dark: Bool,
+        side: CGFloat = 26
+    ) throws -> NSBitmapImageRep {
         let host = NSHostingView(rootView: view.frame(width: side, height: side).background(ground))
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(x: 0, y: 0, width: side, height: side)
         host.layoutSubtreeIfNeeded()
         let pixels = Int(side * 2)
-        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
-                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixels,
+            pixelsHigh: pixels,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
         rep.size = host.bounds.size
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep

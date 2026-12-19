@@ -64,11 +64,19 @@ final class SafariAppTwinTests: XCTestCase {
         var fromApp = store("Grammarly for Safari", id: "local-g")
         fromApp.fromStore = false
         fromApp.fromApp = "Grammarly for Safari"
-        let twin = SafariApps.twin(of: "Grammarly: AI Writing Assistant", id: String(repeating: "c", count: 32), among: [fromApp])
+        let twin = SafariApps.twin(
+            of: "Grammarly: AI Writing Assistant",
+            id: String(repeating: "c", count: 32),
+            among: [fromApp]
+        )
         XCTAssertEqual(twin?.id, "local-g")
-        XCTAssertEqual(twin.map(SafariApps.twinLine),
-                       "“Grammarly for Safari” is added from the Safari extension in “Grammarly for Safari”: with this one too, both would run.")
-        XCTAssertEqual(SafariApps.twinLine(store("Grammarly")),
-                       "“Grammarly” is added from the Chrome Web Store: with this one too, both would run.")
+        XCTAssertEqual(
+            twin.map(SafariApps.twinLine),
+            "“Grammarly for Safari” is added from the Safari extension in “Grammarly for Safari”: with this one too, both would run."
+        )
+        XCTAssertEqual(
+            SafariApps.twinLine(store("Grammarly")),
+            "“Grammarly” is added from the Chrome Web Store: with this one too, both would run."
+        )
     }
 }

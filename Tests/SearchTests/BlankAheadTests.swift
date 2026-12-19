@@ -16,7 +16,11 @@ final class BlankAheadTests: XCTestCase {
             let other = browser.spaces[1].id
             browser.parked[other] = Parked(tabs: [], active: nil)
             let drawn = browser.arrivingRow(other)
-            XCTAssertEqual(drawn.tabs.first { $0.id == drawn.active }?.isBlank, true, "drawn with the row it lands with")
+            XCTAssertEqual(
+                drawn.tabs.first { $0.id == drawn.active }?.isBlank,
+                true,
+                "drawn with the row it lands with"
+            )
             XCTAssertEqual(browser.arrivingRow(other).active, drawn.active, "the same tab each time it is drawn")
             browser.switchSpace(to: other)
             XCTAssertEqual(browser.activeID, drawn.active, "landed on the tab that was drawn")

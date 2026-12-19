@@ -29,8 +29,10 @@ enum DeveloperSourcesPreferences {
     }
 
     static let indentationChoices = [
-        IndentationChoice(title: "2 spaces", value: "  "), IndentationChoice(title: "4 spaces", value: "    "),
-        IndentationChoice(title: "8 spaces", value: "        "), IndentationChoice(title: "Tab character", value: "\t"),
+        IndentationChoice(title: "2 spaces", value: "  "),
+        IndentationChoice(title: "4 spaces", value: "    "),
+        IndentationChoice(title: "8 spaces", value: "        "),
+        IndentationChoice(title: "Tab character", value: "\t"),
     ]
     static let defaultIndentation = "    "
 
@@ -45,8 +47,11 @@ enum DeveloperSourcesPreferences {
         let saved = defaults.string(forKey: defaultIndentationKey)
         let fallback = saved.flatMap { value in indentationChoices.contains { $0.value == value } ? value : nil }
             ?? defaultIndentation
-        return SourceIndentation.unit(for: text, detect: bool(detectIndentationKey, default: true, in: defaults),
-                                      fallback: fallback)
+        return SourceIndentation.unit(
+            for: text,
+            detect: bool(detectIndentationKey, default: true, in: defaults),
+            fallback: fallback
+        )
     }
 }
 
@@ -60,7 +65,10 @@ enum SourceIndentation {
         var steps: [Int: Int] = [:]
         var previous = 0
         var seen = 0
-        for line in text.split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
+        for line in text.split(
+            omittingEmptySubsequences: true,
+            whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
+        ) {
             seen += 1
             if seen > maxLines { break }
             guard let first = line.first else { continue }

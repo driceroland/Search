@@ -11,8 +11,14 @@ final class SharedPinsTests: XCTestCase {
     }
 
     private func def(_ letter: String, listed: Bool? = nil) -> PinDef {
-        PinDef(id: UUID(), letter: letter, home: "https://\(letter.lowercased()).example/",
-               title: letter, name: nil, listed: listed)
+        PinDef(
+            id: UUID(),
+            letter: letter,
+            home: "https://\(letter.lowercased()).example/",
+            title: letter,
+            name: nil,
+            listed: listed
+        )
     }
 
     func testSharingMovesAPinToTheEndOfTheSharedOnes() {
@@ -108,9 +114,15 @@ final class SharedPinsTests: XCTestCase {
 
     func testSwipeHoldsOnlyTheRowsBothPagesShareFromTheTop() {
         let (a, b, c) = (UUID(), UUID(), UUID())
-        let top = SharedRow(pins: [a, b], cells: [CGRect(x: 0, y: 0, width: 50, height: 40), CGRect(x: 56, y: 0, width: 50, height: 40)])
+        let top = SharedRow(
+            pins: [a, b],
+            cells: [CGRect(x: 0, y: 0, width: 50, height: 40), CGRect(x: 56, y: 0, width: 50, height: 40)]
+        )
         let second = SharedRow(pins: [c], cells: [CGRect(x: 0, y: 46, width: 50, height: 40)])
-        let wider = SharedRow(pins: [a, b], cells: [CGRect(x: 0, y: 0, width: 70, height: 40), CGRect(x: 76, y: 0, width: 70, height: 40)])
+        let wider = SharedRow(
+            pins: [a, b],
+            cells: [CGRect(x: 0, y: 0, width: 70, height: 40), CGRect(x: 76, y: 0, width: 70, height: 40)]
+        )
         XCTAssertEqual(SideBar.sameLead([top, second], [top, second]), 3)
         XCTAssertEqual(SideBar.sameLead([top, second], [top]), 2)
         XCTAssertEqual(SideBar.sameLead([top], [wider]), 0)
@@ -216,7 +228,11 @@ final class SharedPinLandingTests: XCTestCase {
             XCTAssertEqual(drawn.active, pin.id, "…in front, as the row's own tab for the pin was")
 
             // Only drawn: the rows keep their tabs until the space is taken.
-            XCTAssertEqual(browser.parked[second.id]?.tabs.contains { $0 === theirs }, true, "The row still has its own tab")
+            XCTAssertEqual(
+                browser.parked[second.id]?.tabs.contains { $0 === theirs },
+                true,
+                "The row still has its own tab"
+            )
             XCTAssertEqual(browser.parked[second.id]?.active, theirs.id)
             XCTAssertTrue(theirs.asleep, "Nothing is woken for the drawing")
             XCTAssertTrue(browser.tabs.contains { $0 === pin }, "The page stays with the space on screen")
@@ -270,11 +286,17 @@ final class SharedPinLandingTests: XCTestCase {
             XCTAssertEqual(browser.sharedPinOwner, first)
             browser.parked[second.id] = browser.loadRow(second.id)
             let theirs = try XCTUnwrap(browser.parked[second.id]?.tabs.first { $0.pinID == pin.pinID })
-            XCTAssertTrue(browser.arrivingRow(second.id).tabs.contains { $0 === pin }, "From the parked row that holds it")
+            XCTAssertTrue(
+                browser.arrivingRow(second.id).tabs.contains { $0 === pin },
+                "From the parked row that holds it"
+            )
 
             let kept = browser.parked.removeValue(forKey: first)
             defer { browser.parked[first] = kept }
-            XCTAssertTrue(browser.arrivingRow(second.id).tabs.contains { $0 === theirs }, "With that row in its file, as parked")
+            XCTAssertTrue(
+                browser.arrivingRow(second.id).tabs.contains { $0 === theirs },
+                "With that row in its file, as parked"
+            )
             XCTAssertNil(browser.parked[first], "The row that holds the pages stays in its file")
         }
     }
@@ -375,7 +397,10 @@ final class SharedPinLandingTests: XCTestCase {
             _ = pin.web
             browser.parked[second.id] = browser.loadRow(second.id)
             let theirs = try XCTUnwrap(browser.parked[second.id]?.tabs.first { $0.pinID == pin.pinID })
-            XCTAssertTrue(browser.spreadRow(second.id).tabs.contains { $0 === theirs }, "Each space keeps its own tab for the pin")
+            XCTAssertTrue(
+                browser.spreadRow(second.id).tabs.contains { $0 === theirs },
+                "Each space keeps its own tab for the pin"
+            )
             browser.openFromSpread(theirs.id, in: second.id)
             XCTAssertTrue(browser.active === theirs, "…and a click on it goes to that one")
         }

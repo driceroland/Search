@@ -42,7 +42,10 @@ final class DownloadDragOutTests: XCTestCase {
     func testAFinishedDownloadCarriesItsFile() async throws {
         let keep = try finished("report.txt")
         let provider = try XCTUnwrap(keep.dragged)
-        XCTAssertTrue(provider.registeredTypeIdentifiers.contains("public.file-url"), "\(provider.registeredTypeIdentifiers)")
+        XCTAssertTrue(
+            provider.registeredTypeIdentifiers.contains("public.file-url"),
+            "\(provider.registeredTypeIdentifiers)"
+        )
         XCTAssertEqual(provider.suggestedName, "report.txt")
         let carried: URL? = try await withCheckedThrowingContinuation { done in
             _ = provider.loadObject(ofClass: URL.self) { url, error in
@@ -119,8 +122,12 @@ final class DownloadDragOutTests: XCTestCase {
         configuration.websiteDataStore = .nonPersistent()
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1000, height: 800), configuration: configuration)
         // Far off every screen, and transparent besides (Tests/NoWindows).
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1000, height: 800),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 1000, height: 800),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = web
         window.orderBack(nil)
@@ -215,9 +222,13 @@ final class DownloadDragOutTests: XCTestCase {
         var draggingFormation: NSDraggingFormation = .default
         var animatesToDestination = false
         var numberOfValidItemsForDrop = 1
-        func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?,
-                                    classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
-                                    using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+        func enumerateDraggingItems(
+            options enumOpts: NSDraggingItemEnumerationOptions = [],
+            for view: NSView?,
+            classes classArray: [AnyClass],
+            searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+            using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+        ) {}
         var springLoadingHighlight: NSSpringLoadingHighlight { .none }
         func resetSpringLoading() {}
     }

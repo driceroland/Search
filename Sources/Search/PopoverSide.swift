@@ -47,7 +47,10 @@ enum PopoverSide {
     /// `room`, both in screen points: on a side of it (`beside`), or above
     /// or under it.
     static func placement(of frame: NSRect, in room: NSRect, beside: Bool) -> Placement {
-        let across = Placement(turn: .none, move: CGVector(dx: shift(frame.midX, low: room.minX, high: room.maxX), dy: 0))
+        let across = Placement(
+            turn: .none,
+            move: CGVector(dx: shift(frame.midX, low: room.minX, high: room.maxX), dy: 0)
+        )
         guard beside else { return across }
         let up = shift(frame.midY, low: room.minY, high: room.maxY)
         // Moved no further than the button's own edge, the arrow still
@@ -86,8 +89,10 @@ enum PopoverSide {
     /// from, at most to its edge: where the arrow can't stand clear of the
     /// corner without leaving the button, a corner it is.
     static func kept(_ move: CGVector, on size: CGSize) -> CGVector {
-        CGVector(dx: min(max(move.dx, -size.width / 2), size.width / 2),
-                 dy: min(max(move.dy, -size.height / 2), size.height / 2))
+        CGVector(
+            dx: min(max(move.dx, -size.width / 2), size.width / 2),
+            dy: min(max(move.dy, -size.height / 2), size.height / 2)
+        )
     }
 
     /// The popover without its arrow, or with it again. NSPopover has no
@@ -112,8 +117,13 @@ enum PopoverSide {
     /// its arrow on Similarweb's button. There the popover hangs from the
     /// button as it is, without an arrow: none that is whole can point at
     /// the button, and one that points at another says the wrong thing.
-    static func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge edge: NSRectEdge,
-                     pointed: Bool = false) {
+    static func show(
+        _ popover: NSPopover,
+        relativeTo rect: NSRect,
+        of view: NSView,
+        preferredEdge edge: NSRectEdge,
+        pointed: Bool = false
+    ) {
         let place = placement(of: rect, in: view, beside: edge == .minX || edge == .maxX)
         let flipped = view.isFlipped
         let side: NSRectEdge
@@ -146,7 +156,11 @@ enum PopoverSide {
     /// an extension's popup whose button stood first at the column's foot,
     /// in a window against the screen's left edge, was moved 29 points and
     /// never opened — the click loaded its page in a view no window held.
-    static func holder(of rect: NSRect, in view: NSView, edge: NSRectEdge) -> (view: NSView, rect: NSRect, edge: NSRectEdge)? {
+    static func holder(
+        of rect: NSRect,
+        in view: NSView,
+        edge: NSRectEdge
+    ) -> (view: NSView, rect: NSRect, edge: NSRectEdge)? {
         if view.bounds.intersects(rect) { return (view, rect, edge) }
         var above = view.superview
         while let host = above {
@@ -169,8 +183,11 @@ extension View {
     /// opens once this view is in its window, so there is something to
     /// measure: a popover asked for with the view, as a group's name is with
     /// the group, would otherwise be placed before the view had a place.
-    func popover<Content: View>(isPresented: Binding<Bool>, hangingFrom edge: Edge,
-                                @ViewBuilder content: @escaping () -> Content) -> some View {
+    func popover<Content: View>(
+        isPresented: Binding<Bool>,
+        hangingFrom edge: Edge,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
         modifier(HangingPopover(isPresented: isPresented, edge: edge, popup: content))
     }
 }
@@ -187,8 +204,12 @@ private struct HangingPopover<Popup: View>: ViewModifier {
         let hang = spot.hang(open: open, asked: edge)
         return content
             .background(Holder(spot: spot, placed: $placed))
-            .popover(isPresented: Binding(get: { open }, set: { isPresented = $0 }),
-                     attachmentAnchor: hang.anchor, arrowEdge: hang.edge, content: popup)
+            .popover(
+                isPresented: Binding(get: { open }, set: { isPresented = $0 }),
+                attachmentAnchor: hang.anchor,
+                arrowEdge: hang.edge,
+                content: popup
+            )
     }
 
     /// The view measured, and where the popover hangs, chosen as it opened:
@@ -199,11 +220,17 @@ private struct HangingPopover<Popup: View>: ViewModifier {
         private var held: (anchor: PopoverAttachmentAnchor, edge: Edge)?
 
         func hang(open: Bool, asked: Edge) -> (anchor: PopoverAttachmentAnchor, edge: Edge) {
-            guard open else { held = nil; return (.rect(.bounds), asked) }
+            guard open else { held = nil
+                return (.rect(.bounds), asked)
+            }
             if let held { return held }
             var hang: (anchor: PopoverAttachmentAnchor, edge: Edge) = (.rect(.bounds), asked)
             if let view, view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
-                let place = PopoverSide.placement(of: view.bounds, in: view, beside: asked == .leading || asked == .trailing)
+                let place = PopoverSide.placement(
+                    of: view.bounds,
+                    in: view,
+                    beside: asked == .leading || asked == .trailing
+                )
                 switch place.turn {
                 case .none: break
                 case .above: hang.edge = .top

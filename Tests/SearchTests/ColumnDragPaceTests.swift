@@ -25,7 +25,9 @@ final class ColumnDragPaceTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        if let window { window.contentView = nil; window.close() }
+        if let window { window.contentView = nil
+            window.close()
+        }
         browser?.closeAll()
         restore?()
         if let activation { NSApp.setActivationPolicy(activation) }
@@ -86,8 +88,11 @@ final class ColumnDragPaceTests: XCTestCase {
         XCTAssertEqual(browser.tabs.map(\.id), order, "Its tabs stay where they are while it is carried")
         try send(.leftMouseUp, at: NSPoint(x: x, y: y), in: browser)
         try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(browser.tabs.map(\.id).prefix(5), [order[0], order[1], order[4], order[2], order[3]],
-                       "It lands a place on, both its tabs together")
+        XCTAssertEqual(
+            browser.tabs.map(\.id).prefix(5),
+            [order[0], order[1], order[4], order[2], order[3]],
+            "It lands a place on, both its tabs together"
+        )
     }
 
     private func make() throws -> Browser {
@@ -95,11 +100,25 @@ final class ColumnDragPaceTests: XCTestCase {
         activation = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sidePosition, prefs.usesTabGroups, prefs.splitView,
-                      prefs.listsPins, prefs.roomyTabs, prefs.sideHides)
+        let before = (
+            prefs.sidebar,
+            prefs.sidePosition,
+            prefs.usesTabGroups,
+            prefs.splitView,
+            prefs.listsPins,
+            prefs.roomyTabs,
+            prefs.sideHides
+        )
         restore = {
-            (prefs.sidebar, prefs.sidePosition, prefs.usesTabGroups, prefs.splitView,
-             prefs.listsPins, prefs.roomyTabs, prefs.sideHides) = before
+            (
+                prefs.sidebar,
+                prefs.sidePosition,
+                prefs.usesTabGroups,
+                prefs.splitView,
+                prefs.listsPins,
+                prefs.roomyTabs,
+                prefs.sideHides
+            ) = before
         }
         prefs.sidebar = true
         prefs.sidePosition = .left
@@ -116,8 +135,12 @@ final class ColumnDragPaceTests: XCTestCase {
         }
         browser.select(browser.tabs[0])
         browser.welcoming = false
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: 820),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1100, height: 820),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderFrontRegardless()
@@ -133,8 +156,14 @@ final class ColumnDragPaceTests: XCTestCase {
         let window = try XCTUnwrap(browser.window)
         TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

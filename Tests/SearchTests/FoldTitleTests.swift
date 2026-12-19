@@ -17,8 +17,14 @@ final class FoldTitleTests: XCTestCase {
     }
 
     func testIconsOnlyInsteadOfHiding() {
-        XCTAssertEqual(Browser.foldTitle(sidebar: true, folded: false, shrinks: true, icons: false), "Show Sidebar as Icons Only")
-        XCTAssertEqual(Browser.foldTitle(sidebar: true, folded: false, shrinks: true, icons: true), "Show Sidebar Titles")
+        XCTAssertEqual(
+            Browser.foldTitle(sidebar: true, folded: false, shrinks: true, icons: false),
+            "Show Sidebar as Icons Only"
+        )
+        XCTAssertEqual(
+            Browser.foldTitle(sidebar: true, folded: false, shrinks: true, icons: true),
+            "Show Sidebar Titles"
+        )
         // Folded before the switch was turned on: it comes out first.
         XCTAssertEqual(Browser.foldTitle(sidebar: true, folded: true, shrinks: true, icons: true), "Show Sidebar")
     }

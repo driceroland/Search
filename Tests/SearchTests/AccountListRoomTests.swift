@@ -19,8 +19,13 @@ final class AccountListRoomTests: XCTestCase {
 
     private func list(_ count: Int, at y: CGFloat) -> Browser.Suggesting {
         let logins = (0..<count).map { Kept(host: "example.com", user: "user\($0)@example.com") }
-        var list = Browser.Suggesting(tab: UUID(), spot: CGRect(x: 40, y: y, width: 280, height: 30),
-                                      logins: logins, host: "example.com", clear: false)
+        var list = Browser.Suggesting(
+            tab: UUID(),
+            spot: CGRect(x: 40, y: y, width: 280, height: 30),
+            logins: logins,
+            host: "example.com",
+            clear: false
+        )
         list.shown = Date().addingTimeInterval(-1)
         return list
     }
@@ -39,8 +44,10 @@ final class AccountListRoomTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         host.layoutSubtreeIfNeeded()
-        if let folder = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"],
-           let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        if
+            let folder = ProcessInfo.processInfo.environment["SEARCH_ACCOUNT_SHOTS"],
+            let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+        {
             host.cacheDisplay(in: host.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
@@ -52,7 +59,9 @@ final class AccountListRoomTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let previous = prefs.glass
-        defer { prefs.glass = previous; browser.closeAll() }
+        defer { prefs.glass = previous
+            browser.closeAll()
+        }
         let accounts = list(2, at: 120)
         prefs.glass = false
         XCTAssertFalse(AccountList(browser: browser, asked: accounts).usesGlass)
@@ -123,14 +132,19 @@ final class AccountListRoomTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         var asked = list(40, at: 120)
-        func root() -> some View { FromTopLeft(content: AccountList(browser: browser, asked: asked)).frame(width: page.width, height: page.height) }
+        func root() -> some View { FromTopLeft(content: AccountList(browser: browser, asked: asked)).frame(
+            width: page.width,
+            height: page.height
+        ) }
         let host = NSHostingView(rootView: root())
         host.frame = CGRect(origin: .zero, size: page)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        func scrollers(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollers) }
+        func scrollers(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews
+            .flatMap(scrollers)
+        }
         XCTAssertEqual(scrollers(host).first?.contentView.bounds.minY ?? -1, 0, accuracy: 1, "at the top to begin with")
         asked.lit = 37
         host.rootView = root()

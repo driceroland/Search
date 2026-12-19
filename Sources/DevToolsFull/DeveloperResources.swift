@@ -138,15 +138,20 @@ enum DeveloperResourceRequest {
 
     /// Off the main actor, where reading each byte of a 15 MB map was a hop
     /// to it and back: it hit the 60-second cutoff and never loaded.
-    static func read(_ request: URLRequest, from session: URLSession,
-                             sameOriginRedirects: Bool) async throws -> (Data, URLResponse) {
+    static func read(
+        _ request: URLRequest,
+        from session: URLSession,
+        sameOriginRedirects: Bool
+    ) async throws -> (Data, URLResponse) {
         var request = request
         request.httpShouldHandleCookies = false
         request.setValue(nil, forHTTPHeaderField: "Cookie")
         request.setValue(nil, forHTTPHeaderField: "Authorization")
         let redirects = Redirects(origin: sameOriginRedirects ? origin(of: request.url) : nil)
         let (bytes, response) = try await session.bytes(for: request, delegate: redirects)
-        if response.expectedContentLength > Int64(byteLimit) { bytes.task.cancel(); throw URLError(.dataLengthExceedsMaximum) }
+        if response.expectedContentLength > Int64(byteLimit) { bytes.task.cancel()
+            throw URLError(.dataLengthExceedsMaximum)
+        }
         let started = Date()
         var data = Data()
         var chunk = [UInt8]()
@@ -170,8 +175,11 @@ enum DeveloperResourceRequest {
 
     /// scheme://host[:port], the port left out where it is the scheme's own.
     nonisolated static func origin(of url: URL?) -> String? {
-        guard let url, let scheme = url.scheme?.lowercased(), let host = url.host(percentEncoded: true)?.lowercased(),
-              !host.isEmpty else { return nil }
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            let host = url.host(percentEncoded: true)?.lowercased(),
+            !host.isEmpty else { return nil }
         let bracketed = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
         let port = url.port.flatMap { (scheme == "https" && $0 == 443) || (scheme == "http" && $0 == 80) ? nil : $0 }
         return "\(scheme)://\(bracketed)" + (port.map { ":\($0)" } ?? "")
@@ -182,10 +190,21 @@ enum DeveloperResourceRequest {
 
         init(origin: String?) { self.origin = origin }
 
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let url = request.url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-                  url.user == nil, url.password == nil, origin == nil || DeveloperResourceRequest.origin(of: url) == origin else {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            guard
+                let url = request.url,
+                let scheme = url.scheme?.lowercased(),
+                ["http", "https"].contains(scheme),
+                url.user == nil,
+                url.password == nil,
+                origin == nil || DeveloperResourceRequest.origin(of: url) == origin
+            else {
                 completionHandler(nil)
                 return
             }

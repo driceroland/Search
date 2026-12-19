@@ -1,6 +1,6 @@
+import Combine
 import SwiftUI
 import WebKit
-import Combine
 
 // The side panel: beside the page on the side away from the column (on the
 // right with the tabs across the top), closed until something asks for it,
@@ -83,8 +83,10 @@ extension Browser {
         // (Extensions' `hidden`): no address, no title, no view to run a
         // script in. A panel of its own beside that page would be a panel
         // about a page it cannot see, so it doesn't open there.
-        guard !Browser.holdsPanel(shy: panelPanes(tab).contains { $0.shy },
-                                  letIn: context.hasAccessToPrivateData)
+        guard !Browser.holdsPanel(
+            shy: panelPanes(tab).contains { $0.shy },
+            letIn: context.hasAccessToPrivateData
+        )
         else { return .notHere }
         let content = SidePanelContent.page(extensionID: context.uniqueIdentifier, url: url, tab: tab)
         guard SidePanelPages.shared.load(url, from: context, in: self, for: tab) else { return .noPanel }
@@ -156,7 +158,9 @@ extension Browser {
             if closes { closeSidePanel() }
             return
         }
-        guard !isPopup else { hoarding = true; return }
+        guard !isPopup else { hoarding = true
+            return
+        }
         if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
         SidePanelPages.shared.drop(in: self)
         sidePanel = .downloads
@@ -231,9 +235,11 @@ extension Browser {
     /// A panel bound to this tab and not up: back, if this tab is one its
     /// extension may see.
     private func sidePanelReturns(to tab: Tab) {
-        guard #available(macOS 15.4, *), sidePanel == nil,
-              case .page(let id, let url, _)? = SidePanelPages.shared.bound(to: tab.id, in: self),
-              let context = Extensions.of(profileID).contexts[id]
+        guard
+            #available(macOS 15.4, *),
+            sidePanel == nil,
+            case .page(let id, let url, _)? = SidePanelPages.shared.bound(to: tab.id, in: self),
+            let context = Extensions.of(profileID).contexts[id]
         else { return }
         showSidePanel(context, url: url, for: tab.id)
     }
@@ -305,7 +311,10 @@ final class SidePanelPages: NSObject {
         let owner: String?
         let first: URL?
         init(web: WKWebView, delegate: NSObject, owner: String? = nil, first: URL? = nil) {
-            self.web = web; self.delegate = delegate; self.owner = owner; self.first = first
+            self.web = web
+            self.delegate = delegate
+            self.owner = owner
+            self.first = first
         }
     }
     private var pages: [ObjectIdentifier: Page] = [:]
@@ -340,14 +349,20 @@ final class SidePanelPages: NSObject {
     /// it was made again after a crash.
     func siteReport(in browser: Browser) -> [String: Any] {
         guard let delegate = siteDelegate(in: browser) else { return [:] }
-        return ["arrived": delegate.arrived?.absoluteString ?? "", "line": SiteLine.Seen.name(delegate.arrived),
-                "reloads": delegate.reloads, "gaveUp": delegate.gaveUp]
+        return [
+            "arrived": delegate.arrived?.absoluteString ?? "",
+            "line": SiteLine.Seen.name(delegate.arrived),
+            "reloads": delegate.reloads,
+            "gaveUp": delegate.gaveUp,
+        ]
     }
 
     /// For the bench: WebKit's word that the page's process is gone, as a
     /// crash gives it.
     func siteCrashed(in browser: Browser) {
-        guard let page = pages[ObjectIdentifier(browser)], let delegate = page.delegate as? SitePanelDelegate else { return }
+        guard
+            let page = pages[ObjectIdentifier(browser)],
+            let delegate = page.delegate as? SitePanelDelegate else { return }
         delegate.webViewWebContentProcessDidTerminate(page.web)
     }
 
@@ -534,8 +549,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
 
     func watch(_ web: WKWebView) {
         styleChanges = SiteStyles.shared.changed.sink { [weak self, weak web] host in
-            guard let self, let web, let here = SiteStyles.host(of: arrived),
-                  host == nil || host == here else { return }
+            guard
+                let self,
+                let web,
+                let here = SiteStyles.host(of: arrived),
+                host == nil || host == here else { return }
             if web.isLoading { refreshStyleOnCommit = true }
             applyStyle(to: web, host: here)
         }
@@ -549,7 +567,8 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     static func sameSite(_ a: URL, _ b: URL) -> Bool {
-        a.scheme?.lowercased() == b.scheme?.lowercased() && a.host()?.lowercased() == b.host()?.lowercased() && a.port == b.port
+        a.scheme?.lowercased() == b.scheme?.lowercased() && a.host()?.lowercased() == b.host()?.lowercased() && a
+            .port == b.port
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -590,7 +609,12 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         }
         guard let host, let css else { return }
         let source = "(function(host) { \(Self.onSite(SiteStyles.script(css))) })(\(SiteStyles.literal(host)));"
-        let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Web.world)
+        let script = WKUserScript(
+            source: source,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true,
+            in: Web.world
+        )
         styleScript = script
         controller.addUserScript(script)
     }
@@ -617,8 +641,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// still check each frame's address and run in their usual content world.
     private var pageScripts: [WKUserScript] = []
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
         guard navigationResponse.canShowMIMEType else { return decisionHandler(.cancel) }
         if navigationResponse.isForMainFrame {
             updateScripts(in: webView, for: navigationResponse.response.url)
@@ -645,8 +672,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// left as it is (the panel's line still closes it or opens it in a tab).
     private var crashes = CrashCount()
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
         let url = navigationAction.request.url
@@ -657,8 +687,12 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     /// A link to a new window: a tab, after a click in the panel.
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
         if PanelSites.allowed(navigationAction.request.url), let url = navigationAction.request.url {
             browser?.open(url, foreground: true)
         }
@@ -666,17 +700,26 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     /// No camera, no microphone.
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         decisionHandler(.deny)
     }
 
     /// No screen sharing: answered here, as no (0), so WebKit never shows
     /// its picker for the panel.
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
-    func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
+    func displayCapture(
+        _ web: WKWebView,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        systemAudio: Bool,
+        decisionHandler: @escaping (Int) -> Void
+    ) {
         decisionHandler(0)
     }
 
@@ -706,7 +749,10 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     let first: URL
     /// The first page came up: a failure after it is the page's own.
     private var loaded = false
-    init(browser: Browser, base: URL, first: URL) { self.browser = browser; self.base = base; self.first = first }
+    init(browser: Browser, base: URL, first: URL) { self.browser = browser
+        self.base = base
+        self.first = first
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
@@ -722,9 +768,15 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// response arrives: the page is told what the site would tell it, and
     /// shows what it shows without that frame (PanelFrameFallback). Every
     /// other answer is WebKit's default.
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if !navigationResponse.isForMainFrame, let script = PanelFrameFallback.script(for: navigationResponse.response.url) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        if
+            !navigationResponse.isForMainFrame,
+            let script = PanelFrameFallback.script(for: navigationResponse.response.url)
+        {
             webView.evaluateJavaScript(script) { _, _ in }
         }
         decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
@@ -743,8 +795,10 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     private func fellThrough(_ error: Error) {
         // Cancelled is the panel's own doing (a link sent to a tab, a
         // download refused), not a page that failed.
-        guard !loaded, (error as NSError).code != NSURLErrorCancelled,
-              (error as NSError).code != 102 // WebKitErrorFrameLoadInterruptedByPolicyChange
+        guard
+            !loaded,
+            (error as NSError).code != NSURLErrorCancelled,
+            (error as NSError).code != 102 // WebKitErrorFrameLoadInterruptedByPolicyChange
         else { return }
         loaded = true
         // After WebKit's turn: this delegate goes with the page it drops.
@@ -769,30 +823,48 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         url.scheme?.lowercased() == base.scheme?.lowercased() && url.host?.lowercased() == base.host?.lowercased()
     }
 
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
         openInTab(navigationAction.request.url)
         return nil
     }
 
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         guard let browser else { return decisionHandler(.deny) }
         browser.askedForCapture(webView, origin: origin, frame: frame, type: type, decisionHandler: decisionHandler)
     }
 
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
-    func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
-                        decisionHandler: @escaping (Int) -> Void) {
-        if #available(macOS 15.4, *) { decisionHandler(ExtensionCapture.shared.displayDecision(for: web)) } else { decisionHandler(0) }
+    func displayCapture(
+        _ web: WKWebView,
+        origin: WKSecurityOrigin,
+        frame: WKFrameInfo,
+        systemAudio: Bool,
+        decisionHandler: @escaping (Int) -> Void
+    ) {
+        if #available(macOS 15.4, *) { decisionHandler(ExtensionCapture.shared.displayDecision(for: web)) }
+        else { decisionHandler(0) }
     }
 
     /// navigator.permissions for the camera or microphone: what was answered
     /// for the extension (Browser.extensionPermission, #2122).
     @objc(_webView:queryPermission:forOrigin:completionHandler:)
-    func webView(_ webView: WKWebView, queryPermission name: String, forOrigin origin: WKSecurityOrigin,
-                 completionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        queryPermission name: String,
+        forOrigin origin: WKSecurityOrigin,
+        completionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         completionHandler(Browser.extensionPermission(name, origin: origin, in: webView))
     }
 
@@ -802,16 +874,22 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     /// be a page nobody can tell the address of. A site the panel goes to
     /// opens in a tab instead. Frames inside the page are the page's business
     /// (ChatGPT's and Claude's panels show their site in one).
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
         if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
         guard navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url else {
             return decisionHandler(.allow)
         }
         if own(url) { return decisionHandler(.allow) }
         // A blank document, only as the extension's own page asks for one.
-        if url.scheme?.lowercased() == "about",
-           let from = navigationAction.sourceFrame.request.url, own(from) {
+        if
+            url.scheme?.lowercased() == "about",
+            let from = navigationAction.sourceFrame.request.url,
+            own(from)
+        {
             return decisionHandler(.allow)
         }
         decisionHandler(.cancel)
@@ -819,9 +897,13 @@ private final class PanelDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         // real click or key in the panel this last second (a script's own
         // element.click() counts as a link too). A page setting `location`
         // over and over by itself would otherwise fill the window with tabs.
-        guard #available(macOS 15.4, *), [.linkActivated, .formSubmitted].contains(navigationAction.navigationType),
-              let browser, let touch = base.host.flatMap({ Extensions.touched[Extensions.of(browser.profileID).scoped($0)] }),
-              Date().timeIntervalSince(touch) < 1, touch != usedTouch
+        guard
+            #available(macOS 15.4, *),
+            [.linkActivated, .formSubmitted].contains(navigationAction.navigationType),
+            let browser,
+            let touch = base.host.flatMap({ Extensions.touched[Extensions.of(browser.profileID).scoped($0)] }),
+            Date().timeIntervalSince(touch) < 1,
+            touch != usedTouch
         else { return }
         usedTouch = touch
         openInTab(url)
@@ -860,8 +942,11 @@ enum PanelFrameFallback {
     /// What to run in the panel's page for a frame of it loading `url`:
     /// nil for every frame but Claude's panel on claude.ai.
     static func script(for url: URL?, hosts: [String] = claudeHostsThisRun) -> String? {
-        guard let url, let host = url.host?.lowercased(), hosts.contains(host),
-              url.path == "/cic" || url.path.hasPrefix("/cic/")
+        guard
+            let url,
+            let host = url.host?.lowercased(),
+            hosts.contains(host),
+            url.path == "/cic" || url.path.hasPrefix("/cic/")
         else { return nil }
         let local = !claudeHosts.contains(host)
         // Its listener takes claude.ai's origin only; a stand-in's https.
@@ -895,7 +980,13 @@ struct SidePanelView: View {
         case .page(let id, _, _):
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                    if
+                        #available(macOS 15.4, *),
+                        let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(
+                            width: 16,
+                            height: 16
+                        ))
+                    {
                         Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                     }
                     Text(Browser.extensionName(id))
@@ -922,9 +1013,13 @@ struct SidePanelView: View {
             }
         case .downloads:
             // As tall as the panel, as its list is in a tab.
-            DownloadsPanel(browser: browser, loot: browser.loot, compact: true,
-                           close: { browser.closeSidePanel() })
-                .environment(\.asTab, true)
+            DownloadsPanel(
+                browser: browser,
+                loot: browser.loot,
+                compact: true,
+                close: { browser.closeSidePanel() }
+            )
+            .environment(\.asTab, true)
         case nil:
             Color.clear
         }
@@ -1176,7 +1271,13 @@ struct SidePanelToolbar: View {
         switch browser.sidePanel {
         case .page(let id, _, _):
             HStack(spacing: 6) {
-                if #available(macOS 15.4, *), let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(width: 16, height: 16)) {
+                if
+                    #available(macOS 15.4, *),
+                    let icon = Extensions.of(browser.profileID).contexts[id]?.webExtension.icon(for: CGSize(
+                        width: 16,
+                        height: 16
+                    ))
+                {
                     Image(nsImage: icon).resizable().interpolation(.high).frame(width: 14, height: 14)
                 }
                 Text(Browser.extensionName(id))

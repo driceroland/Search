@@ -19,16 +19,26 @@ final class PopoverSideTests: XCTestCase {
         XCTAssertEqual(corner.move.dx, clear - 23, "the arrow would stand clear")
         let kept = PopoverSide.kept(corner.move, on: CGSize(width: 26, height: 26))
         XCTAssertEqual(kept, CGVector(dx: 13, dy: 0))
-        XCTAssertTrue(NSRect(x: 0, y: 0, width: 26, height: 26).intersects(NSRect(x: kept.dx, y: 0, width: 26, height: 26)))
-        XCTAssertEqual(PopoverSide.kept(CGVector(dx: -5, dy: 40), on: CGSize(width: 26, height: 26)), CGVector(dx: -5, dy: 13))
+        XCTAssertTrue(NSRect(x: 0, y: 0, width: 26, height: 26).intersects(NSRect(
+            x: kept.dx,
+            y: 0,
+            width: 26,
+            height: 26
+        )))
+        XCTAssertEqual(
+            PopoverSide.kept(CGVector(dx: -5, dy: 40), on: CGSize(width: 26, height: 26)),
+            CGVector(dx: -5, dy: 13)
+        )
     }
 
     func testAnArrowClearOfTheScreensEdgesStaysWhereItIs() {
         XCTAssertEqual(PopoverSide.shift(400, low: 0, high: 1400), 0)
         XCTAssertEqual(PopoverSide.shift(clear, low: 0, high: 1400), 0, "exactly clear")
         XCTAssertEqual(PopoverSide.shift(1400 - clear, low: 0, high: 1400), 0)
-        XCTAssertEqual(PopoverSide.placement(of: button(400, 400), in: screen, beside: true),
-                       .init(turn: .none, move: .zero))
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, 400), in: screen, beside: true),
+            .init(turn: .none, move: .zero)
+        )
     }
 
     func testAShiftIsJustFarEnough() {
@@ -42,34 +52,50 @@ final class PopoverSideTests: XCTestCase {
     /// Beside a button a little near the foot of the screen, the arrow moves
     /// up while it still points at the button: no further than its edge.
     func testBesideAButtonTheArrowMovesUpWhileItStillPointsAtIt() {
-        XCTAssertEqual(PopoverSide.placement(of: button(400, 45), in: screen, beside: true),
-                       .init(turn: .none, move: CGVector(dx: 0, dy: clear - 45)))
-        XCTAssertEqual(PopoverSide.placement(of: button(400, clear - 13), in: screen, beside: true),
-                       .init(turn: .none, move: CGVector(dx: 0, dy: 13)), "up to the button's top edge")
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, 45), in: screen, beside: true),
+            .init(turn: .none, move: CGVector(dx: 0, dy: clear - 45))
+        )
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, clear - 13), in: screen, beside: true),
+            .init(turn: .none, move: CGVector(dx: 0, dy: 13)),
+            "up to the button's top edge"
+        )
     }
 
     /// The column's foot buttons stand about 20 points above the window's
     /// bottom: a window down to the foot of the screen puts them too near it
     /// for the arrow to stay on the button, and the popover hangs above.
     func testNearerItHangsAbove() {
-        XCTAssertEqual(PopoverSide.placement(of: button(400, 20), in: screen, beside: true),
-                       .init(turn: .above, move: .zero))
-        XCTAssertEqual(PopoverSide.placement(of: button(400, 1390), in: screen, beside: true),
-                       .init(turn: .under, move: .zero), "at the top of the screen, under")
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, 20), in: screen, beside: true),
+            .init(turn: .above, move: .zero)
+        )
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, 1390), in: screen, beside: true),
+            .init(turn: .under, move: .zero),
+            "at the top of the screen, under"
+        )
     }
 
     /// In the screen's bottom-left corner, hung above, and moved right to
     /// keep the arrow clear of the side corner.
     func testInTheCornerItHangsAboveMovedAlong() {
-        XCTAssertEqual(PopoverSide.placement(of: button(37, 20), in: screen, beside: true),
-                       .init(turn: .above, move: CGVector(dx: clear - 37, dy: 0)))
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(37, 20), in: screen, beside: true),
+            .init(turn: .above, move: CGVector(dx: clear - 37, dy: 0))
+        )
     }
 
     func testAboveOrUnderAButtonOnlyMovesAlong() {
-        XCTAssertEqual(PopoverSide.placement(of: button(23, 20), in: screen, beside: false),
-                       .init(turn: .none, move: CGVector(dx: clear - 23, dy: 0)))
-        XCTAssertEqual(PopoverSide.placement(of: button(400, 20), in: screen, beside: false),
-                       .init(turn: .none, move: .zero))
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(23, 20), in: screen, beside: false),
+            .init(turn: .none, move: CGVector(dx: clear - 23, dy: 0))
+        )
+        XCTAssertEqual(
+            PopoverSide.placement(of: button(400, 20), in: screen, beside: false),
+            .init(turn: .none, move: .zero)
+        )
     }
 
     func testAViewInNoWindowHangsAsAsked() {
@@ -102,8 +128,12 @@ final class PopoverSideTests: XCTestCase {
     /// A window at the foot of the far screen, at its left edge, never
     /// ordered in: its content counted where it would stand.
     private func cornerWindow(size: NSSize) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(origin: farRoom.origin, size: size),
-                              styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(origin: farRoom.origin, size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         window.setFrameOrigin(farRoom.origin)
         XCTAssertFalse(window.isVisible)
@@ -214,14 +244,20 @@ final class PopoverSideTests: XCTestCase {
     /// testTheFirstButtonInTheCornerIsShownFromTheColumn checks the same
     /// path without showing anything.
     func testAPopoverFromTheFirstButtonInTheCornerComesUp() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["SEARCH_ONSCREEN_TESTS"] == "1",
-                          "shows a window on screen: SEARCH_ONSCREEN_TESTS=1 to run it")
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["SEARCH_ONSCREEN_TESTS"] == "1",
+            "shows a window on screen: SEARCH_ONSCREEN_TESTS=1 to run it"
+        )
         if let realScreens { PopoverSide.screens = realScreens }
         let screen = try XCTUnwrap(NSScreen.main)
         let room = screen.visibleFrame
         try XCTSkipIf(room.width < 4 * clear || room.height < 4 * clear, "screen too small")
-        let window = NSWindow(contentRect: NSRect(origin: room.origin, size: NSSize(width: 400, height: 300)),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(origin: room.origin, size: NSSize(width: 400, height: 300)),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.setFrameOrigin(room.origin)
         defer { window.close() }
@@ -230,8 +266,11 @@ final class PopoverSideTests: XCTestCase {
         window.orderFrontRegardless()
         let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
         try XCTSkipIf(abs(frame.minX - (room.minX + 10)) > 1 || !window.isVisible, "window not placed where asked")
-        XCTAssertGreaterThanOrEqual(PopoverSide.placement(of: button.bounds, in: button, beside: false).move.dx, button.bounds.width,
-                                    "the case: moved off the button")
+        XCTAssertGreaterThanOrEqual(
+            PopoverSide.placement(of: button.bounds, in: button, beside: false).move.dx,
+            button.bounds.width,
+            "the case: moved off the button"
+        )
 
         let popover = NSPopover()
         let host = NSViewController()
@@ -254,11 +293,19 @@ final class PopoverSideTests: XCTestCase {
         XCTAssertTrue(PopoverSide.strays(CGVector(dx: 14, dy: 0), from: size))
         XCTAssertTrue(PopoverSide.strays(CGVector(dx: -14, dy: 0), from: size), "by the screen's right edge")
         XCTAssertTrue(PopoverSide.strays(CGVector(dx: clear - 23, dy: 0), from: size), "the first button in the corner")
-        XCTAssertFalse(PopoverSide.strays(CGVector(dx: clear - 23, dy: 0), from: CGSize(width: 200, height: 26)),
-                       "a tab is wide enough")
+        XCTAssertFalse(
+            PopoverSide.strays(CGVector(dx: clear - 23, dy: 0), from: CGSize(width: 200, height: 26)),
+            "a tab is wide enough"
+        )
         // Beside a button the arrow is never moved past its edge.
-        XCTAssertFalse(PopoverSide.strays(PopoverSide.placement(of: button(400, clear - 13), in: screen, beside: true).move, from: size))
+        XCTAssertFalse(PopoverSide.strays(
+            PopoverSide.placement(of: button(400, clear - 13), in: screen, beside: true).move,
+            from: size
+        ))
         // In the corner it hangs above, moved along: off a 26-point button.
-        XCTAssertTrue(PopoverSide.strays(PopoverSide.placement(of: button(23, 20), in: screen, beside: true).move, from: size))
+        XCTAssertTrue(PopoverSide.strays(
+            PopoverSide.placement(of: button(23, 20), in: screen, beside: true).move,
+            from: size
+        ))
     }
 }

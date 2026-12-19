@@ -60,7 +60,9 @@ struct FullScreenLights: NSViewRepresentable {
             let size = NSImage.SymbolConfiguration(pointSize: 7, weight: .bold)
             let close = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(size)
             let symbols: [(NSWindow.ButtonType, NSImage?)] = [
-                (.closeButton, close), (.miniaturizeButton, nil), (.zoomButton, Self.exitFullScreenGlyph),
+                (.closeButton, close),
+                (.miniaturizeButton, nil),
+                (.zoomButton, Self.exitFullScreenGlyph),
             ]
             controls = symbols.compactMap { type, image in
                 guard let button = NSWindow.standardWindowButton(type, for: style) else { return nil }
@@ -113,7 +115,11 @@ struct FullScreenLights: NSViewRepresentable {
             let group = rect.flatMap { $0.isEmpty ? nil : $0 }
             guard group != hoverArea?.rect else { return }
             if let hoverArea { removeTrackingArea(hoverArea) }
-            hoverArea = group.map { NSTrackingArea(rect: $0, options: [.mouseEnteredAndExited, .activeAlways], owner: self) }
+            hoverArea = group.map { NSTrackingArea(
+                rect: $0,
+                options: [.mouseEnteredAndExited, .activeAlways],
+                owner: self
+            ) }
             if let hoverArea { addTrackingArea(hoverArea) }
             if let group, let window {
                 showGlyphs(group.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
@@ -141,8 +147,10 @@ struct FullScreenLights: NSViewRepresentable {
                 let centre = vertical
                     ? CGPoint(x: Lights.centre.x, y: Lights.stackTop + CGFloat(index) * gap)
                     : CGPoint(x: Lights.centre.x + CGFloat(index) * gap, y: bounds.midY)
-                button.setFrameOrigin(NSPoint(x: (centre.x - size.width / 2).rounded(),
-                                              y: (centre.y - size.height / 2).rounded()))
+                button.setFrameOrigin(NSPoint(
+                    x: (centre.x - size.width / 2).rounded(),
+                    y: (centre.y - size.height / 2).rounded()
+                ))
                 glyph?.frame = button.frame
             }
             updateHoverArea()

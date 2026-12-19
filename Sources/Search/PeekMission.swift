@@ -80,8 +80,10 @@ private struct PeekStackGeometry {
     /// The centre of the top panel's column of buttons, `height` tall.
     func knobsCenter(height: CGFloat) -> CGPoint {
         let scale = knobScale
-        return CGPoint(x: pageRect.midX + 21 + (panelW / 2 - 14) * scale,
-                       y: pageRect.midY + (-panelH / 2 + height / 2) * scale)
+        return CGPoint(
+            x: pageRect.midX + 21 + (panelW / 2 - 14) * scale,
+            y: pageRect.midY + (-panelH / 2 + height / 2) * scale
+        )
     }
 }
 
@@ -97,10 +99,10 @@ struct PeekMissionLayout {
 
     struct StackSlot: Identifiable {
         let owner: Tab
-        let pages: [Tab]       // top of the stack first, as the cards read
-        let header: CGPoint    // top-left of the tab's pill
+        let pages: [Tab] // top of the stack first, as the cards read
+        let header: CGPoint // top-left of the tab's pill
         let headerWidth: CGFloat // the group's width, where a long title ends
-        let cards: [CGRect]    // one for each page
+        let cards: [CGRect] // one for each page
         var id: Tab.ID { owner.id }
     }
 
@@ -165,9 +167,11 @@ struct PeekMissionLayout {
                 let count = stack.pages.count
                 let cols = min(count, maxCols)
                 let rows = Int(ceil(Double(count) / Double(cols)))
-                return Group(cols: cols,
-                             width: CGFloat(cols) * cardW + CGFloat(cols - 1) * gap,
-                             height: Self.headerHeight + headerGap + CGFloat(rows) * cardH + CGFloat(rows - 1) * gap)
+                return Group(
+                    cols: cols,
+                    width: CGFloat(cols) * cardW + CGFloat(cols - 1) * gap,
+                    height: Self.headerHeight + headerGap + CGFloat(rows) * cardH + CGFloat(rows - 1) * gap
+                )
             }
             // Groups flow left to right and wrap into rows, so a few stacks
             // of one peek sit side by side instead of down one column.
@@ -190,8 +194,15 @@ struct PeekMissionLayout {
                 indices.map { groups[$0].height }.max() ?? 0
             }
             let totalH = rowHeights.reduce(0, +) + CGFloat(max(0, rows.count - 1)) * rowGap
-            return Plan(cardW: cardW, cardH: cardH, preview: CGSize(width: previewW, height: previewH),
-                        groups: groups, rows: rows, rowHeights: rowHeights, totalH: totalH)
+            return Plan(
+                cardW: cardW,
+                cardH: cardH,
+                preview: CGSize(width: previewW, height: previewH),
+                groups: groups,
+                rows: rows,
+                rowHeights: rowHeights,
+                totalH: totalH
+            )
         }
 
         // The widest cards that fit both across and down: more peeks mean
@@ -233,17 +244,29 @@ struct PeekMissionLayout {
                 for (index, page) in pages.enumerated() {
                     let col = index % group.cols
                     let row = index / group.cols
-                    let card = CGRect(x: x + CGFloat(col) * (chosen.cardW + gap),
-                                      y: rowY + Self.headerHeight + headerGap + CGFloat(row) * (chosen.cardH + gap),
-                                      width: chosen.cardW, height: chosen.cardH)
+                    let card = CGRect(
+                        x: x + CGFloat(col) * (chosen.cardW + gap),
+                        y: rowY + Self.headerHeight + headerGap + CGFloat(row) * (chosen.cardH + gap),
+                        width: chosen.cardW,
+                        height: chosen.cardH
+                    )
                     cards.append(card)
-                    let preview = CGRect(x: card.minX + Self.cardPad, y: card.minY + Self.cardPad,
-                                         width: chosen.preview.width, height: chosen.preview.height)
+                    let preview = CGRect(
+                        x: card.minX + Self.cardPad,
+                        y: card.minY + Self.cardPad,
+                        width: chosen.preview.width,
+                        height: chosen.preview.height
+                    )
                     slots[page.id] = Slot(preview: preview, order: order)
                     order += 1
                 }
-                built.append(StackSlot(owner: stack.owner, pages: pages, header: CGPoint(x: x, y: rowY),
-                                       headerWidth: group.width, cards: cards))
+                built.append(StackSlot(
+                    owner: stack.owner,
+                    pages: pages,
+                    header: CGPoint(x: x, y: rowY),
+                    headerWidth: group.width,
+                    cards: cards
+                ))
                 x += widths[place] + stackGap
             }
             rowY += chosen.rowHeights[rowIndex] + rowGap
@@ -292,12 +315,19 @@ struct PeekLayer: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            let pageRect = CGRect(x: pageInsets.leading, y: pageInsets.top,
-                                  width: max(1, size.width - pageInsets.leading - pageInsets.trailing),
-                                  height: max(1, size.height - pageInsets.top - pageInsets.bottom))
+            let pageRect = CGRect(
+                x: pageInsets.leading,
+                y: pageInsets.top,
+                width: max(1, size.width - pageInsets.leading - pageInsets.trailing),
+                height: max(1, size.height - pageInsets.top - pageInsets.bottom)
+            )
             let fill = browser.peekFill
-            let stack = PeekStackGeometry(pageRect: pageRect, pinch: browser.peekPinch, fill: fill,
-                                          fillCorner: browser.asCards ? Metrics.cardRadius : 0)
+            let stack = PeekStackGeometry(
+                pageRect: pageRect,
+                pinch: browser.peekPinch,
+                fill: fill,
+                fillCorner: browser.asCards ? Metrics.cardRadius : 0
+            )
             let stacks = (missionMounted || browser.peekMission) ? browser.peekStacks : []
             let ratio = stack.pageSize.height / max(stack.pageSize.width, 1)
             let layout = PeekMissionLayout(stacks: stacks, size: size, pageRatio: ratio)
@@ -309,20 +339,40 @@ struct PeekLayer: View {
                 dim(pageRect: pageRect, size: size)
                     .zIndex(0)
                 if missionMounted {
-                    PeekMissionChrome(browser: browser, layout: layout, hovered: hovered, scroll: scroll,
-                                      closingAll: closingAll, vanishPoint: vanishPoint)
-                        .opacity(entered ? 1 : 0)
-                        .animation(entered ? PeekMissionMotion.chrome : PeekMissionMotion.leave, value: entered)
-                        .zIndex(1)
+                    PeekMissionChrome(
+                        browser: browser,
+                        layout: layout,
+                        hovered: hovered,
+                        scroll: scroll,
+                        closingAll: closingAll,
+                        vanishPoint: vanishPoint
+                    )
+                    .opacity(entered ? 1 : 0)
+                    .animation(entered ? PeekMissionMotion.chrome : PeekMissionMotion.leave, value: entered)
+                    .zIndex(1)
                 }
                 ForEach(items) { item in
-                    livePage(item, stack: stack, layout: layout, fill: fill, scroll: scroll,
-                             closingAll: closingAll, vanishPoint: vanishPoint)
+                    livePage(
+                        item,
+                        stack: stack,
+                        layout: layout,
+                        fill: fill,
+                        scroll: scroll,
+                        closingAll: closingAll,
+                        vanishPoint: vanishPoint
+                    )
                 }
                 if missionMounted {
-                    PeekMissionControls(browser: browser, layout: layout, hovered: $hovered, entered: entered,
-                                        scroll: scroll, closingAll: closingAll, vanishPoint: vanishPoint)
-                        .zIndex(10)
+                    PeekMissionControls(
+                        browser: browser,
+                        layout: layout,
+                        hovered: $hovered,
+                        entered: entered,
+                        scroll: scroll,
+                        closingAll: closingAll,
+                        vanishPoint: vanishPoint
+                    )
+                    .zIndex(10)
                     HStack(spacing: 8) {
                         PeekMissionBack(browser: browser)
                             .opacity(closingAll ? 0 : 1)
@@ -344,11 +394,14 @@ struct PeekLayer: View {
                             .zIndex(9)
                     }
                     if let window = browser.window, layout.maxScroll > 0, !closingAll {
-                        PeekMissionWheel(offset: $scrollOffset, limit: layout.maxScroll,
-                                         windowNumber: window.windowNumber)
-                            .frame(width: 1, height: 1)
-                            .allowsHitTesting(false)
-                            .zIndex(20)
+                        PeekMissionWheel(
+                            offset: $scrollOffset,
+                            limit: layout.maxScroll,
+                            windowNumber: window.windowNumber
+                        )
+                        .frame(width: 1, height: 1)
+                        .allowsHitTesting(false)
+                        .zIndex(20)
                     }
                 }
                 if showPages, browser.peekInFront, browser.peekTab != nil, !fill {
@@ -400,8 +453,14 @@ struct PeekLayer: View {
         var items: [PeekItem] = []
         for (index, tab) in front.enumerated() {
             let depth = front.count - 1 - index
-            items.append(PeekItem(tab: tab, depth: depth, stackOrder: index, isTop: depth == 0,
-                                  isParked: false, order: layout.slots[tab.id]?.order ?? index))
+            items.append(PeekItem(
+                tab: tab,
+                depth: depth,
+                stackOrder: index,
+                isTop: depth == 0,
+                isParked: false,
+                order: layout.slots[tab.id]?.order ?? index
+            ))
         }
         guard missionMounted else { return items }
         let frontOwner = browser.peekFrom
@@ -409,16 +468,29 @@ struct PeekLayer: View {
         for stack in stacks where stack.owner.id != frontOwner {
             for (index, tab) in stack.pages.enumerated() where !frontIDs.contains(tab.id) {
                 let order = layout.slots[tab.id]?.order ?? items.count
-                items.append(PeekItem(tab: tab, depth: 0, stackOrder: -1, isTop: false,
-                                      isParked: true, order: order))
+                items.append(PeekItem(
+                    tab: tab,
+                    depth: 0,
+                    stackOrder: -1,
+                    isTop: false,
+                    isParked: true,
+                    order: order
+                ))
             }
         }
         return items
     }
 
     /// A peek page itself, either in the fan or scaled into its card.
-    private func livePage(_ item: PeekItem, stack: PeekStackGeometry, layout: PeekMissionLayout, fill: Bool,
-                          scroll: CGFloat, closingAll: Bool, vanishPoint: CGPoint) -> some View {
+    private func livePage(
+        _ item: PeekItem,
+        stack: PeekStackGeometry,
+        layout: PeekMissionLayout,
+        fill: Bool,
+        scroll: CGFloat,
+        closingAll: Bool,
+        vanishPoint: CGPoint
+    ) -> some View {
         let tab = item.tab
         let mission = item.isParked || browser.peekMission
         let useFill = !mission && fill
@@ -432,8 +504,11 @@ struct PeekLayer: View {
             placement = (vanishPoint, missionScale * 0.05, 0)
         } else if mission, let slot {
             let reveal: CGFloat = item.isParked ? (entered ? 1 : 0.92) : 1
-            placement = (CGPoint(x: slot.preview.midX, y: slot.preview.midY - scroll),
-                         missionScale * reveal, 0)
+            placement = (
+                CGPoint(x: slot.preview.midX, y: slot.preview.midY - scroll),
+                missionScale * reveal,
+                0
+            )
         } else {
             placement = stack.transform(depth: item.depth)
         }
@@ -450,25 +525,27 @@ struct PeekLayer: View {
         let shadowOpacity: Double = mission ? 0 : 0.25
         let opacity: Double = closingAll ? 0 : (item.isParked ? (entered ? 1 : 0) : 1)
         let interactive = !mission && item.isTop && browser.peekInFront
-        return PeekLivePage(tab: tab,
-                            baseSize: baseSize,
-                            corner: corner,
-                            border: border,
-                            shadowOpacity: shadowOpacity,
-                            brightness: placement.brightness,
-                            scale: placement.scale,
-                            opacity: opacity,
-                            center: placement.center,
-                            // Above the card faces (1); parked peeks under the
-                            // front stack's own pages (3 and up), never under
-                            // the ground that would hide them.
-                            zIndex: item.isParked ? 2 : 3 + Double(item.stackOrder),
-                            interactive: interactive,
-                            peekMission: browser.peekMission,
-                            entered: entered,
-                            closingAll: closingAll,
-                            isParked: item.isParked,
-                            order: item.order)
+        return PeekLivePage(
+            tab: tab,
+            baseSize: baseSize,
+            corner: corner,
+            border: border,
+            shadowOpacity: shadowOpacity,
+            brightness: placement.brightness,
+            scale: placement.scale,
+            opacity: opacity,
+            center: placement.center,
+            // Above the card faces (1); parked peeks under the
+            // front stack's own pages (3 and up), never under
+            // the ground that would hide them.
+            zIndex: item.isParked ? 2 : 3 + Double(item.stackOrder),
+            interactive: interactive,
+            peekMission: browser.peekMission,
+            entered: entered,
+            closingAll: closingAll,
+            isParked: item.isParked,
+            order: item.order
+        )
     }
 
     @ViewBuilder
@@ -494,8 +571,10 @@ struct PeekLayer: View {
         return Capsule()
             .fill(Palette.muted.opacity(0.35))
             .frame(width: 4, height: thumb)
-            .position(x: size.width - 14,
-                      y: PeekMissionLayout.topSpace + thumb / 2 + travel * progress)
+            .position(
+                x: size.width - 14,
+                y: PeekMissionLayout.topSpace + thumb / 2 + travel * progress
+            )
             .allowsHitTesting(false)
     }
 
@@ -611,8 +690,11 @@ private struct PeekLivePage: View {
                     PeekSkeleton().transition(.opacity.animation(Motion.quick))
                 }
                 if let failure = tab.failure {
-                    Trouble(message: failure, address: tab.failedAt ?? tab.address,
-                            back: tab.canGoBack ? { tab.back() } : nil) { tab.reload() }
+                    Trouble(
+                        message: failure,
+                        address: tab.failedAt ?? tab.address,
+                        back: tab.canGoBack ? { tab.back() } : nil
+                    ) { tab.reload() }
                         .transition(.opacity)
                 }
             }
@@ -649,26 +731,37 @@ private struct PeekMissionChrome: View {
         ZStack(alignment: .topLeading) {
             ForEach(layout.stacks) { stack in
                 let firstOrder = stack.pages.first.flatMap { layout.slots[$0.id]?.order } ?? 0
-                let headerCenter = CGPoint(x: stack.header.x + min(stack.headerWidth, 220) / 2,
-                                           y: stack.header.y + PeekMissionLayout.headerHeight / 2 - scroll)
+                let headerCenter = CGPoint(
+                    x: stack.header.x + min(stack.headerWidth, 220) / 2,
+                    y: stack.header.y + PeekMissionLayout.headerHeight / 2 - scroll
+                )
                 PeekMissionHeader(owner: stack.owner, count: stack.pages.count, maxWidth: stack.headerWidth)
                     .scaleEffect(closingAll ? 0.35 : 1)
                     .opacity(closingAll ? 0 : 1)
-                    .offset(x: stack.header.x + (closingAll ? vanishPoint.x - headerCenter.x : 0),
-                            y: stack.header.y - scroll + (closingAll ? vanishPoint.y - headerCenter.y : 0))
+                    .offset(
+                        x: stack.header.x + (closingAll ? vanishPoint.x - headerCenter.x : 0),
+                        y: stack.header.y - scroll + (closingAll ? vanishPoint.y - headerCenter.y : 0)
+                    )
                     .animation(closingAll ? PeekMissionMotion.vanish(firstOrder) : nil, value: closingAll)
                 ForEach(Array(stack.pages.enumerated()), id: \.element.id) { index, page in
                     if index < stack.cards.count {
                         let card = stack.cards[index]
                         let order = layout.slots[page.id]?.order ?? index
                         let center = CGPoint(x: card.midX, y: card.midY - scroll)
-                        PeekMissionCardFace(page: page, width: card.width, height: card.height,
-                                            preview: layout.previewSize, hovered: hovered == page.id)
-                            .scaleEffect(closingAll ? 0.05 : 1)
-                            .opacity(closingAll ? 0 : 1)
-                            .offset(x: card.minX + (closingAll ? vanishPoint.x - center.x : 0),
-                                    y: card.minY - scroll + (closingAll ? vanishPoint.y - center.y : 0))
-                            .animation(closingAll ? PeekMissionMotion.vanish(order) : nil, value: closingAll)
+                        PeekMissionCardFace(
+                            page: page,
+                            width: card.width,
+                            height: card.height,
+                            preview: layout.previewSize,
+                            hovered: hovered == page.id
+                        )
+                        .scaleEffect(closingAll ? 0.05 : 1)
+                        .opacity(closingAll ? 0 : 1)
+                        .offset(
+                            x: card.minX + (closingAll ? vanishPoint.x - center.x : 0),
+                            y: card.minY - scroll + (closingAll ? vanishPoint.y - center.y : 0)
+                        )
+                        .animation(closingAll ? PeekMissionMotion.vanish(order) : nil, value: closingAll)
                     }
                 }
             }
@@ -715,7 +808,9 @@ private struct PeekMissionCardFace: View {
     let hovered: Bool
 
     private var host: String? {
-        guard let host = page.address?.host()?.replacingOccurrences(of: "www.", with: ""), !host.isEmpty else { return nil }
+        guard
+            let host = page.address?.host()?.replacingOccurrences(of: "www.", with: ""),
+            !host.isEmpty else { return nil }
         return host.lowercased() == page.label.lowercased() ? nil : host
     }
 
@@ -752,8 +847,11 @@ private struct PeekMissionCardFace: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(hovered ? Palette.ink.opacity(0.28) : Palette.hairline, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(hovered ? 0.30 : 0.22),
-                radius: hovered ? 22 : 16, y: hovered ? 10 : 7)
+        .shadow(
+            color: .black.opacity(hovered ? 0.30 : 0.22),
+            radius: hovered ? 22 : 16,
+            y: hovered ? 10 : 7
+        )
         .animation(Motion.quick, value: hovered)
         .accessibilityHidden(true)
     }
@@ -907,8 +1005,10 @@ private struct PeekMissionCloseAll: View {
             .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .background(GeometryReader { proxy in
-                Color.clear.preference(key: PeekMissionCloseAllFrame.self,
-                                       value: proxy.frame(in: .named("peekMission")))
+                Color.clear.preference(
+                    key: PeekMissionCloseAllFrame.self,
+                    value: proxy.frame(in: .named("peekMission"))
+                )
             })
         }
         .buttonStyle(PeekMissionPress(pressed: 0.97))

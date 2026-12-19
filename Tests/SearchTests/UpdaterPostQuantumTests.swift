@@ -12,7 +12,10 @@ final class UpdaterPostQuantumTests: XCTestCase {
 
     override func setUpWithError() throws {
         guard #available(macOS 26, *) else { throw XCTSkip("ML-DSA needs macOS 26") }
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("pq-test-\(UUID().uuidString)", isDirectory: true)
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "pq-test-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
@@ -70,7 +73,10 @@ final class UpdaterPostQuantumTests: XCTestCase {
     func testASignatureWithoutTheFeedsContextIsRefused() throws {
         guard #available(macOS 26, *) else { return }
         let (key, pub) = try keyPair()
-        XCTAssertEqual(Updater.postQuantum(feed, signature: try key.signature(for: feed), key: pub, supported: true), .invalid)
+        XCTAssertEqual(
+            Updater.postQuantum(feed, signature: try key.signature(for: feed), key: pub, supported: true),
+            .invalid
+        )
     }
 
     func testGarbageOrALinkInPlaceOfTheSignatureIsRefused() throws {
@@ -85,7 +91,9 @@ final class UpdaterPostQuantumTests: XCTestCase {
         try FileManager.default.removeItem(at: folder.appendingPathComponent(Updater.postQuantumFile))
         file = try unpacked(feed, signature: nil)
         try FileManager.default.createSymbolicLink(
-            at: folder.appendingPathComponent(Updater.postQuantumFile), withDestinationURL: elsewhere)
+            at: folder.appendingPathComponent(Updater.postQuantumFile),
+            withDestinationURL: elsewhere
+        )
         XCTAssertEqual(Updater.postQuantum(feed, signatureBeside: file, key: pub, supported: true), .invalid)
     }
 
@@ -114,14 +122,20 @@ final class UpdaterPostQuantumTests: XCTestCase {
         let (key, _) = try keyPair()
         let file = try unpacked(feed, signature: Data("nonsense".utf8))
         XCTAssertEqual(Updater.postQuantum(feed, signatureBeside: file, key: "", supported: true), .noKey)
-        XCTAssertEqual(Updater.postQuantum(feed, signature: try sign(feed, with: key), key: "", supported: true), .noKey)
+        XCTAssertEqual(
+            Updater.postQuantum(feed, signature: try sign(feed, with: key), key: "", supported: true),
+            .noKey
+        )
         XCTAssertTrue(Updater.PostQuantum.noKey.passes)
     }
 
     func testAnUnreadableEmbeddedKeyRefusesRatherThanSkips() throws {
         guard #available(macOS 26, *) else { return }
         let (key, _) = try keyPair()
-        XCTAssertEqual(Updater.postQuantum(feed, signature: try sign(feed, with: key), key: "not-a-key", supported: true), .invalid)
+        XCTAssertEqual(
+            Updater.postQuantum(feed, signature: try sign(feed, with: key), key: "not-a-key", supported: true),
+            .invalid
+        )
     }
 
     func testTheShippedDefaultsAreThisMacsAndTheSourcesKey() {

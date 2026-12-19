@@ -1,5 +1,5 @@
-import Foundation
 import AppKit
+import Foundation
 
 // What you have kept. Downloads work already; this is only the memory of them,
 // so a file you fetched an hour ago is one click from the Finder rather than a
@@ -36,8 +36,11 @@ struct Keep: Codable, Identifiable, Equatable {
     /// password in the address goes in neither the list's file nor the
     /// clipboard.
     static func address(of url: URL?) -> String? {
-        guard let url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return nil }
         parts.user = nil
         parts.password = nil
@@ -147,8 +150,9 @@ final class Loot: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: file),
-              let list = try? JSONDecoder().decode([Keep].self, from: data)
+        guard
+            let data = try? Data(contentsOf: file),
+            let list = try? JSONDecoder().decode([Keep].self, from: data)
         else { return }
         kept = list
     }

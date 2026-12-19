@@ -45,9 +45,11 @@ final class HistoryExportTests: XCTestCase {
         let docs = try XCTUnwrap(page(entries, "https://example.com/docs"))
         XCTAssertEqual(docs["title"] as? String, "Docs again", "the title last seen")
         XCTAssertEqual((docs["visits_count"] as? NSNumber)?.intValue, 2)
-        XCTAssertEqual((docs["time_usec"] as? NSNumber)?.doubleValue,
-                       (first.addingTimeInterval(120).timeIntervalSince1970 * 1_000_000).rounded(),
-                       "microseconds since 1970, as Safari's file counts")
+        XCTAssertEqual(
+            (docs["time_usec"] as? NSNumber)?.doubleValue,
+            (first.addingTimeInterval(120).timeIntervalSince1970 * 1_000_000).rounded(),
+            "microseconds since 1970, as Safari's file counts"
+        )
 
         let home = try XCTUnwrap(page(entries, "https://example.com/"))
         XCTAssertEqual(home["title"] as? String, "Example")
@@ -75,7 +77,9 @@ final class HistoryExportTests: XCTestCase {
 
     func testAPageSeenInTwoHistoriesIsKeptOnceAtItsLatestAndMostVisits() throws {
         let shared = fresh(), apart = fresh()
-        defer { shared.retire(); apart.retire() }
+        defer { shared.retire()
+            apart.retire()
+        }
         let early = Date(timeIntervalSince1970: 1_700_000_000)
         let late = early.addingTimeInterval(3_600)
         shared.record(site(), title: "First", at: early)
@@ -111,14 +115,21 @@ final class HistoryExportTests: XCTestCase {
         XCTAssertEqual(Browser.historyFileName(work, several: false), "Search History.json")
         XCTAssertEqual(Browser.historyFileName(work, several: true), "Search History (Work).json")
         let odd = Profile(id: UUID(), name: "a/b:c", home: UUID())
-        XCTAssertEqual(Browser.historyFileName(odd, several: true), "Search History (a-b-c).json",
-                       "a slash or colon in the name never reads as a folder")
+        XCTAssertEqual(
+            Browser.historyFileName(odd, several: true),
+            "Search History (a-b-c).json",
+            "a slash or colon in the name never reads as a folder"
+        )
     }
 
     func testANameAndPasswordInAnAddressNeverGoOut() throws {
         let history = fresh()
         defer { history.retire() }
-        history.record(URL(string: "https://user:secret@example.com/in")!, title: "In", at: Date(timeIntervalSince1970: 1_700_000_000))
+        history.record(
+            URL(string: "https://user:secret@example.com/in")!,
+            title: "In",
+            at: Date(timeIntervalSince1970: 1_700_000_000)
+        )
         let text = try XCTUnwrap(String(data: HistoryExport.data([history]), encoding: .utf8))
         XCTAssertFalse(text.contains("secret"))
         XCTAssertFalse(text.contains("user@"))

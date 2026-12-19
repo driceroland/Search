@@ -47,8 +47,10 @@ final class ICloudFolderEngine: ICloudEngine {
         for name in names.sorted() where name.hasSuffix(".json") {
             let key = String(name.dropLast(".json".count))
             if let only, !key.hasPrefix(only) { continue }
-            guard let raw = try? Data(contentsOf: file(key)), seen[key] != raw,
-                  let stored = try? JSONDecoder().decode(Stored.self, from: raw) else { continue }
+            guard
+                let raw = try? Data(contentsOf: file(key)),
+                seen[key] != raw,
+                let stored = try? JSONDecoder().decode(Stored.self, from: raw) else { continue }
             seen[key] = raw
             owner?.arrived(key, data: stored.data, at: stored.at, fields: nil)
         }
@@ -61,7 +63,9 @@ final class ICloudFolderEngine: ICloudEngine {
         due = []
         var written: [String] = []
         for key in keys {
-            guard let out = owner?.outgoing(key), let raw = try? JSONEncoder().encode(Stored(data: out.data, at: out.at)) else { continue }
+            guard
+                let out = owner?.outgoing(key),
+                let raw = try? JSONEncoder().encode(Stored(data: out.data, at: out.at)) else { continue }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             guard (try? raw.write(to: file(key), options: .atomic)) != nil else { continue }
             seen[key] = raw

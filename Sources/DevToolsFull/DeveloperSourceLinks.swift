@@ -6,8 +6,11 @@ import SwiftUI
 /// "Show N more frames". A stack that is all ignored shows in full, and an
 /// async boundary shows only between frames that are shown.
 enum DeveloperIgnoredFrames {
-    static func filter<Frame>(_ frames: [Frame], isBoundary: (Frame) -> Bool = { _ in false },
-                              isIgnored: (Frame) -> Bool) -> (frames: [Frame], hidden: Int) {
+    static func filter<Frame>(
+        _ frames: [Frame],
+        isBoundary: (Frame) -> Bool = { _ in false },
+        isIgnored: (Frame) -> Bool
+    ) -> (frames: [Frame], hidden: Int) {
         let calls = frames.filter { !isBoundary($0) }
         let hidden = calls.filter(isIgnored).count
         guard hidden > 0, hidden < calls.count else { return (frames, 0) }
@@ -81,7 +84,10 @@ extension DeveloperPerformanceEvent {
             return nil
         }
         guard let url, !url.isEmpty else { return nil }
-        return (url, line.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
-                column.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil })
+        return (
+            url,
+            line.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
+            column.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+        )
     }
 }

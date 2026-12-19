@@ -54,18 +54,27 @@ extension Browser {
     /// `keepsOpen`: Settings › Spaces & Pins › Open pins stay under a folded
     /// folder; the pins open there (Tab.keptInView) are drawn under its
     /// heading too. Off, nothing is worked out for it.
-    static func pinRowLines(_ rows: [Tab], folders: [PinFolder], showing: Tab.ID?, keepsOpen: Bool = false) -> [PinRowLine] {
+    static func pinRowLines(
+        _ rows: [Tab],
+        folders: [PinFolder],
+        showing: Tab.ID?,
+        keepsOpen: Bool = false
+    ) -> [PinRowLine] {
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let kept: Set<UUID> = keepsOpen ? Set(rows.filter(\.keptInView).map(\.id)) : []
-        return PinTree.lines(pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder) },
-                             folders: folders, showing: showing, kept: kept)
-            .compactMap { line -> PinRowLine? in
-                switch line {
-                case .folder(let folder, let depth): return .folder(folder, depth: depth)
-                case .pin(let id, let depth): return byID[id].map { .pin($0, depth: depth) }
-                case .item(let item, let folder, let depth): return .item(item, folder: folder, depth: depth)
-                }
+        return PinTree.lines(
+            pins: rows.map { ($0.id, $0.everywhere ? nil : $0.pinFolder) },
+            folders: folders,
+            showing: showing,
+            kept: kept
+        )
+        .compactMap { line -> PinRowLine? in
+            switch line {
+            case .folder(let folder, let depth): return .folder(folder, depth: depth)
+            case .pin(let id, let depth): return byID[id].map { .pin($0, depth: depth) }
+            case .item(let item, let folder, let depth): return .item(item, folder: folder, depth: depth)
             }
+        }
     }
 
     /// A folded folder's pages as its peek lists them (PinTree.peek), none
@@ -123,8 +132,12 @@ extension Browser {
     /// holding it. Its name arrives selected, as a new group's does, unless
     /// `rename` is false. Nil when no folder may be made there.
     @discardableResult
-    func newPinFolder(named name: String = "New Folder", in parent: UUID? = nil, holding tab: Tab? = nil,
-                      rename: Bool = true) -> UUID? {
+    func newPinFolder(
+        named name: String = "New Folder",
+        in parent: UUID? = nil,
+        holding tab: Tab? = nil,
+        rename: Bool = true
+    ) -> UUID? {
         guard !privateWindow else { return nil }
         var folders = pinFolders
         if let tab, !takesFolder(tab) { return nil }
@@ -233,8 +246,10 @@ extension Browser {
     /// A folder into another (nil: the top), if it fits there.
     func movePinFolder(_ id: UUID, into parent: UUID?) {
         var folders = pinFolders
-        guard let index = folders.firstIndex(where: { $0.id == id }), folders[index].parent != parent,
-              PinTree.canMove(id, into: parent, in: folders) else { return }
+        guard
+            let index = folders.firstIndex(where: { $0.id == id }),
+            folders[index].parent != parent,
+            PinTree.canMove(id, into: parent, in: folders) else { return }
         folders[index].parent = parent
         savePinFolders(folders)
         arrangePinFolders()

@@ -23,7 +23,8 @@ final class RoomySquaresTests: XCTestCase {
         let saved = Dictionary(uniqueKeysWithValues: keys.map { ($0, Store.settings.object(forKey: $0)) })
         defer {
             for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) } else { Store.settings.removeObject(forKey: key) }
+                if let value { Store.settings.set(value, forKey: key) }
+                else { Store.settings.removeObject(forKey: key) }
             }
         }
         keys.forEach(Store.settings.removeObject)

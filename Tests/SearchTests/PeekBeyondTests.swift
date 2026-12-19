@@ -14,9 +14,12 @@ final class PeekBeyondTests: XCTestCase {
     }
 
     func testTheFileRowIsMadeOfDrawnTabsOnly() throws {
-        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Search/PeekBeyond.swift"), encoding: .utf8)
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/Search/PeekBeyond.swift"),
+            encoding: .utf8
+        )
         XCTAssertFalse(source.contains("Tab(space:"), "a drawn row never takes a space's store")
         XCTAssertTrue(source.contains("Tab(drawing: ())"))
     }

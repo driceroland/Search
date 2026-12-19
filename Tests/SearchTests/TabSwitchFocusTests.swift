@@ -34,9 +34,12 @@ final class TabSwitchFocusTests: XCTestCase {
         let empty = browser.newTab()
         XCTAssertTrue(empty.isBlank)
 
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         browser.window = window
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))

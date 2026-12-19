@@ -73,16 +73,25 @@ final class DeveloperNetworkTools: ObservableObject {
 
         init?(row: [String: Any]) {
             guard let name = row["name"] as? String, !name.isEmpty else { return nil }
-            self.init(name: name, value: row["value"] as? String ?? "", domain: row["domain"] as? String ?? "",
-                      path: row["path"] as? String ?? "")
+            self.init(
+                name: name,
+                value: row["value"] as? String ?? "",
+                domain: row["domain"] as? String ?? "",
+                path: row["path"] as? String ?? ""
+            )
         }
 
         /// The domain and path the jar keeps each request cookie under: the
         /// jar's cookie of that name that the address would be sent, the most
         /// specific path first, as the browser picks what to send.
-        static func resolve(_ cookies: [Cookie], url: String,
-                            jar: [(name: String, domain: String, path: String)]) -> [Cookie] {
-            guard let address = URLComponents(string: url), let host = address.host?.lowercased() else { return cookies }
+        static func resolve(
+            _ cookies: [Cookie],
+            url: String,
+            jar: [(name: String, domain: String, path: String)]
+        ) -> [Cookie] {
+            guard
+                let address = URLComponents(string: url),
+                let host = address.host?.lowercased() else { return cookies }
             let path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
             return cookies.map { cookie in
                 let candidates = jar.filter { stored in
@@ -162,8 +171,11 @@ final class DeveloperNetworkTools: ObservableObject {
 
     /// The options `searchNetwork.setBlocking` takes: blocked patterns and
     /// delayed ones, enabled rows only, in the list's order.
-    static func blockingOptions(enabled: Bool, patterns: [BlockPattern],
-                                profiles: [ThrottlingProfile]) -> [String: Any] {
+    static func blockingOptions(
+        enabled: Bool,
+        patterns: [BlockPattern],
+        profiles: [ThrottlingProfile]
+    ) -> [String: Any] {
         var blocked: [String] = []
         var throttled: [[String: Any]] = []
         for item in patterns where item.enabled {
@@ -311,8 +323,10 @@ final class DeveloperNetworkTools: ObservableObject {
             let ready = try await session.networkBridge("return " + DeveloperNetworkBridgeScript.source + ";")
             guard ready as? Bool == true else { throw ToolError.unavailable }
             installed = true
-            _ = try? await session.networkBridge("return await searchNetwork.setBlocking(options);",
-                                                 ["options": blockingOptions])
+            _ = try? await session.networkBridge(
+                "return await searchNetwork.setBlocking(options);",
+                ["options": blockingOptions]
+            )
             if let state = try? await session.networkBridge("return searchNetwork.emulation();") as? [String: Any] {
                 bandwidthThrottling = state["supported"] as? Bool == true
             }
@@ -374,8 +388,11 @@ final class DeveloperNetworkTools: ObservableObject {
             extra.blocked = extra.blocked || row["blocked"] as? Bool == true
             extra.throttled = row["throttled"] as? Double ?? extra.throttled
             extra.overridden = extra.overridden || row["overridden"] as? Bool == true
-            if extra.source == "inspector-override", !extra.contentFileOverridden,
-               let url = session?.requests.last(where: { $0.id == id })?.url {
+            if
+                extra.source == "inspector-override",
+                !extra.contentFileOverridden,
+                let url = session?.requests.last(where: { $0.id == id })?.url
+            {
                 extra.contentFileOverridden = DeveloperLocalOverrides.shared.isOverridden(url)
             }
             extra.frames = row["frames"] as? Int ?? extra.frames
@@ -390,10 +407,14 @@ final class DeveloperNetworkTools: ObservableObject {
         let unresolved = next.filter { !$0.value.requestCookiesResolved }.map(\.key)
         if !unresolved.isEmpty, let store = session?.web?.configuration.websiteDataStore.httpCookieStore {
             let jar = await store.allCookies().map { (name: $0.name, domain: $0.domain, path: $0.path) }
-            let urls = Dictionary((session?.requests ?? []).map { ($0.id, $0.url) }, uniquingKeysWith: { _, last in last })
+            let urls = Dictionary(
+                (session?.requests ?? []).map { ($0.id, $0.url) },
+                uniquingKeysWith: { _, last in last }
+            )
             for id in unresolved {
                 guard var extra = next[id] else { continue }
-                if let url = urls[id] { extra.requestCookies = Cookie.resolve(extra.requestCookies, url: url, jar: jar) }
+                if let url = urls[id] { extra.requestCookies = Cookie.resolve(extra.requestCookies, url: url, jar: jar)
+                }
                 extra.requestCookiesResolved = true
                 next[id] = extra
             }
@@ -413,9 +434,11 @@ final class DeveloperNetworkTools: ObservableObject {
 
     /// Reads the frame tree, for the names Group by frame shows.
     func loadFrames() async {
-        guard let session, session.ready,
-              let result = try? await session.command("Page.getResourceTree"),
-              let tree = result["frameTree"] as? [String: Any] else { return }
+        guard
+            let session,
+            session.ready,
+            let result = try? await session.command("Page.getResourceTree"),
+            let tree = result["frameTree"] as? [String: Any] else { return }
         let list = DeveloperNetworkFrameGroups.frames(in: tree)
         if list != frames { frames = list }
     }
@@ -444,7 +467,10 @@ final class DeveloperNetworkTools: ObservableObject {
             await previous?.value
             guard let self else { return }
             do {
-                let result = try await call("return await searchNetwork.setBlocking(options);", ["options": blockingOptions])
+                let result = try await call(
+                    "return await searchNetwork.setBlocking(options);",
+                    ["options": blockingOptions]
+                )
                 blockingActive = (result as? [String: Any])?["active"] as? Bool == true
             } catch ToolError.unavailable {
             } catch {
@@ -547,8 +573,10 @@ final class DeveloperNetworkTools: ObservableObject {
         guard bandwidthThrottling, bandwidth > 0 || bandwidthApplied else { return }
         Task {
             do {
-                _ = try await call("return await searchNetwork.emulate(options);",
-                                   ["options": ["bandwidth": bandwidth, "latency": 0]])
+                _ = try await call(
+                    "return await searchNetwork.emulate(options);",
+                    ["options": ["bandwidth": bandwidth, "latency": 0]]
+                )
                 bandwidthApplied = bandwidth > 0
             } catch {
                 message = error.localizedDescription
@@ -567,13 +595,19 @@ final class DeveloperNetworkTools: ObservableObject {
 
     func frames(for id: String, after count: Int) async -> (count: Int, frames: [Frame]) {
         if let retained = importedFrames[id] { return (retained.count, Array(retained.dropFirst(max(0, count)))) }
-        guard let raw = try? await call("return searchNetwork.frames(id, after);", ["id": id, "after": count])
+        guard
+            let raw = try? await call("return searchNetwork.frames(id, after);", ["id": id, "after": count])
             as? [String: Any] else { return (count, []) }
         let list = raw["frames"] as? [[String: Any]] ?? []
         let frames = list.enumerated().map { offset, item in
-            Frame(id: count + offset, kind: Frame.Kind(rawValue: item["type"] as? String ?? "") ?? .received,
-                  opcode: item["opcode"] as? Int, data: item["data"] as? String ?? "",
-                  length: item["length"] as? Int ?? 0, time: item["time"] as? Double)
+            Frame(
+                id: count + offset,
+                kind: Frame.Kind(rawValue: item["type"] as? String ?? "") ?? .received,
+                opcode: item["opcode"] as? Int,
+                data: item["data"] as? String ?? "",
+                length: item["length"] as? Int ?? 0,
+                time: item["time"] as? Double
+            )
         }
         return (raw["count"] as? Int ?? count + frames.count, frames)
     }
@@ -585,31 +619,49 @@ final class DeveloperNetworkTools: ObservableObject {
 
     // MARK: Search
 
-    func search(_ query: String, in requests: [DeveloperToolsSession.Request], caseSensitive: Bool,
-                regex: Bool) async -> [SearchHit] {
+    func search(
+        _ query: String,
+        in requests: [DeveloperToolsSession.Request],
+        caseSensitive: Bool,
+        regex: Bool
+    ) async -> [SearchHit] {
         guard !query.isEmpty else { return [] }
         var hits: [SearchHit] = []
         let live = requests.filter { imported[$0.id] == nil }.map(\.id)
         let found = (try? await call("return await searchNetwork.search(ids, query, options);", [
-            "ids": live, "query": query, "options": ["caseSensitive": caseSensitive, "regex": regex],
+            "ids": live,
+            "query": query,
+            "options": ["caseSensitive": caseSensitive, "regex": regex],
         ]) as? [[String: Any]]) ?? []
         for result in found {
             guard let id = result["id"] as? String else { continue }
             for hit in result["hits"] as? [[String: Any]] ?? [] {
-                hits.append(SearchHit(request: id, place: hit["where"] as? String ?? "",
-                                      line: hit["line"] as? Int ?? 1, text: hit["text"] as? String ?? ""))
+                hits.append(SearchHit(
+                    request: id,
+                    place: hit["where"] as? String ?? "",
+                    line: hit["line"] as? Int ?? 1,
+                    text: hit["text"] as? String ?? ""
+                ))
             }
         }
         // Imported requests are searched here, with the same rules.
         let pattern = regex ? query : NSRegularExpression.escapedPattern(for: query)
-        if let expression = try? NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive]) {
+        if let expression = try? NSRegularExpression(
+            pattern: pattern,
+            options: caseSensitive ? [] : [.caseInsensitive]
+        ) {
             for request in requests {
                 guard let details = imported[request.id] else { continue }
                 for (place, text) in DeveloperNetworkSearch.fields(details) {
                     for (index, line) in text.components(separatedBy: .newlines).enumerated()
-                    where expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
-                        hits.append(SearchHit(request: request.id, place: place, line: index + 1,
-                                              text: String(line.prefix(300))))
+                        where expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+                    {
+                        hits.append(SearchHit(
+                            request: request.id,
+                            place: place,
+                            line: index + 1,
+                            text: String(line.prefix(300))
+                        ))
                     }
                 }
             }
@@ -626,11 +678,17 @@ final class DeveloperNetworkTools: ObservableObject {
         let ids = requests.map(\.id)
         var built: [String: [String: Any]] = [:]
         var log: [String: Any] = ["version": "1.2", "creator": ["name": "Search", "version": "1.0"], "pages": []]
-        if let raw = try? await call("return await searchNetwork.har(ids);", ["ids": ids.filter { imported[$0] == nil }])
+        if
+            let raw = try? await call(
+                "return await searchNetwork.har(ids);",
+                ["ids": ids.filter { imported[$0] == nil }]
+            )
             as? [String: Any],
-           let text = raw["archive"] as? String, let data = text.data(using: .utf8),
-           let archive = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           var archived = archive["log"] as? [String: Any] {
+            let text = raw["archive"] as? String,
+            let data = text.data(using: .utf8),
+            let archive = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            var archived = archive["log"] as? [String: Any]
+        {
             for entry in archived["entries"] as? [[String: Any]] ?? [] {
                 guard let id = entry["_requestId"] as? String else { continue }
                 var entry = entry
@@ -660,8 +718,10 @@ final class DeveloperNetworkTools: ObservableObject {
             entries.append(sanitize ? DeveloperHAR.sanitized(entry) : entry)
         }
         log["entries"] = entries
-        return try? JSONSerialization.data(withJSONObject: ["log": log],
-                                           options: [.prettyPrinted, .withoutEscapingSlashes])
+        return try? JSONSerialization.data(
+            withJSONObject: ["log": log],
+            options: [.prettyPrinted, .withoutEscapingSlashes]
+        )
     }
 
     func exportHAR(_ requests: [DeveloperToolsSession.Request], sanitize: Bool, host: String) {
@@ -682,7 +742,10 @@ final class DeveloperNetworkTools: ObservableObject {
     /// headers) unless asked for the sensitive data too, as Chrome's pair.
     func copyHAR(_ requests: [DeveloperToolsSession.Request], sanitize: Bool = true) {
         Task {
-            guard let data = await har(for: requests, sanitize: sanitize), let text = String(data: data, encoding: .utf8)
+            guard let data = await har(for: requests, sanitize: sanitize), let text = String(
+                data: data,
+                encoding: .utf8
+            )
             else { return }
             Self.copy(text)
         }
@@ -763,8 +826,11 @@ final class DeveloperNetworkTools: ObservableObject {
         }
     }
 
-    func copyAll(_ requests: [DeveloperToolsSession.Request], separator: String,
-                 as format: @escaping (DeveloperRequestDetails) -> String) {
+    func copyAll(
+        _ requests: [DeveloperToolsSession.Request],
+        separator: String,
+        as format: @escaping (DeveloperRequestDetails) -> String
+    ) {
         Task {
             var commands: [String] = []
             for request in requests where !request.url.hasPrefix("blob:") {
@@ -787,14 +853,21 @@ final class DeveloperNetworkTools: ObservableObject {
     /// as Replay XHR does.
     func replay(_ request: DeveloperToolsSession.Request) {
         Task {
-            guard let session, let web = session.web, let details = await session.requestDetails(request.id) else { return }
+            guard
+                let session,
+                let web = session.web,
+                let details = await session.requestDetails(request.id) else { return }
             let options = DeveloperRequestCopy.replayOptions(details)
             do {
-                _ = try await web.callAsyncJavaScript("""
+                _ = try await web.callAsyncJavaScript(
+                    """
                     try { await fetch(url, options); } catch {}
                     return true;
-                    """, arguments: ["url": details.url, "options": options], in: nil,
-                    contentWorld: DevHost.world)
+                    """,
+                    arguments: ["url": details.url, "options": options],
+                    in: nil,
+                    contentWorld: DevHost.world
+                )
             } catch {
                 message = error.localizedDescription
             }
@@ -803,8 +876,11 @@ final class DeveloperNetworkTools: ObservableObject {
 
     func clearBrowserCache() {
         confirm("Are you sure you want to clear browser cache?") { store in
-            await store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
-                                             WKWebsiteDataTypeFetchCache], modifiedSince: .distantPast)
+            await store.removeData(ofTypes: [
+                WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeFetchCache,
+            ], modifiedSince: .distantPast)
         }
     }
 

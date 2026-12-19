@@ -152,8 +152,12 @@ private final class PillPanel: NSPanel {
 
     init(indicator: RecordingIndicator) {
         content = NSHostingView(rootView: PillView(indicator: indicator))
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 40),
-                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 40),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true
+        )
         isFloatingPanel = true
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -188,7 +192,10 @@ private final class PillPanel: NSPanel {
         let area = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = NSRect(x: area.midX - size.width / 2, y: area.minY + 24, width: size.width, height: size.height)
         content.frame = NSRect(origin: .zero, size: size)
-        if isVisible { setFrame(NSRect(origin: self.frame.origin, size: size), display: true) } else { setFrame(frame, display: false) }
+        if isVisible { setFrame(NSRect(origin: self.frame.origin, size: size), display: true) } else { setFrame(
+            frame,
+            display: false
+        ) }
     }
 }
 
@@ -205,11 +212,13 @@ struct PillView: View {
                     Circle()
                         .fill(Color(nsColor: .systemRed))
                         .frame(width: 7, height: 7)
-                    (Text(line.name).font(.system(size: 12.5, weight: .semibold))
-                        + Text(" \(line.what)").font(.system(size: 12.5)))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .fixedSize()
+                    (
+                        Text(line.name).font(.system(size: 12.5, weight: .semibold))
+                            + Text(" \(line.what)").font(.system(size: 12.5))
+                    )
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .fixedSize()
                     Spacer(minLength: 12)
                     Button { indicator.stop(line.id) } label: {
                         Text("Stop")

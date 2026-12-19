@@ -91,8 +91,10 @@ enum SessionImport {
         var file = Cursor(data)
         // The magic, then a version this reads: 1, or 3 with its marker.
         // Anything else — an encrypted file among them — is none to bring.
-        guard file.bytes(4) == Array("SNSS".utf8), let version = file.i32(),
-              version == 1 || version == 3
+        guard
+            file.bytes(4) == Array("SNSS".utf8),
+            let version = file.i32(),
+            version == 1 || version == 3
         else { return Snapshot() }
 
         var windowOf: [Int32: Int32] = [:]
@@ -124,8 +126,12 @@ enum SessionImport {
         }
 
         while file.left > 0 {
-            guard let size = file.u16(), size >= 1, file.left >= Int(size),
-                  let id = file.u8(), let body = file.bytes(Int(size) - 1)
+            guard
+                let size = file.u16(),
+                size >= 1,
+                file.left >= Int(size),
+                let id = file.u8(),
+                let body = file.bytes(Int(size) - 1)
             else { break }
             var frame = Cursor(Data(body))
             switch Command(rawValue: id) {
@@ -146,8 +152,12 @@ enum SessionImport {
                 // A pickle: its size, the tab, the entry's index, its
                 // address, its title, then the page's own state, not needed.
                 frame.skip(4)
-                if let tab = frame.i32(), let index = frame.i32(),
-                   let url = frame.utf8(), let title = frame.utf16() {
+                if
+                    let tab = frame.i32(),
+                    let index = frame.i32(),
+                    let url = frame.utf8(),
+                    let title = frame.utf16()
+                {
                     entries[tab, default: [:]][index] = (url, title)
                     note(tab)
                 }
@@ -177,8 +187,14 @@ enum SessionImport {
                 // Entries [index, index + count) are gone, and the ones after
                 // them move down by count, as Chromium does. Only the entries
                 // there are are looked at, whatever count the file says.
-                if let tab = frame.i32(), let index = frame.i32(), let count = frame.i32(),
-                   index >= 0, count > 0, let navs = entries[tab] {
+                if
+                    let tab = frame.i32(),
+                    let index = frame.i32(),
+                    let count = frame.i32(),
+                    index >= 0,
+                    count > 0,
+                    let navs = entries[tab]
+                {
                     let from = Int64(index), end = Int64(index) + Int64(count)
                     func moved(_ at: Int64) -> Int32? {
                         at < from ? Int32(at) : at >= end ? Int32(at - Int64(count)) : nil
@@ -228,13 +244,20 @@ enum SessionImport {
                 .compactMap { tab -> Tab? in
                     guard let navs = entries[tab], !navs.isEmpty else { return nil }
                     let at = selected[tab].flatMap { navs[$0] != nil ? $0 : nil } ?? navs.keys.max()
-                    guard let at, let entry = navs[at], let url = URL(string: entry.url),
-                          url.scheme == "http" || url.scheme == "https"
+                    guard
+                        let at,
+                        let entry = navs[at],
+                        let url = URL(string: entry.url),
+                        url.scheme == "http" || url.scheme == "https"
                     else { return nil }
                     // A pin is never in a group.
                     let pin = pinned.contains(tab)
-                    return Tab(url: url, title: titled(entry.title, for: url), pinned: pin,
-                               group: pin ? nil : tabGroup[tab])
+                    return Tab(
+                        url: url,
+                        title: titled(entry.title, for: url),
+                        pinned: pin,
+                        group: pin ? nil : tabGroup[tab]
+                    )
                 }
             if !tabs.isEmpty { snapshot.windows.append(tabs) }
         }
@@ -274,7 +297,7 @@ enum SessionImport {
 
         mutating func bytes(_ count: Int) -> [UInt8]? {
             guard count >= 0, left >= count else { return nil }
-            let out = [UInt8](data[at ..< at + count])
+            let out = [UInt8](data[at..<at + count])
             at += count
             return out
         }
@@ -286,7 +309,10 @@ enum SessionImport {
         mutating func u16() -> UInt16? { bytes(2).map { UInt16($0[0]) | UInt16($0[1]) << 8 } }
 
         mutating func i32() -> Int32? {
-            bytes(4).map { Int32(bitPattern: UInt32($0[0]) | UInt32($0[1]) << 8 | UInt32($0[2]) << 16 | UInt32($0[3]) << 24) }
+            bytes(4)
+                .map {
+                    Int32(bitPattern: UInt32($0[0]) | UInt32($0[1]) << 8 | UInt32($0[2]) << 16 | UInt32($0[3]) << 24)
+                }
         }
 
         mutating func u64() -> UInt64? {
@@ -303,7 +329,11 @@ enum SessionImport {
         /// A pickle string16: a unit count, UTF-16LE, padding to four. A lone
         /// surrogate becomes the replacement character.
         mutating func utf16() -> String? {
-            guard let count = i32(), count >= 0, Int(count) * 2 <= left, let bytes = bytes(Int(count) * 2) else { return nil }
+            guard
+                let count = i32(),
+                count >= 0,
+                Int(count) * 2 <= left,
+                let bytes = bytes(Int(count) * 2) else { return nil }
             skip((4 - (Int(count) * 2) % 4) % 4)
             let units = stride(from: 0, to: bytes.count, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }
             return String(decoding: units, as: UTF16.self)
@@ -333,13 +363,19 @@ extension Chromium {
     /// profile, through the same checked read as every other import file:
     /// a regular file, no link followed, inside the browser's folder.
     private static func sessionData(in folder: URL, source: Source) -> Data? {
-        if let dir = source.file("Sessions", in: folder),
-           let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) {
+        if
+            let dir = source.file("Sessions", in: folder),
+            let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path)
+        {
             let newest = names.filter { $0.hasPrefix("Session_") }
                 .compactMap { name -> (name: String, date: Date)? in
-                    guard let file = source.file("Sessions/\(name)", in: folder),
-                          let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey]),
-                          values.isRegularFile == true
+                    guard
+                        let file = source.file("Sessions/\(name)", in: folder),
+                        let values = try? file.resourceValues(forKeys: [
+                            .isRegularFileKey,
+                            .contentModificationDateKey,
+                        ]),
+                        values.isRegularFile == true
                     else { return nil }
                     return (name, values.contentModificationDate ?? .distantPast)
                 }

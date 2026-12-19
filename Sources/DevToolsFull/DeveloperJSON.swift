@@ -133,7 +133,11 @@ enum DeveloperFormat {
     /// Milliseconds with a tenth (two under 10 ms, `fine`), as the request
     /// timing rows write them.
     static func milliseconds(_ milliseconds: Double, fine: Bool = false) -> String {
-        milliseconds.formatted(.number.precision(.fractionLength(milliseconds < 10 && milliseconds > 0 ? (fine ? 2 : 1) : (fine ? 1 : 0)))) + " ms"
+        milliseconds
+            .formatted(
+                .number
+                    .precision(.fractionLength(milliseconds < 10 && milliseconds > 0 ? (fine ? 2 : 1) : (fine ? 1 : 0)))
+            ) + " ms"
     }
 
     /// A long span: ms, s, min, hrs, days (a cookie's lifetime).

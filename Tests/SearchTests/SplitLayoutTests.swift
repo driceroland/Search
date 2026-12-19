@@ -124,10 +124,16 @@ final class SplitLayoutTests: XCTestCase {
         XCTAssertEqual(laid.pages[1], CGRect(x: 505, y: 0, width: 495, height: 295), "top right")
         XCTAssertEqual(laid.pages[2], CGRect(x: 505, y: 305, width: 495, height: 295), "bottom right")
         XCTAssertEqual(laid.seams.count, 2)
-        XCTAssertEqual(laid.seams.first { !$0.upright }?.frame, CGRect(x: 505, y: 295, width: 495, height: 10),
-                       "a divider lying down between the two on the right, as wide as their column")
-        XCTAssertEqual(laid.seams.first { $0.upright }?.frame, CGRect(x: 495, y: 0, width: 10, height: 600),
-                       "and one upright the whole height")
+        XCTAssertEqual(
+            laid.seams.first { !$0.upright }?.frame,
+            CGRect(x: 505, y: 295, width: 495, height: 10),
+            "a divider lying down between the two on the right, as wide as their column"
+        )
+        XCTAssertEqual(
+            laid.seams.first { $0.upright }?.frame,
+            CGRect(x: 495, y: 0, width: 10, height: 600),
+            "and one upright the whole height"
+        )
     }
 
     func testFourInASquare() {
@@ -135,8 +141,10 @@ final class SplitLayoutTests: XCTestCase {
         let split = TabSplit(tabs: ids, axis: .vertical, lanes: [2, 2])
         let laid = split.geometry(in: size, gutter: 0)
         XCTAssertEqual(laid.pages, [
-            CGRect(x: 0, y: 0, width: 500, height: 300), CGRect(x: 500, y: 0, width: 500, height: 300),
-            CGRect(x: 0, y: 300, width: 500, height: 300), CGRect(x: 500, y: 300, width: 500, height: 300),
+            CGRect(x: 0, y: 0, width: 500, height: 300),
+            CGRect(x: 500, y: 0, width: 500, height: 300),
+            CGRect(x: 0, y: 300, width: 500, height: 300),
+            CGRect(x: 500, y: 300, width: 500, height: 300),
         ])
         XCTAssertEqual(laid.seams.count, 3)
     }
@@ -148,8 +156,10 @@ final class SplitLayoutTests: XCTestCase {
         XCTAssertEqual(laid.pages[2].height, 160, accuracy: 0.5)
         XCTAssertEqual(laid.pages[1].height, 440, accuracy: 0.5)
         XCTAssertTrue(split.fits(in: size, gutter: 7, least: CGSize(width: 250, height: 160)))
-        XCTAssertFalse(split.fits(in: CGSize(width: 1000, height: 300), gutter: 7, least: CGSize(width: 250, height: 160)),
-                       "two stacked need twice the least height")
+        XCTAssertFalse(
+            split.fits(in: CGSize(width: 1000, height: 300), gutter: 7, least: CGSize(width: 250, height: 160)),
+            "two stacked need twice the least height"
+        )
     }
 
     // MARK: - where a carried tab goes
@@ -162,12 +172,18 @@ final class SplitLayoutTests: XCTestCase {
         XCTAssertEqual(TabDrag.edge(at: CGPoint(x: 20, y: 400), in: frame), .left)
         XCTAssertEqual(TabDrag.edge(at: CGPoint(x: 980, y: 400), in: frame), .right)
         XCTAssertNil(TabDrag.edge(at: CGPoint(x: 500, y: 400), in: frame), "the middle splits nothing")
-        XCTAssertEqual(TabDrag.edge(at: CGPoint(x: 10, y: 790), in: frame), .left,
-                       "in a corner, the side it is less far into for its width")
+        XCTAssertEqual(
+            TabDrag.edge(at: CGPoint(x: 10, y: 790), in: frame),
+            .left,
+            "in a corner, the side it is less far into for its width"
+        )
         XCTAssertEqual(TabDrag.edge(at: CGPoint(x: 300, y: 795), in: frame), .top)
         XCTAssertNil(TabDrag.edge(at: CGPoint(x: 500, y: 790), in: frame, stacks: false), "too short to stack")
-        XCTAssertEqual(TabDrag.edge(at: CGPoint(x: 500, y: 800 - 64 - 30), in: frame, shown: .top), .top,
-                       "the side shown keeps a little more")
+        XCTAssertEqual(
+            TabDrag.edge(at: CGPoint(x: 500, y: 800 - 64 - 30), in: frame, shown: .top),
+            .top,
+            "the side shown keeps a little more"
+        )
     }
 
     // MARK: - in a window
@@ -232,8 +248,13 @@ final class SplitLayoutTests: XCTestCase {
             let read = try JSONDecoder().decode(Session.Split.self, from: JSONEncoder().encode(saved))
             XCTAssertEqual(read.lanes, [1, 2])
             XCTAssertEqual(read.across, [1, 0.5, 0.5])
-            let back = TabSplit(tabs: [t[1], t[2], t[3]].map(\.id), axis: read.axis, sizes: read.sizes,
-                                lanes: read.lanes, across: read.across)
+            let back = TabSplit(
+                tabs: [t[1], t[2], t[3]].map(\.id),
+                axis: read.axis,
+                sizes: read.sizes,
+                lanes: read.lanes,
+                across: read.across
+            )
             XCTAssertEqual(back.lanes, [1, 2])
         }
     }
@@ -272,7 +293,9 @@ final class SplitLayoutTests: XCTestCase {
     func testAPinnedSplitIsOneSquareWithEachPagesIcon() throws {
         try withBrowser { browser, t in
             let rows = browser.prefs.listsPins, column = browser.prefs.sidebar
-            defer { browser.prefs.listsPins = rows; browser.prefs.sidebar = column }
+            defer { browser.prefs.listsPins = rows
+                browser.prefs.sidebar = column
+            }
             browser.prefs.listsPins = false
             browser.prefs.sidebar = true
             browser.pin(t[0])
@@ -281,7 +304,11 @@ final class SplitLayoutTests: XCTestCase {
             XCTAssertNotNil(t[1].pin)
             XCTAssertNotNil(t[2].pin)
             XCTAssertNotNil(browser.split(for: t[1]), "still a split")
-            XCTAssertEqual(browser.squarePins.map(\.id), [t[0].id, t[1].id], "one square for the split, at its first page")
+            XCTAssertEqual(
+                browser.squarePins.map(\.id),
+                [t[0].id, t[1].id],
+                "one square for the split, at its first page"
+            )
             XCTAssertEqual(browser.listedPins.map(\.id), [], "no row")
         }
     }
@@ -351,8 +378,10 @@ final class SplitLayoutTests: XCTestCase {
         XCTAssertEqual(both.tabs, [a, b, c])
         XCTAssertNil(TabSplit.combine(TabSplit(tabs: [a, b, c]), TabSplit(tabs: [b, d]), on: .left), "a page in both")
         XCTAssertNil(TabSplit.combine(TabSplit(tabs: [a, b, c]), TabSplit(tabs: [d, UUID()]), on: .left), "five")
-        XCTAssertNil(TabSplit.combine(TabSplit(tabs: [a, b, c], lanes: [1, 2]), TabSplit(tabs: [d]), on: .top),
-                     "three deep")
+        XCTAssertNil(
+            TabSplit.combine(TabSplit(tabs: [a, b, c], lanes: [1, 2]), TabSplit(tabs: [d]), on: .top),
+            "three deep"
+        )
     }
 
     func testASplitCarriedOntoAPageBringsAllItsPages() throws {
@@ -361,7 +390,11 @@ final class SplitLayoutTests: XCTestCase {
             XCTAssertEqual(browser.groupDropSides(t[2], onto: t[3]), Set(TabSplit.Edge.allCases))
             browser.dropGroup(t[2], onto: t[3], on: .left)
             let split = try XCTUnwrap(browser.split(for: t[3]))
-            XCTAssertEqual(split.tabs, [t[1], t[2], t[3]].map(\.id), "both carried, on the page's left, none left behind")
+            XCTAssertEqual(
+                split.tabs,
+                [t[1], t[2], t[3]].map(\.id),
+                "both carried, on the page's left, none left behind"
+            )
             XCTAssertTrue(split.isRow)
             XCTAssertEqual(browser.splits.count, 1, "one split, not two")
             XCTAssertTrue(browser.visibleTabIDs.isSuperset(of: [t[1], t[2], t[3]].map(\.id)), "all three on screen")

@@ -44,7 +44,10 @@ final class TabGroupWindowShimTests: XCTestCase {
     }
 
     private func settle(_ js: JSContext, _ expression: String) -> String? {
-        js.evaluateScript("globalThis.out = undefined; (\(expression)).then((v) => { out = JSON.stringify(v); }, (e) => { out = 'error:' + e; });")
+        js
+            .evaluateScript(
+                "globalThis.out = undefined; (\(expression)).then((v) => { out = JSON.stringify(v); }, (e) => { out = 'error:' + e; });"
+            )
         for _ in 0..<60 { js.evaluateScript("void 0") }
         XCTAssertNil(js.exception?.toString())
         return js.evaluateScript("out")?.toString()
@@ -59,7 +62,10 @@ final class TabGroupWindowShimTests: XCTestCase {
     func testQueryAndUpdateNameItToo() throws {
         let js = try page()
         XCTAssertTrue(try XCTUnwrap(settle(js, "chrome.tabGroups.query({})")).contains(#""windowId":42"#))
-        XCTAssertTrue(try XCTUnwrap(settle(js, #"chrome.tabGroups.update(555, { title: "Claude" })"#)).contains(#""windowId":42"#))
+        XCTAssertTrue(
+            try XCTUnwrap(settle(js, #"chrome.tabGroups.update(555, { title: "Claude" })"#))
+                .contains(#""windowId":42"#)
+        )
     }
 
     func testCallbackFormGetsItAsWell() throws {

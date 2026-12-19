@@ -145,8 +145,10 @@ struct LinkBubble: View {
                             .background(Palette.ground, in: Capsule())
                             .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
-                            .frame(maxWidth: min(space.size.width * 0.6, 640),
-                                   alignment: status.onRight ? .trailing : .leading)
+                            .frame(
+                                maxWidth: min(space.size.width * 0.6, 640),
+                                alignment: status.onRight ? .trailing : .leading
+                            )
                         if !status.onRight { Spacer(minLength: 0) }
                     }
                     .padding(.leading, 10 + leadingRoom)

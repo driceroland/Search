@@ -11,23 +11,35 @@ import XCTest
 final class ReaderGuessTests: XCTestCase {
     private var server: LocalPageServer!
     private static let html = "text/html; charset=utf-8"
-    private static let prose = String(repeating: "<p>" + String(repeating: "Words to read here. ", count: 20) + "</p>", count: 4)
+    private static let prose = String(
+        repeating: "<p>" + String(repeating: "Words to read here. ", count: 20) + "</p>",
+        count: 4
+    )
     private static let photo = "<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450'><rect width='800' height='450' fill='#888'/></svg>"
     /// An article that cites its sources, as #757's does: a citation in every
     /// paragraph. Its link text is a fifteenth of it, so it is prose.
-    private static let cited = String(repeating: "<p>" + String(repeating: "Words to read here. ", count: 15)
-        + "<a href=\"/source\">a source worth reading</a></p>", count: 36)
+    private static let cited = String(
+        repeating: "<p>" + String(repeating: "Words to read here. ", count: 15)
+            + "<a href=\"/source\">a source worth reading</a></p>",
+        count: 36
+    )
     /// The box of plain paragraphs beside it, which held no link at all and
     /// so won the guess while links were counted rather than weighed.
-    private static let beside = String(repeating: "<p>" + String(repeating: "A summary line. ", count: 15) + "</p>", count: 4)
+    private static let beside = String(
+        repeating: "<p>" + String(repeating: "A summary line. ", count: 15) + "</p>",
+        count: 4
+    )
     /// A dozen short comments, each opened by the name of whoever left it.
     private static let comments = (0..<12).map {
         "<p><a href=\"/u/\($0)\">someone\($0)</a> " + String(repeating: "A short remark about it. ", count: 3) + "</p>"
     }.joined()
     /// A rail of related articles: paragraphs that are almost all link, which
     /// is what the penalty is there for.
-    private static let rail = String(repeating: "<p><a href=\"/related\">"
-        + String(repeating: "Related article headline. ", count: 8) + "</a></p>", count: 3)
+    private static let rail = String(
+        repeating: "<p><a href=\"/related\">"
+            + String(repeating: "Related article headline. ", count: 8) + "</a></p>",
+        count: 3
+    )
 
     override func setUp() async throws {
         try await super.setUp()
@@ -100,8 +112,11 @@ final class ReaderGuessTests: XCTestCase {
         var pictures = Array.prototype.map.call(reader.querySelectorAll('img'), function (i) { return i.alt; });
         return { frames: frames, pictures: pictures, topper: !!reader.querySelector('.topper') };
         """) as? [String: Any]
-        XCTAssertEqual(found?["frames"] as? [String], ["about:blank#flourish-chart|office-chart|300px"],
-                       "a chart maker's frame stays at its height; a frame in a figure from elsewhere goes")
+        XCTAssertEqual(
+            found?["frames"] as? [String],
+            ["about:blank#flourish-chart|office-chart|300px"],
+            "a chart maker's frame stays at its height; a frame in a figure from elsewhere goes"
+        )
         XCTAssertEqual(found?["pictures"] as? [String], ["Opening"], "the opening photo, and nothing from the footer")
         XCTAssertEqual(found?["topper"] as? Bool, false, "the topper's class goes with it")
     }
@@ -151,7 +166,11 @@ final class ReaderGuessTests: XCTestCase {
         };
         """) as? [String: Any]
         XCTAssertEqual(found?["ending"] as? Bool, true, "the article comes whole, down to its last paragraph")
-        XCTAssertGreaterThanOrEqual(found?["paragraphs"] as? Int ?? 0, 36, "every paragraph of it, not the box beside it")
+        XCTAssertGreaterThanOrEqual(
+            found?["paragraphs"] as? Int ?? 0,
+            36,
+            "every paragraph of it, not the box beside it"
+        )
         XCTAssertEqual(found?["rail"] as? Bool, false, "and the rail of related articles still stays out")
     }
 
@@ -181,10 +200,16 @@ final class ReaderGuessTests: XCTestCase {
     /// and the article's own repeated headline goes.
     func testTheLookIsLightUnlessAskedForDark() async throws {
         let light = try await read("/ft")
-        let plain = try await call(light, "return [document.documentElement.getAttribute('data-office-look'), getComputedStyle(document.body).backgroundColor];") as? [String]
+        let plain = try await call(
+            light,
+            "return [document.documentElement.getAttribute('data-office-look'), getComputedStyle(document.body).backgroundColor];"
+        ) as? [String]
         XCTAssertEqual(plain, ["light", "rgb(255, 255, 255)"])
         let dark = try await read("/ft", look: "dark")
-        let shown = try await call(dark, "return [document.documentElement.getAttribute('data-office-look'), getComputedStyle(document.body).backgroundColor, document.querySelectorAll('#office-reader h1').length];") as? [Any]
+        let shown = try await call(
+            dark,
+            "return [document.documentElement.getAttribute('data-office-look'), getComputedStyle(document.body).backgroundColor, document.querySelectorAll('#office-reader h1').length];"
+        ) as? [Any]
         XCTAssertEqual(shown?[0] as? String, "dark")
         XCTAssertEqual(shown?[1] as? String, "rgb(28, 28, 28)")
         XCTAssertEqual(shown?[2] as? Int, 1)
@@ -210,8 +235,12 @@ final class ReaderGuessTests: XCTestCase {
         return web
     }
 
-    private func call(_ web: WKWebView, _ body: String, _ arguments: [String: Any] = [:],
-                      world: WKContentWorld = .page) async throws -> Any? {
+    private func call(
+        _ web: WKWebView,
+        _ body: String,
+        _ arguments: [String: Any] = [:],
+        world: WKContentWorld = .page
+    ) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
             web.callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { (result: Result<Any, Error>) in
                 continuation.resume(with: result.map { $0 is NSNull ? nil : $0 })
@@ -240,7 +269,11 @@ final class ReaderGuessTests: XCTestCase {
             continuation = nil
         }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
             done = true
             continuation?.resume(throwing: error)
             continuation = nil

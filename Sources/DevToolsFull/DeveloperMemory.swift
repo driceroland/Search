@@ -167,8 +167,14 @@ struct DeveloperHeapSnapshot: Sendable {
         let graph = DeveloperHeapGraph(count: count, from: from, to: to)
         let (dominators, postorder) = graph.dominators(root: root)
         let retained = Self.retainedSizes(sizes: sizes, dominators: dominators, order: postorder, root: root)
-        let summary = Self.summarize(classIndexes: classes, names: names, sizes: sizes,
-                                     retained: retained, dominators: dominators, root: root)
+        let summary = Self.summarize(
+            classIndexes: classes,
+            names: names,
+            sizes: sizes,
+            retained: retained,
+            dominators: dominators,
+            root: root
+        )
 
         self.timestamp = timestamp
         self.ids = ids
@@ -208,8 +214,15 @@ struct DeveloperHeapSnapshot: Sendable {
     /// Count, shallow and retained size per class. As in Chrome, a class's
     /// retained size counts an object only when no object of the same class
     /// dominates it, so nested instances aren't counted twice.
-    static func summarize(classIndexes: [Int], names: [String], sizes: [Int], retained: [Int],
-                          dominators: [Int], root: Int, including: [Bool]? = nil) -> ([DeveloperHeapClass], [[Int]]) {
+    static func summarize(
+        classIndexes: [Int],
+        names: [String],
+        sizes: [Int],
+        retained: [Int],
+        dominators: [Int],
+        root: Int,
+        including: [Bool]? = nil
+    ) -> ([DeveloperHeapClass], [[Int]]) {
         let count = classIndexes.count
         var counts = [Int](repeating: 0, count: names.count)
         var shallow = [Int](repeating: 0, count: names.count)
@@ -253,8 +266,13 @@ struct DeveloperHeapSnapshot: Sendable {
 
         var rows: [DeveloperHeapClass] = []
         for index in names.indices where counts[index] > 0 {
-            rows.append(DeveloperHeapClass(name: names[index], index: index, count: counts[index],
-                                           shallowSize: shallow[index], retainedSize: classRetained[index]))
+            rows.append(DeveloperHeapClass(
+                name: names[index],
+                index: index,
+                count: counts[index],
+                shallowSize: shallow[index],
+                retainedSize: classRetained[index]
+            ))
             instances[index].sort { retained[$0] != retained[$1] ? retained[$0] > retained[$1] : $0 < $1 }
         }
         return (rows, instances)
@@ -291,8 +309,12 @@ struct DeveloperHeapSnapshot: Sendable {
         return (retainerOffsets[node]..<retainerOffsets[node + 1]).map { edge in
             let owner = retainerNodes[edge]
             let distance = distances[owner]
-            return DeveloperHeapRetainer(id: edge, node: owner, label: edgeLabel(retainerLabels[edge]),
-                                         distance: distance < 0 ? nil : distance)
+            return DeveloperHeapRetainer(
+                id: edge,
+                node: owner,
+                label: edgeLabel(retainerLabels[edge]),
+                distance: distance < 0 ? nil : distance
+            )
         }.sorted {
             let lhs = $0.distance ?? Int.max, rhs = $1.distance ?? Int.max
             return lhs == rhs ? $0.id < $1.id : lhs < rhs
@@ -311,8 +333,12 @@ struct DeveloperHeapSnapshot: Sendable {
         return (childOffsets[node]..<childOffsets[node + 1]).map { edge in
             let target = childNodes[edge]
             let distance = distances[target]
-            return DeveloperHeapRetainer(id: edge, node: target, label: edgeLabel(childLabels[edge]),
-                                         distance: distance < 0 ? nil : distance)
+            return DeveloperHeapRetainer(
+                id: edge,
+                node: target,
+                label: edgeLabel(childLabels[edge]),
+                distance: distance < 0 ? nil : distance
+            )
         }.sorted {
             let lhs = retained[$0.node], rhs = retained[$1.node]
             return lhs == rhs ? $0.id < $1.id : lhs > rhs
@@ -371,33 +397,65 @@ struct DeveloperHeapSnapshot: Sendable {
     /// references follow it, at most `limits[path]` (or a page) of them,
     /// then a "Show more" row. A row's id is its path of edges from
     /// `node`, so an object reached two ways gets two rows.
-    func retainerRows(of node: Int, expanded: Set<String>, limits: [String: Int] = [:],
-                      pageSize: Int = Self.retainerPageSize,
-                      retainers: (Int) -> [DeveloperHeapRetainer]) -> [DeveloperHeapRetainerRow] {
+    func retainerRows(
+        of node: Int,
+        expanded: Set<String>,
+        limits: [String: Int] = [:],
+        pageSize: Int = Self.retainerPageSize,
+        retainers: (Int) -> [DeveloperHeapRetainer]
+    ) -> [DeveloperHeapRetainerRow] {
         var rows: [DeveloperHeapRetainerRow] = []
-        appendReferenceRows(of: node, path: "", ancestors: [node], depth: 0, expanded: expanded,
-                            limits: limits, pageSize: pageSize, references: retainers,
-                            canExpand: { self.hasRetainers($0) }, into: &rows)
+        appendReferenceRows(
+            of: node,
+            path: "",
+            ancestors: [node],
+            depth: 0,
+            expanded: expanded,
+            limits: limits,
+            pageSize: pageSize,
+            references: retainers,
+            canExpand: { self.hasRetainers($0) },
+            into: &rows
+        )
         return rows
     }
 
     /// Containment, flattened the same way: from the GC roots down through
     /// what each object holds, a page of references per open branch.
-    func containmentRows(expanded: Set<String>, limits: [String: Int] = [:],
-                         pageSize: Int = Self.retainerPageSize,
-                         children: (Int) -> [DeveloperHeapRetainer]) -> [DeveloperHeapRetainerRow] {
+    func containmentRows(
+        expanded: Set<String>,
+        limits: [String: Int] = [:],
+        pageSize: Int = Self.retainerPageSize,
+        children: (Int) -> [DeveloperHeapRetainer]
+    ) -> [DeveloperHeapRetainerRow] {
         var rows: [DeveloperHeapRetainerRow] = []
-        appendReferenceRows(of: root, path: "", ancestors: [root], depth: 0, expanded: expanded,
-                            limits: limits, pageSize: pageSize, references: children,
-                            canExpand: { self.hasChildren($0) }, into: &rows)
+        appendReferenceRows(
+            of: root,
+            path: "",
+            ancestors: [root],
+            depth: 0,
+            expanded: expanded,
+            limits: limits,
+            pageSize: pageSize,
+            references: children,
+            canExpand: { self.hasChildren($0) },
+            into: &rows
+        )
         return rows
     }
 
-    private func appendReferenceRows(of node: Int, path: String, ancestors: Set<Int>, depth: Int,
-                                     expanded: Set<String>, limits: [String: Int], pageSize: Int,
-                                     references next: (Int) -> [DeveloperHeapRetainer],
-                                     canExpand: (Int) -> Bool,
-                                     into rows: inout [DeveloperHeapRetainerRow]) {
+    private func appendReferenceRows(
+        of node: Int,
+        path: String,
+        ancestors: Set<Int>,
+        depth: Int,
+        expanded: Set<String>,
+        limits: [String: Int],
+        pageSize: Int,
+        references next: (Int) -> [DeveloperHeapRetainer],
+        canExpand: (Int) -> Bool,
+        into rows: inout [DeveloperHeapRetainerRow]
+    ) {
         let references = next(node)
         let limit = limits[path] ?? pageSize
         for reference in references.prefix(limit) {
@@ -405,18 +463,40 @@ struct DeveloperHeapSnapshot: Sendable {
             let other = reference.node
             let expandable = !ancestors.contains(other) && canExpand(other)
             let open = expandable && expanded.contains(id)
-            rows.append(DeveloperHeapRetainerRow(id: id, parent: path, depth: depth, reference: reference,
-                                                 expandable: expandable, expanded: open, remaining: 0))
+            rows.append(DeveloperHeapRetainerRow(
+                id: id,
+                parent: path,
+                depth: depth,
+                reference: reference,
+                expandable: expandable,
+                expanded: open,
+                remaining: 0
+            ))
             if open {
-                appendReferenceRows(of: other, path: id, ancestors: ancestors.union([other]), depth: depth + 1,
-                                    expanded: expanded, limits: limits, pageSize: pageSize,
-                                    references: next, canExpand: canExpand, into: &rows)
+                appendReferenceRows(
+                    of: other,
+                    path: id,
+                    ancestors: ancestors.union([other]),
+                    depth: depth + 1,
+                    expanded: expanded,
+                    limits: limits,
+                    pageSize: pageSize,
+                    references: next,
+                    canExpand: canExpand,
+                    into: &rows
+                )
             }
         }
         if references.count > limit {
-            rows.append(DeveloperHeapRetainerRow(id: path + "/more", parent: path, depth: depth, reference: nil,
-                                                 expandable: false, expanded: false,
-                                                 remaining: references.count - limit))
+            rows.append(DeveloperHeapRetainerRow(
+                id: path + "/more",
+                parent: path,
+                depth: depth,
+                reference: nil,
+                expandable: false,
+                expanded: false,
+                remaining: references.count - limit
+            ))
         }
     }
 
@@ -424,15 +504,24 @@ struct DeveloperHeapSnapshot: Sendable {
     /// in `range`, for "Objects allocated between…".
     func allocated(in range: DeveloperHeapIDRange) -> DeveloperHeapGrouping {
         let including = ids.map { range.contains($0) }
-        let (classes, instances) = Self.summarize(classIndexes: classIndexes, names: classNames, sizes: sizes,
-                                                  retained: retained, dominators: dominators, root: root,
-                                                  including: including)
+        let (classes, instances) = Self.summarize(
+            classIndexes: classIndexes,
+            names: classNames,
+            sizes: sizes,
+            retained: retained,
+            dominators: dominators,
+            root: root,
+            including: including
+        )
         return DeveloperHeapGrouping(classes: classes, instances: instances)
     }
 
     /// The summary for a class filter, sorted as the table's header says.
-    func summary(filter: String = "", sort: DeveloperHeapSort = DeveloperHeapSort(),
-                 groups: [DeveloperHeapClass]? = nil) -> [DeveloperHeapClass] {
+    func summary(
+        filter: String = "",
+        sort: DeveloperHeapSort = DeveloperHeapSort(),
+        groups: [DeveloperHeapClass]? = nil
+    ) -> [DeveloperHeapClass] {
         let classes = groups ?? classes
         let query = filter.trimmingCharacters(in: .whitespaces)
         let rows = query.isEmpty ? classes : classes.filter { $0.name.localizedCaseInsensitiveContains(query) }
@@ -440,8 +529,11 @@ struct DeveloperHeapSnapshot: Sendable {
     }
 
     /// A class's objects, sorted as the summary is.
-    func instances(of classIndex: Int, sort: DeveloperHeapSort = DeveloperHeapSort(),
-                   in groups: [[Int]]? = nil) -> [Int] {
+    func instances(
+        of classIndex: Int,
+        sort: DeveloperHeapSort = DeveloperHeapSort(),
+        in groups: [[Int]]? = nil
+    ) -> [Int] {
         let instances = groups ?? instances
         guard instances.indices.contains(classIndex) else { return [] }
         let nodes = instances[classIndex]
@@ -449,7 +541,12 @@ struct DeveloperHeapSnapshot: Sendable {
         case .retained where !sort.ascending: return nodes
         case .retained: return Array(nodes.reversed())
         case .shallow:
-            return nodes.sorted { sizes[$0] != sizes[$1] ? (sort.ascending ? sizes[$0] < sizes[$1] : sizes[$0] > sizes[$1]) : ids[$0] < ids[$1] }
+            return nodes
+                .sorted {
+                    sizes[$0] != sizes[$1] ? (sort.ascending ? sizes[$0] < sizes[$1] : sizes[$0] > sizes[$1]) :
+                        ids[$0] <
+                        ids[$1]
+                }
         case .name, .count:
             return nodes.sorted { sort.ascending ? ids[$0] < ids[$1] : ids[$0] > ids[$1] }
         }
@@ -509,8 +606,13 @@ struct DeveloperHeapAllocationProfile: Sendable {
         self.collections = collections
         let new = end.ids.map { start.indexByID[$0] == nil }
         (classes, instances) = DeveloperHeapSnapshot.summarize(
-            classIndexes: end.classIndexes, names: end.classNames, sizes: end.sizes,
-            retained: end.retained, dominators: end.dominators, root: end.root, including: new
+            classIndexes: end.classIndexes,
+            names: end.classNames,
+            sizes: end.sizes,
+            retained: end.retained,
+            dominators: end.dominators,
+            root: end.root,
+            including: new
         )
     }
 
@@ -532,8 +634,11 @@ struct DeveloperHeapAllocationProfile: Sendable {
             }
         }
         return collections.map { event in
-            Mark(offset: min(1, max(0, (event.start - origin) / span)),
-                 width: min(1, max(0, (event.end - event.start) / span)), full: event.full)
+            Mark(
+                offset: min(1, max(0, (event.start - origin) / span)),
+                width: min(1, max(0, (event.end - event.start) / span)),
+                full: event.full
+            )
         }
     }
 }
@@ -632,7 +737,9 @@ struct DeveloperHeapSort: Equatable, Sendable {
     /// starts from its usual order.
     mutating func toggle(_ column: Column) {
         if self.column == column { ascending.toggle() }
-        else { self.column = column; ascending = column == .name }
+        else { self.column = column
+            ascending = column == .name
+        }
     }
 
     func ordered(_ a: DeveloperHeapClass, _ b: DeveloperHeapClass) -> Bool {
@@ -659,7 +766,9 @@ struct DeveloperHeapDeltaSort: Equatable, Sendable {
 
     mutating func toggle(_ column: Column) {
         if self.column == column { ascending.toggle() }
-        else { self.column = column; ascending = column == .name }
+        else { self.column = column
+            ascending = column == .name
+        }
     }
 
     func sorted(_ rows: [DeveloperHeapDelta], filter: String = "") -> [DeveloperHeapDelta] {
@@ -865,8 +974,9 @@ final class DeveloperMemory: ObservableObject {
         let json: String
 
         init?(_ params: [String: Any]) {
-            guard let timestamp = params["timestamp"] as? Double,
-                  let json = params["snapshotData"] as? String else { return nil }
+            guard
+                let timestamp = params["timestamp"] as? Double,
+                let json = params["snapshotData"] as? String else { return nil }
             self.timestamp = timestamp
             self.json = json
         }
@@ -950,11 +1060,23 @@ final class DeveloperMemory: ObservableObject {
         }
     }
 
-    private func append(_ snapshot: DeveloperHeapSnapshot, allocations: DeveloperHeapAllocationProfile? = nil,
-                        generation: Int, json: String? = nil, fileName: String? = nil,
-                        detached: DeveloperHeapDetachedReport? = nil) {
-        let entry = Entry(id: next, snapshot: snapshot, allocations: allocations, objectGeneration: generation,
-                          json: json, fileName: fileName, detached: detached)
+    private func append(
+        _ snapshot: DeveloperHeapSnapshot,
+        allocations: DeveloperHeapAllocationProfile? = nil,
+        generation: Int,
+        json: String? = nil,
+        fileName: String? = nil,
+        detached: DeveloperHeapDetachedReport? = nil
+    ) {
+        let entry = Entry(
+            id: next,
+            snapshot: snapshot,
+            allocations: allocations,
+            objectGeneration: generation,
+            json: json,
+            fileName: fileName,
+            detached: detached
+        )
         next += 1
         snapshots.append(entry)
         selected = entry.id
@@ -991,8 +1113,11 @@ final class DeveloperMemory: ObservableObject {
                 progress = "Checking \(candidates.nodes.count.formatted()) DOM nodes…"
                 let probes = await probeDOMNodes(candidates.nodes, of: snapshot, session: session)
                 guard generation == objectGeneration else { throw ObjectActionError.stale }
-                let report = snapshot.detachedReport(probes: probes, checked: candidates.nodes.count,
-                                                     candidates: candidates.total)
+                let report = snapshot.detachedReport(
+                    probes: probes,
+                    checked: candidates.nodes.count,
+                    candidates: candidates.total
+                )
                 append(snapshot, generation: generation, json: json, detached: report)
             } catch {
                 message = error.localizedDescription
@@ -1002,8 +1127,11 @@ final class DeveloperMemory: ObservableObject {
 
     /// The page's answer for each node it could resolve, a few at a time,
     /// all in one object group released at the end.
-    private func probeDOMNodes(_ nodes: [Int], of snapshot: DeveloperHeapSnapshot,
-                               session: DeveloperToolsSession) async -> [Int: DeveloperHeapDOMProbe] {
+    private func probeDOMNodes(
+        _ nodes: [Int],
+        of snapshot: DeveloperHeapSnapshot,
+        session: DeveloperToolsSession
+    ) async -> [Int: DeveloperHeapDOMProbe] {
         guard !nodes.isEmpty else { return [:] }
         let target = session.runtimeTargetID
         let group = "search-heap-detached-" + UUID().uuidString
@@ -1013,8 +1141,12 @@ final class DeveloperMemory: ObservableObject {
             Task { @MainActor in
                 while let node = queue.take() {
                     guard session.ready else { return }
-                    if let probe = await Self.probeDOMNode(heapID: ids[node], session: session,
-                                                           group: group, target: target) {
+                    if let probe = await Self.probeDOMNode(
+                        heapID: ids[node],
+                        session: session,
+                        group: group,
+                        target: target
+                    ) {
                         queue.found[node] = probe
                     }
                 }
@@ -1043,16 +1175,24 @@ final class DeveloperMemory: ObservableObject {
     }
 
     /// Nil when the object was collected since or isn't a node.
-    private static func probeDOMNode(heapID: Int, session: DeveloperToolsSession, group: String,
-                                     target: String?) async -> DeveloperHeapDOMProbe? {
-        guard let reply = try? await session.command("Heap.getRemoteObject", [
-            "heapObjectId": heapID, "objectGroup": group,
-        ], targetID: target),
+    private static func probeDOMNode(
+        heapID: Int,
+        session: DeveloperToolsSession,
+        group: String,
+        target: String?
+    ) async -> DeveloperHeapDOMProbe? {
+        guard
+            let reply = try? await session.command("Heap.getRemoteObject", [
+                "heapObjectId": heapID,
+                "objectGroup": group,
+            ], targetID: target),
             let object = reply["result"] as? [String: Any],
             let objectID = object["objectId"] as? String,
             let called = try? await session.command("Runtime.callFunctionOn", [
-                "objectId": objectID, "functionDeclaration": DeveloperHeapDOMProbe.function,
-                "returnByValue": true, "objectGroup": group,
+                "objectId": objectID,
+                "functionDeclaration": DeveloperHeapDOMProbe.function,
+                "returnByValue": true,
+                "objectGroup": group,
             ], targetID: target),
             called["wasThrown"] as? Bool != true
         else { return nil }
@@ -1108,8 +1248,11 @@ final class DeveloperMemory: ObservableObject {
 
     /// Each string's value, a few at a time; a string collected since the
     /// snapshot is left out.
-    private func probeStrings(_ nodes: [Int], of snapshot: DeveloperHeapSnapshot,
-                              session: DeveloperToolsSession) async -> [Int: String] {
+    private func probeStrings(
+        _ nodes: [Int],
+        of snapshot: DeveloperHeapSnapshot,
+        session: DeveloperToolsSession
+    ) async -> [Int: String] {
         guard !nodes.isEmpty else { return [:] }
         let queue = ProbeQueue<String>(nodes: nodes)
         let ids = snapshot.ids
@@ -1117,8 +1260,10 @@ final class DeveloperMemory: ObservableObject {
             Task { @MainActor in
                 while let node = queue.take() {
                     guard session.ready else { return }
-                    if let reply = try? await session.command("Heap.getPreview", ["heapObjectId": ids[node]]),
-                       let value = reply["string"] as? String {
+                    if
+                        let reply = try? await session.command("Heap.getPreview", ["heapObjectId": ids[node]]),
+                        let value = reply["string"] as? String
+                    {
                         queue.found[node] = value
                     }
                 }
@@ -1154,13 +1299,19 @@ final class DeveloperMemory: ObservableObject {
     /// it has only the console's; an allocation recording has none.
     nonisolated static func retentionFilters(for entry: Entry) -> [AllocationFilterOption] {
         guard entry.allocations == nil, entry.detached == nil else { return [] }
-        let console = AllocationFilterOption(filter: .retainedByConsole,
-                                             title: "Objects retained by the DevTools console", range: nil)
+        let console = AllocationFilterOption(
+            filter: .retainedByConsole,
+            title: "Objects retained by the DevTools console",
+            range: nil
+        )
         guard !entry.loaded else { return [console] }
         return [
             AllocationFilterOption(filter: .duplicatedStrings, title: "Duplicated strings", range: nil),
-            AllocationFilterOption(filter: .retainedByDetachedNodes, title: "Objects retained by detached DOM nodes",
-                                   range: nil),
+            AllocationFilterOption(
+                filter: .retainedByDetachedNodes,
+                title: "Objects retained by detached DOM nodes",
+                range: nil
+            ),
             console,
         ]
     }
@@ -1177,15 +1328,20 @@ final class DeveloperMemory: ObservableObject {
         for (index, current) in taken.enumerated() {
             if index == 0 {
                 options.append(AllocationFilterOption(
-                    filter: .before(current.id), title: "Objects allocated before \(current.title)",
-                    range: DeveloperHeapIDRange(after: nil, through: current.snapshot.maxObjectID)))
+                    filter: .before(current.id),
+                    title: "Objects allocated before \(current.title)",
+                    range: DeveloperHeapIDRange(after: nil, through: current.snapshot.maxObjectID)
+                ))
             } else {
                 let previous = taken[index - 1]
                 options.append(AllocationFilterOption(
                     filter: .between(previous.id, current.id),
                     title: "Objects allocated between \(previous.title) and \(current.title)",
-                    range: DeveloperHeapIDRange(after: previous.snapshot.maxObjectID,
-                                                through: current.snapshot.maxObjectID)))
+                    range: DeveloperHeapIDRange(
+                        after: previous.snapshot.maxObjectID,
+                        through: current.snapshot.maxObjectID
+                    )
+                ))
             }
         }
         return options
@@ -1292,9 +1448,12 @@ final class DeveloperMemory: ObservableObject {
             progress = nil
             recordingAllocations = true
         case "Heap.garbageCollected":
-            guard recording?.start != nil, (recording?.collections.count ?? 0) < 10_000,
-                  let data = params["collection"] as? [String: Any],
-                  let start = data["startTime"] as? Double, let end = data["endTime"] as? Double else { return }
+            guard
+                recording?.start != nil,
+                (recording?.collections.count ?? 0) < 10_000,
+                let data = params["collection"] as? [String: Any],
+                let start = data["startTime"] as? Double,
+                let end = data["endTime"] as? Double else { return }
             recording?.collections.append(.init(start: start, end: end, full: data["type"] as? String == "full"))
         case "Heap.trackingComplete":
             guard let capture = recording, capture.stopping, let start = capture.start else { return }
@@ -1313,7 +1472,10 @@ final class DeveloperMemory: ObservableObject {
                 do {
                     let (snapshot, profile) = try await Task.detached(priority: .userInitiated) {
                         let before = try start.parse(), after = try end.parse()
-                        return (after, DeveloperHeapAllocationProfile(start: before, end: after, collections: collections))
+                        return (
+                            after,
+                            DeveloperHeapAllocationProfile(start: before, end: after, collections: collections)
+                        )
                     }.value
                     append(snapshot, allocations: profile, generation: generation)
                 } catch { message = error.localizedDescription }
@@ -1340,7 +1502,10 @@ final class DeveloperMemory: ObservableObject {
     func targetChanged() {
         invalidateObjectIDs()
         enabled = false
-        if recording != nil { failTracking("The inspected page changed before the recording finished.", resetBackend: false) }
+        if recording != nil { failTracking(
+            "The inspected page changed before the recording finished.",
+            resetBackend: false
+        ) }
     }
 
     func invalidateObjectIDs() { objectGeneration += 1 }
@@ -1396,7 +1561,8 @@ final class DeveloperMemory: ObservableObject {
             // reason when it fails.
             guard let id = object.objectId else { throw ObjectActionError.unavailable }
             let stored = try await session.bridge("return await searchConsole.storeAsGlobal(objectId, target);", [
-                "objectId": id, "target": target as Any? ?? NSNull(),
+                "objectId": id,
+                "target": target as Any? ?? NSNull(),
             ])
             guard let name = stored as? String else { throw ObjectActionError.unavailable }
             session.evaluateInConsole(name)
@@ -1433,10 +1599,17 @@ final class DeveloperMemory: ObservableObject {
         }
     }
 
-    private func withRemoteObject<T>(_ node: Int, in entry: Entry,
-                                     action: (DeveloperToolsSession, ConsoleRemoteObject, String?) async throws -> T) async -> T? {
-        guard let session, session.ready,
-              entry.snapshot.ids.indices.contains(node), node != entry.snapshot.root else { return nil }
+    private func withRemoteObject<T>(
+        _ node: Int,
+        in entry: Entry,
+        action: (DeveloperToolsSession, ConsoleRemoteObject, String?) async throws
+            -> T
+    ) async -> T? {
+        guard
+            let session,
+            session.ready,
+            entry.snapshot.ids.indices.contains(node),
+            node != entry.snapshot.root else { return nil }
         guard !entry.loaded else {
             message = ObjectActionError.loaded.localizedDescription
             return nil
@@ -1448,13 +1621,20 @@ final class DeveloperMemory: ObservableObject {
         message = nil
         let target = session.runtimeTargetID
         let group = "search-heap-action-" + UUID().uuidString
-        defer { Task { _ = try? await session.command("Runtime.releaseObjectGroup", ["objectGroup": group], targetID: target) } }
+        defer { Task { _ = try? await session.command(
+            "Runtime.releaseObjectGroup",
+            ["objectGroup": group],
+            targetID: target
+        ) } }
         do {
             let reply = try await session.command("Heap.getRemoteObject", [
-                "heapObjectId": entry.snapshot.ids[node], "objectGroup": group,
+                "heapObjectId": entry.snapshot.ids[node],
+                "objectGroup": group,
             ], targetID: target)
             guard entry.objectGeneration == objectGeneration else { throw ObjectActionError.stale }
-            guard session.ready, let raw = reply["result"] as? [String: Any] else { throw ObjectActionError.unavailable }
+            guard
+                session.ready,
+                let raw = reply["result"] as? [String: Any] else { throw ObjectActionError.unavailable }
             return try await action(session, ConsoleRemoteObject(raw), target)
         } catch {
             message = error.localizedDescription

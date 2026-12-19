@@ -48,8 +48,12 @@ struct Veil: Codable, Identifiable, Equatable {
 
         /// This one's changes over an earlier one's.
         func over(_ old: Shape?) -> Shape {
-            Shape(width: width ?? old?.width, height: height ?? old?.height,
-                  dx: dx ?? old?.dx, dy: dy ?? old?.dy)
+            Shape(
+                width: width ?? old?.width,
+                height: height ?? old?.height,
+                dx: dx ?? old?.dx,
+                dy: dy ?? old?.dy
+            )
         }
 
         var moved: Bool { dx != nil || dy != nil }
@@ -186,8 +190,12 @@ final class Curtain: ObservableObject {
         var parts: [String] = []
         if shape.resized { parts.append("box-sizing: border-box !important") }
         if let width = shape.width {
-            parts += ["width: \(px(width)) !important", "max-width: none !important",
-                      "min-width: 0 !important", "flex: none !important"]
+            parts += [
+                "width: \(px(width)) !important",
+                "max-width: none !important",
+                "min-width: 0 !important",
+                "flex: none !important",
+            ]
         }
         if let height = shape.height {
             parts += ["height: \(px(height)) !important", "max-height: none !important", "min-height: 0 !important"]
@@ -201,8 +209,9 @@ final class Curtain: ObservableObject {
     private static var file: URL { Store.file("hidden.json") }
 
     private func load() {
-        guard let data = try? Data(contentsOf: Curtain.file),
-              let stored = try? JSONDecoder().decode([String: [Veil]].self, from: data)
+        guard
+            let data = try? Data(contentsOf: Curtain.file),
+            let stored = try? JSONDecoder().decode([String: [Veil]].self, from: data)
         else { return }
         byHost = stored
     }
@@ -218,7 +227,8 @@ final class Curtain: ObservableObject {
             DispatchQueue.global(qos: .utility).async {
                 guard let data = try? JSONEncoder().encode(snapshot) else { return }
                 try? FileManager.default.createDirectory(
-                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true
+                    at: file.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
                 )
                 try? data.write(to: file, options: .atomic)
             }
@@ -246,8 +256,12 @@ final class VeilRelay: NSObject, WKScriptMessageHandler {
                 let print = body["print"] as? String, family = body["family"] as? String
                 // A drag rather than a click: moved or resized, not hidden.
                 let shape = (body["shape"] as? [String: Any]).map {
-                    Veil.Shape(width: $0["width"] as? Double, height: $0["height"] as? Double,
-                               dx: $0["dx"] as? Double, dy: $0["dy"] as? Double)
+                    Veil.Shape(
+                        width: $0["width"] as? Double,
+                        height: $0["height"] as? Double,
+                        dx: $0["dx"] as? Double,
+                        dy: $0["dy"] as? Double
+                    )
                 }
                 let veil = Veil(
                     selector: selector,

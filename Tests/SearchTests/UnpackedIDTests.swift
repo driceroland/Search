@@ -24,20 +24,25 @@ final class UnpackedIDTests: XCTestCase {
     }
 
     // A made-up public key, and the id Chrome would work out from it.
-    private let key = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoOEhYaHiImKi4yNjo+QkZKTlJWWl5iZmpucnZ6foKGi" // gitleaks:allow (bytes 1, 2, 3… in base64, not a real key)
+    private let key =
+        "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoOEhYaHiImKi4yNjo+QkZKTlJWWl5iZmpucnZ6foKGi" // gitleaks:allow (bytes 1, 2, 3… in base64, not a real key)
     private let keyID = "gmamnbkpnmopddmcggdjbipgakiejpfc"
 
     func testTheIdComesFromThePath() {
         // StopTheMadness Pro's bundled folder, and the id its host lists for Chrome.
         let path = "/Applications/StopTheMadness Pro.app/Contents/MacOS/StopTheMadness Chrome.app/Contents/Resources/chromium"
-        XCTAssertEqual(Crx.unpackedID(for: URL(fileURLWithPath: path, isDirectory: true)), "paflpghjhdjaeapkeiophohkhagfcjih")
+        XCTAssertEqual(
+            Crx.unpackedID(for: URL(fileURLWithPath: path, isDirectory: true)),
+            "paflpghjhdjaeapkeiophohkhagfcjih"
+        )
     }
 
     func testAKeyInTheManifestIsIgnored() throws {
         let keyed = try folder("keyed", manifest: ["name": "A", "key": key])
         XCTAssertNotEqual(Crx.unpackedID(for: keyed), keyID)
         let withKey = Crx.unpackedID(for: keyed)
-        try JSONSerialization.data(withJSONObject: ["name": "A"]).write(to: keyed.appendingPathComponent("manifest.json"))
+        try JSONSerialization.data(withJSONObject: ["name": "A"])
+            .write(to: keyed.appendingPathComponent("manifest.json"))
         XCTAssertEqual(Crx.unpackedID(for: keyed), withKey)
     }
 
@@ -62,7 +67,15 @@ final class UnpackedIDTests: XCTestCase {
     func testReloadRefusesAFolderThatNowLeadsElsewhere() throws {
         let one = try folder("one", manifest: ["name": "A"])
         let path = Crx.realPath(of: one)
-        let item = Installed(id: Crx.unpackedID(for: one), name: "A", version: "1", enabled: true, fromStore: false, permissions: [], source: path)
+        let item = Installed(
+            id: Crx.unpackedID(for: one),
+            name: "A",
+            version: "1",
+            enabled: true,
+            fromStore: false,
+            permissions: [],
+            source: path
+        )
         XCTAssertTrue(item.sourceKeepsID)
 
         // Moved, and a link left where it was: the stored path now leads

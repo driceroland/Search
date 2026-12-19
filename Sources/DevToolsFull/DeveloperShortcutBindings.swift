@@ -33,15 +33,44 @@ struct DeveloperShortcut: Codable, Hashable {
 
     /// Keys known by their key code rather than the character they type.
     static let namedKeys: [UInt16: String] = [
-        53: "Esc", 122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
-        101: "F9", 109: "F10", 103: "F11", 111: "F12", 116: "PageUp", 121: "PageDown", 115: "Home", 119: "End",
-        126: "Up", 125: "Down", 123: "Left", 124: "Right", 36: "Return", 76: "Enter", 48: "Tab",
-        51: "Delete", 117: "ForwardDelete", 49: "Space",
+        53: "Esc",
+        122: "F1",
+        120: "F2",
+        99: "F3",
+        118: "F4",
+        96: "F5",
+        97: "F6",
+        98: "F7",
+        100: "F8",
+        101: "F9",
+        109: "F10",
+        103: "F11",
+        111: "F12",
+        116: "PageUp",
+        121: "PageDown",
+        115: "Home",
+        119: "End",
+        126: "Up",
+        125: "Down",
+        123: "Left",
+        124: "Right",
+        36: "Return",
+        76: "Enter",
+        48: "Tab",
+        51: "Delete",
+        117: "ForwardDelete",
+        49: "Space",
     ]
 
     /// The key codes DevTools' routing reads for these characters.
     private static let characterKeyCodes: [String: UInt16] = [
-        "`": 50, "[": 33, "]": 30, "{": 33, "}": 30, "/": 44, "?": 44,
+        "`": 50,
+        "[": 33,
+        "]": 30,
+        "{": 33,
+        "}": 30,
+        "/": 44,
+        "?": 44,
     ]
 
     var isFunctionKey: Bool {
@@ -61,8 +90,18 @@ struct DeveloperShortcut: Codable, Hashable {
     }
 
     private static let keySymbols: [String: String] = [
-        "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "Return": "↩", "Enter": "⌤", "Tab": "⇥",
-        "Delete": "⌫", "ForwardDelete": "⌦", "PageUp": "Page Up", "PageDown": "Page Down", "-": "−",
+        "Up": "↑",
+        "Down": "↓",
+        "Left": "←",
+        "Right": "→",
+        "Return": "↩",
+        "Enter": "⌤",
+        "Tab": "⇥",
+        "Delete": "⌫",
+        "ForwardDelete": "⌦",
+        "PageUp": "Page Up",
+        "PageDown": "Page Down",
+        "-": "−",
     ]
 
     /// As the Mac writes it: ⌃⌥⇧⌘ then the key.
@@ -353,7 +392,8 @@ final class DeveloperShortcutStore: ObservableObject {
     init(defaults: UserDefaults = DevDefaults.store) {
         self.defaults = defaults
         bindings = defaults.data(forKey: Self.key)
-            .flatMap { try? JSONDecoder().decode(DeveloperShortcutBindings.self, from: $0) } ?? DeveloperShortcutBindings()
+            .flatMap { try? JSONDecoder().decode(DeveloperShortcutBindings.self, from: $0) } ??
+            DeveloperShortcutBindings()
     }
 
     func set(_ shortcuts: [DeveloperShortcut], for action: DeveloperShortcutAction) {
@@ -411,7 +451,12 @@ final class DeveloperShortcutRecorder: ObservableObject {
     }
 
     /// The key pressed while recording; true when it was taken.
-    private func record(keyCode: UInt16, key: String, flags: NSEvent.ModifierFlags, store: DeveloperShortcutStore) -> Bool {
+    private func record(
+        keyCode: UInt16,
+        key: String,
+        flags: NSEvent.ModifierFlags,
+        store: DeveloperShortcutStore
+    ) -> Bool {
         guard let action else { return false }
         if keyCode == 53, flags.isEmpty {
             stop()
@@ -438,8 +483,13 @@ extension DeveloperToolsKeyRouting {
     /// The action for a key with the user's shortcuts (Settings › Shortcuts)
     /// applied: a key the user gave an action runs it, as its own default
     /// key would; a default key the user took from its action runs nothing.
-    static func action(keyCode: UInt16, key: String, flags: NSEvent.ModifierFlags, state: DeveloperToolsKeyState,
-                       shortcuts: DeveloperShortcutBindings) -> DeveloperToolsKeyAction? {
+    static func action(
+        keyCode: UInt16,
+        key: String,
+        flags: NSEvent.ModifierFlags,
+        state: DeveloperToolsKeyState,
+        shortcuts: DeveloperShortcutBindings
+    ) -> DeveloperToolsKeyAction? {
         let flags = flags.intersection(DeveloperShortcut.relevant)
         let routed = action(keyCode: keyCode, key: key, flags: flags, state: state)
         // The open command menu's own keys come first.
@@ -450,14 +500,20 @@ extension DeveloperToolsKeyRouting {
             }
         }
         let pressed = DeveloperShortcut(keyCode: keyCode, key: key, flags: flags)
-        if pressed.canBeRecorded, let custom = shortcuts.customAction(for: pressed, panel: state.panel),
-           let original = custom.defaults.first {
+        if
+            pressed.canBeRecorded,
+            let custom = shortcuts.customAction(for: pressed, panel: state.panel),
+            let original = custom.defaults.first
+        {
             let input = original.routingInput
             return action(keyCode: input.keyCode, key: input.key, flags: input.flags, state: state)
         }
         guard let found = routed else { return nil }
-        if let original = DeveloperShortcutAction(found), shortcuts.isCustomised(original),
-           !shortcuts.shortcuts(for: original).contains(pressed) {
+        if
+            let original = DeveloperShortcutAction(found),
+            shortcuts.isCustomised(original),
+            !shortcuts.shortcuts(for: original).contains(pressed)
+        {
             return nil
         }
         return found

@@ -7,7 +7,9 @@ struct CaptureQuestion: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { question; actions }.fixedSize()
+            HStack(spacing: 12) { question
+                actions
+            }.fixedSize()
             VStack(alignment: .leading, spacing: 12) {
                 question
                 ViewThatFits(in: .horizontal) {
@@ -28,19 +30,24 @@ struct CaptureQuestion: View {
 
     private var question: some View {
         HStack(spacing: 12) {
-            Image(systemName: ask.wants == "location" ? "location" : ask.wants == "microphone" ? "mic" : ask.wants == "notifications" ? "bell"
-                  : ask.wants == "cookies" ? "person.crop.circle" : "video")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Palette.muted)
-            Text(ask.wants == "location" ? "\(ask.host) wants to know your location"
-                 : ask.wants == "notifications" ? "\(ask.host) wants to send you notifications"
-                 // Safari's question, in fewer words: a yes lets the framed
-                 // site know you were on this one.
-                 : ask.wants == "cookies" ? "\(ask.host) wants to use its cookies and website data on \(ask.under), which also lets it see you were there"
-                 : "\(ask.host) wants to use your \(ask.wants)")
-                .font(.system(size: 12.5))
-                .foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            Image(
+                systemName: ask.wants == "location" ? "location" : ask.wants == "microphone" ? "mic" : ask
+                    .wants == "notifications" ? "bell"
+                    : ask.wants == "cookies" ? "person.crop.circle" : "video"
+            )
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Palette.muted)
+            Text(
+                ask.wants == "location" ? "\(ask.host) wants to know your location"
+                    : ask.wants == "notifications" ? "\(ask.host) wants to send you notifications"
+                    // Safari's question, in fewer words: a yes lets the framed
+                    // site know you were on this one.
+                    : ask.wants == "cookies" ? "\(ask.host) wants to use its cookies and website data on \(ask.under), which also lets it see you were there"
+                    : "\(ask.host) wants to use your \(ask.wants)"
+            )
+            .font(.system(size: 12.5))
+            .foregroundStyle(Palette.ink)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -80,11 +87,13 @@ struct ScreenQuestion: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.muted)
                     .padding(.top, 2)
-                Text(ask.sound ? "\(ask.host) wants to share your screen and your Mac's sound"
-                               : "\(ask.host) wants to share your screen")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    ask.sound ? "\(ask.host) wants to share your screen and your Mac's sound"
+                        : "\(ask.host) wants to share your screen"
+                )
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 12) {
                 Button { browser.denyShare() } label: {
@@ -138,7 +147,9 @@ struct PasswordOffer: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { question; actions }.fixedSize()
+            HStack(spacing: 12) { question
+                actions
+            }.fixedSize()
             VStack(alignment: .leading, spacing: 12) {
                 question
                 ViewThatFits(in: .horizontal) {
@@ -174,10 +185,10 @@ struct PasswordOffer: View {
             }
         } else {
             place = offer.changed
-             ? "Update the password for \(login.user) on \(login.host)?"
-             : (login.user.isEmpty
-                ? "Save this password for \(login.host)?"
-                : "Save the password for \(login.user) on \(login.host)?")
+                ? "Update the password for \(login.user) on \(login.host)?"
+                : (login.user.isEmpty
+                    ? "Save this password for \(login.host)?"
+                    : "Save the password for \(login.user) on \(login.host)?")
         }
         return Text(place)
             .font(.system(size: 12.5))
@@ -185,7 +196,9 @@ struct PasswordOffer: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var missingUsername: Bool { offer.needsUsername && username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var missingUsername: Bool {
+        offer.needsUsername && username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     private var actions: some View { HStack(spacing: 12) { buttons } }
 
@@ -196,7 +209,9 @@ struct PasswordOffer: View {
                 Button("Continue") { browser.identifyAppleAccount(username, for: offer) }
                     .disabled(missingUsername)
             } else if apple.state == .paired {
-                Button(offer.changed ? "Update in Apple Passwords" : "Save to Apple Passwords") { browser.keepOffer(offer) }
+                Button(offer.changed ? "Update in Apple Passwords" : "Save to Apple Passwords") {
+                    browser.keepOffer(offer)
+                }
             } else {
                 Button("Open Passwords Settings…") {
                     browser.show(InternalPage(.settings, SettingsPanel.Page.passwords.rawValue))

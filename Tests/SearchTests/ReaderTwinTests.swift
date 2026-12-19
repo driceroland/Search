@@ -12,7 +12,10 @@ final class ReaderTwinTests: XCTestCase {
 
     private static let markdown = "text/markdown; charset=utf-8"
     private static let html = "text/html; charset=utf-8"
-    private static let article = "<article>" + String(repeating: "<p>" + String(repeating: "Words to read here. ", count: 20) + "</p>", count: 4) + "</article>"
+    private static let article = "<article>" + String(
+        repeating: "<p>" + String(repeating: "Words to read here. ", count: 20) + "</p>",
+        count: 4
+    ) + "</article>"
 
     /// A site's styles of the kind that reached the reading page, beside one
     /// of Search's own (Curtain's, see Curtain.swift).
@@ -25,7 +28,10 @@ final class ReaderTwinTests: XCTestCase {
     """
 
     private static let styledArticle = "<article>"
-        + String(repeating: "<p style=\"color: white\">" + String(repeating: "Words to read here. ", count: 20) + "</p>", count: 4)
+        + String(
+            repeating: "<p style=\"color: white\">" + String(repeating: "Words to read here. ", count: 20) + "</p>",
+            count: 4
+        )
         + "<p>Steps <span class=\"sr-only\">for screen readers</span> to follow.</p>"
         + "<table class=\"mobile\"><tr><td>Mobile copy</td></tr></table>"
         + "<ol><li>one</li><li>two</li></ol>"
@@ -33,7 +39,10 @@ final class ReaderTwinTests: XCTestCase {
         + "</article>"
 
     private static func page(_ head: String = "", body: String = "<h1>The page</h1>") -> LocalPageServer.Page {
-        .init(type: html, body: "<!doctype html><html><head><title>Page title</title>\(head)</head><body>\(body)</body></html>")
+        .init(
+            type: html,
+            body: "<!doctype html><html><head><title>Page title</title>\(head)</head><body>\(body)</body></html>"
+        )
     }
 
     override func setUp() async throws {
@@ -56,9 +65,13 @@ final class ReaderTwinTests: XCTestCase {
             "/nothing": Self.page(body: Self.article),
             "/README.md": .init(type: Self.markdown, body: "# Read me\n\n- one\n- two"),
             "/styled": Self.page(Self.theirStyles, body: Self.styledArticle),
-            "/styled-twin": Self.page(Self.theirStyles + "<link rel=\"alternate\" type=\"text/markdown\" href=\"/styled-twin.md\">"),
+            "/styled-twin": Self
+                .page(Self.theirStyles + "<link rel=\"alternate\" type=\"text/markdown\" href=\"/styled-twin.md\">"),
             "/styled-twin.md": .init(type: Self.markdown, body: "# Twin\n\n1. one\n2. two"),
-            "/page.css": .init(type: "text/css", body: "#office-reader li { list-style: none; color: rgb(255, 0, 0); }"),
+            "/page.css": .init(
+                type: "text/css",
+                body: "#office-reader li { list-style: none; color: rgb(255, 0, 0); }"
+            ),
         ])
     }
 
@@ -144,7 +157,10 @@ final class ReaderTwinTests: XCTestCase {
         let address = try XCTUnwrap((found["url"] as? String).flatMap(URL.init(string:)))
         let twin = Markdown.page(text, base: address)
         let answer = try await call(web, Reader.show, [
-            "html": twin.html, "title": twin.title ?? "", "from": "fixture · markdown", "sheet": Reader.sheet,
+            "html": twin.html,
+            "title": twin.title ?? "",
+            "from": "fixture · markdown",
+            "sheet": Reader.sheet,
         ])
         XCTAssertEqual(answer as? String, "read")
 
@@ -198,7 +214,10 @@ final class ReaderTwinTests: XCTestCase {
         let found = try XCTUnwrap(lookup as? [String: Any])
         let twin = Markdown.page(try XCTUnwrap(found["text"] as? String), base: nil)
         _ = try await call(web, Reader.show, [
-            "html": twin.html, "title": twin.title ?? "", "from": "fixture", "sheet": Reader.sheet,
+            "html": twin.html,
+            "title": twin.title ?? "",
+            "from": "fixture",
+            "sheet": Reader.sheet,
         ])
         let left = try await call(web, Self.inspect) as? [String: Any]
         XCTAssertEqual(left?["sheets"] as? [String], ["office-veil", "office-reader-sheet"])
@@ -242,8 +261,12 @@ final class ReaderTwinTests: XCTestCase {
         return web
     }
 
-    private func call(_ web: WKWebView, _ body: String, _ arguments: [String: Any] = [:],
-                      world: WKContentWorld? = nil) async throws -> Any? {
+    private func call(
+        _ web: WKWebView,
+        _ body: String,
+        _ arguments: [String: Any] = [:],
+        world: WKContentWorld? = nil
+    ) async throws -> Any? {
         let world = world ?? Web.world
         return try await withCheckedThrowingContinuation { continuation in
             web.callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { (result: Result<Any, Error>) in
@@ -273,7 +296,11 @@ final class ReaderTwinTests: XCTestCase {
             continuation = nil
         }
 
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
             done = true
             continuation?.resume(throwing: error)
             continuation = nil

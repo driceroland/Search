@@ -126,27 +126,49 @@ final class DownloadsOpeningTests: XCTestCase {
     /// downloads button: tabs across the top, the column on either side,
     /// with names or icons only, in a roomy window and a squeezed one.
     func testTheFloatingCardNeverLiesOverItsButton() {
-        let windows = [NSRect(x: 0, y: 0, width: 1180, height: 780),
-                       NSRect(x: 0, y: 0, width: 420, height: 260),
-                       NSRect(x: 0, y: 0, width: 260, height: 180)]
+        let windows = [
+            NSRect(x: 0, y: 0, width: 1180, height: 780),
+            NSRect(x: 0, y: 0, width: 420, height: 260),
+            NSRect(x: 0, y: 0, width: 260, height: 180),
+        ]
         for frame in windows {
             let room = frame.insetBy(dx: Metrics.cardGap, dy: Metrics.cardGap)
             let door = NSSize(width: 26, height: 26)
             let places: [(String, Edge, NSRect)] = [
-                ("the row across the top", .bottom,
-                 NSRect(origin: NSPoint(x: frame.maxX - 60, y: frame.maxY - 34), size: door)),
-                ("the column's foot, on the left", .trailing,
-                 NSRect(origin: NSPoint(x: 150, y: 10), size: door)),
-                ("the column's foot, on the right", .leading,
-                 NSRect(origin: NSPoint(x: frame.maxX - 176, y: 10), size: door)),
-                ("icons only, on the left", .trailing,
-                 NSRect(origin: NSPoint(x: 9, y: 40), size: door)),
-                ("icons only, on the right", .leading,
-                 NSRect(origin: NSPoint(x: frame.maxX - 35, y: 40), size: door)),
+                (
+                    "the row across the top",
+                    .bottom,
+                    NSRect(origin: NSPoint(x: frame.maxX - 60, y: frame.maxY - 34), size: door)
+                ),
+                (
+                    "the column's foot, on the left",
+                    .trailing,
+                    NSRect(origin: NSPoint(x: 150, y: 10), size: door)
+                ),
+                (
+                    "the column's foot, on the right",
+                    .leading,
+                    NSRect(origin: NSPoint(x: frame.maxX - 176, y: 10), size: door)
+                ),
+                (
+                    "icons only, on the left",
+                    .trailing,
+                    NSRect(origin: NSPoint(x: 9, y: 40), size: door)
+                ),
+                (
+                    "icons only, on the right",
+                    .leading,
+                    NSRect(origin: NSPoint(x: frame.maxX - 35, y: 40), size: door)
+                ),
             ]
             for (name, edge, button) in places {
-                let spot = DownloadsFloat.layout(edge: edge, button: button, room: room, width: 380,
-                                                 windowHeight: frame.height)
+                let spot = DownloadsFloat.layout(
+                    edge: edge,
+                    button: button,
+                    room: room,
+                    width: 380,
+                    windowHeight: frame.height
+                )
                 let place = "\(name) in \(Int(frame.width))×\(Int(frame.height))"
                 XCTAssertFalse(spot.card.intersects(button), "the card over the button: \(place)")
                 XCTAssertFalse(spot.window.intersects(button), "its window over the button: \(place)")
@@ -161,8 +183,14 @@ final class DownloadsOpeningTests: XCTestCase {
         let frame = NSRect(x: 0, y: 0, width: 1180, height: 780)
         let button = NSRect(x: 1120, y: 746, width: 26, height: 26)
         func card(_ content: CGFloat?) -> NSRect {
-            DownloadsFloat.layout(edge: .bottom, button: button, room: frame.insetBy(dx: 8, dy: 8), width: 380,
-                                  windowHeight: 780, content: content).card
+            DownloadsFloat.layout(
+                edge: .bottom,
+                button: button,
+                room: frame.insetBy(dx: 8, dy: 8),
+                width: 380,
+                windowHeight: 780,
+                content: content
+            ).card
         }
         XCTAssertEqual(card(150).height, 150, "as tall as its list")
         XCTAssertEqual(card(149.2).height, 150, "whole points")
@@ -180,8 +208,14 @@ final class DownloadsOpeningTests: XCTestCase {
     func testTheFloatingCardHasRoomOnTheButtonsSide() {
         let room = NSRect(x: 8, y: 8, width: 1164, height: 764)
         let button = NSRect(x: 150, y: 10, width: 26, height: 26)
-        let spot = DownloadsFloat.layout(edge: .trailing, button: button, room: room, width: 380,
-                                         windowHeight: 780, content: 200)
+        let spot = DownloadsFloat.layout(
+            edge: .trailing,
+            button: button,
+            room: room,
+            width: 380,
+            windowHeight: 780,
+            content: 200
+        )
         XCTAssertGreaterThan(spot.card.minX, spot.window.minX, "room for its shadow on its left")
         XCTAssertEqual(spot.window.minX, button.maxX, "up to the button, not over it")
         XCTAssertEqual(spot.card.minY, button.minY, "level with the button's bottom")
@@ -200,8 +234,15 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertFalse(DownloadsFloat.hangs(button: low, in: frame))
         for edge in [Edge.trailing, .leading] {
             let button = edge == .trailing ? high : high.offsetBy(dx: frame.width - 44, dy: 0)
-            let spot = DownloadsFloat.layout(edge: edge, button: button, room: room, width: 380,
-                                             windowHeight: frame.height, content: 200, hanging: true)
+            let spot = DownloadsFloat.layout(
+                edge: edge,
+                button: button,
+                room: room,
+                width: 380,
+                windowHeight: frame.height,
+                content: 200,
+                hanging: true
+            )
             XCTAssertEqual(spot.card.maxY, button.maxY, "level with the button's top: \(edge)")
             XCTAssertEqual(spot.card.height, 200)
             XCTAssertFalse(spot.window.intersects(button), "its window over the button: \(edge)")
@@ -212,8 +253,15 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertEqual(DownloadsFloat.corner(.bottom, hanging: true), .topTrailing, "a row's button: unchanged")
         // Near the window's top, a tall card stays inside it, still level
         // with the button's top.
-        let tall = DownloadsFloat.layout(edge: .trailing, button: high, room: room, width: 380,
-                                         windowHeight: frame.height, content: 900, hanging: true)
+        let tall = DownloadsFloat.layout(
+            edge: .trailing,
+            button: high,
+            room: room,
+            width: 380,
+            windowHeight: frame.height,
+            content: 900,
+            hanging: true
+        )
         XCTAssertGreaterThanOrEqual(tall.card.minY, room.minY)
         XCTAssertEqual(tall.card.maxY, high.maxY)
     }
@@ -223,7 +271,9 @@ final class DownloadsOpeningTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("float-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder); browser.loot.forgetAll() }
+        defer { try? FileManager.default.removeItem(at: folder)
+            browser.loot.forgetAll()
+        }
         browser.loot.forgetAll()
         let empty = DownloadsFloat.height(of: browser, width: 380)
         for index in 0..<3 {
@@ -246,8 +296,14 @@ final class DownloadsOpeningTests: XCTestCase {
         let room = NSRect(x: 8, y: 8, width: 1164, height: 764)
         let button = NSRect(x: 600, y: 300, width: 26, height: 26)
         for edge in [Edge.bottom, .top, .trailing, .leading] {
-            let spot = DownloadsFloat.layout(edge: edge, button: button, room: room, width: 380,
-                                             windowHeight: 780, content: 200)
+            let spot = DownloadsFloat.layout(
+                edge: edge,
+                button: button,
+                room: room,
+                width: 380,
+                windowHeight: 780,
+                content: 200
+            )
             let presence = DownloadsFloat.Presence()
             presence.shown = true
             let host = NSHostingView(rootView: DownloadsFloat.content(browser, edge: edge, presence: presence))
@@ -273,15 +329,22 @@ final class DownloadsOpeningTests: XCTestCase {
     /// small step, ending where asked (idea 897). Staged far off every
     /// screen, never in front of anything.
     func testTheWindowResizesInSmallSteps() async throws {
-        let panel = NSPanel(contentRect: NSRect(x: -30000, y: -30000, width: 380, height: 150),
-                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let panel = NSPanel(
+            contentRect: NSRect(x: -30000, y: -30000, width: 380, height: 150),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.orderFront(nil)
         defer { panel.orderOut(nil) }
         var stamps: [(TimeInterval, CGFloat)] = []
-        let token = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel,
-                                                           queue: .main) { _ in
+        let token = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification,
+            object: panel,
+            queue: .main
+        ) { _ in
             stamps.append((ProcessInfo.processInfo.systemUptime, panel.frame.height))
         }
         defer { NotificationCenter.default.removeObserver(token) }
@@ -301,7 +364,9 @@ final class DownloadsOpeningTests: XCTestCase {
         XCTAssertEqual(panel.frame.height, 390, accuracy: 0.5)
         let heights = stamps.map(\.1)
         let gaps = zip(stamps, stamps.dropFirst()).map { $1.0 - $0.0 }
-        print("downloads float resize: \(stamps.count) frames, biggest step \((zip(heights, heights.dropFirst()).map { abs($1 - $0) }.max() ?? 0)), longest gap \((gaps.max() ?? 0) * 1000) ms")
+        print(
+            "downloads float resize: \(stamps.count) frames, biggest step \((zip(heights, heights.dropFirst()).map { abs($1 - $0) }.max() ?? 0)), longest gap \((gaps.max() ?? 0) * 1000) ms"
+        )
         XCTAssertEqual(heights.last ?? 0, 390, accuracy: 0.5)
         XCTAssertEqual(heights, heights.sorted(), "growing all the way, never back")
         // How small each step is depends on the Mac being free to draw:

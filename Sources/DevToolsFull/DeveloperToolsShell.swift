@@ -56,8 +56,11 @@ enum DeveloperDrawerItem: Hashable, Identifiable {
     init?(id: String) {
         if id.hasPrefix("tool:"), let tool = DeveloperDrawerTool(rawValue: String(id.dropFirst(5))) {
             self = .tool(tool)
-        } else if id.hasPrefix("panel:"), let panel = DeveloperPanel(rawValue: String(id.dropFirst(6))),
-                  panel.drawerTool == nil {
+        } else if
+            id.hasPrefix("panel:"),
+            let panel = DeveloperPanel(rawValue: String(id.dropFirst(6))),
+            panel.drawerTool == nil
+        {
             self = .panel(panel)
         } else {
             return nil
@@ -85,8 +88,17 @@ extension DeveloperPanel {
     var drawerTool: DeveloperDrawerTool? { nil }
 
     /// The main strip's panels in Chrome's order.
-    static let strip: [DeveloperPanel] = [.elements, .console, .sources, .network, .performance, .memory, .storage,
-                                          .lighthouse, .recorder]
+    static let strip: [DeveloperPanel] = [
+        .elements,
+        .console,
+        .sources,
+        .network,
+        .performance,
+        .memory,
+        .storage,
+        .lighthouse,
+        .recorder,
+    ]
 
     /// Chrome's permanent panels (Elements, Console, Sources, Network) can't
     /// be closed or moved to the drawer; the others can.
@@ -108,7 +120,11 @@ struct DeveloperPanelLayout: Equatable {
     static func normalized(_ names: [String]) -> [DeveloperPanel] {
         var order: [DeveloperPanel] = []
         for name in names {
-            if let panel = DeveloperPanel(rawValue: name), DeveloperPanel.strip.contains(panel), !order.contains(panel) {
+            if
+                let panel = DeveloperPanel(rawValue: name),
+                DeveloperPanel.strip.contains(panel),
+                !order.contains(panel)
+            {
                 order.append(panel)
             }
         }
@@ -123,7 +139,10 @@ struct DeveloperPanelLayout: Equatable {
 
     /// A tab dropped on another takes its place, as dragging a tab does in Chrome.
     mutating func move(_ panel: DeveloperPanel, to target: DeveloperPanel) {
-        guard panel != target, let from = order.firstIndex(of: panel), let to = order.firstIndex(of: target) else { return }
+        guard
+            panel != target,
+            let from = order.firstIndex(of: panel),
+            let to = order.firstIndex(of: target) else { return }
         order.remove(at: from)
         order.insert(panel, at: to)
     }
@@ -143,8 +162,13 @@ enum DeveloperTabStrip {
     /// Which tabs fit in the strip and which go under », as in Chrome's
     /// TabbedPane: tabs in order until the room runs out, and the selected
     /// tab always shown, in place of the last one that fit if need be.
-    static func overflow(widths: [CGFloat], available: CGFloat, selected: Int?, chevron: CGFloat,
-                         spacing: CGFloat = 2) -> (shown: [Int], hidden: [Int]) {
+    static func overflow(
+        widths: [CGFloat],
+        available: CGFloat,
+        selected: Int?,
+        chevron: CGFloat,
+        spacing: CGFloat = 2
+    ) -> (shown: [Int], hidden: [Int]) {
         let all = Array(widths.indices)
         let total = widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1))
         if total <= available { return (all, []) }
@@ -238,13 +262,16 @@ final class DeveloperToolsShell: ObservableObject {
     }
     /// The drawer's tabs, Console first, as Chrome opens it.
     @Published private(set) var drawerTabs: [DeveloperDrawerItem] = {
-        let saved = (DevDefaults.store.stringArray(forKey: DeveloperToolsShell.drawerTabsKey) ?? []).compactMap(DeveloperDrawerItem.init(id:))
+        let saved = (DevDefaults.store.stringArray(forKey: DeveloperToolsShell.drawerTabsKey) ?? [])
+            .compactMap(DeveloperDrawerItem.init(id:))
         return saved.contains(.tool(.console)) ? saved : [.tool(.console)] + saved
     }() {
         didSet { DevDefaults.store.set(drawerTabs.map(\.id), forKey: Self.drawerTabsKey) }
     }
-    @Published var drawerSelection: DeveloperDrawerItem = DevDefaults.store.string(forKey: DeveloperToolsShell.drawerSelectionKey)
-        .flatMap(DeveloperDrawerItem.init(id:)) ?? .tool(.console) {
+    @Published var drawerSelection: DeveloperDrawerItem = DevDefaults.store
+        .string(forKey: DeveloperToolsShell.drawerSelectionKey)
+        .flatMap(DeveloperDrawerItem.init(id:)) ?? .tool(.console)
+    {
         didSet { DevDefaults.store.set(drawerSelection.id, forKey: Self.drawerSelectionKey) }
     }
     @Published var drawerHeight: CGFloat = {
@@ -260,9 +287,16 @@ final class DeveloperToolsShell: ObservableObject {
         didSet { DevDefaults.store.set(Double(scale), forKey: Self.scaleKey) }
     }
     @Published var panels = DeveloperPanelLayout(
-        order: DeveloperPanelLayout.normalized(DevDefaults.store.stringArray(forKey: DeveloperToolsShell.orderKey) ?? []),
-        closed: Set((DevDefaults.store.stringArray(forKey: DeveloperToolsShell.closedKey) ?? []).compactMap(DeveloperPanel.init).filter(\.closeable)),
-        inDrawer: Set((DevDefaults.store.stringArray(forKey: DeveloperToolsShell.inDrawerKey) ?? []).compactMap(DeveloperPanel.init).filter(\.closeable))
+        order: DeveloperPanelLayout
+            .normalized(DevDefaults.store.stringArray(forKey: DeveloperToolsShell.orderKey) ?? []),
+        closed: Set(
+            (DevDefaults.store.stringArray(forKey: DeveloperToolsShell.closedKey) ?? [])
+                .compactMap(DeveloperPanel.init).filter(\.closeable)
+        ),
+        inDrawer: Set(
+            (DevDefaults.store.stringArray(forKey: DeveloperToolsShell.inDrawerKey) ?? [])
+                .compactMap(DeveloperPanel.init).filter(\.closeable)
+        )
     ) {
         didSet {
             DevDefaults.store.set(panels.order.map(\.rawValue), forKey: Self.orderKey)

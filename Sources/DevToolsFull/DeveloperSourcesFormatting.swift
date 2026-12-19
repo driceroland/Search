@@ -45,7 +45,9 @@ enum SourceFormatter {
         init() { out.reserveCapacity(1 << 16) }
 
         mutating func newline() {
-            if inline > 0 { pendingSpace = true; return }
+            if inline > 0 { pendingSpace = true
+                return
+            }
             guard !atLineStart else { return }
             out.append(10)
             origins.append(nil)
@@ -56,7 +58,9 @@ enum SourceFormatter {
 
         /// One empty line, never more, and none at the very top.
         mutating func blankLine() {
-            if inline > 0 { pendingSpace = true; return }
+            if inline > 0 { pendingSpace = true
+                return
+            }
             newline()
             guard blankLines == 0, !out.isEmpty else { return }
             out.append(10)
@@ -213,7 +217,7 @@ enum SourceFormatter {
                     if text == "[" { break }
                     return
                 case "{", "}", "!", "~", "++", "--", "...", "@", "#": break
-                default: return  // an operator: the expression goes on
+                default: return // an operator: the expression goes on
                 }
             }
             lineBreak()
@@ -254,7 +258,8 @@ enum SourceFormatter {
             case .template:
                 let first: UInt16 = u[lexeme.start]
                 let long: Bool = lexeme.end - lexeme.start >= 2
-                let opensExpression: Bool = u[lexeme.end - 1] == UInt16(ascii: "{") && long && u[lexeme.end - 2] == UInt16(ascii: "$")
+                let opensExpression: Bool = u[lexeme.end - 1] == UInt16(ascii: "{") && long && u[lexeme.end - 2] ==
+                    UInt16(ascii: "$")
                 if first == UInt16(ascii: "}") {
                     // The end of `${…}`.
                     while stack.count > 1, stack[stack.count - 1].kind != .template { stack.removeLast() }
@@ -324,15 +329,22 @@ enum SourceFormatter {
             case ")"?, "]"?:
                 w.pendingSpace = false
                 let kind: Context.Kind = text == ")" ? .paren : .bracket
-                if let position = stack.lastIndex(where: { $0.kind == kind }), position > 0,
-                   !stack[position...].contains(where: { $0.kind == .brace || $0.kind == .template }) {
+                if
+                    let position = stack.lastIndex(where: { $0.kind == kind }),
+                    position > 0,
+                    !stack[position...].contains(where: { $0.kind == .brace || $0.kind == .template })
+                {
                     lastClosedOwner = stack[position].owner
                     stack.removeSubrange(position...)
                 }
                 emit(lexeme)
                 role = .word
             case "["?:
-                if let previous, previous.kind == .keyword, !JSKeyword.lookup(u, previous.start, previous.end).contains(.atom) {
+                if
+                    let previous,
+                    previous.kind == .keyword,
+                    !JSKeyword.lookup(u, previous.start, previous.end).contains(.atom)
+                {
                     spaceIf(key(previous) != JSKeyword.pack("this") && key(previous) != JSKeyword.pack("super"))
                 } else {
                     spaceIf(role == .binary)
@@ -433,8 +445,10 @@ enum SourceFormatter {
             case nil:
                 // A word: an identifier, keyword, number, string or regex.
                 let word = key(lexeme)
-                if (word == keyCase || word == keyDefault) && top.isSwitch && top.kind == .brace
-                    && !(previous.flatMap(punct) == ".") && top.ternaries == 0 {
+                if
+                    (word == keyCase || word == keyDefault) && top.isSwitch && top.kind == .brace
+                    && !(previous.flatMap(punct) == ".") && top.ternaries == 0
+                {
                     stack[stack.count - 1].inCase = false
                     lineBreak()
                     pendingCase = true
@@ -443,7 +457,8 @@ enum SourceFormatter {
                 emit(lexeme)
                 // After `return`, `typeof`, `in` and the like an expression
                 // starts: `return -1`, not `return - 1`.
-                role = lexeme.kind == .keyword && JSKeyword.lookup(u, lexeme.start, lexeme.end).contains(.regexAfter) ? .binary : .word
+                role = lexeme.kind == .keyword && JSKeyword.lookup(u, lexeme.start, lexeme.end)
+                    .contains(.regexAfter) ? .binary : .word
             }
             previous = lexeme
         }
@@ -505,7 +520,7 @@ enum SourceFormatter {
     /// `,`, quotes and parentheses.
     private static func endsCSSRun(_ d: UInt16) -> Bool {
         switch d {
-        case 0x7B, 0x7D, 0x3B, 0x3A, 0x2C, 0x22, 0x27, 0x28, 0x29: return true  // { } ; : , " ' ( )
+        case 0x7B, 0x7D, 0x3B, 0x3A, 0x2C, 0x22, 0x27, 0x28, 0x29: return true // { } ; : , " ' ( )
         default: return false
         }
     }
@@ -521,7 +536,9 @@ enum SourceFormatter {
         var firstColon = -1
 
         func flush(selector: Bool) {
-            defer { pieces.removeAll(keepingCapacity: true); firstColon = -1 }
+            defer { pieces.removeAll(keepingCapacity: true)
+                firstColon = -1
+            }
             guard !pieces.isEmpty else { return }
             w.indent = base + depth
             for (n, piece) in pieces.enumerated() {
@@ -625,7 +642,8 @@ enum SourceFormatter {
             var j = k + 1
             while j < end {
                 let d = u[j]
-                if SourceLexing.isSpace(d) || SourceLexing.isNewline(d) || endsCSSRun(d)
+                if
+                    SourceLexing.isSpace(d) || SourceLexing.isNewline(d) || endsCSSRun(d)
                     || (d == UInt16(ascii: "/") && at(j + 1) == UInt16(ascii: "*")) { break }
                 j += 1
             }
@@ -639,7 +657,24 @@ enum SourceFormatter {
 
     // MARK: HTML
 
-    private static let voidElements: Set<String> = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr", "keygen", "command"]
+    private static let voidElements: Set<String> = [
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+        "keygen",
+        "command",
+    ]
     private static let closedBySibling: Set<String> = ["p", "li", "option", "tr", "td", "th", "dt", "dd"]
     private static let preserved: Set<String> = ["pre", "textarea"]
 
@@ -658,7 +693,10 @@ enum SourceFormatter {
                 guard j < e else { break }
                 let wordStart = j
                 while j < e, !SourceLexing.isSpace(u[j]), !SourceLexing.isNewline(u[j]) { j += 1 }
-                if !wrote { w.indent = open.count; w.newline(); wrote = true } else { w.space() }
+                if !wrote { w.indent = open.count
+                    w.newline()
+                    wrote = true
+                } else { w.space() }
                 w.write(u, wordStart, j)
             }
             if wrote { w.newline() }
@@ -666,18 +704,26 @@ enum SourceFormatter {
 
         var textStart = 0
         while k < end {
-            guard u[k] == UInt16(ascii: "<") else { k += 1; continue }
+            guard u[k] == UInt16(ascii: "<") else { k += 1
+                continue
+            }
             let s = k
-            let isComment = at(k + 1) == UInt16(ascii: "!") && at(k + 2) == UInt16(ascii: "-") && at(k + 3) == UInt16(ascii: "-")
+            let isComment = at(k + 1) == UInt16(ascii: "!") && at(k + 2) == UInt16(ascii: "-") && at(k + 3) ==
+                UInt16(ascii: "-")
             let isDeclaration = at(k + 1) == UInt16(ascii: "!") || at(k + 1) == UInt16(ascii: "?")
             let closing = at(k + 1) == UInt16(ascii: "/")
             let nameStart = closing ? k + 2 : k + 1
-            guard isComment || isDeclaration || SourceLexing.isIDStart(at(nameStart)) else { k += 1; continue }
+            guard isComment || isDeclaration || SourceLexing.isIDStart(at(nameStart)) else { k += 1
+                continue
+            }
             text(textStart, s)
             if isComment || isDeclaration {
                 if isComment {
                     k += 4
-                    while k < end, !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) == UInt16(ascii: ">")) { k += 1 }
+                    while
+                        k < end,
+                        !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) ==
+                            UInt16(ascii: ">")) { k += 1 }
                     k = min(k + 3, end)
                 } else {
                     while k < end, u[k] != UInt16(ascii: ">") { k += 1 }
@@ -691,7 +737,9 @@ enum SourceFormatter {
                 continue
             }
             var n = nameStart
-            while n < end, SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") { n += 1 }
+            while
+                n < end,
+                SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") { n += 1 }
             let name = String(decoding: UnsafeBufferPointer(rebasing: u[nameStart..<n]), as: UTF16.self).lowercased()
             // The tag's end, past quoted values that may hold a `>`.
             var j = n
@@ -713,7 +761,11 @@ enum SourceFormatter {
             if name == "script" {
                 let tag = String(decoding: UnsafeBufferPointer(rebasing: u[s..<tagEnd]), as: UTF16.self).lowercased()
                 if let range = tag.range(of: #"type\s*=\s*["']?([^"'\s>]+)"#, options: .regularExpression) {
-                    typeValue = String(tag[range]).replacingOccurrences(of: #"type\s*=\s*["']?"#, with: "", options: .regularExpression)
+                    typeValue = String(tag[range]).replacingOccurrences(
+                        of: #"type\s*=\s*["']?"#,
+                        with: "",
+                        options: .regularExpression
+                    )
                 }
             }
             if closing {
@@ -732,7 +784,9 @@ enum SourceFormatter {
             writeTag(u, s, tagEnd, into: &w)
             k = tagEnd
             textStart = k
-            if voidElements.contains(name) || selfClosing { w.newline(); continue }
+            if voidElements.contains(name) || selfClosing { w.newline()
+                continue
+            }
 
             if name == "script" || name == "style" || preserved.contains(name) {
                 let bodyEnd = SourceHighlighter.rawTextEnd(u, from: k, name: name)
@@ -782,11 +836,17 @@ enum SourceFormatter {
                 k += 1
                 continue
             }
-            if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") { quote = c; k += 1; continue }
+            if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") { quote = c
+                k += 1
+                continue
+            }
             if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) {
                 w.write(u, runStart, k)
                 while k < e, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) { k += 1 }
-                if k < e, u[k] != UInt16(ascii: ">"), !(u[k] == UInt16(ascii: "/") && k + 1 < e && u[k + 1] == UInt16(ascii: ">")) { w.space() }
+                if
+                    k < e,
+                    u[k] != UInt16(ascii: ">"),
+                    !(u[k] == UInt16(ascii: "/") && k + 1 < e && u[k + 1] == UInt16(ascii: ">")) { w.space() }
                 runStart = k
                 continue
             }

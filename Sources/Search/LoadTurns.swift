@@ -102,7 +102,11 @@ final class LoadTurns {
         for (after, unless) in [(2.0, true), (20.0, false)] {
             let end = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, let turn = self.turns[id], ObjectIdentifier(turn) == key, !(unless && turn.started) else { return }
+                    guard
+                        let self,
+                        let turn = self.turns[id],
+                        ObjectIdentifier(turn) == key,
+                        !(unless && turn.started) else { return }
                     self.finish(id)
                 }
             }

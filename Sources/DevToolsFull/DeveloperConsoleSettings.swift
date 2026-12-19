@@ -28,21 +28,25 @@ struct ConsoleSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = ConsoleSettings()
         networkMessages = try container.decodeIfPresent(Bool.self, forKey: .networkMessages) ?? defaults.networkMessages
-        logXMLHttpRequests = try container.decodeIfPresent(Bool.self, forKey: .logXMLHttpRequests) ?? defaults.logXMLHttpRequests
+        logXMLHttpRequests = try container.decodeIfPresent(Bool.self, forKey: .logXMLHttpRequests) ?? defaults
+            .logXMLHttpRequests
         eagerEvaluation = try container.decodeIfPresent(Bool.self, forKey: .eagerEvaluation) ?? defaults.eagerEvaluation
-        historyAutocomplete = try container.decodeIfPresent(Bool.self, forKey: .historyAutocomplete) ?? defaults.historyAutocomplete
+        historyAutocomplete = try container.decodeIfPresent(Bool.self, forKey: .historyAutocomplete) ?? defaults
+            .historyAutocomplete
         groupSimilar = try container.decodeIfPresent(Bool.self, forKey: .groupSimilar) ?? defaults.groupSimilar
         userActivation = try container.decodeIfPresent(Bool.self, forKey: .userActivation) ?? defaults.userActivation
         corsErrors = try container.decodeIfPresent(Bool.self, forKey: .corsErrors) ?? defaults.corsErrors
         showTimestamps = try container.decodeIfPresent(Bool.self, forKey: .showTimestamps) ?? defaults.showTimestamps
-        customFormatters = try container.decodeIfPresent(Bool.self, forKey: .customFormatters) ?? defaults.customFormatters
+        customFormatters = try container.decodeIfPresent(Bool.self, forKey: .customFormatters) ?? defaults
+            .customFormatters
     }
 
     private static let key = "DeveloperConsoleSettings"
 
     static var saved: ConsoleSettings {
-        guard let data = DevDefaults.store.data(forKey: key),
-              let settings = try? JSONDecoder().decode(ConsoleSettings.self, from: data) else { return ConsoleSettings() }
+        guard
+            let data = DevDefaults.store.data(forKey: key),
+            let settings = try? JSONDecoder().decode(ConsoleSettings.self, from: data) else { return ConsoleSettings() }
         return settings
     }
 
@@ -53,7 +57,9 @@ struct ConsoleSettings: Codable, Equatable {
     /// WebKit words its CORS failures differently from Chrome; these are
     /// the messages Chrome's "CORS errors in console" setting hides.
     static func isCORSError(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
-        guard line.level == "error", ["network", "security", "javascript", nil].contains(line.details?.source) else { return false }
+        guard
+            line.level == "error",
+            ["network", "security", "javascript", nil].contains(line.details?.source) else { return false }
         let text = line.text
         return text.contains("Access-Control-Allow") || text.contains("due to access control checks")
             || text.contains("CORS") || text.contains("Cross-Origin")
@@ -81,8 +87,15 @@ struct ConsoleFilter {
             let token = negated ? String(raw.dropFirst()) : raw
             if token.lowercased().hasPrefix("url:"), token.count > 4 {
                 terms.append(.url(String(token.dropFirst(4)), negated: negated))
-            } else if token.count > 2, token.hasPrefix("/"), token.hasSuffix("/"),
-                      let regex = try? NSRegularExpression(pattern: String(token.dropFirst().dropLast()), options: [.caseInsensitive]) {
+            } else if
+                token.count > 2,
+                token.hasPrefix("/"),
+                token.hasSuffix("/"),
+                let regex = try? NSRegularExpression(
+                    pattern: String(token.dropFirst().dropLast()),
+                    options: [.caseInsensitive]
+                )
+            {
                 terms.append(.regex(regex, negated: negated))
             } else if !token.isEmpty, token != "-" {
                 terms.append(.text(token, negated: negated))
@@ -189,7 +202,10 @@ struct ConsoleSidebarFilter: Equatable {
     }
 
     /// Counts for each group, and per source file within it.
-    static func tally(_ lines: [DeveloperToolsSession.ConsoleLine]) -> [ConsoleSidebarGroup: (count: Int, files: [(url: String, count: Int)])] {
+    static func tally(_ lines: [DeveloperToolsSession.ConsoleLine]) -> [ConsoleSidebarGroup: (
+        count: Int,
+        files: [(url: String, count: Int)]
+    )] {
         var output = [ConsoleSidebarGroup: (count: Int, files: [(url: String, count: Int)])]()
         for group in ConsoleSidebarGroup.allCases {
             var files = [String: Int]()
@@ -233,16 +249,23 @@ extension DeveloperToolsSession {
                 shown = preview.map { ConsoleFormat.inline($0, nested: true) }
                 failed = preview == nil
             } else if !text.isEmpty {
-                let reply = try? await bridge("return await searchConsole.live(expression);", ["expression": text]) as? [String: Any]
+                let reply = try? await bridge(
+                    "return await searchConsole.live(expression);",
+                    ["expression": text]
+                ) as? [String: Any]
                 if let raw = reply?["value"] as? [String: Any], reply?["wasThrown"] as? Bool != true {
                     shown = ConsoleFormat.inline(ConsoleRemoteObject(raw), nested: true)
                 } else {
                     failed = true
                 }
             }
-            guard let index = consoleStore.liveExpressions.firstIndex(where: { $0.id == item.id }),
-                  consoleStore.liveExpressions[index].expression == item.expression else { continue }
-            if consoleStore.liveExpressions[index].result != shown || consoleStore.liveExpressions[index].failed != failed {
+            guard
+                let index = consoleStore.liveExpressions.firstIndex(where: { $0.id == item.id }),
+                consoleStore.liveExpressions[index].expression == item.expression else { continue }
+            if
+                consoleStore.liveExpressions[index].result != shown || consoleStore.liveExpressions[index]
+                    .failed != failed
+            {
                 consoleStore.liveExpressions[index].result = shown
                 consoleStore.liveExpressions[index].failed = failed
             }
@@ -257,7 +280,8 @@ extension DeveloperToolsSession {
         return Task { [weak self] in
             guard let self else { return nil }
             let name = try? await self.bridge("return await searchConsole.storeAsGlobal(objectId, target);", [
-                "objectId": id, "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "target": targetID as Any? ?? NSNull(),
             ]) as? String
             if let name { self.evaluateInConsole(name) }
             return name
@@ -267,13 +291,17 @@ extension DeveloperToolsSession {
     /// "Copy object": the value as JSON, as Chrome's copy() writes it.
     func copyConsoleObject(_ object: ConsoleRemoteObject, targetID: String?) {
         guard let id = object.objectId else {
-            Self.copyToPasteboard(object.type == "string" ? object.plainText : ConsoleFormat.inline(object, nested: true))
+            Self.copyToPasteboard(object.type == "string" ? object.plainText : ConsoleFormat.inline(
+                object,
+                nested: true
+            ))
             return
         }
         Task { [weak self] in
             guard let self else { return }
             let text = try? await self.bridge("return await searchConsole.copyText(objectId, target);", [
-                "objectId": id, "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "target": targetID as Any? ?? NSNull(),
             ]) as? String
             Self.copyToPasteboard(text ?? ConsoleFormat.inline(object))
         }
@@ -291,8 +319,12 @@ extension DeveloperToolsSession {
             let line = row.line
             let indent = String(repeating: "    ", count: row.depth)
             var text = ConsoleLayout.searchableText(line).trimmingCharacters(in: .whitespaces)
-            if let url = line.url, !url.isEmpty, text.hasSuffix(url) { text = String(text.dropLast(url.count)).trimmingCharacters(in: .whitespaces) }
-            let location = line.url.flatMap { $0.isEmpty ? nil : ConsoleFormat.location($0, line: line.line) + " " } ?? ""
+            if
+                let url = line.url,
+                !url.isEmpty,
+                text.hasSuffix(url) { text = String(text.dropLast(url.count)).trimmingCharacters(in: .whitespaces) }
+            let location = line.url
+                .flatMap { $0.isEmpty ? nil : ConsoleFormat.location($0, line: line.line) + " " } ?? ""
             let prefix = line.level == "command" ? "> " : line.level == "result" ? "< " : ""
             return indent + location + prefix + text + (row.count > 1 ? " (\(row.count))" : "")
         }.joined(separator: "\n")
@@ -312,12 +344,18 @@ extension DeveloperToolsSession {
 
     /// "Log XMLHttpRequests": Chrome's verbose "XHR finished loading" line.
     func logConsoleRequest(_ params: [String: Any], in network: [Request], to logs: inout [ConsoleLine]) {
-        guard consoleStore.settings.logXMLHttpRequests, let id = params["requestId"] as? String,
-              let request = network.last(where: { $0.id == id }) else { return }
+        guard
+            consoleStore.settings.logXMLHttpRequests,
+            let id = params["requestId"] as? String,
+            let request = network.last(where: { $0.id == id }) else { return }
         let kind = request.type.lowercased()
         guard kind == "xhr" || kind == "fetch" else { return }
         let label = kind == "xhr" ? "XHR" : "Fetch"
-        logs.append(ConsoleLine(level: "debug", text: "\(label) finished loading: \(request.method) \"\(request.url)\".",
-                                url: request.initiatorURL, details: ConsoleMessageDetails(source: "network")))
+        logs.append(ConsoleLine(
+            level: "debug",
+            text: "\(label) finished loading: \(request.method) \"\(request.url)\".",
+            url: request.initiatorURL,
+            details: ConsoleMessageDetails(source: "network")
+        ))
     }
 }

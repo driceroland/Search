@@ -1,8 +1,8 @@
 import AppKit
 import Foundation
 import Network
-import Security
 import os
+import Security
 
 // Wi-Fi that wants a sign-in first: a café, a hotel, a campus gateway.
 //
@@ -42,9 +42,9 @@ final class CaptivePortal: ObservableObject {
 
     // MARK: The two fixed addresses
 
-    nonisolated private static let plainProbe = URL(string: "http://captive.apple.com/hotspot-detect.html")!
-    nonisolated private static let expectedBody = "success"
-    nonisolated private static let secureProbe = URL(string: "https://8.8.8.8/")!
+    private nonisolated static let plainProbe = URL(string: "http://captive.apple.com/hotspot-detect.html")!
+    private nonisolated static let expectedBody = "success"
+    private nonisolated static let secureProbe = URL(string: "https://8.8.8.8/")!
 
     private static let log = Logger(subsystem: "Search", category: "CaptivePortal")
 
@@ -144,8 +144,11 @@ final class CaptivePortal: ObservableObject {
     /// a certificate that isn't the site's. Not "no such page".
     nonisolated static func looksLikeGateway(_ code: Int) -> Bool {
         tlsCodes.contains(code) || [
-            NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost,
-            NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+            NSURLErrorTimedOut,
+            NSURLErrorCannotConnectToHost,
+            NSURLErrorNetworkConnectionLost,
+            NSURLErrorCannotFindHost,
+            NSURLErrorDNSLookupFailed,
         ].contains(code)
     }
 
@@ -158,7 +161,7 @@ final class CaptivePortal: ObservableObject {
         // Addresses, of any kind: not names a gateway stands in for.
         if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) { return false }
         for suffix in [".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa"]
-        where host.hasSuffix(suffix) { return false }
+            where host.hasSuffix(suffix) { return false }
         return true
     }
 
@@ -201,8 +204,11 @@ final class CaptivePortal: ObservableObject {
     /// A sign-in address worth opening: http or https, with a host. Nothing
     /// else a network might name (a file, an app's own scheme) is offered.
     private static func signInURL(_ url: URL?) -> URL? {
-        guard let url, let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", url.host != nil else { return nil }
+        guard
+            let url,
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            url.host != nil else { return nil }
         return url
     }
 
@@ -266,14 +272,14 @@ final class CaptivePortal: ObservableObject {
     }
 
     private enum Leg: Sendable {
-        case clear                      // the real answer came back
-        case redirected(URL?)           // sent to another host
-        case wrongAnswer                // an answer a gateway or proxy gives
-        case intercepted                // a certificate that isn't the site's
-        case silent                     // timeout, refused, no route
+        case clear // the real answer came back
+        case redirected(URL?) // sent to another host
+        case wrongAnswer // an answer a gateway or proxy gives
+        case intercepted // a certificate that isn't the site's
+        case silent // timeout, refused, no route
     }
 
-    nonisolated private static func probe() async -> Outcome {
+    private nonisolated static func probe() async -> Outcome {
         async let secure = leg(secureProbe, expecting: nil)
         async let plain = leg(plainProbe, expecting: expectedBody)
         let (https, http) = await (secure, plain)
@@ -297,7 +303,7 @@ final class CaptivePortal: ObservableObject {
     /// One request. With `expecting`, the answer must be the 200 that has that
     /// word in it; without, only the certificate matters, and any answer
     /// through a trusted handshake is the real thing.
-    nonisolated private static func leg(_ url: URL, expecting expected: String?) async -> Leg {
+    private nonisolated static func leg(_ url: URL, expecting expected: String?) async -> Leg {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 6
         config.timeoutIntervalForResource = 8
@@ -386,8 +392,10 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
         didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
+        guard
+            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+            let trust = challenge.protectionSpace.serverTrust
+        else {
             completionHandler(.performDefaultHandling, nil)
             return
         }

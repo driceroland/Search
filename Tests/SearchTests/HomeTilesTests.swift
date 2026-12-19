@@ -27,12 +27,24 @@ final class HomeTilesTests: XCTestCase {
 
     func testEveryOtherSchemeIsRefused() {
         let schemes = [
-            "javascript:alert(1)", "JavaScript:alert(document.cookie)", "javascript://%0aalert(1)",
-            "data:text/html,<script>alert(1)</script>", "data:text/html;base64,PHNjcmlwdD4=",
-            "file:///etc/passwd", "file://localhost/Users", "blob:https://example.com/0f6c-11",
-            "about:blank", "about:config", "chrome-extension://abcdefghijklmnop/popup.html",
-            "webkit-extension://abc/page.html", "\(InternalPage.scheme)://settings", "search://history",
-            "mailto:someone@example.com", "ftp://example.com/file", "vbscript:msgbox", "view-source:https://example.com",
+            "javascript:alert(1)",
+            "JavaScript:alert(document.cookie)",
+            "javascript://%0aalert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "data:text/html;base64,PHNjcmlwdD4=",
+            "file:///etc/passwd",
+            "file://localhost/Users",
+            "blob:https://example.com/0f6c-11",
+            "about:blank",
+            "about:config",
+            "chrome-extension://abcdefghijklmnop/popup.html",
+            "webkit-extension://abc/page.html",
+            "\(InternalPage.scheme)://settings",
+            "search://history",
+            "mailto:someone@example.com",
+            "ftp://example.com/file",
+            "vbscript:msgbox",
+            "view-source:https://example.com",
         ]
         for typed in schemes {
             let problem = refused(typed)
@@ -48,7 +60,11 @@ final class HomeTilesTests: XCTestCase {
         XCTAssertEqual(read("example.com")?.absoluteString, "https://example.com")
         XCTAssertEqual(read("  https://Example.com/a?b=1#c  ")?.absoluteString, "https://Example.com/a?b=1#c")
         XCTAssertEqual(read("http://example.com")?.scheme, "http", "plain http kept when typed")
-        XCTAssertEqual(read("localhost:3000")?.absoluteString, "http://localhost:3000", "a local server, http, not a scheme")
+        XCTAssertEqual(
+            read("localhost:3000")?.absoluteString,
+            "http://localhost:3000",
+            "a local server, http, not a scheme"
+        )
         XCTAssertEqual(read("192.168.1.10/admin")?.scheme, "http")
         XCTAssertEqual(refused(""), .empty)
         XCTAssertEqual(refused("   "), .empty)
@@ -89,13 +105,20 @@ final class HomeTilesTests: XCTestCase {
 
     func testNamesArePlainShortOneLineText() {
         XCTAssertEqual(TileName.clean("  Mail  "), "Mail")
-        XCTAssertEqual(TileName.clean("<img src=x onerror=alert(1)>"), "<img src=x onerror=alert(1)>",
-                       "kept as text: nothing renders it as markup")
+        XCTAssertEqual(
+            TileName.clean("<img src=x onerror=alert(1)>"),
+            "<img src=x onerror=alert(1)>",
+            "kept as text: nothing renders it as markup"
+        )
         XCTAssertEqual(TileName.clean("Two\nlines\r\n\tand\u{0}more"), "Two lines and more")
         XCTAssertEqual(TileName.clean("\u{202E}moc.elgoog"), "moc.elgoog", "no turning text around")
         XCTAssertEqual(TileName.clean("a\u{2066}b\u{200F}c"), "abc")
         XCTAssertEqual(TileName.clean(String(repeating: "x", count: 500)).count, TileName.most)
-        XCTAssertEqual(TileName.clean(String(repeating: "👩‍👩‍👧", count: 100)).count, TileName.most, "cut by characters, not bytes")
+        XCTAssertEqual(
+            TileName.clean(String(repeating: "👩‍👩‍👧", count: 100)).count,
+            TileName.most,
+            "cut by characters, not bytes"
+        )
     }
 
     // MARK: kept
@@ -109,7 +132,8 @@ final class HomeTilesTests: XCTestCase {
         list.adopt([.site("Elsewhere", url("https://elsewhere.example/"))])
         XCTAssertTrue(list.tiles.isEmpty)
 
-        guard case .success = list.addTile(name: "  News\n", url: url("https://news.example/")) else { return XCTFail() }
+        guard case .success = list.addTile(name: "  News\n", url: url("https://news.example/"))
+        else { return XCTFail() }
         XCTAssertNotNil(list.homeFolder, "the folder is made")
         XCTAssertEqual(list.tiles.map(\.title), ["News"])
         guard case .success = list.addTile(name: "", url: url("https://www.mail.example/")) else { return XCTFail() }
@@ -117,7 +141,11 @@ final class HomeTilesTests: XCTestCase {
         Disk.drain()
 
         let again = Bookmarks(file: file)
-        XCTAssertEqual(again.tiles.map(\.url), ["https://news.example/", "https://www.mail.example/"], "written and read back")
+        XCTAssertEqual(
+            again.tiles.map(\.url),
+            ["https://news.example/", "https://www.mail.example/"],
+            "written and read back"
+        )
         XCTAssertEqual(again.roots.first?.title, "Elsewhere", "nothing else moved")
         again.retire()
     }
@@ -151,7 +179,8 @@ final class HomeTilesTests: XCTestCase {
         let list = Bookmarks(file: "home-tiles-cap.json")
         defer { list.retire() }
         for n in 0..<HomeTiles.most {
-            guard case .success = list.addTile(name: "S\(n)", url: url("https://s\(n).example/")) else { return XCTFail("\(n)") }
+            guard case .success = list.addTile(name: "S\(n)", url: url("https://s\(n).example/"))
+            else { return XCTFail("\(n)") }
         }
         XCTAssertEqual(list.addTile(name: "One more", url: url("https://more.example/")).failure, .full)
         XCTAssertEqual(list.tiles.count, 12)
@@ -219,7 +248,10 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.prefs.homeTiles = was
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         browser.bookmarks.adopt([])
 
         browser.prefs.homeTiles = false
@@ -253,7 +285,10 @@ final class HomeTilesTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.prefs.homeTiles = was
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         browser.prefs.homeTiles = true
         browser.bookmarks.adopt([.folder("Home", [
             .site("Root", url("http://127.0.0.1:8000/")),
@@ -267,7 +302,11 @@ final class HomeTilesTests: XCTestCase {
         XCTAssertEqual(browser.bookmarks.tiles[0].url, "http://127.0.0.1:8000/", "the exact address is kept")
         XCTAssertEqual(browser.bookmarks.tiles[1].url, "http://127.0.0.1:8000/inbox")
         XCTAssertNil(browser.editTile(root.id, name: "Other", typed: "127.0.0.1:8000/other"))
-        XCTAssertEqual(browser.bookmarks.tiles[0].url, "http://127.0.0.1:8000/other", "a typed address still changes it")
+        XCTAssertEqual(
+            browser.bookmarks.tiles[0].url,
+            "http://127.0.0.1:8000/other",
+            "a typed address still changes it"
+        )
     }
 
     func testHeightFollowsRowsAndWidth() {
@@ -276,19 +315,29 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.prefs.homeTiles = was
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         browser.prefs.homeTiles = true
         browser.bookmarks.adopt([.folder("Home", (0..<12).map { .site("S\($0)", url("https://s\($0).example/")) })])
         let h = HomeTiles.chipHeight, g = HomeTiles.gap
         let widths = HomeTiles.widths(browser)
         XCTAssertEqual(widths.count, 12, "twelve chips, no +")
         let lines = HomeTiles.lines(widths, in: Metrics.fieldWidth)
-        XCTAssertTrue((2...3).contains(lines), "twelve short names: two or three lines in the field's width, got \(lines)")
+        XCTAssertTrue(
+            (2...3).contains(lines),
+            "twelve short names: two or three lines in the field's width, got \(lines)"
+        )
         XCTAssertEqual(HomeTiles.height(browser), CGFloat(lines) * h + CGFloat(lines - 1) * g)
         let narrow = HomeTiles.lines(widths, in: 200)
         XCTAssertGreaterThan(narrow, lines, "more lines when narrow")
         XCTAssertEqual(HomeTiles.height(browser, width: 200), CGFloat(narrow) * h + CGFloat(narrow - 1) * g)
-        XCTAssertEqual(HomeGrid.height(browser), HomeTiles.height(browser), "what lies under it makes room for the chips")
+        XCTAssertEqual(
+            HomeGrid.height(browser),
+            HomeTiles.height(browser),
+            "what lies under it makes room for the chips"
+        )
         // The wrap rule itself.
         XCTAssertEqual(HomeTiles.lines([], in: 100), 0)
         XCTAssertEqual(HomeTiles.lines([40, 40], in: 86), 1, "40 + 6 + 40 fits")
@@ -297,8 +346,10 @@ final class HomeTilesTests: XCTestCase {
         // A long name is cut at the chip's label width.
         XCTAssertEqual(HomeTiles.labelFit(String(repeating: "W", count: 60)), HomeTiles.labelWidth)
         XCTAssertLessThan(HomeTiles.chipWidth("Mail"), HomeTiles.chipWidth(String(repeating: "W", count: 60)))
-        XCTAssertEqual(HomeTiles.chipWidth(String(repeating: "W", count: 60)),
-                       ceil(HomeTiles.padding * 2 + HomeTiles.iconSize + HomeTiles.iconGap + HomeTiles.labelWidth))
+        XCTAssertEqual(
+            HomeTiles.chipWidth(String(repeating: "W", count: 60)),
+            ceil(HomeTiles.padding * 2 + HomeTiles.iconSize + HomeTiles.iconGap + HomeTiles.labelWidth)
+        )
     }
 
     func testFloatingNewTabFieldShowsAndOpensTiles() {
@@ -350,8 +401,11 @@ final class HomeTilesTests: XCTestCase {
         XCTAssertFalse(browser.launching)
         XCTAssertEqual(browser.tabs.count, countBefore + 1, "opened in a new tab")
         XCTAssertNotEqual(browser.activeID, origin.id)
-        XCTAssertEqual(origin.address?.absoluteString ?? origin.pending?.absoluteString, "https://origin.example/",
-                       "original tab left untouched")
+        XCTAssertEqual(
+            origin.address?.absoluteString ?? origin.pending?.absoluteString,
+            "https://origin.example/",
+            "original tab left untouched"
+        )
 
         // ⌘-clicking a tile from the floating field opens it behind without replacing active tab.
         let front = browser.active!
@@ -408,9 +462,25 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was; browser.bookmarks.adopt(saved); browser.closeAll() }
+        defer { browser.prefs.homeTiles = was
+            browser.bookmarks.adopt(saved)
+            browser.closeAll()
+        }
         browser.prefs.homeTiles = true
-        let names = ["Mail", "Calendar", "News", "GitHub", "Figma", "Music", "Docs", "Maps", "Photos", "Weather", "Notes", "The Very Long Name of a Newspaper Site"]
+        let names = [
+            "Mail",
+            "Calendar",
+            "News",
+            "GitHub",
+            "Figma",
+            "Music",
+            "Docs",
+            "Maps",
+            "Photos",
+            "Weather",
+            "Notes",
+            "The Very Long Name of a Newspaper Site",
+        ]
         // Two icons known, as browsing would have left them; the rest letters.
         for (host, colour) in [("mail.example", NSColor.systemBlue), ("github.example", NSColor.black)] {
             let data = icon(colour)
@@ -424,10 +494,16 @@ final class HomeTilesTests: XCTestCase {
             for dark in [false, true] {
                 let png = picture(HomePage(browser: browser), dark: dark)
                 XCTAssertGreaterThan(png.count, 1000)
-                try out.map { try png.write(to: $0.appendingPathComponent("tiles-\(count)-\(dark ? "dark" : "light").png")) }
+                try out
+                    .map {
+                        try png.write(to: $0.appendingPathComponent("tiles-\(count)-\(dark ? "dark" : "light").png"))
+                    }
             }
         }
-        browser.bookmarks.adopt([.folder("Home", names.prefix(3).map { .site($0, url("https://\($0.lowercased().filter(\.isLetter)).example/")) })])
+        browser.bookmarks.adopt([.folder(
+            "Home",
+            names.prefix(3).map { .site($0, url("https://\($0.lowercased().filter(\.isLetter)).example/")) }
+        )])
         for dark in [false, true] {
             let png = picture(HomePage(browser: browser, editing: .new), dark: dark)
             try out.map { try png.write(to: $0.appendingPathComponent("tiles-editor-\(dark ? "dark" : "light").png")) }
@@ -436,8 +512,15 @@ final class HomeTilesTests: XCTestCase {
         let shy = picture(HomePage(browser: browser), dark: false)
         try out.map { try shy.write(to: $0.appendingPathComponent("tiles-private.png")) }
         // Narrow window: three to a row.
-        browser.bookmarks.adopt([.folder("Home", names.map { .site($0, url("https://\($0.lowercased().filter(\.isLetter)).example/")) })])
-        let narrow = picture(HomePage(browser: browser, field: false), dark: false, size: NSSize(width: 340, height: 620))
+        browser.bookmarks.adopt([.folder(
+            "Home",
+            names.map { .site($0, url("https://\($0.lowercased().filter(\.isLetter)).example/")) }
+        )])
+        let narrow = picture(
+            HomePage(browser: browser, field: false),
+            dark: false,
+            size: NSSize(width: 340, height: 620)
+        )
         try out.map { try narrow.write(to: $0.appendingPathComponent("tiles-narrow.png")) }
     }
 
@@ -458,13 +541,25 @@ final class HomeTilesTests: XCTestCase {
 
     private func await_(_ work: @escaping @MainActor () async -> Void) {
         let done = expectation(description: "adopted")
-        Task { await work(); done.fulfill() }
+        Task { await work()
+            done.fulfill()
+        }
         wait(for: [done], timeout: 5)
     }
 
     private func icon(_ colour: NSColor) -> Data {
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4,
-                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 64,
+            pixelsHigh: 64,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )!
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         colour.setFill()

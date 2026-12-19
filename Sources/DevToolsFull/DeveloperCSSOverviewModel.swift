@@ -50,8 +50,10 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     private func run(_ session: DeveloperToolsSession, target: String?) async throws {
         release()
         let reply = try await session.command("Runtime.evaluate", [
-            "expression": Self.collect, "objectGroup": Self.objectGroup,
-            "doNotPauseOnExceptionsAndMuteConsole": true, "includeCommandLineAPI": false,
+            "expression": Self.collect,
+            "objectGroup": Self.objectGroup,
+            "doNotPauseOnExceptionsAndMuteConsole": true,
+            "includeCommandLineAPI": false,
         ], targetID: target)
         if reply["wasThrown"] as? Bool == true {
             let description = (reply["result"] as? [String: Any])?["description"] as? String
@@ -61,7 +63,9 @@ final class DeveloperCSSOverviewModel: ObservableObject {
             throw DeveloperCSSOverviewError("The page sent nothing back.")
         }
         let data = try await session.command("Runtime.callFunctionOn", [
-            "objectId": id, "functionDeclaration": "function() { return this.data; }", "returnByValue": true,
+            "objectId": id,
+            "functionDeclaration": "function() { return this.data; }",
+            "returnByValue": true,
         ], targetID: target)
         guard let value = (data["result"] as? [String: Any])?["value"] as? [String: Any] else {
             throw DeveloperCSSOverviewError("The capture was too large to read back.")
@@ -81,10 +85,16 @@ final class DeveloperCSSOverviewModel: ObservableObject {
 
     private func release() {
         hoverTask?.cancel()
-        guard let session, holder != nil else { holder = nil; return }
+        guard let session, holder != nil else { holder = nil
+            return
+        }
         let target = holderTarget
         holder = nil
-        Task { _ = try? await session.command("Runtime.releaseObjectGroup", ["objectGroup": Self.objectGroup], targetID: target) }
+        Task { _ = try? await session.command(
+            "Runtime.releaseObjectGroup",
+            ["objectGroup": Self.objectGroup],
+            targetID: target
+        ) }
     }
 
     // MARK: Elements
@@ -93,10 +103,12 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     private func node(_ index: Int) async -> Int? {
         guard let session, let holder, !stale else { return nil }
         let target = holderTarget
-        guard let reply = try? await session.command("Runtime.callFunctionOn", [
-            "objectId": holder, "functionDeclaration": "function(index) { return this.elements[index] || null; }",
-            "arguments": [["value": index]],
-        ], targetID: target),
+        guard
+            let reply = try? await session.command("Runtime.callFunctionOn", [
+                "objectId": holder,
+                "functionDeclaration": "function(index) { return this.elements[index] || null; }",
+                "arguments": [["value": index]],
+            ], targetID: target),
             let object = (reply["result"] as? [String: Any])?["objectId"] as? String else { return nil }
         let node = try? await session.command("DOM.requestNode", ["objectId": object], targetID: session.domTargetID)
         _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: target)
@@ -109,7 +121,9 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     func hover(_ index: Int?) {
         hoverTask?.cancel()
         guard let session else { return }
-        guard let index else { session.hideHighlight(); return }
+        guard let index else { session.hideHighlight()
+            return
+        }
         hoverTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
             guard !Task.isCancelled, let node = await self?.node(index), !Task.isCancelled else { return }

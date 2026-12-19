@@ -12,12 +12,18 @@ final class ExtensionWorkerPortTests: XCTestCase {
         for content in [true, false] {
             let js = try XCTUnwrap(JSContext())
             js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
-            js.evaluateScript("const fixture = recoveryFixture(\(content)); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+            js
+                .evaluateScript(
+                    "const fixture = recoveryFixture(\(content)); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;"
+                )
             // Execute the whole shim: slicing after the content-script return
             // would falsely claim that the content path is covered (#506).
             js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
             XCTAssertNil(js.exception?.toString())
-            js.evaluateScript("const port = chrome.runtime.connect(); let count = 0; port.onDisconnect.addListener(() => count++); port.postMessage({ question: 'hello' });")
+            js
+                .evaluateScript(
+                    "const port = chrome.runtime.connect(); let count = 0; port.onDisconnect.addListener(() => count++); port.postMessage({ question: 'hello' });"
+                )
             drain(js)
             XCTAssertEqual(js.evaluateScript("fixture.subscriptions.length")?.toInt32(), 1)
             XCTAssertEqual(js.evaluateScript("count")?.toInt32(), 0)
@@ -43,27 +49,36 @@ final class ExtensionWorkerPortTests: XCTestCase {
         // The content script's end.
         let page = try XCTUnwrap(JSContext())
         page.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
-        page.evaluateScript("const fixture = recoveryFixture(true); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+        page
+            .evaluateScript(
+                "const fixture = recoveryFixture(true); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;"
+            )
         page.evaluateScript(shim)
         XCTAssertNil(page.exception?.toString())
         page.evaluateScript("""
-            const port = chrome.runtime.connect({ name: 'provider' }); const heard = []; let gone = 0;
-            port.onMessage.addListener((m) => heard.push(m)); port.onDisconnect.addListener(() => gone++);
-            port.postMessage({ method: 'eth_requestAccounts' });
-            const native = fixture.nativePorts[0], mark = native.connectName.indexOf('\\u2060search-port:');
-            const key = native.connectName.slice(mark + '\\u2060search-port:'.length);
-            """)
+        const port = chrome.runtime.connect({ name: 'provider' }); const heard = []; let gone = 0;
+        port.onMessage.addListener((m) => heard.push(m)); port.onDisconnect.addListener(() => gone++);
+        port.postMessage({ method: 'eth_requestAccounts' });
+        const native = fixture.nativePorts[0], mark = native.connectName.indexOf('\\u2060search-port:');
+        const key = native.connectName.slice(mark + '\\u2060search-port:'.length);
+        """)
         XCTAssertNil(page.exception?.toString())
         XCTAssertEqual(page.evaluateScript("port.name")?.toString(), "provider", "The extension sees its own name")
         XCTAssertEqual(page.evaluateScript("native.connectName.slice(0, mark)")?.toString(), "provider")
         XCTAssertEqual(page.evaluateScript("key.length > 12")?.toBool(), true)
-        XCTAssertEqual(page.evaluateScript("JSON.stringify(native.posts)")?.toString(),
-                       page.evaluateScript("JSON.stringify([{ __searchKey: key, message: { method: 'eth_requestAccounts' } }])")?.toString())
+        XCTAssertEqual(
+            page.evaluateScript("JSON.stringify(native.posts)")?.toString(),
+            page
+                .evaluateScript(
+                    "JSON.stringify([{ __searchKey: key, message: { method: 'eth_requestAccounts' } }])"
+                )?
+                .toString()
+        )
         page.evaluateScript("""
-            native.onMessage.fire({ __searchKey: 'another-page', message: 'not mine' });
-            native.onMessage.fire('plain, from a crossed port');
-            native.onMessage.fire({ __searchKey: key, message: { result: ['0x1'] } });
-            """)
+        native.onMessage.fire({ __searchKey: 'another-page', message: 'not mine' });
+        native.onMessage.fire('plain, from a crossed port');
+        native.onMessage.fire({ __searchKey: key, message: { result: ['0x1'] } });
+        """)
         XCTAssertEqual(page.evaluateScript("JSON.stringify(heard)")?.toString(), #"[{"result":["0x1"]}]"#)
         page.evaluateScript("native.onMessage.fire({ __searchKey: 'another-page', __searchBye: true });")
         XCTAssertEqual(page.evaluateScript("gone")?.toInt32(), 0, "Another page's goodbye isn't this port's")
@@ -74,16 +89,24 @@ final class ExtensionWorkerPortTests: XCTestCase {
         // A page that goes away says goodbye in words: the other end may
         // never hear WebKit's disconnect while another page holds the number.
         page.evaluateScript("""
-            const second = chrome.runtime.connect('fixture', { name: 'two' }); const twoNative = fixture.nativePorts[1];
-            const twoKey = twoNative.connectName.split('\\u2060search-port:')[1];
-            for (const f of fixture.handlers.pagehide || []) f({ persisted: false });
-            """)
-        XCTAssertEqual(page.evaluateScript("JSON.stringify(twoNative.posts)")?.toString(),
-                       page.evaluateScript("JSON.stringify([{ __searchKey: twoKey, __searchBye: true }])")?.toString())
-        XCTAssertEqual(page.evaluateScript("twoNative.disconnects")?.toInt32(), 0,
-                       "WebKit's disconnect would close the other pages' ports under the same number")
-        XCTAssertEqual(page.evaluateScript("fixture.cancellations")?.toInt32(), 2,
-                       "Each keyed port that closed, by the other end's goodbye or its page's, lets its worker watch go")
+        const second = chrome.runtime.connect('fixture', { name: 'two' }); const twoNative = fixture.nativePorts[1];
+        const twoKey = twoNative.connectName.split('\\u2060search-port:')[1];
+        for (const f of fixture.handlers.pagehide || []) f({ persisted: false });
+        """)
+        XCTAssertEqual(
+            page.evaluateScript("JSON.stringify(twoNative.posts)")?.toString(),
+            page.evaluateScript("JSON.stringify([{ __searchKey: twoKey, __searchBye: true }])")?.toString()
+        )
+        XCTAssertEqual(
+            page.evaluateScript("twoNative.disconnects")?.toInt32(),
+            0,
+            "WebKit's disconnect would close the other pages' ports under the same number"
+        )
+        XCTAssertEqual(
+            page.evaluateScript("fixture.cancellations")?.toInt32(),
+            2,
+            "Each keyed port that closed, by the other end's goodbye or its page's, lets its worker watch go"
+        )
         page.evaluateScript("const third = chrome.runtime.connect({ name: 'three' }); third.disconnect();")
         XCTAssertEqual(page.evaluateScript("fixture.cancellations")?.toInt32(), 3, "So does an explicit disconnect")
         XCTAssertEqual(page.evaluateScript("fixture.nativePorts[2].disconnects")?.toInt32(), 0)
@@ -92,28 +115,38 @@ final class ExtensionWorkerPortTests: XCTestCase {
         // The extension's end: an extension page here, the worker in use.
         let ext = try XCTUnwrap(JSContext())
         ext.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
-        ext.evaluateScript("const fixture = recoveryFixture(false); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+        ext
+            .evaluateScript(
+                "const fixture = recoveryFixture(false); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;"
+            )
         ext.evaluateScript(shim)
         XCTAssertNil(ext.exception?.toString())
         ext.evaluateScript("""
-            const given = [], heard = [], gone = [];
-            chrome.runtime.onConnect.addListener((port) => {
-              given.push(port.name);
-              port.onMessage.addListener((m, p) => { heard.push([port.name, m]); p.postMessage({ echo: m }); });
-              port.onDisconnect.addListener(() => gone.push(port.name));
-            });
-            const events = () => { const l = new Set(); return { addListener: f => l.add(f), removeListener: f => l.delete(f), hasListener: f => l.has(f), fire: (...a) => [...l].forEach(f => f(...a)) }; };
-            const crossed = (name, key) => ({ name: name + '\\u2060search-port:' + key, sender: { url: 'https://example.test/', tab: { id: 1 } },
-              onMessage: events(), onDisconnect: events(), posts: [], postMessage(m) { this.posts.push(m); }, disconnect() {} });
-            const a = crossed('provider', 'keyA'), b = crossed('provider', 'keyB');
-            fixture.runtime.onConnect.fire(a); fixture.runtime.onConnect.fire(b);
-            // WebKit hands a message from page A to both worker ports.
-            for (const p of [a, b]) p.onMessage.fire({ __searchKey: 'keyA', message: 'from A' });
-            """)
+        const given = [], heard = [], gone = [];
+        chrome.runtime.onConnect.addListener((port) => {
+          given.push(port.name);
+          port.onMessage.addListener((m, p) => { heard.push([port.name, m]); p.postMessage({ echo: m }); });
+          port.onDisconnect.addListener(() => gone.push(port.name));
+        });
+        const events = () => { const l = new Set(); return { addListener: f => l.add(f), removeListener: f => l.delete(f), hasListener: f => l.has(f), fire: (...a) => [...l].forEach(f => f(...a)) }; };
+        const crossed = (name, key) => ({ name: name + '\\u2060search-port:' + key, sender: { url: 'https://example.test/', tab: { id: 1 } },
+          onMessage: events(), onDisconnect: events(), posts: [], postMessage(m) { this.posts.push(m); }, disconnect() {} });
+        const a = crossed('provider', 'keyA'), b = crossed('provider', 'keyB');
+        fixture.runtime.onConnect.fire(a); fixture.runtime.onConnect.fire(b);
+        // WebKit hands a message from page A to both worker ports.
+        for (const p of [a, b]) p.onMessage.fire({ __searchKey: 'keyA', message: 'from A' });
+        """)
         XCTAssertNil(ext.exception?.toString())
         XCTAssertEqual(ext.evaluateScript("JSON.stringify(given)")?.toString(), #"["provider","provider"]"#)
-        XCTAssertEqual(ext.evaluateScript("JSON.stringify(heard)")?.toString(), #"[["provider","from A"]]"#, "Only A's port takes A's message")
-        XCTAssertEqual(ext.evaluateScript("JSON.stringify(a.posts)")?.toString(), #"[{"__searchKey":"keyA","message":{"echo":"from A"}}]"#)
+        XCTAssertEqual(
+            ext.evaluateScript("JSON.stringify(heard)")?.toString(),
+            #"[["provider","from A"]]"#,
+            "Only A's port takes A's message"
+        )
+        XCTAssertEqual(
+            ext.evaluateScript("JSON.stringify(a.posts)")?.toString(),
+            #"[{"__searchKey":"keyA","message":{"echo":"from A"}}]"#
+        )
         XCTAssertEqual(ext.evaluateScript("b.posts.length")?.toInt32(), 0)
         ext.evaluateScript("b.onMessage.fire({ __searchKey: 'keyB', __searchBye: true });")
         XCTAssertEqual(ext.evaluateScript("gone.length")?.toInt32(), 1, "B's page went: its port hears onDisconnect")
@@ -121,9 +154,9 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertEqual(ext.evaluateScript("heard.length")?.toInt32(), 1)
         // A name of the extension's own that holds the mark: the key is after the last one.
         ext.evaluateScript("""
-            const c = crossed('pm\\u2060search-port:zz', 'keyC'); fixture.runtime.onConnect.fire(c);
-            c.onMessage.fire({ __searchKey: 'keyC', message: 'from C' });
-            """)
+        const c = crossed('pm\\u2060search-port:zz', 'keyC'); fixture.runtime.onConnect.fire(c);
+        c.onMessage.fire({ __searchKey: 'keyC', message: 'from C' });
+        """)
         XCTAssertEqual(ext.evaluateScript("given[2] === 'pm\\u2060search-port:zz'")?.toBool(), true)
         XCTAssertEqual(ext.evaluateScript("heard[1][0] === given[2] && heard[1][1] === 'from C'")?.toBool(), true)
         XCTAssertNil(ext.exception?.toString())
@@ -135,7 +168,10 @@ final class ExtensionWorkerPortTests: XCTestCase {
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
-        js.evaluateScript("const fixture = recoveryFixture(true); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;")
+        js
+            .evaluateScript(
+                "const fixture = recoveryFixture(true); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;"
+            )
         js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
         XCTAssertNil(js.exception?.toString())
         // A content script's own code runs after the early return, so read the
@@ -205,7 +241,8 @@ final class ExtensionWorkerPortTests: XCTestCase {
             recovery.observe("first", generation: 0, token: "port-\(index)", lifetime: nil) { _ in retired += 1 }
         }
         recovery.observe("first", generation: 0, token: "overflow", lifetime: nil) {
-            XCTAssertNil($0); rejected += 1
+            XCTAssertNil($0)
+            rejected += 1
         }
         XCTAssertEqual(rejected, 1)
         XCTAssertEqual(retired, 0, "Overflow must not evict working ports")
@@ -231,7 +268,9 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testCancellationDoesNotAdvanceNativeGeneration() {
         let recovery = ExtensionWorkerRecovery()
         var value: Int?, replies = 0
-        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) { value = $0; replies += 1 }
+        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) { value = $0
+            replies += 1
+        }
         recovery.cancel("first", token: "closing-page")
         XCTAssertNil(value)
         XCTAssertEqual(replies, 1)
@@ -369,7 +408,11 @@ final class ExtensionWorkerPortTests: XCTestCase {
         drain(js)
         XCTAssertNil(js.exception?.toString())
         XCTAssertEqual(js.evaluateScript("JSON.stringify(states)")?.toString(), "[1,2]")
-        XCTAssertEqual(js.evaluateScript("closes")?.toString(), #"[{"close":1000,"reason":""},{"close":1000,"reason":""}]"#, "Said again once it opened")
+        XCTAssertEqual(
+            js.evaluateScript("closes")?.toString(),
+            #"[{"close":1000,"reason":""},{"close":1000,"reason":""}]"#,
+            "Said again once it opened"
+        )
         XCTAssertEqual(js.evaluateScript("JSON.stringify(seen)")?.toString(), #"["kept:open","closed:close 1006"]"#)
         XCTAssertEqual(js.evaluateScript("closed.readyState")?.toInt32(), 3)
     }

@@ -67,15 +67,27 @@ enum DeveloperScreenshot {
     /// The first page of a PDF as a bitmap, on white as the page's own
     /// ground is.
     static func draw(pdf data: Data, backing: CGFloat) -> (image: NSImage, cropped: Bool)? {
-        guard let provider = CGDataProvider(data: data as CFData),
-              let document = CGPDFDocument(provider), let first = document.page(at: 1) else { return nil }
+        guard
+            let provider = CGDataProvider(data: data as CFData),
+            let document = CGPDFDocument(provider),
+            let first = document.page(at: 1) else { return nil }
         let box = first.getBoxRect(.mediaBox)
         guard let plan = raster(box.size, backing: backing) else { return nil }
         let (size, scale, cropped) = plan
         let wide = Int((size.width * scale).rounded(.down)), high = Int((size.height * scale).rounded(.down))
-        guard wide > 0, high > 0, let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: srgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        guard
+            wide > 0,
+            high > 0,
+            let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil,
+                width: wide,
+                height: high,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: srgb,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
         else { return nil }
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: wide, height: high))
@@ -92,8 +104,12 @@ enum DeveloperScreenshot {
     /// The rectangle dragged from `start` to `end`, kept inside `bounds`;
     /// nil when it is too small to be a picture (a click, not a drag).
     static func area(from start: CGPoint, to end: CGPoint, in bounds: CGRect) -> CGRect? {
-        let dragged = CGRect(x: min(start.x, end.x), y: min(start.y, end.y),
-                             width: abs(end.x - start.x), height: abs(end.y - start.y))
+        let dragged = CGRect(
+            x: min(start.x, end.x),
+            y: min(start.y, end.y),
+            width: abs(end.x - start.x),
+            height: abs(end.y - start.y)
+        )
         let kept = dragged.intersection(bounds).integral
         guard !kept.isNull, kept.width >= 2, kept.height >= 2 else { return nil }
         return kept
@@ -212,7 +228,9 @@ extension DeveloperToolsSession {
         let host = pictureHost
         web.takeSnapshot(with: nil) { [weak self] image, error in
             MainActor.assumeIsolated {
-                guard let image else { self?.screenshotFailed(); return }
+                guard let image else { self?.screenshotFailed()
+                    return
+                }
                 self?.keepScreenshot(image, host: host)
             }
         }
@@ -225,7 +243,10 @@ extension DeveloperToolsSession {
         let backing = web.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         web.createPDF(configuration: WKPDFConfiguration()) { [weak self] result in
             MainActor.assumeIsolated {
-                guard case .success(let pdf) = result, let drawn = DeveloperScreenshot.draw(pdf: pdf, backing: backing) else {
+                guard
+                    case .success(let pdf) = result,
+                    let drawn = DeveloperScreenshot.draw(pdf: pdf, backing: backing)
+                else {
                     self?.screenshotFailed()
                     return
                 }
@@ -255,7 +276,9 @@ extension DeveloperToolsSession {
             configuration.rect = rect
             web.takeSnapshot(with: configuration) { [weak self] image, error in
                 MainActor.assumeIsolated {
-                    guard let image else { self?.screenshotFailed(); return }
+                    guard let image else { self?.screenshotFailed()
+                        return
+                    }
                     self?.keepScreenshot(image, host: host)
                 }
             }

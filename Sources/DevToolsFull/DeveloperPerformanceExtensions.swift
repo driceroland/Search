@@ -127,17 +127,28 @@ enum DeveloperPerformanceExtensions {
         if let pairs = raw["properties"] as? [Any] {
             if pairs.count > propertyLimit { oversized = true }
             for pair in pairs.prefix(propertyLimit) {
-                guard let pair = pair as? [Any], pair.count >= 2, let key = text(pair[0], limit: textLimit) else { continue }
+                guard
+                    let pair = pair as? [Any],
+                    pair.count >= 2,
+                    let key = text(pair[0], limit: textLimit) else { continue }
                 let value: String?
-                if let number = pair[1] as? NSNumber { value = number.stringValue } else { value = text(pair[1], limit: propertyValueLimit) }
+                if let number = pair[1] as? NSNumber { value = number.stringValue } else { value = text(
+                    pair[1],
+                    limit: propertyValueLimit
+                ) }
                 if let value { properties.append(Property(key: key, value: value)) }
             }
         }
         guard !oversized, size <= sizeLimit else { return nil }
         if dataType == .trackEntry, track == nil { return nil }
-        return Detail(dataType: dataType, track: dataType == .trackEntry ? track : nil,
-                      group: dataType == .trackEntry ? group : nil, color: colorName(raw["color"]),
-                      tooltip: tooltip, properties: properties)
+        return Detail(
+            dataType: dataType,
+            track: dataType == .trackEntry ? track : nil,
+            group: dataType == .trackEntry ? group : nil,
+            color: colorName(raw["color"]),
+            tooltip: tooltip,
+            properties: properties
+        )
     }
 
     /// A record as the page's script answered it, on the page's clock (ms).
@@ -151,14 +162,21 @@ enum DeveloperPerformanceExtensions {
     /// A mark or measure the page gave a detail.devtools: an extension
     /// record, or, if Chrome wouldn't draw it so, a plain Timings one.
     static func pageRecord(_ raw: [String: Any]) -> PageRecord? {
-        guard let kind = raw["kind"] as? String, kind == "mark" || kind == "measure",
-              let start = DeveloperMeasure.finite(raw["start"]) else { return nil }
+        guard
+            let kind = raw["kind"] as? String,
+            kind == "mark" || kind == "measure",
+            let start = DeveloperMeasure.finite(raw["start"]) else { return nil }
         let end = kind == "mark" ? start : max(start, DeveloperMeasure.finite(raw["end"]) ?? start)
         let name = (raw["name"] as? String).map { String($0.prefix(textLimit)) } ?? kind
         guard let checked = Self.detail(raw["devtools"], for: kind) else {
             return PageRecord(type: "PageTiming", start: start, end: end, data: ["kind": kind, "name": name])
         }
-        var data = ["kind": checked.dataType.rawValue, "name": name, "source": "performance.\(kind)", "color": checked.color]
+        var data = [
+            "kind": checked.dataType.rawValue,
+            "name": name,
+            "source": "performance.\(kind)",
+            "color": checked.color,
+        ]
         if let track = checked.track { data["track"] = track }
         if let group = checked.group { data["trackGroup"] = group }
         if let tooltip = checked.tooltip { data["tooltip"] = tooltip }
@@ -186,8 +204,10 @@ enum DeveloperPerformanceExtensions {
         let start = min(first, second), end = max(first, second)
         let name = String(label.prefix(textLimit))
         func text(_ key: String) -> String? {
-            guard let value = raw[key] as? String, value.count <= textLimit,
-                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            guard
+                let value = raw[key] as? String,
+                value.count <= textLimit,
+                !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return value
         }
         guard let track = text("track") else {
@@ -195,8 +215,13 @@ enum DeveloperPerformanceExtensions {
             if text("color") != nil { data["color"] = colorName(raw["color"]) }
             return PageRecord(type: "PageTiming", start: start, end: end, data: data)
         }
-        var data = ["kind": DataType.trackEntry.rawValue, "name": name, "source": "console.timeStamp",
-                    "track": track, "color": colorName(raw["color"])]
+        var data = [
+            "kind": DataType.trackEntry.rawValue,
+            "name": name,
+            "source": "console.timeStamp",
+            "track": track,
+            "color": colorName(raw["color"]),
+        ]
         if let group = text("trackGroup") { data["trackGroup"] = group }
         return PageRecord(type: type, start: start, end: end, data: data)
     }
@@ -212,14 +237,17 @@ enum DeveloperPerformanceExtensions {
 
     static func encode(_ properties: [Property]) -> String {
         let pairs = properties.map { [$0.key, $0.value] }
-        guard let data = try? JSONSerialization.data(withJSONObject: pairs),
-              let text = String(data: data, encoding: .utf8) else { return "[]" }
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: pairs),
+            let text = String(data: data, encoding: .utf8) else { return "[]" }
         return text
     }
 
     static func decode(_ text: String?) -> [Property] {
-        guard let text, let data = text.data(using: .utf8),
-              let pairs = (try? JSONSerialization.jsonObject(with: data)) as? [[Any]] else { return [] }
+        guard
+            let text,
+            let data = text.data(using: .utf8),
+            let pairs = (try? JSONSerialization.jsonObject(with: data)) as? [[Any]] else { return [] }
         return pairs.prefix(propertyLimit).compactMap { pair in
             guard pair.count >= 2, let key = pair[0] as? String else { return nil }
             if let value = pair[1] as? String { return Property(key: key, value: value) }
@@ -286,18 +314,36 @@ enum DeveloperPerformanceExtensions {
 
     /// A record of a recording as an entry (with its track and group) or a
     /// marker; `start` and `end` in ms from the recording's start.
-    static func entry(_ data: [String: String], start: Double, end: Double) -> (track: String, group: String?, entry: Entry)? {
-        guard data["kind"] == DataType.trackEntry.rawValue, let track = data["track"], !track.isEmpty else { return nil }
-        let entry = Entry(name: data["name"] ?? track, source: data["source"] ?? "performance.measure",
-                          start: start, end: max(start, end), color: colorName(data["color"]),
-                          tooltip: data["tooltip"], properties: decode(data["properties"]))
+    static func entry(
+        _ data: [String: String],
+        start: Double,
+        end: Double
+    ) -> (track: String, group: String?, entry: Entry)? {
+        guard
+            data["kind"] == DataType.trackEntry.rawValue,
+            let track = data["track"],
+            !track.isEmpty else { return nil }
+        let entry = Entry(
+            name: data["name"] ?? track,
+            source: data["source"] ?? "performance.measure",
+            start: start,
+            end: max(start, end),
+            color: colorName(data["color"]),
+            tooltip: data["tooltip"],
+            properties: decode(data["properties"])
+        )
         return (track: track, group: data["trackGroup"].flatMap { $0.isEmpty ? nil : $0 }, entry: entry)
     }
 
     static func marker(_ data: [String: String], at time: Double) -> Marker? {
         guard data["kind"] == DataType.marker.rawValue else { return nil }
-        return Marker(name: data["name"] ?? "Marker", time: time, color: colorName(data["color"]),
-                      tooltip: data["tooltip"], properties: decode(data["properties"]))
+        return Marker(
+            name: data["name"] ?? "Marker",
+            time: time,
+            color: colorName(data["color"]),
+            tooltip: data["tooltip"],
+            properties: decode(data["properties"])
+        )
     }
 
     /// The custom tracks, each its bars stacked: a group's tracks kept
@@ -315,8 +361,11 @@ enum DeveloperPerformanceExtensions {
         for item in items {
             let key = (item.group ?? "") + "\u{1}" + item.track
             if found[key] == nil {
-                found[key] = Found(track: Track(name: item.track, group: item.group, entries: []),
-                                   first: item.entry.start, position: order.count)
+                found[key] = Found(
+                    track: Track(name: item.track, group: item.group, entries: []),
+                    first: item.entry.start,
+                    position: order.count
+                )
                 order.append(key)
             }
             found[key]?.track.entries.append(item.entry)
@@ -346,8 +395,13 @@ enum DeveloperPerformanceExtensions {
             for item in section.tracks.sorted(by: { before($0.first, $0.position, $1.first, $1.position) }) {
                 var track = item.track
                 track.entries.sort { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }
-                track.rows = DeveloperPerformanceProfile.stack(&track.entries, start: \.start, end: \.end, row: \.row,
-                                                               most: rowLimit)
+                track.rows = DeveloperPerformanceProfile.stack(
+                    &track.entries,
+                    start: \.start,
+                    end: \.end,
+                    row: \.row,
+                    most: rowLimit
+                )
                 result.append(track)
             }
         }
@@ -372,21 +426,44 @@ extension DeveloperPerformanceProfile {
             .min { abs(extensionMarkers[$0].time - time) < abs(extensionMarkers[$1].time - time) }
     }
 
-    func customSummary(_ selection: DeveloperPerformanceExtensions.Selection) -> DeveloperPerformanceExtensions.Summary? {
+    func customSummary(_ selection: DeveloperPerformanceExtensions.Selection) -> DeveloperPerformanceExtensions
+        .Summary?
+    {
         if let index = selection.track {
-            guard customTracks.indices.contains(index), customTracks[index].entries.indices.contains(selection.index) else {
+            guard
+                customTracks.indices.contains(index),
+                customTracks[index].entries.indices.contains(selection.index)
+            else {
                 return nil
             }
             let track = customTracks[index]
             let entry = track.entries[selection.index]
-            return DeveloperPerformanceExtensions.Summary(title: entry.name, kind: "Track entry", source: entry.source, track: track.name, group: track.group,
-                         start: entry.start, duration: entry.duration, color: entry.color, tooltip: entry.tooltip,
-                         properties: entry.properties)
+            return DeveloperPerformanceExtensions.Summary(
+                title: entry.name,
+                kind: "Track entry",
+                source: entry.source,
+                track: track.name,
+                group: track.group,
+                start: entry.start,
+                duration: entry.duration,
+                color: entry.color,
+                tooltip: entry.tooltip,
+                properties: entry.properties
+            )
         }
         guard extensionMarkers.indices.contains(selection.index) else { return nil }
         let marker = extensionMarkers[selection.index]
-        return DeveloperPerformanceExtensions.Summary(title: marker.name, kind: "Marker", source: "performance.mark", track: nil, group: nil,
-                     start: marker.time, duration: nil, color: marker.color, tooltip: marker.tooltip,
-                     properties: marker.properties)
+        return DeveloperPerformanceExtensions.Summary(
+            title: marker.name,
+            kind: "Marker",
+            source: "performance.mark",
+            track: nil,
+            group: nil,
+            start: marker.time,
+            duration: nil,
+            color: marker.color,
+            tooltip: marker.tooltip,
+            properties: marker.properties
+        )
     }
 }

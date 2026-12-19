@@ -10,14 +10,24 @@ final class RedirectGroupsTests: XCTestCase {
     private func expand(_ pattern: String) throws -> (patterns: [String], renumbered: Bool)? {
         let script = ExtensionShims.script
         let start = try XCTUnwrap(script.range(of: "const expandRegex = "))
-        let end = try XCTUnwrap(script.range(of: "// The rules made from one are kept out of sight", range: start.upperBound..<script.endIndex))
+        let end = try XCTUnwrap(script.range(
+            of: "// The rules made from one are kept out of sight",
+            range: start.upperBound..<script.endIndex
+        ))
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript(String(script[start.lowerBound..<end.lowerBound]))
         XCTAssertNil(js.exception?.toString())
         js.setObject(pattern, forKeyedSubscript: "pattern" as NSString)
-        let out = try XCTUnwrap(js.evaluateScript("JSON.stringify((() => { const p = expandRegex(pattern); return p && { patterns: [...p], renumbered: !!p.groupsInChoices }; })())")?.toString())
-        guard out != "null",
-              let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
+        let out = try XCTUnwrap(
+            js
+                .evaluateScript(
+                    "JSON.stringify((() => { const p = expandRegex(pattern); return p && { patterns: [...p], renumbered: !!p.groupsInChoices }; })())"
+                )?
+                .toString()
+        )
+        guard
+            out != "null",
+            let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
         return (value["patterns"] as? [String] ?? [], value["renumbered"] as? Bool ?? false)
     }
 
@@ -33,15 +43,20 @@ final class RedirectGroupsTests: XCTestCase {
         let out = try XCTUnwrap(try expand(#"^https?://(?:www\.)?example\.(com|org)/(.*)"#))
         XCTAssertEqual(out.patterns.first, #"^https?://(www\.)?example\.(com)/(.*)"#)
         XCTAssertFalse(out.renumbered)
-        XCTAssertEqual(try numbered(#"^https?://(?:www\.)?example\.(com|org)/(.*)"#, #"https://\1.example/\2"#),
-                       #"https://\2.example/\3"#)
+        XCTAssertEqual(
+            try numbered(#"^https?://(?:www\.)?example\.(com|org)/(.*)"#, #"https://\1.example/\2"#),
+            #"https://\2.example/\3"#
+        )
     }
 
     /// Clickbait Remover for YouTube 2.0's cover rule: \3 and \4 come after
     /// the optional part.
     func testClickbaitRemoversRuleIsMovedPastTheOptionalPart() throws {
         let pattern = #"^https://i[19]?\.ytimg\.com/(vi|vi_webp)/([^/]+)/(?:default|hqdefault|mqdefault|sddefault|hq720)(?:_custom_[0-9]+)?\.(jpg|webp)(.*)"#
-        XCTAssertEqual(try numbered(pattern, #"https://i.ytimg.com/\1/\2/hq1.\3\4"#), #"https://i.ytimg.com/\1/\2/hq1.\4\5"#)
+        XCTAssertEqual(
+            try numbered(pattern, #"https://i.ytimg.com/\1/\2/hq1.\3\4"#),
+            #"https://i.ytimg.com/\1/\2/hq1.\4\5"#
+        )
     }
 
     /// `(?:(a))?`: the group added wraps the pattern's own first group, so
@@ -70,17 +85,20 @@ final class RedirectGroupsTests: XCTestCase {
     private func numbered(_ pattern: String, _ substitution: String) throws -> String? {
         let script = ExtensionShims.script
         let start = try XCTUnwrap(script.range(of: "const expandRegex = "))
-        let end = try XCTUnwrap(script.range(of: "// The rules made from one are kept out of sight", range: start.upperBound..<script.endIndex))
+        let end = try XCTUnwrap(script.range(
+            of: "// The rules made from one are kept out of sight",
+            range: start.upperBound..<script.endIndex
+        ))
         let js = try XCTUnwrap(JSContext())
         js.evaluateScript(String(script[start.lowerBound..<end.lowerBound]))
         XCTAssertNil(js.exception?.toString())
         js.setObject(pattern, forKeyedSubscript: "pattern" as NSString)
         js.setObject(substitution, forKeyedSubscript: "substitution" as NSString)
         let out = js.evaluateScript("""
-            (() => { const p = expandRegex(pattern); if (!p) return "none";
-              const r = numbered({ action: { redirect: { regexSubstitution: substitution } } }, p);
-              return r ? r.action.redirect.regexSubstitution : "none"; })()
-            """)?.toString()
+        (() => { const p = expandRegex(pattern); if (!p) return "none";
+          const r = numbered({ action: { redirect: { regexSubstitution: substitution } } }, p);
+          return r ? r.action.redirect.regexSubstitution : "none"; })()
+        """)?.toString()
         XCTAssertNil(js.exception?.toString())
         return out == "none" ? nil : out
     }

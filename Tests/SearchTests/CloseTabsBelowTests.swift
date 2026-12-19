@@ -122,7 +122,10 @@ final class CloseTabsBelowTests: XCTestCase {
             browser.reopen()
             XCTAssertEqual(browser.tabGroups.map(\.id), [above, below])
             XCTAssertEqual(browser.tabs(in: below).compactMap(\.address), tabs.prefix(2).compactMap(\.address))
-            XCTAssertEqual(browser.tabs.compactMap(\.address), [tabs[2], tabs[0], tabs[1], tabs[3]].compactMap(\.address))
+            XCTAssertEqual(
+                browser.tabs.compactMap(\.address),
+                [tabs[2], tabs[0], tabs[1], tabs[3]].compactMap(\.address)
+            )
         }
     }
 
@@ -133,8 +136,10 @@ final class CloseTabsBelowTests: XCTestCase {
             browser.close(tabs[0])
 
             XCTAssertEqual(browser.recentlyClosed.count, 3)
-            XCTAssertEqual(browser.recentlyClosed.map { browser.closedTitle(for: $0) },
-                           ["Tab 1", "3 Closed Tabs", "Tab 6"])
+            XCTAssertEqual(
+                browser.recentlyClosed.map { browser.closedTitle(for: $0) },
+                ["Tab 1", "3 Closed Tabs", "Tab 6"]
+            )
             let entry = try XCTUnwrap(browser.recentlyClosed.first { $0.batch != nil })
             browser.reopen(entry)
             XCTAssertEqual(browser.tabs.compactMap(\.address), tabs[1...4].compactMap(\.address))
@@ -238,10 +243,15 @@ final class CloseTabsBelowTests: XCTestCase {
             XCTAssertEqual(browser.reopenTitle, "Reopen 2 Cleared Tabs")
             browser.closeTabGroup(group)
             XCTAssertEqual(browser.reopenTitle, "Reopen Closed Group")
-            XCTAssertEqual(browser.recentlyClosed.map { browser.closedTitle(for: $0) },
-                           ["Closed Group", "2 Cleared Tabs"])
+            XCTAssertEqual(
+                browser.recentlyClosed.map { browser.closedTitle(for: $0) },
+                ["Closed Group", "2 Cleared Tabs"]
+            )
             browser.reopen(try XCTUnwrap(browser.recentlyClosed.first))
-            XCTAssertEqual(browser.tabs.filter { !$0.isBlank }.compactMap(\.address), tabs.prefix(2).compactMap(\.address))
+            XCTAssertEqual(
+                browser.tabs.filter { !$0.isBlank }.compactMap(\.address),
+                tabs.prefix(2).compactMap(\.address)
+            )
             XCTAssertEqual(browser.recentlyClosed.count, 1)
             browser.reopen()
             XCTAssertEqual(browser.tabs.filter { !$0.isBlank }.compactMap(\.address), tabs.compactMap(\.address))
@@ -281,7 +291,9 @@ final class CloseTabsBelowTests: XCTestCase {
             let method = try XCTUnwrap(class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)))
             let reply = imp_implementationWithBlock(cancel)
             let original = method_setImplementation(method, reply)
-            defer { method_setImplementation(method, original); imp_removeBlock(reply) }
+            defer { method_setImplementation(method, original)
+                imp_removeBlock(reply)
+            }
 
             browser.closeTabGroup(group)
             XCTAssertEqual(browser.tabs(in: group).map(\.id), tabs.prefix(2).map(\.id))

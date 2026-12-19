@@ -20,25 +20,66 @@ final class FollowFileTests: XCTestCase {
         let source = try String(contentsOf: file, encoding: .utf8)
         let start = try XCTUnwrap(source.range(of: "func reread()"))
         let end = try XCTUnwrap(source.range(of: "func take<", range: start.upperBound..<source.endIndex))
-        let read = Set(source[start.upperBound..<end.lowerBound].components(separatedBy: "take(\\.").dropFirst()
-            .map { String($0.prefix { $0.isLetter || $0.isNumber }) })
+        let read = Set(
+            source[start.upperBound..<end.lowerBound].components(separatedBy: "take(\\.").dropFirst()
+                .map { String($0.prefix { $0.isLetter || $0.isNumber }) }
+        )
         XCTAssertEqual(read, [
-            "look", "navigationLeft", "sidebar", "sidePosition", "sideHides", "roomyTabs", "sideIcons", "sideWidth",
-            "sidePanelWidth", "cards", "glyph", "tabsGive", "showsTabShortcuts", "copiesSelectedTabAddresses", "showsGroupColourBelowTabs", "showsPullRequestStatus", "bookmarksBar", "alwaysShowsDownloads",
-            "foldsToIcons", "instantMotion", "compactStrip",
+            "look",
+            "navigationLeft",
+            "sidebar",
+            "sidePosition",
+            "sideHides",
+            "roomyTabs",
+            "sideIcons",
+            "sideWidth",
+            "sidePanelWidth",
+            "cards",
+            "glyph",
+            "tabsGive",
+            "showsTabShortcuts",
+            "copiesSelectedTabAddresses",
+            "showsGroupColourBelowTabs",
+            "showsPullRequestStatus",
+            "bookmarksBar",
+            "alwaysShowsDownloads",
+            "foldsToIcons",
+            "instantMotion",
+            "compactStrip",
             // Look and layout settings added since, each read again as it was
             // added: the column's slide, buttons at the top, the card in full
             // screen, the address bar and its width, the scroll bars, the glass window and the
             // Liquid Glass tab, the bounce, and ⌘1–⌘9 for spaces.
-            "slidesColumn", "doorsUp", "cardsInFullScreen", "squareFolded", "addressLine", "scrollbarsFade", "addressWidth", "glass", "glassPages", "showsSpotifyPlayer", "spotifyRowStyle", "glassGrain", "peekMissionControl",
-            "glassClear", "glassStyle", "liquidTabs", "bounces", "spacesOnCommand",
+            "slidesColumn",
+            "doorsUp",
+            "cardsInFullScreen",
+            "squareFolded",
+            "addressLine",
+            "scrollbarsFade",
+            "addressWidth",
+            "glass",
+            "glassPages",
+            "showsSpotifyPlayer",
+            "spotifyRowStyle",
+            "glassGrain",
+            "peekMissionControl",
+            "glassClear",
+            "glassStyle",
+            "liquidTabs",
+            "bounces",
+            "spacesOnCommand",
             // The Liquid Glass tab on the live pinned square too (#2060).
             "liquidPins",
             // Themes: the empty tab's background is part of the look.
-            "homeTheme", "homeThemeImage", "homeTuning", "homeThemeBehindSidebar",
+            "homeTheme",
+            "homeThemeImage",
+            "homeTuning",
+            "homeThemeBehindSidebar",
             // The column narrowed to icons, and the sidebar button beside the
             // window's buttons (#1360, #1351).
-            "narrowed", "narrowsToIcons", "foldButton",
+            "narrowed",
+            "narrowsToIcons",
+            "foldButton",
             // Back, forward and reload in that strip (X, 15 Dec).
             "stripHelm",
             // Only ⌘S brings the folded column back.
@@ -57,7 +98,8 @@ final class FollowFileTests: XCTestCase {
             // A click on the tab you're on keeps its name (idea 1076).
             "tabClickKeepsName",
             // Double click to rename (#1601).
-            "tabClickRenames", "tabsOutPinless",
+            "tabClickRenames",
+            "tabsOutPinless",
             // Icons only on the bookmarks bar (idea 980).
             "bookmarksIconsOnly",
             // The address bar above the page or in the sidebar (#15).
@@ -79,9 +121,12 @@ final class FollowFileTests: XCTestCase {
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
             // Arc's address bar: only the site, and a row on each page of a split.
-            "siteOnlyAddress", "paneToolbars", "floatingAddressOnClick",
+            "siteOnlyAddress",
+            "paneToolbars",
+            "floatingAddressOnClick",
             // The toolbar beside the Side Panel, and the panel's own.
-            "panelToolbarBeside", "panelToolbar",
+            "panelToolbarBeside",
+            "panelToolbar",
             // Back, forward and reload spaced out in their own row (#2335).
             "evenHelm",
             // The empty column under the tabs keeps the window still (#2475).
@@ -89,7 +134,8 @@ final class FollowFileTests: XCTestCase {
             // ⌘ and the wheel zoom the page (#2451).
             "wheelZoom",
             // Pinned squares' size and corners (#2524).
-            "pinCorner", "pinSize",
+            "pinCorner",
+            "pinSize",
             // A ring on kept-awake tabs (#2453).
             "ringsKeptAwakeTabs",
             // The opened icons as one pill per tab (#2483).
@@ -118,7 +164,9 @@ final class FollowFileTests: XCTestCase {
         let prefs = Preferences()
         var sets = 0
         let watching = prefs.objectWillChange.sink { sets += 1 }
-        defer { watching.cancel(); Store.settings.removeObject(forKey: "sidebar.position") }
+        defer { watching.cancel()
+            Store.settings.removeObject(forKey: "sidebar.position")
+        }
         prefs.reread()
         XCTAssertEqual(sets, 0)
         Store.settings.set("right", forKey: "sidebar.position")

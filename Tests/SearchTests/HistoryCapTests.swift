@@ -24,12 +24,14 @@ final class HistoryCapTests: XCTestCase {
 
     private func held(_ history: History) -> Held {
         func keys(_ name: String) -> Set<String> {
-            guard let store = Mirror(reflecting: history).children.first(where: { $0.label == name })?.value else { return [] }
+            guard let store = Mirror(reflecting: history).children.first(where: { $0.label == name })?.value
+            else { return [] }
             return Set(Mirror(reflecting: store).children.compactMap { child in
                 Mirror(reflecting: child.value).children.first?.value as? String
             })
         }
-        let hosts = Mirror(reflecting: history).children.first { $0.label == "visitedHosts" }?.value as? Set<String> ?? []
+        let hosts = Mirror(reflecting: history).children.first { $0.label == "visitedHosts" }?
+            .value as? Set<String> ?? []
         return Held(visits: keys("visits"), text: keys("pageText"), prefixes: keys("weights"), hosts: hosts)
     }
 
@@ -51,7 +53,11 @@ final class HistoryCapTests: XCTestCase {
         for i in 10..<(10 + ones) { history.record(site(i), title: "Once \(i)") }
 
         let now = held(history)
-        XCTAssertLessThanOrEqual(now.visits.count, History.cap + History.slack, "memory runs past the cap by the slack at most")
+        XCTAssertLessThanOrEqual(
+            now.visits.count,
+            History.cap + History.slack,
+            "memory runs past the cap by the slack at most"
+        )
         XCTAssertGreaterThanOrEqual(now.visits.count, History.cap, "and is not cut below what the file keeps")
         XCTAssertEqual(now.text, now.visits, "text only for the places still held")
         XCTAssertEqual(now.hosts.count, now.visits.count, "and the hosts of those places only")
@@ -63,7 +69,10 @@ final class HistoryCapTests: XCTestCase {
         XCTAssertEqual(now.prefixes, hostsHeld, "a prefix for each place held, none for a place gone")
 
         for url in favourites {
-            XCTAssertTrue(now.visits.contains(History.identity(for: url)), "\(url) is what the file would keep, so it stays")
+            XCTAssertTrue(
+                now.visits.contains(History.identity(for: url)),
+                "\(url) is what the file would keep, so it stays"
+            )
         }
         XCTAssertEqual(history.suggestions(for: "site3.example").first?.url, site(3))
     }

@@ -30,9 +30,12 @@ struct DeveloperApplicationTree: Equatable {
         var found: [String] = []
         func add(_ origin: String) {
             let trimmed = origin.hasSuffix("/") ? String(origin.dropLast()) : origin
-            guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https", url.host()?.isEmpty == false,
-                  !found.contains(trimmed) else { return }
+            guard
+                let url = URL(string: trimmed),
+                let scheme = url.scheme?.lowercased(),
+                scheme == "http" || scheme == "https",
+                url.host()?.isEmpty == false,
+                !found.contains(trimmed) else { return }
             found.append(trimmed)
         }
         func walk(_ node: DeveloperFrameNode) {
@@ -87,24 +90,42 @@ struct DeveloperFrameNode: Equatable, Identifiable {
 
     /// `tree` is a `FrameResourceTree`. `topSecure` is what the top
     /// document says of itself, when it was asked.
-    static func parse(_ tree: [String: Any], depth: Int = 0, parentSecure: Bool = true,
-                      topSecure: Bool? = nil) -> DeveloperFrameNode? {
-        guard let frame = tree["frame"] as? [String: Any], let id = frame["id"] as? String, depth < 32 else { return nil }
+    static func parse(
+        _ tree: [String: Any],
+        depth: Int = 0,
+        parentSecure: Bool = true,
+        topSecure: Bool? = nil
+    ) -> DeveloperFrameNode? {
+        guard
+            let frame = tree["frame"] as? [String: Any],
+            let id = frame["id"] as? String,
+            depth < 32 else { return nil }
         let url = frame["url"] as? String ?? ""
         let origin = frame["securityOrigin"] as? String ?? ""
         let own = DeveloperApplication.potentiallyTrustworthy(origin)
         let secure = depth == 0 ? (topSecure ?? own) : parentSecure && own
         let resources = (tree["resources"] as? [[String: Any]] ?? []).prefix(500).compactMap { item -> Resource? in
             guard let url = item["url"] as? String else { return nil }
-            return Resource(url: url, type: item["type"] as? String ?? "Other", mimeType: item["mimeType"] as? String ?? "")
+            return Resource(
+                url: url,
+                type: item["type"] as? String ?? "Other",
+                mimeType: item["mimeType"] as? String ?? ""
+            )
         }
         let children = (tree["childFrames"] as? [[String: Any]] ?? []).prefix(100).compactMap {
             parse($0, depth: depth + 1, parentSecure: secure)
         }
-        return DeveloperFrameNode(id: id, url: url, origin: origin,
-                                  name: (frame["name"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                                  mimeType: frame["mimeType"] as? String ?? "", secure: secure, depth: depth,
-                                  resources: Array(resources), children: Array(children))
+        return DeveloperFrameNode(
+            id: id,
+            url: url,
+            origin: origin,
+            name: (frame["name"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            mimeType: frame["mimeType"] as? String ?? "",
+            secure: secure,
+            depth: depth,
+            resources: Array(resources),
+            children: Array(children)
+        )
     }
 
     func find(_ id: String) -> DeveloperFrameNode? {
@@ -166,12 +187,27 @@ struct DeveloperApplicationSidebar: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 title("Application")
-                row(key: "manifest", depth: 0, label: "Manifest", icon: DeveloperApplicationSection.manifest.icon,
-                    target: .init(section: .manifest))
-                row(key: "workers", depth: 0, label: "Service workers", icon: DeveloperApplicationSection.workers.icon,
-                    target: .init(section: .workers))
-                row(key: "storage", depth: 0, label: "Storage", icon: DeveloperApplicationSection.storage.icon,
-                    target: .init(section: .storage))
+                row(
+                    key: "manifest",
+                    depth: 0,
+                    label: "Manifest",
+                    icon: DeveloperApplicationSection.manifest.icon,
+                    target: .init(section: .manifest)
+                )
+                row(
+                    key: "workers",
+                    depth: 0,
+                    label: "Service workers",
+                    icon: DeveloperApplicationSection.workers.icon,
+                    target: .init(section: .workers)
+                )
+                row(
+                    key: "storage",
+                    depth: 0,
+                    label: "Storage",
+                    icon: DeveloperApplicationSection.storage.icon,
+                    target: .init(section: .storage)
+                )
                 title("Storage").padding(.top, DeveloperToolsStyle.controlSpacing)
                 originGroup(.local)
                 Group {
@@ -185,8 +221,13 @@ struct DeveloperApplicationSidebar: View {
                 if let frame = tree.frame {
                     frameRows(frame)
                 } else {
-                    row(key: "frames", depth: 0, label: "top", icon: DeveloperApplicationSection.frames.icon,
-                        target: .init(section: .frames))
+                    row(
+                        key: "frames",
+                        depth: 0,
+                        label: "top",
+                        icon: DeveloperApplicationSection.frames.icon,
+                        target: .init(section: .frames)
+                    )
                 }
                 if !workers.isEmpty { workerRows }
             }
@@ -206,7 +247,13 @@ struct DeveloperApplicationSidebar: View {
 
     /// An entry with nothing beneath it.
     private func plain(_ section: DeveloperApplicationSection) -> some View {
-        row(key: section.rawValue, depth: 0, label: section.rawValue, icon: section.icon, target: .init(section: section))
+        row(
+            key: section.rawValue,
+            depth: 0,
+            label: section.rawValue,
+            icon: section.icon,
+            target: .init(section: section)
+        )
     }
 
     /// Local storage, Session storage and Cookies, each with one entry per
@@ -218,15 +265,27 @@ struct DeveloperApplicationSidebar: View {
         return VStack(alignment: .leading, spacing: 0) {
             // An origin beneath is what's shown, so it is the one selected;
             // the group stands in for it only while closed over it.
-            row(key: key, depth: 0, label: section.rawValue, icon: section.icon, target: .init(section: section),
+            row(
+                key: key,
+                depth: 0,
+                label: section.rawValue,
+                icon: section.icon,
+                target: .init(section: section),
                 expandable: !origins.isEmpty,
-                selectedWhen: { [open = expanded.contains(key) && !origins.isEmpty] in $0.section == section && !open })
+                selectedWhen: { [open = expanded.contains(key) && !origins.isEmpty] in $0.section == section && !open }
+            )
             if expanded.contains(key) {
                 ForEach(origins, id: \.self) { origin in
                     // The page's own origin is the query without one.
                     let target = DeveloperApplicationQuery(section: section, origin: origin == main ? nil : origin)
-                    row(key: key + ":" + origin, depth: 1, label: origin, icon: "globe", target: target,
-                        selectedWhen: { $0.section == section && ($0.origin ?? main) == origin })
+                    row(
+                        key: key + ":" + origin,
+                        depth: 1,
+                        label: origin,
+                        icon: "globe",
+                        target: target,
+                        selectedWhen: { $0.section == section && ($0.origin ?? main) == origin }
+                    )
                 }
             }
         }
@@ -235,31 +294,58 @@ struct DeveloperApplicationSidebar: View {
     private var indexedDB: some View {
         let key = "indexedDB"
         return VStack(alignment: .leading, spacing: 0) {
-            row(key: key, depth: 0, label: "IndexedDB", icon: DeveloperApplicationSection.indexedDB.icon,
-                target: .init(section: .indexedDB), expandable: !tree.databases.isEmpty,
-                selectedWhen: { $0.section == .indexedDB && $0.database == nil })
+            row(
+                key: key,
+                depth: 0,
+                label: "IndexedDB",
+                icon: DeveloperApplicationSection.indexedDB.icon,
+                target: .init(section: .indexedDB),
+                expandable: !tree.databases.isEmpty,
+                selectedWhen: { $0.section == .indexedDB && $0.database == nil }
+            )
             if expanded.contains(key) {
                 ForEach(tree.databases, id: \.name) { database in
                     let databaseKey = key + "/" + database.name
-                    row(key: databaseKey, depth: 1, label: database.name, icon: "cylinder",
+                    row(
+                        key: databaseKey,
+                        depth: 1,
+                        label: database.name,
+                        icon: "cylinder",
                         target: .init(section: .indexedDB, database: database.name),
                         expandable: !database.stores.isEmpty,
-                        selectedWhen: { $0.section == .indexedDB && $0.database == database.name && $0.store == nil })
+                        selectedWhen: { $0.section == .indexedDB && $0.database == database.name && $0.store == nil }
+                    )
                     if expanded.contains(databaseKey) {
                         ForEach(database.stores, id: \.name) { store in
                             let storeKey = databaseKey + "/" + store.name
-                            row(key: storeKey, depth: 2, label: store.name, icon: "tablecells",
+                            row(
+                                key: storeKey,
+                                depth: 2,
+                                label: store.name,
+                                icon: "tablecells",
                                 target: .init(section: .indexedDB, database: database.name, store: store.name),
                                 expandable: !store.indexes.isEmpty,
                                 selectedWhen: { $0.section == .indexedDB && $0.database == database.name
-                                    && $0.store == store.name && $0.index == nil })
+                                    && $0.store == store.name && $0.index == nil
+                                }
+                            )
                             if expanded.contains(storeKey) {
                                 ForEach(store.indexes, id: \.self) { index in
-                                    row(key: storeKey + "/" + index, depth: 3, label: index, icon: "list.bullet.indent",
-                                        target: .init(section: .indexedDB, database: database.name, store: store.name,
-                                                      index: index),
+                                    row(
+                                        key: storeKey + "/" + index,
+                                        depth: 3,
+                                        label: index,
+                                        icon: "list.bullet.indent",
+                                        target: .init(
+                                            section: .indexedDB,
+                                            database: database.name,
+                                            store: store.name,
+                                            index: index
+                                        ),
                                         selectedWhen: { $0.section == .indexedDB && $0.database == database.name
-                                            && $0.store == store.name && $0.index == index })
+                                            && $0.store == store.name && $0.index == index
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -272,14 +358,25 @@ struct DeveloperApplicationSidebar: View {
     private var caches: some View {
         let key = "caches"
         return VStack(alignment: .leading, spacing: 0) {
-            row(key: key, depth: 0, label: "Cache storage", icon: DeveloperApplicationSection.caches.icon,
-                target: .init(section: .caches), expandable: !tree.caches.isEmpty,
-                selectedWhen: { $0.section == .caches && $0.cache == nil })
+            row(
+                key: key,
+                depth: 0,
+                label: "Cache storage",
+                icon: DeveloperApplicationSection.caches.icon,
+                target: .init(section: .caches),
+                expandable: !tree.caches.isEmpty,
+                selectedWhen: { $0.section == .caches && $0.cache == nil }
+            )
             if expanded.contains(key) {
                 ForEach(tree.caches, id: \.self) { cache in
-                    row(key: key + "/" + cache, depth: 1, label: cache, icon: "archivebox",
+                    row(
+                        key: key + "/" + cache,
+                        depth: 1,
+                        label: cache,
+                        icon: "archivebox",
                         target: .init(section: .caches, cache: cache),
-                        selectedWhen: { $0.section == .caches && $0.cache == cache })
+                        selectedWhen: { $0.section == .caches && $0.cache == cache }
+                    )
                 }
             }
         }
@@ -293,17 +390,22 @@ struct DeveloperApplicationSidebar: View {
             row(key: key, depth: 1, label: "Web workers", icon: "folder", target: nil, expandable: true)
             if expanded.contains(key) {
                 ForEach(workers) { worker in
-                    row(key: key + "/" + worker.id, depth: 2, label: worker.url.isEmpty ? worker.title : worker.url,
-                        icon: "gearshape", target: nil)
-                        .help(worker.name.isEmpty ? worker.url : worker.name + "\n" + worker.url)
-                        .contextMenu {
-                            Button("Reveal in Sources panel") { revealWorker(worker) }
-                            Button("Copy link address") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(worker.url, forType: .string)
-                            }
-                            .disabled(worker.url.isEmpty)
+                    row(
+                        key: key + "/" + worker.id,
+                        depth: 2,
+                        label: worker.url.isEmpty ? worker.title : worker.url,
+                        icon: "gearshape",
+                        target: nil
+                    )
+                    .help(worker.name.isEmpty ? worker.url : worker.name + "\n" + worker.url)
+                    .contextMenu {
+                        Button("Reveal in Sources panel") { revealWorker(worker) }
+                        Button("Copy link address") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(worker.url, forType: .string)
                         }
+                        .disabled(worker.url.isEmpty)
+                    }
                 }
             }
         }
@@ -312,23 +414,40 @@ struct DeveloperApplicationSidebar: View {
     private func frameRows(_ frame: DeveloperFrameNode) -> AnyView {
         let key = frame.depth == 0 ? "frame:top" : "frame:" + frame.id
         return AnyView(VStack(alignment: .leading, spacing: 0) {
-            row(key: key, depth: frame.depth, label: frame.title, icon: DeveloperApplicationSection.frames.icon,
+            row(
+                key: key,
+                depth: frame.depth,
+                label: frame.title,
+                icon: DeveloperApplicationSection.frames.icon,
                 target: .init(section: .frames, frame: frame.id),
                 expandable: !frame.children.isEmpty || !frame.resources.isEmpty,
-                selectedWhen: { $0.section == .frames && $0.frame == frame.id && $0.resource == nil })
+                selectedWhen: { $0.section == .frames && $0.frame == frame.id && $0.resource == nil }
+            )
             if expanded.contains(key) {
                 ForEach(frame.children) { child in frameRows(child) }
                 ForEach(frame.groups, id: \.title) { group in
                     let groupKey = key + "/" + group.title
-                    row(key: groupKey, depth: frame.depth + 1, label: group.title, icon: "folder",
-                        target: nil, expandable: true)
+                    row(
+                        key: groupKey,
+                        depth: frame.depth + 1,
+                        label: group.title,
+                        icon: "folder",
+                        target: nil,
+                        expandable: true
+                    )
                     if expanded.contains(groupKey) {
                         ForEach(group.resources, id: \.self) { resource in
-                            row(key: groupKey + "/" + resource.url, depth: frame.depth + 2, label: resource.name,
-                                icon: "doc", target: .init(section: .frames, frame: frame.id, resource: resource.url),
+                            row(
+                                key: groupKey + "/" + resource.url,
+                                depth: frame.depth + 2,
+                                label: resource.name,
+                                icon: "doc",
+                                target: .init(section: .frames, frame: frame.id, resource: resource.url),
                                 selectedWhen: { $0.section == .frames && $0.frame == frame.id
-                                    && $0.resource == resource.url })
-                                .help(resource.url)
+                                    && $0.resource == resource.url
+                                }
+                            )
+                            .help(resource.url)
                         }
                     }
                 }
@@ -338,9 +457,15 @@ struct DeveloperApplicationSidebar: View {
 
     /// One entry. `target` is what it shows when chosen; a folder, with
     /// none, only opens and closes.
-    private func row(key: String, depth: Int, label: String, icon: String, target: DeveloperApplicationQuery?,
-                     expandable: Bool = false,
-                     selectedWhen: ((DeveloperApplicationQuery) -> Bool)? = nil) -> some View {
+    private func row(
+        key: String,
+        depth: Int,
+        label: String,
+        icon: String,
+        target: DeveloperApplicationQuery?,
+        expandable: Bool = false,
+        selectedWhen: ((DeveloperApplicationQuery) -> Bool)? = nil
+    ) -> some View {
         let selected: Bool = target.map { target in selectedWhen?(query) ?? (query.section == target.section) } ?? false
         let open: Bool = expanded.contains(key)
         let content = HStack(spacing: DeveloperToolsStyle.controlSpacing) {
@@ -371,8 +496,15 @@ struct DeveloperApplicationSidebar: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             if expandable, target != nil { toggle(key) }
         })
-        return rowAccessibility(content, key: key, label: label, target: target, expandable: expandable,
-                                selected: selected, open: open)
+        return rowAccessibility(
+            content,
+            key: key,
+            label: label,
+            target: target,
+            expandable: expandable,
+            selected: selected,
+            open: open
+        )
     }
 
     private func disclosure(key: String, expandable: Bool, open: Bool) -> some View {
@@ -392,9 +524,15 @@ struct DeveloperApplicationSidebar: View {
         .accessibilityHidden(true)
     }
 
-    private func rowAccessibility(_ content: some View, key: String, label: String,
-                                  target: DeveloperApplicationQuery?, expandable: Bool,
-                                  selected: Bool, open: Bool) -> some View {
+    private func rowAccessibility(
+        _ content: some View,
+        key: String,
+        label: String,
+        target: DeveloperApplicationQuery?,
+        expandable: Bool,
+        selected: Bool,
+        open: Bool
+    ) -> some View {
         let traits: AccessibilityTraits = selected ? [.isButton, .isSelected] : .isButton
         let state: String = expandable ? (open ? "Expanded" : "Collapsed") : ""
         let action: String = open ? "Collapse" : "Expand"

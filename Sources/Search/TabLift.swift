@@ -31,8 +31,10 @@ final class TabLift {
         }
         let panel = panel ?? Panel(model: model)
         self.panel = panel
-        panel.setFrameOrigin(NSPoint(x: point.x - TabLift.hold.x,
-                                     y: point.y + TabLift.hold.y - Panel.size.height))
+        panel.setFrameOrigin(NSPoint(
+            x: point.x - TabLift.hold.x,
+            y: point.y + TabLift.hold.y - Panel.size.height
+        ))
         if !panel.isVisible { panel.orderFront(nil) }
     }
 
@@ -53,8 +55,12 @@ final class TabLift {
         static let size = CGSize(width: Lifted.width + margin * 2, height: Lifted.line + margin * 2)
 
         init(model: Model) {
-            super.init(contentRect: NSRect(origin: .zero, size: Panel.size),
-                       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            super.init(
+                contentRect: NSRect(origin: .zero, size: Panel.size),
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: true
+            )
             becomesKeyOnlyIfNeeded = true
             hidesOnDeactivate = false
             ignoresMouseEvents = true
@@ -65,8 +71,10 @@ final class TabLift {
             animationBehavior = .none
             level = .floating
             collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle, .transient]
-            let host = NSHostingView(rootView: Lifted(model: model).padding(Panel.margin)
-                .frame(width: Panel.size.width, height: Panel.size.height, alignment: .topLeading))
+            let host = NSHostingView(
+                rootView: Lifted(model: model).padding(Panel.margin)
+                    .frame(width: Panel.size.width, height: Panel.size.height, alignment: .topLeading)
+            )
             host.sizingOptions = []
             contentView = host
         }

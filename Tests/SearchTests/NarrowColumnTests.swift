@@ -22,7 +22,9 @@ final class NarrowColumnTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -54,11 +56,27 @@ final class NarrowColumnTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.spaceButtons, prefs.foldButton, prefs.sideWidth, prefs.sideHides,
-                        prefs.sidePosition, prefs.narrowsToIcons)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesSpaces,
+            prefs.spaceButtons,
+            prefs.foldButton,
+            prefs.sideWidth,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.narrowsToIcons
+        )
         restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.spaceButtons, prefs.foldButton, prefs.sideWidth, prefs.sideHides,
-             prefs.sidePosition, prefs.narrowsToIcons) = previous
+            (
+                prefs.sidebar,
+                prefs.usesSpaces,
+                prefs.spaceButtons,
+                prefs.foldButton,
+                prefs.sideWidth,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.narrowsToIcons
+            ) = previous
         }
         // Titles all the way down to the least width, as before narrowing
         // to icons was built in (27 Nov 2026): the insets there still count
@@ -77,14 +95,21 @@ final class NarrowColumnTests: XCTestCase {
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
-        browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
+        browser.tabs.last?.restore(
+            url: URL(string: "about:blank#one")!,
+            title: "A rather long title for a row of the column"
+        )
         for name in ["Work", "Home", "Read", "Code"] { browser.addSpace(named: name) }
         browser.switchSpace(index: 0)
 
         let held = Held()
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: held))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = host
@@ -118,11 +143,21 @@ final class NarrowColumnTests: XCTestCase {
                     let name = "\(folder)/b\(buttons ? 1 : 0)f\(fold ? 1 : 0)-\(Int(width))\(letGo ? "-letgo" : "").png"
                     try shot.rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: name))
                 }
-                let row = try XCTUnwrap(shot.span(56 + (below ? SideBar.helmRow : 0)), "\(label): the tab's row is drawn")
+                let row = try XCTUnwrap(
+                    shot.span(56 + (below ? SideBar.helmRow : 0)),
+                    "\(label): the tab's row is drawn"
+                )
                 let lead = row.lowerBound, trail = width - row.upperBound
-                print(String(format: "%@: row lead %.1f trail %.1f, first door %.1f (zoom ends %.1f), foot %.1f–%.1f",
-                             label, lead, trail, shot.span(26)?.lowerBound ?? -1, zoom,
-                             shot.span(Self.height - 23)?.lowerBound ?? -1, shot.span(Self.height - 23)?.upperBound ?? -1))
+                print(String(
+                    format: "%@: row lead %.1f trail %.1f, first door %.1f (zoom ends %.1f), foot %.1f–%.1f",
+                    label,
+                    lead,
+                    trail,
+                    shot.span(26)?.lowerBound ?? -1,
+                    zoom,
+                    shot.span(Self.height - 23)?.lowerBound ?? -1,
+                    shot.span(Self.height - 23)?.upperBound ?? -1
+                ))
                 if let usual {
                     XCTAssertEqual(lead, usual.lead, accuracy: 1, "\(label): the row keeps its left inset")
                     XCTAssertEqual(trail, usual.trail, accuracy: 1, "\(label): and its right one")
@@ -135,17 +170,28 @@ final class NarrowColumnTests: XCTestCase {
                 // reload start at the rows' own inset, inside the column, and
                 // the lights' row keeps only the fold door, where it fits.
                 if below {
-                    let helm = try XCTUnwrap(shot.span(Metrics.strip + 13), "\(label): back, forward and reload have their row")
+                    let helm = try XCTUnwrap(
+                        shot.span(Metrics.strip + 13),
+                        "\(label): back, forward and reload have their row"
+                    )
                     XCTAssertGreaterThanOrEqual(helm.lowerBound, 10, "\(label): back starts at the rows' inset")
                     XCTAssertLessThanOrEqual(helm.upperBound, width - 6, "\(label): reload ends inside the column")
                     if let door = shot.span(26) {
                         XCTAssertTrue(fold, "\(label): only the fold door stays beside the lights")
-                        XCTAssertGreaterThanOrEqual(door.lowerBound, zoom + 4, "\(label): the fold door is clear of the zoom button")
+                        XCTAssertGreaterThanOrEqual(
+                            door.lowerBound,
+                            zoom + 4,
+                            "\(label): the fold door is clear of the zoom button"
+                        )
                         XCTAssertLessThanOrEqual(door.upperBound, width - 6, "\(label): and inside the column")
                     }
                 } else {
                     let door = try XCTUnwrap(shot.span(26), "\(label): the lights' row has its doors")
-                    XCTAssertGreaterThanOrEqual(door.lowerBound, zoom + 4, "\(label): the first door is clear of the zoom button")
+                    XCTAssertGreaterThanOrEqual(
+                        door.lowerBound,
+                        zoom + 4,
+                        "\(label): the first door is clear of the zoom button"
+                    )
                     XCTAssertLessThanOrEqual(door.upperBound, width - 6, "\(label): and the last inside the column")
                 }
                 if let foot = shot.span(Self.height - 23) {
@@ -165,11 +211,25 @@ final class NarrowColumnTests: XCTestCase {
     /// already above the page (Toolbar).
     func testTheFoldDoorGivesWayWhenTheDoorsFillTheRow() {
         let prefs = Shared.prefs
-        let saved = (prefs.foldButton, prefs.hidesBack, prefs.hidesForward, prefs.hidesReload,
-                     prefs.sidebar, prefs.addressLine, prefs.addressPlace)
+        let saved = (
+            prefs.foldButton,
+            prefs.hidesBack,
+            prefs.hidesForward,
+            prefs.hidesReload,
+            prefs.sidebar,
+            prefs.addressLine,
+            prefs.addressPlace
+        )
         defer {
-            (prefs.foldButton, prefs.hidesBack, prefs.hidesForward, prefs.hidesReload,
-             prefs.sidebar, prefs.addressLine, prefs.addressPlace) = saved
+            (
+                prefs.foldButton,
+                prefs.hidesBack,
+                prefs.hidesForward,
+                prefs.hidesReload,
+                prefs.sidebar,
+                prefs.addressLine,
+                prefs.addressPlace
+            ) = saved
         }
         prefs.foldButton = true
         prefs.hidesBack = false
@@ -210,9 +270,23 @@ final class NarrowColumnTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.sideWidth, prefs.sideHides, prefs.sidePosition, prefs.narrowsToIcons)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesSpaces,
+            prefs.sideWidth,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.narrowsToIcons
+        )
         restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.sideWidth, prefs.sideHides, prefs.sidePosition, prefs.narrowsToIcons) = previous
+            (
+                prefs.sidebar,
+                prefs.usesSpaces,
+                prefs.sideWidth,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.narrowsToIcons
+            ) = previous
         }
         // Titles under the line too, as before narrowing to icons was built in.
         prefs.narrowsToIcons = false
@@ -226,11 +300,18 @@ final class NarrowColumnTests: XCTestCase {
         browsers.append(browser)
         browser.welcoming = false
         browser.folded = false
-        browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
+        browser.tabs.last?.restore(
+            url: URL(string: "about:blank#one")!,
+            title: "A rather long title for a row of the column"
+        )
         let held = Held()
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: held))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = host
@@ -252,7 +333,8 @@ final class NarrowColumnTests: XCTestCase {
             for y in stride(from: 58.0 + down, through: 74.0 + down, by: 0.5) {
                 for x in Int((pill.lowerBound + 30) * shot.scale)..<Int((pill.upperBound - 1) * shot.scale) {
                     let c = shot.colour(x, CGFloat(y))
-                    if abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
+                    if
+                        abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
                         + abs(c.blueComponent - ground.blueComponent) > 0.9 { last = max(last, x) }
                 }
             }
@@ -265,7 +347,11 @@ final class NarrowColumnTests: XCTestCase {
             // and then a wide one: 16.5 at 148, while 176 and up keep the 15
             // they ended within on main.
             let bound: CGFloat = width >= 176 ? 15 : 17
-            XCTAssertLessThanOrEqual(trail, bound, "width \(Int(width)): the title runs as near the right as the icon the left")
+            XCTAssertLessThanOrEqual(
+                trail,
+                bound,
+                "width \(Int(width)): the title runs as near the right as the icon the left"
+            )
         }
     }
 
@@ -277,13 +363,24 @@ final class NarrowColumnTests: XCTestCase {
         let (prefs, host, window) = try narrowColumn()
         prefs.evenHelm = true
         for width: CGFloat in [120, 136, 152, 168, 175] {
-            XCTAssertTrue(SideBar.helmBelow(width, lightsAway: false, prefs: prefs), "width \(Int(width)): the doors are down under the lights")
+            XCTAssertTrue(
+                SideBar.helmBelow(width, lightsAway: false, prefs: prefs),
+                "width \(Int(width)): the doors are down under the lights"
+            )
             let middles = try await helmInk(host, window, prefs, width: width)
             print("spaced out, width \(Int(width)): doors' ink at \(middles.map { String(format: "%.1f", $0) })")
-            XCTAssertEqual(middles.count, 3, "width \(Int(width)): back, forward and reload in the row under the lights")
+            XCTAssertEqual(
+                middles.count,
+                3,
+                "width \(Int(width)): back, forward and reload in the row under the lights"
+            )
             for (door, middle) in zip(0..., middles) {
-                XCTAssertEqual(middle, spreadMiddle(door, width: width), accuracy: 1.5,
-                               "width \(Int(width)): door \(door + 1) in the middle of its third of the row")
+                XCTAssertEqual(
+                    middle,
+                    spreadMiddle(door, width: width),
+                    accuracy: 1.5,
+                    "width \(Int(width)): door \(door + 1) in the middle of its third of the row"
+                )
             }
         }
     }
@@ -296,10 +393,18 @@ final class NarrowColumnTests: XCTestCase {
         XCTAssertFalse(prefs.evenHelm, "not spaced out")
         for width: CGFloat in [120, 136, 152, 168, 175] {
             let middles = try await helmInk(host, window, prefs, width: width)
-            XCTAssertEqual(middles.count, 3, "width \(Int(width)): back, forward and reload in the row under the lights")
+            XCTAssertEqual(
+                middles.count,
+                3,
+                "width \(Int(width)): back, forward and reload in the row under the lights"
+            )
             for (door, middle) in zip(0..., middles) {
-                XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5,
-                               "width \(Int(width)): door \(door + 1) where it was, from the row's first edge")
+                XCTAssertEqual(
+                    middle,
+                    startMiddle(door),
+                    accuracy: 1.5,
+                    "width \(Int(width)): door \(door + 1) where it was, from the row's first edge"
+                )
             }
         }
     }
@@ -311,12 +416,19 @@ final class NarrowColumnTests: XCTestCase {
         prefs.evenHelm = true
         prefs.hidesForward = true
         for width: CGFloat in [120, 132, 145] {
-            XCTAssertTrue(SideBar.helmBelow(width, lightsAway: false, prefs: prefs), "width \(Int(width)): the two doors are down under the lights")
+            XCTAssertTrue(
+                SideBar.helmBelow(width, lightsAway: false, prefs: prefs),
+                "width \(Int(width)): the two doors are down under the lights"
+            )
             let middles = try await helmInk(host, window, prefs, width: width)
             XCTAssertEqual(middles.count, 2, "width \(Int(width)): back and reload in the row under the lights")
             for (door, middle) in zip(0..., middles) {
-                XCTAssertEqual(middle, spreadMiddle(door, width: width, doors: 2), accuracy: 1.5,
-                               "width \(Int(width)): door \(door + 1) in the middle of its half of the row")
+                XCTAssertEqual(
+                    middle,
+                    spreadMiddle(door, width: width, doors: 2),
+                    accuracy: 1.5,
+                    "width \(Int(width)): door \(door + 1) in the middle of its half of the row"
+                )
             }
         }
     }
@@ -326,7 +438,10 @@ final class NarrowColumnTests: XCTestCase {
     func testBesideTheLightsTheDoorsStayPutSpacedOutOrNot() async throws {
         let (prefs, host, window) = try narrowColumn()
         for width: CGFloat in [176, Metrics.side] {
-            XCTAssertFalse(SideBar.helmBelow(width, lightsAway: false, prefs: prefs), "width \(Int(width)): the doors are beside the lights")
+            XCTAssertFalse(
+                SideBar.helmBelow(width, lightsAway: false, prefs: prefs),
+                "width \(Int(width)): the doors are beside the lights"
+            )
             prefs.evenHelm = false
             let off = try await helmInk(host, window, prefs, width: width, band: 18...34)
             prefs.evenHelm = true
@@ -354,15 +469,24 @@ final class NarrowColumnTests: XCTestCase {
             let off = try await helmInk(host, window, prefs, width: width)
             XCTAssertEqual(off.count, 3, "width \(Int(width)): back, forward and reload in the row under the lights")
             for (door, middle) in zip(0..., off) {
-                XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5, "width \(Int(width)), off: door \(door + 1) from the row's first edge")
+                XCTAssertEqual(
+                    middle,
+                    startMiddle(door),
+                    accuracy: 1.5,
+                    "width \(Int(width)), off: door \(door + 1) from the row's first edge"
+                )
             }
             withAnimation(Motion.glide) { prefs.evenHelm = true }
             let on = try await helmInk(host, window, prefs, width: width)
             print("turned on in sight, width \(Int(width)): doors' ink at \(on.map { String(format: "%.1f", $0) })")
             XCTAssertEqual(on.count, 3, "width \(Int(width)): spaced out, the same three doors")
             for (door, middle) in zip(0..., on) {
-                XCTAssertEqual(middle, spreadMiddle(door, width: width), accuracy: 1.5,
-                               "width \(Int(width)), turned on: door \(door + 1) in the middle of its third of the row")
+                XCTAssertEqual(
+                    middle,
+                    spreadMiddle(door, width: width),
+                    accuracy: 1.5,
+                    "width \(Int(width)), turned on: door \(door + 1) in the middle of its third of the row"
+                )
             }
         }
     }
@@ -382,20 +506,32 @@ final class NarrowColumnTests: XCTestCase {
         browser.fullScreen = true
         XCTAssertTrue(browser.lightsAway, "the lights gone, as macOS takes them in full screen")
         for width: CGFloat in [165, 160, 120] {
-            XCTAssertFalse(SideBar.helmBelow(width, lightsAway: true, prefs: prefs), "width \(Int(width)): the doors keep the top row")
+            XCTAssertFalse(
+                SideBar.helmBelow(width, lightsAway: true, prefs: prefs),
+                "width \(Int(width)): the doors keep the top row"
+            )
             prefs.evenHelm = false
             let off = try await helmInk(host, window, prefs, width: width, band: 18...34)
             XCTAssertEqual(off.count, 3, "width \(Int(width)): back, forward and reload in the top row")
             for (door, middle) in zip(0..., off) {
-                XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5, "width \(Int(width)), off: door \(door + 1) from the row's first edge")
+                XCTAssertEqual(
+                    middle,
+                    startMiddle(door),
+                    accuracy: 1.5,
+                    "width \(Int(width)), off: door \(door + 1) from the row's first edge"
+                )
             }
             withAnimation(Motion.glide) { prefs.evenHelm = true }
             let on = try await helmInk(host, window, prefs, width: width, band: 18...34)
             print("full screen, turned on, width \(Int(width)): doors' ink at \(on.map { String(format: "%.1f", $0) })")
             XCTAssertEqual(on.count, 3, "width \(Int(width)): spaced out, the same three doors")
             for (door, middle) in zip(0..., on) {
-                XCTAssertEqual(middle, spreadMiddle(door, width: width), accuracy: 1.5,
-                               "width \(Int(width)), full screen, turned on: door \(door + 1) in the middle of its third of the row")
+                XCTAssertEqual(
+                    middle,
+                    spreadMiddle(door, width: width),
+                    accuracy: 1.5,
+                    "width \(Int(width)), full screen, turned on: door \(door + 1) in the middle of its third of the row"
+                )
             }
         }
         for width: CGFloat in [176, Metrics.side] {
@@ -403,7 +539,12 @@ final class NarrowColumnTests: XCTestCase {
             let on = try await helmInk(host, window, prefs, width: width, band: 18...34)
             XCTAssertEqual(on.count, 3, "width \(Int(width)): back, forward and reload in the top row")
             for (door, middle) in zip(0..., on) {
-                XCTAssertEqual(middle, startMiddle(door), accuracy: 1.5, "width \(Int(width)), full screen: door \(door + 1) still from the row's first edge")
+                XCTAssertEqual(
+                    middle,
+                    startMiddle(door),
+                    accuracy: 1.5,
+                    "width \(Int(width)), full screen: door \(door + 1) still from the row's first edge"
+                )
             }
         }
     }
@@ -418,24 +559,44 @@ final class NarrowColumnTests: XCTestCase {
         let prefs = columnPrefs()
         prefs.evenHelm = true
         func spreads(_ width: CGFloat, lightsAway: Bool = true, doorsTop: Bool = false) -> Bool {
-            SideBar.spreadsUp(width, lightsAway: lightsAway, fold: SideBar.folds(prefs, width: width, lightsAway: lightsAway),
-                              doorsTop: doorsTop, prefs: prefs)
+            SideBar.spreadsUp(
+                width,
+                lightsAway: lightsAway,
+                fold: SideBar.folds(prefs, width: width, lightsAway: lightsAway),
+                doorsTop: doorsTop,
+                prefs: prefs
+            )
         }
         for width: CGFloat in [120, 135, 136, 150, 165, 175] {
             XCTAssertTrue(spreads(width), "full screen, width \(Int(width)): spread across the top row")
-            XCTAssertFalse(spreads(width, lightsAway: false), "width \(Int(width)), with the lights: they go down instead")
-            XCTAssertFalse(spreads(width, doorsTop: true), "width \(Int(width)): not with Buttons at the top in the row")
+            XCTAssertFalse(
+                spreads(width, lightsAway: false),
+                "width \(Int(width)), with the lights: they go down instead"
+            )
+            XCTAssertFalse(
+                spreads(width, doorsTop: true),
+                "width \(Int(width)): not with Buttons at the top in the row"
+            )
         }
         for width: CGFloat in [176, Metrics.side] {
-            XCTAssertFalse(spreads(width), "full screen, width \(Int(width)): where they'd stay beside the lights, at the row's start")
+            XCTAssertFalse(
+                spreads(width),
+                "full screen, width \(Int(width)): where they'd stay beside the lights, at the row's start"
+            )
         }
         prefs.foldButton = true
         for width: CGFloat in [136, 150, 165, 175] {
-            XCTAssertTrue(SideBar.folds(prefs, width: width, lightsAway: true), "width \(Int(width)): the sidebar button fits")
+            XCTAssertTrue(
+                SideBar.folds(prefs, width: width, lightsAway: true),
+                "width \(Int(width)): the sidebar button fits"
+            )
             XCTAssertFalse(spreads(width), "width \(Int(width)): not with the sidebar button in the row")
         }
         for width: CGFloat in [120, 135] {
-            XCTAssertFalse(SideBar.folds(prefs, width: width, lightsAway: true), "width \(Int(width)): the sidebar button gives way")
+            XCTAssertFalse(
+                SideBar.folds(prefs, width: width, lightsAway: true),
+                "width \(Int(width)): the sidebar button gives way"
+            )
             XCTAssertTrue(spreads(width), "width \(Int(width)): with it gone, spread")
         }
         prefs.foldButton = false
@@ -506,7 +667,10 @@ final class NarrowColumnTests: XCTestCase {
         let turnedOn = try await reloads(width: 165, band: Metrics.strip + 4...Metrics.strip + 22) {
             withAnimation(Motion.glide) { prefs.evenHelm = true }
         }
-        XCTAssertTrue(between(turnedOn, startMiddle(2), spreadMiddle(2, width: 165)), "turned on in Settings: reload on its way, \(turnedOn)")
+        XCTAssertTrue(
+            between(turnedOn, startMiddle(2), spreadMiddle(2, width: 165)),
+            "turned on in Settings: reload on its way, \(turnedOn)"
+        )
         XCTAssertEqual(turnedOn.last ?? 0, spreadMiddle(2, width: 165), accuracy: 1.5, "and there")
         browser.fullScreen = true
         for (from, to) in [(180, 165), (165, 180)] as [(CGFloat, CGFloat)] {
@@ -517,7 +681,10 @@ final class NarrowColumnTests: XCTestCase {
             }
             let goes = to < 176 ? spreadMiddle(2, width: to) : startMiddle(2)
             let was = from < 176 ? spreadMiddle(2, width: from) : startMiddle(2)
-            XCTAssertTrue(between(pulled, was, goes), "full screen, \(Int(from)) to \(Int(to)): reload on its way, \(pulled)")
+            XCTAssertTrue(
+                between(pulled, was, goes),
+                "full screen, \(Int(from)) to \(Int(to)): reload on its way, \(pulled)"
+            )
             XCTAssertEqual(pulled.last ?? 0, goes, accuracy: 1.5, "full screen, \(Int(to)): and there")
         }
     }
@@ -570,8 +737,11 @@ final class NarrowColumnTests: XCTestCase {
         prefs.addressPlace = .side
         prefs.sideIcons = true
         XCTAssertFalse(SettingsIndex.applies(line, prefs), "not with icons only")
-        XCTAssertEqual(SettingsIndex.needs(line, prefs), "Only with titles in the column and two or more of back, forward and reload in it",
-                       "dimmed, it says why")
+        XCTAssertEqual(
+            SettingsIndex.needs(line, prefs),
+            "Only with titles in the column and two or more of back, forward and reload in it",
+            "dimmed, it says why"
+        )
     }
 
     /// Settings as the column tests draw it, put back after: titles down to
@@ -579,13 +749,43 @@ final class NarrowColumnTests: XCTestCase {
     /// in the lights' row, the address (when shown) in the column.
     private func columnPrefs() -> Preferences {
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesSpaces, prefs.foldButton, prefs.doorsUp, prefs.sideWidth, prefs.sideHides,
-                        prefs.sidePosition, prefs.narrowsToIcons, prefs.addressPlace, prefs.addressLine, prefs.hidesBack,
-                        prefs.hidesForward, prefs.hidesReload, prefs.evenHelm, prefs.lightsInFullScreen, prefs.sideIcons)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesSpaces,
+            prefs.foldButton,
+            prefs.doorsUp,
+            prefs.sideWidth,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.narrowsToIcons,
+            prefs.addressPlace,
+            prefs.addressLine,
+            prefs.hidesBack,
+            prefs.hidesForward,
+            prefs.hidesReload,
+            prefs.evenHelm,
+            prefs.lightsInFullScreen,
+            prefs.sideIcons
+        )
         restorePreferences = {
-            (prefs.sidebar, prefs.usesSpaces, prefs.foldButton, prefs.doorsUp, prefs.sideWidth, prefs.sideHides,
-             prefs.sidePosition, prefs.narrowsToIcons, prefs.addressPlace, prefs.addressLine, prefs.hidesBack,
-             prefs.hidesForward, prefs.hidesReload, prefs.evenHelm, prefs.lightsInFullScreen, prefs.sideIcons) = previous
+            (
+                prefs.sidebar,
+                prefs.usesSpaces,
+                prefs.foldButton,
+                prefs.doorsUp,
+                prefs.sideWidth,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.narrowsToIcons,
+                prefs.addressPlace,
+                prefs.addressLine,
+                prefs.hidesBack,
+                prefs.hidesForward,
+                prefs.hidesReload,
+                prefs.evenHelm,
+                prefs.lightsInFullScreen,
+                prefs.sideIcons
+            ) = previous
         }
         prefs.narrowsToIcons = false
         prefs.sidebar = true
@@ -618,10 +818,17 @@ final class NarrowColumnTests: XCTestCase {
         browser.welcoming = false
         browser.fullScreen = fullScreen
         browser.folded = false
-        browser.tabs.last?.restore(url: URL(string: "about:blank#one")!, title: "A rather long title for a row of the column")
+        browser.tabs.last?.restore(
+            url: URL(string: "about:blank#one")!,
+            title: "A rather long title for a row of the column"
+        )
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: Held()))
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.contentView = host
@@ -633,8 +840,13 @@ final class NarrowColumnTests: XCTestCase {
     /// The middles of back, forward and reload's glyphs, the column let go
     /// at `width`: the ink across `band`, by default the band the glyphs
     /// take in their row under the lights, once it stands still.
-    private func helmInk(_ host: NSView, _ window: NSWindow, _ prefs: Preferences, width: CGFloat,
-                         band: ClosedRange<CGFloat>? = nil) async throws -> [CGFloat] {
+    private func helmInk(
+        _ host: NSView,
+        _ window: NSWindow,
+        _ prefs: Preferences,
+        width: CGFloat,
+        band: ClosedRange<CGFloat>? = nil
+    ) async throws -> [CGFloat] {
         prefs.sideWidth = width
         window.setFrame(NSRect(x: -20_000, y: -20_000, width: width, height: Self.height), display: false)
         let band = band ?? Metrics.strip + 4...Metrics.strip + 22
@@ -688,12 +900,17 @@ final class NarrowColumnTests: XCTestCase {
     /// Where the zoom button ends, from the column's left edge: the close
     /// button's centre as Lights puts it, and AppKit's own sizes and spacing.
     private func zoomEnd() -> CGFloat {
-        let titled = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 300),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let titled = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 400, height: 300),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
         titled.isReleasedWhenClosed = false
         defer { titled.close() }
-        guard let close = titled.standardWindowButton(.closeButton)?.frame,
-              let zoom = titled.standardWindowButton(.zoomButton)?.frame else { return 79 }
+        guard
+            let close = titled.standardWindowButton(.closeButton)?.frame,
+            let zoom = titled.standardWindowButton(.zoomButton)?.frame else { return 79 }
         return Lights.centre.x - close.width / 2 + (zoom.minX - close.minX) + zoom.width
     }
 

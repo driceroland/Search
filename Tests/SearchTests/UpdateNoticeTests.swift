@@ -20,7 +20,9 @@ final class UpdateNoticeTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restore?()
         Updater.shared.setStageForTest(.none)
@@ -31,8 +33,15 @@ final class UpdateNoticeTests: XCTestCase {
     }
 
     private func release(_ build: Int) -> Updater.Release {
-        Updater.Release(version: "9.\(build)", build: build, archive: URL(fileURLWithPath: "/dev/null"),
-                        dmg: URL(fileURLWithPath: "/dev/null"), sha256: nil, notes: nil, minimumSystemVersion: nil)
+        Updater.Release(
+            version: "9.\(build)",
+            build: build,
+            archive: URL(fileURLWithPath: "/dev/null"),
+            dmg: URL(fileURLWithPath: "/dev/null"),
+            sha256: nil,
+            notes: nil,
+            minimumSystemVersion: nil
+        )
     }
 
     func testWhatShowsForEachStage() {
@@ -44,7 +53,11 @@ final class UpdateNoticeTests: XCTestCase {
         XCTAssertNil(UpdateNotice.shown(.offered(next), on: true, hidden: 0), "a disk image offered stays in the menu")
         XCTAssertNil(UpdateNotice.shown(.ready(next), on: false, hidden: 0), "switched off")
         XCTAssertNil(UpdateNotice.shown(.ready(next), on: true, hidden: 500), "put away")
-        XCTAssertEqual(UpdateNotice.shown(.ready(release(501)), on: true, hidden: 500)?.build, 501, "a newer build shows again")
+        XCTAssertEqual(
+            UpdateNotice.shown(.ready(release(501)), on: true, hidden: 500)?.build,
+            501,
+            "a newer build shows again"
+        )
         XCTAssertEqual(UpdateNotice.title(.ready), "Update ready")
         XCTAssertEqual(UpdateNotice.button(.waiting), "Install")
     }
@@ -63,9 +76,23 @@ final class UpdateNoticeTests: XCTestCase {
     func testDrawnOnlyWhileAnUpdateWaits() async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition)
+        let before = (
+            prefs.sidebar,
+            prefs.glass,
+            prefs.showsUpdateReady,
+            prefs.updateHiddenBuild,
+            prefs.sideHides,
+            prefs.sidePosition
+        )
         restore = {
-            (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition) = before
+            (
+                prefs.sidebar,
+                prefs.glass,
+                prefs.showsUpdateReady,
+                prefs.updateHiddenBuild,
+                prefs.sideHides,
+                prefs.sidePosition
+            ) = before
         }
         prefs.sideHides = false
         prefs.sidePosition = .left
@@ -85,17 +112,29 @@ final class UpdateNoticeTests: XCTestCase {
                 let look = "\(glass ? "glass" : "solid")-\(dark ? "dark" : "light")"
                 // The column.
                 prefs.sidebar = true
-                let column = try show(Column(browser: browser, prefs: prefs), width: Metrics.side, height: 400, dark: dark)
+                let column = try show(
+                    Column(browser: browser, prefs: prefs),
+                    width: Metrics.side,
+                    height: 400,
+                    dark: dark
+                )
                 updater.setStageForTest(.none)
                 let none = try await picture(column, "column-none-\(look)")
                 updater.setStageForTest(.ready(release(700)))
                 let ready = try await picture(column, "column-ready-\(look)")
                 let band = 400 - 36 - Int(prefs.sideRow) - 8
-                XCTAssertGreaterThan(differs(none, ready, rows: band..<(400 - 36)), 40,
-                                     "\(look): the row is drawn just above the foot")
+                XCTAssertGreaterThan(
+                    differs(none, ready, rows: band..<(400 - 36)),
+                    40,
+                    "\(look): the row is drawn just above the foot"
+                )
                 updater.setStageForTest(.waiting(release(700)))
                 let waiting = try await picture(column, "column-waiting-\(look)")
-                XCTAssertGreaterThan(differs(none, waiting, rows: band..<(400 - 36)), 40, "\(look): Update available too")
+                XCTAssertGreaterThan(
+                    differs(none, waiting, rows: band..<(400 - 36)),
+                    40,
+                    "\(look): Update available too"
+                )
                 updater.setStageForTest(.fetching(release(700)))
                 let shot1 = try await picture(column, nil)
                 XCTAssertEqual(differs(none, shot1), 0, "\(look): nothing while it downloads")
@@ -109,8 +148,11 @@ final class UpdateNoticeTests: XCTestCase {
                 XCTAssertEqual(differs(none, shot3), 0, "\(look): put away stays away")
                 updater.setStageForTest(.ready(release(701)))
                 let shot4 = try await picture(column, nil)
-                XCTAssertGreaterThan(differs(none, shot4, rows: band..<(400 - 36)), 40,
-                                     "\(look): a newer build shows again")
+                XCTAssertGreaterThan(
+                    differs(none, shot4, rows: band..<(400 - 36)),
+                    40,
+                    "\(look): a newer build shows again"
+                )
                 prefs.showsUpdateReady = false
                 let shot5 = try await picture(column, "column-off-\(look)")
                 XCTAssertEqual(differs(none, shot5), 0, "\(look): the switch off")
@@ -120,7 +162,12 @@ final class UpdateNoticeTests: XCTestCase {
 
                 // The strip.
                 prefs.sidebar = false
-                let strip = try show(Strip(browser: browser, prefs: prefs), width: 900, height: Metrics.strip, dark: dark)
+                let strip = try show(
+                    Strip(browser: browser, prefs: prefs),
+                    width: 900,
+                    height: Metrics.strip,
+                    dark: dark
+                )
                 updater.setStageForTest(.none)
                 let top = try await picture(strip, "strip-none-\(look)")
                 updater.setStageForTest(.ready(release(700)))
@@ -146,11 +193,33 @@ final class UpdateNoticeTests: XCTestCase {
     func testIconColumnHasATileAndTheStripItsDoors() async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition,
-                      prefs.sideIcons, prefs.narrowsToIcons, prefs.narrowed, prefs.stripHelm, prefs.addressLine)
+        let before = (
+            prefs.sidebar,
+            prefs.glass,
+            prefs.showsUpdateReady,
+            prefs.updateHiddenBuild,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.sideIcons,
+            prefs.narrowsToIcons,
+            prefs.narrowed,
+            prefs.stripHelm,
+            prefs.addressLine
+        )
         restore = {
-            (prefs.sidebar, prefs.glass, prefs.showsUpdateReady, prefs.updateHiddenBuild, prefs.sideHides, prefs.sidePosition,
-             prefs.sideIcons, prefs.narrowsToIcons, prefs.narrowed, prefs.stripHelm, prefs.addressLine) = before
+            (
+                prefs.sidebar,
+                prefs.glass,
+                prefs.showsUpdateReady,
+                prefs.updateHiddenBuild,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideIcons,
+                prefs.narrowsToIcons,
+                prefs.narrowed,
+                prefs.stripHelm,
+                prefs.addressLine
+            ) = before
         }
         prefs.sideHides = false
         prefs.sidePosition = .left
@@ -176,7 +245,12 @@ final class UpdateNoticeTests: XCTestCase {
             XCTAssertEqual(prefs.narrowStrip, !chosen, name)
             for dark in [false, true] {
                 let look = "\(name)-\(dark ? "dark" : "light")"
-                let column = try show(Column(browser: browser, prefs: prefs), width: Metrics.iconColumn, height: 500, dark: dark)
+                let column = try show(
+                    Column(browser: browser, prefs: prefs),
+                    width: Metrics.iconColumn,
+                    height: 500,
+                    dark: dark
+                )
                 updater.setStageForTest(.none)
                 // Settled first: run after other suites, the column's first
                 // frames can still be moving from what they left.
@@ -187,8 +261,11 @@ final class UpdateNoticeTests: XCTestCase {
                 XCTAssertGreaterThan(differs(none, ready), 40, "\(look): the tile is drawn")
                 XCTAssertEqual(differs(none, ready, rows: 0..<250), 0, "\(look): at the foot, nothing up top moves")
                 XCTAssertEqual(differs(none, ready, columns: 0..<9), 0, "\(look): inside the column's margin")
-                XCTAssertEqual(differs(none, ready, columns: Int(Metrics.iconColumn) - 9..<Int(Metrics.iconColumn)), 0,
-                               "\(look): inside the column's margin, far side")
+                XCTAssertEqual(
+                    differs(none, ready, columns: Int(Metrics.iconColumn) - 9..<Int(Metrics.iconColumn)),
+                    0,
+                    "\(look): inside the column's margin, far side"
+                )
                 updater.setStageForTest(.waiting(release(700)))
                 let waiting = try await picture(column, nil)
                 XCTAssertGreaterThan(differs(none, waiting), 40, "\(look): Update available too")
@@ -208,8 +285,11 @@ final class UpdateNoticeTests: XCTestCase {
                     let doors = try await picture(column, "iconcol-helm-\(look)")
                     prefs.stripHelm = false
                     let band = Int(Metrics.iconLights)
-                    XCTAssertGreaterThan(differs(none, doors, rows: band..<(band + Int(Metrics.helmDoors(prefs)) + 8)), 40,
-                                         "\(look): the doors are drawn under the lights")
+                    XCTAssertGreaterThan(
+                        differs(none, doors, rows: band..<(band + Int(Metrics.helmDoors(prefs)) + 8)),
+                        40,
+                        "\(look): the doors are drawn under the lights"
+                    )
                     XCTAssertEqual(differs(none, doors, rows: 0..<band), 0, "\(look): nothing in the lights' band")
                 }
                 close(column)
@@ -247,8 +327,12 @@ final class UpdateNoticeTests: XCTestCase {
 
     private func show<V: View>(_ view: V, width: CGFloat, height: CGFloat, dark: Bool) throws -> NSHostingView<V> {
         let host = NSHostingView(rootView: view)
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = host
@@ -281,14 +365,18 @@ final class UpdateNoticeTests: XCTestCase {
     private func differs(_ a: Picture, _ b: Picture, rows: Range<Int>? = nil, columns: Range<Int>? = nil) -> Int {
         guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
         let scale = Int(a.rep.pixelsWide) / max(1, Int(a.rep.size.width))
-        let ys = rows.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsHigh, $0.upperBound * scale) } ?? 0..<a.rep.pixelsHigh
-        let xs = columns.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsWide, $0.upperBound * scale) } ?? 0..<a.rep.pixelsWide
+        let ys = rows.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsHigh, $0.upperBound * scale) } ?? 0..<a.rep
+            .pixelsHigh
+        let xs = columns.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsWide, $0.upperBound * scale) } ?? 0..<a
+            .rep.pixelsWide
         var count = 0
         for y in stride(from: ys.lowerBound, to: ys.upperBound, by: 1) {
             for x in xs {
-                guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                      let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
+                guard
+                    let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                    let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if
+                    abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
                     + abs(p.blueComponent - q.blueComponent) > 0.06 { count += 1 }
             }
         }

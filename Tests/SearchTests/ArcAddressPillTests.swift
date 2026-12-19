@@ -14,11 +14,17 @@ final class ArcAddressPillTests: XCTestCase {
 
     func testThePillNeedsShowOnlyTheSiteTheArcLookAndTheColumn() {
         XCTAssertEqual(AddressLine.look(siteOnly: true, arc: true, inColumn: true), .pill)
-        XCTAssertEqual(AddressLine.look(siteOnly: true, arc: true, inColumn: false), .centred,
-                       "above the page the site stays centred on the window")
+        XCTAssertEqual(
+            AddressLine.look(siteOnly: true, arc: true, inColumn: false),
+            .centred,
+            "above the page the site stays centred on the window"
+        )
         XCTAssertEqual(AddressLine.look(siteOnly: true, arc: false, inColumn: true), .centred)
-        XCTAssertEqual(AddressLine.look(siteOnly: false, arc: true, inColumn: true), .full,
-                       "the Arc look doesn't turn Show only the site on")
+        XCTAssertEqual(
+            AddressLine.look(siteOnly: false, arc: true, inColumn: true),
+            .full,
+            "the Arc look doesn't turn Show only the site on"
+        )
         XCTAssertEqual(AddressLine.look(siteOnly: false, arc: false, inColumn: true), .full)
     }
 
@@ -28,8 +34,11 @@ final class ArcAddressPillTests: XCTestCase {
         XCTAssertEqual(AddressLine.truncation(siteOnly: true), .head)
         XCTAssertEqual(AddressLine.truncation(siteOnly: false), .middle)
         let host = URL(string: "https://paypal.com.secure-account-login.evil.example/signin")!
-        XCTAssertEqual(Address.displayed(host, siteOnly: true), "paypal.com.secure-account-login.evil.example",
-                       "the site alone is the host, whose end is the registrable domain")
+        XCTAssertEqual(
+            Address.displayed(host, siteOnly: true),
+            "paypal.com.secure-account-login.evil.example",
+            "the site alone is the host, whose end is the registrable domain"
+        )
     }
 
     func testTheArcSwitchLeavesShowOnlyTheSiteAsItWas() {

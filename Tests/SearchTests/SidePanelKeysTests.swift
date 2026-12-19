@@ -9,8 +9,12 @@ import XCTest
 final class SidePanelKeysTests: XCTestCase {
     private func stage() -> (NSWindow, NSTextView, WKWebView) {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 800, height: 600),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         // The tab's page, with the keys.
@@ -32,8 +36,10 @@ final class SidePanelKeysTests: XCTestCase {
         }
         let watch = Watch(done)
         web.navigationDelegate = watch
-        web.loadHTMLString("<textarea autofocus></textarea><script>document.querySelector('textarea').focus()</script>",
-                           baseURL: URL(string: "https://panel.example/"))
+        web.loadHTMLString(
+            "<textarea autofocus></textarea><script>document.querySelector('textarea').focus()</script>",
+            baseURL: URL(string: "https://panel.example/")
+        )
         wait(for: [done], timeout: 20)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         web.navigationDelegate = nil
@@ -41,7 +47,9 @@ final class SidePanelKeysTests: XCTestCase {
 
     func testAPanelPageLoadingLeavesTheTabItsKeys() {
         let (window, tab, panel) = stage()
-        defer { window.contentView = nil; window.close() }
+        defer { window.contentView = nil
+            window.close()
+        }
         SidePanelPages.leaveKeys(panel)
         load(panel)
         XCTAssertTrue(window.firstResponder === tab, "the tab keeps the keys as the panel's page arrives")
@@ -52,7 +60,9 @@ final class SidePanelKeysTests: XCTestCase {
 
     func testWithoutItWebKitTakesThem() throws {
         let (window, tab, panel) = stage()
-        defer { window.contentView = nil; window.close() }
+        defer { window.contentView = nil
+            window.close()
+        }
         load(panel)
         // What the switch is there for; if WebKit no longer asks, the test
         // above proves nothing and says so here.

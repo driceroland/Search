@@ -1,9 +1,9 @@
 import AppKit
+import SearchPluginAPI
 import SwiftUI
 import WebKit
 import XCTest
 @testable import Search
-import SearchPluginAPI
 
 private typealias PageTab = Search.Tab
 
@@ -40,8 +40,12 @@ final class DevToolsTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         server = try LocalPageServer(Self.pages)
         browser = Browser(record: WindowRecord())
-        window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         // Light whatever the Mac is in: the device toolbar's dark scheme is
         // checked going back to light once it closes.
@@ -118,7 +122,11 @@ final class DevToolsTests: XCTestCase {
         try await refused(offer(["binary": String(repeating: "a", count: 64)]), "isn't the one the feed lists")
         // A hidden entry anywhere in the ZIP, AppleDouble "._" files
         // included, even with the hash and size the feed lists.
-        for hidden in ["DevToolsLite.bundle/Contents/.extra", "DevToolsLite.bundle/Contents/MacOS/._DevToolsLite", ".DS_Store"] {
+        for hidden in [
+            "DevToolsLite.bundle/Contents/.extra",
+            "DevToolsLite.bundle/Contents/MacOS/._DevToolsLite",
+            ".DS_Store",
+        ] {
             let folder = scratch.appendingPathComponent("hidden-\(UUID().uuidString)")
             try DevToolsPackages.unzip(zip, into: folder)
             try Data("x".utf8).write(to: folder.appendingPathComponent(hidden))
@@ -129,8 +137,10 @@ final class DevToolsTests: XCTestCase {
             try ditto.run()
             ditto.waitUntilExit()
             let size = try XCTUnwrap(packed.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-            try await refused(offer(["url": packed.absoluteString, "sha256": try DevToolsPackages.digest(packed), "size": size]),
-                              "laid out")
+            try await refused(
+                offer(["url": packed.absoluteString, "sha256": try DevToolsPackages.digest(packed), "size": size]),
+                "laid out"
+            )
         }
 
         // Release checks: an ad-hoc signature isn't Office Commun's
@@ -162,8 +172,10 @@ final class DevToolsTests: XCTestCase {
         // More than the feed's size is cut off as it streams in, announced
         // or not, and never lands on the disk past the limit.
         let big = String(repeating: "x", count: 300_000)
-        let flood = try LocalPageServer(["/said": .init(type: "application/zip", body: big),
-                                         "/unsaid": .init(type: "application/zip", body: big, withoutLength: true)])
+        let flood = try LocalPageServer([
+            "/said": .init(type: "application/zip", body: big),
+            "/unsaid": .init(type: "application/zip", body: big, withoutLength: true),
+        ])
         defer { flood.stop() }
         for path in ["/said", "/unsaid"] {
             let file = scratch.appendingPathComponent("flood\(path.dropFirst()).zip")
@@ -188,10 +200,22 @@ final class DevToolsTests: XCTestCase {
         let lite = try XCTUnwrap(offer([:]))
         packages.offered = [lite]
         packages.install("lite")
-        try await waitUntil(timeout: 30) { self.packages.states["lite"] == .idle && self.packages.installed["lite"] != nil }
+        try await waitUntil(timeout: 30) {
+            self.packages.states["lite"] == .idle && self.packages.installed["lite"] != nil
+        }
         let place = DevToolsPackages.folder.appendingPathComponent("lite/\(lite.version)")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: place.appendingPathComponent("DevToolsLite.bundle/Contents/MacOS/DevToolsLite").path))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path).filter { $0.hasPrefix(".staging") }, [])
+        XCTAssertTrue(
+            FileManager.default
+                .fileExists(
+                    atPath: place.appendingPathComponent("DevToolsLite.bundle/Contents/MacOS/DevToolsLite")
+                        .path
+                )
+        )
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)
+                .filter { $0.hasPrefix(".staging") },
+            []
+        )
         XCTAssertEqual(packages.primary?.offer.menu.map(\.title), ["Lighthouse", "Recorder", "Device Toolbar"])
         XCTAssertTrue(DevToolsPackages.idle, "installed isn't loaded: nothing runs until first use")
 
@@ -199,10 +223,33 @@ final class DevToolsTests: XCTestCase {
         let bad = try await audit("/bad", on: server)
         let audits = try XCTUnwrap(bad["audits"] as? [String: [String: Any]])
         XCTAssertFalse(DevToolsPackages.idle, "loaded on first use")
-        for id in ["image-alt", "label", "button-name", "link-name", "document-title", "html-has-lang", "color-contrast",
-                   "heading-order", "tabindex", "meta-viewport", "list", "doctype", "meta-description", "link-text",
-                   "crawlable-anchors", "is-crawlable", "robots-txt", "aria-valid-attr", "aria-roles", "landmark-one-main"] {
-            XCTAssertEqual(audits[id]?["score"] as? Double, 0, "\(id) fails on the bad page: \(String(describing: audits[id]))")
+        for id in [
+            "image-alt",
+            "label",
+            "button-name",
+            "link-name",
+            "document-title",
+            "html-has-lang",
+            "color-contrast",
+            "heading-order",
+            "tabindex",
+            "meta-viewport",
+            "list",
+            "doctype",
+            "meta-description",
+            "link-text",
+            "crawlable-anchors",
+            "is-crawlable",
+            "robots-txt",
+            "aria-valid-attr",
+            "aria-roles",
+            "landmark-one-main",
+        ] {
+            XCTAssertEqual(
+                audits[id]?["score"] as? Double,
+                0,
+                "\(id) fails on the bad page: \(String(describing: audits[id]))"
+            )
         }
         XCTAssertLessThan(score(bad, "accessibility"), 0.5)
         XCTAssertLessThan(score(bad, "seo"), 0.5)
@@ -223,15 +270,22 @@ final class DevToolsTests: XCTestCase {
         let tab = try await open("/good", on: fine)
         _ = try await perform("open", ["item": "lighthouse"], tab)
         let before = tab.web.configuration.userContentController.userScripts.map { String($0.source.prefix(50)) }
-        let run = try await perform("lighthouse.run", ["mode": "navigation", "form": "desktop",
-                                                      "categories": ["performance", "accessibility", "best-practices", "seo"]], tab)
+        let run = try await perform("lighthouse.run", [
+            "mode": "navigation",
+            "form": "desktop",
+            "categories": ["performance", "accessibility", "best-practices", "seo"],
+        ], tab)
         let loaded = try XCTUnwrap(run["report"] as? [String: Any], "\(run)")
         let measured = try XCTUnwrap(loaded["audits"] as? [String: [String: Any]])
         XCTAssertEqual(measured["http-status-code"]?["score"] as? Double, 1, "the document's status was heard")
         XCTAssertNotNil(measured["total-blocking-time"])
         XCTAssertEqual(measured["errors-in-console"]?["score"] as? Double, 0, "the page's thrown error was seen")
         let after = tab.web.configuration.userContentController.userScripts.map { String($0.source.prefix(50)) }
-        XCTAssertEqual(after.count, before.count, "the load observer came out: \(Set(after).symmetricDifference(before))")
+        XCTAssertEqual(
+            after.count,
+            before.count,
+            "the load observer came out: \(Set(after).symmetricDifference(before))"
+        )
         _ = try await perform("close", [:], tab)
 
         try await recorderFlow()
@@ -249,7 +303,10 @@ final class DevToolsTests: XCTestCase {
         try files.createDirectory(at: temporary, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: temporary.appendingPathComponent("preview.mp4"))
         packages.remove("lite")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path)
+        )
         XCTAssertFalse(files.fileExists(atPath: staging.path), "a staging folder left over goes")
         XCTAssertFalse(files.fileExists(atPath: temporary.path), "the package's temporary folder goes")
         XCTAssertEqual(packages.states["lite"], .removedLoaded)
@@ -264,7 +321,9 @@ final class DevToolsTests: XCTestCase {
         let tab = try await open("/form")
         _ = try await perform("open", ["item": "recorder"], tab)
         _ = try await perform("recorder.record", [:], tab)
-        try await waitUntil { (try? await self.inTools(tab, "return !!window.__searchDeveloperRecorder")) as? Bool == true }
+        try await waitUntil {
+            (try? await self.inTools(tab, "return !!window.__searchDeveloperRecorder")) as? Bool == true
+        }
         try await click(tab, "#name")
         try await type(tab, "Ada")
         try await click(tab, "#go")
@@ -275,15 +334,25 @@ final class DevToolsTests: XCTestCase {
         }
         let stopped = try await perform("recorder.stop", [:], tab)
         let steps = try XCTUnwrap(stopped["steps"] as? [[String: Any]])
-        XCTAssertEqual(steps.map { $0["type"] as? String }, ["setViewport", "navigate", "click", "change", "click"], "\(steps)")
+        XCTAssertEqual(
+            steps.map { $0["type"] as? String },
+            ["setViewport", "navigate", "click", "change", "click"],
+            "\(steps)"
+        )
         XCTAssertEqual(steps[3]["value"] as? String, "Ada")
         XCTAssertTrue((steps[2]["selectors"] as? [[String]])?.contains(["#name"]) == true)
-        XCTAssertTrue((steps[4]["selectors"] as? [[String]])?.contains { $0.first?.hasPrefix("aria/Send") == true } == true)
+        XCTAssertTrue(
+            (steps[4]["selectors"] as? [[String]])?
+                .contains { $0.first?.hasPrefix("aria/Send") == true } == true
+        )
 
         // Exported, changed, read back and played from the start.
         var edited = steps
         edited[3]["value"] = "Grace"
-        let file = String(decoding: try JSONSerialization.data(withJSONObject: ["title": "flow", "steps": edited]), as: UTF8.self)
+        let file = String(
+            decoding: try JSONSerialization.data(withJSONObject: ["title": "flow", "steps": edited]),
+            as: UTF8.self
+        )
         let imported = try await perform("recorder.import", ["json": file], tab)
         XCTAssertEqual((imported["steps"] as? [Any])?.count, 5, "\(imported)")
         let played = try await perform("recorder.play", [:], tab)
@@ -308,20 +377,37 @@ final class DevToolsTests: XCTestCase {
         XCTAssertEqual(height as? Int, 700)
 
         _ = try await perform("device.set", ["location": "Tokyo"], tab)
-        try await waitUntil { ((try? await tab.web.evaluateJavaScript("window.found")) as? String) == "35.689487,139.691706" }
+        try await waitUntil {
+            ((try? await tab.web.evaluateJavaScript("window.found")) as? String) == "35.689487,139.691706"
+        }
         tab.web.reload()
-        try await waitUntil { ((try? await tab.web.evaluateJavaScript("window.found")) as? String) == "35.689487,139.691706" }
+        try await waitUntil {
+            ((try? await tab.web.evaluateJavaScript("window.found")) as? String) == "35.689487,139.691706"
+        }
         _ = try await perform("device.set", ["locationUnavailable": true, "location": NSNull()], tab)
         try await waitUntil { ((try? await tab.web.evaluateJavaScript("window.found")) as? String) == "error 2" }
         _ = try await perform("device.set", ["orientation": "Landscape left"], tab)
         try await waitUntil { ((try? await tab.web.evaluateJavaScript("window.turned")) as? String) == "90,0,-90" }
-        _ = try await perform("device.set", ["colorScheme": "dark", "reducedMotion": true, "vision": "deuteranopia"], tab)
-        try await waitUntil { (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool == true }
+        _ = try await perform(
+            "device.set",
+            ["colorScheme": "dark", "reducedMotion": true, "vision": "deuteranopia"],
+            tab
+        )
         try await waitUntil {
-            (try? await tab.web.evaluateJavaScript("getComputedStyle(document.body).getPropertyValue('--motion').trim()")) as? String == "reduce"
+            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool ==
+                true
         }
         try await waitUntil {
-            (try? await tab.web.evaluateJavaScript("getComputedStyle(document.documentElement).filter")) as? String == "url(\"#search-developer-vision\")"
+            (try? await tab.web
+                .evaluateJavaScript(
+                    "getComputedStyle(document.body).getPropertyValue('--motion').trim()"
+                )) as? String ==
+                "reduce"
+        }
+        try await waitUntil {
+            (try? await tab.web.evaluateJavaScript(
+                "getComputedStyle(document.documentElement).filter"
+            )) as? String == "url(\"#search-developer-vision\")"
         }
         try await renderingOverrides(tab)
         XCTAssertTrue(DevToolsPackages.busy(tab), "kept awake while open")
@@ -331,8 +417,14 @@ final class DevToolsTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             return (try? await tab.web.evaluateJavaScript("innerWidth")) as? Int == 1100
         }
-        try await waitUntil { (try? await tab.web.evaluateJavaScript("getComputedStyle(document.documentElement).filter")) as? String == "none" }
-        try await waitUntil { (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool == false }
+        try await waitUntil {
+            (try? await tab.web.evaluateJavaScript("getComputedStyle(document.documentElement).filter")) as? String ==
+                "none"
+        }
+        try await waitUntil {
+            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool ==
+                false
+        }
         XCTAssertFalse(DevToolsPackages.busy(tab))
         window.contentView = nil
     }
@@ -343,15 +435,15 @@ final class DevToolsTests: XCTestCase {
         try await waitUntil { (try? await tab.web.evaluateJavaScript(filter)) as? String == "none" }
 
         _ = try await tab.web.evaluateJavaScript(#"""
-            const authored = document.createElement("style");
-            authored.id = "local-font-probe";
-            authored.textContent =
-                '@font-face { font-family: Probe; src: local("Courier"), url("data:font/woff2;base64,"); }';
-            document.head.appendChild(authored);
-            document.documentElement.style.backgroundColor = "white";
-            document.documentElement.style.filter = "grayscale(0.2)";
-            true
-            """#)
+        const authored = document.createElement("style");
+        authored.id = "local-font-probe";
+        authored.textContent =
+            '@font-face { font-family: Probe; src: local("Courier"), url("data:font/woff2;base64,"); }';
+        document.head.appendChild(authored);
+        document.documentElement.style.backgroundColor = "white";
+        document.documentElement.style.filter = "grayscale(0.2)";
+        true
+        """#)
         let source = "document.querySelector('#local-font-probe').sheet.cssRules[0].style.getPropertyValue('src')"
         let before = try await tab.web.evaluateJavaScript(source) as? String
         XCTAssertTrue(before?.contains("local(") == true)
@@ -364,7 +456,8 @@ final class DevToolsTests: XCTestCase {
                 && fonts?.contains("data:font/woff2") == true && fonts?.contains("local(") == false
         }
         try await waitUntil {
-            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool == true
+            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: dark)').matches")) as? Bool ==
+                true
         }
 
         // A page that darkens itself regains its own filter, even while emulation is on.
@@ -373,22 +466,25 @@ final class DevToolsTests: XCTestCase {
         _ = try await perform("device.set", ["autoDark": false, "noLocalFonts": false], tab)
         try await waitUntil { (try? await tab.web.evaluateJavaScript(source)) as? String == before }
         try await waitUntil {
-            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: light)').matches")) as? Bool == true
+            (try? await tab.web.evaluateJavaScript("matchMedia('(prefers-color-scheme: light)').matches")) as? Bool ==
+                true
         }
 
         _ = try await tab.web.evaluateJavaScript("""
-            document.querySelector('#local-font-probe').remove();
-            document.documentElement.style.removeProperty('background-color');
-            document.documentElement.style.removeProperty('filter');
-            true
-            """)
+        document.querySelector('#local-font-probe').remove();
+        document.documentElement.style.removeProperty('background-color');
+        document.documentElement.style.removeProperty('filter');
+        true
+        """)
     }
 
     private func hostilePage() async throws {
         let tab = try await open("/hostile")
         _ = try await perform("open", ["item": "recorder"], tab)
         _ = try await perform("recorder.record", [:], tab)
-        try await waitUntil { (try? await self.inTools(tab, "return !!window.__searchDeveloperRecorder")) as? Bool == true }
+        try await waitUntil {
+            (try? await self.inTools(tab, "return !!window.__searchDeveloperRecorder")) as? Bool == true
+        }
         _ = try await perform("open", ["item": "device"], tab)
         _ = try await perform("device.set", ["location": "Berlin", "reducedMotion": true], tab)
         _ = try await perform("open", ["item": "lighthouse"], tab)
@@ -422,7 +518,10 @@ final class DevToolsTests: XCTestCase {
         _ = try await perform("close", [:], tab)
         tab.web.reload()
         try await waitUntil { !tab.web.isLoading }
-        let handler = try await inTools(tab, "return typeof (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.searchDeveloper)")
+        let handler = try await inTools(
+            tab,
+            "return typeof (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.searchDeveloper)"
+        )
         XCTAssertEqual(handler as? String, "undefined", "no handler once closed")
         XCTAssertTrue(DevToolsPackages.scripts(for: tab).isEmpty, "no scripts once closed")
     }
@@ -440,7 +539,8 @@ final class DevToolsTests: XCTestCase {
             ##"{"steps":[{"type":"change","selectors":[["#a"]],"value":7}]}"##,
             ##"{"steps":"nope"}"##,
             ##"[1,2]"##,
-            "{\"steps\":[" + Array(repeating: ##"{"type":"keyDown","key":"a"}"##, count: 2_001).joined(separator: ",") + "]}",
+            "{\"steps\":[" + Array(repeating: ##"{"type":"keyDown","key":"a"}"##, count: 2_001)
+                .joined(separator: ",") + "]}",
         ]
         for text in refused {
             let answer = try await perform("recorder.import", ["json": text], tab)
@@ -474,7 +574,12 @@ final class DevToolsTests: XCTestCase {
         })
     }
 
-    private func refused(_ offer: DevToolsOffer?, _ why: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+    private func refused(
+        _ offer: DevToolsOffer?,
+        _ why: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
         let offer = try XCTUnwrap(offer, file: file, line: line)
         packages.offered = [offer]
         packages.install(offer.id)
@@ -486,10 +591,20 @@ final class DevToolsTests: XCTestCase {
         XCTAssertTrue(message.contains(why), "\(message)", file: file, line: line)
         XCTAssertNil(packages.installed[offer.id], "nothing installed", file: file, line: line)
         let left = (try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? []
-        XCTAssertEqual(left.filter { $0 != ".DS_Store" && !(packages.installed[$0] != nil) }.filter { $0 != offer.id || true }.filter { $0.hasPrefix(".staging") }, [],
-                       "nothing half-installed", file: file, line: line)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent(offer.id).path),
-                       "nothing half-installed", file: file, line: line)
+        XCTAssertEqual(
+            left.filter { $0 != ".DS_Store" && !(packages.installed[$0] != nil) }.filter { $0 != offer.id || true }
+                .filter { $0.hasPrefix(".staging") },
+            [],
+            "nothing half-installed",
+            file: file,
+            line: line
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent(offer.id).path),
+            "nothing half-installed",
+            file: file,
+            line: line
+        )
     }
 
     private func score(_ report: [String: Any], _ category: String) -> Double {
@@ -497,7 +612,10 @@ final class DevToolsTests: XCTestCase {
     }
 
     private func perform(_ command: String, _ arguments: [String: Any], _ tab: PageTab) async throws -> [String: Any] {
-        let plugin = try XCTUnwrap(packages.plugin("lite"), "the package loads: \(String(describing: packages.states["lite"]))")
+        let plugin = try XCTUnwrap(
+            packages.plugin("lite"),
+            "the package loads: \(String(describing: packages.states["lite"]))"
+        )
         return await withCheckedContinuation { done in
             plugin.perform(command, arguments: arguments, webView: tab.web) { done.resume(returning: $0) }
         }
@@ -506,7 +624,11 @@ final class DevToolsTests: XCTestCase {
     private func audit(_ path: String, on origin: LocalPageServer) async throws -> [String: Any] {
         let tab = try await open(path, on: origin)
         packages.open("lighthouse", in: browser)
-        let run = try await perform("lighthouse.run", ["mode": "snapshot", "categories": ["performance", "accessibility", "best-practices", "seo"]], tab)
+        let run = try await perform(
+            "lighthouse.run",
+            ["mode": "snapshot", "categories": ["performance", "accessibility", "best-practices", "seo"]],
+            tab
+        )
         _ = try await perform("close", [:], tab)
         return try XCTUnwrap(run["report"] as? [String: Any], "\(run)")
     }
@@ -531,15 +653,24 @@ final class DevToolsTests: XCTestCase {
     /// the page: a trusted click.
     private func click(_ tab: PageTab, _ selector: String) async throws {
         let answer = try await tab.web.evaluateJavaScript(
-            "(() => { const r = document.querySelector('\(selector)').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()")
+            "(() => { const r = document.querySelector('\(selector)').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()"
+        )
         let rect = try XCTUnwrap(answer as? [Double])
         let inView = NSPoint(x: rect[0], y: tab.web.isFlipped ? rect[1] : tab.web.bounds.height - rect[1])
         let point = tab.web.convert(inView, to: nil)
         window.makeFirstResponder(tab.web)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            ))
             type == .leftMouseDown ? tab.web.mouseDown(with: event) : tab.web.mouseUp(with: event)
             try await Task.sleep(nanoseconds: 60_000_000)
         }
@@ -549,9 +680,17 @@ final class DevToolsTests: XCTestCase {
         for character in text {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = try XCTUnwrap(NSEvent.keyEvent(
-                    with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, characters: String(character),
-                    charactersIgnoringModifiers: String(character), isARepeat: false, keyCode: 0))
+                    with: type,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber,
+                    context: nil,
+                    characters: String(character),
+                    charactersIgnoringModifiers: String(character),
+                    isARepeat: false,
+                    keyCode: 0
+                ))
                 type == .keyDown ? tab.web.keyDown(with: event) : tab.web.keyUp(with: event)
             }
             try await Task.sleep(nanoseconds: 40_000_000)
@@ -559,8 +698,12 @@ final class DevToolsTests: XCTestCase {
         try await Task.sleep(nanoseconds: 200_000_000)
     }
 
-    private func waitUntil(timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line,
-                           _ condition: @MainActor () async -> Bool) async throws {
+    private func waitUntil(
+        timeout: TimeInterval = 15,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @MainActor () async -> Bool
+    ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "no window was shown", file: file, line: line)
@@ -575,82 +718,88 @@ final class DevToolsTests: XCTestCase {
 
     static let pages: [String: LocalPageServer.Page] = [
         "/good": .init(type: "text/html; charset=utf-8", body: """
-            <!doctype html><html lang="en"><head><meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>A good page</title><meta name="description" content="A page that does things right.">
-            <link rel="canonical" href="/good"></head>
-            <body><main><h1>Welcome</h1><h2>Section</h2>
-            <p style="color:#111;background:#fff">Readable text.</p>
-            <img src="/pixel.svg" alt="A dot" width="1" height="1">
-            <form action="/done"><label for="q">Search</label><input id="q" name="q"><button>Find</button></form>
-            <ul><li><a href="/about">About this site</a></li></ul>
-            <script>setTimeout(() => { throw new Error("thrown on purpose") }, 10)</script>
-            </main></body></html>
-            """),
+        <!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>A good page</title><meta name="description" content="A page that does things right.">
+        <link rel="canonical" href="/good"></head>
+        <body><main><h1>Welcome</h1><h2>Section</h2>
+        <p style="color:#111;background:#fff">Readable text.</p>
+        <img src="/pixel.svg" alt="A dot" width="1" height="1">
+        <form action="/done"><label for="q">Search</label><input id="q" name="q"><button>Find</button></form>
+        <ul><li><a href="/about">About this site</a></li></ul>
+        <script>setTimeout(() => { throw new Error("thrown on purpose") }, 10)</script>
+        </main></body></html>
+        """),
         "/bad": .init(type: "text/html", body: """
-            <html><head><meta name="robots" content="noindex">
-            <meta name="viewport" content="width=device-width, user-scalable=no"></head>
-            <body><h1>Hi</h1><h4>Skipped</h4>
-            <p style="color:#bbb;background:#fff">Hard to read.</p>
-            <img src="/pixel.svg">
-            <input id="nameless"><button></button><a href="/x"></a>
-            <a href="/more">click here</a><a onclick="go()">no href</a>
-            <div tabindex="3" aria-hidd="true" role="buton">x</div>
-            <ul><div>not an item</div></ul>
-            </body></html>
-            """),
+        <html><head><meta name="robots" content="noindex">
+        <meta name="viewport" content="width=device-width, user-scalable=no"></head>
+        <body><h1>Hi</h1><h4>Skipped</h4>
+        <p style="color:#bbb;background:#fff">Hard to read.</p>
+        <img src="/pixel.svg">
+        <input id="nameless"><button></button><a href="/x"></a>
+        <a href="/more">click here</a><a onclick="go()">no href</a>
+        <div tabindex="3" aria-hidd="true" role="buton">x</div>
+        <ul><div>not an item</div></ul>
+        </body></html>
+        """),
         "/robots.txt": .init(type: "text/plain", body: "User-agent: *\nDisallow: /private\nthis line is not valid\n"),
-        "/pixel.svg": .init(type: "image/svg+xml", body: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"),
+        "/pixel.svg": .init(
+            type: "image/svg+xml",
+            body: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>"
+        ),
         "/form": .init(type: "text/html", body: """
-            <!doctype html><html lang="en"><title>form</title><body>
-            <form action="/done" method="get"><label for="name">Name</label><input id="name" name="name">
-            <button id="go" type="submit">Send</button></form></body></html>
-            """),
+        <!doctype html><html lang="en"><title>form</title><body>
+        <form action="/done" method="get"><label for="name">Name</label><input id="name" name="name">
+        <button id="go" type="submit">Send</button></form></body></html>
+        """),
         "/done": .init(type: "text/html", body: "<!doctype html><title>done</title><p>Thanks</p>"),
         "/geo": .init(type: "text/html", body: """
-            <!doctype html><title>geo</title>
-            <style>body { --motion: full } @media (prefers-reduced-motion: reduce) { body { --motion: reduce } }</style>
-            <body><script>
-            window.found = "pending";
-            navigator.geolocation.getCurrentPosition(
-              (p) => { window.found = p.coords.latitude + "," + p.coords.longitude; document.title = "found" },
-              (e) => { window.found = "error " + e.code; document.title = "failed" });
-            window.addEventListener("deviceorientation", (e) => { window.turned = [e.alpha, e.beta, e.gamma].join(",") });
-            setInterval(() => navigator.geolocation.getCurrentPosition(
-              (p) => { window.found = p.coords.latitude + "," + p.coords.longitude },
-              (e) => { window.found = "error " + e.code }), 200);
-            </script></body>
-            """),
-        "/frame": .init(type: "text/html", body: "<!doctype html><script>parent.probe.frameWebkit = typeof window.webkit</script>"),
+        <!doctype html><title>geo</title>
+        <style>body { --motion: full } @media (prefers-reduced-motion: reduce) { body { --motion: reduce } }</style>
+        <body><script>
+        window.found = "pending";
+        navigator.geolocation.getCurrentPosition(
+          (p) => { window.found = p.coords.latitude + "," + p.coords.longitude; document.title = "found" },
+          (e) => { window.found = "error " + e.code; document.title = "failed" });
+        window.addEventListener("deviceorientation", (e) => { window.turned = [e.alpha, e.beta, e.gamma].join(",") });
+        setInterval(() => navigator.geolocation.getCurrentPosition(
+          (p) => { window.found = p.coords.latitude + "," + p.coords.longitude },
+          (e) => { window.found = "error " + e.code }), 200);
+        </script></body>
+        """),
+        "/frame": .init(
+            type: "text/html",
+            body: "<!doctype html><script>parent.probe.frameWebkit = typeof window.webkit</script>"
+        ),
         "/hostile": .init(type: "text/html", body: """
-            <!doctype html><html lang="en"><title>hostile</title><body>
-            <img src="/pixel.svg"><button id="visible">Press</button>
-            <script>
-            const before = new Set(Object.getOwnPropertyNames(window));
-            const symbols = Object.getOwnPropertySymbols(window).length;
-            const attributes = Array.from(document.documentElement.attributes).map((a) => a.name);
-            window.probe = { webkit: typeof window.webkit, globals: [], symbols: [], attributes: [], posted: "refused" };
-            // Tamper with everything a tool might call.
-            Element.prototype.querySelectorAll = () => [];
-            Document.prototype.querySelectorAll = () => [];
-            Array.from = () => [];
-            JSON.stringify = () => "{}";
-            CSSStyleSheet.prototype.insertRule = () => 0;
-            window.attack = () => {
-              document.getElementById("visible").click();
-              document.getElementById("visible").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-              try { window.webkit.messageHandlers.searchDeveloper.postMessage({ kind: "step", step: { type: "click", selectors: [["#x"]] } }); window.probe.posted = "sent"; } catch (e) {}
-            };
-            setInterval(() => {
-              if (typeof window.webkit !== "undefined") window.probe.webkit = typeof window.webkit;
-              for (const name of Object.getOwnPropertyNames(window)) {
-                if (!before.has(name) && !/^\\d+$/.test(name) && name !== "probe" && name !== "attack" && !window.probe.globals.includes(name)) window.probe.globals.push(name);
-              }
-              if (Object.getOwnPropertySymbols(window).length !== symbols) window.probe.symbols = ["changed"];
-              for (const a of document.documentElement.attributes) if (!attributes.includes(a.name) && !window.probe.attributes.includes(a.name)) window.probe.attributes.push(a.name);
-            }, 50);
-            </script><iframe src="/frame" title="frame"></iframe></body></html>
-            """),
+        <!doctype html><html lang="en"><title>hostile</title><body>
+        <img src="/pixel.svg"><button id="visible">Press</button>
+        <script>
+        const before = new Set(Object.getOwnPropertyNames(window));
+        const symbols = Object.getOwnPropertySymbols(window).length;
+        const attributes = Array.from(document.documentElement.attributes).map((a) => a.name);
+        window.probe = { webkit: typeof window.webkit, globals: [], symbols: [], attributes: [], posted: "refused" };
+        // Tamper with everything a tool might call.
+        Element.prototype.querySelectorAll = () => [];
+        Document.prototype.querySelectorAll = () => [];
+        Array.from = () => [];
+        JSON.stringify = () => "{}";
+        CSSStyleSheet.prototype.insertRule = () => 0;
+        window.attack = () => {
+          document.getElementById("visible").click();
+          document.getElementById("visible").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+          try { window.webkit.messageHandlers.searchDeveloper.postMessage({ kind: "step", step: { type: "click", selectors: [["#x"]] } }); window.probe.posted = "sent"; } catch (e) {}
+        };
+        setInterval(() => {
+          if (typeof window.webkit !== "undefined") window.probe.webkit = typeof window.webkit;
+          for (const name of Object.getOwnPropertyNames(window)) {
+            if (!before.has(name) && !/^\\d+$/.test(name) && name !== "probe" && name !== "attack" && !window.probe.globals.includes(name)) window.probe.globals.push(name);
+          }
+          if (Object.getOwnPropertySymbols(window).length !== symbols) window.probe.symbols = ["changed"];
+          for (const a of document.documentElement.attributes) if (!attributes.includes(a.name) && !window.probe.attributes.includes(a.name)) window.probe.attributes.push(a.name);
+        }, 50);
+        </script><iframe src="/frame" title="frame"></iframe></body></html>
+        """),
     ]
 }
 

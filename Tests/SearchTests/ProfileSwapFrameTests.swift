@@ -10,8 +10,12 @@ import XCTest
 final class ProfileSwapFrameTests: XCTestCase {
     private func window() -> NSWindow {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1400, height: 860),
-                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1400, height: 860),
+            styleMask: [.titled, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         return window
     }

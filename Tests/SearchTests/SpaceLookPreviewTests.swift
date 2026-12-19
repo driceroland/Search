@@ -48,10 +48,13 @@ final class SpaceLookPreviewTests: XCTestCase {
                     browser.setSpaceStrength(id, to: strength)
                     let picker = try picture(SpaceLookPicker(browser: browser, id: id), dark: dark)
                     let column = try picture(
-                        ZStack { (browser.asCards ? Palette.frame : Palette.ground); SpaceWash(look: browser.space.look) }
-                            .environment(\.washStrength, strength)
-                            .frame(width: 40, height: 40),
-                        dark: dark)
+                        ZStack { (browser.asCards ? Palette.frame : Palette.ground)
+                            SpaceWash(look: browser.space.look)
+                        }
+                        .environment(\.washStrength, strength)
+                        .frame(width: 40, height: 40),
+                        dark: dark
+                    )
                     // Inside the preview's top left, clear of its icon, its name and its rim.
                     let shown = colour(picker, 30, 30), worn = colour(column, 20, 20)
                     let label = "\(dark ? "dark" : "light"), \(strength.name), \(Spaces.colourNames[index])"

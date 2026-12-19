@@ -11,7 +11,10 @@ final class SpaceHeadingTests: XCTestCase {
     }
 
     func testOffByDefaultAndOnlyWithSpaces() {
-        let saved = (Store.settings.object(forKey: Preferences.spaceHeadingKey), Store.settings.object(forKey: "spaces"))
+        let saved = (
+            Store.settings.object(forKey: Preferences.spaceHeadingKey),
+            Store.settings.object(forKey: "spaces")
+        )
         defer {
             Store.settings.set(saved.0, forKey: Preferences.spaceHeadingKey)
             Store.settings.set(saved.1, forKey: "spaces")

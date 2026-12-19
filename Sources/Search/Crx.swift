@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 import Security
 
 // Chrome extensions, straight from the Chrome Web Store.
@@ -38,8 +38,9 @@ enum Crx {
     /// install and change nothing (idea 1326): refused, saying where
     /// Search's own colours are.
     static func isTheme(_ folder: URL) -> Bool {
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
-              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        guard
+            let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
+            let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
         return manifest["theme"] != nil
     }
 
@@ -62,19 +63,24 @@ enum Crx {
 
     /// Where a folder really is, every link on the way resolved.
     static func realPath(of folder: URL) -> String {
-        realpath(folder.path, nil).map { real in defer { free(real) }; return String(cString: real) } ?? folder.standardizedFileURL.path
+        realpath(folder.path, nil).map { real in defer { free(real) }
+            return String(cString: real)
+        } ?? folder.standardizedFileURL.path
     }
 
     private static let idExpression = try! NSRegularExpression(pattern: "(?<![a-z])([a-p]{32})(?![a-z])")
-    private static let storeDetailExpression = try! NSRegularExpression(pattern: #"^/detail/(?:[^/]+/)?([a-p]{32})(?:/.*)?$"#)
-    private static let webstoreDetailExpression = try! NSRegularExpression(pattern: #"^/webstore/detail/(?:[^/]+/)?([a-p]{32})(?:/.*)?$"#)
+    private static let storeDetailExpression =
+        try! NSRegularExpression(pattern: #"^/detail/(?:[^/]+/)?([a-p]{32})(?:/.*)?$"#)
+    private static let webstoreDetailExpression =
+        try! NSRegularExpression(pattern: #"^/webstore/detail/(?:[^/]+/)?([a-p]{32})(?:/.*)?$"#)
 
     /// Thirty-two letters from a to p, wherever they are — a bare id, a store
     /// link, an old chrome.google.com/webstore link.
     static func id(in text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)
-        guard let match = idExpression.firstMatch(in: text.lowercased(), range: range),
-              let found = Range(match.range(at: 1), in: text)
+        guard
+            let match = idExpression.firstMatch(in: text.lowercased(), range: range),
+            let found = Range(match.range(at: 1), in: text)
         else { return nil }
         return text[found].lowercased()
     }
@@ -92,8 +98,9 @@ enum Crx {
         default: return nil
         }
         let path = url.path
-        guard let match = expression.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
-              let found = Range(match.range(at: 1), in: path)
+        guard
+            let match = expression.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
+            let found = Range(match.range(at: 1), in: path)
         else { return nil }
         return String(path[found])
     }
@@ -189,8 +196,9 @@ enum Crx {
         // proofs, 10000 = signed_header_data (SignedData: 1 = crx_id).
         let fields = protobuf(header)
         guard let signedHeader = fields.first(where: { $0.0 == 10000 })?.1 else { throw Refused.unsignedOrWrong }
-        guard let crxID = protobuf(signedHeader).first(where: { $0.0 == 1 })?.1,
-              letters(crxID) == id
+        guard
+            let crxID = protobuf(signedHeader).first(where: { $0.0 == 1 })?.1,
+            letters(crxID) == id
         else { throw Refused.unsignedOrWrong }
 
         // What is signed: a fixed prefix, the signed header, and the zip.
@@ -206,9 +214,10 @@ enum Crx {
         // own; that one is fine to hold too but is not the one that counts.
         let proofs = fields.filter { $0.0 == 2 }.map { protobuf($0.1) }
         let owns = proofs.contains { proof in
-            guard let key = proof.first(where: { $0.0 == 1 })?.1,
-                  let signature = proof.first(where: { $0.0 == 2 })?.1,
-                  letters(Array(SHA256.hash(data: Data(key)).prefix(16))) == id
+            guard
+                let key = proof.first(where: { $0.0 == 1 })?.1,
+                let signature = proof.first(where: { $0.0 == 2 })?.1,
+                letters(Array(SHA256.hash(data: Data(key)).prefix(16))) == id
             else { return false }
             return verify(rsaSPKI: Data(key), signature: Data(signature), message: message)
         }
@@ -230,8 +239,9 @@ enum Crx {
         ditto.arguments = ["-x", "-k", archive.path, out.path]
         try ditto.run()
         ditto.waitUntilExit()
-        guard ditto.terminationStatus == 0,
-              files.fileExists(atPath: out.appendingPathComponent("manifest.json").path)
+        guard
+            ditto.terminationStatus == 0,
+            files.fileExists(atPath: out.appendingPathComponent("manifest.json").path)
         else { throw Refused.unpack }
         // `ditto` keeps a symbolic link as a link, and the shim is installed
         // by rewriting the pages a package ships: a link among them would
@@ -265,7 +275,8 @@ enum Crx {
         func varint() -> Int? {
             var value = 0, shift = 0
             while i < b.count {
-                let byte = Int(b[i]); i += 1
+                let byte = Int(b[i])
+                i += 1
                 value |= (byte & 0x7f) << shift
                 if byte & 0x80 == 0 { return value }
                 shift += 7
@@ -299,12 +310,16 @@ enum Crx {
         var format = SecExternalFormat.formatOpenSSL
         var type = SecExternalItemType.itemTypePublicKey
         var items: CFArray?
-        guard SecItemImport(rsaSPKI as CFData, nil, &format, &type, [], nil, nil, &items) == errSecSuccess,
-              let key = (items as? [Any])?.first
+        guard
+            SecItemImport(rsaSPKI as CFData, nil, &format, &type, [], nil, nil, &items) == errSecSuccess,
+            let key = (items as? [Any])?.first
         else { return false }
         return SecKeyVerifySignature(
-            key as! SecKey, .rsaSignatureMessagePKCS1v15SHA256,
-            message as CFData, signature as CFData, nil
+            key as! SecKey,
+            .rsaSignatureMessagePKCS1v15SHA256,
+            message as CFData,
+            signature as CFData,
+            nil
         )
     }
 }

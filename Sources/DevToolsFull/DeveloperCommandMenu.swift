@@ -25,7 +25,11 @@ enum DeveloperCommandMenuMode: String, CaseIterable, Equatable {
 
     /// The mode and the text after its prefix.
     static func parse(_ text: String) -> (mode: DeveloperCommandMenuMode, query: String) {
-        guard let first = text.first, let mode = DeveloperCommandMenuMode(rawValue: String(first)), mode != .files else {
+        guard
+            let first = text.first,
+            let mode = DeveloperCommandMenuMode(rawValue: String(first)),
+            mode != .files
+        else {
             return (.files, text.trimmingCharacters(in: .whitespaces))
         }
         return (mode, String(text.dropFirst()).trimmingCharacters(in: .whitespaces))
@@ -83,7 +87,11 @@ enum DeveloperCommandMenu {
         switch mode {
         case .help:
             rows = DeveloperCommandMenuMode.allCases.filter { $0 != .help }.map { mode in
-                DeveloperCommandItem(title: mode.title, category: mode == .files ? "…" : mode.rawValue, keepsOpen: true) {
+                DeveloperCommandItem(
+                    title: mode.title,
+                    category: mode == .files ? "…" : mode.rawValue,
+                    keepsOpen: true
+                ) {
                     context.shell.commandMenu = DeveloperCommandMenuState(query: mode.rawValue)
                 }
             }
@@ -91,7 +99,9 @@ enum DeveloperCommandMenu {
             rows = DeveloperCommandMenuMode.filter(commands(in: context), query) { $0.title }
         case .snippets:
             let snippets = DeveloperSnippets.shared.snippets.map { snippet in
-                DeveloperCommandItem(title: snippet.name, category: "Snippet") { run(snippet: snippet.text, in: context) }
+                DeveloperCommandItem(title: snippet.name, category: "Snippet") {
+                    run(snippet: snippet.text, in: context)
+                }
             }
             rows = snippets.isEmpty
                 ? [DeveloperCommandItem(title: "No snippets yet. Create one in Sources › Snippets.", inert: true) {}]
@@ -103,7 +113,8 @@ enum DeveloperCommandMenu {
         case .files:
             rows = DeveloperCommandMenuMode.filter(fileItems(in: context), query) { $0.title }
         }
-        return rows.isEmpty ? [DeveloperCommandItem(title: "No results found", inert: true) {}] : Array(rows.prefix(500))
+        return rows
+            .isEmpty ? [DeveloperCommandItem(title: "No results found", inert: true) {}] : Array(rows.prefix(500))
     }
 
     static func run(_ menu: DeveloperCommandMenuState, in context: DeveloperToolsContext) {
@@ -152,7 +163,10 @@ enum DeveloperCommandMenu {
         }
         let lines = source.utf8.reduce(into: 1) { count, byte in if byte == 10 { count += 1 } }
         guard let asked = DeveloperCommandMenuMode.line(query) else {
-            return DeveloperCommandItem(title: "Type a line number between 1 and \(lines) to navigate to.", inert: true) {}
+            return DeveloperCommandItem(
+                title: "Type a line number between 1 and \(lines) to navigate to.",
+                inert: true
+            ) {}
         }
         let clamped = min(max(1, asked.line), lines)
         let column = asked.column
@@ -233,16 +247,26 @@ enum DeveloperCommandMenu {
             session.select(.sources)
             shell.commandMenu = DeveloperCommandMenuState(query: "@")
         })
-        rows.append(.init(title: shell.sourcesNavigatorHidden ? "Show navigator" : "Hide navigator",
-                          category: "Sources", shortcut: "⇧⌘Y") {
-            session.select(.sources)
-            shell.sourcesNavigatorHidden.toggle()
-        })
-        rows.append(.init(title: shell.sourcesDebuggerHidden ? "Show debugger" : "Hide debugger",
-                          category: "Sources", shortcut: "⇧⌘H") {
-            session.select(.sources)
-            shell.sourcesDebuggerHidden.toggle()
-        })
+        rows.append(
+            .init(
+                title: shell.sourcesNavigatorHidden ? "Show navigator" : "Hide navigator",
+                category: "Sources",
+                shortcut: "⇧⌘Y"
+            ) {
+                session.select(.sources)
+                shell.sourcesNavigatorHidden.toggle()
+            }
+        )
+        rows.append(
+            .init(
+                title: shell.sourcesDebuggerHidden ? "Show debugger" : "Hide debugger",
+                category: "Sources",
+                shortcut: "⇧⌘H"
+            ) {
+                session.select(.sources)
+                shell.sourcesDebuggerHidden.toggle()
+            }
+        )
         rows.append(.init(title: "Save all", category: "Sources", shortcut: "⌥⌘S") {
             DeveloperSourceTabs.of(session).saveAll()
         })
@@ -252,35 +276,73 @@ enum DeveloperCommandMenu {
         rows.append(.init(title: "Focus console", category: "Console", shortcut: "⌃`") {
             context.perform(.focusConsole)
         })
-        rows.append(.init(title: session.preserveConsoleLog ? "Do not preserve log upon navigation" : "Preserve log upon navigation",
-                          category: "Console") { session.preserveConsoleLog.toggle() })
+        rows.append(.init(
+            title: session.preserveConsoleLog ? "Do not preserve log upon navigation" : "Preserve log upon navigation",
+            category: "Console"
+        ) { session.preserveConsoleLog.toggle() })
 
         // Debugger.
-        rows.append(.init(title: session.paused ? "Resume script execution" : "Pause script execution",
-                          category: "Debugger", shortcut: "F8") {
-            debugger.step(debugger.pause != nil ? "resume" : "pause")
-        })
+        rows.append(
+            .init(
+                title: session.paused ? "Resume script execution" : "Pause script execution",
+                category: "Debugger",
+                shortcut: "F8"
+            ) {
+                debugger.step(debugger.pause != nil ? "resume" : "pause")
+            }
+        )
         if session.paused {
-            rows.append(.init(title: "Step over next function call", category: "Debugger", shortcut: "F10") { debugger.step("stepOver") })
-            rows.append(.init(title: "Step into next function call", category: "Debugger", shortcut: "F11") { debugger.step("stepInto") })
-            rows.append(.init(title: "Step out of current function", category: "Debugger", shortcut: "⇧F11") { debugger.step("stepOut") })
-            rows.append(.init(title: "Select next call frame", category: "Debugger", shortcut: "⌃.") { context.perform(.callFrame(1)) })
-            rows.append(.init(title: "Select previous call frame", category: "Debugger", shortcut: "⌃,") { context.perform(.callFrame(-1)) })
+            rows
+                .append(.init(title: "Step over next function call", category: "Debugger", shortcut: "F10") {
+                    debugger.step("stepOver")
+                })
+            rows
+                .append(.init(title: "Step into next function call", category: "Debugger", shortcut: "F11") {
+                    debugger.step("stepInto")
+                })
+            rows
+                .append(.init(title: "Step out of current function", category: "Debugger", shortcut: "⇧F11") {
+                    debugger.step("stepOut")
+                })
+            rows
+                .append(.init(title: "Select next call frame", category: "Debugger", shortcut: "⌃.") {
+                    context.perform(.callFrame(1))
+                })
+            rows
+                .append(.init(title: "Select previous call frame", category: "Debugger", shortcut: "⌃,") {
+                    context.perform(.callFrame(-1))
+                })
         }
-        rows.append(.init(title: debugger.breakpointsActive ? "Deactivate breakpoints" : "Activate breakpoints",
-                          category: "Debugger", shortcut: "⌘F8") {
-            debugger.setBreakpointsActive(!debugger.breakpointsActive)
-        })
+        rows.append(
+            .init(
+                title: debugger.breakpointsActive ? "Deactivate breakpoints" : "Activate breakpoints",
+                category: "Debugger",
+                shortcut: "⌘F8"
+            ) {
+                debugger.setBreakpointsActive(!debugger.breakpointsActive)
+            }
+        )
 
         // Network.
-        rows.append(.init(title: session.recordNetwork ? "Stop recording network log" : "Record network log",
-                          category: "Network", shortcut: "⌘E") { session.recordNetwork.toggle() })
-        rows.append(.init(title: session.cacheDisabled ? "Enable cache" : "Disable cache (while DevTools is open)",
-                          category: "Network") { session.setCacheDisabled(!session.cacheDisabled) })
+        rows.append(.init(
+            title: session.recordNetwork ? "Stop recording network log" : "Record network log",
+            category: "Network",
+            shortcut: "⌘E"
+        ) { session.recordNetwork.toggle() })
+        rows.append(.init(
+            title: session.cacheDisabled ? "Enable cache" : "Disable cache (while DevTools is open)",
+            category: "Network"
+        ) { session.setCacheDisabled(!session.cacheDisabled) })
         rows.append(.init(title: "Go offline", category: "Network") { session.networkTools.apply(.offline) })
         rows.append(.init(title: "Go online", category: "Network") { session.networkTools.apply(.unrestricted) })
-        rows.append(.init(title: "Enable fast 4G throttling", category: "Network") { session.networkTools.apply(.fast4G) })
-        rows.append(.init(title: "Enable slow 4G throttling", category: "Network") { session.networkTools.apply(.slow4G) })
+        rows
+            .append(.init(title: "Enable fast 4G throttling", category: "Network") {
+                session.networkTools.apply(.fast4G)
+            })
+        rows
+            .append(.init(title: "Enable slow 4G throttling", category: "Network") {
+                session.networkTools.apply(.slow4G)
+            })
         rows.append(.init(title: "Enable 3G throttling", category: "Network") { session.networkTools.apply(.threeG) })
         rows.append(.init(title: "Clear network log", category: "Network") { session.clearNetwork() })
 
@@ -291,19 +353,33 @@ enum DeveloperCommandMenu {
             FullPlugin.current?.host?.invalidate()
         }
         for scheme in ColorSchemeEmulation.allCases {
-            rows.append(.init(title: scheme == .none ? "Do not emulate CSS prefers-color-scheme" : "Emulate CSS " + scheme.title,
-                              category: "Rendering") { emulate(["colorScheme": scheme.rawValue]) })
+            rows.append(.init(
+                title: scheme == .none ? "Do not emulate CSS prefers-color-scheme" : "Emulate CSS " + scheme.title,
+                category: "Rendering"
+            ) { emulate(["colorScheme": scheme.rawValue]) })
         }
-        rows.append(.init(title: "Emulate CSS prefers-reduced-motion: reduce", category: "Rendering") { emulate(["reducedMotion": true]) })
-        rows.append(.init(title: "Do not emulate CSS prefers-reduced-motion", category: "Rendering") { emulate(["reducedMotion": false]) })
+        rows
+            .append(.init(title: "Emulate CSS prefers-reduced-motion: reduce", category: "Rendering") {
+                emulate(["reducedMotion": true])
+            })
+        rows
+            .append(.init(title: "Do not emulate CSS prefers-reduced-motion", category: "Rendering") {
+                emulate(["reducedMotion": false])
+            })
         for deficiency in VisionDeficiency.allCases {
-            rows.append(.init(title: deficiency == .none ? "Do not emulate any vision deficiency" : "Emulate " + deficiency.title.lowercased(),
-                              category: "Rendering") { emulate(["vision": deficiency.rawValue]) })
+            rows.append(.init(
+                title: deficiency == .none ? "Do not emulate any vision deficiency" : "Emulate " + deficiency.title
+                    .lowercased(),
+                category: "Rendering"
+            ) { emulate(["vision": deficiency.rawValue]) })
         }
 
         // Performance.
-        rows.append(.init(title: session.recordingTimeline ? "Stop recording" : "Start recording", category: "Performance",
-                          shortcut: "⌘E") {
+        rows.append(.init(
+            title: session.recordingTimeline ? "Stop recording" : "Start recording",
+            category: "Performance",
+            shortcut: "⌘E"
+        ) {
             session.select(.performance)
             session.toggleTimeline()
         })
@@ -324,7 +400,10 @@ enum DeveloperCommandMenu {
 
         // Screenshots.
         rows.append(.init(title: "Capture screenshot", category: "Screenshot") { session.captureScreenshot() })
-        rows.append(.init(title: "Capture full size screenshot", category: "Screenshot") { session.captureFullSizeScreenshot() })
+        rows
+            .append(.init(title: "Capture full size screenshot", category: "Screenshot") {
+                session.captureFullSizeScreenshot()
+            })
         rows.append(.init(title: "Capture node screenshot", category: "Screenshot") { session.captureNodeScreenshot() })
         rows.append(.init(title: "Capture area screenshot", category: "Screenshot") { session.captureAreaScreenshot() })
 
@@ -332,8 +411,11 @@ enum DeveloperCommandMenu {
         rows.append(.init(title: "Clear site data", category: "Application") { clearSiteData(in: context) })
 
         // Mobile, appearance and the window.
-        rows.append(.init(title: context.viewportEnabled ? "Hide device toolbar" : "Toggle device toolbar",
-                          category: "Mobile", shortcut: "⌃⇧⌘M") { context.toggleViewport() })
+        rows.append(.init(
+            title: context.viewportEnabled ? "Hide device toolbar" : "Toggle device toolbar",
+            category: "Mobile",
+            shortcut: "⌃⇧⌘M"
+        ) { context.toggleViewport() })
         for position in DeveloperDockPosition.allCases {
             rows.append(.init(title: position.title, category: "Global") { tools.dockPosition = position })
         }
@@ -342,17 +424,24 @@ enum DeveloperCommandMenu {
         rows.append(.init(title: "Zoom out", category: "Global", shortcut: "⌘−") { shell.zoom(by: -1) })
         rows.append(.init(title: "Reset zoom level", category: "Global", shortcut: "⌘0") { shell.zoom(by: 0) })
         rows.append(.init(title: "Reload page", category: "Global", shortcut: "⌘R") { session.reload() })
-        rows.append(.init(title: shell.numberKeysSwitchPanels ? "Disable ⌘ + 1-9 shortcut to switch panels"
-                                                              : "Enable ⌘ + 1-9 shortcut to switch panels",
-                          category: "Global") { shell.numberKeysSwitchPanels.toggle() })
+        rows.append(.init(
+            title: shell.numberKeysSwitchPanels ? "Disable ⌘ + 1-9 shortcut to switch panels"
+                : "Enable ⌘ + 1-9 shortcut to switch panels",
+            category: "Global"
+        ) { shell.numberKeysSwitchPanels.toggle() })
 
         // Settings.
         for section in DeveloperSettingsSection.allCases {
-            rows.append(.init(title: "Show " + section.rawValue, category: "Settings",
-                              shortcut: section == .preferences ? "F1" : "") {
-                shell.settingsSection = section
-                shell.settingsShown = true
-            })
+            rows.append(
+                .init(
+                    title: "Show " + section.rawValue,
+                    category: "Settings",
+                    shortcut: section == .preferences ? "F1" : ""
+                ) {
+                    shell.settingsSection = section
+                    shell.settingsShown = true
+                }
+            )
         }
         return rows
     }
@@ -367,9 +456,13 @@ enum DeveloperCommandMenu {
         }
         Task { @MainActor in
             do {
-                let failed = try await DeveloperApplication.clearSiteData(Set(DeveloperSiteData.allCases), in: session,
-                                                                          address: page)
-                session.message = failed.isEmpty ? "Site data cleared" : "Could not clear: " + failed.joined(separator: ", ")
+                let failed = try await DeveloperApplication.clearSiteData(
+                    Set(DeveloperSiteData.allCases),
+                    in: session,
+                    address: page
+                )
+                session.message = failed.isEmpty ? "Site data cleared" : "Could not clear: " + failed
+                    .joined(separator: ", ")
             } catch {
                 session.message = "Could not clear site data"
             }
@@ -401,13 +494,14 @@ struct DeveloperCommandMenuView: View {
                     set: { query in
                         guard shell.commandMenu != nil else { return }
                         shell.commandMenu = DeveloperCommandMenuState(query: query)
-                    }))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .focused($focused)
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
-                    .accessibilityLabel("Command menu")
+                    }
+                ))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .focused($focused)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .accessibilityLabel("Command menu")
                 Divider()
                 ScrollViewReader { scroll in
                     ScrollView {

@@ -8,19 +8,29 @@ final class CleanLinkTests: XCTestCase {
     private func clean(_ text: String) -> String { CleanLink.clean(URL(string: text)!).absoluteString }
 
     func testTrackingGoesTheRestStaysInOrder() {
-        XCTAssertEqual(clean("https://example.com/article?id=42&utm_source=newsletter#details"),
-                       "https://example.com/article?id=42#details")
-        XCTAssertEqual(clean("https://example.com/?b=2&utm_medium=x&a=1&fbclid=abc&gclid=1&z=%20y"),
-                       "https://example.com/?b=2&a=1&z=%20y")
-        XCTAssertEqual(clean("https://example.com/p?UTM_Campaign=Fall&mc_eid=9&igshid=q&msclkid=m"),
-                       "https://example.com/p")
+        XCTAssertEqual(
+            clean("https://example.com/article?id=42&utm_source=newsletter#details"),
+            "https://example.com/article?id=42#details"
+        )
+        XCTAssertEqual(
+            clean("https://example.com/?b=2&utm_medium=x&a=1&fbclid=abc&gclid=1&z=%20y"),
+            "https://example.com/?b=2&a=1&z=%20y"
+        )
+        XCTAssertEqual(
+            clean("https://example.com/p?UTM_Campaign=Fall&mc_eid=9&igshid=q&msclkid=m"),
+            "https://example.com/p"
+        )
         XCTAssertEqual(clean("https://example.com/p?utm_source=a"), "https://example.com/p")
     }
 
     func testNothingToTakeOutLeavesItAlone() {
-        for text in ["https://example.com/", "https://example.com/?q=a+b&x=%2F#top",
-                     "https://example.com/?si=keep", "file:///Users/me/a.html?utm_source=x",
-                     "mailto:a@example.com?subject=utm_source"] {
+        for text in [
+            "https://example.com/",
+            "https://example.com/?q=a+b&x=%2F#top",
+            "https://example.com/?si=keep",
+            "file:///Users/me/a.html?utm_source=x",
+            "mailto:a@example.com?subject=utm_source",
+        ] {
             XCTAssertEqual(clean(text), text)
         }
     }

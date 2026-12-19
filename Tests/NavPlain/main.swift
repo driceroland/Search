@@ -11,8 +11,12 @@ let base = args[1]
 let rounds = Int(args.count > 2 ? args[2] : "8") ?? 8
 
 NSApplication.shared.setActivationPolicy(.prohibited)
-let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1280, height: 800),
-                      styleMask: [.borderless], backing: .buffered, defer: false)
+let window = NSWindow(
+    contentRect: NSRect(x: -20000, y: -20000, width: 1280, height: 800),
+    styleMask: [.borderless],
+    backing: .buffered,
+    defer: false
+)
 // PLAIN_FLAGS, comma-separated: Search's own settings, one at a time, to
 // see what costs (none did, 26 Nov), and "policy"/"busy", a navigation
 // delegate that answers every frame's navigation, and one that also holds
@@ -39,8 +43,11 @@ if flags.contains("inspectable") { web.isInspectable = true }
 final class Answering: NSObject, WKNavigationDelegate {
     let hold: useconds_t
     init(hold: useconds_t) { self.hold = hold }
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -63,9 +70,16 @@ func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 @MainActor func landed(_ path: String, since: Double) async -> Double {
     let until = Date().addingTimeInterval(15)
     while Date() < until {
-        if let s = await eval("JSON.stringify([location.pathname + location.search, window.__loaded || 0, performance.timeOrigin, (e => [e.requestStart, e.responseStart, e.domInteractive, e.loadEventEnd])(performance.getEntriesByType('navigation')[0])])") as? String,
-           let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-           let at = v[1] as? Double, at > 0, (v[0] as? String)?.hasPrefix(path) == true {
+        if
+            let s =
+            await eval(
+                "JSON.stringify([location.pathname + location.search, window.__loaded || 0, performance.timeOrigin, (e => [e.requestStart, e.responseStart, e.domInteractive, e.loadEventEnd])(performance.getEntriesByType('navigation')[0])])"
+            ) as? String,
+            let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+            let at = v[1] as? Double,
+            at > 0,
+            (v[0] as? String)?.hasPrefix(path) == true
+        {
             let origin = v[2] as? Double ?? 0, marks = v[3] as? [Double] ?? []
             parts[kind, default: []].append([origin - since] + marks)
             return at - since
@@ -84,7 +98,11 @@ func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
 @MainActor func click(_ id: String, _ path: String) async -> Double {
     kind = id == "next" ? "link" : "form"
-    let t = await eval("(() => { const t = Date.now(); document.getElementById('\(id)').click(); return t })()") as? Double ?? now()
+    let t =
+        await eval(
+            "(() => { const t = Date.now(); document.getElementById('\(id)').click(); return t })()"
+        ) as? Double ??
+        now()
     return await landed(path, since: t)
 }
 
@@ -112,9 +130,12 @@ let spaJS = """
 @MainActor func spa() async -> (Double, Double) {
     _ = await eval(spaJS)
     while true {
-        if let s = await eval("JSON.stringify([window.__gaps, window.__spaClick])") as? String,
-           let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-           let g = v[0] as? Double, let c = v[1] as? Double {
+        if
+            let s = await eval("JSON.stringify([window.__gaps, window.__spaClick])") as? String,
+            let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+            let g = v[0] as? Double,
+            let c = v[1] as? Double
+        {
             return (g, c)
         }
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -141,7 +162,9 @@ Task { @MainActor in
             for _ in 0..<7 {
                 let r = await eval(js) as? Double
                 try? await Task.sleep(nanoseconds: 150_000_000)
-                if let v = await eval("window.__exp") as? Double { vals.append(v); _ = await eval("window.__exp = undefined") } else if let r { vals.append(r) }
+                if let v = await eval("window.__exp") as? Double { vals.append(v)
+                    _ = await eval("window.__exp = undefined")
+                } else if let r { vals.append(r) }
             }
             out[name] = vals.isEmpty ? -1 : median(vals)
         }
@@ -152,14 +175,20 @@ Task { @MainActor in
     _ = await typed(n)
     var res: [String: [Double]] = ["typed": [], "link": [], "form": [], "spa": [], "spaClick": []]
     for r in 0...rounds {
-        n += 1; let a = await typed(n)
-        n += 1; let b = await click("next", "/p/\(n)")
+        n += 1
+        let a = await typed(n)
+        n += 1
+        let b = await click("next", "/p/\(n)")
         let c = await click("b", "/s")
-        n += 1; _ = await typed(n)
+        n += 1
+        _ = await typed(n)
         let (g, k) = await spa()
         if r == 0 { continue }
-        res["typed"]!.append(a); res["link"]!.append(b); res["form"]!.append(c)
-        res["spa"]!.append(g); res["spaClick"]!.append(k)
+        res["typed"]!.append(a)
+        res["link"]!.append(b)
+        res["form"]!.append(c)
+        res["spa"]!.append(g)
+        res["spaClick"]!.append(k)
     }
     var out: [String: Any] = res.mapValues(median)
     out["app"] = "plain WKWebView"

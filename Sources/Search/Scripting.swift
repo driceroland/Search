@@ -35,7 +35,9 @@ final class ScriptTab: NSObject {
     /// Never a name or password written into the address (user:password@).
     @objc var url: String {
         guard let page = tab.pageAddress else { return "" }
-        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false), parts.user != nil || parts.password != nil
+        guard
+            var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
+            parts.user != nil || parts.password != nil
         else { return page.absoluteString }
         parts.user = nil
         parts.password = nil
@@ -49,12 +51,16 @@ final class ScriptTab: NSObject {
     }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard let window, let container = window.objectSpecifier,
-              let description = container.keyClassDescription
+        guard
+            let window,
+            let container = window.objectSpecifier,
+            let description = container.keyClassDescription
         else { return nil }
         return NSIndexSpecifier(
             containerClassDescription: description,
-            containerSpecifier: container, key: "scriptTabs", index: index
+            containerSpecifier: container,
+            key: "scriptTabs",
+            index: index
         )
     }
 }
@@ -98,8 +104,12 @@ final class ScriptProfile: NSObject {
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
         guard let app = NSScriptClassDescription(for: NSApplication.self) else { return nil }
-        return NSUniqueIDSpecifier(containerClassDescription: app, containerSpecifier: nil,
-                                   key: "scriptProfiles", uniqueID: uniqueID)
+        return NSUniqueIDSpecifier(
+            containerClassDescription: app,
+            containerSpecifier: nil,
+            key: "scriptProfiles",
+            uniqueID: uniqueID
+        )
     }
 }
 
@@ -152,9 +162,12 @@ enum Scripting {
         if let profile = value as? ScriptProfile {
             return list.contains { $0.id == profile.profileID } ? profile.profileID : nil
         }
-        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        guard
+            let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty else { return nil }
         if let id = UUID(uuidString: text), list.contains(where: { $0.id == id }) { return id }
-        return (list.first { $0.name == text } ?? list.first { $0.name.caseInsensitiveCompare(text) == .orderedSame })?.id
+        return (list.first { $0.name == text } ?? list.first { $0.name.caseInsensitiveCompare(text) == .orderedSame })?
+            .id
     }
 
     /// The tabs a script may see in a window: its browser's, or a small
@@ -176,8 +189,11 @@ enum Scripting {
             let space = Spaces.known[little.loadedSpace]
             return (little.tab, 0, space?.name, space?.profileID)
         }
-        guard let browser = Browsers.browser(for: window), let active = browser.active, !active.shy,
-              let index = shown(in: window).firstIndex(where: { $0 === active })
+        guard
+            let browser = Browsers.browser(for: window),
+            let active = browser.active,
+            !active.shy,
+            let index = shown(in: window).firstIndex(where: { $0 === active })
         else { return nil }
         // With spaces off, the space is the profile's first, whose tabs and
         // sign-ins the window has. Its name is read from `Spaces.known`: a

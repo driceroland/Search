@@ -20,7 +20,10 @@ final class PeekAddressTests: XCTestCase {
     /// A page in front and a peek over it, with the field as `splitView`,
     /// `fieldOnWindow`, `addressLine` and `peekStays` leave it.
     private func peeking(
-        splitView: Bool = true, fieldOnWindow: Bool = false, addressLine: Bool = false, peekStays: Bool = false
+        splitView: Bool = true,
+        fieldOnWindow: Bool = false,
+        addressLine: Bool = false,
+        peekStays: Bool = false
     ) throws -> (Browser, Search.Tab, Search.Tab, () -> Void) {
         _ = NSApplication.shared
         let prefs = Shared.prefs
@@ -157,9 +160,12 @@ final class PeekAddressTests: XCTestCase {
         XCTAssertTrue(browser.fieldOverPeek)
         XCTAssertNil(browser.picked)
 
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ContentView(browser: browser))
         window.orderBack(nil)
@@ -176,9 +182,17 @@ final class PeekAddressTests: XCTestCase {
 
         func escape() throws -> NSEvent {
             try XCTUnwrap(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}",
+                isARepeat: false,
+                keyCode: 53
+            ))
         }
 
         XCTAssertNil(take(try escape()), "Escape is taken by the field over the peek")

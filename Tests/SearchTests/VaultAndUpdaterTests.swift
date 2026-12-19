@@ -86,10 +86,13 @@ final class VaultAndUpdaterTests: XCTestCase {
 
     private func release(minimum: String?) -> Updater.Release {
         Updater.Release(
-            version: "9.9", build: 9999,
+            version: "9.9",
+            build: 9999,
             archive: URL(string: "https://officecommun.com/search/Search.zip")!,
             dmg: URL(string: "https://officecommun.com/search/Search.dmg")!,
-            sha256: nil, notes: nil, minimumSystemVersion: minimum
+            sha256: nil,
+            notes: nil,
+            minimumSystemVersion: minimum
         )
     }
 
@@ -113,13 +116,22 @@ final class VaultAndUpdaterTests: XCTestCase {
         XCTAssertTrue(Updater.retries(next, failed: nil, now: now))
         XCTAssertFalse(Updater.retries(next, failed: failed(hour), now: now))
         XCTAssertTrue(Updater.retries(next, failed: failed(day + hour), now: now))
-        XCTAssertFalse(Updater.retries(next, failed: failed(day + hour, count: 2), now: now), "two days after a second failure")
+        XCTAssertFalse(
+            Updater.retries(next, failed: failed(day + hour, count: 2), now: now),
+            "two days after a second failure"
+        )
         XCTAssertTrue(Updater.retries(next, failed: failed(3 * day, count: 2), now: now))
         XCTAssertFalse(Updater.retries(next, failed: failed(6 * day, count: 9), now: now), "a week at most")
         XCTAssertTrue(Updater.retries(next, failed: failed(7 * day + hour, count: 9), now: now))
         XCTAssertTrue(Updater.retries(next, failed: failed(-day), now: now), "a clock set back tries at once")
-        XCTAssertTrue(Updater.retries(next, failed: failed(hour, build: next.build - 1), now: now), "a newer build is tried at once")
-        XCTAssertTrue(Updater.retries(next, failed: failed(hour, sha: "other"), now: now), "a new file under the same build too")
+        XCTAssertTrue(
+            Updater.retries(next, failed: failed(hour, build: next.build - 1), now: now),
+            "a newer build is tried at once"
+        )
+        XCTAssertTrue(
+            Updater.retries(next, failed: failed(hour, sha: "other"), now: now),
+            "a new file under the same build too"
+        )
     }
 
     func testReleaseWithoutAMinimumRunsHere() {
@@ -149,7 +161,10 @@ final class VaultAndUpdaterTests: XCTestCase {
         // Zipped flat, so it unpacks to appcast.json: with a parent folder the
         // feed would fail to be found, not to be signed.
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("feed-test-\(UUID().uuidString)", isDirectory: true)
+        let folder = files.temporaryDirectory.appendingPathComponent(
+            "feed-test-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: folder) }
         let json = folder.appendingPathComponent("appcast.json")

@@ -4,7 +4,11 @@ import Foundation
 /// same test bridge as the installed panels.
 @MainActor
 enum DeveloperPerformanceAutomation {
-    static func perform(_ command: String, _ arguments: [String: Any], session: DeveloperToolsSession) async -> [String: Any] {
+    static func perform(
+        _ command: String,
+        _ arguments: [String: Any],
+        session: DeveloperToolsSession
+    ) async -> [String: Any] {
         switch command {
         case "performance.parity":
             return modelChecks()
@@ -14,11 +18,15 @@ enum DeveloperPerformanceAutomation {
             if command == "performance.clearLogs" {
                 return ["cleared": await DeveloperLiveMetricsModel.call(web, "api.clearLogs()") as? Bool ?? false]
             }
-            guard let metrics = DeveloperLiveMetrics(raw: await DeveloperLiveMetricsModel.call(web, "api.read()")) else {
+            guard let metrics = DeveloperLiveMetrics(raw: await DeveloperLiveMetricsModel.call(web, "api.read()"))
+            else {
                 return ["error": "no local metrics"]
             }
-            return ["layoutShifts": metrics.shiftLog.map(\.elements),
-                    "interactions": metrics.interactionLog.count, "cls": metrics.cls ?? 0]
+            return [
+                "layoutShifts": metrics.shiftLog.map(\.elements),
+                "interactions": metrics.interactionLog.count,
+                "cls": metrics.cls ?? 0,
+            ]
 
         case "sources.globalListeners":
             do {
@@ -54,9 +62,12 @@ enum DeveloperPerformanceAutomation {
             ["timestamp": 2.010, "stackFrames": [["url": source, "line": 12, "column": 4]]],
         ]
         let lines = DeveloperLineProfile(traces, within: timings).lines(of: source, original: nil) { line, _ in line }
-        let script = DeveloperPerformanceScript(url: source, text: "const value = 42;",
-                                                 mapText: #"{"version":3,"sources":["original.js"],"mappings":"AAAA"}"#,
-                                                 mapURL: "https://example.test/main.js.map")
+        let script = DeveloperPerformanceScript(
+            url: source,
+            text: "const value = 42;",
+            mapText: #"{"version":3,"sources":["original.js"],"mappings":"AAAA"}"#,
+            mapURL: "https://example.test/main.js.map"
+        )
         var roundTrip = false
         var scriptsExcluded = false
         do {

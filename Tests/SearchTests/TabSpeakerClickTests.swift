@@ -18,7 +18,9 @@ final class TabSpeakerClickTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         CornerSpeaker.hovered = []
         restore?()
@@ -31,8 +33,11 @@ final class TabSpeakerClickTests: XCTestCase {
 
     func testTheColumnsSpeakerMutesWithoutTakingThePage() async throws {
         let (browser, playing, other) = playingPair()
-        let window = try await show(SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
-                                    width: Metrics.side, height: 240)
+        let window = try await show(
+            SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in }),
+            width: Metrics.side,
+            height: 240
+        )
         // The window is never on screen: hover it from the outside, as a
         // real pointer would, just before the press.
         CornerSpeaker.hovered.insert(playing.id)
@@ -65,11 +70,23 @@ final class TabSpeakerClickTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-                      prefs.tabsLayout)
+        let before = (
+            prefs.sidebar,
+            prefs.sideHides,
+            prefs.sidePosition,
+            prefs.sideWidth,
+            prefs.glass,
+            prefs.tabsLayout
+        )
         restore = {
-            (prefs.sidebar, prefs.sideHides, prefs.sidePosition, prefs.sideWidth, prefs.glass,
-             prefs.tabsLayout) = before
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.tabsLayout
+            ) = before
         }
         prefs.sidebar = true
         prefs.sideHides = false
@@ -97,8 +114,12 @@ final class TabSpeakerClickTests: XCTestCase {
     }
 
     private func show<V: View>(_ view: V, width: CGFloat, height: CGFloat) async throws -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: ZStack {
             Palette.ground
@@ -119,12 +140,23 @@ final class TabSpeakerClickTests: XCTestCase {
     private func click(_ point: NSPoint, in window: NSWindow) async throws {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
                 pressure: type == .leftMouseUp ? 0 : 1
             ))
             NSApp.postEvent(event, atStart: true)
-            let queued = try XCTUnwrap(NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true))
+            let queued = try XCTUnwrap(NSApp.nextEvent(
+                matching: .any,
+                until: .distantPast,
+                inMode: .default,
+                dequeue: true
+            ))
             NSApp.sendEvent(queued)
             try await Task.sleep(for: .milliseconds(60))
         }

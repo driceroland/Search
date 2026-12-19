@@ -24,7 +24,7 @@ enum BenchSeams {
     nonisolated(unsafe) static var escapes = 0
     /// Asks to leave or enter full screen, kept from AppKit while faked.
     nonisolated(unsafe) static var toggles = 0
-    nonisolated(unsafe) private static weak var target: NSWindow?
+    private nonisolated(unsafe) weak static var target: NSWindow?
     private static var installed: Set<ObjectIdentifier> = []
 
     static func fake(_ window: NSWindow) {
@@ -45,7 +45,10 @@ enum BenchSeams {
         }
         override(#selector(getter: NSWindow.styleMask), "Q@:") { old in
             { (me: AnyObject) -> UInt in
-                var mask = NSWindow.StyleMask(rawValue: unsafeBitCast(old, to: Getter.self)(me, #selector(getter: NSWindow.styleMask)))
+                var mask = NSWindow.StyleMask(rawValue: unsafeBitCast(old, to: Getter.self)(
+                    me,
+                    #selector(getter: NSWindow.styleMask)
+                ))
                 if me === BenchSeams.target, let on = BenchSeams.fullScreen {
                     if on { mask.insert(.fullScreen) } else { mask.remove(.fullScreen) }
                 }
@@ -54,7 +57,10 @@ enum BenchSeams {
         }
         override(#selector(getter: NSWindow.occlusionState), "Q@:") { old in
             { (me: AnyObject) -> UInt in
-                var state = NSWindow.OcclusionState(rawValue: unsafeBitCast(old, to: Getter.self)(me, #selector(getter: NSWindow.occlusionState)))
+                var state = NSWindow.OcclusionState(rawValue: unsafeBitCast(old, to: Getter.self)(
+                    me,
+                    #selector(getter: NSWindow.occlusionState)
+                ))
                 if me === BenchSeams.target, let on = BenchSeams.visible {
                     if on { state.insert(.visible) } else { state.remove(.visible) }
                 }
@@ -72,7 +78,9 @@ enum BenchSeams {
         // it, so the one that was told it is minimised stops saying so.
         override(#selector(NSWindow.deminiaturize(_:)), "v@:@") { old in
             { (me: AnyObject, sender: AnyObject?) in
-                if me === BenchSeams.target, BenchSeams.minimized != nil { BenchSeams.minimized = false; return }
+                if me === BenchSeams.target, BenchSeams.minimized != nil { BenchSeams.minimized = false
+                    return
+                }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.deminiaturize(_:)), sender)
             } as @convention(block) (AnyObject, AnyObject?) -> Void
         }
@@ -86,7 +94,9 @@ enum BenchSeams {
         // show the window.
         override(#selector(NSWindow.toggleFullScreen(_:)), "v@:@") { old in
             { (me: AnyObject, sender: AnyObject?) in
-                if me === BenchSeams.target, BenchSeams.fullScreen != nil { BenchSeams.toggles += 1; return }
+                if me === BenchSeams.target, BenchSeams.fullScreen != nil { BenchSeams.toggles += 1
+                    return
+                }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.toggleFullScreen(_:)), sender)
             } as @convention(block) (AnyObject, AnyObject?) -> Void
         }

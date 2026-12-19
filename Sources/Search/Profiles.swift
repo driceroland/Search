@@ -76,7 +76,11 @@ final class Profiles: ObservableObject {
                 saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
             }
         }
-        let personal = saved.first(where: \.isPersonal).map { Profile(id: Profile.personalID, name: $0.name, home: $0.home) } ?? .personal
+        let personal = saved.first(where: \.isPersonal).map { Profile(
+            id: Profile.personalID,
+            name: $0.name,
+            home: $0.home
+        ) } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
         // without it (only ever written by hand) has it first.
@@ -94,7 +98,10 @@ final class Profiles: ObservableObject {
             return
         }
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        try? FileManager.default.createDirectory(at: Profiles.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: Profiles.file.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         Backups.before(replacing: Profiles.file, with: data.count)
         if (try? data.write(to: Profiles.file, options: .atomic)) != nil { Backups.wrote(Profiles.file, data) }
     }
@@ -219,8 +226,10 @@ final class Profiles: ObservableObject {
         guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
         // Never left without a window: one of Personal's first, if no other
         // profile has one open.
-        if Browsers.all.contains(where: { $0.profileID == id && $0.isOpen }),
-           !Browsers.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup }) {
+        if
+            Browsers.all.contains(where: { $0.profileID == id && $0.isOpen }),
+            !Browsers.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup })
+        {
             Browsers.open(profile: Profile.personalID)
         }
         for browser in Browsers.all where browser.profileID == id { Browsers.discard(browser) }
@@ -328,7 +337,10 @@ struct ProfileBadge: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(hovering ? Palette.ink : Palette.muted)
                 .frame(width: 17, height: 17)
-                .background(Circle().strokeBorder(hovering ? Palette.ink.opacity(0.5) : Palette.muted.opacity(0.6), lineWidth: 1.2))
+                .background(Circle().strokeBorder(
+                    hovering ? Palette.ink.opacity(0.5) : Palette.muted.opacity(0.6),
+                    lineWidth: 1.2
+                ))
                 .frame(width: Self.width, height: Self.width)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -397,10 +409,14 @@ enum ProfileMenu {
 
     /// Its name, then a window of its own.
     static func askNew() {
-        Ask.name("New Profile", detail: OneWindow.on
-                    ? "A separate set of spaces with its own sign-ins, history and bookmarks."
-                    : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
-                 placeholder: "Work", confirm: "Create") { name in
+        Ask.name(
+            "New Profile",
+            detail: OneWindow.on
+                ? "A separate set of spaces with its own sign-ins, history and bookmarks."
+                : "A separate set of spaces with its own sign-ins, history and bookmarks, in a window of its own.",
+            placeholder: "Work",
+            confirm: "Create"
+        ) { name in
             let made = Profiles.shared.add(named: name)
             Browsers.open(profile: made.id)
         }
@@ -420,9 +436,13 @@ struct ProfileList: View {
         if profiles.several {
             ForEach(Array(profiles.list.enumerated()), id: \.element.id) { index, profile in
                 Rule()
-                ProfilesSettings.Row(profile: profile, current: profile.id == browser.profileID,
-                                     spaces: profiles.spaces(of: profile.id).map(\.name),
-                                     index: index, count: profiles.list.count)
+                ProfilesSettings.Row(
+                    profile: profile,
+                    current: profile.id == browser.profileID,
+                    spaces: profiles.spaces(of: profile.id).map(\.name),
+                    index: index,
+                    count: profiles.list.count
+                )
             }
         }
     }
@@ -437,7 +457,13 @@ struct OrderButtons: View {
     var body: some View {
         HStack(spacing: 4) {
             OrderButton(symbol: "chevron.up", label: "Move \(name) up", enabled: index > 0, step: -1, move: move)
-            OrderButton(symbol: "chevron.down", label: "Move \(name) down", enabled: index + 1 < count, step: 1, move: move)
+            OrderButton(
+                symbol: "chevron.down",
+                label: "Move \(name) down",
+                enabled: index + 1 < count,
+                step: 1,
+                move: move
+            )
         }
     }
 }
@@ -489,7 +515,10 @@ struct ProfilesSettings: View {
 
     var body: some View {
         Card {
-            Line("Profiles", "Separate sets of spaces, each with its own sign-ins, history and bookmarks, in windows of their own. Passwords and settings are shared. Extensions can be kept separate.") {
+            Line(
+                "Profiles",
+                "Separate sets of spaces, each with its own sign-ins, history and bookmarks, in windows of their own. Passwords and settings are shared. Extensions can be kept separate."
+            ) {
                 Pill("New Profile…") { ProfileMenu.askNew() }
             }
             ProfileList(browser: browser)
@@ -513,15 +542,24 @@ struct ProfilesSettings: View {
                     }
                     if !current { Pill("Open") { Browsers.open(profile: profile.id) } }
                     Pill("Rename…") {
-                        Ask.name("Rename Profile", placeholder: profile.name, initial: profile.name, confirm: "Rename") {
-                            Profiles.shared.rename(profile.id, to: $0)
-                        }
+                        Ask
+                            .name(
+                                "Rename Profile",
+                                placeholder: profile.name,
+                                initial: profile.name,
+                                confirm: "Rename"
+                            ) {
+                                Profiles.shared.rename(profile.id, to: $0)
+                            }
                     }
                     if !profile.isPersonal {
                         Pill("Delete…", tint: .red) {
-                            Ask.sure("Delete “\(profile.name)”?",
-                                     detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
-                                     confirm: "Delete", returnCancels: true) {
+                            Ask.sure(
+                                "Delete “\(profile.name)”?",
+                                detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
+                                confirm: "Delete",
+                                returnCancels: true
+                            ) {
                                 Profiles.shared.delete(profile.id)
                             }
                         }

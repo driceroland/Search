@@ -23,7 +23,8 @@ final class AutoplayChoiceTests: XCTestCase {
 
     override func tearDown() {
         for key in keys {
-            if let value = saved[key] { Store.settings.set(value, forKey: key) } else { Store.settings.removeObject(forKey: key) }
+            if let value = saved[key] { Store.settings.set(value, forKey: key) }
+            else { Store.settings.removeObject(forKey: key) }
         }
         super.tearDown()
     }

@@ -10,8 +10,10 @@ final class PinLookTests: XCTestCase {
     }
 
     func testDefaultsMatchToday() {
-        let saved = (Store.settings.object(forKey: Preferences.pinCornerKey),
-                     Store.settings.object(forKey: Preferences.pinSizeKey))
+        let saved = (
+            Store.settings.object(forKey: Preferences.pinCornerKey),
+            Store.settings.object(forKey: Preferences.pinSizeKey)
+        )
         defer {
             Store.settings.set(saved.0, forKey: Preferences.pinCornerKey)
             Store.settings.set(saved.1, forKey: Preferences.pinSizeKey)
@@ -47,8 +49,12 @@ final class PinLookTests: XCTestCase {
     }
 
     func testSettingsRowsAreFindable() {
-        for (words, id) in [("zen tiles", "pins.size"), ("pin corners", "pins.corner"),
-                            ("essentials", "pins.size"), ("boxy", "pins.corner")] {
+        for (words, id) in [
+            ("zen tiles", "pins.size"),
+            ("pin corners", "pins.corner"),
+            ("essentials", "pins.size"),
+            ("boxy", "pins.corner"),
+        ] {
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == id }, words)
         }
         let prefs = Preferences()

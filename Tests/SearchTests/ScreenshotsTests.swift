@@ -11,9 +11,13 @@ final class ScreenshotsTests: XCTestCase {
     }
 
     func testNamedAsTheMacNamesThem() {
-        for name in ["Screenshot 2026-11-25 at 22.33.22.png", "Capture d’écran 2026-11-25 à 22.33.22.png",
-                     "Screen Shot 2019-01-02 at 10.00.00.png", "Bildschirmfoto 2026-11-25 um 22.33.22.png",
-                     "截屏2026-11-25 22.33.22.png"] {
+        for name in [
+            "Screenshot 2026-11-25 at 22.33.22.png",
+            "Capture d’écran 2026-11-25 à 22.33.22.png",
+            "Screen Shot 2019-01-02 at 10.00.00.png",
+            "Bildschirmfoto 2026-11-25 um 22.33.22.png",
+            "截屏2026-11-25 22.33.22.png",
+        ] {
             XCTAssertTrue(Screenshots.named(name), name)
         }
         for name in ["Screenshot.png", "Screenshots of the app.png", "holiday.png", "Screenshot tips 2026.png"] {
@@ -66,7 +70,10 @@ final class ScreenshotsTests: XCTestCase {
         try FileManager.default.createDirectory(at: there, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: there) }
         defaults.set(there.path, forKey: "location")
-        XCTAssertEqual(Screenshots.location(defaults, home: home).standardizedFileURL.path, there.standardizedFileURL.path)
+        XCTAssertEqual(
+            Screenshots.location(defaults, home: home).standardizedFileURL.path,
+            there.standardizedFileURL.path
+        )
         // Moved to a folder gone since: the Desktop, as the Mac falls back to.
         defaults.set("/no/such/folder", forKey: "location")
         XCTAssertEqual(Screenshots.location(defaults, home: home).path, "/Users/nobody-here/Desktop")
@@ -91,7 +98,9 @@ final class ScreenshotsTests: XCTestCase {
         shots.watch(true)
         let ready = expectation(description: "watching")
         func until(_ done: @escaping () -> Bool, _ then: XCTestExpectation) {
-            if done() { then.fulfill(); return }
+            if done() { then.fulfill()
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { MainActor.assumeIsolated { until(done, then) } }
         }
         until({ shots.folder != nil }, ready)

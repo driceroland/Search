@@ -33,7 +33,11 @@ final class SidePanelPrivacyTests: XCTestCase {
     }
 
     private func panelUp(in browser: Browser) {
-        browser.sidePanel = .page(extensionID: "panel-test-extension", url: URL(string: "chrome-extension://panel-test-extension/panel.html")!, tab: nil)
+        browser.sidePanel = .page(
+            extensionID: "panel-test-extension",
+            url: URL(string: "chrome-extension://panel-test-extension/panel.html")!,
+            tab: nil
+        )
         browser.sidePanelShown = true
     }
 

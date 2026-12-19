@@ -51,7 +51,10 @@ enum ExtensionPageScript {
         guard let decoded = path.removingPercentEncoding else { return nil }
         var parts = decoded.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         if parts.first == "" { parts.removeFirst() }
-        guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.contains("\0") || $0.contains("\\") })
+        guard
+            !parts.isEmpty,
+            !parts
+                .contains(where: { $0.isEmpty || $0 == "." || $0 == ".." || $0.contains("\0") || $0.contains("\\") })
         else { return nil }
         return parts.joined(separator: "/")
     }
@@ -66,9 +69,10 @@ enum ExtensionPageScript {
                 if globMatches(glob, path) { return true }
                 continue
             }
-            guard let entry = entry as? [String: Any],
-                  let resources = entry["resources"] as? [String],
-                  resources.contains(where: { globMatches($0, path) }) else { continue }
+            guard
+                let entry = entry as? [String: Any],
+                let resources = entry["resources"] as? [String],
+                resources.contains(where: { globMatches($0, path) }) else { continue }
             if patterns(entry["matches"], cover: page) { return true }
         }
         return false
@@ -111,8 +115,10 @@ enum ExtensionPageScript {
         defer { free(real) }
         let inside = String(cString: base) + "/"
         var directory: ObjCBool = false
-        guard String(cString: real).hasPrefix(inside),
-              FileManager.default.fileExists(atPath: String(cString: real), isDirectory: &directory), !directory.boolValue
+        guard
+            String(cString: real).hasPrefix(inside),
+            FileManager.default.fileExists(atPath: String(cString: real), isDirectory: &directory),
+            !directory.boolValue
         else { return nil }
         return URL(fileURLWithPath: String(cString: real))
     }
@@ -122,10 +128,14 @@ enum ExtensionPageScript {
     /// with nothing of the page's (no String method it could replace).
     /// Nil for one that can't be put so; then nothing runs.
     nonisolated static func pageAddress(_ url: URL) -> String? {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = parts.percentEncodedHost?.lowercased(), !host.isEmpty else { return nil }
-        let port = parts.port.flatMap { ($0 == 80 && scheme == "http") || ($0 == 443 && scheme == "https") ? nil : ":\($0)" } ?? ""
+        guard
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let scheme = parts.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let host = parts.percentEncodedHost?.lowercased(),
+            !host.isEmpty else { return nil }
+        let port = parts.port
+            .flatMap { ($0 == 80 && scheme == "http") || ($0 == 443 && scheme == "https") ? nil : ":\($0)" } ?? ""
         let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         let query = parts.percentEncodedQuery.flatMap { $0.isEmpty ? nil : "?" + $0 } ?? ""
         return scheme + "://" + host + port + path + query
@@ -141,7 +151,10 @@ enum ExtensionPageScript {
     /// What is evaluated: the check, the element, then the file. A source
     /// that starts in strict mode keeps it: its "use strict" goes first.
     nonisolated static func evaluation(source: String, expected: String, token: String) -> String {
-        let strict = source.range(of: #"^\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)*(["'])use strict\1"#, options: .regularExpression) != nil
+        let strict = source.range(
+            of: #"^\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)*(["'])use strict\1"#,
+            options: .regularExpression
+        ) != nil
         let quoted = (try? JSONSerialization.data(withJSONObject: [expected], options: [.withoutEscapingSlashes]))
             .flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "\"\""
         let name = "search-page-script-" + token
@@ -228,8 +241,11 @@ enum ExtensionPageScript {
             controller.removeScriptMessageHandler(forName: ExtensionPageScript.handlerName, contentWorld: world)
         }
 
-        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
-                                   replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage,
+            replyHandler: @escaping @MainActor (Any?, String?) -> Void
+        ) {
             let body = message.body as? [String: Any] ?? [:]
             let path = body["path"] as? String ?? "", token = body["token"] as? String ?? ""
             let id = self.id
@@ -238,7 +254,10 @@ enum ExtensionPageScript {
                     let ran = try await ExtensionPageScript.run(path: path, token: token, from: message, extension: id)
                     replyHandler(["ran": ran], nil)
                 } catch {
-                    Extensions.owner(of: message.webView)?.noteError("page script \(String(path.prefix(200))) not run — \(error.localizedDescription)", for: id)
+                    Extensions.owner(of: message.webView)?.noteError(
+                        "page script \(String(path.prefix(200))) not run — \(error.localizedDescription)",
+                        for: id
+                    )
                     replyHandler(["ran": false], nil)
                 }
             }
@@ -247,11 +266,21 @@ enum ExtensionPageScript {
 
     // MARK: - running it
 
-    static func run(path: String, token: String, from message: WKScriptMessage, extension id: String) async throws -> Bool {
-        guard let owner = Extensions.owner(of: message.webView), let context = owner.contexts[id], context.isLoaded else { throw Refused(why: "the extension isn't loaded") }
+    static func run(
+        path: String,
+        token: String,
+        from message: WKScriptMessage,
+        extension id: String
+    ) async throws -> Bool {
+        guard
+            let owner = Extensions.owner(of: message.webView),
+            let context = owner.contexts[id],
+            context.isLoaded else { throw Refused(why: "the extension isn't loaded") }
         guard message.frameInfo.isMainFrame else { throw Refused(why: "only a tab's top frame is supported") }
-        guard let web = message.webView,
-              let tab = owner.browsers.lazy.flatMap({ $0.tabs }).first(where: { $0.built === web }) else {
+        guard
+            let web = message.webView,
+            let tab = owner.browsers.lazy.flatMap({ $0.tabs }).first(where: { $0.built === web })
+        else {
             throw Refused(why: "not asked from a tab")
         }
         guard !tab.shy || context.hasAccessToPrivateData else { throw Refused(why: "it isn't let into private tabs") }
@@ -261,48 +290,80 @@ enum ExtensionPageScript {
         // that same document, not another address it is on its way to; and
         // the check the evaluation starts with holds it to that document as
         // it runs, whatever has happened since.
-        guard let page = message.frameInfo.request.url, let scheme = page.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+        guard
+            let page = message.frameInfo.request.url,
+            let scheme = page.scheme?.lowercased(),
+            scheme == "http" || scheme == "https"
+        else {
             throw Refused(why: "the frame isn't showing a web page")
         }
         guard let shown = web.url, withoutFragment(shown) == withoutFragment(page) else {
-            throw Refused(why: web.isLoading ? "the tab is on its way to another page" : "the frame isn't the page the tab shows")
+            throw Refused(
+                why: web
+                    .isLoading ? "the tab is on its way to another page" : "the frame isn't the page the tab shows"
+            )
         }
-        guard token.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil else { throw Refused(why: "malformed request") }
+        guard token.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil
+        else { throw Refused(why: "malformed request") }
         let key = id + ":" + token
         guard !ran.contains(key) else { return true }
         let status = context.permissionStatus(for: page)
-        guard status == .grantedExplicitly || status == .grantedImplicitly else { throw Refused(why: "the extension hasn't been granted this site") }
+        guard status == .grantedExplicitly || status == .grantedImplicitly
+        else { throw Refused(why: "the extension hasn't been granted this site") }
         let manifest = context.webExtension.manifest
         let scripting = context.permissionStatus(for: WKWebExtension.Permission.scripting)
-        guard mayScript(page, manifest: manifest, hasScripting: scripting == .grantedExplicitly || scripting == .grantedImplicitly) else {
+        guard mayScript(
+            page,
+            manifest: manifest,
+            hasScripting: scripting == .grantedExplicitly || scripting == .grantedImplicitly
+        ) else {
             throw Refused(why: "it has neither scripting nor a content script for this site")
         }
         guard let relative = normalized(path) else { throw Refused(why: "not a plain path") }
         guard accessible(relative, to: page, manifest: manifest) else {
             throw Refused(why: "not among the manifest's web_accessible_resources for this site")
         }
-        guard let url = file(relative, in: owner.package(id)),
-              let source = try? String(contentsOf: url, encoding: .utf8) else { throw Refused(why: "no such file in the extension") }
+        guard
+            let url = file(relative, in: owner.package(id)),
+            let source = try? String(contentsOf: url, encoding: .utf8)
+        else { throw Refused(why: "no such file in the extension") }
         // Without a user gesture: a page given one could open windows and
         // play sound as though you had clicked.
-        let evaluate = NSSelectorFromString("_evaluateJavaScript:withSourceURL:inFrame:inContentWorld:withUserGesture:completionHandler:")
-        guard web.responds(to: evaluate) else { throw Refused(why: "this version of WebKit can't run it without a user gesture") }
+        let evaluate =
+            NSSelectorFromString(
+                "_evaluateJavaScript:withSourceURL:inFrame:inContentWorld:withUserGesture:completionHandler:"
+            )
+        guard web.responds(to: evaluate)
+        else { throw Refused(why: "this version of WebKit can't run it without a user gesture") }
         ran.insert(key)
         if ran.count > 1000 { ran.removeAll() }
         guard let expected = pageAddress(page) else { throw Refused(why: "the page's address can't be checked") }
         let script = evaluation(source: source, expected: expected, token: token)
         let address = URL(string: "\(Extensions.scheme)://\(id)/\(relative)")
-        typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, NSURL?, WKFrameInfo?, WKContentWorld, Bool,
-                                             @escaping @convention(block) (Any?, Error?) -> Void) -> Void
+        typealias Evaluate = @convention(c) (
+            AnyObject,
+            Selector,
+            NSString,
+            NSURL?,
+            WKFrameInfo?,
+            WKContentWorld,
+            Bool,
+            @escaping @convention(block) (Any?, Error?) -> Void
+        ) -> Void
         let call = unsafeBitCast(web.method(for: evaluate), to: Evaluate.self)
         let error: Error? = await withCheckedContinuation { done in
-            call(web, evaluate, script as NSString, address as NSURL?, nil, .page, false) { _, error in done.resume(returning: error) }
+            call(web, evaluate, script as NSString, address as NSURL?, nil, .page, false) { _, error in
+                done.resume(returning: error)
+            }
         }
         // The check refused it: another document is there now. Anything
         // else the script threw is the script's own, as a loaded script that
         // throws still fires load.
-        if let error = error as NSError?,
-           (error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription).contains(movedMarker) {
+        if
+            let error = error as NSError?,
+            (error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription)
+                .contains(movedMarker)
+        {
             ran.remove(key)
             throw Refused(why: "the page has moved on")
         }

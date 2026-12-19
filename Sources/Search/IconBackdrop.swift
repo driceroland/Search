@@ -128,9 +128,13 @@ enum IconBackdrop {
                 let size = icon.size
                 guard size.width > 0, size.height > 0 else { return nil }
                 let fit = 64 / max(size.width, size.height)
-                let width = max(1, Int((size.width * fit).rounded())), height = max(1, Int((size.height * fit).rounded()))
+                let width = max(1, Int((size.width * fit).rounded())), height = max(
+                    1,
+                    Int((size.height * fit).rounded())
+                )
                 guard let pixels = pixels(of: icon, width: width, height: height) else { return nil }
-                return await Task.detached(priority: .userInitiated) { meshGradient(pixels, width: width, height: height) }.value
+                return await Task
+                    .detached(priority: .userInitiated) { meshGradient(pixels, width: width, height: height) }.value
             }
             entry.state = .making(task)
         }
@@ -158,7 +162,8 @@ enum IconBackdrop {
                 let c = min(1, Double(value) / 255 / alpha)
                 return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
             }
-            let lum = 0.2126 * channel(pixels[index]) + 0.7152 * channel(pixels[index + 1]) + 0.0722 * channel(pixels[index + 2])
+            let lum = 0.2126 * channel(pixels[index]) + 0.7152 * channel(pixels[index + 1]) + 0.0722 *
+                channel(pixels[index + 2])
             total += lum * alpha
             weight += alpha
             // A clear colour stands out from either grey square by its hue
@@ -171,8 +176,12 @@ enum IconBackdrop {
         }
         guard weight > 0 else { return nil }
         let opaque = Double(stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 127 }.count)
-        return Shade(mean: total / weight, lightShare: light / weight, darkShare: darkWeight / weight,
-                     cover: opaque / Double(side * side))
+        return Shade(
+            mean: total / weight,
+            lightShare: light / weight,
+            darkShare: darkWeight / weight,
+            cover: opaque / Double(side * side)
+        )
     }
 
     /// The icon drawn premultiplied into sRGB at the given size, row 0 the top.
@@ -190,16 +199,27 @@ enum IconBackdrop {
     }
 
     /// A premultiplied sRGB bitmap over the given bytes.
-    nonisolated private static func context(_ raw: UnsafeMutableRawBufferPointer, width: Int, height: Int) -> CGContext? {
+    private nonisolated static func context(
+        _ raw: UnsafeMutableRawBufferPointer,
+        width: Int,
+        height: Int
+    ) -> CGContext? {
         CGColorSpace(name: CGColorSpace.sRGB).flatMap {
-            CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                      space: $0, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: $0,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
         }
     }
 
     /// Steps 1 to 3 of `border(of:)`, from the icon's premultiplied pixels,
     /// off the main thread. nil when no pixel is opaque enough.
-    nonisolated private static func meshGradient(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
+    private nonisolated static func meshGradient(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {
         var sampled: [(at: SIMD2<Double>, colour: SIMD3<Double>, alpha: Double)] = []
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[index + 3]) / 255

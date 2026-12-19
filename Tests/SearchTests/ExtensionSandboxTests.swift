@@ -13,14 +13,31 @@ final class ExtensionSandboxTests: XCTestCase {
     private let page = URL(string: "chrome-extension://abc/page.html")
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("sandbox-tests-\(UUID().uuidString)", isDirectory: true)
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "sandbox-tests-\(UUID().uuidString)",
+            isDirectory: true
+        )
         let folder = root.appendingPathComponent("abc", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder.appendingPathComponent("lib"), withIntermediateDirectories: true)
-        try #"<script src="/search-shim.js"></script><title>sb</title>"#.write(to: folder.appendingPathComponent("sb.html"), atomically: true, encoding: .utf8)
-        try "<title>page</title>".write(to: folder.appendingPathComponent("page.html"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(
+            at: folder.appendingPathComponent("lib"),
+            withIntermediateDirectories: true
+        )
+        try #"<script src="/search-shim.js"></script><title>sb</title>"#.write(
+            to: folder.appendingPathComponent("sb.html"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "<title>page</title>".write(
+            to: folder.appendingPathComponent("page.html"),
+            atomically: true,
+            encoding: .utf8
+        )
         try "eval('1')".write(to: folder.appendingPathComponent("lib/run.js"), atomically: true, encoding: .utf8)
         try "secret".write(to: root.appendingPathComponent("outside.txt"), atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.txt"), withDestinationURL: root.appendingPathComponent("outside.txt"))
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("link.txt"),
+            withDestinationURL: root.appendingPathComponent("outside.txt")
+        )
         sandbox = ExtensionSandbox(id: "abc", folder: folder, pages: ["sb.html"])
     }
 
@@ -44,10 +61,19 @@ final class ExtensionSandboxTests: XCTestCase {
 
     func testNothingElseIsServed() {
         XCTAssertNil(served("chrome-extension-sandbox://abc/page.html", for: page), "a page the manifest doesn't list")
-        XCTAssertNil(served("chrome-extension-sandbox://abc/sb.html", for: URL(string: "chrome-extension://other/page.html")), "another extension's page")
-        XCTAssertNil(served("chrome-extension-sandbox://abc/sb.html", for: URL(string: "https://example.com/")), "a website")
+        XCTAssertNil(
+            served("chrome-extension-sandbox://abc/sb.html", for: URL(string: "chrome-extension://other/page.html")),
+            "another extension's page"
+        )
+        XCTAssertNil(
+            served("chrome-extension-sandbox://abc/sb.html", for: URL(string: "https://example.com/")),
+            "a website"
+        )
         XCTAssertNil(served("chrome-extension-sandbox://abc/sb.html", for: nil))
-        XCTAssertNil(served("chrome-extension-sandbox://other/sb.html", for: URL(string: "chrome-extension://other/page.html")), "another extension's files")
+        XCTAssertNil(
+            served("chrome-extension-sandbox://other/sb.html", for: URL(string: "chrome-extension://other/page.html")),
+            "another extension's files"
+        )
         XCTAssertNil(served("chrome-extension://abc/sb.html", for: page))
         for way in ["/../outside.txt", "/%2e%2e/outside.txt", "/lib/../../outside.txt", "/link.txt", "/missing.js"] {
             XCTAssertNil(served("chrome-extension-sandbox://abc" + way, for: page), way)
@@ -55,7 +81,10 @@ final class ExtensionSandboxTests: XCTestCase {
     }
 
     func testSandboxPagesAreReadAsPathsInThePackage() {
-        XCTAssertEqual(ExtensionSandbox.sandboxPages(["sandbox": ["pages": ["/sb.html", "a/b.html", ""]]]), ["sb.html", "a/b.html"])
+        XCTAssertEqual(
+            ExtensionSandbox.sandboxPages(["sandbox": ["pages": ["/sb.html", "a/b.html", ""]]]),
+            ["sb.html", "a/b.html"]
+        )
         XCTAssertNil(ExtensionSandbox.sandboxPages(["name": "x"]))
         XCTAssertNil(ExtensionSandbox.sandboxPages(["sandbox": ["pages": "sb.html"]]), "a list, as Chrome takes it")
     }
@@ -67,8 +96,10 @@ final class ExtensionSandboxTests: XCTestCase {
         XCTAssertEqual(ExtensionSandbox.widened(framing), framed)
         XCTAssertEqual(ExtensionSandbox.widened(framed), framed, "once, however often the package is prepared")
         let sandboxed = #"<META content="script-src 'self' 'unsafe-eval'; form-action 'none'" http-equiv="content-security-policy">"#
-        XCTAssertEqual(ExtensionSandbox.widened(sandboxed, scripts: true),
-                       #"<META content="script-src 'self' chrome-extension-sandbox: 'unsafe-eval'; script-src-elem 'self' chrome-extension-sandbox: 'unsafe-eval'; form-action 'none'" http-equiv="content-security-policy">"#)
+        XCTAssertEqual(
+            ExtensionSandbox.widened(sandboxed, scripts: true),
+            #"<META content="script-src 'self' chrome-extension-sandbox: 'unsafe-eval'; script-src-elem 'self' chrome-extension-sandbox: 'unsafe-eval'; form-action 'none'" http-equiv="content-security-policy">"#
+        )
         for untouched in [
             #"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src https:">"#,
             #"<meta name="description" content="what 'self' means"><p>'self'</p>"#,
@@ -84,7 +115,10 @@ final class ExtensionSandboxTests: XCTestCase {
             return ExtensionSandbox.mayLeaveEvalToFrames(manifest)
         }
         XCTAssertTrue(may(nil, 3), "WebKit's own policy")
-        XCTAssertTrue(may(["sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval'"], 3), "the sandbox's own is for its frames")
+        XCTAssertTrue(
+            may(["sandbox": "sandbox allow-scripts; script-src 'self' 'unsafe-eval'"], 3),
+            "the sandbox's own is for its frames"
+        )
         XCTAssertTrue(may(["extension_pages": "script-src 'self'; object-src 'self'"], 3), "Zotero Connector's")
         XCTAssertTrue(may(["extension_pages": "script-src 'self' 'wasm-unsafe-eval'; img-src https:"], 3))
         for loose in [

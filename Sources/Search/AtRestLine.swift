@@ -58,9 +58,17 @@ struct AtRestLine: View {
                 .fontWeight(rest.kind == .file || rest.kind == .other ? .regular : .medium)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .modifier(RecordsTitle(key: record.map { "\($0.uuidString.prefix(8).lowercased())/rest" },
-                                       title: .init(text: rest.name, size: size,
-                                                    medium: !(rest.kind == .file || rest.kind == .other), middle: true)))
+                .modifier(
+                    RecordsTitle(
+                        key: record.map { "\($0.uuidString.prefix(8).lowercased())/rest" },
+                        title: .init(
+                            text: rest.name,
+                            size: size,
+                            medium: !(rest.kind == .file || rest.kind == .other),
+                            middle: true
+                        )
+                    )
+                )
                 .layoutPriority(1)
             if !rest.tail.isEmpty {
                 Text(rest.tail)
@@ -116,14 +124,20 @@ struct TitleAtRest: View {
                 .truncationMode(.tail)
                 .foregroundStyle(colour)
                 .modifier(TidyGlint(tidy: tidy == label ? tidy : nil))
-                .modifier(RecordsTitle(key: record.map { "\($0.uuidString.prefix(8).lowercased())/title" },
-                                       title: .init(text: label, size: size, shown: !(on && !hovering))))
+                .modifier(
+                    RecordsTitle(
+                        key: record.map { "\($0.uuidString.prefix(8).lowercased())/title" },
+                        title: .init(text: label, size: size, shown: !(on && !hovering))
+                    )
+                )
                 .opacity(titleHidden ? 0 : 1)
                 // ViewThatFits asks for the ideal (unconstrained) width.
                 // Protect a readable title, or the *visible* address/memory,
                 // not the full length of a title hidden behind that line.
-                .frame(idealWidth: pullRequestStatus == nil ? nil : titleHidden ? 0 : Metrics.tabTitleRoom,
-                       alignment: .leading)
+                .frame(
+                    idealWidth: pullRequestStatus == nil ? nil : titleHidden ? 0 : Metrics.tabTitleRoom,
+                    alignment: .leading
+                )
             if let rest, on {
                 AtRestLine(rest: rest, size: size, compact: !roomy, record: record)
                     .opacity(restHidden ? 0 : 1)
@@ -146,7 +160,12 @@ struct TitleAtRest: View {
         .animation(Motion.quick, value: dim)
         .animation(nil, value: hovering)
         .animation(Motion.reduced ? nil : .easeInOut(duration: 0.16), value: memory)
-        .pullRequestSign(pullRequestStatus, spacing: badgeSpacing, idealTitleWidth: nil, trailingClearance: badgeClearance)
+        .pullRequestSign(
+            pullRequestStatus,
+            spacing: badgeSpacing,
+            idealTitleWidth: nil,
+            trailingClearance: badgeClearance
+        )
     }
 }
 

@@ -14,11 +14,16 @@ final class ExtensionFileAccessTests: XCTestCase {
     }
 
     func testFilesAreNeverGrantedButSitesAre() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("file-ext-\(UUID().uuidString)", isDirectory: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "file-ext-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Files", "version": "1",
+            "manifest_version": 3,
+            "name": "Files",
+            "version": "1",
             "host_permissions": ["file:///*", "https://example.com/*"],
             "content_scripts": [["matches": ["file://*/*", "<all_urls>"], "js": ["c.js"]]],
         ]

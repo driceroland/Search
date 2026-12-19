@@ -54,7 +54,7 @@ final class MarkdownDocumentTests: XCTestCase {
             ("a\r\nb\r\n", "a\r\nb\r\n\r\nc"),
             ("a\rb\r", "a\rb\r\rc"),
             ("a\nb\n", "a\nb\n\nc"),
-            ("a\r\nb\r", nil)
+            ("a\r\nb\r", nil),
         ] {
             let url = try file(original)
             let document = try MarkdownDocument(url: url)
@@ -325,9 +325,13 @@ final class MarkdownDocumentTests: XCTestCase {
         XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
         let link = parent.appendingPathComponent("link.md")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
-        for invalid in [URL(string: "https://example.invalid/a.md")!,
-                        URL(string: "file://example.invalid\(url.absoluteURL.path(percentEncoded: true))")!,
-                        parent, fifo, link] {
+        for invalid in [
+            URL(string: "https://example.invalid/a.md")!,
+            URL(string: "file://example.invalid\(url.absoluteURL.path(percentEncoded: true))")!,
+            parent,
+            fifo,
+            link,
+        ] {
             XCTAssertThrowsError(try MarkdownDocument(url: invalid), invalid.absoluteString)
         }
         for invalid in [Data([0xFF]), Data([65, 0, 66]), Data(repeating: 65, count: LocalText.largest + 1)] {

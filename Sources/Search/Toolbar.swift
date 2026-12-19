@@ -68,8 +68,12 @@ struct Toolbar: View {
         .frame(maxWidth: .infinity)
         // With Show only the site, the page's own colour under the row, as
         // Arc's: over the row's ground and its foot's hairline.
-        .modifier(PageTint(tab: prefs.siteOnlyAddress ? browser.active : nil,
-                           corner: ground == .card ? Metrics.cardRadius : 0))
+        .modifier(
+            PageTint(
+                tab: prefs.siteOnlyAddress ? browser.active : nil,
+                corner: ground == .card ? Metrics.cardRadius : 0
+            )
+        )
         // Title bar above and below the row's controls, as the column's top
         // row is: a press there moves the window and a double-click does
         // what the title bar's does. The band the controls sit in is theirs.
@@ -114,8 +118,11 @@ struct CardHead: View {
     let scale: CGFloat
 
     var body: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: Metrics.cardRadius,
-                                           topTrailingRadius: Metrics.cardRadius, style: .continuous)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: Metrics.cardRadius,
+            topTrailingRadius: Metrics.cardRadius,
+            style: .continuous
+        )
         let line = 1 / max(scale, 1)
         shape
             .fill(Palette.ground)

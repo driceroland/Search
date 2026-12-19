@@ -12,7 +12,9 @@ import XCTest
 /// Search on macOS 15 (#2139). In a window that is never seen (Tests/NoWindows).
 @MainActor
 final class PaneLayersGeometryTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     nonisolated(unsafe) static var negative: [String] = []
 
@@ -21,7 +23,10 @@ final class PaneLayersGeometryTests: XCTestCase {
     func testNoViewIsSizedBelowZeroAsTabsComeAndGo() throws {
         _ = NSApplication.shared
         let real = try XCTUnwrap(class_getInstanceMethod(NSView.self, #selector(NSView.setFrameSize(_:))))
-        let watch = try XCTUnwrap(class_getInstanceMethod(NSView.self, #selector(NSView.paneLayersTestSetFrameSize(_:))))
+        let watch = try XCTUnwrap(class_getInstanceMethod(
+            NSView.self,
+            #selector(NSView.paneLayersTestSetFrameSize(_:))
+        ))
         method_exchangeImplementations(real, watch)
         defer { method_exchangeImplementations(real, watch) }
         Self.negative = []
@@ -29,9 +34,12 @@ final class PaneLayersGeometryTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let slot = WindowSlot(browser)
         // As in SwiftUI's own window: the slot in a representable (SceneRoot).
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1710, height: 1069),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 1710, height: 1069),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: true
+        )
         window.contentView = NSHostingView(rootView: Root(slot: slot))
         window.orderFront(nil)
         defer { window.orderOut(nil) }

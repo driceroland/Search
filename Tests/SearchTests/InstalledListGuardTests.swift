@@ -13,8 +13,14 @@ final class InstalledListGuardTests: XCTestCase {
         return url
     }
 
-    private let one = Installed(id: "abcdefghijklmnopabcdefghijklmnop", name: "One", version: "1.0",
-                                enabled: true, fromStore: true, permissions: ["storage"])
+    private let one = Installed(
+        id: "abcdefghijklmnopabcdefghijklmnop",
+        name: "One",
+        version: "1.0",
+        enabled: true,
+        fromStore: true,
+        permissions: ["storage"]
+    )
 
     func testUnreadableListIsSetAsideAndSurvivesTheNextSave() throws {
         let dir = try folder()
@@ -27,7 +33,10 @@ final class InstalledListGuardTests: XCTestCase {
         InstalledList.write([one], to: file, writable: read.writable)
 
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
-        let aside = try XCTUnwrap(names.first { $0.hasPrefix("installed.unreadable-") && $0.hasSuffix(".json") }, "\(names)")
+        let aside = try XCTUnwrap(
+            names.first { $0.hasPrefix("installed.unreadable-") && $0.hasSuffix(".json") },
+            "\(names)"
+        )
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(aside)), bad)
         XCTAssertEqual(try JSONDecoder().decode([Installed].self, from: Data(contentsOf: file)), [one])
     }
@@ -56,7 +65,10 @@ final class InstalledListGuardTests: XCTestCase {
         XCTAssertTrue(read.writable)
         InstalledList.write([one], to: file, writable: read.writable)
         XCTAssertEqual(try JSONDecoder().decode([Installed].self, from: Data(contentsOf: file)), [one])
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path), ["installed.json"])
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path),
+            ["installed.json"]
+        )
     }
 
     func testReadableListReadsAsIs() throws {

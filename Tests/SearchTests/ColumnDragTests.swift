@@ -26,7 +26,9 @@ final class ColumnDragTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers { browser.closeAll() }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
@@ -44,7 +46,12 @@ final class ColumnDragTests: XCTestCase {
         browser.window = window
         try await settle()
         let start = prefs.sideWidth
-        XCTAssertEqual(try XCTUnwrap(pageFrame(in: window)).minX, start, accuracy: 1, "The page starts where the column ends")
+        XCTAssertEqual(
+            try XCTUnwrap(pageFrame(in: window)).minX,
+            start,
+            accuracy: 1,
+            "The page starts where the column ends"
+        )
         count(browser)
 
         let y = window.frame.height / 2
@@ -56,7 +63,9 @@ final class ColumnDragTests: XCTestCase {
         }
         let moved = CGFloat(steps) * 4
         let held = try XCTUnwrap(pageFrame(in: window))
-        print("column edge, \(steps) steps held: \(published) settings published, \(heard) window changes, \(written) defaults written")
+        print(
+            "column edge, \(steps) steps held: \(published) settings published, \(heard) window changes, \(written) defaults written"
+        )
         XCTAssertEqual(held.minX, start + moved, accuracy: 1, "The page follows the edge while it is held")
         XCTAssertEqual(published, 0, "Nothing about the settings is published while the edge is held")
         XCTAssertEqual(heard, 0, "Nor is the window told")
@@ -66,8 +75,12 @@ final class ColumnDragTests: XCTestCase {
         try await settle()
         XCTAssertEqual(prefs.sideWidth, start + moved, accuracy: 1, "Let go, the width is kept")
         XCTAssertEqual(published, 1, "and published once")
-        XCTAssertEqual(try XCTUnwrap(pageFrame(in: window)).minX, start + moved, accuracy: 1,
-                       "The page stays where the edge was let go")
+        XCTAssertEqual(
+            try XCTUnwrap(pageFrame(in: window)).minX,
+            start + moved,
+            accuracy: 1,
+            "The page stays where the edge was let go"
+        )
     }
 
     func testSidePanelHandleWritesItsWidthOnce() async throws {
@@ -76,8 +89,14 @@ final class ColumnDragTests: XCTestCase {
         prefs.sidePanelWidth = Preferences.sidePanelStart
         let start = prefs.sidePanelWidth
         var live: [CGFloat?] = []
-        let panel = SidePanelBeside(browser: browser, prefs: prefs, onLeft: false, card: true, width: start,
-                                    onDrag: { live.append($0) })
+        let panel = SidePanelBeside(
+            browser: browser,
+            prefs: prefs,
+            onLeft: false,
+            card: true,
+            width: start,
+            onDrag: { live.append($0) }
+        )
         let window = makeWindow(root: panel, width: Metrics.cardGap + start, height: 500)
         try await settle()
         count(browser)
@@ -91,7 +110,9 @@ final class ColumnDragTests: XCTestCase {
             try await send(.leftMouseDragged, at: NSPoint(x: grab.x - CGFloat(step) * 4, y: 250), in: window)
         }
         let moved = CGFloat(steps) * 4
-        print("side panel handle, \(steps) steps held: \(published) settings published, \(heard) window changes, \(written) defaults written")
+        print(
+            "side panel handle, \(steps) steps held: \(published) settings published, \(heard) window changes, \(written) defaults written"
+        )
         XCTAssertEqual(live.last ?? nil, start + moved, "The width as drawn follows the handle")
         XCTAssertEqual(published, 0, "Nothing about the settings is published while the handle is held")
         XCTAssertEqual(prefs.sidePanelWidth, start, "The setting waits for the handle to be let go")
@@ -139,8 +160,12 @@ final class ColumnDragTests: XCTestCase {
     }
 
     private func makeWindow<V: View>(root: V, width: CGFloat, height: CGFloat) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: root)
         window.orderFrontRegardless()
@@ -166,8 +191,14 @@ final class ColumnDragTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

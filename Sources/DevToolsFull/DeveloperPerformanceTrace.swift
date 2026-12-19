@@ -35,8 +35,11 @@ struct DeveloperPerformanceAnnotation: Identifiable, Equatable {
     static func linking(_ from: Entry, to: Entry) -> DeveloperPerformanceAnnotation {
         let lower = min(from.range.lowerBound, to.range.lowerBound)
         let upper = max(lower, max(from.range.upperBound, to.range.upperBound))
-        return DeveloperPerformanceAnnotation(label: String((from.name + " → " + to.name).prefix(120)),
-                                              range: lower...upper, link: Link(from: from, to: to))
+        return DeveloperPerformanceAnnotation(
+            label: String((from.name + " → " + to.name).prefix(120)),
+            range: lower...upper,
+            link: Link(from: from, to: to)
+        )
     }
 
     /// The entry in `events` that `entry` names: the one with its name
@@ -91,8 +94,13 @@ struct DeveloperPerformanceRecordings {
 
     /// A recording shown for the first time goes first; past the limit
     /// the oldest goes. One already here stays where it is.
-    mutating func add(_ timings: [Timing], annotations: [DeveloperPerformanceAnnotation], url: String?,
-                      date: Date = Date(), scripts: [DeveloperPerformanceScript]? = nil) {
+    mutating func add(
+        _ timings: [Timing],
+        annotations: [DeveloperPerformanceAnnotation],
+        url: String?,
+        date: Date = Date(),
+        scripts: [DeveloperPerformanceScript]? = nil
+    ) {
         guard !timings.isEmpty else { return }
         let key = Self.key(timings)
         guard !contains(key) else { return }
@@ -102,8 +110,15 @@ struct DeveloperPerformanceRecordings {
             upper = max(upper, timing.end)
         }
         let duration = lower.isFinite && upper.isFinite ? max(0, (upper - lower) * 1_000) : 0
-        entries.insert(Entry(id: key, date: date, url: url, timings: timings, annotations: annotations,
-                             scripts: scripts, duration: duration), at: 0)
+        entries.insert(Entry(
+            id: key,
+            date: date,
+            url: url,
+            timings: timings,
+            annotations: annotations,
+            scripts: scripts,
+            duration: duration
+        ), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
     }
 
@@ -208,26 +223,46 @@ enum DeveloperPerformanceTrace {
     /// Chrome's bookkeeping events, which aren't work the page did.
     private static let rundown = "ScriptRundown"
     private static let rundownSource = "ScriptRundownSource"
-    private static let skipped: Set<String> = ["TracingStartedInBrowser", "TracingStartedInPage", "TracingSessionIdForWorker",
-                                               rundown, rundownSource]
+    private static let skipped: Set<String> = [
+        "TracingStartedInBrowser",
+        "TracingStartedInPage",
+        "TracingSessionIdForWorker",
+        rundown,
+        rundownSource,
+    ]
 
     // MARK: Saving
 
     /// The recording as a trace file. `url` is the page it was recorded on.
-    static func export(_ timings: [Timing], url: String? = nil,
-                       annotations: [DeveloperPerformanceAnnotation] = [],
-                       scripts: [DeveloperPerformanceScript]? = nil) throws -> Data {
+    static func export(
+        _ timings: [Timing],
+        url: String? = nil,
+        annotations: [DeveloperPerformanceAnnotation] = [],
+        scripts: [DeveloperPerformanceScript]? = nil
+    ) throws -> Data {
         let ids: [String: Any] = ["pid": processID, "tid": threadID]
         func event(_ fields: [String: Any]) -> [String: Any] { fields.merging(ids) { first, _ in first } }
         let origin = timings.map(\.start).min() ?? 0
         var events: [[String: Any]] = [
             event(["name": "process_name", "ph": "M", "cat": "__metadata", "ts": 0, "args": ["name": "Renderer"]]),
             event(["name": "thread_name", "ph": "M", "cat": "__metadata", "ts": 0, "args": ["name": "CrRendererMain"]]),
-            event(["name": "TracingStartedInBrowser", "ph": "I", "s": "t", "cat": "disabled-by-default-devtools.timeline",
-                   "ts": origin * 1_000_000,
-                   "args": ["data": ["frameTreeNodeId": 1, "persistentIds": true,
-                                     "frames": [["frame": "search-main-frame", "url": url ?? "", "name": "",
-                                                 "processId": processID]]]]]),
+            event([
+                "name": "TracingStartedInBrowser",
+                "ph": "I",
+                "s": "t",
+                "cat": "disabled-by-default-devtools.timeline",
+                "ts": origin * 1_000_000,
+                "args": ["data": [
+                    "frameTreeNodeId": 1,
+                    "persistentIds": true,
+                    "frames": [[
+                        "frame": "search-main-frame",
+                        "url": url ?? "",
+                        "name": "",
+                        "processId": processID,
+                    ]],
+                ]],
+            ]),
         ]
         events.reserveCapacity(timings.count + events.count)
         for timing in timings {
@@ -235,8 +270,12 @@ enum DeveloperPerformanceTrace {
                 // As Chrome writes its filmstrip: base64 image data in args.snapshot.
                 let base64 = image.range(of: "base64,").map { String(image[$0.upperBound...]) } ?? image
                 events.append(event([
-                    "name": "Screenshot", "cat": "disabled-by-default-devtools.screenshot", "ph": "O",
-                    "id": "0x1", "ts": timing.start * 1_000_000, "args": ["snapshot": base64],
+                    "name": "Screenshot",
+                    "cat": "disabled-by-default-devtools.screenshot",
+                    "ph": "O",
+                    "id": "0x1",
+                    "ts": timing.start * 1_000_000,
+                    "args": ["snapshot": base64],
                 ]))
                 continue
             }
@@ -247,8 +286,12 @@ enum DeveloperPerformanceTrace {
             // As Chrome writes a record's stack: args.data.stackTrace, 1-based.
             if !timing.frames.isEmpty {
                 data["stackTrace"] = timing.frames.map { frame -> [String: Any] in
-                    var item: [String: Any] = ["functionName": frame.functionName, "url": frame.url,
-                                               "lineNumber": frame.lineNumber, "columnNumber": frame.columnNumber]
+                    var item: [String: Any] = [
+                        "functionName": frame.functionName,
+                        "url": frame.url,
+                        "lineNumber": frame.lineNumber,
+                        "columnNumber": frame.columnNumber,
+                    ]
                     if let id = frame.scriptID { item["scriptId"] = id }
                     return item
                 }
@@ -269,7 +312,9 @@ enum DeveloperPerformanceTrace {
                 args["linkTo"] = linkEnd(link.to)
             }
             events.append(event([
-                "name": "SearchAnnotation", "cat": annotationCategory, "ph": "X",
+                "name": "SearchAnnotation",
+                "cat": annotationCategory,
+                "ph": "X",
                 "ts": (origin * 1_000 + annotation.range.lowerBound) * 1_000,
                 "dur": (annotation.range.upperBound - annotation.range.lowerBound) * 1_000,
                 "args": args,
@@ -282,23 +327,47 @@ enum DeveloperPerformanceTrace {
             guard script.bytes <= remaining else { continue }
             remaining -= script.bytes
             let source = script.text
-            var data: [String: Any] = ["isolate": "1", "scriptId": index + 1, "url": script.url, "isModule": false,
-                                       "startLine": 0, "startColumn": 0, "length": source.utf16.count]
+            var data: [String: Any] = [
+                "isolate": "1",
+                "scriptId": index + 1,
+                "url": script.url,
+                "isModule": false,
+                "startLine": 0,
+                "startColumn": 0,
+                "length": source.utf16.count,
+            ]
             if let mapURL = script.mapURL { data["sourceMapUrl"] = mapURL }
-            events.append(event(["name": rundown, "cat": "disabled-by-default-devtools.v8-source-rundown", "ph": "I", "s": "t",
-                                 "ts": origin * 1_000_000, "args": ["data": data]]))
-            events.append(event(["name": rundownSource, "cat": "disabled-by-default-devtools.v8-source-rundown-sources",
-                                 "ph": "I", "s": "t", "ts": origin * 1_000_000, "args": ["data": [
-                                    "isolate": "1", "scriptId": index + 1, "length": source.utf16.count, "sourceText": source,
-                                 ]]]))
+            events.append(event([
+                "name": rundown,
+                "cat": "disabled-by-default-devtools.v8-source-rundown",
+                "ph": "I",
+                "s": "t",
+                "ts": origin * 1_000_000,
+                "args": ["data": data],
+            ]))
+            events.append(event([
+                "name": rundownSource,
+                "cat": "disabled-by-default-devtools.v8-source-rundown-sources",
+                "ph": "I",
+                "s": "t",
+                "ts": origin * 1_000_000,
+                "args": ["data": [
+                    "isolate": "1",
+                    "scriptId": index + 1,
+                    "length": source.utf16.count,
+                    "sourceText": source,
+                ]],
+            ]))
             if let json = script.mapText.flatMap(DeveloperSourceMap.json) {
                 var map: [String: Any] = ["url": script.url, "sourceMap": json]
                 if let mapURL = script.mapURL { map["sourceMapUrl"] = mapURL }
                 maps.append(map)
             }
         }
-        return try JSONSerialization.data(withJSONObject: ["traceEvents": events,
-                                                           "metadata": ["source": "DevTools", "sourceMaps": maps]])
+        return try JSONSerialization.data(withJSONObject: [
+            "traceEvents": events,
+            "metadata": ["source": "DevTools", "sourceMaps": maps],
+        ])
     }
 
     /// An entries link's end, its times in ms from the recording's start.
@@ -307,9 +376,16 @@ enum DeveloperPerformanceTrace {
     }
 
     private static func linkEnd(_ value: Any?) -> DeveloperPerformanceAnnotation.Entry? {
-        guard let object = value as? [String: Any], let name = object["name"] as? String, !name.isEmpty,
-              let start = number(object["start"]), let end = number(object["end"]),
-              start.isFinite, end.isFinite, start >= 0, end >= start else { return nil }
+        guard
+            let object = value as? [String: Any],
+            let name = object["name"] as? String,
+            !name.isEmpty,
+            let start = number(object["start"]),
+            let end = number(object["end"]),
+            start.isFinite,
+            end.isFinite,
+            start >= 0,
+            end >= start else { return nil }
         return DeveloperPerformanceAnnotation.Entry(name: String(name.prefix(200)), range: start...end)
     }
 
@@ -348,8 +424,14 @@ enum DeveloperPerformanceTrace {
         guard !result.isEmpty else { throw Failure.empty }
         let origin = (result.map(\.start).min() ?? 0) * 1_000
         let annotations: [DeveloperPerformanceAnnotation] = annotationEvents.prefix(256).compactMap { event in
-            guard let args = event["args"] as? [String: Any], let label = args["label"] as? String, !label.isEmpty,
-                  let ts = number(event["ts"]), let dur = number(event["dur"]), ts.isFinite, dur.isFinite else { return nil }
+            guard
+                let args = event["args"] as? [String: Any],
+                let label = args["label"] as? String,
+                !label.isEmpty,
+                let ts = number(event["ts"]),
+                let dur = number(event["dur"]),
+                ts.isFinite,
+                dur.isFinite else { return nil }
             let start = max(0, ts / 1_000 - origin)
             let end = max(start, start + dur / 1_000)
             guard end.isFinite else { return nil }
@@ -358,13 +440,24 @@ enum DeveloperPerformanceTrace {
             if let from = linkEnd(args["linkFrom"]), let to = linkEnd(args["linkTo"]) {
                 link = DeveloperPerformanceAnnotation.Link(from: from, to: to)
             }
-            return DeveloperPerformanceAnnotation(id: id, label: String(label.prefix(120)), range: start...end, link: link)
+            return DeveloperPerformanceAnnotation(
+                id: id,
+                label: String(label.prefix(120)),
+                range: start...end,
+                link: link
+            )
         }
-        return Recording(timings: result, annotations: annotations,
-                         scripts: traceScripts(objects, metadata: object?["metadata"] as? [String: Any]))
+        return Recording(
+            timings: result,
+            annotations: annotations,
+            scripts: traceScripts(objects, metadata: object?["metadata"] as? [String: Any])
+        )
     }
 
-    private static func traceScripts(_ events: [[String: Any]], metadata: [String: Any]?) -> [DeveloperPerformanceScript]? {
+    private static func traceScripts(
+        _ events: [[String: Any]],
+        metadata: [String: Any]?
+    ) -> [DeveloperPerformanceScript]? {
         func payload(_ event: [String: Any]) -> [String: Any]? {
             (event["args"] as? [String: Any])?["data"] as? [String: Any]
         }
@@ -376,8 +469,12 @@ enum DeveloperPerformanceTrace {
         var remaining = DeveloperPerformanceScript.byteLimit
         let fragmentLimit = 5_000
         for event in events.lazy.filter({ $0["name"] as? String == rundownSource }).prefix(fragmentLimit) {
-            guard let data = payload(event), let key = key(data), let text = data["sourceText"] as? String,
-                  text.utf8.count <= remaining, pieces[key] != nil || pieces.count < DeveloperPerformanceScript.scriptLimit else { continue }
+            guard
+                let data = payload(event),
+                let key = key(data),
+                let text = data["sourceText"] as? String,
+                text.utf8.count <= remaining,
+                pieces[key] != nil || pieces.count < DeveloperPerformanceScript.scriptLimit else { continue }
             let index = (data["splitIndex"] as? NSNumber)?.intValue ?? pieces[key]?.count ?? 0
             guard (0..<fragmentLimit).contains(index) else { continue }
             remaining -= text.utf8.count
@@ -387,20 +484,31 @@ enum DeveloperPerformanceTrace {
         var seen = Set<String>()
         var scripts: [DeveloperPerformanceScript] = []
         for event in events where event["name"] as? String == rundown {
-            guard let data = payload(event), let url = data["url"] as? String, !url.isEmpty,
-                  let key = key(data), seen.insert(url).inserted,
-                  let parts = pieces.removeValue(forKey: key) else { continue }
+            guard
+                let data = payload(event),
+                let url = data["url"] as? String,
+                !url.isEmpty,
+                let key = key(data),
+                seen.insert(url).inserted,
+                let parts = pieces.removeValue(forKey: key) else { continue }
             let mapURL = data["sourceMapUrl"] as? String
             let entry = maps.first { $0["url"] as? String == url && $0["sourceMapUrl"] as? String == mapURL }
                 ?? maps.first { $0["url"] as? String == url }
             var mapText: String?
-            if let json = entry?["sourceMap"] as? [String: Any],
-               let data = try? JSONSerialization.data(withJSONObject: json), data.count <= remaining {
+            if
+                let json = entry?["sourceMap"] as? [String: Any],
+                let data = try? JSONSerialization.data(withJSONObject: json),
+                data.count <= remaining
+            {
                 mapText = String(decoding: data, as: UTF8.self)
                 remaining -= data.count
             }
-            scripts.append(DeveloperPerformanceScript(url: url, text: parts.sorted { $0.key < $1.key }.map(\.value).joined(),
-                                                      mapText: mapText, mapURL: mapURL ?? entry?["sourceMapUrl"] as? String))
+            scripts.append(DeveloperPerformanceScript(
+                url: url,
+                text: parts.sorted { $0.key < $1.key }.map(\.value).joined(),
+                mapText: mapText,
+                mapURL: mapURL ?? entry?["sourceMapUrl"] as? String
+            ))
         }
         return scripts.isEmpty ? nil : scripts
     }
@@ -419,7 +527,9 @@ enum DeveloperPerformanceTrace {
     static func mainThread(_ events: [[String: Any]]) -> String? {
         var renderers = Set<String>()
         for event in events where event["ph"] as? String == "M" && event["name"] as? String == "thread_name" {
-            if (event["args"] as? [String: Any])?["name"] as? String == "CrRendererMain" { renderers.insert(thread(event)) }
+            if
+                (event["args"] as? [String: Any])?["name"] as? String ==
+                "CrRendererMain" { renderers.insert(thread(event)) }
         }
         guard renderers.count > 1 else { return renderers.first }
         var counts: [String: Int] = [:]
@@ -436,13 +546,22 @@ enum DeveloperPerformanceTrace {
         // Begin events waiting for their end, by thread.
         var begun: [String: [[String: Any]]] = [:]
         for event in events {
-            guard let phase = event["ph"] as? String, let name = event["name"] as? String,
-                  let ts = number(event["ts"]), !skipped.contains(name) else { continue }
+            guard
+                let phase = event["ph"] as? String,
+                let name = event["name"] as? String,
+                let ts = number(event["ts"]),
+                !skipped.contains(name) else { continue }
             let key = thread(event)
             // Chrome's filmstrip, recorded off the main thread.
             if name == "Screenshot", let snapshot = (event["args"] as? [String: Any])?["snapshot"] as? String {
-                result.append(Timing(type: "Screenshot", start: ts / 1_000_000, end: ts / 1_000_000, depth: 0,
-                                     data: ["imageData": snapshot], stack: []))
+                result.append(Timing(
+                    type: "Screenshot",
+                    start: ts / 1_000_000,
+                    end: ts / 1_000_000,
+                    depth: 0,
+                    data: ["imageData": snapshot],
+                    stack: []
+                ))
                 continue
             }
             if let main, key != main { continue }
@@ -480,12 +599,20 @@ enum DeveloperPerformanceTrace {
             // Chrome's page milestones and performance.mark()s, for the
             // Timings track.
             if let kind = chromeMarkers[name] {
-                return Timing(type: "PageTiming", start: start / 1_000_000, end: start / 1_000_000,
-                              data: ["kind": kind, "name": markerNames[kind] ?? kind])
+                return Timing(
+                    type: "PageTiming",
+                    start: start / 1_000_000,
+                    end: start / 1_000_000,
+                    data: ["kind": kind, "name": markerNames[kind] ?? kind]
+                )
             }
             if (event["cat"] as? String)?.contains("blink.user_timing") == true, end == start {
-                return Timing(type: "PageTiming", start: start / 1_000_000, end: start / 1_000_000,
-                              data: ["kind": "mark", "name": name])
+                return Timing(
+                    type: "PageTiming",
+                    start: start / 1_000_000,
+                    end: start / 1_000_000,
+                    data: ["kind": "mark", "name": name]
+                )
             }
         }
         let stack: [String]
@@ -494,10 +621,15 @@ enum DeveloperPerformanceTrace {
         } else {
             stack = (raw["stackTrace"] as? [[String: Any]] ?? []).prefix(5).map(Timing.frame)
         }
-        return Timing(type: search?["type"] as? String ?? webKitNames[name] ?? name,
-                      start: start / 1_000_000, end: end / 1_000_000,
-                      depth: (search?["depth"] as? NSNumber)?.intValue ?? 0, data: data, stack: stack,
-                      frames: Timing.frames(raw["stackTrace"]))
+        return Timing(
+            type: search?["type"] as? String ?? webKitNames[name] ?? name,
+            start: start / 1_000_000,
+            end: end / 1_000_000,
+            depth: (search?["depth"] as? NSNumber)?.intValue ?? 0,
+            data: data,
+            stack: stack,
+            frames: Timing.frames(raw["stackTrace"])
+        )
     }
 
     /// The name a saved profile gets, as Chrome names its own:

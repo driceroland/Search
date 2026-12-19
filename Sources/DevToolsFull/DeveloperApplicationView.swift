@@ -75,8 +75,11 @@ struct DeveloperApplicationView: View {
             // The page changed its Local or Session storage: the table is
             // read again, as Chrome's updates.
             .onChange(of: session.domStorageRevision) { _, _ in
-                guard query.section == .local || query.section == .session, !working,
-                      editingItem == nil, editingValue == nil else { return }
+                guard
+                    query.section == .local || query.section == .session,
+                    !working,
+                    editingItem == nil,
+                    editingValue == nil else { return }
                 refresh += 1
             }
             .task(id: request) { await load(request) }
@@ -97,15 +100,24 @@ struct DeveloperApplicationView: View {
             }
             .developerSheet(item: $editingItem) { edit in
                 if edit.cookie {
-                    DeveloperCookieEditor(previous: edit.previous, session: session, page: page,
-                                          origin: query.origin) {
+                    DeveloperCookieEditor(
+                        previous: edit.previous,
+                        session: session,
+                        page: page,
+                        origin: query.origin
+                    ) {
                         editingItem = nil
                         refresh += 1
                     }
                 } else {
-                    DeveloperStorageItemEditor(previous: edit.previous, key: edit.key,
-                                               persistent: query.section == .local, session: session, page: page,
-                                               origin: query.origin) {
+                    DeveloperStorageItemEditor(
+                        previous: edit.previous,
+                        key: edit.key,
+                        persistent: query.section == .local,
+                        session: session,
+                        page: page,
+                        origin: query.origin
+                    ) {
                         editingItem = nil
                         refresh += 1
                     }
@@ -122,8 +134,12 @@ struct DeveloperApplicationView: View {
 
     /// The frame whose view (DeveloperFrameDetailsView) is shown, when one is.
     private var frameDetail: String? {
-        guard query.section == .frames, query.resource == nil, let frame = query.frame, !loading,
-              page.flatMap(DeveloperApplication.origin) != nil else { return nil }
+        guard
+            query.section == .frames,
+            query.resource == nil,
+            let frame = query.frame,
+            !loading,
+            page.flatMap(DeveloperApplication.origin) != nil else { return nil }
         return frame
     }
 
@@ -135,8 +151,12 @@ struct DeveloperApplicationView: View {
 
     /// Chrome's sidebar as a tree: DeveloperApplicationTree.swift.
     private var navigation: some View {
-        DeveloperApplicationSidebar(query: $query, tree: tree, workers: session.workers,
-                                    revealWorker: { [session] worker in session.revealWorker(worker) }) { choose($0) }
+        DeveloperApplicationSidebar(
+            query: $query,
+            tree: tree,
+            workers: session.workers,
+            revealWorker: { [session] worker in session.revealWorker(worker) }
+        ) { choose($0) }
     }
 
     private var details: some View {
@@ -211,14 +231,18 @@ struct DeveloperApplicationView: View {
                 .padding(.horizontal, DeveloperToolsStyle.gutter)
                 .frame(minWidth: 52, maxWidth: 240)
                 .frame(height: DeveloperToolsStyle.controlHeight)
-                .background(Color.primary.opacity(0.045),
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 actions
                 if query.section == .cookies {
                     Toggle("Only show cookies with an issue", isOn: $onlyIssues)
                         .toggleStyle(.developerCheckbox)
                         .lineLimit(1)
-                        .help("Only show cookies with SameSite=None but not Secure, or Secure on an origin that isn't HTTPS")
+                        .help(
+                            "Only show cookies with SameSite=None but not Secure, or Secure on an origin that isn't HTTPS"
+                        )
                 }
                 Spacer(minLength: 0)
                 if working { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
@@ -290,14 +314,20 @@ struct DeveloperApplicationView: View {
     }
 
     private func clearAction(_ data: DeveloperApplicationSnapshot)
-        -> (title: String, icon: String, items: [DeveloperApplicationItem], after: () -> Void)? {
+        -> (title: String, icon: String, items: [DeveloperApplicationItem], after: () -> Void)?
+    {
         let filtered = matchingRows(data).compactMap(\.item)
         switch query.section {
         case .local, .session:
             if !filter.isEmpty { return ("Clear filtered items", "nosign", filtered, {}) }
             return ("Clear all", "nosign", data.container.map { [$0] } ?? [], {})
         case .cookies:
-            return (filter.isEmpty && !onlyIssues ? "Clear all cookies" : "Clear filtered cookies", "nosign", filtered, {})
+            return (
+                filter.isEmpty && !onlyIssues ? "Clear all cookies" : "Clear filtered cookies",
+                "nosign",
+                filtered,
+                {}
+            )
         case .indexedDB:
             guard let container = data.container else { return nil }
             if query.store != nil { return ("Clear object store", "nosign", [container], {}) }
@@ -496,11 +526,13 @@ struct DeveloperApplicationView: View {
         let stateKey = query.section.rawValue + "\n" + data.columns.joined(separator: "\n")
         return GeometryReader { geometry in
             DeveloperApplicationTable(
-                columns: data.columns, rows: rows,
+                columns: data.columns,
+                rows: rows,
                 defaultWidths: columnWidths(data.columns, available: geometry.size.width),
                 state: Binding(get: { tables[stateKey] ?? DeveloperTableState() }, set: { tables[stateKey] = $0 }),
                 selection: $selectedRow,
-                editable: editableColumns, toggles: toggleColumns,
+                editable: editableColumns,
+                toggles: toggleColumns,
                 canEdit: { $0.item?.editable == true },
                 addsRows: addsRows,
                 activate: { show($0) },
@@ -540,7 +572,7 @@ struct DeveloperApplicationView: View {
 
     private var addsRows: Bool {
         current != nil && !working && (query.section == .local || query.section == .session
-                                        || (query.section == .cookies && cookiesWritable))
+            || (query.section == .cookies && cookiesWritable))
     }
 
     /// The whole key or value, which the table shows cut at 4 KB.
@@ -558,21 +590,35 @@ struct DeveloperApplicationView: View {
             case .local, .session:
                 let persistent = query.section == .local
                 if let row {
-                    guard let item = row.item, let key = item.storageKey else { throw DeveloperApplication.Issue.unavailable }
+                    guard
+                        let item = row.item,
+                        let key = item.storageKey else { throw DeveloperApplication.Issue.unavailable }
                     let newKey = changes[0] ?? key
                     // As in Chrome DevTools, clearing an item's key removes it.
                     if newKey.isEmpty {
                         try await DeveloperApplication.delete([item], in: session)
                     } else {
-                        try await DeveloperApplication.setStorageItem(key: newKey, value: changes[1], replacing: item,
-                                                                      persistent: persistent, in: session, address: page)
+                        try await DeveloperApplication.setStorageItem(
+                            key: newKey,
+                            value: changes[1],
+                            replacing: item,
+                            persistent: persistent,
+                            in: session,
+                            address: page
+                        )
                     }
                 } else {
                     let key = changes[0] ?? ""
                     guard !key.isEmpty else { return "Enter a key for the new item." }
-                    try await DeveloperApplication.setStorageItem(key: key, value: changes[1] ?? "", replacing: nil,
-                                                                  persistent: persistent, in: session, address: page,
-                                                                  origin: query.origin)
+                    try await DeveloperApplication.setStorageItem(
+                        key: key,
+                        value: changes[1] ?? "",
+                        replacing: nil,
+                        persistent: persistent,
+                        in: session,
+                        address: page,
+                        origin: query.origin
+                    )
                 }
             case .cookies:
                 var draft = DeveloperCookieDraft()
@@ -581,8 +627,13 @@ struct DeveloperApplicationView: View {
                 let host = query.origin.flatMap { URL(string: $0)?.host() } ?? page.host()
                 try Self.apply(changes, to: &draft, host: host?.lowercased())
                 guard !draft.name.isEmpty else { return row == nil ? "Enter a name for the new cookie." : nil }
-                try await DeveloperApplication.saveCookie(draft, replacing: row?.item, in: session, address: page,
-                                                          origin: query.origin)
+                try await DeveloperApplication.saveCookie(
+                    draft,
+                    replacing: row?.item,
+                    in: session,
+                    address: page,
+                    origin: query.origin
+                )
             default:
                 return nil
             }
@@ -606,7 +657,10 @@ struct DeveloperApplicationView: View {
             case 4:
                 if value.isEmpty || value.lowercased() == "session" { draft.expires = nil }
                 else if let date = Self.date(value) { draft.expires = date }
-                else { throw DeveloperApplication.Issue.invalidCookie("Enter the expiry as a date such as 2027-01-31T12:00:00Z, or Session.") }
+                else {
+                    throw DeveloperApplication.Issue
+                        .invalidCookie("Enter the expiry as a date such as 2027-01-31T12:00:00Z, or Session.")
+                }
             case 6: draft.httpOnly = !value.isEmpty && value.lowercased() != "false"
             case 7: draft.secure = !value.isEmpty && value.lowercased() != "false"
             case 8:
@@ -696,7 +750,8 @@ struct DeveloperApplicationView: View {
             DeveloperStorageValueDetails(
                 section: query.section,
                 fields: detailFields(row, columns: columns),
-                valueIndex: DeveloperStorageValuePreview.valueColumn(Array(columns.prefix(row.values.count))))
+                valueIndex: DeveloperStorageValuePreview.valueColumn(Array(columns.prefix(row.values.count)))
+            )
         }
         .background(DeveloperToolsStyle.chrome)
         .overlay(alignment: .top) { Divider() }
@@ -772,7 +827,10 @@ struct DeveloperApplicationView: View {
         if !again { displayed = nil }
         guard !key.loading, let page = key.page, DeveloperApplication.origin(of: page) != nil else { return }
         // Sections with views of their own read the page themselves.
-        if key.query.section.ownView || (key.query.section == .frames && key.query.frame != nil && key.query.resource == nil) {
+        if
+            key.query.section
+                .ownView || (key.query.section == .frames && key.query.frame != nil && key.query.resource == nil)
+        {
             displayed = key
             return
         }
@@ -819,8 +877,10 @@ private struct DeveloperApplicationValueEditor: View {
                     .disabled(saveTask != nil)
                     .frame(height: 120)
                     .scrollContentBackground(.hidden)
-                    .background(Color.primary.opacity(0.045),
-                                in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                    .background(
+                        Color.primary.opacity(0.045),
+                        in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                    )
                     .accessibilityLabel("Value for \(reference.name)")
             } else if problem == nil {
                 ProgressView().controlSize(.small)

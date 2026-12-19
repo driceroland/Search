@@ -171,7 +171,12 @@ enum Twins {
     /// pins as they were, then the open tabs in the twins' order, each
     /// twin's page, name and group from the twin. The tab in front, gone,
     /// gives way to the one after it; pairs keep only what stays.
-    nonisolated static func apply(_ shape: Session.Shape, twins defs: [TwinDef], groups: [TabGroup], known: Set<UUID>) -> Session.Shape {
+    nonisolated static func apply(
+        _ shape: Session.Shape,
+        twins defs: [TwinDef],
+        groups: [TabGroup],
+        known: Set<UUID>
+    ) -> Session.Shape {
         let pinned = shape.tabs.indices.filter { shape.tabs[$0].pin != nil }
         let loose = shape.tabs.indices.filter { shape.tabs[$0].pin == nil }
         let plan = plan(loose.map { shape.tabs[$0].twinID }, twins: defs.map(\.id), known: known)
@@ -204,8 +209,15 @@ enum Twins {
                 tabs.append(entry)
             case .made(let at):
                 let def = defs[at]
-                tabs.append(Session.Entry(url: def.url, title: def.title, pin: nil, name: def.name,
-                                          home: nil, groupID: def.group, twinID: def.id))
+                tabs.append(Session.Entry(
+                    url: def.url,
+                    title: def.title,
+                    pin: nil,
+                    name: def.name,
+                    home: nil,
+                    groupID: def.group,
+                    twinID: def.id
+                ))
             }
         }
         // The tab in front, or the nearest that stays after it, or before.
@@ -225,8 +237,12 @@ enum Twins {
         }
         // No groups and none before: none written, as before.
         let merged = merge(groups, into: shape.groups ?? [], holding: local)
-        return Session.Shape(tabs: tabs, active: active, groups: merged.isEmpty && shape.groups == nil ? nil : merged,
-                             splits: splits)
+        return Session.Shape(
+            tabs: tabs,
+            active: active,
+            groups: merged.isEmpty && shape.groups == nil ? nil : merged,
+            splits: splits
+        )
     }
 }
 
@@ -319,7 +335,8 @@ extension Browser {
             if !tabs.contains(where: { $0.id == activeID }) {
                 let at = old.firstIndex { $0.id == activeID } ?? old.count
                 let stays: (Tab) -> Bool = { tab in tab.pin == nil && self.tabs.contains { $0 === tab } }
-                let next = old[min(at + 1, old.count)...].first(where: stays) ?? old[..<min(at, old.count)].last(where: stays)
+                let next = old[min(at + 1, old.count)...].first(where: stays) ?? old[..<min(at, old.count)]
+                    .last(where: stays)
                 if let next {
                     select(next, floatPrevious: false)
                 } else {
@@ -350,8 +367,15 @@ extension Browser {
     /// A row of this window's tabs as the twins have it: its pins, then its
     /// open tabs in their order (see Twins.plan), each following its twin.
     /// `fresh`: it holds tabs the twins don't have yet, to be said.
-    private func twinRow(_ row: [Tab], space: UUID, twins defs: [TwinDef], groups ours: [TabGroup],
-                         visible: Set<Tab.ID>) -> (row: [Tab], gone: [Tab], groups: [TabGroup], changed: Bool, fresh: Bool) {
+    private func twinRow(
+        _ row: [Tab],
+        space: UUID,
+        twins defs: [TwinDef],
+        groups ours: [TabGroup],
+        visible: Set<Tab.ID>
+    )
+        -> (row: [Tab], gone: [Tab], groups: [TabGroup], changed: Bool, fresh: Bool)
+    {
         let pinned = row.filter { $0.pin != nil }
         let loose = row.filter { $0.pin == nil }
         let current = loose.map { twinnable($0) ? $0.twinID : nil }
@@ -462,7 +486,8 @@ extension Browser {
         // no place on screen there (see Pinless.swift).
         guard prefs.movesLivePages, tab.pin != nil, !tab.shy, !hidesPins, let id = tab.pinID else { return [] }
         let space = spaceID
-        return Browsers.all.filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
+        return Browsers.all
+            .filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
             .flatMap { browser in
                 (browser.spaceID == space ? browser.tabs : browser.parked[space]?.tabs ?? [])
                     .filter { $0.pin != nil && !$0.shy && $0.pinID == id }.map { (browser, $0) }
@@ -479,7 +504,9 @@ extension Browser {
         for (browser, twin) in peers(of: tab) {
             let live = browser.isOpen && browser.visibleTabIDs.contains(twin.id)
             guard live || twin.touched > tab.touched, twin.address != nil, twin.keepsake != nil else { continue }
-            if let chosen = best, chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched { continue }
+            if
+                let chosen = best,
+                chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched { continue }
             best = (twin, live)
         }
         guard let twin = best?.tab, let url = twin.address, let state = twin.keepsake else { return }
@@ -524,8 +551,12 @@ extension Browser {
     /// this one (its twin, or the same pin, see peers), asleep here, that
     /// has its page awake.
     func livePage(of tab: Tab) -> (browser: Browser, tab: Tab)? {
-        guard mirrors, prefs.movesLivePages, twinsJoined, tab.asleep,
-              tabs.contains(where: { $0.id == tab.id })
+        guard
+            mirrors,
+            prefs.movesLivePages,
+            twinsJoined,
+            tab.asleep,
+            tabs.contains(where: { $0.id == tab.id })
         else { return nil }
         // Only a page of the same sign-ins: a view carries its store.
         return peers(of: tab).first { pair in
@@ -552,8 +583,9 @@ extension Browser {
         guard mirrors, prefs.movesLivePages, twinsJoined else { return }
         for live in tabs where live.built != nil {
             guard let found = peers(of: live).first(where: { pair in
-                      pair.tab.built == nil && !pair.tab.showsMarkdown && pair.tab.store === live.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
-                  })
+                pair.tab.built == nil && !pair.tab.showsMarkdown && pair.tab.store === live.store && pair.browser.tabs
+                    .contains { $0.id == pair.tab.id }
+            })
             else { continue }
             // What it was waiting to ask goes too, not answered no as this
             // window's own questions are when it closes.

@@ -63,8 +63,11 @@ final class Dusk: ObservableObject {
 
     /// The same host the hidden elements are kept by: no www.
     static func host(of url: URL?) -> String? {
-        guard let url, ["http", "https"].contains(url.scheme?.lowercased()),
-              let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        guard
+            let url,
+            ["http", "https"].contains(url.scheme?.lowercased()),
+            let host = url.host()?.lowercased(),
+            !host.isEmpty else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
@@ -110,7 +113,10 @@ final class Dusk: ObservableObject {
     /// For each new document on `host`, or nil. `light`: what the page up
     /// now was just seen to be, for a private tab, which keeps nothing.
     func script(for host: String?, light: Bool = false) -> String? {
-        guard let host, wanted(host) || light && active && Dusk.frameIsDark && sites[host] != false && !Dusk.leftAlone(host) else { return nil }
+        guard
+            let host,
+            wanted(host) || light && active && Dusk.frameIsDark && sites[host] != false && !Dusk.leftAlone(host)
+        else { return nil }
         return Dusk.page(config(for: host, light: light))
     }
 
@@ -142,11 +148,17 @@ final class Dusk: ObservableObject {
         // colours: for comparing the two, set by hand.
         let mode = Store.settings.string(forKey: "dusk.mode") ?? "colours"
         let known: Bool? = light ? false : seen[host]
-        let config: [String: Any] = ["on": true, "host": host, "mode": mode, "filter": Dusk.filters(host),
-                                     "choice": (chosen ?? sites[host]).map { $0 as Any } ?? NSNull(),
-                                     "known": known.map { $0 as Any } ?? NSNull()]
-        guard let data = try? JSONSerialization.data(withJSONObject: config),
-              let json = String(data: data, encoding: .utf8) else { return "{\"on\":false}" }
+        let config: [String: Any] = [
+            "on": true,
+            "host": host,
+            "mode": mode,
+            "filter": Dusk.filters(host),
+            "choice": (chosen ?? sites[host]).map { $0 as Any } ?? NSNull(),
+            "known": known.map { $0 as Any } ?? NSNull(),
+        ]
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: config),
+            let json = String(data: data, encoding: .utf8) else { return "{\"on\":false}" }
         return json
     }
 
@@ -177,14 +189,22 @@ final class Dusk: ObservableObject {
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 48
         web.takeSnapshot(with: config) { image, _ in
-            guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return answer(nil) }
+            guard
+                let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return answer(nil) }
             let w = cg.width, h = cg.height
             var pixels = [UInt8](repeating: 0, count: w * h * 4)
             let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
-                guard let context = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
-                                              bytesPerRow: w * 4, space: srgb,
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                guard let context = CGContext(
+                    data: raw.baseAddress,
+                    width: w,
+                    height: h,
+                    bitsPerComponent: 8,
+                    bytesPerRow: w * 4,
+                    space: srgb,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+                else { return false }
                 context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
                 return true
             }
@@ -195,7 +215,9 @@ final class Dusk: ObservableObject {
             }
             var lit = 0
             for i in stride(from: 0, to: pixels.count, by: 4)
-            where 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]) > 0.35 {
+                where 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]) >
+                0.35
+            {
                 lit += 1
             }
             answer(lit * 2 < w * h)
@@ -767,7 +789,8 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
             guard frame.isMainFrame else {
                 guard said["frame"] as? Bool == true else { return }
                 tab.duskFrames.append(frame)
-                DuskRelay.tell(frame, tab.dusked, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
+                DuskRelay
+                    .tell(frame, tab.dusked, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
                 return
             }
             let on = said["on"] as? Bool ?? false
@@ -794,8 +817,13 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
     /// (its page moved on, or it was taken out) answers with an error, and
     /// is forgotten.
     @MainActor static func tell(_ frame: WKFrameInfo, _ on: Bool, in web: WKWebView, gone: @escaping (Bool) -> Void) {
-        web.evaluateJavaScript("window.__officeDusk && window.__officeDusk.top(\(on))", in: frame, in: Web.world) { result in
-            if case .failure = result { gone(true) }
-        }
+        web
+            .evaluateJavaScript(
+                "window.__officeDusk && window.__officeDusk.top(\(on))",
+                in: frame,
+                in: Web.world
+            ) { result in
+                if case .failure = result { gone(true) }
+            }
     }
 }

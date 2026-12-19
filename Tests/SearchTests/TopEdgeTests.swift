@@ -16,42 +16,163 @@ final class TopEdgeTests: XCTestCase {
     // MARK: FullScreenReveal.inset
 
     func testNothingOutsideFullScreen() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: false, shown: true, inContent: false, revealAmount: 1, contentTop: 1000, barBottom: 937), 0)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: false,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 1000,
+                    barBottom: 937
+                ),
+            0
+        )
     }
 
     func testNothingWhileTheTitleBarIsAway() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: false, inContent: false, revealAmount: 1, contentTop: 1000, barBottom: 937), 0)
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 0, contentTop: 1000, barBottom: 937), 0)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: false,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 1000,
+                    barBottom: 937
+                ),
+            0
+        )
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 0,
+                    contentTop: 1000,
+                    barBottom: 937
+                ),
+            0
+        )
         // Parked above the screen's top, out of sight.
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: nil, contentTop: 1000, barBottom: 1000), 0)
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: nil, contentTop: 1000, barBottom: 1060), 0)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: nil,
+                    contentTop: 1000,
+                    barBottom: 1000
+                ),
+            0
+        )
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: nil,
+                    contentTop: 1000,
+                    barBottom: 1060
+                ),
+            0
+        )
     }
 
     /// The menu bar and the buttons' bar together, 37 and 26 points: the
     /// bars move down by all of it, not by the title bar's part alone.
     func testExactlyWhatCameDown() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 1, contentTop: 1000, barBottom: 937), 63)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 1000,
+                    barBottom: 937
+                ),
+            63
+        )
     }
 
     /// Half way through the slide, half way down.
     func testFollowsTheSlide() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 0.5, contentTop: 1000, barBottom: 968.4), 32)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 0.5,
+                    contentTop: 1000,
+                    barBottom: 968.4
+                ),
+            32
+        )
     }
 
     /// Room macOS already left at the top (the content moved down with the
     /// reveal) is not counted again: the gap the 1.0.17 strip showed.
     func testNeverTwice() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 1, contentTop: 937, barBottom: 937), 0)
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 1, contentTop: 950, barBottom: 937), 13)
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 937,
+                    barBottom: 937
+                ),
+            0
+        )
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 950,
+                    barBottom: 937
+                ),
+            13
+        )
     }
 
     /// A bar in the content moves down with its own push, so it gives none.
     /// Measured, it gave a slot more at each pass: 208 points after four (#2135).
     func testNothingFromABarInTheContent() {
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: true, revealAmount: 1, contentTop: 1000, barBottom: 896), 0,
-                       "a bar the push moves is never measured")
-        XCTAssertEqual(FullScreenReveal.inset(fullScreen: true, shown: true, inContent: false, revealAmount: 1, contentTop: 1000, barBottom: 968), 32,
-                       "the title bar out of the content still is")
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: true,
+                    revealAmount: 1,
+                    contentTop: 1000,
+                    barBottom: 896
+                ),
+            0,
+            "a bar the push moves is never measured"
+        )
+        XCTAssertEqual(
+            FullScreenReveal
+                .inset(
+                    fullScreen: true,
+                    shown: true,
+                    inContent: false,
+                    revealAmount: 1,
+                    contentTop: 1000,
+                    barBottom: 968
+                ),
+            32,
+            "the title bar out of the content still is"
+        )
     }
 
     // MARK: The title bar in full screen (idea 934)
@@ -81,9 +202,12 @@ final class TopEdgeTests: XCTestCase {
     /// ordered in.
     private func searchWindow() -> SearchWindow {
         _ = NSApplication.shared
-        let window = SearchWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: 600),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                                  backing: .buffered, defer: false)
+        let window = SearchWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 900, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -151,7 +275,10 @@ final class TopEdgeTests: XCTestCase {
             browser.closeAll()
         }
         let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: false, wrapped: false))
-        defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
+        defer { parts.reveal.leaving()
+            parts.window.close()
+            parts.bar.close()
+        }
 
         browser.prefs.lightsInFullScreen = true
         let titleBar = try XCTUnwrap(parts.reveal.container)
@@ -195,13 +322,28 @@ final class TopEdgeTests: XCTestCase {
     /// reveal and Lights go in as ContentView.dress does. AppKit's close
     /// button and spacing are taken first, while the window still gives them.
     private func inFullScreen(_ browser: Browser, own: Bool, restored: Bool, wrapped: Bool)
-        -> (window: SearchWindow, bar: NSWindow, reveal: FullScreenReveal, row: FullScreenLights.Row, close: NSButton, spacing: CGFloat)? {
+        -> (
+            window: SearchWindow,
+            bar: NSWindow,
+            reveal: FullScreenReveal,
+            row: FullScreenLights.Row,
+            close: NSButton,
+            spacing: CGFloat
+        )?
+    {
         let window = searchWindow()
-        guard let close = window.standardWindowButton(.closeButton), let mini = window.standardWindowButton(.miniaturizeButton),
-              let container = close.superview?.superview, let content = window.contentView else { return nil }
+        guard
+            let close = window.standardWindowButton(.closeButton),
+            let mini = window.standardWindowButton(.miniaturizeButton),
+            let container = close.superview?.superview,
+            let content = window.contentView else { return nil }
         let spacing = mini.frame.minX - close.frame.minX
-        let bar = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 900, height: Metrics.strip),
-                           styleMask: [.borderless], backing: .buffered, defer: false)
+        let bar = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 900, height: Metrics.strip),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         bar.isReleasedWhenClosed = false
         guard let top = bar.contentView else { return nil }
         let host = wrapped ? NSView(frame: top.bounds) : top
@@ -219,7 +361,12 @@ final class TopEdgeTests: XCTestCase {
 
         let row = FullScreenLights.Row(vertical: false)
         if own {
-            let slot = NSView(frame: NSRect(x: 0, y: content.bounds.height - Metrics.strip, width: 90, height: Metrics.strip))
+            let slot = NSView(frame: NSRect(
+                x: 0,
+                y: content.bounds.height - Metrics.strip,
+                width: 90,
+                height: Metrics.strip
+            ))
             row.frame = slot.bounds
             slot.addSubview(row)
             content.addSubview(slot)
@@ -236,21 +383,36 @@ final class TopEdgeTests: XCTestCase {
     func testOwnButtonsInTheContentAreNeverTakenForTheTitleBar() throws {
         for restored in [false, true] {
             let browser = Browser(record: WindowRecord()), other = Browser(record: WindowRecord())
-            defer { browser.closeAll(); other.closeAll() }
+            defer { browser.closeAll()
+                other.closeAll()
+            }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
-            defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
+            defer { parts.reveal.leaving()
+                parts.window.close()
+                parts.bar.close()
+            }
             let content = try XCTUnwrap(parts.window.contentView)
 
             let found = try XCTUnwrap(parts.reveal.container, "a title bar found (restored: \(restored))")
-            XCTAssertFalse(found.isDescendant(of: content), "never a view in the content the push moves (restored: \(restored))")
-            XCTAssertTrue(parts.close.isDescendant(of: found), "AppKit's title bar, with its own close button (restored: \(restored))")
+            XCTAssertFalse(
+                found.isDescendant(of: content),
+                "never a view in the content the push moves (restored: \(restored))"
+            )
+            XCTAssertTrue(
+                parts.close.isDescendant(of: found),
+                "AppKit's title bar, with its own close button (restored: \(restored))"
+            )
             XCTAssertTrue(found.window === parts.bar, "in the window full screen gives it (restored: \(restored))")
-            XCTAssertTrue(FullScreenReveal.of(parts.window, browser: other).container === found,
-                          "the same title bar once another browser has the window (restored: \(restored))")
+            XCTAssertTrue(
+                FullScreenReveal.of(parts.window, browser: other).container === found,
+                "the same title bar once another browser has the window (restored: \(restored))"
+            )
 
             parts.row.superview?.removeFromSuperview()
-            XCTAssertTrue(parts.reveal.container === found,
-                          "the setting turned off: the same title bar, now the window's answer (restored: \(restored))")
+            XCTAssertTrue(
+                parts.reveal.container === found,
+                "the setting turned off: the same title bar, now the window's answer (restored: \(restored))"
+            )
         }
     }
 
@@ -263,12 +425,19 @@ final class TopEdgeTests: XCTestCase {
                 let browser = Browser(record: WindowRecord())
                 defer { browser.closeAll() }
                 let parts = try XCTUnwrap(inFullScreen(browser, own: false, restored: restored, wrapped: wrapped))
-                defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
+                defer { parts.reveal.leaving()
+                    parts.window.close()
+                    parts.bar.close()
+                }
                 let asked = try XCTUnwrap(parts.window.standardWindowButton(.closeButton)?.superview?.superview)
-                XCTAssertTrue(parts.close.isDescendant(of: asked),
-                              "the window answers with AppKit's own (restored: \(restored), wrapped: \(wrapped))")
-                XCTAssertTrue(parts.reveal.container === asked,
-                              "the window's answer, as 1.0.26 took it (restored: \(restored), wrapped: \(wrapped))")
+                XCTAssertTrue(
+                    parts.close.isDescendant(of: asked),
+                    "the window answers with AppKit's own (restored: \(restored), wrapped: \(wrapped))"
+                )
+                XCTAssertTrue(
+                    parts.reveal.container === asked,
+                    "the window's answer, as 1.0.26 took it (restored: \(restored), wrapped: \(wrapped))"
+                )
             }
         }
     }
@@ -281,16 +450,30 @@ final class TopEdgeTests: XCTestCase {
             let browser = Browser(record: WindowRecord())
             defer { browser.closeAll() }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
-            defer { parts.reveal.leaving(); parts.window.close(); parts.bar.close() }
-            XCTAssertTrue((16...32).contains(parts.spacing), "AppKit's spacing read off its own buttons: \(parts.spacing)")
+            defer { parts.reveal.leaving()
+                parts.window.close()
+                parts.bar.close()
+            }
+            XCTAssertTrue(
+                (16...32).contains(parts.spacing),
+                "AppKit's spacing read off its own buttons: \(parts.spacing)"
+            )
 
             let buttons = parts.row.buttons
             XCTAssertEqual(buttons.count, 3, "close, minimize and zoom")
             guard buttons.count == 3 else { continue }
-            XCTAssertEqual(buttons[1].frame.midX - buttons[0].frame.midX, parts.spacing, accuracy: 1,
-                           "close to minimize as AppKit's (restored: \(restored))")
-            XCTAssertEqual(buttons[2].frame.midX - buttons[1].frame.midX, parts.spacing, accuracy: 1,
-                           "minimize to zoom as AppKit's (restored: \(restored))")
+            XCTAssertEqual(
+                buttons[1].frame.midX - buttons[0].frame.midX,
+                parts.spacing,
+                accuracy: 1,
+                "close to minimize as AppKit's (restored: \(restored))"
+            )
+            XCTAssertEqual(
+                buttons[2].frame.midX - buttons[1].frame.midX,
+                parts.spacing,
+                accuracy: 1,
+                "minimize to zoom as AppKit's (restored: \(restored))"
+            )
         }
     }
 
@@ -315,10 +498,16 @@ final class TopEdgeTests: XCTestCase {
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 592))
         root.addSubview(web, positioned: .below, relativeTo: strip)
         strip.passing = [NSRect(x: 0, y: 560, width: 360, height: 40)]
-        XCTAssertTrue(root.hitTest(NSPoint(x: 120, y: 594)) === strip, "without the page's answer kept, still the window's")
+        XCTAssertTrue(
+            root.hitTest(NSPoint(x: 120, y: 594)) === strip,
+            "without the page's answer kept, still the window's"
+        )
         strip.page = web
         let over = root.hitTest(NSPoint(x: 120, y: 590))
-        XCTAssertTrue(over.map { $0 === web || $0.isDescendant(of: web) } ?? false, "over the field the press is the page's")
+        XCTAssertTrue(
+            over.map { $0 === web || $0.isDescendant(of: web) } ?? false,
+            "over the field the press is the page's"
+        )
         XCTAssertTrue(root.hitTest(NSPoint(x: 600, y: 594)) === strip, "beside it, still the window's")
         web.isHidden = true
         XCTAssertTrue(root.hitTest(NSPoint(x: 120, y: 590)) === strip, "a page no longer shown takes nothing")

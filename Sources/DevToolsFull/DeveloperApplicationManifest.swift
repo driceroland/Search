@@ -16,8 +16,16 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
 
     var id: String { url + "\n" + sizes + "\n" + purpose }
 
-    init(url: String, sizes: String = "", purpose: String = "", type: String = "", width: Int? = nil,
-         height: Int? = nil, failed: Bool = false, thumbnail: Data? = nil) {
+    init(
+        url: String,
+        sizes: String = "",
+        purpose: String = "",
+        type: String = "",
+        width: Int? = nil,
+        height: Int? = nil,
+        failed: Bool = false,
+        thumbnail: Data? = nil
+    ) {
         self.url = url
         self.sizes = sizes
         self.purpose = purpose
@@ -31,15 +39,25 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
     init?(_ raw: [String: Any]) {
         guard let url = raw["src"] as? String else { return nil }
         var thumbnail: Data?
-        if let text = raw["thumbnail"] as? String, let comma = text.firstIndex(of: ","), text.hasPrefix("data:image/png;base64") {
+        if
+            let text = raw["thumbnail"] as? String,
+            let comma = text.firstIndex(of: ","),
+            text.hasPrefix("data:image/png;base64")
+        {
             thumbnail = Data(base64Encoded: String(text[text.index(after: comma)...]))
         }
         let width = (raw["width"] as? NSNumber)?.intValue
         let height = (raw["height"] as? NSNumber)?.intValue
-        self.init(url: url, sizes: raw["sizes"] as? String ?? "", purpose: raw["purpose"] as? String ?? "",
-                  type: raw["type"] as? String ?? "", width: width.flatMap { $0 > 0 ? $0 : nil },
-                  height: height.flatMap { $0 > 0 ? $0 : nil }, failed: raw["failed"] as? Bool == true,
-                  thumbnail: thumbnail)
+        self.init(
+            url: url,
+            sizes: raw["sizes"] as? String ?? "",
+            purpose: raw["purpose"] as? String ?? "",
+            type: raw["type"] as? String ?? "",
+            width: width.flatMap { $0 > 0 ? $0 : nil },
+            height: height.flatMap { $0 > 0 ? $0 : nil },
+            failed: raw["failed"] as? Bool == true,
+            thumbnail: thumbnail
+        )
     }
 
     /// The sizes the manifest declares: pixels across and down, or nil for "any".
@@ -186,8 +204,17 @@ struct DeveloperManifestReport: Equatable {
         func string(_ key: String) -> String? {
             (raw[key] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         }
-        for key in ["name", "short_name", "start_url", "scope", "display", "id", "theme_color", "background_color",
-                    "orientation"] {
+        for key in [
+            "name",
+            "short_name",
+            "start_url",
+            "scope",
+            "display",
+            "id",
+            "theme_color",
+            "background_color",
+            "orientation",
+        ] {
             if let type = types[key], type != "missing", type != "string" {
                 report.errors.append("Manifest: property '\(key)' ignored, type string expected.")
             }
@@ -254,33 +281,52 @@ struct DeveloperManifestReport: Equatable {
         report.shortcuts = (raw["shortcuts"] as? [[String: Any]] ?? []).compactMap { shortcut in
             guard let url = shortcut["url"] as? String else { return nil }
             return DeveloperManifestShortcut(
-                name: shortcut["name"] as? String ?? "", shortName: shortcut["short_name"] as? String ?? "",
-                description: shortcut["description"] as? String ?? "", url: url,
-                icons: (shortcut["icons"] as? [[String: Any]] ?? []).compactMap(DeveloperManifestIcon.init))
+                name: shortcut["name"] as? String ?? "",
+                shortName: shortcut["short_name"] as? String ?? "",
+                description: shortcut["description"] as? String ?? "",
+                url: url,
+                icons: (shortcut["icons"] as? [[String: Any]] ?? []).compactMap(DeveloperManifestIcon.init)
+            )
         }
         report.screenshots = (raw["screenshots"] as? [[String: Any]] ?? []).compactMap { shot in
             guard let image = DeveloperManifestIcon(shot) else { return nil }
-            return DeveloperManifestScreenshot(image: image, formFactor: shot["form_factor"] as? String ?? "",
-                                               label: shot["label"] as? String ?? "",
-                                               platform: shot["platform"] as? String ?? "")
+            return DeveloperManifestScreenshot(
+                image: image,
+                formFactor: shot["form_factor"] as? String ?? "",
+                label: shot["label"] as? String ?? "",
+                platform: shot["platform"] as? String ?? ""
+            )
         }
 
         // Icons: each must load, and match the sizes it declares.
         report.icons = (raw["icons"] as? [[String: Any]] ?? []).compactMap(DeveloperManifestIcon.init)
         for icon in report.icons {
             if icon.failed {
-                report.errors.append("Error while trying to use the following icon from the Manifest: \(icon.url) "
-                                     + "(Download error or resource isn't a valid image)")
-            } else if let width = icon.width, let height = icon.height, !icon.declared.isEmpty,
-                      !icon.declared.contains(where: { $0 == nil || ($0?.width == width && $0?.height == height) }) {
-                let declared = icon.declared.compactMap { $0 }.map { "\($0.width)×\($0.height)" }.joined(separator: ", ")
-                report.errors.append("Actual size (\(width)×\(height))px of icon \(icon.url) does not match specified size (\(declared)px)")
+                report.errors.append(
+                    "Error while trying to use the following icon from the Manifest: \(icon.url) "
+                        + "(Download error or resource isn't a valid image)"
+                )
+            } else if
+                let width = icon.width,
+                let height = icon.height,
+                !icon.declared.isEmpty,
+                !icon.declared.contains(where: { $0 == nil || ($0?.width == width && $0?.height == height) })
+            {
+                let declared = icon.declared.compactMap { $0 }.map { "\($0.width)×\($0.height)" }
+                    .joined(separator: ", ")
+                report.errors
+                    .append(
+                        "Actual size (\(width)×\(height))px of icon \(icon.url) does not match specified size (\(declared)px)"
+                    )
             }
         }
         if raw["controlled"] as? Bool != true {
-            report.errors.append((raw["workers"] as? Int ?? 0) > 0
-                ? "No service worker controls this page yet. Chrome no longer needs one to install the app, but it won't work offline."
-                : "No service worker is registered. Chrome no longer needs one to install the app, but it won't work offline.")
+            report.errors.append(
+                (raw["workers"] as? Int ?? 0) > 0
+                    ? "No service worker controls this page yet. Chrome no longer needs one to install the app, but it won't work offline."
+                    :
+                    "No service worker is registered. Chrome no longer needs one to install the app, but it won't work offline."
+            )
         }
 
         // Installability, as Chrome's InstallableManager reports it.
@@ -293,11 +339,15 @@ struct DeveloperManifestReport: Equatable {
         let overrides = (raw["display_override"] as? [String] ?? []).map { $0.lowercased() }
         let effective = overrides.first(where: installableDisplays.contains) ?? display ?? "browser"
         if !installableDisplays.contains(effective) {
-            report.installability.append("Manifest 'display' property must be one of 'standalone', 'fullscreen', or 'minimal-ui'")
+            report.installability
+                .append("Manifest 'display' property must be one of 'standalone', 'fullscreen', or 'minimal-ui'")
         }
         if !report.icons.contains(where: suitable) {
-            report.installability.append("Manifest does not contain a suitable icon - PNG, SVG or WebP format of at least "
-                + "\(smallestIcon)px is required, the sizes attribute must be set, and the purpose attribute, if set, must include \"any\".")
+            report.installability.append(
+                "Manifest does not contain a suitable icon - PNG, SVG or WebP format of at least "
+                    +
+                    "\(smallestIcon)px is required, the sizes attribute must be set, and the purpose attribute, if set, must include \"any\"."
+            )
         }
         return report
     }
@@ -319,12 +369,17 @@ struct DeveloperManifestReport: Equatable {
     /// empty, unparsable or on another origin; without a fragment either way.
     static func appID(id: String?, start: URL) -> String {
         var result = start
-        if let id, !id.isEmpty, let origin = DeveloperApplication.origin(of: start),
-           let resolved = URL(string: id, relativeTo: origin)?.absoluteURL,
-           DeveloperApplication.origin(of: resolved) == origin {
+        if
+            let id,
+            !id.isEmpty,
+            let origin = DeveloperApplication.origin(of: start),
+            let resolved = URL(string: id, relativeTo: origin)?.absoluteURL,
+            DeveloperApplication.origin(of: resolved) == origin
+        {
             result = resolved
         }
-        guard var parts = URLComponents(url: result, resolvingAgainstBaseURL: true) else { return result.absoluteString }
+        guard var parts = URLComponents(url: result, resolvingAgainstBaseURL: true)
+        else { return result.absoluteString }
         parts.fragment = nil
         return parts.url?.absoluteString ?? result.absoluteString
     }
@@ -370,8 +425,19 @@ struct DeveloperManifestView: View {
     /// Property rows the Identity, Presentation, Icons, Shortcuts and
     /// Screenshots sections already show.
     static func sectioned(_ label: String) -> Bool {
-        let shown: Set<String> = ["Name", "Short name", "Description", "Display", "Orientation", "Theme color",
-                                  "Background color", "ID", "Start URL", "Scope", "Display override"]
+        let shown: Set<String> = [
+            "Name",
+            "Short name",
+            "Description",
+            "Display",
+            "Orientation",
+            "Theme color",
+            "Background color",
+            "ID",
+            "Start URL",
+            "Scope",
+            "Display override",
+        ]
         return shown.contains(label) || label.hasPrefix("Icon") || label.hasPrefix("Screenshot")
             || label.hasPrefix("Shortcut")
     }
@@ -385,15 +451,26 @@ struct DeveloperManifestView: View {
         }
     }
 
-    @ViewBuilder private func colour(_ label: String, _ value: String?, _ colour: DeveloperManifestColour?) -> some View {
+    @ViewBuilder private func colour(
+        _ label: String,
+        _ value: String?,
+        _ colour: DeveloperManifestColour?
+    ) -> some View {
         if let value {
             GridRow {
                 Text(label).foregroundStyle(.secondary)
                 HStack(spacing: 5) {
                     if let colour {
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(.sRGB, red: colour.red, green: colour.green, blue: colour.blue,
-                                        opacity: colour.alpha))
+                            .fill(
+                                Color(
+                                    .sRGB,
+                                    red: colour.red,
+                                    green: colour.green,
+                                    blue: colour.blue,
+                                    opacity: colour.alpha
+                                )
+                            )
                             .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.secondary.opacity(0.5)))
                             .frame(width: 12, height: 12)
                             .accessibilityHidden(true)
@@ -408,9 +485,12 @@ struct DeveloperManifestView: View {
     /// protocol, type the rest of a link, and see the page it opens.
     private var protocols: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("Found valid protocol handler registration in the manifest. With the app installed, test the "
-                  + "registered protocols.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
+            Label(
+                "Found valid protocol handler registration in the manifest. With the app installed, test the "
+                    + "registered protocols.",
+                systemImage: "checkmark.circle.fill"
+            )
+            .foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 ForEach(report.protocolHandlers) { handler in
                     GridRow {
@@ -446,7 +526,8 @@ struct DeveloperManifestView: View {
     }
 
     private func testProtocol() {
-        let handler = report.protocolHandlers.first { $0.protocolName == testedProtocol } ?? report.protocolHandlers.first
+        let handler = report.protocolHandlers.first { $0.protocolName == testedProtocol } ?? report.protocolHandlers
+            .first
         testedURL = handler?.open(testInput)
     }
 
@@ -558,9 +639,11 @@ struct DeveloperManifestView: View {
     private func recommendedNote(_ recommended: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityHidden(true)
-            Text("Note: id is not specified in the manifest, start_url is used instead. To specify an App Id "
-                 + "that matches the current identity, set the id field to \(recommended).")
-                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Note: id is not specified in the manifest, start_url is used instead. To specify an App Id "
+                    + "that matches the current identity, set the id field to \(recommended)."
+            )
+            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Button("Copy") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(recommended, forType: .string)
@@ -592,8 +675,11 @@ struct DeveloperManifestView: View {
             section("Icons") {
                 Toggle("Show only the minimum safe area for maskable icons", isOn: $safeArea)
                     .toggleStyle(.developerCheckbox)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .top)], alignment: .leading,
-                          spacing: 12) {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 120), alignment: .top)],
+                    alignment: .leading,
+                    spacing: 12
+                ) {
                     ForEach(report.icons) { icon($0) }
                 }
             }
@@ -638,13 +724,17 @@ struct DeveloperManifestView: View {
     private var overlaySection: some View {
         section("Window Controls Overlay") {
             if report.windowControlsOverlay {
-                Label("Chrome has successfully found the window-controls-overlay value for the display_override field.",
-                      systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Label(
+                    "Chrome has successfully found the window-controls-overlay value for the display_override field.",
+                    systemImage: "checkmark.circle.fill"
+                )
+                .foregroundStyle(.green)
             } else {
-                Text("Define window-controls-overlay in the display_override field of the manifest to use the "
-                     + "Window Controls Overlay API and customize your app's title bar.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Define window-controls-overlay in the display_override field of the manifest to use the "
+                        + "Window Controls Overlay API and customize your app's title bar."
+                )
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -28,8 +28,12 @@ struct DeveloperHeapDOMProbe: Equatable, Sendable {
     /// object isn't a node.
     init?(_ value: Any?) {
         guard let value = value as? [String: Any], let connected = value["connected"] as? Bool else { return nil }
-        self.init(connected: connected, nodeName: value["name"] as? String ?? "",
-                  elementID: value["id"] as? String ?? "", classes: value["classes"] as? String ?? "")
+        self.init(
+            connected: connected,
+            nodeName: value["name"] as? String ?? "",
+            elementID: value["id"] as? String ?? "",
+            classes: value["classes"] as? String ?? ""
+        )
     }
 
     /// Run on each candidate with `this` the object: null for anything not
@@ -92,8 +96,12 @@ struct DeveloperHeapDetachedReport: Sendable {
 
     /// The detached nodes, by node index with their description, grouped
     /// by description: the most nodes first, then the largest retained.
-    static func group(_ descriptions: [Int: String], retained: [Int], dominators: [Int],
-                      root: Int) -> [DeveloperHeapDetachedGroup] {
+    static func group(
+        _ descriptions: [Int: String],
+        retained: [Int],
+        dominators: [Int],
+        root: Int
+    ) -> [DeveloperHeapDetachedGroup] {
         var byDescription: [String: [Int]] = [:]
         for (node, description) in descriptions { byDescription[description, default: []].append(node) }
         func retainedSize(_ node: Int) -> Int { retained.indices.contains(node) ? retained[node] : 0 }
@@ -111,7 +119,8 @@ struct DeveloperHeapDetachedReport: Sendable {
             return false
         }
         let groups = byDescription.map { description, nodes in
-            let sorted = nodes.sorted { retainedSize($0) != retainedSize($1) ? retainedSize($0) > retainedSize($1) : $0 < $1 }
+            let sorted = nodes
+                .sorted { retainedSize($0) != retainedSize($1) ? retainedSize($0) > retainedSize($1) : $0 < $1 }
             let size = sorted.reduce(0) { $0 + (covered($1) ? 0 : retainedSize($1)) }
             return DeveloperHeapDetachedGroup(description: description, nodes: sorted, retainedSize: size)
         }
@@ -139,8 +148,10 @@ extension DeveloperHeapSnapshot {
     static func isDOMWrapperClassName(_ raw: String) -> Bool {
         let name = raw.hasPrefix("JS") && raw.count > 2 ? String(raw.dropFirst(2)) : raw
         if name == "Element" { return true }
-        if name.hasSuffix("Element"), name.count > "Element".count,
-           name.hasPrefix("HTML") || name.hasPrefix("SVG") || name.hasPrefix("MathML") { return true }
+        if
+            name.hasSuffix("Element"),
+            name.count > "Element".count,
+            name.hasPrefix("HTML") || name.hasPrefix("SVG") || name.hasPrefix("MathML") { return true }
         switch name {
         case "Text", "Comment", "CDATASection", "ProcessingInstruction", "DocumentFragment", "ShadowRoot": return true
         default: return false
@@ -168,12 +179,21 @@ extension DeveloperHeapSnapshot {
     }
 
     /// The report for the page's answers, by node index.
-    func detachedReport(probes: [Int: DeveloperHeapDOMProbe], checked: Int, candidates: Int) -> DeveloperHeapDetachedReport {
+    func detachedReport(
+        probes: [Int: DeveloperHeapDOMProbe],
+        checked: Int,
+        candidates: Int
+    ) -> DeveloperHeapDetachedReport {
         var descriptions: [Int: String] = [:]
         for (node, probe) in probes where !probe.connected && ids.indices.contains(node) {
             descriptions[node] = probe.description
         }
-        let groups = DeveloperHeapDetachedReport.group(descriptions, retained: retained, dominators: dominators, root: root)
+        let groups = DeveloperHeapDetachedReport.group(
+            descriptions,
+            retained: retained,
+            dominators: dominators,
+            root: root
+        )
         return DeveloperHeapDetachedReport(groups: groups, checked: checked, candidates: candidates)
     }
 }

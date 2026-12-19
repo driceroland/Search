@@ -80,8 +80,9 @@ enum TidyTitles {
                 rest = rest.dropFirst()
                 continue
             }
-            guard first == "(" || first == "[",
-                  let end = rest.firstIndex(of: first == "(" ? ")" : "]") else { break }
+            guard
+                first == "(" || first == "[",
+                let end = rest.firstIndex(of: first == "(" ? ")" : "]") else { break }
             let inside = rest[rest.index(after: rest.startIndex)..<end]
             guard !inside.isEmpty, inside.allSatisfy({ $0.isNumber || ",.+".contains($0) }) else { break }
             rest = rest[rest.index(after: end)...]
@@ -137,19 +138,19 @@ enum TidyTitles {
     }
 
     private static let instructions = """
-        You shorten the titles of browser tabs. You are given a web page's title and \
-        where the page is. Answer with a short title, at most five words, that says what \
-        the page is. Leave out the site's name, counts of unread items, separators like \
-        "|" or "·", and words like "Home" or "Welcome", unless nothing else tells the page \
-        apart. Keep the language the title is written in. Answer with the short title \
-        alone, without quotes and without a full stop.
-        Title: Pull Request #1502 · Custom engine suggestions · driceroland/Search · GitHub
-        Short title: Custom engine suggestions PR
-        Title: (3) Inbox - someone@example.com - Example Mail
-        Short title: Inbox
-        Title: How to bake sourdough bread at home: a beginner's guide | The Kitchen Blog
-        Short title: Sourdough bread guide
-        """
+    You shorten the titles of browser tabs. You are given a web page's title and \
+    where the page is. Answer with a short title, at most five words, that says what \
+    the page is. Leave out the site's name, counts of unread items, separators like \
+    "|" or "·", and words like "Home" or "Welcome", unless nothing else tells the page \
+    apart. Keep the language the title is written in. Answer with the short title \
+    alone, without quotes and without a full stop.
+    Title: Pull Request #1502 · Custom engine suggestions · driceroland/Search · GitHub
+    Short title: Custom engine suggestions PR
+    Title: (3) Inbox - someone@example.com - Example Mail
+    Short title: Inbox
+    Title: How to bake sourdough bread at home: a beginner's guide | The Kitchen Blog
+    Short title: Sourdough bread guide
+    """
 
     private static func ask(title: String, address: URL?) async -> String? {
         if faking {
@@ -176,8 +177,12 @@ enum TidyTitles {
     }
 
     nonisolated static func place(of address: URL?) -> String {
-        guard let address, let scheme = address.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = address.host(), !host.isEmpty else { return "" }
+        guard
+            let address,
+            let scheme = address.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let host = address.host(),
+            !host.isEmpty else { return "" }
         return host + String(address.path().prefix(80))
     }
 

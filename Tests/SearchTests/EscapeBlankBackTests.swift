@@ -28,8 +28,10 @@ final class EscapeBlankBackTests: XCTestCase {
         let blank = Tab()
         blank.touch()
         XCTAssertTrue(gmail.asleep)
-        XCTAssertNil(Browser.escapeBack(from: blank, among: [gmail, classroom, blank]),
-                     "the New Tab stays, nothing opens")
+        XCTAssertNil(
+            Browser.escapeBack(from: blank, among: [gmail, classroom, blank]),
+            "the New Tab stays, nothing opens"
+        )
     }
 
     func testAnOpenTabIsStillGoneBackTo() {

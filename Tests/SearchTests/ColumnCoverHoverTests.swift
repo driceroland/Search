@@ -25,11 +25,17 @@ final class ColumnCoverHoverTests: XCTestCase {
         let previous = (prefs.sidebar, prefs.sidePosition, prefs.sideHides)
         defer { (prefs.sidebar, prefs.sidePosition, prefs.sideHides) = previous }
         let browser = Browser(record: WindowRecord())
-        defer { browser.window = nil; browser.closeAll() }
+        defer { browser.window = nil
+            browser.closeAll()
+        }
         browser.prefs.sidebar = true
         browser.prefs.sidePosition = .left
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: true
+        )
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 600))

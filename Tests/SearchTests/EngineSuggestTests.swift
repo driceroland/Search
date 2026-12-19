@@ -20,8 +20,10 @@ final class EngineSuggestTests: XCTestCase {
     func testOpenSearchAnswersAreRead() {
         // Google's (client=firefox), with its extra members after the words.
         let google = #"["coffee",["coffee shop","coffee shop nantes","Coffee","coffee pot"],[],{"google:suggestsubtypes":[[512]]}]"#
-        XCTAssertEqual(EngineSuggest.parse(Data(google.utf8), asked: "coffee"),
-                       ["coffee shop", "coffee shop nantes", "coffee pot"])
+        XCTAssertEqual(
+            EngineSuggest.parse(Data(google.utf8), asked: "coffee"),
+            ["coffee shop", "coffee shop nantes", "coffee pot"]
+        )
         // DuckDuckGo's, Bing's, Ecosia's, Startpage's, Kagi's, Brave's, Qwant's.
         let plain = #"["café",["café","café del mar"," café au lait ","café del mar"]]"#
         XCTAssertEqual(EngineSuggest.parse(Data(plain.utf8), asked: "Café "), ["café del mar", "café au lait"])
@@ -33,8 +35,17 @@ final class EngineSuggestTests: XCTestCase {
     }
 
     func testAnythingElseIsNothing() {
-        for junk in ["", "null", "{}", #"{"query":"x","suggestions":["y"]}"#, #"["x"]"#, #"["x","y"]"#,
-                     #"["x",[1,2,{"a":1}]]"#, "<html>nope</html>", #"["x",["","  ","line\nbreak"]]"#] {
+        for junk in [
+            "",
+            "null",
+            "{}",
+            #"{"query":"x","suggestions":["y"]}"#,
+            #"["x"]"#,
+            #"["x","y"]"#,
+            #"["x",[1,2,{"a":1}]]"#,
+            "<html>nope</html>",
+            #"["x",["","  ","line\nbreak"]]"#,
+        ] {
             XCTAssertEqual(EngineSuggest.parse(Data(junk.utf8), asked: "x"), [], junk)
         }
         let long = String(repeating: "x", count: 300)
@@ -52,17 +63,27 @@ final class EngineSuggestTests: XCTestCase {
             XCTAssertEqual(url.scheme, "https", engine.title)
             XCTAssertTrue(url.absoluteString.contains("caf%C3%A9%20cr%C3%A8me"), url.absoluteString)
         }
-        XCTAssertEqual(EngineSuggest.url(for: "a&b", engine: .google)?.absoluteString,
-                       "https://suggestqueries.google.com/complete/search?client=firefox&q=a%26b")
-        XCTAssertEqual(EngineSuggest.url(for: "x y", engine: .qwant)?.absoluteString,
-                       "https://api.qwant.com/api/suggest/?q=x%20y&client=opensearch")
+        XCTAssertEqual(
+            EngineSuggest.url(for: "a&b", engine: .google)?.absoluteString,
+            "https://suggestqueries.google.com/complete/search?client=firefox&q=a%26b"
+        )
+        XCTAssertEqual(
+            EngineSuggest.url(for: "x y", engine: .qwant)?.absoluteString,
+            "https://api.qwant.com/api/suggest/?q=x%20y&client=opensearch"
+        )
     }
 
     func testACustomEngineCanBeGivenItsOwnAddress() throws {
         XCTAssertNil(EngineSuggest.endpoint(for: .custom), "none unless given")
         XCTAssertNil(EngineSuggest.endpoint(for: .custom, custom: "  "))
-        for bad in ["http://suggest.example/?q=%s", "ftp://suggest.example/?q=%s", "file:///tmp/%s",
-                    "https://suggest.example/", "not a url", "javascript://alert(%s)"] {
+        for bad in [
+            "http://suggest.example/?q=%s",
+            "ftp://suggest.example/?q=%s",
+            "file:///tmp/%s",
+            "https://suggest.example/",
+            "not a url",
+            "javascript://alert(%s)",
+        ] {
             XCTAssertNil(EngineSuggest.endpoint(for: .custom, custom: bad), bad)
             XCTAssertNil(EngineSuggest.url(for: "a", engine: .custom, custom: bad), bad)
         }
@@ -73,10 +94,14 @@ final class EngineSuggestTests: XCTestCase {
         XCTAssertEqual(url.host(), "suggest.example")
         XCTAssertTrue(url.absoluteString.contains("caf%C3%A9%20cr%C3%A8me"), url.absoluteString)
         // As they come from another browser, or typed without a scheme.
-        XCTAssertEqual(EngineSuggest.endpoint(for: .custom, custom: "https://x.example/?q={searchTerms}"),
-                       "https://x.example/?q=%s")
-        XCTAssertEqual(EngineSuggest.endpoint(for: .custom, custom: "x.example/?q=%s"),
-                       "https://x.example/?q=%s")
+        XCTAssertEqual(
+            EngineSuggest.endpoint(for: .custom, custom: "https://x.example/?q={searchTerms}"),
+            "https://x.example/?q=%s"
+        )
+        XCTAssertEqual(
+            EngineSuggest.endpoint(for: .custom, custom: "x.example/?q=%s"),
+            "https://x.example/?q=%s"
+        )
         // Only a test run may ask this Mac's fake engine over http.
         XCTAssertNotNil(EngineSuggest.url(for: "a", engine: .custom, custom: "http://127.0.0.1:9/s?q=%s"))
         XCTAssertNil(EngineSuggest.url(for: "a", engine: .custom, custom: "http://suggest.example/?q=%s"))
@@ -93,34 +118,76 @@ final class EngineSuggestTests: XCTestCase {
     // MARK: - what may leave the Mac
 
     func testPlainWordsAreSent() {
-        for words in ["coffee", "coffee shop near me", "café crème", "iphone 15 pro", "how to tie a tie",
-                      "what is node.js", "c++ tutorial", "東京 天気", "re: meeting notes", "10:30 train"] {
+        for words in [
+            "coffee",
+            "coffee shop near me",
+            "café crème",
+            "iphone 15 pro",
+            "how to tie a tie",
+            "what is node.js",
+            "c++ tutorial",
+            "東京 天気",
+            "re: meeting notes",
+            "10:30 train",
+        ] {
             XCTAssertTrue(EngineSuggest.sendable(words), words)
         }
     }
 
     func testAddressesAreNeverSent() {
-        for address in ["https://example.com", "http://x", "example.com", "www.apple.com/mac", "localhost",
-                        "localhost:3000", "127.0.0.1", "192.168.1.1:8080", "[::1]:3000", "mailto:me@x.com",
-                        "javascript:alert(1)", "about:blank", "data:text/html,x", "file:///etc/hosts",
-                        "node.js", "a/b", "foo.bar", "ftp://files", "chrome-extension://abc"] {
+        for address in [
+            "https://example.com",
+            "http://x",
+            "example.com",
+            "www.apple.com/mac",
+            "localhost",
+            "localhost:3000",
+            "127.0.0.1",
+            "192.168.1.1:8080",
+            "[::1]:3000",
+            "mailto:me@x.com",
+            "javascript:alert(1)",
+            "about:blank",
+            "data:text/html,x",
+            "file:///etc/hosts",
+            "node.js",
+            "a/b",
+            "foo.bar",
+            "ftp://files",
+            "chrome-extension://abc",
+        ] {
             XCTAssertFalse(EngineSuggest.sendable(address), address)
         }
     }
 
     func testPathsAreNeverSent() {
-        for path in ["/Users/drice/Documents/taxes.pdf", "~/Desktop", "./build.sh", "../secret",
-                     "C:\\Users\\x", "src/main.swift"] {
+        for path in [
+            "/Users/drice/Documents/taxes.pdf",
+            "~/Desktop",
+            "./build.sh",
+            "../secret",
+            "C:\\Users\\x",
+            "src/main.swift",
+        ] {
             XCTAssertFalse(EngineSuggest.sendable(path), path)
         }
     }
 
     func testSecretsAndPersonalDetailsAreNeverSent() {
-        for secret in ["hunter2hunter2x", "sk-proj-4f9aX2kQ7", fakeToken,
-                       "AKIAIOSFODNN7EXAMPLE", "correcthorsebatterystaplecorrecthorse",
-                       "4111111111111111", "4111-1111-1111-1111", "my password is Tr0ub4dor&3xyzzy",
-                       "drice@officecommun.com", "write to me@example.org", "line one\nline two",
-                       String(repeating: "word ", count: 17)] {
+        for secret in [
+            "hunter2hunter2x",
+            "sk-proj-4f9aX2kQ7",
+            fakeToken,
+            "AKIAIOSFODNN7EXAMPLE",
+            "correcthorsebatterystaplecorrecthorse",
+            "4111111111111111",
+            "4111-1111-1111-1111",
+            "my password is Tr0ub4dor&3xyzzy",
+            "drice@officecommun.com",
+            "write to me@example.org",
+            "line one\nline two",
+            String(repeating: "word ", count: 17),
+        ] {
             XCTAssertFalse(EngineSuggest.sendable(secret), secret)
         }
     }
@@ -152,8 +219,11 @@ final class EngineSuggestTests: XCTestCase {
         browser.prefs.engine = .custom
         XCTAssertNil(browser.engineQuestion(for: "coffee"), "a custom engine has nowhere to ask until given one")
         browser.prefs.customSuggest = "https://suggest.example/?q=%s"
-        XCTAssertEqual(browser.engineQuestion(for: "coffee")?.host(), "suggest.example",
-                       "a custom engine given an address is asked")
+        XCTAssertEqual(
+            browser.engineQuestion(for: "coffee")?.host(),
+            "suggest.example",
+            "a custom engine given an address is asked"
+        )
         browser.prefs.customSuggest = ""
         browser.prefs.engine = .duckduckgo
 
@@ -192,10 +262,17 @@ final class EngineSuggestTests: XCTestCase {
         browser.prefs.engine = .google
         browser.prefs.engineSuggests = true
         browser.siteChip = google
-        XCTAssertEqual(try XCTUnwrap(browser.engineQuestion(for: "coffee")).host(), "suggestqueries.google.com",
-                       "Google in the field, and Google is yours: asked")
+        XCTAssertEqual(
+            try XCTUnwrap(browser.engineQuestion(for: "coffee")).host(),
+            "suggestqueries.google.com",
+            "Google in the field, and Google is yours: asked"
+        )
         XCTAssertNotNil(browser.engineQuestion(for: "yt cats"), "after a chip, a shortcut's word is only words")
-        browser.siteChip = SearchSite(name: "Reddit", host: "reddit.com", template: "https://www.reddit.com/search/?q=%s")
+        browser.siteChip = SearchSite(
+            name: "Reddit",
+            host: "reddit.com",
+            template: "https://www.reddit.com/search/?q=%s"
+        )
         XCTAssertNil(browser.engineQuestion(for: "coffee"), "words typed to Reddit never go to the engine")
         browser.prefs.engine = .duckduckgo
         browser.siteChip = google
@@ -219,17 +296,36 @@ final class EngineSuggestTests: XCTestCase {
             trace("https://evil.example/search/?q=naruto%20elsewhere"),
             trace("https://www.reddit.com/search/?q=naruto"),
         ]
-        XCTAssertEqual(SiteSearch.pastSearches(on: reddit, in: traces),
-                       ["naruto ending", "naruto vs one piece", "boruto", "naruto"],
-                       "Reddit's own search only, each once, newest first; a subreddit's or another site's isn't")
-        XCTAssertEqual(SiteSearch.words(in: URL(string: "https://www.google.com/search?q=naruto+shippuden&sca_esv=1")!,
-                                        searchedOn: SearchSite(name: "Google", host: "google.com",
-                                                               template: "https://www.google.com/search?q=%s")),
-                       "naruto shippuden", "a page's other parameters don't matter")
+        XCTAssertEqual(
+            SiteSearch.pastSearches(on: reddit, in: traces),
+            ["naruto ending", "naruto vs one piece", "boruto", "naruto"],
+            "Reddit's own search only, each once, newest first; a subreddit's or another site's isn't"
+        )
+        XCTAssertEqual(
+            SiteSearch.words(
+                in: URL(string: "https://www.google.com/search?q=naruto+shippuden&sca_esv=1")!,
+                searchedOn: SearchSite(
+                    name: "Google",
+                    host: "google.com",
+                    template: "https://www.google.com/search?q=%s"
+                )
+            ),
+            "naruto shippuden",
+            "a page's other parameters don't matter"
+        )
         XCTAssertNil(SiteSearch.words(in: URL(string: "https://www.reddit.com/r/Naruto/")!, searchedOn: reddit))
-        let spotify = SearchSite(name: "Spotify", host: "open.spotify.com", template: "https://open.spotify.com/search/%s")
-        XCTAssertEqual(SiteSearch.pastSearches(on: spotify, in: [trace("https://open.spotify.com/search/daft%20punk"),
-                                                                   trace("https://open.spotify.com/search/daft%20punk/albums")]),
-                       ["daft punk"], "words at the end of the path, and only there")
+        let spotify = SearchSite(
+            name: "Spotify",
+            host: "open.spotify.com",
+            template: "https://open.spotify.com/search/%s"
+        )
+        XCTAssertEqual(
+            SiteSearch.pastSearches(on: spotify, in: [
+                trace("https://open.spotify.com/search/daft%20punk"),
+                trace("https://open.spotify.com/search/daft%20punk/albums"),
+            ]),
+            ["daft punk"],
+            "words at the end of the path, and only there"
+        )
     }
 }

@@ -99,8 +99,9 @@ final class SiteStyles: ObservableObject {
     /// A JavaScript string literal: JSON's, with the two line separators and
     /// `<` spelled out as well.
     static func literal(_ text: String) -> String {
-        guard let data = try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]),
-              let json = String(data: data, encoding: .utf8)
+        guard
+            let data = try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]),
+            let json = String(data: data, encoding: .utf8)
         else { return "\"\"" }
         return json
             .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
@@ -111,8 +112,9 @@ final class SiteStyles: ObservableObject {
     // MARK: - the file
 
     private func load() {
-        guard let data = try? Data(contentsOf: file),
-              let stored = try? JSONDecoder().decode([String: String].self, from: data)
+        guard
+            let data = try? Data(contentsOf: file),
+            let stored = try? JSONDecoder().decode([String: String].self, from: data)
         else { return }
         byHost = stored
     }
@@ -133,9 +135,12 @@ final class SiteStyles: ObservableObject {
     /// Now rather than in a moment, for a test.
     func writeNow() { Self.write(byHost, to: file) }
 
-    nonisolated private static func write(_ styles: [String: String], to file: URL) {
+    private nonisolated static func write(_ styles: [String: String], to file: URL) {
         guard let data = try? JSONEncoder().encode(styles) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try? data.write(to: file, options: .atomic)
     }
 }
@@ -176,16 +181,20 @@ struct StylePanel: View {
     /// its title and its foot.
     static func most(in room: CGSize?) -> CGSize {
         guard let room, room.width > 0, room.height > 0 else { return CGSize(width: 1200, height: 900) }
-        return CGSize(width: max(least.width, room.width - 28),
-                      height: max(least.height, room.height - Metrics.strip - 8 - 14 - 150))
+        return CGSize(
+            width: max(least.width, room.width - 28),
+            height: max(least.height, room.height - Metrics.strip - 8 - 14 - 150)
+        )
     }
 
     /// `from` pulled by `moved` at the corner under the card's left edge:
     /// left and down make it larger.
     static func pulled(_ from: CGSize, by moved: CGSize, room: CGSize?) -> CGSize {
         let most = most(in: room)
-        return CGSize(width: min(max(from.width - moved.width, least.width), most.width),
-                      height: min(max(from.height + moved.height, least.height), most.height))
+        return CGSize(
+            width: min(max(from.width - moved.width, least.width), most.width),
+            height: min(max(from.height + moved.height, least.height), most.height)
+        )
     }
 
     private var room: CGSize? { browser.window?.contentView?.bounds.size }

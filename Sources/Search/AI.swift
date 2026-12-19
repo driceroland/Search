@@ -117,10 +117,12 @@ enum AIKeys {
     private static func account(_ provider: AIProvider) -> String { "\(provider.rawValue)@\(provider.host)" }
 
     private static func query(_ provider: AIProvider) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecUseDataProtectionKeychain as String: true,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: account(provider)]
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecUseDataProtectionKeychain as String: true,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account(provider),
+        ]
     }
 
     /// Whether a key can be kept at all by this copy of Search.
@@ -160,7 +162,9 @@ enum AIKeys {
         asked[kSecReturnData as String] = true
         asked[kSecMatchLimit as String] = kSecMatchLimitOne
         var found: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+        guard
+            SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+            let data = found as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -170,14 +174,17 @@ enum AIKeys {
         var asked = query(provider)
         asked[kSecReturnAttributes as String] = true
         var found: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
-              let attributes = found as? [String: Any]
+        guard
+            SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+            let attributes = found as? [String: Any]
         else { return nil }
         return "••••" + (attributes[kSecAttrComment as String] as? String ?? "")
     }
 
     static func forget(_ provider: AIProvider) {
-        if Store.testing { rehearsal[account(provider)] = nil; return }
+        if Store.testing { rehearsal[account(provider)] = nil
+            return
+        }
         SecItemDelete(query(provider) as CFDictionary)
     }
 

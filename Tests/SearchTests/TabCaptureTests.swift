@@ -93,7 +93,8 @@ final class TabCaptureTests: XCTestCase {
         XCTAssertNotEqual(privateCamera, .none)
         browser.setSitePermission(false, kind: .camera, origin: "http://localhost")
         try await waitUntil("camera stops") { web.cameraCaptureState == .none }
-        let videoState = try await web.evaluateJavaScript("window.captureStream.getVideoTracks()[0].readyState") as? String
+        let videoState = try await web
+            .evaluateJavaScript("window.captureStream.getVideoTracks()[0].readyState") as? String
         XCTAssertEqual(videoState, "ended")
         XCTAssertEqual(web.microphoneCaptureState, microphone)
         XCTAssertEqual(otherWeb.cameraCaptureState, otherCamera)
@@ -113,9 +114,12 @@ final class TabCaptureTests: XCTestCase {
         XCTAssertNotEqual(firstWeb.microphoneCaptureState, .none)
         XCTAssertNotEqual(secondWeb.microphoneCaptureState, .none)
         browser.setSitePermission(false, kind: .microphone, origin: "http://localhost")
-        try await waitUntil("microphones stop") { firstWeb.microphoneCaptureState == .none && secondWeb.microphoneCaptureState == .none }
+        try await waitUntil("microphones stop") {
+            firstWeb.microphoneCaptureState == .none && secondWeb.microphoneCaptureState == .none
+        }
         for web in [firstWeb, secondWeb] {
-            let audioState = try await web.evaluateJavaScript("window.captureStream.getAudioTracks()[0].readyState") as? String
+            let audioState = try await web
+                .evaluateJavaScript("window.captureStream.getAudioTracks()[0].readyState") as? String
             XCTAssertEqual(audioState, "ended")
         }
         XCTAssertEqual(firstWeb.cameraCaptureState, firstCamera)
@@ -143,9 +147,9 @@ final class TabCaptureTests: XCTestCase {
         XCTAssertEqual(before, ["prompt", "prompt"])
         XCTAssertEqual(namedBefore, [false])
         let tracks = try await run(web, """
-            navigator.mediaDevices.getUserMedia({video: true, audio: true})
-              .then(s => { window.captureStream = s; return [s.getTracks().length]; })
-            """)
+        navigator.mediaDevices.getUserMedia({video: true, audio: true})
+          .then(s => { window.captureStream = s; return [s.getTracks().length]; })
+        """)
         XCTAssertEqual(tracks, [2])
         let after = try await run(web, Self.states), namedAfter = try await run(web, Self.named)
         XCTAssertEqual(after, ["granted", "granted"])
@@ -201,8 +205,8 @@ final class TabCaptureTests: XCTestCase {
         let before = try await run(web, Self.states)
         XCTAssertFalse(before.contains("granted"))
         let result = try await run(web, """
-            navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(() => ['started'], e => [e.name])
-            """)
+        navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(() => ['started'], e => [e.name])
+        """)
         XCTAssertEqual(result, ["NotAllowedError"])
         XCTAssertEqual(web.cameraCaptureState, .none)
         XCTAssertEqual(web.microphoneCaptureState, .none)
@@ -213,8 +217,8 @@ final class TabCaptureTests: XCTestCase {
 
     private static let states = "Promise.all(['camera', 'microphone'].map(n => navigator.permissions.query({name: n}).then(p => p.state)))"
     private static let named = """
-        navigator.mediaDevices.enumerateDevices().then(l => [l.some(d => d.kind !== 'audiooutput' && d.label !== '' && d.deviceId !== '')])
-        """
+    navigator.mediaDevices.enumerateDevices().then(l => [l.some(d => d.kind !== 'audiooutput' && d.label !== '' && d.deviceId !== '')])
+    """
 
     /// A page of `origin` in a tab answered by the browser itself.
     private func page(shy: Bool, origin: String) async throws -> WKWebView {
@@ -227,8 +231,12 @@ final class TabCaptureTests: XCTestCase {
         browser.insert(tab, at: browser.tabs.count)
         let web = tab.web
         web.uiDelegate = browser
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = web
         window.orderBack(nil)
@@ -242,16 +250,22 @@ final class TabCaptureTests: XCTestCase {
     /// A promise's result, read back once settled.
     private func run(_ web: WKWebView, _ promise: String) async throws -> [AnyHashable] {
         _ = try await web.evaluateJavaScript("""
-            window.__r = null;
-            Promise.resolve(\(promise)).then(v => { window.__r = JSON.stringify(v); }, e => { window.__r = JSON.stringify(['error ' + e.name]); });
-            void 0;
-            """)
-        try await waitUntil("promise settles") { try await web.evaluateJavaScript("window.__r !== null") as? Bool == true }
+        window.__r = null;
+        Promise.resolve(\(promise)).then(v => { window.__r = JSON.stringify(v); }, e => { window.__r = JSON.stringify(['error ' + e.name]); });
+        void 0;
+        """)
+        try await waitUntil("promise settles") {
+            try await web.evaluateJavaScript("window.__r !== null") as? Bool == true
+        }
         let text = try await web.evaluateJavaScript("window.__r") as? String ?? "[]"
         return try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [AnyHashable] ?? []
     }
 
-    private func capture(shy: Bool = true, origin: String = "http://localhost", owner: Browser? = nil) async throws -> Tab {
+    private func capture(
+        shy: Bool = true,
+        origin: String = "http://localhost",
+        owner: Browser? = nil
+    ) async throws -> Tab {
         let configuration = Web.configuration(shy: shy)
         // Refuse to use real hardware if WebKit removes its mock-device seam.
         guard configuration.preferences.responds(to: NSSelectorFromString("_setMockCaptureDevicesEnabled:")) else {
@@ -263,8 +277,12 @@ final class TabCaptureTests: XCTestCase {
         targetBrowser.insert(tab, at: targetBrowser.tabs.count)
         let web = tab.web
         web.uiDelegate = permission
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = web
         XCTAssertFalse(Bench.onScreen(window))
@@ -274,15 +292,19 @@ final class TabCaptureTests: XCTestCase {
         web.loadHTMLString("<title>Capture fixture</title>", baseURL: URL(string: origin))
         try await waitUntil("load") { web.title == "Capture fixture" && !web.isLoading }
         _ = try await web.evaluateJavaScript("""
-            window.captureResult = 'pending';
-            navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(stream => {
-                window.captureStream = stream;
-                window.captureResult = 'started';
-            }, error => { window.captureResult = error.name; });
-            void 0;
-            """)
-        try await waitUntil("capture starts") { web.cameraCaptureState == .active && web.microphoneCaptureState == .active }
-        try await waitUntil("stream returned") { try await web.evaluateJavaScript("window.captureResult !== 'pending'") as? Bool == true }
+        window.captureResult = 'pending';
+        navigator.mediaDevices.getUserMedia({video: true, audio: true}).then(stream => {
+            window.captureStream = stream;
+            window.captureResult = 'started';
+        }, error => { window.captureResult = error.name; });
+        void 0;
+        """)
+        try await waitUntil("capture starts") {
+            web.cameraCaptureState == .active && web.microphoneCaptureState == .active
+        }
+        try await waitUntil("stream returned") {
+            try await web.evaluateJavaScript("window.captureResult !== 'pending'") as? Bool == true
+        }
         let result = try await web.evaluateJavaScript("window.captureResult") as? String
         XCTAssertEqual(result, "started")
         return tab
@@ -296,7 +318,8 @@ final class TabCaptureTests: XCTestCase {
         // left to ask about, and that is the capture ended too.
         let states: [String]?
         do {
-            states = try await web.evaluateJavaScript("window.captureStream.getTracks().map(track => track.readyState)") as? [String]
+            states = try await web
+                .evaluateJavaScript("window.captureStream.getTracks().map(track => track.readyState)") as? [String]
         } catch where Web.closed(web) {
             return
         }
@@ -308,7 +331,11 @@ final class TabCaptureTests: XCTestCase {
         while try await condition() == false {
             guard Date() < deadline else {
                 XCTFail("Timed out: \(description)")
-                throw NSError(domain: "TabCaptureTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for WebKit capture state"])
+                throw NSError(
+                    domain: "TabCaptureTests",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for WebKit capture state"]
+                )
             }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -317,9 +344,13 @@ final class TabCaptureTests: XCTestCase {
 
 @MainActor
 private final class CapturePermission: NSObject, WKUIDelegate {
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
         decisionHandler(.grant)
     }
 }

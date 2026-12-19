@@ -19,12 +19,17 @@ final class ExtensionNativePermissionTests: XCTestCase {
     /// An extension installed as Search installs one: prepared, which writes
     /// the shim in and nativeMessaging into its manifest, then read by WebKit
     /// from the package that leaves.
-    private func installed(permissions: [String], optional: [String]) async throws -> (String, URL, WKWebExtensionContext) {
+    private func installed(
+        permissions: [String],
+        optional: [String]
+    ) async throws -> (String, URL, WKWebExtensionContext) {
         let id = "probe-\(UUID().uuidString)"
         let folder = Extensions.folder(for: id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Native probe", "version": "1",
+            "manifest_version": 3,
+            "name": "Native probe",
+            "version": "1",
             "background": ["service_worker": "bg.js"],
         ]
         if !permissions.isEmpty { manifest["permissions"] = permissions }
@@ -67,10 +72,12 @@ final class ExtensionNativePermissionTests: XCTestCase {
 
         XCTAssertTrue(context.webExtension.requestedPermissions.contains(.nativeMessaging))
         XCTAssertFalse(context.webExtension.optionalPermissions.contains(.nativeMessaging))
-        let added = (try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String]
+        let added = (try? JSONSerialization
+            .jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String]
         XCTAssertEqual(added, ["nativeMessaging"])
         // The extension's own word for it, which prepare never touches.
-        let manifest = (try? JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent("manifest.json")))) as? [String: Any]
+        let manifest = (try? JSONSerialization
+            .jsonObject(with: Data(contentsOf: folder.appendingPathComponent("manifest.json")))) as? [String: Any]
         XCTAssertEqual(manifest?["optional_permissions"] as? [String], ["nativeMessaging"])
     }
 

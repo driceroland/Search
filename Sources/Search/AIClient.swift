@@ -68,8 +68,11 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// Where a provider's requests may go: its own host, over https, or
     /// this Mac over plain http for the apps that run on it.
     static func allowed(_ url: URL, for provider: AIProvider) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(),
-              url.user == nil, url.password == nil
+        guard
+            let scheme = url.scheme?.lowercased(),
+            let host = url.host()?.lowercased(),
+            url.user == nil,
+            url.password == nil
         else { return false }
         let loopback = host == "127.0.0.1" || host == "::1" || host == "localhost"
         if provider.isLocal || (Store.testing && AIProvider.mock != nil) {
@@ -81,8 +84,13 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// A key is sent only by these, and only to the provider's own host.
     /// A redirect — to the same host or not — is refused rather than
     /// followed with the key still on the request.
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         completionHandler(nil)
     }
 
@@ -90,8 +98,13 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 
     /// The answer to `messages`, a piece at a time. `system` says what the
     /// model is for and how to treat the page (see AIPage.system).
-    func stream(_ provider: AIProvider, model: String, system: String, messages: [AIMessage],
-                key: String?) -> AsyncThrowingStream<String, Error> {
+    func stream(
+        _ provider: AIProvider,
+        model: String,
+        system: String,
+        messages: [AIMessage],
+        key: String?
+    ) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -115,7 +128,8 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
                         guard line.hasPrefix("data:") else { continue }
                         let data = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                         if data == "[DONE]" { break }
-                        guard let json = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any] else { continue }
+                        guard let json = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
+                        else { continue }
                         if let failure = Self.failure(json, event: event, hiding: key) { throw failure }
                         if let piece = Self.piece(provider.wire, json), !piece.isEmpty { continuation.yield(piece) }
                     }
@@ -140,16 +154,25 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     /// The request as the provider wants it, with the key in a header — never
     /// in the address, which ends up in errors and logs — and only once the
     /// address is known to be the provider's own.
-    static func request(_ provider: AIProvider, model: String, system: String, messages: [AIMessage],
-                        key: String?) throws -> URLRequest {
+    static func request(
+        _ provider: AIProvider,
+        model: String,
+        system: String,
+        messages: [AIMessage],
+        key: String?
+    ) throws -> URLRequest {
         let url: URL
         var body: [String: Any]
         switch provider.wire {
         case .openAI:
             url = provider.base.appendingPathComponent("chat/completions")
             body = [
-                "model": model, "stream": true,
-                "messages": [["role": "system", "content": system]] + messages.map { ["role": $0.role.rawValue, "content": $0.text] },
+                "model": model,
+                "stream": true,
+                "messages": [["role": "system", "content": system]] + messages.map { [
+                    "role": $0.role.rawValue,
+                    "content": $0.text,
+                ] },
             ]
             // Only providers that keep nothing of the request.
             if provider == .openRouter { body["provider"] = ["zdr": true] }
@@ -159,19 +182,30 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         case .anthropic:
             url = provider.base.appendingPathComponent("messages")
             body = [
-                "model": model, "stream": true, "max_tokens": 2048, "system": system,
+                "model": model,
+                "stream": true,
+                "max_tokens": 2048,
+                "system": system,
                 "messages": messages.map { ["role": $0.role.rawValue, "content": $0.text] },
             ]
         case .gemini:
             // The model's name is part of the path; nothing of the key is.
-            let name = model.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._"))) ?? ""
-            var parts = URLComponents(url: provider.base.appendingPathComponent("models/\(name):streamGenerateContent"), resolvingAgainstBaseURL: false)
+            let name = model
+                .addingPercentEncoding(
+                    withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._"))
+                ) ??
+                ""
+            var parts = URLComponents(
+                url: provider.base.appendingPathComponent("models/\(name):streamGenerateContent"),
+                resolvingAgainstBaseURL: false
+            )
             parts?.queryItems = [URLQueryItem(name: "alt", value: "sse")]
             guard let made = parts?.url else { throw AIError.refusedHost }
             url = made
             body = [
                 "systemInstruction": ["parts": [["text": system]]],
-                "contents": messages.map { ["role": $0.role == .user ? "user" : "model", "parts": [["text": $0.text]]] },
+                "contents": messages
+                    .map { ["role": $0.role == .user ? "user" : "model", "parts": [["text": $0.text]]] },
                 "generationConfig": ["maxOutputTokens": 2048],
             ]
         }
@@ -204,7 +238,11 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"])
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "code": code,
+            "code_verifier": verifier,
+            "code_challenge_method": "S256",
+        ])
         let data: Data, response: URLResponse
         do {
             (data, response) = try await session.data(for: request, delegate: self)
@@ -212,9 +250,14 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             throw AIError.unreachable(Self.reason(error, .openRouter))
         }
         guard let http = response as? HTTPURLResponse else { throw AIError.unreadable }
-        guard (200..<300).contains(http.statusCode) else { throw AIError.http(http.statusCode, Self.said(data, hiding: nil)) }
-        guard let key = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["key"] as? String,
-              !key.isEmpty, key.count < 400
+        guard (200..<300).contains(http.statusCode) else { throw AIError.http(
+            http.statusCode,
+            Self.said(data, hiding: nil)
+        ) }
+        guard
+            let key = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["key"] as? String,
+            !key.isEmpty,
+            key.count < 400
         else { throw AIError.unreadable }
         return key
     }
@@ -230,14 +273,20 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         guard Self.allowed(url, for: provider) else { return [] }
         var request = URLRequest(url: url)
         request.timeoutInterval = 2
-        guard let (data, response) = try? await session.data(for: request, delegate: self),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard
+            let (data, response) = try? await session.data(for: request, delegate: self),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [] }
         if provider == .ollama {
             return (json["models"] as? [[String: Any]] ?? []).compactMap { model in
-                guard let name = model["name"] as? String, model["remote_host"] == nil, model["remote_model"] == nil,
-                      !name.hasSuffix("-cloud"), !name.contains(":cloud"), !name.contains("-cloud:")
+                guard
+                    let name = model["name"] as? String,
+                    model["remote_host"] == nil,
+                    model["remote_model"] == nil,
+                    !name.hasSuffix("-cloud"),
+                    !name.contains(":cloud"),
+                    !name.contains("-cloud:")
                 else { return nil }
                 return name
             }
@@ -254,8 +303,10 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             let choice = (json["choices"] as? [[String: Any]])?.first
             return (choice?["delta"] as? [String: Any])?["content"] as? String
         case .anthropic:
-            guard json["type"] as? String == "content_block_delta",
-                  let delta = json["delta"] as? [String: Any], delta["type"] as? String == "text_delta"
+            guard
+                json["type"] as? String == "content_block_delta",
+                let delta = json["delta"] as? [String: Any],
+                delta["type"] as? String == "text_delta"
             else { return nil }
             return delta["text"] as? String
         case .gemini:
@@ -281,7 +332,8 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         var message = ""
         if let object = json as? [String: Any] {
             let error = object["error"]
-            message = (error as? [String: Any])?["message"] as? String ?? (error as? String) ?? (object["message"] as? String) ?? ""
+            message = (error as? [String: Any])?["message"] as? String ?? (error as? String) ??
+                (object["message"] as? String) ?? ""
         } else if let list = json as? [[String: Any]], let first = list.first?["error"] as? [String: Any] {
             message = first["message"] as? String ?? ""
         }
@@ -297,7 +349,12 @@ final class AIClient: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
             text = text.replacingOccurrences(of: String(key.prefix(8)), with: "••••")
             text = text.replacingOccurrences(of: String(key.suffix(4)), with: "••••")
         }
-        let shapes = [#"sk-[A-Za-z0-9_\-*.]{6,}"#, #"AIza[A-Za-z0-9_\-]{10,}"#, #"AQ\.[A-Za-z0-9_\-]{10,}"#, #"gsk_[A-Za-z0-9]{10,}"#]
+        let shapes = [
+            #"sk-[A-Za-z0-9_\-*.]{6,}"#,
+            #"AIza[A-Za-z0-9_\-]{10,}"#,
+            #"AQ\.[A-Za-z0-9_\-]{10,}"#,
+            #"gsk_[A-Za-z0-9]{10,}"#,
+        ]
         for shape in shapes {
             text = text.replacingOccurrences(of: shape, with: "••••", options: .regularExpression)
         }

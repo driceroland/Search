@@ -59,7 +59,9 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     public func shutdown() {
         for session in sessions.values {
             session.end()
-            if let web = session.web { host?.rearm(web); host?.keepAwake(false, webView: web) }
+            if let web = session.web { host?.rearm(web)
+                host?.keepAwake(false, webView: web)
+            }
         }
         sessions.removeAll()
         docks.removeAll()
@@ -118,7 +120,9 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         let id = ObjectIdentifier(webView)
         guard let session = sessions[id], session.panel != nil else { return nil }
         if let made = docks[id] { return made }
-        let view = NSHostingView(rootView: DevToolsDock(session: session) { [weak self] in self?.close(webView: webView) })
+        let view = NSHostingView(rootView: DevToolsDock(session: session) { [weak self] in
+            self?.close(webView: webView)
+        })
         docks[id] = view
         return view
     }
@@ -154,8 +158,12 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         host?.invalidate()
     }
 
-    public func perform(_ command: String, arguments: [String: Any], webView: WKWebView?,
-                        completion: @escaping ([String: Any]) -> Void) {
+    public func perform(
+        _ command: String,
+        arguments: [String: Any],
+        webView: WKWebView?,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
         Automation.perform(command, arguments, webView, plugin: self, completion: completion)
     }
 }
@@ -166,8 +174,13 @@ public final class LitePlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 /// the bench use. Every answer is a property list.
 @MainActor
 enum Automation {
-    static func perform(_ command: String, _ arguments: [String: Any], _ web: WKWebView?, plugin: LitePlugin,
-                        completion: @escaping ([String: Any]) -> Void) {
+    static func perform(
+        _ command: String,
+        _ arguments: [String: Any],
+        _ web: WKWebView?,
+        plugin: LitePlugin,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
         guard let web else { return completion(["error": "no page"]) }
         func session() -> DevToolsSession? { plugin.session(web) }
         switch command {
@@ -181,7 +194,9 @@ enum Automation {
             guard let model = session()?.lighthouse else { return completion(["error": "Lighthouse isn't open"]) }
             if let mode = (arguments["mode"] as? String).flatMap(LighthouseMode.init) { model.mode = mode }
             if let form = (arguments["form"] as? String).flatMap(LighthouseFormFactor.init) { model.form = form }
-            if let wanted = arguments["categories"] as? [String] { model.categories = Set(wanted.compactMap(LighthouseCategory.init)) }
+            if let wanted = arguments["categories"] as? [String] {
+                model.categories = Set(wanted.compactMap(LighthouseCategory.init))
+            }
             model.run()
             Task { @MainActor in
                 while model.running { try? await Task.sleep(nanoseconds: 50_000_000) }
@@ -195,8 +210,10 @@ enum Automation {
             session()?.recorder.stop()
             completion(["steps": session()?.recorder.recording.steps.map(\.json) ?? []])
         case "recorder.steps":
-            completion(["steps": session()?.recorder.recording.steps.map(\.json) ?? [],
-                        "recording": session()?.recorder.state == .recording])
+            completion([
+                "steps": session()?.recorder.recording.steps.map(\.json) ?? [],
+                "recording": session()?.recorder.state == .recording,
+            ])
         case "recorder.import":
             guard let recorder = session()?.recorder else { return completion(["error": "Recorder isn't open"]) }
             recorder.load((arguments["json"] as? String).map { Data($0.utf8) })
@@ -217,8 +234,12 @@ enum Automation {
             device.set(arguments)
             completion(["on": device.on, "width": device.size.width, "height": device.size.height])
         case "state":
-            completion(["open": plugin.isOpen(webView: web), "scripts": plugin.scripts(webView: web).count,
-                        "panel": session()?.panel?.rawValue ?? "", "device": session()?.device.on ?? false])
+            completion([
+                "open": plugin.isOpen(webView: web),
+                "scripts": plugin.scripts(webView: web).count,
+                "panel": session()?.panel?.rawValue ?? "",
+                "device": session()?.device.on ?? false,
+            ])
         default:
             completion(["error": "unknown command"])
         }

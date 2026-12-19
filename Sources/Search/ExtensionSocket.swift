@@ -95,13 +95,18 @@ enum ExtensionSocket {
                 // only answered.
                 post(["ready": true])
                 guard task == nil, !ended else { return }
-                start(address, protocols: message["protocols"] as? [String] ?? [], userAgent: message["userAgent"] as? String)
+                start(
+                    address,
+                    protocols: message["protocols"] as? [String] ?? [],
+                    userAgent: message["userAgent"] as? String
+                )
             } else if let text = message["send"] as? String {
                 task?.send(.string(text)) { _ in }
             } else if let encoded = message["sendBinary"] as? String, let data = Data(base64Encoded: encoded) {
                 task?.send(.data(data)) { _ in }
             } else if message["close"] != nil {
-                let code = (message["close"] as? Int).flatMap(URLSessionWebSocketTask.CloseCode.init(rawValue:)) ?? .normalClosure
+                let code = (message["close"] as? Int)
+                    .flatMap(URLSessionWebSocketTask.CloseCode.init(rawValue:)) ?? .normalClosure
                 let reason = (message["reason"] as? String).map { Data($0.utf8) }
                 // Closed before the opening arrived: a WebSocket closed while
                 // connecting fails, and this one is never started.
@@ -161,16 +166,29 @@ enum ExtensionSocket {
             onEnd?()
         }
 
-        nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol chosen: String?) {
+        nonisolated func urlSession(
+            _ session: URLSession,
+            webSocketTask: URLSessionWebSocketTask,
+            didOpenWithProtocol chosen: String?
+        ) {
             MainActor.assumeIsolated {
                 post(["opened": chosen ?? ""])
                 receive(from: webSocketTask)
             }
         }
 
-        nonisolated func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        nonisolated func urlSession(
+            _ session: URLSession,
+            webSocketTask: URLSessionWebSocketTask,
+            didCloseWith closeCode: URLSessionWebSocketTask.CloseCode,
+            reason: Data?
+        ) {
             MainActor.assumeIsolated {
-                post(["closed": closeCode.rawValue, "reason": reason.map { String(decoding: $0, as: UTF8.self) } ?? "", "clean": true])
+                post([
+                    "closed": closeCode.rawValue,
+                    "reason": reason.map { String(decoding: $0, as: UTF8.self) } ?? "",
+                    "clean": true,
+                ])
                 end(tellingPort: true)
             }
         }

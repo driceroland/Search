@@ -92,7 +92,10 @@ final class HomeBackgroundSidebarTests: XCTestCase {
     func testFindASettingFindsHomeThemeBySidebarAndTranslucent() {
         for query in ["sidebar", "behind", "translucent"] {
             let hits = SettingsIndex.find(query)
-            XCTAssertTrue(hits.contains { $0.id == "home.theme" }, "Find a setting should surface home.theme for '\(query)'")
+            XCTAssertTrue(
+                hits.contains { $0.id == "home.theme" },
+                "Find a setting should surface home.theme for '\(query)'"
+            )
         }
     }
 
@@ -103,9 +106,21 @@ final class HomeBackgroundSidebarTests: XCTestCase {
         let prefs = Shared.prefs
         let keys = ["home.theme", "home.theme.image", "home.theme.behindSidebar", "window.glass", "tabs.split"]
         let savedObjects = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        let previous = (prefs.homeTheme, prefs.homeThemeImage, prefs.homeThemeBehindSidebar, prefs.glass, prefs.splitView)
+        let previous = (
+            prefs.homeTheme,
+            prefs.homeThemeImage,
+            prefs.homeThemeBehindSidebar,
+            prefs.glass,
+            prefs.splitView
+        )
         restorePrefs = {
-            (prefs.homeTheme, prefs.homeThemeImage, prefs.homeThemeBehindSidebar, prefs.glass, prefs.splitView) = previous
+            (
+                prefs.homeTheme,
+                prefs.homeThemeImage,
+                prefs.homeThemeBehindSidebar,
+                prefs.glass,
+                prefs.splitView
+            ) = previous
             for (key, value) in savedObjects {
                 if let value { Store.settings.set(value, forKey: key) }
                 else { Store.settings.removeObject(forKey: key) }

@@ -11,9 +11,14 @@ final class FileReadRootTests: XCTestCase {
     override func setUpWithError() throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent("readroot-\(UUID().uuidString)")
             .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: home.appendingPathComponent("Docs/site/a/b"),
-                                                withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: home.appendingPathComponent("Docs/link"), withDestinationURL: home)
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent("Docs/site/a/b"),
+            withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: home.appendingPathComponent("Docs/link"),
+            withDestinationURL: home
+        )
     }
 
     override func tearDownWithError() throws {
@@ -34,8 +39,10 @@ final class FileReadRootTests: XCTestCase {
     /// is Docs/site, and Docs/link/Docs is Docs, a folder directly in home.
     func testALinkToHomeIsHome() {
         let folder = home.appendingPathComponent("Docs/link/Docs/site/a")
-        XCTAssertEqual(WKWebView.readRoot(folder, home: home).path,
-                       home.appendingPathComponent("Docs/link/Docs/site").path)
+        XCTAssertEqual(
+            WKWebView.readRoot(folder, home: home).path,
+            home.appendingPathComponent("Docs/link/Docs/site").path
+        )
     }
 
     /// The home folder in another case is the home folder (APFS ignores case).

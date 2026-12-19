@@ -70,7 +70,8 @@ struct DeveloperElementsView: View {
                 case .properties:
                     DeveloperPropertiesPane(session: session, node: selected).font(DeveloperToolsStyle.code)
                 case .accessibility:
-                    DeveloperAccessibilityPane(session: session, elements: session.elements, node: selected).font(DeveloperToolsStyle.code)
+                    DeveloperAccessibilityPane(session: session, elements: session.elements, node: selected)
+                        .font(DeveloperToolsStyle.code)
                 default:
                     ScrollView { DeveloperEventListenersView(session: session) }.font(DeveloperToolsStyle.code)
                 }
@@ -120,7 +121,10 @@ struct DeveloperDOMTreeView: View {
     @AppStorage("developerTools.elements.badges.event", store: DevDefaults.store) private var eventBadges = true
     @AppStorage("developerTools.elements.badges.subgrid", store: DevDefaults.store) private var subgridBadges = true
     @AppStorage("developerTools.elements.badges.container", store: DevDefaults.store) private var containerBadges = true
-    @AppStorage("developerTools.elements.badges.scrollSnap", store: DevDefaults.store) private var scrollSnapBadges = true
+    @AppStorage(
+        "developerTools.elements.badges.scrollSnap",
+        store: DevDefaults.store
+    ) private var scrollSnapBadges = true
     @AppStorage("developerTools.elements.badges.topLayer", store: DevDefaults.store) private var topLayerBadges = true
     @AppStorage("developerTools.elements.badges.slot", store: DevDefaults.store) private var slotBadges = true
     @AppStorage("developerTools.elements.badges.anchor", store: DevDefaults.store) private var anchorBadges = true
@@ -189,7 +193,9 @@ struct DeveloperDOMTreeView: View {
             if accessibilityTree {
                 DeveloperAccessibilityTreeView(session: session)
             } else {
-                if searching { searchBar; Divider() }
+                if searching { searchBar
+                    Divider()
+                }
                 ScrollViewReader { reader in
                     // Both ways: lines too long for the panel (or, wrapped,
                     // nested too deep for it) scroll sideways rather than
@@ -200,8 +206,12 @@ struct DeveloperDOMTreeView: View {
                     .background {
                         GeometryReader { proxy in
                             Color.clear
-                                .onAppear { viewport = proxy.size.height; viewportWidth = proxy.size.width }
-                                .onChange(of: proxy.size) { _, size in viewport = size.height; viewportWidth = size.width }
+                                .onAppear { viewport = proxy.size.height
+                                    viewportWidth = proxy.size.width
+                                }
+                                .onChange(of: proxy.size) { _, size in viewport = size.height
+                                    viewportWidth = size.width
+                                }
                         }
                     }
                     .focusable()
@@ -211,7 +221,9 @@ struct DeveloperDOMTreeView: View {
                     .onChange(of: selectedInTree) { _, id in
                         // A clicked row is already on screen: scrolling it would
                         // move the row out from under a double-click.
-                        if let id, id == clicked { clicked = nil; return }
+                        if let id, id == clicked { clicked = nil
+                            return
+                        }
                         pendingScroll = id
                         scrollToPending(reader)
                     }
@@ -261,11 +273,16 @@ struct DeveloperDOMTreeView: View {
             || (row.inline != nil && editing?.node == row.node.children.first)
         if let sheet = row.sheet {
             // Not a node: none of the node rows' selection, editing or drag.
-            DeveloperAdoptedSheetRow(row: row, line: sheet.label, selected: elements.adoptedSelection?.id == row.id,
-                                     wraps: wrapLines, width: viewportWidth,
-                                     toggle: { elements.adoptedOpen.formSymmetricDifference([sheet.root]) },
-                                     select: { selectSheet(sheet) })
-                .id(row.id)
+            DeveloperAdoptedSheetRow(
+                row: row,
+                line: sheet.label,
+                selected: elements.adoptedSelection?.id == row.id,
+                wraps: wrapLines,
+                width: viewportWidth,
+                toggle: { elements.adoptedOpen.formSymmetricDifference([sheet.root]) },
+                select: { selectSheet(sheet) }
+            )
+            .id(row.id)
         } else if live {
             interactiveRow(row).id(row.id)
         } else {
@@ -278,7 +295,7 @@ struct DeveloperDOMTreeView: View {
     private func scrollToPending(_ reader: ScrollViewProxy) {
         guard let id = pendingScroll, tree.index[id] != nil else { return }
         pendingScroll = nil
-        reader.scrollTo(id)  // only as far as it takes to show it
+        reader.scrollTo(id) // only as far as it takes to show it
     }
 
     /// The panel's ⌘ keys (DeveloperElementsKeys): ⌘F and ⌘G anywhere in
@@ -295,8 +312,12 @@ struct DeveloperDOMTreeView: View {
             undo: { session.undo() },
             redo: { session.redo() },
             clipboard: { operation in
-                guard editing == nil, let id = session.selectedNode, let node = session.nodes[id],
-                      node.pseudoType == nil, [1, 3, 8].contains(node.type) else { return false }
+                guard
+                    editing == nil,
+                    let id = session.selectedNode,
+                    let node = session.nodes[id],
+                    node.pseudoType == nil,
+                    [1, 3, 8].contains(node.type) else { return false }
                 switch operation {
                 case .copy: session.copyNode(id)
                 case .cut: session.cut(id)
@@ -317,8 +338,11 @@ struct DeveloperDOMTreeView: View {
             }
             DeveloperPanelIcon(symbol: "arrow.uturn.backward", title: "Undo (⌘Z)", action: session.undo)
             DeveloperPanelIcon(symbol: "arrow.uturn.forward", title: "Redo (⇧⌘Z)", action: session.redo)
-            DeveloperPanelIcon(symbol: "arrow.turn.down.left",
-                               title: wrapLines ? "Don’t wrap lines" : "Wrap lines", active: wrapLines) {
+            DeveloperPanelIcon(
+                symbol: "arrow.turn.down.left",
+                title: wrapLines ? "Don’t wrap lines" : "Wrap lines",
+                active: wrapLines
+            ) {
                 wrapLines.toggle()
             }
             .accessibilityIdentifier("developer-elements-wrap")
@@ -326,9 +350,12 @@ struct DeveloperDOMTreeView: View {
             Spacer(minLength: 0)
             // Chrome's toggle above the tree: the page's accessibility
             // tree in the DOM tree's place, and back.
-            DeveloperPanelIcon(symbol: "accessibility",
-                               title: accessibilityTree ? "Switch to DOM tree view" : "Switch to accessibility tree view",
-                               active: accessibilityTree) {
+            DeveloperPanelIcon(
+                symbol: "accessibility",
+                title: accessibilityTree ? "Switch to DOM tree view" :
+                    "Switch to accessibility tree view",
+                active: accessibilityTree
+            ) {
                 if searching { closeSearch() }
                 accessibilityTree.toggle()
             }
@@ -463,13 +490,18 @@ struct DeveloperDOMTreeView: View {
         let line = tree.line(for: row)
         let marked = found ? DeveloperDOMTreeModel.marked(line, searchedFor) : nil
         return DeveloperDOMPlainRow(
-            row: row, line: marked ?? line, found: found && marked == nil,
-            hidden: elements.hidden.contains(row.id), layout: layoutBadge(row),
+            row: row,
+            line: marked ?? line,
+            found: found && marked == nil,
+            hidden: elements.hidden.contains(row.id),
+            layout: layoutBadge(row),
             badges: badges(for: row.node),
             pageOverlays: Self.pageOverlays(for: row.id, in: elements.pageOverlays),
             issues: issues.marks[row.id] ?? [],
             overlayShown: elements.containers.contains { $0.id == row.id && $0.showing },
-            dropTarget: dropTarget == row.id, wraps: wrapLines, width: viewportWidth,
+            dropTarget: dropTarget == row.id,
+            wraps: wrapLines,
+            width: viewportWidth,
             actions: DeveloperDOMRowActions(
                 toggle: { toggle($0) },
                 select: { clickSelect($0) },
@@ -549,9 +581,11 @@ struct DeveloperDOMTreeView: View {
                 content(row.node, inline: row.inline)
                     .font(DeveloperToolsStyle.code)
                     .lineLimit(wrapLines ? nil : 1)
-                    .developerIssueWaves(wrapLines || editing?.node == row.id ? []
-                                         : DeveloperDOMTreeModel.issueSpans(row.node, issues.marks[row.id] ?? []),
-                                         open: { issues.reveal(issue: $0) })
+                    .developerIssueWaves(
+                        wrapLines || editing?.node == row.id ? []
+                            : DeveloperDOMTreeModel.issueSpans(row.node, issues.marks[row.id] ?? []),
+                        open: { issues.reveal(issue: $0) }
+                    )
                     .frame(minHeight: Self.rowHeight)
                     .opacity(elements.hidden.contains(row.id) ? 0.5 : 1)
             }
@@ -576,9 +610,11 @@ struct DeveloperDOMTreeView: View {
     private func nodeDisclosure(_ row: Row) -> some View {
         if row.expandable {
             let open: Bool = session.expanded.contains(row.id)
-            DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
-                               title: open ? "Collapse node" : "Expand node",
-                               size: Self.rowHeight) {
+            DeveloperPanelIcon(
+                symbol: open ? "chevron.down" : "chevron.right",
+                title: open ? "Collapse node" : "Expand node",
+                size: Self.rowHeight
+            ) {
                 toggle(row.node)
             }
             .frame(width: Self.rowHeight)
@@ -614,9 +650,11 @@ struct DeveloperDOMTreeView: View {
             session.move(id, into: node.id, before: light(node.children).first)
             return
         }
-        guard !node.isExtraChild, let parent = node.parent,
-              let siblings = session.nodes[parent].map({ light($0.children) }),
-              let index = siblings.firstIndex(of: node.id) else { return }
+        guard
+            !node.isExtraChild,
+            let parent = node.parent,
+            let siblings = session.nodes[parent].map({ light($0.children) }),
+            let index = siblings.firstIndex(of: node.id) else { return }
         let before = upper ? node.id : (siblings.indices.contains(index + 1) ? siblings[index + 1] : nil)
         session.move(id, into: parent, before: before)
     }
@@ -705,17 +743,23 @@ struct DeveloperDOMTreeView: View {
                     Text(node.name).foregroundStyle(DeveloperToolsStyle.tint)
                         .onEditClick(select: { clickSelect(node.id) }) { start(.tag(node.id), node.name) }
                 }
-                ForEach(Array(stride(from: 0, to: max(0, node.attributes.count - 1), by: 2).prefix(12)), id: \.self) { index in
+                ForEach(
+                    Array(stride(from: 0, to: max(0, node.attributes.count - 1), by: 2).prefix(12)),
+                    id: \.self
+                ) { index in
                     let name = node.attributes[index], value = node.attributes[index + 1]
                     if editing == .attribute(node.id, name) {
                         Text(" ")
                         inlineField(width: 180) { session.setAttributeText(node.id, original: name, text: draft) }
                     } else {
                         (Text(" " + name).foregroundStyle(Color.secondary)
-                         + Text("=\"").foregroundStyle(Color.secondary)
-                         + Text(value).foregroundStyle(Color.purple)
-                         + Text("\"").foregroundStyle(Color.secondary))
-                            .onEditClick(select: { clickSelect(node.id) }) { start(.attribute(node.id, name), "\(name)=\"\(value)\"") }
+                            + Text("=\"").foregroundStyle(Color.secondary)
+                            + Text(value).foregroundStyle(Color.purple)
+                            + Text("\"").foregroundStyle(Color.secondary))
+                            .onEditClick(select: { clickSelect(node.id) }) { start(
+                                .attribute(node.id, name),
+                                "\(name)=\"\(value)\""
+                            ) }
                     }
                 }
                 if editing == .newAttribute(node.id) {
@@ -816,8 +860,12 @@ struct DeveloperDOMTreeView: View {
     /// The fields of an opening tag in the order Tab walks them: the tag
     /// name, each attribute shown, then a new attribute. From the new
     /// attribute, Tab opens another only once something was typed in it.
-    static func nextEdit(after edit: Edit, in node: DeveloperToolsSession.DOMNode, backwards: Bool,
-                         typedSomething: Bool) -> Edit? {
+    static func nextEdit(
+        after edit: Edit,
+        in node: DeveloperToolsSession.DOMNode,
+        backwards: Bool,
+        typedSomething: Bool
+    ) -> Edit? {
         let names = node.attributeNames.prefix(12)
         let order: [Edit] = [.tag(node.id)] + names.map { .attribute(node.id, $0) } + [.newAttribute(node.id)]
         guard let at = order.firstIndex(of: edit) else { return nil }
@@ -994,7 +1042,10 @@ struct DeveloperDOMTreeView: View {
     private func debugItems(_ node: DeveloperToolsSession.DOMNode) -> some View {
         let id: Int = node.id
         if node.type == 1 {
-            Toggle("Hide element", isOn: Binding(get: { elements.hidden.contains(id) }, set: { _ in session.toggleHidden(id) }))
+            Toggle(
+                "Hide element",
+                isOn: Binding(get: { elements.hidden.contains(id) }, set: { _ in session.toggleHidden(id) })
+            )
             Menu("Force state") {
                 ForEach(DeveloperToolsSession.PseudoState.chromium) { state in
                     Toggle(":" + state.rawValue, isOn: Binding(
@@ -1027,15 +1078,22 @@ struct DeveloperDOMTreeView: View {
             let page = Int(viewport / Self.rowHeight) - 1
             guard let next = DeveloperDOMTreeModel.target(move, from: current, count: tree.rows.count, page: page)
             else { return .ignored }
-            if let sheet = tree.rows[next].sheet { selectSheet(sheet); return .handled }
+            if let sheet = tree.rows[next].sheet { selectSheet(sheet)
+                return .handled
+            }
             let id = tree.rows[next].id
             if id != session.selectedNode { session.selectNode(id) }
             session.highlightNode(tree.rows[next].node.type == 1 ? id : nil)
             return .handled
         }
-        if let sheet = elements.adoptedSelection, sheet.index == nil, !option,
-           press.key == .leftArrow || press.key == .rightArrow {
-            if press.key == .rightArrow { elements.adoptedOpen.insert(sheet.root) } else { elements.adoptedOpen.remove(sheet.root) }
+        if
+            let sheet = elements.adoptedSelection,
+            sheet.index == nil,
+            !option,
+            press.key == .leftArrow || press.key == .rightArrow
+        {
+            if press.key == .rightArrow { elements.adoptedOpen.insert(sheet.root) }
+            else { elements.adoptedOpen.remove(sheet.root) }
             return .handled
         }
         guard let selected = session.selectedNode, let node = session.nodes[selected] else { return .ignored }
@@ -1081,9 +1139,13 @@ struct DeveloperDOMTreeView: View {
         default:
             break
         }
-        if press.characters == "h", node.type == 1, node.pseudoType == nil { session.toggleHidden(selected); return .handled }
+        if press.characters == "h", node.type == 1, node.pseudoType == nil { session.toggleHidden(selected)
+            return .handled
+        }
         // F2: Edit as HTML.
-        if press.characters == "\u{F705}" { editAsHTML(selected); return .handled }
+        if press.characters == "\u{F705}" { editAsHTML(selected)
+            return .handled
+        }
         return .ignored
     }
 
@@ -1104,8 +1166,10 @@ struct DeveloperDOMTreeView: View {
                         .buttonStyle(.plain)
                         .font(DeveloperToolsStyle.code)
                         .padding(.horizontal, 5).frame(height: DeveloperToolsStyle.controlHeight)
-                        .background(session.selectedNode == node.id ? DeveloperToolsStyle.selected : .clear,
-                                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                        .background(
+                            session.selectedNode == node.id ? DeveloperToolsStyle.selected : .clear,
+                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                        )
                         .onHover { session.highlightNode($0 ? node.id : nil) }
                 }
             }
@@ -1138,8 +1202,10 @@ struct DeveloperPanelIcon: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size < 20 ? 10 : 12, weight: .medium))
                 .foregroundStyle(active ? Palette.ink : .secondary).frame(width: size, height: size)
-                .background(active ? DeveloperToolsStyle.selected : hovering ? DeveloperToolsStyle.raised : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+                .background(
+                    active ? DeveloperToolsStyle.selected : hovering ? DeveloperToolsStyle.raised : .clear,
+                    in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1178,12 +1244,18 @@ struct DeveloperWrapFlow: Layout {
     /// value's first line. Without it a Layout's baseline is its bottom
     /// edge, and a value wrapped over several lines rose above its row,
     /// over the declarations before it.
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
-                           subviews: Subviews, cache: inout ()) -> CGFloat? {
+    func explicitAlignment(
+        of guide: VerticalAlignment,
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGFloat? {
         guard guide == .firstTextBaseline || guide == .lastTextBaseline else { return nil }
         let frames = frames(for: subviews, width: bounds.width)
         let lines = frames.indices.filter { frames[$0].height > 0 && frames[$0].width > 0 }
-        let lineY = guide == .firstTextBaseline ? lines.map { frames[$0].minY }.min() : lines.map { frames[$0].minY }.max()
+        let lineY = guide == .firstTextBaseline ? lines.map { frames[$0].minY }.min() : lines.map { frames[$0].minY }
+            .max()
         guard let lineY else { return nil }
         let baselines = lines.filter { frames[$0].minY == lineY }.map { index in
             frames[index].minY + subviews[index].dimensions(in: ProposedViewSize(frames[index].size))[guide]
@@ -1193,8 +1265,11 @@ struct DeveloperWrapFlow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (view, frame) in zip(subviews, frames(for: subviews, width: bounds.width)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                       anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+            view.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(frame.size)
+            )
         }
     }
 
@@ -1255,7 +1330,7 @@ enum DeveloperElementsKeys {
     /// Whether the tree itself has the keyboard (its FocusState).
     @MainActor static var treeFocused = false
     /// The panel on screen (DeveloperElementsKeyRegion).
-    @MainActor static weak var region: NSView?
+    @MainActor weak static var region: NSView?
     /// The last click in the panel's window landed in the panel.
     @MainActor private static var clickedInside = false
     /// Asked by DevTools' key monitor (DeveloperToolsKeys.takeFirst), after
@@ -1334,16 +1409,19 @@ struct DeveloperElementsKeyRegion: NSViewRepresentable {
     }
 }
 
-
 /// The address an element links to or loads, as its context menu offers
 /// it: its href, else its src, resolved against the page.
 enum DeveloperElementLink {
     static func url(attributes: [String], base: URL?) -> URL? {
         for name in ["href", "src"] {
-            guard let index = stride(from: 0, to: max(0, attributes.count - 1), by: 2)
-                .first(where: { attributes[$0].lowercased() == name }) else { continue }
+            guard
+                let index = stride(from: 0, to: max(0, attributes.count - 1), by: 2)
+                    .first(where: { attributes[$0].lowercased() == name }) else { continue }
             let value = attributes[index + 1].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty, !value.hasPrefix("#"), !value.lowercased().hasPrefix("javascript:") else { return nil }
+            guard
+                !value.isEmpty,
+                !value.hasPrefix("#"),
+                !value.lowercased().hasPrefix("javascript:") else { return nil }
             guard let url = URL(string: value, relativeTo: base)?.absoluteURL, url.scheme != nil else { return nil }
             return url
         }

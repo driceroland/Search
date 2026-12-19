@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// Unshifted heading and member frames in the layout's named coordinate space.
 struct GroupDropFrame: Equatable {
@@ -21,8 +21,13 @@ struct GroupDropFrames: PreferenceKey {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 
-    static func resolve(_ point: CGPoint, frames: [UUID: GroupDropFrame],
-                        groups: [TabGroup], excluding source: UUID, vertical: Bool) -> GroupDropTarget? {
+    static func resolve(
+        _ point: CGPoint,
+        frames: [UUID: GroupDropFrame],
+        groups: [TabGroup],
+        excluding source: UUID,
+        vertical: Bool
+    ) -> GroupDropTarget? {
         // Model group order gives overlapping regions a deterministic priority.
         for group in groups {
             let heading = frames[group.id]?.rect
@@ -63,13 +68,20 @@ extension GroupDropFrames {
     /// (a hand that barely moved leaves nothing), level with another
     /// group's, or off to the side of the row. `loose` is the tabs in no
     /// group, by where they are drawn.
-    static func leaving(_ point: CGPoint, frames: [UUID: GroupDropFrame], loose: [UUID: CGRect],
-                        groups: [TabGroup], source: UUID, vertical: Bool) -> LooseDrop? {
+    static func leaving(
+        _ point: CGPoint,
+        frames: [UUID: GroupDropFrame],
+        loose: [UUID: CGRect],
+        groups: [TabGroup],
+        source: UUID,
+        vertical: Bool
+    ) -> LooseDrop? {
         guard frames[source]?.tab == source else { return nil }
         let drawn = frames.values.map(\.rect) + Array(loose.values)
         let row = drawn.reduce(CGRect.null) { $0.union($1) }
-        guard !row.isNull,
-              vertical ? (row.minX...row.maxX).contains(point.x) : (row.minY...row.maxY).contains(point.y)
+        guard
+            !row.isNull,
+            vertical ? (row.minX...row.maxX).contains(point.x) : (row.minY...row.maxY).contains(point.y)
         else { return nil }
         let position = vertical ? point.y : point.x
         for group in groups {
@@ -156,8 +168,10 @@ struct GroupHeading: View {
         .foregroundStyle(titleColour(hovering: hovering))
         .frame(maxWidth: .infinity)
         .frame(height: Self.compactHeight)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(dropping ? greys.wash : (hovering ? greys.hover : greys.tile)))
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(dropping ? greys.wash : (hovering ? greys.hover : greys.tile))
+        )
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .onTapGesture { browser.toggleTabGroup(group.id) }
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
@@ -170,8 +184,10 @@ struct GroupHeading: View {
         .help(peeks ? "" : group.collapsed ? "\(group.name) — folded" : group.name)
         .accessibilityLabel(group.name)
         // Rename Group: no room for the name here, so it is typed beside.
-        .popover(isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingGroupID = nil } }),
-                 hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing) {
+        .popover(
+            isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingGroupID = nil } }),
+            hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing
+        ) {
             TextField("Group name", text: $draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5, weight: .medium))
@@ -223,12 +239,21 @@ struct GroupHeading: View {
         .frame(height: horizontal ? 28 : Self.height)
         .frame(maxWidth: horizontal ? nil : .infinity, alignment: .leading)
         .fixedSize(horizontal: horizontal, vertical: false)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(dropping ? greys.wash : (hovering ? greys.hover : .clear)))
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(dropping ? greys.wash : (hovering ? greys.hover : .clear))
+        )
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onTapGesture { if !editing { browser.toggleTabGroup(group.id) } }
-        .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping,
-                                     horizontal: horizontal))
+        .modifier(
+            GroupHeadingShared(
+                browser: browser,
+                group: group,
+                dragSpace: dragSpace,
+                dropping: $dropping,
+                horizontal: horizontal
+            )
+        )
         .onHover {
             hovering = $0
             if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
@@ -272,19 +297,27 @@ private struct GroupHeadingShared: ViewModifier {
             .background {
                 if let dragSpace {
                     GeometryReader { geometry in
-                        Color.clear.preference(key: GroupDropFrames.self,
-                                               value: [group.id: GroupDropFrame(group: group.id, rect: geometry.frame(in: .named(dragSpace)))])
+                        Color.clear.preference(
+                            key: GroupDropFrames.self,
+                            value: [group.id: GroupDropFrame(
+                                group: group.id,
+                                rect: geometry.frame(in: .named(dragSpace))
+                            )]
+                        )
                     }
                 }
             }
             .onDrop(of: [.text], isTargeted: $dropping) { providers in
-                guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
+                guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) })
+                else { return false }
                 _ = provider.loadObject(ofClass: String.self) { value, _ in
                     guard let value else { return }
                     DispatchQueue.main.async {
-                        if value.hasPrefix("search-group:"),
-                           let id = UUID(uuidString: String(value.dropFirst("search-group:".count))),
-                           let index = browser.tabGroups.firstIndex(where: { $0.id == group.id }) {
+                        if
+                            value.hasPrefix("search-group:"),
+                            let id = UUID(uuidString: String(value.dropFirst("search-group:".count))),
+                            let index = browser.tabGroups.firstIndex(where: { $0.id == group.id })
+                        {
                             browser.moveTabGroup(id, to: index)
                         }
                     }
@@ -316,8 +349,11 @@ private struct GroupHeadingShared: ViewModifier {
                 Button("Ungroup Tabs") { browser.removeTabGroup(group.id) }
                 Button("Close Group") { browser.closeTabGroup(group.id) }
             }
-            .popover(isPresented: $choosingColour,
-                     hangingFrom: horizontal ? .bottom : (browser.prefs.sidePosition == .right ? .leading : .trailing)) {
+            .popover(
+                isPresented: $choosingColour,
+                hangingFrom: horizontal ? .bottom :
+                    (browser.prefs.sidePosition == .right ? .leading : .trailing)
+            ) {
                 let index = group.colour ?? 0
                 ColourSwatches(selected: Spaces.colours.indices.contains(index) ? index : 0) {
                     browser.setTabGroupColour(group.id, to: $0)
@@ -358,11 +394,13 @@ struct GroupBand: View {
     }
 
     var body: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: first ? Self.radius : 0,
-                                           bottomLeadingRadius: first ? Self.radius : 0,
-                                           bottomTrailingRadius: last ? Self.radius : 0,
-                                           topTrailingRadius: last ? Self.radius : 0,
-                                           style: .continuous)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: first ? Self.radius : 0,
+            bottomLeadingRadius: first ? Self.radius : 0,
+            bottomTrailingRadius: last ? Self.radius : 0,
+            topTrailingRadius: last ? Self.radius : 0,
+            style: .continuous
+        )
         if records {
             shape.fill(fill)
                 .frame(height: Self.height)

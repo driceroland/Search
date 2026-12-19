@@ -119,13 +119,18 @@ final class FloatUnseenTests: XCTestCase {
             XCTAssertTrue(floating(), "leaving the app floats the video")
             _ = try await inPage(tab, "document.documentElement.className = 'theme-dark app-blurred'; true;")
             try await waitFor {
-                try await self.inPage(tab, "document.documentElement.classList.contains('office-floating')") as? Bool == true
+                try await self
+                    .inPage(tab, "document.documentElement.classList.contains('office-floating')") as? Bool == true
             }
-            let kept = try await inPage(tab, "document.documentElement.classList.contains('office-floating') && document.documentElement.classList.contains('theme-dark')") as? Bool
+            let kept = try await inPage(
+                tab,
+                "document.documentElement.classList.contains('office-floating') && document.documentElement.classList.contains('theme-dark')"
+            ) as? Bool
             XCTAssertEqual(kept, true, "the float's class is back beside the page's own")
             browser.land(covering: false)
             try await waitFor {
-                try await self.inPage(tab, "!document.documentElement.classList.contains('office-floating')") as? Bool == true
+                try await self
+                    .inPage(tab, "!document.documentElement.classList.contains('office-floating')") as? Bool == true
             }
             let gone = try await inPage(tab, "document.documentElement.classList.contains('office-floating')") as? Bool
             XCTAssertEqual(gone, false, "landed, the page's classes are its own again")
@@ -164,8 +169,12 @@ final class FloatUnseenTests: XCTestCase {
         }
         browser.prefs.floatStyle = style
         browser.prefs.floatsAway = true
-        let owner = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
-                             styleMask: [.borderless], backing: .buffered, defer: false)
+        let owner = NSWindow(
+            contentRect: NSRect(x: -30000, y: -30000, width: 640, height: 360),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         owner.isReleasedWhenClosed = false
         browser.window = owner
         defer { owner.close() }
@@ -192,33 +201,33 @@ final class FloatUnseenTests: XCTestCase {
         }
         try await waitFor { !tab.web.isLoading }
         tab.web.loadHTMLString("""
-            <canvas width=64 height=36></canvas>
-            <video muted playsinline style='width:320px;height:180px'></video>
-            <script>
-              var canvas = document.querySelector('canvas'), paint = canvas.getContext('2d'), n = 0;
-              setInterval(function () {
-                paint.fillStyle = 'hsl(' + (n++ * 7 % 360) + ', 80%, 50%)';
-                paint.fillRect(0, 0, 64, 36);
-              }, 33);
-              var video = document.querySelector('video');
-              video.srcObject = canvas.captureStream(30);
-              video.play();
-            </script>
-            """, baseURL: URL(string: "https://float-unseen.invalid/"))
+        <canvas width=64 height=36></canvas>
+        <video muted playsinline style='width:320px;height:180px'></video>
+        <script>
+          var canvas = document.querySelector('canvas'), paint = canvas.getContext('2d'), n = 0;
+          setInterval(function () {
+            paint.fillStyle = 'hsl(' + (n++ * 7 % 360) + ', 80%, 50%)';
+            paint.fillRect(0, 0, 64, 36);
+          }, 33);
+          var video = document.querySelector('video');
+          video.srcObject = canvas.captureStream(30);
+          video.play();
+        </script>
+        """, baseURL: URL(string: "https://float-unseen.invalid/"))
         try await waitFor { try await self.paused(tab) == false }
         // The sound track from here, a script Search runs counting as the
         // click a page needs for sound.
         if audible {
             _ = try await inPage(tab, """
-                var sound = new AudioContext(), tone = sound.createOscillator(), none = sound.createGain();
-                var out = sound.createMediaStreamDestination(), video = document.querySelector('video');
-                none.gain.value = 0;
-                tone.connect(none).connect(out);
-                tone.start();
-                video.srcObject.addTrack(out.stream.getAudioTracks()[0]);
-                video.muted = false;
-                true;
-                """)
+            var sound = new AudioContext(), tone = sound.createOscillator(), none = sound.createGain();
+            var out = sound.createMediaStreamDestination(), video = document.querySelector('video');
+            none.gain.value = 0;
+            tone.connect(none).connect(out);
+            tone.start();
+            video.srcObject.addTrack(out.stream.getAudioTracks()[0]);
+            video.muted = false;
+            true;
+            """)
             // Until WebKit says the page is making sound, it takes the video
             // for a silent one, and pauses it out of sight.
             for _ in 0..<250 where !tab.noisy { try await Task.sleep(nanoseconds: 20_000_000) }
@@ -231,12 +240,12 @@ final class FloatUnseenTests: XCTestCase {
         // presentation changes as WebKit's would, and nothing more.
         if style == .system {
             _ = try await inPage(tab, """
-                Object.defineProperties(document.querySelector('video'), {
-                    webkitPresentationMode: {value: 'inline', writable: true},
-                    webkitSupportsPresentationMode: {value: function () { return true; }},
-                    webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
-                }); true;
-                """)
+            Object.defineProperties(document.querySelector('video'), {
+                webkitPresentationMode: {value: 'inline', writable: true},
+                webkitSupportsPresentationMode: {value: function () { return true; }},
+                webkitSetPresentationMode: {value: function (mode) { this.webkitPresentationMode = mode; }}
+            }); true;
+            """)
         }
         let id = tab.id
         try await body(browser, owner, tab) {
@@ -257,11 +266,17 @@ final class FloatUnseenTests: XCTestCase {
     /// page needs), then off again once the page has noted it.
     private func hearThenMute(_ tab: Tab) async throws {
         _ = try await inPage(tab, "document.querySelector('video').muted = false; true;")
-        try await waitFor { try await self.inPage(tab, "var v = document.querySelector('video'); !v.paused && !v.muted") as? Bool == true }
+        try await waitFor { try await self.inPage(
+            tab,
+            "var v = document.querySelector('video'); !v.paused && !v.muted"
+        ) as? Bool == true }
         try await Task.sleep(nanoseconds: 200_000_000)
         _ = try await inPage(tab, "document.querySelector('video').muted = true; true;")
         try await waitFor { try await self.paused(tab) == false }
-        let heard = try await inPage(tab, "var v = document.querySelector('video'); v.muted && window.__officeFloatHeard(v)") as? Bool
+        let heard = try await inPage(
+            tab,
+            "var v = document.querySelector('video'); v.muted && window.__officeFloatHeard(v)"
+        ) as? Bool
         XCTAssertEqual(heard, true, "the video was heard before it was muted")
     }
 
@@ -278,7 +293,10 @@ final class FloatUnseenTests: XCTestCase {
     /// nothing to show isn't floated. A film's stays.
     private func waitForStop(_ tab: Tab) async throws {
         try await waitFor {
-            try await self.inPage(tab, "var v = document.querySelector('video'); v.paused && v.readyState >= 2") as? Bool == true
+            try await self.inPage(
+                tab,
+                "var v = document.querySelector('video'); v.paused && v.readyState >= 2"
+            ) as? Bool == true
         }
     }
 

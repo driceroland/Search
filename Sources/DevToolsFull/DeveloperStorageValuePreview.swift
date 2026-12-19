@@ -16,7 +16,9 @@ enum DeveloperStorageValuePreview {
 
     /// The column holding the value, Chrome's "Value"; nil when there is none.
     static func valueColumn(_ columns: [String]) -> Int? {
-        if let index = columns.firstIndex(where: { $0.caseInsensitiveCompare("Value") == .orderedSame }) { return index }
+        if
+            let index = columns
+                .firstIndex(where: { $0.caseInsensitiveCompare("Value") == .orderedSame }) { return index }
         return nil
     }
 
@@ -95,6 +97,7 @@ struct DeveloperStorageValueDetails: View {
     }
 
     private func shown(_ text: String) -> String {
-        urlDecoded && DeveloperStorageValuePreview.decodes(section) ? DeveloperStorageValuePreview.urlDecoded(text) : text
+        urlDecoded && DeveloperStorageValuePreview.decodes(section) ? DeveloperStorageValuePreview
+            .urlDecoded(text) : text
     }
 }

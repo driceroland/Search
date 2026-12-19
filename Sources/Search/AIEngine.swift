@@ -39,7 +39,9 @@ final class AIEngine: ObservableObject {
     }
     static let model = Pin(
         name: "Qwen3 1.7B",
-        url: URL(string: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf")!,
+        url: URL(
+            string: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf"
+        )!,
         sha256: "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
         size: 1_107_409_472
     )
@@ -119,7 +121,8 @@ final class AIEngine: ObservableObject {
         if case .downloading = state { return }
         if state == .preparing { return }
         let hasModel = FileManager.default.fileExists(atPath: AIEngine.modelFile.path)
-        state = engineFile != nil && hasModel && !(offered.map { $0.version > (installedVersion ?? 0) } ?? false) ? .ready : .absent
+        state = engineFile != nil && hasModel && !(offered.map { $0.version > (installedVersion ?? 0) } ?? false) ?
+            .ready : .absent
     }
 
     // MARK: - installing
@@ -142,10 +145,11 @@ final class AIEngine: ObservableObject {
                 try FileManager.default.createDirectory(at: AIEngine.engines, withIntermediateDirectories: true)
                 if let offer = offered, offer.version > (installedVersion ?? 0) {
                     state = .downloading(0)
-                    let file = try await AIDownload.fetch(offer.url, size: offer.size, sha256: offer.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
-                        self.state = .downloading(done * Double(offer.size) / Double(max(1, self.downloadSize)))
-                    }
+                    let file = try await AIDownload
+                        .fetch(offer.url, size: offer.size, sha256: offer.sha256) { [weak self] done in
+                            guard let self, case .downloading = self.state else { return }
+                            self.state = .downloading(done * Double(offer.size) / Double(max(1, self.downloadSize)))
+                        }
                     let place = AIEngine.engines.appendingPathComponent("\(offer.version)", isDirectory: true)
                     try? FileManager.default.removeItem(at: place)
                     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
@@ -158,7 +162,8 @@ final class AIEngine: ObservableObject {
                     }
                     // Older ones go.
                     for old in (try? FileManager.default.contentsOfDirectory(atPath: AIEngine.engines.path)) ?? []
-                    where Int(old).map({ $0 < offer.version }) ?? true {
+                        where Int(old).map({ $0 < offer.version }) ?? true
+                    {
                         try? FileManager.default.removeItem(at: AIEngine.engines.appendingPathComponent(old))
                     }
                 }
@@ -166,10 +171,11 @@ final class AIEngine: ObservableObject {
                     let pin = AIEngine.model
                     let start = Double(downloadSize - pin.size) / Double(max(1, downloadSize))
                     state = .downloading(start)
-                    let file = try await AIDownload.fetch(pin.url, size: pin.size, sha256: pin.sha256) { [weak self] done in
-                        guard let self, case .downloading = self.state else { return }
-                        self.state = .downloading(start + done * (1 - start))
-                    }
+                    let file = try await AIDownload
+                        .fetch(pin.url, size: pin.size, sha256: pin.sha256) { [weak self] done in
+                            guard let self, case .downloading = self.state else { return }
+                            self.state = .downloading(start + done * (1 - start))
+                        }
                     try FileManager.default.moveItem(at: file, to: AIEngine.modelFile)
                     var place = AIEngine.modelFile
                     var values = URLResourceValues()
@@ -224,10 +230,15 @@ final class AIEngine: ObservableObject {
         let strict = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures)
         guard SecStaticCodeCheckValidity(code, strict, requirement) == errSecSuccess else { return false }
         var info: CFDictionary?
-        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSRequirementInformation | kSecCSSigningInformation), &info) == errSecSuccess,
-              let signing = info as? [String: Any],
-              let entitlements = signing[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
-              entitlements["com.apple.security.app-sandbox"] as? Bool == true
+        guard
+            SecCodeCopySigningInformation(
+                code,
+                SecCSFlags(rawValue: kSecCSRequirementInformation | kSecCSSigningInformation),
+                &info
+            ) == errSecSuccess,
+            let signing = info as? [String: Any],
+            let entitlements = signing[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
+            entitlements["com.apple.security.app-sandbox"] as? Bool == true
         else { return false }
         // The sandbox and nothing else.
         return entitlements.keys.allSatisfy { $0 == "com.apple.security.app-sandbox" }
@@ -249,7 +260,9 @@ final class AIEngine: ObservableObject {
         var offset: off_t = 0
         while true {
             let count = pread(fd, &buffer, buffer.count, offset)
-            if count < 0 { close(fd); return nil }
+            if count < 0 { close(fd)
+                return nil
+            }
             if count == 0 { break }
             hasher.update(data: Data(buffer[0..<count]))
             offset += off_t(count)
@@ -307,10 +320,14 @@ final class AIEngine: ObservableObject {
             }.value
             guard checked.0 else {
                 if let fd = checked.1 { close(fd) }
-                throw Stopped(why: "The engine's signature doesn't hold up. Remove it in Settings › AI and download it again.")
+                throw Stopped(
+                    why: "The engine's signature doesn't hold up. Remove it in Settings › AI and download it again."
+                )
             }
             guard let modelFD = checked.1 else {
-                throw Stopped(why: "The model isn't the one Search expects. Remove it in Settings › AI and download it again.")
+                throw Stopped(
+                    why: "The model isn't the one Search expects. Remove it in Settings › AI and download it again."
+                )
             }
             defer { close(modelFD) }
             try spawn(engine, modelFD: modelFD)
@@ -361,7 +378,9 @@ final class AIEngine: ObservableObject {
             kill(child, SIGKILL)
             var reaped: Int32 = 0
             waitpid(child, &reaped, 0)
-            throw Stopped(why: "The engine's signature doesn't hold up. Remove it in Settings › AI and download it again.")
+            throw Stopped(
+                why: "The engine's signature doesn't hold up. Remove it in Settings › AI and download it again."
+            )
         }
         kill(child, SIGCONT)
         pid = child
@@ -380,17 +399,24 @@ final class AIEngine: ObservableObject {
     }
 
     /// responsibility_spawnattrs_setdisclaim, where the system has it.
-    nonisolated(unsafe) private static let disclaim: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32)? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else { return nil }
-        return unsafeBitCast(symbol, to: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32).self)
+    private nonisolated(unsafe) static let disclaim: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32)
+        -> Int32)? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim")
+        else { return nil }
+        return unsafeBitCast(
+            symbol,
+            to: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32).self
+        )
     }()
 
     /// The started engine, checked as a running process: the same
     /// requirement and entitlements as the file (see `trusted`).
     nonisolated static func trustedRunning(_ pid: pid_t) -> Bool {
         var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
-              let code
+        guard
+            SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) ==
+            errSecSuccess,
+            let code
         else { return false }
         var requirement: SecRequirement?
         if Store.testing {
@@ -402,10 +428,15 @@ final class AIEngine: ObservableObject {
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return false }
         var info: CFDictionary?
-        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSRequirementInformation | kSecCSSigningInformation), &info) == errSecSuccess,
-              let signing = info as? [String: Any],
-              let entitlements = signing[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
-              entitlements["com.apple.security.app-sandbox"] as? Bool == true
+        guard
+            SecCodeCopySigningInformation(
+                staticCode,
+                SecCSFlags(rawValue: kSecCSRequirementInformation | kSecCSSigningInformation),
+                &info
+            ) == errSecSuccess,
+            let signing = info as? [String: Any],
+            let entitlements = signing[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
+            entitlements["com.apple.security.app-sandbox"] as? Bool == true
         else { return false }
         return entitlements.keys.allSatisfy { $0 == "com.apple.security.app-sandbox" }
     }
@@ -477,7 +508,10 @@ final class AIEngine: ObservableObject {
                     try Task.checkCancellation()
                     self.answering[id] = continuation
                     let request: [String: Any] = [
-                        "id": id, "system": system, "max_tokens": 768, "temperature": 0.2,
+                        "id": id,
+                        "system": system,
+                        "max_tokens": 768,
+                        "temperature": 0.2,
                         "messages": messages.map { ["role": $0.role.rawValue, "content": $0.text] },
                     ]
                     var line = try JSONSerialization.data(withJSONObject: request)
@@ -522,13 +556,23 @@ enum AIDownload {
     }
 
     @MainActor
-    static func fetch(_ url: URL, size: Int64, sha256: String, progress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    static func fetch(
+        _ url: URL,
+        size: Int64,
+        sha256: String,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async throws -> URL {
         guard url.scheme?.lowercased() == "https" else { throw Failure("Not a secure address.") }
         let folder = Store.folder.appendingPathComponent("AI/Downloads", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < size + size / 10 {
-            throw Failure("There isn't enough free space on this Mac (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) needed).")
+        if
+            let free = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                .volumeAvailableCapacityForImportantUsage,
+            free < size + size / 10
+        {
+            throw Failure(
+                "There isn't enough free space on this Mac (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) needed)."
+            )
         }
         let watcher = Watcher(progress: progress, size: size)
         let configuration = URLSessionConfiguration.ephemeral
@@ -572,16 +616,30 @@ enum AIDownload {
             self.progress = progress
             self.size = size
         }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        func urlSession(
+            _ session: URLSession,
+            downloadTask: URLSessionDownloadTask,
+            didWriteData bytesWritten: Int64,
+            totalBytesWritten: Int64,
+            totalBytesExpectedToWrite: Int64
+        ) {
             let done = Double(totalBytesWritten) / Double(max(1, size))
             let report = progress
             Task { @MainActor in report(min(1, done)) }
             if totalBytesWritten > size + 1024 { downloadTask.cancel() }
         }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        func urlSession(
+            _ session: URLSession,
+            downloadTask: URLSessionDownloadTask,
+            didFinishDownloadingTo location: URL
+        ) {}
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
             completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
         }
     }

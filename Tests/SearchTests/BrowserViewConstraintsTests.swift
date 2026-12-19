@@ -11,7 +11,9 @@ import XCTest
 /// the screen.
 @MainActor
 final class BrowserViewConstraintsTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     private func view() throws -> BrowserView {
         let slot = WindowSlot(Browser(record: WindowRecord()))

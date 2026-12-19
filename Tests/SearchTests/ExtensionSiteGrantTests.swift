@@ -15,21 +15,31 @@ final class ExtensionSiteGrantTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-grants-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var manifest: [String: Any] = [
-            "manifest_version": 3, "name": "Site grants", "version": "1",
+            "manifest_version": 3,
+            "name": "Site grants",
+            "version": "1",
             (optional ? "optional_host_permissions" : "host_permissions"): patterns,
         ]
         if !optional {
-            manifest["content_scripts"] = [["matches": patterns.filter { !$0.hasPrefix("file:") }, "js": ["content.js"]]]
+            manifest["content_scripts"] = [[
+                "matches": patterns.filter { !$0.hasPrefix("file:") },
+                "js": ["content.js"],
+            ]]
         }
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
-        try Data("document.documentElement.dataset.injected = 'yes';".utf8).write(to: folder.appendingPathComponent("content.js"))
+        try Data("document.documentElement.dataset.injected = 'yes';".utf8)
+            .write(to: folder.appendingPathComponent("content.js"))
         return (folder, try await WKWebExtension(resourceBaseURL: folder))
     }
 
     func testWildcardRemovesCoveredGrantsWithoutChangingSiteAccess() async throws {
         let (folder, ext) = try await fixture([
-            "https://*.example.com/*", "https://example.com/*", "https://news.example.com/*",
-            "http://example.com/*", "https://other.example/*", "file:///*",
+            "https://*.example.com/*",
+            "https://example.com/*",
+            "https://news.example.com/*",
+            "http://example.com/*",
+            "https://other.example/*",
+            "file:///*",
         ])
         defer { try? FileManager.default.removeItem(at: folder) }
         let original = WKWebExtensionContext(for: ext)
@@ -41,11 +51,22 @@ final class ExtensionSiteGrantTests: XCTestCase {
         Extensions.grantSites(compact)
         Extensions.fence(compact)
         XCTAssertEqual(Set(compact.grantedPermissionMatchPatterns.keys.map(\.string)), [
-            "https://*.example.com/*", "http://example.com/*", "https://other.example/*",
+            "https://*.example.com/*",
+            "http://example.com/*",
+            "https://other.example/*",
         ])
-        for text in ["https://example.com/", "https://news.example.com/article", "https://deep.news.example.com/",
-                     "http://example.com/", "http://news.example.com/", "https://other.example/",
-                     "https://notexample.com/", "https://example.com.evil.invalid/", "https://unrelated.invalid/", "file:///tmp/example"] {
+        for text in [
+            "https://example.com/",
+            "https://news.example.com/article",
+            "https://deep.news.example.com/",
+            "http://example.com/",
+            "http://news.example.com/",
+            "https://other.example/",
+            "https://notexample.com/",
+            "https://example.com.evil.invalid/",
+            "https://unrelated.invalid/",
+            "file:///tmp/example",
+        ] {
             let url = try XCTUnwrap(URL(string: text))
             XCTAssertEqual(compact.hasAccess(to: url), original.hasAccess(to: url), text)
         }
@@ -56,23 +77,33 @@ final class ExtensionSiteGrantTests: XCTestCase {
         defer { browser.closeAll() }
         Extensions.clicked[compact.uniqueIdentifier] = Date()
         let reply = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], [named.string]],
+            "api": "permissions.afterClick",
+            "args": [[], [named.string]],
         ], from: compact, owner: Extensions.shared) as? [String: Any]
-        XCTAssertEqual(reply?["value"] as? Bool, true, "an existing wildcard grant must not ask again: \(String(describing: reply))")
+        XCTAssertEqual(
+            reply?["value"] as? Bool,
+            true,
+            "an existing wildcard grant must not ask again: \(String(describing: reply))"
+        )
         XCTAssertEqual(compact.grantedPermissionMatchPatterns.count, 3)
         Extensions.clicked[compact.uniqueIdentifier] = Date()
         let refused = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], ["https://unrelated.invalid/*"]],
+            "api": "permissions.afterClick",
+            "args": [[], ["https://unrelated.invalid/*"]],
         ], from: compact, owner: Extensions.shared) as? [String: Any]
         XCTAssertNotNil(refused?["error"])
         XCTAssertFalse(compact.hasAccess(to: URL(string: "https://unrelated.invalid/")!))
-        compact.setPermissionStatus(.deniedExplicitly, for: try WKWebExtension.MatchPattern(string: "https://*.news.example.com/*"))
+        compact.setPermissionStatus(
+            .deniedExplicitly,
+            for: try WKWebExtension.MatchPattern(string: "https://*.news.example.com/*")
+        )
         let previousAnswer = Extensions.shared.answerForTests
         Extensions.shared.answerForTests = false
         defer { Extensions.shared.answerForTests = previousAnswer }
         Extensions.clicked[compact.uniqueIdentifier] = Date()
         let denied = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], [named.string]],
+            "api": "permissions.afterClick",
+            "args": [[], [named.string]],
         ], from: compact, owner: Extensions.shared) as? [String: Any]
         XCTAssertEqual(denied?["value"] as? Bool, false, "a denied subdomain must not inherit approval")
         XCTAssertFalse(compact.hasAccess(to: URL(string: "https://news.example.com/article")!))
@@ -88,11 +119,16 @@ final class ExtensionSiteGrantTests: XCTestCase {
         let previousAnswer = Extensions.shared.answerForTests
         Extensions.shared.answerForTests = true
         defer { Extensions.shared.answerForTests = previousAnswer }
-        let origins = ["http://example.com/*", "http://*.example.com/*",
-                       "https://example.com/*", "https://*.example.com/*"]
+        let origins = [
+            "http://example.com/*",
+            "http://*.example.com/*",
+            "https://example.com/*",
+            "https://*.example.com/*",
+        ]
         Extensions.clicked[context.uniqueIdentifier] = Date()
         let reply = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], origins],
+            "api": "permissions.afterClick",
+            "args": [[], origins],
         ], from: context, owner: Extensions.shared) as? [String: Any]
         XCTAssertEqual(reply?["value"] as? Bool, true, String(describing: reply))
         for text in ["http://example.com/", "https://sub.example.com/"] {
@@ -115,20 +151,23 @@ final class ExtensionSiteGrantTests: XCTestCase {
         for origin in ["http://example.com/*", "https://unrelated.invalid/*", "https://*/*"] {
             Extensions.clicked[context.uniqueIdentifier] = Date()
             let reply = try await ExtensionShims.answer([
-                "api": "permissions.afterClick", "args": [[], [origin]],
+                "api": "permissions.afterClick",
+                "args": [[], [origin]],
             ], from: context, owner: Extensions.shared) as? [String: Any]
             XCTAssertNotNil(reply?["error"], origin)
         }
         let origins = ["https://news.example.com/*"]
         Extensions.clicked[context.uniqueIdentifier] = nil
         let withoutClick = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], origins],
+            "api": "permissions.afterClick",
+            "args": [[], origins],
         ], from: context, owner: Extensions.shared) as? [String: Any]
         XCTAssertNotNil(withoutClick?["error"])
         Extensions.shared.answerForTests = false
         Extensions.clicked[context.uniqueIdentifier] = Date()
         let denied = try await ExtensionShims.answer([
-            "api": "permissions.afterClick", "args": [[], origins],
+            "api": "permissions.afterClick",
+            "args": [[], origins],
         ], from: context, owner: Extensions.shared) as? [String: Any]
         XCTAssertEqual(denied?["value"] as? Bool, false, String(describing: denied))
         XCTAssertTrue(context.grantedPermissionMatchPatterns.isEmpty)
@@ -147,7 +186,8 @@ final class ExtensionSiteGrantTests: XCTestCase {
         defer { owner.answerForTests = previousAnswer }
         func confirm() async throws -> [String: Any]? {
             try await ExtensionShims.answer([
-                "api": "permissions.confirmAllHosts", "args": [[], [pattern]],
+                "api": "permissions.confirmAllHosts",
+                "args": [[], [pattern]],
             ], from: context, owner: owner) as? [String: Any]
         }
 
@@ -205,10 +245,13 @@ final class ExtensionSiteGrantTests: XCTestCase {
             let web = WKWebView(frame: .zero, configuration: config)
             web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
             for _ in 0..<100 {
-                if !web.isLoading, (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+                if
+                    !web.isLoading,
+                    (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            let injected = try await web.evaluateJavaScript("document.documentElement.dataset.injected || ''") as? String
+            let injected = try await web
+                .evaluateJavaScript("document.documentElement.dataset.injected || ''") as? String
             XCTAssertEqual(injected, host.hasSuffix(".invalid") ? "" : "yes", host)
             web.stopLoading()
         }

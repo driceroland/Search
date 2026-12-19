@@ -1,9 +1,9 @@
 import AppKit
+import SearchPluginAPI
 import SwiftUI
 import WebKit
 import XCTest
 @testable import Search
-import SearchPluginAPI
 
 private typealias PageTab = Search.Tab
 
@@ -44,8 +44,12 @@ final class DevToolsFullTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         server = try LocalPageServer(Self.pages)
         browser = Browser(record: WindowRecord())
-        window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(
+            contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         browser.window = window
         scratch = TestWorld.home.appendingPathComponent("devtools-full-\(UUID().uuidString)", isDirectory: true)
@@ -75,9 +79,18 @@ final class DevToolsFullTests: XCTestCase {
         let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
         packages.offered = [full]
         packages.install("full")
-        try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path).filter { $0.hasPrefix(".staging") }, [])
-        XCTAssertEqual(packages.primary?.offer.menu.map(\.id), ["devtools", "console", "pick", "lighthouse", "recorder", "device"])
+        try await waitUntil(timeout: 60) {
+            self.packages.states["full"] == .idle && self.packages.installed["full"] != nil
+        }
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)
+                .filter { $0.hasPrefix(".staging") },
+            []
+        )
+        XCTAssertEqual(
+            packages.primary?.offer.menu.map(\.id),
+            ["devtools", "console", "pick", "lighthouse", "recorder", "device"]
+        )
         XCTAssertEqual(Set(packages.takenKeys.keys), ["devtools", "console", "pick"], "⌥⌘I, ⌥⌘J and ⌥⌘C are Full's")
         XCTAssertTrue(DevToolsPackages.idle, "installed isn't loaded")
 
@@ -108,12 +121,24 @@ final class DevToolsFullTests: XCTestCase {
         let styles = try await perform("elements.select", ["selector": "#title"], tab)
         let tree = try await perform("elements.tree", [:], tab)
         let nodes = try XCTUnwrap(tree["nodes"] as? [[String: Any]], "\(tree)")
-        XCTAssertTrue(nodes.contains { ($0["name"] as? String)?.lowercased() == "h1" && ($0["attributes"] as? [String])?.contains("title") == true },
-                      "the h1#title: \(nodes.prefix(12))")
+        XCTAssertTrue(
+            nodes
+                .contains {
+                    ($0["name"] as? String)?.lowercased() == "h1" && ($0["attributes"] as? [String])?
+                        .contains("title") == true
+                },
+            "the h1#title: \(nodes.prefix(12))"
+        )
         XCTAssertTrue(nodes.contains { ($0["name"] as? String)?.lowercased() == "ul" }, "the list")
         let rules = try XCTUnwrap(styles["rules"] as? [[String: Any]], "\(styles)")
-        XCTAssertTrue(rules.contains { ($0["selector"] as? String) == "#title" && (($0["properties"] as? [String]) ?? []).contains("color: rgb(10, 20, 30)") },
-                      "the stylesheet's rule: \(rules)")
+        XCTAssertTrue(
+            rules
+                .contains {
+                    ($0["selector"] as? String) == "#title" && (($0["properties"] as? [String]) ?? [])
+                        .contains("color: rgb(10, 20, 30)")
+                },
+            "the stylesheet's rule: \(rules)"
+        )
         try await verifyElementsParity(on: tab.web) { command, arguments in
             try await self.perform(command, arguments, tab)
         }
@@ -121,8 +146,11 @@ final class DevToolsFullTests: XCTestCase {
         // Console: the page's message, and an evaluation.
         _ = try await tab.web.evaluateJavaScript("console.log('hello from the page'); true")
         let logged = try await perform("console.messages", ["contains": "hello from the page"], tab)
-        XCTAssertTrue((logged["lines"] as? [[String: Any]] ?? []).contains { ($0["text"] as? String)?.contains("hello from the page") == true },
-                      "\(logged)")
+        XCTAssertTrue(
+            (logged["lines"] as? [[String: Any]] ?? [])
+                .contains { ($0["text"] as? String)?.contains("hello from the page") == true },
+            "\(logged)"
+        )
         // A whole number past Int64's range, as any page may log one: written
         // out in full, as Chrome does, where converting it stopped the app.
         _ = try await tab.web.evaluateJavaScript("console.log(1e20, -1e20); true")
@@ -131,14 +159,26 @@ final class DevToolsFullTests: XCTestCase {
             $0["level"] as? String == "log" && ($0["text"] as? String)?.contains("100000000000000000000") == true
         }, "\(large)")
         let shown = try await perform("console.evaluate", ["expression": "1e20"], tab)
-        XCTAssertTrue((shown["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "100000000000000000000" }, "\(shown)")
+        XCTAssertTrue(
+            (shown["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "100000000000000000000" },
+            "\(shown)"
+        )
         // Its shortest digits then zeros, as JavaScript writes it, not the double's exact value.
         let digits = try await perform("console.evaluate", ["expression": "123456789012345678901"], tab)
-        XCTAssertTrue((digits["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "123456789012345680000" }, "\(digits)")
+        XCTAssertTrue(
+            (digits["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "123456789012345680000" },
+            "\(digits)"
+        )
         let evaluated = try await perform("console.evaluate", ["expression": "6 * 7"], tab)
-        XCTAssertTrue((evaluated["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "42" }, "\(evaluated)")
+        XCTAssertTrue(
+            (evaluated["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "42" },
+            "\(evaluated)"
+        )
         let awaited = try await perform("console.evaluate", ["expression": "await Promise.resolve(64)"], tab)
-        XCTAssertTrue((awaited["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "64" }, "\(awaited)")
+        XCTAssertTrue(
+            (awaited["lines"] as? [[String: Any]] ?? []).contains { $0["text"] as? String == "64" },
+            "\(awaited)"
+        )
         let object = try await perform("console.evaluate", ["expression": "{score: 27}"], tab)
         XCTAssertTrue((object["lines"] as? [[String: Any]] ?? []).contains {
             $0["level"] as? String == "result" && ($0["text"] as? String)?.contains("score: 27") == true
@@ -157,21 +197,25 @@ final class DevToolsFullTests: XCTestCase {
         let css = try XCTUnwrap(requests.first { ($0["url"] as? String)?.hasSuffix("/app.css") == true }, "\(requests)")
         XCTAssertEqual(css["status"] as? Int, 200)
         let headers = try await perform("network.headers", ["id": css["id"] as? String ?? ""], tab)
-        XCTAssertTrue((headers["response"] as? [[String]] ?? []).contains { $0.first?.lowercased() == "content-type" }, "\(headers)")
+        XCTAssertTrue(
+            (headers["response"] as? [[String]] ?? []).contains { $0.first?.lowercased() == "content-type" },
+            "\(headers)"
+        )
         XCTAssertGreaterThan(css["number"] as? Int ?? 0, 0)
         _ = try await tab.web.callAsyncJavaScript("""
-            const response = await fetch("/app.css?network-parity", {
-                referrerPolicy: "no-referrer", headers: {"X-Parity-Fixture": "column-value"}
-            });
-            return response.ok;
-            """, arguments: [:], in: nil, contentWorld: .page)
+        const response = await fetch("/app.css?network-parity", {
+            referrerPolicy: "no-referrer", headers: {"X-Parity-Fixture": "column-value"}
+        });
+        return response.ok;
+        """, arguments: [:], in: nil, contentWorld: .page)
         let parity = try await perform("network.requests", ["contains": "network-parity"], tab)
         let request = try XCTUnwrap((parity["requests"] as? [[String: Any]])?.first {
             ($0["url"] as? String)?.contains("network-parity") == true
         })
         XCTAssertEqual(request["referrerPolicy"] as? String, "no-referrer")
         let column = try await perform("network.columns", [
-            "id": try XCTUnwrap(request["id"] as? String), "header": "x-parity-fixture",
+            "id": try XCTUnwrap(request["id"] as? String),
+            "header": "x-parity-fixture",
         ], tab)
         XCTAssertEqual(column["value"] as? String, "column-value")
         let messages = try await perform("network.harMessages", [:], tab)
@@ -181,27 +225,27 @@ final class DevToolsFullTests: XCTestCase {
         let changed = try await perform("network.interception", ["encodings": [], "imageFormats": ["image/webp"]], tab)
         XCTAssertEqual(changed["message"] as? String, "", "\(changed)")
         let blockedImage = try await tab.web.callAsyncJavaScript("""
-            const response = await fetch("/app.css?encoding", {cache: "no-store"});
-            if (!response.ok) return "request failed";
-            return await new Promise(resolve => {
-                const image = new Image();
-                image.onload = () => resolve("loaded");
-                image.onerror = () => resolve("failed");
-                image.src = "/pixel.webp?disabled";
-            });
-            """, arguments: [:], in: nil, contentWorld: .page)
+        const response = await fetch("/app.css?encoding", {cache: "no-store"});
+        if (!response.ok) return "request failed";
+        return await new Promise(resolve => {
+            const image = new Image();
+            image.onload = () => resolve("loaded");
+            image.onerror = () => resolve("failed");
+            image.src = "/pixel.webp?disabled";
+        });
+        """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(server.header("Accept-Encoding", of: "/app.css"), "identity")
         XCTAssertEqual(blockedImage as? String, "failed")
         XCTAssertFalse(server.header("Accept", of: "/pixel.webp")?.contains("image/webp") ?? true)
         _ = try await perform("network.interception", ["encodings": NSNull(), "imageFormats": []], tab)
         let restoredImage = try await tab.web.callAsyncJavaScript("""
-            return await new Promise(resolve => {
-                const image = new Image();
-                image.onload = () => resolve(image.naturalWidth);
-                image.onerror = () => resolve(0);
-                image.src = "/pixel.webp?restored";
-            });
-            """, arguments: [:], in: nil, contentWorld: .page)
+        return await new Promise(resolve => {
+            const image = new Image();
+            image.onload = () => resolve(image.naturalWidth);
+            image.onerror = () => resolve(0);
+            image.src = "/pixel.webp?restored";
+        });
+        """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(restoredImage as? Int, 1)
         XCTAssertFalse((headers["request"] as? [[String]] ?? []).isEmpty, "\(headers)")
 
@@ -210,18 +254,32 @@ final class DevToolsFullTests: XCTestCase {
         let files = try XCTUnwrap(sources["files"] as? [String], "\(sources)")
         let script = server.url("/app.js").absoluteString
         XCTAssertTrue(files.contains(script), "\(files)")
-        let stopped = try await perform("sources.breakpoint", ["url": script, "line": 2, "trigger": "setTimeout(() => compute(3), 0); true"], tab)
+        let stopped = try await perform(
+            "sources.breakpoint",
+            ["url": script, "line": 2, "trigger": "setTimeout(() => compute(3), 0); true"],
+            tab
+        )
         XCTAssertEqual(stopped["breakpoints"] as? [Int], [2], "\(stopped)")
         XCTAssertEqual(stopped["paused"] as? Bool, true, "the page stopped at the breakpoint: \(stopped)")
 
         // Application: the page's local storage and its cookie.
         let local = try await perform("application.read", ["section": "Local storage"], tab)
-        XCTAssertTrue((local["rows"] as? [[String]] ?? []).contains { $0.contains("flavour") && $0.contains("vanilla") }, "\(local)")
+        XCTAssertTrue(
+            (local["rows"] as? [[String]] ?? []).contains { $0.contains("flavour") && $0.contains("vanilla") },
+            "\(local)"
+        )
         let cookies = try await perform("application.read", ["section": "Cookies"], tab)
-        XCTAssertTrue((cookies["rows"] as? [[String]] ?? []).contains { $0.contains("visit") && $0.contains("1") }, "\(cookies)")
+        XCTAssertTrue(
+            (cookies["rows"] as? [[String]] ?? []).contains { $0.contains("visit") && $0.contains("1") },
+            "\(cookies)"
+        )
 
         // Performance: a short recording has records.
-        let recorded = try await perform("performance.record", ["milliseconds": 600, "during": "for (let i = 0; i < 1e5; i++) Math.sqrt(i); return true"], tab)
+        let recorded = try await perform(
+            "performance.record",
+            ["milliseconds": 600, "during": "for (let i = 0; i < 1e5; i++) Math.sqrt(i); return true"],
+            tab
+        )
         XCTAssertGreaterThan(recorded["records"] as? Int ?? 0, 0, "\(recorded)")
         try await verifyPerformanceParity(web: tab.web) { command, arguments in
             try await self.perform(command, arguments, tab)
@@ -242,14 +300,22 @@ final class DevToolsFullTests: XCTestCase {
             try await waitUntil { DevToolsPackages.busy(tab) }
             try XCTUnwrap(packages.plugin("full")).close(webView: tab.web)
             try await Task.sleep(for: .seconds(1))
-            XCTAssertFalse(try XCTUnwrap(packages.plugin("full")).isOpen(webView: tab.web), "\(item): closed stays closed")
+            XCTAssertFalse(
+                try XCTUnwrap(packages.plugin("full")).isOpen(webView: tab.web),
+                "\(item): closed stays closed"
+            )
             XCTAssertFalse(DevToolsPackages.busy(tab), "\(item): the tab can sleep again")
         }
         XCTAssertTrue(DevToolsPackages.scripts(for: tab).isEmpty, "no scripts once closed")
         tab.web.reload()
         try await waitUntil { !tab.web.isLoading }
         let world = WKContentWorld.world(name: "Search Developer full")
-        let left = try await tab.web.callAsyncJavaScript("return typeof window.__searchDeveloperLoad", arguments: [:], in: nil, contentWorld: world)
+        let left = try await tab.web.callAsyncJavaScript(
+            "return typeof window.__searchDeveloperLoad",
+            arguments: [:],
+            in: nil,
+            contentWorld: world
+        )
         XCTAssertEqual(left as? String, "undefined", "the load observer came out")
     }
 
@@ -291,7 +357,9 @@ final class DevToolsFullTests: XCTestCase {
         if packages.installed["full"] == nil {
             packages.offered = [try XCTUnwrap(try localPackage("DevToolsFull")([:]))]
             packages.install("full")
-            try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
+            try await waitUntil(timeout: 60) {
+                self.packages.states["full"] == .idle && self.packages.installed["full"] != nil
+            }
         }
         let previous = packages.primaryID
         packages.primaryID = "full"
@@ -401,7 +469,9 @@ final class DevToolsFullTests: XCTestCase {
             let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
             packages.offered = [full]
             packages.install("full")
-            try await waitUntil(timeout: 60) { self.packages.states["full"] == .idle && self.packages.installed["full"] != nil }
+            try await waitUntil(timeout: 60) {
+                self.packages.states["full"] == .idle && self.packages.installed["full"] != nil
+            }
         }
         let previousPrimary = packages.primaryID
         defer {
@@ -465,7 +535,9 @@ final class DevToolsFullTests: XCTestCase {
     }
 
     private func inspectorVisible(on web: WKWebView) -> Bool {
-        guard let inspector = inspectorObject(of: web), inspector.responds(to: NSSelectorFromString("isVisible")) else { return false }
+        guard
+            let inspector = inspectorObject(of: web),
+            inspector.responds(to: NSSelectorFromString("isVisible")) else { return false }
         let name = NSSelectorFromString("isVisible")
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(inspector.method(for: name), to: Getter.self)(inspector, name)
@@ -489,8 +561,10 @@ final class DevToolsFullTests: XCTestCase {
         packages.offered = [full, lite]
         if packages.installed["full"] == nil { packages.install("full") }
         packages.install("lite")
-        try await waitUntil(timeout: 60) { self.packages.installed["full"] != nil && self.packages.installed["lite"] != nil
-            && self.packages.states["lite"] == .idle }
+        try await waitUntil(timeout: 60) {
+            self.packages.installed["full"] != nil && self.packages.installed["lite"] != nil
+                && self.packages.states["lite"] == .idle
+        }
 
         let tab = try await open("/app")
         // Nothing picked: the one installed last.
@@ -506,7 +580,10 @@ final class DevToolsFullTests: XCTestCase {
         // Lite picked: Full's tools close, the keys are Web Inspector's again,
         // and the menu is Lite's.
         packages.primaryID = "lite"
-        XCTAssertFalse(try XCTUnwrap(packages.plugin("full")).isOpen(webView: tab.web), "the other package's tools put away")
+        XCTAssertFalse(
+            try XCTUnwrap(packages.plugin("full")).isOpen(webView: tab.web),
+            "the other package's tools put away"
+        )
         XCTAssertTrue(packages.takenKeys.isEmpty, "⌥⌘I back to Web Inspector")
         XCTAssertEqual(packages.primary?.offer.menu.map(\.id), ["lighthouse", "recorder", "device"])
         packages.open("lighthouse", in: browser)
@@ -517,21 +594,33 @@ final class DevToolsFullTests: XCTestCase {
         // A setting of Full's, in its own store and not Search's.
         _ = try await perform("dock", ["position": "left"], tab)
         let suite = DevToolsHostBridge.suite("full")
-        XCTAssertNotNil(UserDefaults(suiteName: suite)?.object(forKey: "developerTools.dock"), "kept in the package's store")
+        XCTAssertNotNil(
+            UserDefaults(suiteName: suite)?.object(forKey: "developerTools.dock"),
+            "kept in the package's store"
+        )
         XCTAssertNil(Store.settings.object(forKey: "developerTools.dock"), "never in Search's")
 
         // Removed, each: its files and its settings go, nothing half there.
         packages.remove("full")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("full").path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("full").path)
+        )
         XCTAssertNil(UserDefaults(suiteName: suite)?.object(forKey: "developerTools.dock"), "its settings went too")
         XCTAssertEqual(packages.states["full"], .removedLoaded)
         XCTAssertEqual(packages.primary?.offer.id, "lite")
         packages.remove("lite")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path))
+        XCTAssertFalse(
+            FileManager.default
+                .fileExists(atPath: DevToolsPackages.folder.appendingPathComponent("lite").path)
+        )
         XCTAssertNil(packages.primary, "no Developer menu")
         XCTAssertTrue(packages.takenKeys.isEmpty)
-        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? [], [],
-                       "nothing half-installed")
+        XCTAssertEqual(
+            (try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? [],
+            [],
+            "nothing half-installed"
+        )
         packages.offered = []
     }
 
@@ -560,7 +649,10 @@ final class DevToolsFullTests: XCTestCase {
     }
 
     private func perform(_ command: String, _ arguments: [String: Any], _ tab: PageTab) async throws -> [String: Any] {
-        let plugin = try XCTUnwrap(packages.plugin("full"), "the package loads: \(String(describing: packages.states["full"]))")
+        let plugin = try XCTUnwrap(
+            packages.plugin("full"),
+            "the package loads: \(String(describing: packages.states["full"]))"
+        )
         return await withCheckedContinuation { done in
             plugin.perform(command, arguments: arguments, webView: tab.web) { done.resume(returning: $0) }
         }
@@ -576,8 +668,12 @@ final class DevToolsFullTests: XCTestCase {
         return tab
     }
 
-    private func waitUntil(timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line,
-                           _ condition: @MainActor () async -> Bool) async throws {
+    private func waitUntil(
+        timeout: TimeInterval = 15,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @MainActor () async -> Bool
+    ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "no window was shown", file: file, line: line)
@@ -592,53 +688,59 @@ final class DevToolsFullTests: XCTestCase {
 
     static let pages: [String: LocalPageServer.Page] = [
         "/app": .init(type: "text/html; charset=utf-8", body: """
-            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>app</title>
-            <link rel="stylesheet" href="/app.css"></head>
-            <body><h1 id="title" class="big">Hello</h1><ul><li>one</li><li>two</li></ul>
-            <script src="/app.js"></script>
-            <script>localStorage.setItem("flavour", "vanilla"); document.cookie = "visit=1; path=/";
-            console.log("hello from the page"); fetch("/data.json");</script></body></html>
-            """),
-        "/pixel.webp": .init(type: "image/webp", body: "",
-                            bytes: Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")),
+        <!doctype html><html lang="en"><head><meta charset="utf-8"><title>app</title>
+        <link rel="stylesheet" href="/app.css"></head>
+        <body><h1 id="title" class="big">Hello</h1><ul><li>one</li><li>two</li></ul>
+        <script src="/app.js"></script>
+        <script>localStorage.setItem("flavour", "vanilla"); document.cookie = "visit=1; path=/";
+        console.log("hello from the page"); fetch("/data.json");</script></body></html>
+        """),
+        "/pixel.webp": .init(
+            type: "image/webp",
+            body: "",
+            bytes: Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+        ),
         "/app.css": .init(type: "text/css", body: "#title { color: rgb(10, 20, 30); margin: 4px; }\n"),
-        "/app.js": .init(type: "text/javascript", body: "function compute(n) {\n  const doubled = n * 2;\n  return doubled;\n}\n"),
+        "/app.js": .init(
+            type: "text/javascript",
+            body: "function compute(n) {\n  const doubled = n * 2;\n  return doubled;\n}\n"
+        ),
         "/data.json": .init(type: "application/json", body: "{\"ok\":true}"),
         "/hostile": .init(type: "text/html", body: """
-            <!doctype html><html lang="en"><title>hostile</title><body>
-            <button id="visible">Press</button>
-            <script>
-            const before = new Set(Object.getOwnPropertyNames(window));
-            const windowSymbols = Object.getOwnPropertySymbols(window).length;
-            const documentSymbols = Object.getOwnPropertySymbols(document).length;
-            const attributes = Array.from(document.documentElement.attributes).map((a) => a.name);
-            const elements = document.getElementsByTagName("*").length;
-            const natives = { timeStamp: console.timeStamp, addEventListener: EventTarget.prototype.addEventListener,
+        <!doctype html><html lang="en"><title>hostile</title><body>
+        <button id="visible">Press</button>
+        <script>
+        const before = new Set(Object.getOwnPropertyNames(window));
+        const windowSymbols = Object.getOwnPropertySymbols(window).length;
+        const documentSymbols = Object.getOwnPropertySymbols(document).length;
+        const attributes = Array.from(document.documentElement.attributes).map((a) => a.name);
+        const elements = document.getElementsByTagName("*").length;
+        const natives = { timeStamp: console.timeStamp, addEventListener: EventTarget.prototype.addEventListener,
+          fetch: window.fetch, open: XMLHttpRequest.prototype.open, WebSocket: window.WebSocket,
+          getCurrentPosition: navigator.geolocation && navigator.geolocation.getCurrentPosition };
+        window.probe = { webkit: typeof window.webkit, globals: [], symbols: [], attributes: [], elements: [], patched: [], posted: "refused" };
+        Element.prototype.querySelectorAll = () => [];
+        Array.from = Array.from;
+        window.attack = () => {
+          try { window.webkit.messageHandlers.searchDeveloper.postMessage({ kind: "step" }); window.probe.posted = "sent"; } catch (e) {}
+        };
+        setInterval(() => {
+          if (typeof window.webkit !== "undefined") window.probe.webkit = typeof window.webkit;
+          for (const name of Object.getOwnPropertyNames(window)) {
+            if (!before.has(name) && !/^\\d+$/.test(name) && !/^temp\\d+$/.test(name) && name !== "probe" && name !== "attack" && !window.probe.globals.includes(name)) window.probe.globals.push(name);
+          }
+          if (Object.getOwnPropertySymbols(window).length !== windowSymbols || Object.getOwnPropertySymbols(document).length !== documentSymbols) window.probe.symbols = ["changed"];
+          for (const a of document.documentElement.attributes) if (!attributes.includes(a.name) && !window.probe.attributes.includes(a.name)) window.probe.attributes.push(a.name);
+          const now = document.getElementsByTagName("*");
+          if (now.length !== elements) for (const e of now) if (/search|developer|overlay/i.test(e.localName) && !window.probe.elements.includes(e.localName)) window.probe.elements.push(e.localName);
+          for (const [name, value] of Object.entries(natives)) {
+            const current = { timeStamp: console.timeStamp, addEventListener: EventTarget.prototype.addEventListener,
               fetch: window.fetch, open: XMLHttpRequest.prototype.open, WebSocket: window.WebSocket,
-              getCurrentPosition: navigator.geolocation && navigator.geolocation.getCurrentPosition };
-            window.probe = { webkit: typeof window.webkit, globals: [], symbols: [], attributes: [], elements: [], patched: [], posted: "refused" };
-            Element.prototype.querySelectorAll = () => [];
-            Array.from = Array.from;
-            window.attack = () => {
-              try { window.webkit.messageHandlers.searchDeveloper.postMessage({ kind: "step" }); window.probe.posted = "sent"; } catch (e) {}
-            };
-            setInterval(() => {
-              if (typeof window.webkit !== "undefined") window.probe.webkit = typeof window.webkit;
-              for (const name of Object.getOwnPropertyNames(window)) {
-                if (!before.has(name) && !/^\\d+$/.test(name) && !/^temp\\d+$/.test(name) && name !== "probe" && name !== "attack" && !window.probe.globals.includes(name)) window.probe.globals.push(name);
-              }
-              if (Object.getOwnPropertySymbols(window).length !== windowSymbols || Object.getOwnPropertySymbols(document).length !== documentSymbols) window.probe.symbols = ["changed"];
-              for (const a of document.documentElement.attributes) if (!attributes.includes(a.name) && !window.probe.attributes.includes(a.name)) window.probe.attributes.push(a.name);
-              const now = document.getElementsByTagName("*");
-              if (now.length !== elements) for (const e of now) if (/search|developer|overlay/i.test(e.localName) && !window.probe.elements.includes(e.localName)) window.probe.elements.push(e.localName);
-              for (const [name, value] of Object.entries(natives)) {
-                const current = { timeStamp: console.timeStamp, addEventListener: EventTarget.prototype.addEventListener,
-                  fetch: window.fetch, open: XMLHttpRequest.prototype.open, WebSocket: window.WebSocket,
-                  getCurrentPosition: navigator.geolocation && navigator.geolocation.getCurrentPosition }[name];
-                if (current !== value && !window.probe.patched.includes(name)) window.probe.patched.push(name);
-              }
-            }, 50);
-            </script></body></html>
-            """),
+              getCurrentPosition: navigator.geolocation && navigator.geolocation.getCurrentPosition }[name];
+            if (current !== value && !window.probe.patched.includes(name)) window.probe.patched.push(name);
+          }
+        }, 50);
+        </script></body></html>
+        """),
     ]
 }

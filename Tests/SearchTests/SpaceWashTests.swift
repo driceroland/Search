@@ -49,8 +49,10 @@ final class SpaceWashTests: XCTestCase {
         browser.prefs.usesSpaces = true
         let first = browser.spaceID
         let second = UUID()
-        browser.spaces = [Space(id: first, name: "First", colour: 0),
-                          Space(id: second, name: "Second", colour: 2)]
+        browser.spaces = [
+            Space(id: first, name: "First", colour: 0),
+            Space(id: second, name: "Second", colour: 2),
+        ]
         browser.closeAll()
         browser.showRow([], active: nil, blank: true)
 

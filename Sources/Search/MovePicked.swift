@@ -38,7 +38,8 @@ extension Browser {
     /// The row as compared for ⌘Z: order, groups, folders and splits.
     var moveScene: [String] {
         [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
-            + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")" }
+            + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders
+            .map { "\($0.id)/\($0.parent?.uuidString ?? "")" }
             + splits.map { split in
                 "\(split.id)/\(split.axis.rawValue)/\(split.tabs.map(\.uuidString).joined(separator: ","))"
                     + "/\(split.lanes)/\(split.sizes)/\(split.across)/\(split.focused?.uuidString ?? "")"
@@ -49,12 +50,19 @@ extension Browser {
     /// made inside another is part of that one.
     func undoableMove(_ kind: MoveUndo.Kind = .move, _ change: () -> Void) {
         guard !Browser.moving else { return change() }
-        var before = MoveUndo(browser: self, space: spaceID, row: tabs.map(\.id),
-                              groupOf: Dictionary(tabs.map { ($0.id, $0.groupID) }, uniquingKeysWith: { a, _ in a }),
-                              folderOf: Dictionary(tabs.map { ($0.id, $0.pinFolder) }, uniquingKeysWith: { a, _ in a }),
-                              listedOf: Dictionary(tabs.map { ($0.id, $0.listed) }, uniquingKeysWith: { a, _ in a }),
-                              groups: tabGroups, folders: pinFolders, splits: splits,
-                              active: activeID, kind: kind)
+        var before = MoveUndo(
+            browser: self,
+            space: spaceID,
+            row: tabs.map(\.id),
+            groupOf: Dictionary(tabs.map { ($0.id, $0.groupID) }, uniquingKeysWith: { a, _ in a }),
+            folderOf: Dictionary(tabs.map { ($0.id, $0.pinFolder) }, uniquingKeysWith: { a, _ in a }),
+            listedOf: Dictionary(tabs.map { ($0.id, $0.listed) }, uniquingKeysWith: { a, _ in a }),
+            groups: tabGroups,
+            folders: pinFolders,
+            splits: splits,
+            active: activeID,
+            kind: kind
+        )
         let was = moveScene
         Browser.moving = true
         change()

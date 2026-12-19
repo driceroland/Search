@@ -77,7 +77,11 @@ struct DeveloperIssuesView: View {
     }
 
     private var sections: [DeveloperIssueSection] {
-        DeveloperIssueRules.sections(model.groups, byKind: model.options.groupByKind, byCategory: model.options.groupByCategory)
+        DeveloperIssueRules.sections(
+            model.groups,
+            byKind: model.options.groupByKind,
+            byCategory: model.options.groupByCategory
+        )
     }
 
     private var toolbar: some View {
@@ -119,10 +123,12 @@ struct DeveloperIssuesView: View {
             Image(systemName: "exclamationmark.bubble").font(.system(size: 24)).foregroundStyle(.secondary)
             Text(model.hidden > 0 ? "Only third-party cookie issues detected so far" : "No issues detected so far")
                 .font(.system(size: 12, weight: .semibold))
-            Text("Issues the page runs into (Content Security Policy, mixed content, CORS, cookies, forms and deprecations) are listed here as they happen.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
+            Text(
+                "Issues the page runs into (Content Security Policy, mixed content, CORS, cookies, forms and deprecations) are listed here as they happen."
+            )
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 380)
             if model.hidden > 0 {
                 Button("Include third-party cookie issues") { model.options.includeThirdPartyCookies = true }
                     .controlSize(.small)
@@ -421,7 +427,10 @@ struct DeveloperIssuesCounter: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(kinds.map { $0.count(counts[$0] ?? 0) }.joined(separator: ", ") + (compact ? "" : ". Open Issues to view them."))
+            .help(
+                kinds.map { $0.count(counts[$0] ?? 0) }
+                    .joined(separator: ", ") + (compact ? "" : ". Open Issues to view them.")
+            )
             .accessibilityLabel(kinds.map { $0.count(counts[$0] ?? 0) }.joined(separator: ", "))
         }
     }

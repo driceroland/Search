@@ -24,8 +24,12 @@ final class FoldedColumnDragTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil; window.close() }
-        for browser in browsers { browser.window = nil; browser.closeAll() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
+        for browser in browsers { browser.window = nil
+            browser.closeAll()
+        }
         restorePreferences?()
         if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
         windows.removeAll()
@@ -60,8 +64,12 @@ final class FoldedColumnDragTests: XCTestCase {
         func columnMarkers() -> [NSRect] {
             var found: [NSRect] = []
             func walk(_ view: NSView) {
-                if let marker = view as? SplitDropZone.Marker, marker.kind == .strip, marker.tab == nil,
-                   !marker.isHiddenOrHasHiddenAncestor {
+                if
+                    let marker = view as? SplitDropZone.Marker,
+                    marker.kind == .strip,
+                    marker.tab == nil,
+                    !marker.isHiddenOrHasHiddenAncestor
+                {
                     found.append(marker.convert(marker.bounds, to: nil))
                 }
                 view.subviews.forEach(walk)
@@ -71,8 +79,10 @@ final class FoldedColumnDragTests: XCTestCase {
         }
         let bounds = window.contentView?.bounds ?? .zero
         print("away:", columnMarkers())
-        XCTAssertFalse(columnMarkers().contains { $0.intersects(bounds) && $0.contains(NSPoint(x: 40, y: row.y)) },
-                       "away, nothing of the column is over the page's left edge")
+        XCTAssertFalse(
+            columnMarkers().contains { $0.intersects(bounds) && $0.contains(NSPoint(x: 40, y: row.y)) },
+            "away, nothing of the column is over the page's left edge"
+        )
         browser.peeking = true
         try await settle()
         print("out:", columnMarkers())
@@ -86,9 +96,23 @@ final class FoldedColumnDragTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.sidePosition)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesTabGroups,
+            prefs.splitView,
+            prefs.listsPins,
+            prefs.roomyTabs,
+            prefs.sidePosition
+        )
         restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.roomyTabs, prefs.sidePosition) = previous
+            (
+                prefs.sidebar,
+                prefs.usesTabGroups,
+                prefs.splitView,
+                prefs.listsPins,
+                prefs.roomyTabs,
+                prefs.sidePosition
+            ) = previous
         }
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
@@ -105,8 +129,12 @@ final class FoldedColumnDragTests: XCTestCase {
         let t = browser.tabs
         browser.select(t[0])
         browser.folded = true
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 400),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 400),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: PageUnderFold(browser: browser))
         window.orderFrontRegardless()
@@ -132,8 +160,14 @@ final class FoldedColumnDragTests: XCTestCase {
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         TabDrag.testPointer = window.convertToScreen(NSRect(origin: point, size: .zero)).origin
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
         window.sendEvent(event)

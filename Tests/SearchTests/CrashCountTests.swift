@@ -10,7 +10,10 @@ final class CrashCountTests: XCTestCase {
         XCTAssertTrue(count.another(at: start))
         XCTAssertTrue(count.another(at: start.addingTimeInterval(5)))
         XCTAssertFalse(count.gaveUp)
-        XCTAssertFalse(count.another(at: start.addingTimeInterval(10)), "a third death within the minute is not met with a reload")
+        XCTAssertFalse(
+            count.another(at: start.addingTimeInterval(10)),
+            "a third death within the minute is not met with a reload"
+        )
         XCTAssertTrue(count.gaveUp)
     }
 

@@ -98,12 +98,14 @@ struct WelcomePanel: View {
                 Text("Search")
                     .font(.system(size: 34, weight: .medium))
                     .foregroundStyle(Palette.ink)
-                Text("A browser with nothing in the way. Four megabytes, the engine already in your Mac, and as little around the page as we could manage.")
-                    .font(.system(size: 14.5))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .frame(maxWidth: 400)
+                Text(
+                    "A browser with nothing in the way. Four megabytes, the engine already in your Mac, and as little around the page as we could manage."
+                )
+                .font(.system(size: 14.5))
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .frame(maxWidth: 400)
             }
             devices
                 .padding(.top, 10)
@@ -114,7 +116,12 @@ struct WelcomePanel: View {
     private var devices: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 14) {
-                Choice("Sync with iCloud", "Open tabs, pins, spaces, bookmarks and a few settings, on your iPhone and other Macs. End-to-end encrypted, in your own iCloud.", on: $syncs, plain: true)
+                Choice(
+                    "Sync with iCloud",
+                    "Open tabs, pins, spaces, bookmarks and a few settings, on your iPhone and other Macs. End-to-end encrypted, in your own iCloud.",
+                    on: $syncs,
+                    plain: true
+                )
                 Rule(inset: 0)
                 Choice("Handoff", "The page in front shows up on your iPhone and iPad.", on: $handsOff, plain: true)
             }
@@ -131,7 +138,10 @@ struct WelcomePanel: View {
 
     private var bring: some View {
         VStack(alignment: .leading, spacing: 22) {
-            heading("Bring things over.", "Passwords go into your keychain, bookmarks into the menu, and history means the address field already knows where you go. Nothing in the other browser changes.")
+            heading(
+                "Bring things over.",
+                "Passwords go into your keychain, bookmarks into the menu, and history means the address field already knows where you go. Nothing in the other browser changes."
+            )
 
             let sources = ImportSource.installed()
             let unreadable = Chromium.unreadable()
@@ -156,16 +166,20 @@ struct WelcomePanel: View {
                     }
                     // What can come from it at all; spaces and open tabs
                     // are in the full sheet (File › Bring Things Over…).
-                    Text("\((source ?? sources[0]).name) can bring: \((source ?? sources[0]).canBringLine.lowercased())")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.faint)
+                    Text(
+                        "\((source ?? sources[0]).name) can bring: \((source ?? sources[0]).canBringLine.lowercased())"
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.faint)
                     if importsPasswords {
                         Choice("Passwords", "macOS will ask once for that browser's keychain key", on: $wantsPasswords)
                     } else {
-                        Text((source ?? sources[0]).passwordsInPasswordsApp
-                             ? "\((source ?? sources[0]).name) keeps passwords in the Passwords app: export them there, then bring in the file below."
-                             : "Passwords from \((source ?? sources[0]).name) aren't supported yet.")
-                            .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                        Text(
+                            (source ?? sources[0]).passwordsInPasswordsApp
+                                ? "\((source ?? sources[0]).name) keeps passwords in the Passwords app: export them there, then bring in the file below."
+                                : "Passwords from \((source ?? sources[0]).name) aren't supported yet."
+                        )
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted)
                     }
                     Choice("Bookmarks", "Folders and all, behind the bookmark button", on: $wantsBookmarks)
                     Choice("History", "The last few thousand places, for finishing addresses", on: $wantsHistory)
@@ -173,7 +187,10 @@ struct WelcomePanel: View {
 
                 HStack(spacing: 12) {
                     Big(bringing ? "Bringing…" : "Bring them in", filled: true) { bringAll() }
-                        .disabled(bringing || brought != nil || !((importsPasswords && wantsPasswords) || wantsHistory || wantsBookmarks))
+                        .disabled(
+                            bringing || brought != nil ||
+                                !((importsPasswords && wantsPasswords) || wantsHistory || wantsBookmarks)
+                        )
                     if bringing { Ring(size: 10) }
                     if let brought {
                         Text(brought)
@@ -200,7 +217,10 @@ struct WelcomePanel: View {
 
     private var hold: some View {
         VStack(alignment: .leading, spacing: 22) {
-            heading("Two ways to hold it.", "Titles down the side, or across the top. The grey slides to the tab you pick either way, and you can change your mind with ⇧⌘S.")
+            heading(
+                "Two ways to hold it.",
+                "Titles down the side, or across the top. The grey slides to the tab you pick either way, and you can change your mind with ⇧⌘S."
+            )
             HStack(spacing: 12) {
                 Way(title: "Sidebar", sidebar: true, glyph: prefs.glyph, chosen: prefs.sidebar) {
                     withAnimation(Motion.glide) { prefs.sidebar = true }
@@ -227,10 +247,13 @@ struct WelcomePanel: View {
                 Text("Coming from Arc?")
                     .font(.system(size: 13.5))
                     .foregroundStyle(Palette.ink)
-                Text(arcSaid ?? "Tabs on the left, spaces, pinned rows, and Arc's habits: tabs that close after 12 hours, peek, the floating video.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    arcSaid ??
+                        "Tabs on the left, spaces, pinned rows, and Arc's habits: tabs that close after 12 hours, peek, the floating video."
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if arcSaid != nil, likeArc.undoable(prefs) {
@@ -256,7 +279,10 @@ struct WelcomePanel: View {
 
     private var links: some View {
         VStack(alignment: .leading, spacing: 22) {
-            heading("Links from other apps.", "A click in Mail, in Slack, in a PDF — macOS sends it to whichever browser is the default. It can be this one.")
+            heading(
+                "Links from other apps.",
+                "A click in Mail, in Slack, in a PDF — macOS sends it to whichever browser is the default. It can be this one."
+            )
             HStack(spacing: 12) {
                 if isDefault {
                     HStack(spacing: 8) {
@@ -290,19 +316,37 @@ struct WelcomePanel: View {
                 Key("⌘T", "A new tab. Type a place, or words to search.")
                 Key("⌘K", "Every open tab, by name.")
                 Key("⌘,", "Settings, including passwords and updates. ⌘F there finds any setting.")
-                Key("⌃1", "Spaces: separate tabs and sign-ins. Turn them on in Settings › Spaces & Pins, or Set Up Like Arc there.")
-                Key("⌥⌘N", "Split a page in two, ⌥-click a tab to put it beside the page, or drag a tab onto a page; ⌃⌘← and ⌃⌘→ go from one page to the other, and ⌥⌘N again puts them apart.")
+                Key(
+                    "⌃1",
+                    "Spaces: separate tabs and sign-ins. Turn them on in Settings › Spaces & Pins, or Set Up Like Arc there."
+                )
+                Key(
+                    "⌥⌘N",
+                    "Split a page in two, ⌥-click a tab to put it beside the page, or drag a tab onto a page; ⌃⌘← and ⌃⌘→ go from one page to the other, and ⌥⌘N again puts them apart."
+                )
                 Key("⌘O", "Links from other apps open in a small window; ⌘O keeps one as a tab. Settings › Browsing.")
-                Key("⌘L", "Suggestions from your search engine as you type — off until you turn them on in Settings › Browsing.")
+                Key(
+                    "⌘L",
+                    "Suggestions from your search engine as you type — off until you turn them on in Settings › Browsing."
+                )
                 Key("⌘", "Held, it can show each tab's number for ⌘1–9. Settings › Tabs.")
-                Key("⌘,", "A painted wall behind the blank tab, if you want one — Settings › Themes. Off until you choose.")
+                Key(
+                    "⌘,",
+                    "A painted wall behind the blank tab, if you want one — Settings › Themes. Off until you choose."
+                )
                 Key("⌘1", "Pressed again on its pin, back to where you were.")
                 Key("⇧⌘P", "Float a video in Search's window, or in macOS's picture in picture. Settings › Browsing.")
-                Key("⌃-click", "Claude or ChatGPT in a side panel beside the page: right-click a tab › Open in Side Panel, or View › Side Panel.")
+                Key(
+                    "⌃-click",
+                    "Claude or ChatGPT in a side panel beside the page: right-click a tab › Open in Side Panel, or View › Side Panel."
+                )
                 Key("⌘Q", "Search can ask before it quits. Settings › General.")
                 Key("⌘,", "Your Apple passwords, under the sign-in field — Settings › Passwords.")
                 if PageTranslator.available {
-                    Key("⌃-click", "Translate a page into your language, on this Mac — nothing is sent anywhere. Right-click the page › Translate Page.")
+                    Key(
+                        "⌃-click",
+                        "Translate a page into your language, on this Mac — nothing is sent anywhere. Right-click the page › Translate Page."
+                    )
                 }
                 if AI.shipped {
                     Key("⌘,", "AI summaries and questions about a page — off until you turn it on in Settings › AI.")
@@ -333,10 +377,12 @@ struct WelcomePanel: View {
             }
             Spacer()
             if page > 0 {
-                Button("Back") { forward = false; page -= 1 }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.muted)
+                Button("Back") { forward = false
+                    page -= 1
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.muted)
             }
             if page < pages - 1 {
                 Button("Skip") { finish() }
@@ -345,7 +391,9 @@ struct WelcomePanel: View {
                     .foregroundStyle(Palette.muted)
             }
             Big(page < pages - 1 ? "Continue" : "Start browsing", filled: true) {
-                if page < pages - 1 { forward = true; page += 1 } else { finish() }
+                if page < pages - 1 { forward = true
+                    page += 1
+                } else { finish() }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -371,11 +419,18 @@ struct WelcomePanel: View {
                     case .success(let found):
                         let kept = browser.keep(found)
                         ImportRecords.note(source.name, passwords: kept)
-                        lines.append("\(kept) passwords" + (found.undecrypted > 0 ? " (\(found.undecrypted) couldn't be decrypted)" : ""))
+                        lines
+                            .append(
+                                "\(kept) passwords" +
+                                    (found.undecrypted > 0 ? " (\(found.undecrypted) couldn't be decrypted)" : "")
+                            )
                     case .failure(Chromium.Trouble.noPassphrase):
                         lines.append("passwords: macOS didn't hand over the key — allow it and try again")
                     case .failure(Mozilla.Trouble.primaryPassword):
-                        lines.append("passwords: \(source.name) has a primary password — export them from it and bring in the CSV")
+                        lines
+                            .append(
+                                "passwords: \(source.name) has a primary password — export them from it and bring in the CSV"
+                            )
                     case .failure:
                         lines.append("passwords: nothing readable")
                     }
@@ -504,12 +559,18 @@ struct WelcomePanel: View {
                         if sidebar {
                             HStack(spacing: 0) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in Circle().fill(Palette.faint).frame(width: 5, height: 5) } }
-                                        .padding(.bottom, 4)
+                                    HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in
+                                        Circle().fill(Palette.faint).frame(
+                                            width: 5,
+                                            height: 5
+                                        )
+                                    } }
+                                    .padding(.bottom, 4)
                                     ForEach(0..<4, id: \.self) { i in
                                         HStack(spacing: 3) {
                                             Wear(glyph: glyph, tab: i)
-                                            RoundedRectangle(cornerRadius: 3).fill(i == 0 ? Palette.wash : Palette.hover).frame(height: 8)
+                                            RoundedRectangle(cornerRadius: 3)
+                                                .fill(i == 0 ? Palette.wash : Palette.hover).frame(height: 8)
                                         }
                                     }
                                 }
@@ -520,12 +581,21 @@ struct WelcomePanel: View {
                             }
                         } else {
                             HStack(spacing: 3) {
-                                HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in Circle().fill(Palette.faint).frame(width: 5, height: 5) } }
-                                    .padding(.trailing, 6)
+                                HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in
+                                    Circle().fill(Palette.faint).frame(
+                                        width: 5,
+                                        height: 5
+                                    )
+                                } }
+                                .padding(.trailing, 6)
                                 ForEach(0..<4, id: \.self) { i in
                                     HStack(spacing: 3) {
                                         Wear(glyph: glyph, tab: i)
-                                        RoundedRectangle(cornerRadius: 3).fill(i == 0 ? Palette.wash : Palette.hover).frame(width: 24, height: 8)
+                                        RoundedRectangle(cornerRadius: 3).fill(i == 0 ? Palette.wash : Palette.hover)
+                                            .frame(
+                                                width: 24,
+                                                height: 8
+                                            )
                                     }
                                     .padding(.trailing, 3)
                                 }
@@ -534,7 +604,10 @@ struct WelcomePanel: View {
                         }
                     }
                     .frame(height: 110)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(
+                        Palette.hairline,
+                        lineWidth: 1
+                    ))
                     Text(title)
                         .font(.system(size: 13, weight: chosen ? .medium : .regular))
                         .foregroundStyle(chosen ? Palette.ink : Palette.muted)
@@ -586,7 +659,9 @@ struct WelcomePanel: View {
     private struct Key: View {
         let keys: String
         let what: String
-        init(_ keys: String, _ what: String) { self.keys = keys; self.what = what }
+        init(_ keys: String, _ what: String) { self.keys = keys
+            self.what = what
+        }
         var body: some View {
             HStack(spacing: 10) {
                 Text(keys)

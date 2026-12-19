@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Replaces an extension folder without removing the installed copy first.
 enum ExtensionFiles {

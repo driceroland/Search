@@ -15,8 +15,16 @@ struct ConsoleRemoteObject: Equatable, Hashable {
     var size: Int?
     var preview: ConsoleObjectPreview?
 
-    init(type: String, subtype: String? = nil, className: String? = nil, description: String? = nil,
-         value: ConsoleValue? = nil, objectId: String? = nil, size: Int? = nil, preview: ConsoleObjectPreview? = nil) {
+    init(
+        type: String,
+        subtype: String? = nil,
+        className: String? = nil,
+        description: String? = nil,
+        value: ConsoleValue? = nil,
+        objectId: String? = nil,
+        size: Int? = nil,
+        preview: ConsoleObjectPreview? = nil
+    ) {
         self.type = type
         self.subtype = subtype
         self.className = className
@@ -121,19 +129,33 @@ struct ConsoleObjectPreview: Equatable, Hashable {
         overflow = raw["overflow"] as? Bool ?? false
         size = raw["size"] as? Int
         properties = (raw["properties"] as? [[String: Any]] ?? []).map {
-            Property(name: $0["name"] as? String ?? "", type: $0["type"] as? String ?? "undefined",
-                     subtype: $0["subtype"] as? String, value: $0["value"] as? String,
-                     isInternal: $0["internal"] as? Bool ?? false,
-                     valuePreview: ($0["valuePreview"] as? [String: Any]).map(ConsoleObjectPreview.init))
+            Property(
+                name: $0["name"] as? String ?? "",
+                type: $0["type"] as? String ?? "undefined",
+                subtype: $0["subtype"] as? String,
+                value: $0["value"] as? String,
+                isInternal: $0["internal"] as? Bool ?? false,
+                valuePreview: ($0["valuePreview"] as? [String: Any]).map(ConsoleObjectPreview.init)
+            )
         }
         entries = (raw["entries"] as? [[String: Any]] ?? []).map {
-            Entry(key: ($0["key"] as? [String: Any]).map(ConsoleObjectPreview.init),
-                  value: ($0["value"] as? [String: Any]).map(ConsoleObjectPreview.init))
+            Entry(
+                key: ($0["key"] as? [String: Any]).map(ConsoleObjectPreview.init),
+                value: ($0["value"] as? [String: Any]).map(ConsoleObjectPreview.init)
+            )
         }
     }
 
-    init(type: String, subtype: String? = nil, description: String? = nil, lossless: Bool = true, overflow: Bool = false,
-         size: Int? = nil, properties: [Property] = [], entries: [Entry] = []) {
+    init(
+        type: String,
+        subtype: String? = nil,
+        description: String? = nil,
+        lossless: Bool = true,
+        overflow: Bool = false,
+        size: Int? = nil,
+        properties: [Property] = [],
+        entries: [Entry] = []
+    ) {
         self.type = type
         self.subtype = subtype
         self.description = description
@@ -156,8 +178,15 @@ struct ConsoleProperty: Identifiable, Equatable {
     var wasThrown = false
     var entries: [ConsoleEntry]?
 
-    init(name: String, value: ConsoleRemoteObject? = nil, getter: Bool = false, enumerable: Bool = true,
-         isInternal: Bool = false, wasThrown: Bool = false, entries: [ConsoleEntry]? = nil) {
+    init(
+        name: String,
+        value: ConsoleRemoteObject? = nil,
+        getter: Bool = false,
+        enumerable: Bool = true,
+        isInternal: Bool = false,
+        wasThrown: Bool = false,
+        entries: [ConsoleEntry]? = nil
+    ) {
         self.name = name
         self.value = value
         self.getter = getter
@@ -175,8 +204,10 @@ struct ConsoleProperty: Identifiable, Equatable {
         isInternal = raw["internal"] as? Bool ?? false
         wasThrown = raw["wasThrown"] as? Bool ?? false
         entries = (raw["entries"] as? [[String: Any]]).map { list in
-            list.map { ConsoleEntry(key: ($0["key"] as? [String: Any]).map(ConsoleRemoteObject.init),
-                                    value: ConsoleRemoteObject($0["value"] as? [String: Any] ?? [:])) }
+            list.map { ConsoleEntry(
+                key: ($0["key"] as? [String: Any]).map(ConsoleRemoteObject.init),
+                value: ConsoleRemoteObject($0["value"] as? [String: Any] ?? [:])
+            ) }
         }
     }
 }
@@ -227,8 +258,15 @@ struct ConsoleMessageDetails: Equatable {
     var parameters: [ConsoleRemoteObject] = []
     var stackTrace: [ConsoleCallFrame] = []
 
-    init(source: String? = nil, type: String? = nil, column: Int? = nil, timestamp: Double? = nil, targetID: String? = nil,
-         parameters: [ConsoleRemoteObject] = [], stackTrace: [ConsoleCallFrame] = []) {
+    init(
+        source: String? = nil,
+        type: String? = nil,
+        column: Int? = nil,
+        timestamp: Double? = nil,
+        targetID: String? = nil,
+        parameters: [ConsoleRemoteObject] = [],
+        stackTrace: [ConsoleCallFrame] = []
+    ) {
         self.source = source
         self.type = type
         self.column = column
@@ -279,11 +317,13 @@ struct ConsoleStyle: Equatable, Hashable {
         for declaration in css.split(separator: ";") {
             let parts = declaration.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { continue }
-            let value = parts[1].lowercased().replacingOccurrences(of: "!important", with: "").trimmingCharacters(in: .whitespaces)
+            let value = parts[1].lowercased().replacingOccurrences(of: "!important", with: "")
+                .trimmingCharacters(in: .whitespaces)
             switch parts[0].lowercased() {
             case "color": color = ConsoleColor(css: value) ?? color
             case "background", "background-color":
-                background = ConsoleColor(css: value) ?? value.split(separator: " ").lazy.compactMap { ConsoleColor(css: String($0)) }.first ?? background
+                background = ConsoleColor(css: value) ?? value.split(separator: " ").lazy
+                    .compactMap { ConsoleColor(css: String($0)) }.first ?? background
             case "font-weight": bold = value == "bold" || value == "bolder" || (Int(value) ?? 400) >= 600
             case "font-style": italic = value == "italic" || value == "oblique"
             case "text-decoration", "text-decoration-line":
@@ -291,7 +331,10 @@ struct ConsoleStyle: Equatable, Hashable {
                 strikethrough = value.contains("line-through")
             case "font-size":
                 if value.hasSuffix("px"), let size = Double(value.dropLast(2)) { fontSize = min(max(size, 6), 48) }
-                else if value.hasSuffix("em"), let size = Double(value.dropLast(2)) { fontSize = min(max(size * 11, 6), 48) }
+                else if value.hasSuffix("em"), let size = Double(value.dropLast(2)) { fontSize = min(
+                    max(size * 11, 6),
+                    48
+                ) }
             case "font-family":
                 monospaced = value.contains("mono") || value.contains("courier") || value.contains("menlo")
             case "padding", "padding-left", "padding-right": padding = !value.hasPrefix("0")
@@ -312,21 +355,61 @@ struct ConsoleColor: Equatable, Hashable {
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: alpha) }
 
     private static let named: [String: (Double, Double, Double)] = [
-        "black": (0, 0, 0), "white": (255, 255, 255), "red": (255, 0, 0), "green": (0, 128, 0), "blue": (0, 0, 255),
-        "yellow": (255, 255, 0), "orange": (255, 165, 0), "purple": (128, 0, 128), "gray": (128, 128, 128),
-        "grey": (128, 128, 128), "pink": (255, 192, 203), "brown": (165, 42, 42), "cyan": (0, 255, 255),
-        "aqua": (0, 255, 255), "magenta": (255, 0, 255), "fuchsia": (255, 0, 255), "lime": (0, 255, 0),
-        "navy": (0, 0, 128), "teal": (0, 128, 128), "maroon": (128, 0, 0), "olive": (128, 128, 0),
-        "silver": (192, 192, 192), "gold": (255, 215, 0), "indigo": (75, 0, 130), "violet": (238, 130, 238),
-        "crimson": (220, 20, 60), "coral": (255, 127, 80), "salmon": (250, 128, 114), "tomato": (255, 99, 71),
-        "orangered": (255, 69, 0), "darkred": (139, 0, 0), "darkgreen": (0, 100, 0), "darkblue": (0, 0, 139),
-        "lightgray": (211, 211, 211), "lightgrey": (211, 211, 211), "darkgray": (169, 169, 169),
-        "darkgrey": (169, 169, 169), "lightblue": (173, 216, 230), "lightgreen": (144, 238, 144),
-        "hotpink": (255, 105, 180), "deeppink": (255, 20, 147), "skyblue": (135, 206, 235),
-        "steelblue": (70, 130, 180), "royalblue": (65, 105, 225), "dodgerblue": (30, 144, 255),
-        "rebeccapurple": (102, 51, 153), "limegreen": (50, 205, 50), "seagreen": (46, 139, 87),
-        "chocolate": (210, 105, 30), "tan": (210, 180, 140), "khaki": (240, 230, 140), "beige": (245, 245, 220),
-        "ivory": (255, 255, 240), "lavender": (230, 230, 250), "turquoise": (64, 224, 208),
+        "black": (0, 0, 0),
+        "white": (255, 255, 255),
+        "red": (255, 0, 0),
+        "green": (0, 128, 0),
+        "blue": (0, 0, 255),
+        "yellow": (255, 255, 0),
+        "orange": (255, 165, 0),
+        "purple": (128, 0, 128),
+        "gray": (128, 128, 128),
+        "grey": (128, 128, 128),
+        "pink": (255, 192, 203),
+        "brown": (165, 42, 42),
+        "cyan": (0, 255, 255),
+        "aqua": (0, 255, 255),
+        "magenta": (255, 0, 255),
+        "fuchsia": (255, 0, 255),
+        "lime": (0, 255, 0),
+        "navy": (0, 0, 128),
+        "teal": (0, 128, 128),
+        "maroon": (128, 0, 0),
+        "olive": (128, 128, 0),
+        "silver": (192, 192, 192),
+        "gold": (255, 215, 0),
+        "indigo": (75, 0, 130),
+        "violet": (238, 130, 238),
+        "crimson": (220, 20, 60),
+        "coral": (255, 127, 80),
+        "salmon": (250, 128, 114),
+        "tomato": (255, 99, 71),
+        "orangered": (255, 69, 0),
+        "darkred": (139, 0, 0),
+        "darkgreen": (0, 100, 0),
+        "darkblue": (0, 0, 139),
+        "lightgray": (211, 211, 211),
+        "lightgrey": (211, 211, 211),
+        "darkgray": (169, 169, 169),
+        "darkgrey": (169, 169, 169),
+        "lightblue": (173, 216, 230),
+        "lightgreen": (144, 238, 144),
+        "hotpink": (255, 105, 180),
+        "deeppink": (255, 20, 147),
+        "skyblue": (135, 206, 235),
+        "steelblue": (70, 130, 180),
+        "royalblue": (65, 105, 225),
+        "dodgerblue": (30, 144, 255),
+        "rebeccapurple": (102, 51, 153),
+        "limegreen": (50, 205, 50),
+        "seagreen": (46, 139, 87),
+        "chocolate": (210, 105, 30),
+        "tan": (210, 180, 140),
+        "khaki": (240, 230, 140),
+        "beige": (245, 245, 220),
+        "ivory": (255, 255, 240),
+        "lavender": (230, 230, 250),
+        "turquoise": (64, 224, 208),
     ]
 
     init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
@@ -338,16 +421,24 @@ struct ConsoleColor: Equatable, Hashable {
 
     init?(css raw: String) {
         let value = raw.trimmingCharacters(in: .whitespaces).lowercased()
-        if value == "transparent" { self.init(red: 0, green: 0, blue: 0, alpha: 0); return }
-        if let rgb = Self.named[value] { self.init(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255); return }
+        if value == "transparent" { self.init(red: 0, green: 0, blue: 0, alpha: 0)
+            return
+        }
+        if let rgb = Self.named[value] { self.init(red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
+            return
+        }
         if value.hasPrefix("#") {
             var hex = String(value.dropFirst())
             if hex.count == 3 || hex.count == 4 { hex = hex.map { "\($0)\($0)" }.joined() }
             guard hex.count == 6 || hex.count == 8, let number = UInt64(hex, radix: 16) else { return nil }
             let alpha = hex.count == 8 ? Double(number & 0xff) / 255 : 1
             let rgb = hex.count == 8 ? number >> 8 : number
-            self.init(red: Double((rgb >> 16) & 0xff) / 255, green: Double((rgb >> 8) & 0xff) / 255,
-                      blue: Double(rgb & 0xff) / 255, alpha: alpha)
+            self.init(
+                red: Double((rgb >> 16) & 0xff) / 255,
+                green: Double((rgb >> 8) & 0xff) / 255,
+                blue: Double(rgb & 0xff) / 255,
+                alpha: alpha
+            )
             return
         }
         if value.hasPrefix("rgb"), let open = value.firstIndex(of: "("), let close = value.lastIndex(of: ")") {
@@ -359,8 +450,14 @@ struct ConsoleColor: Equatable, Hashable {
             func channel(_ text: String) -> Double? {
                 text.hasSuffix("%") ? Double(text.dropLast()).map { $0 / 100 } : Double(text).map { $0 / 255 }
             }
-            guard let red = channel(numbers[0]), let green = channel(numbers[1]), let blue = channel(numbers[2]) else { return nil }
-            let alpha = numbers.count > 3 ? (numbers[3].hasSuffix("%") ? Double(numbers[3].dropLast()).map { $0 / 100 } : Double(numbers[3])) ?? 1 : 1
+            guard
+                let red = channel(numbers[0]),
+                let green = channel(numbers[1]),
+                let blue = channel(numbers[2]) else { return nil }
+            let alpha = numbers
+                .count > 3 ?
+                (numbers[3].hasSuffix("%") ? Double(numbers[3].dropLast()).map { $0 / 100 } : Double(numbers[3])) ?? 1 :
+                1
             self.init(red: red, green: green, blue: blue, alpha: alpha)
             return
         }
@@ -396,7 +493,8 @@ enum ConsoleFormat {
     }
 
     static func location(_ url: String, line: Int?) -> String {
-        let name = URL(string: url).map { $0.lastPathComponent.isEmpty ? ($0.host() ?? url) : $0.lastPathComponent } ?? url
+        let name = URL(string: url)
+            .map { $0.lastPathComponent.isEmpty ? ($0.host() ?? url) : $0.lastPathComponent } ?? url
         return name + (line.map { ":\($0)" } ?? "")
     }
 
@@ -429,8 +527,12 @@ enum ConsoleFormat {
                 if format[cursor] == ".", format.index(after: cursor) < format.endIndex {
                     var digits = ""
                     var probe = format.index(after: cursor)
-                    while probe < format.endIndex, format[probe].isNumber { digits.append(format[probe]); probe = format.index(after: probe) }
-                    if !digits.isEmpty, probe < format.endIndex { precision = Int(digits); cursor = probe }
+                    while probe < format.endIndex, format[probe].isNumber { digits.append(format[probe])
+                        probe = format.index(after: probe)
+                    }
+                    if !digits.isEmpty, probe < format.endIndex { precision = Int(digits)
+                        cursor = probe
+                    }
                 }
                 let specifier = format[cursor]
                 let after = format.index(after: cursor)
@@ -456,8 +558,12 @@ enum ConsoleFormat {
                     flush()
                     style = ConsoleStyle(css: argument.plainText)
                 case "s":
-                    if argument.type == "string" || !argument.expandable { buffer += argument.type == "string" ? argument.plainText : inline(argument) }
-                    else { flush(); output.append(.object(argument, style)) }
+                    if
+                        argument.type == "string" || !argument
+                            .expandable { buffer += argument.type == "string" ? argument.plainText : inline(argument) }
+                    else { flush()
+                        output.append(.object(argument, style))
+                    }
                 case "d", "i":
                     let value = argument.number.map { $0.rounded(.towardZero) }
                     buffer += value.map(number) ?? "NaN"
@@ -542,7 +648,8 @@ enum ConsoleFormat {
             // once settled, its value. WebKit lists these as status and result.
             if name == "Promise", let status = preview.properties.first(where: { $0.name == "status" })?.value {
                 let state = "<" + status + ">"
-                guard let result = preview.properties.first(where: { $0.name == "result" }) else { return "Promise {" + state + "}" }
+                guard let result = preview.properties.first(where: { $0.name == "result" })
+                else { return "Promise {" + state + "}" }
                 return "Promise {" + state + ": " + value(result) + "}"
             }
             let body = preview.properties.map { $0.name + ": " + value($0) }.joined(separator: ", ")
@@ -576,8 +683,12 @@ enum ConsoleFormat {
             if property.subtype == "node", let value = property.value {
                 return value.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
             }
-            if ["map", "set", "weakmap", "weakset"].contains(property.subtype ?? ""),
-               let value = property.value, !value.contains("("), let size = property.valuePreview?.size {
+            if
+                ["map", "set", "weakmap", "weakset"].contains(property.subtype ?? ""),
+                let value = property.value,
+                !value.contains("("),
+                let size = property.valuePreview?.size
+            {
                 return value + "(\(size))"
             }
             if property.subtype == nil, property.value == nil || property.value == "Object" { return "{…}" }
@@ -591,8 +702,18 @@ enum ConsoleFormat {
         if let arrow = head.range(of: "=>") { head = String(head[..<arrow.lowerBound]) + "=>" }
         if head.hasPrefix("class") { return head }
         var signature = head
-        if signature.hasPrefix("function") { signature = String(signature.dropFirst("function".count)).trimmingCharacters(in: .whitespaces) }
-        if signature.hasPrefix("async function") { signature = "async " + signature.dropFirst("async function".count).trimmingCharacters(in: .whitespaces) }
+        if
+            signature
+                .hasPrefix("function")
+        {
+            signature = String(signature.dropFirst("function".count)).trimmingCharacters(in: .whitespaces)
+        }
+        if
+            signature
+                .hasPrefix("async function")
+        {
+            signature = "async " + signature.dropFirst("async function".count).trimmingCharacters(in: .whitespaces)
+        }
         if signature.hasSuffix("=>") { signature = String(signature.dropLast(2)).trimmingCharacters(in: .whitespaces) }
         return "ƒ " + (signature.isEmpty ? "()" : signature)
     }
@@ -634,10 +755,16 @@ struct ConsoleTable: Equatable {
         let sources: [(String, ConsoleObjectPreview.Property?, ConsoleObjectPreview?)] = preview.entries.isEmpty
             ? preview.properties.map { ($0.name, $0, $0.valuePreview) }
             : preview.entries.enumerated().map { index, entry in
-                (entry.key.map { ConsoleFormat.inline($0, className: nil) } ?? String(index), nil, entry.value) }
+                (entry.key.map { ConsoleFormat.inline($0, className: nil) } ?? String(index), nil, entry.value)
+            }
         for (index, property, nested) in sources.prefix(1000) {
             var cells = [String: ConsoleTableCell]()
-            if let nested, nested.type == "object", nested.subtype != "null", !nested.properties.isEmpty || nested.entries.isEmpty {
+            if
+                let nested,
+                nested.type == "object",
+                nested.subtype != "null",
+                !nested.properties.isEmpty || nested.entries.isEmpty
+            {
                 for item in nested.properties {
                     if filter?.contains(item.name) == false { continue }
                     if !columns.contains(item.name) { columns.append(item.name) }
@@ -732,11 +859,16 @@ enum ConsoleLayout {
     /// Indents grouped messages, hides the ones inside a collapsed group
     /// and leaves out messages the level and text filters exclude. A
     /// group's header stays while anything inside it is shown.
-    static func rows(_ lines: [DeveloperToolsSession.ConsoleLine], levels: Set<ConsoleLevel>, filter: String,
-                     toggled: Set<UUID>, settings: ConsoleSettings = ConsoleSettings(),
-                     sidebar: ConsoleSidebarFilter = ConsoleSidebarFilter()) -> [ConsoleRow] {
+    static func rows(
+        _ lines: [DeveloperToolsSession.ConsoleLine],
+        levels: Set<ConsoleLevel>,
+        filter: String,
+        toggled: Set<UUID>,
+        settings: ConsoleSettings = ConsoleSettings(),
+        sidebar: ConsoleSidebarFilter = ConsoleSidebarFilter()
+    ) -> [ConsoleRow] {
         var output = [ConsoleRow]()
-        var stack = [Bool]()  // whether each open group hides what it holds
+        var stack = [Bool]() // whether each open group hides what it holds
         let query = ConsoleFilter(filter)
         // The sidebar's level groups take over from the levels menu.
         let levels = sidebar.group.levels ?? levels
@@ -775,12 +907,30 @@ enum ConsoleLayout {
                     continue
                 }
                 similar[key] = output.count
-                output.append(ConsoleRow(line: line, depth: stack.count, opensGroup: false, collapsed: false, count: line.repeatCount))
+                output.append(ConsoleRow(
+                    line: line,
+                    depth: stack.count,
+                    opensGroup: false,
+                    collapsed: false,
+                    count: line.repeatCount
+                ))
             } else if settings.groupSimilar {
-                output.append(ConsoleRow(line: line, depth: stack.count, opensGroup: false, collapsed: false, count: line.repeatCount))
+                output.append(ConsoleRow(
+                    line: line,
+                    depth: stack.count,
+                    opensGroup: false,
+                    collapsed: false,
+                    count: line.repeatCount
+                ))
             } else {
                 for copy in 0..<max(1, min(line.repeatCount, 500)) {
-                    output.append(ConsoleRow(line: line, depth: stack.count, opensGroup: false, collapsed: false, copy: copy))
+                    output.append(ConsoleRow(
+                        line: line,
+                        depth: stack.count,
+                        opensGroup: false,
+                        collapsed: false,
+                        copy: copy
+                    ))
                 }
             }
         }
@@ -794,14 +944,19 @@ enum ConsoleLayout {
         }
         // Drop the headers of open groups whose messages were all filtered
         // out, unless the header itself matches.
-        if !query.isEmpty || levels != Set(ConsoleLevel.allCases) || !sidebar.isEmpty
-            || !settings.networkMessages || !settings.corsErrors {
+        if
+            !query.isEmpty || levels != Set(ConsoleLevel.allCases) || !sidebar.isEmpty
+            || !settings.networkMessages || !settings.corsErrors
+        {
             output = pruneEmptyGroups(output, passes: passes)
         }
         return output
     }
 
-    private static func pruneEmptyGroups(_ rows: [ConsoleRow], passes: (DeveloperToolsSession.ConsoleLine) -> Bool) -> [ConsoleRow] {
+    private static func pruneEmptyGroups(
+        _ rows: [ConsoleRow],
+        passes: (DeveloperToolsSession.ConsoleLine) -> Bool
+    ) -> [ConsoleRow] {
         // From the end, so an outer group sees whether its inner ones stayed.
         var kept = [ConsoleRow]()
         for row in rows.reversed() {
@@ -815,10 +970,18 @@ enum ConsoleLayout {
     /// location; ones that carry objects or stacks stay apart.
     static func similarKey(_ line: DeveloperToolsSession.ConsoleLine) -> String? {
         ConsoleLineCache.shared.similarKey(line) {
-            guard let details = line.details, details.source != nil, details.type == nil || details.type == "log",
-                  details.parameters.allSatisfy({ !$0.expandable }) else { return nil }
-            return [line.level, details.source ?? "", argumentText(line), line.url ?? "",
-                    line.line.map(String.init) ?? ""].joined(separator: "\u{1}")
+            guard
+                let details = line.details,
+                details.source != nil,
+                details.type == nil || details.type == "log",
+                details.parameters.allSatisfy({ !$0.expandable }) else { return nil }
+            return [
+                line.level,
+                details.source ?? "",
+                argumentText(line),
+                line.url ?? "",
+                line.line.map(String.init) ?? "",
+            ].joined(separator: "\u{1}")
         }
     }
 
@@ -874,7 +1037,11 @@ final class ConsoleLineCache: @unchecked Sendable {
 
     /// The lock is not held while `make` runs, as one value may be built
     /// from another.
-    private func value<T>(_ table: ReferenceWritableKeyPath<ConsoleLineCache, [UUID: T]>, _ id: UUID, _ make: () -> T) -> T {
+    private func value<T>(
+        _ table: ReferenceWritableKeyPath<ConsoleLineCache, [UUID: T]>,
+        _ id: UUID,
+        _ make: () -> T
+    ) -> T {
         lock.lock()
         if let cached = self[keyPath: table][id] {
             lock.unlock()
@@ -941,16 +1108,38 @@ final class ConsoleLayoutMemo {
     private var issueMarker: ConsoleMarker?
     private var issues: (errors: Int, warnings: Int) = (0, 0)
 
-    func layout(_ lines: [DeveloperToolsSession.ConsoleLine], levels: Set<ConsoleLevel>, filter: String, toggled: Set<UUID>,
-                settings: ConsoleSettings, sidebar: ConsoleSidebarFilter) -> (rows: [ConsoleRow], hidden: Int) {
-        let key = Key(marker: ConsoleMarker(lines), levels: levels, filter: filter, toggled: toggled,
-                      settings: settings, sidebar: sidebar)
+    func layout(
+        _ lines: [DeveloperToolsSession.ConsoleLine],
+        levels: Set<ConsoleLevel>,
+        filter: String,
+        toggled: Set<UUID>,
+        settings: ConsoleSettings,
+        sidebar: ConsoleSidebarFilter
+    ) -> (rows: [ConsoleRow], hidden: Int) {
+        let key = Key(
+            marker: ConsoleMarker(lines),
+            levels: levels,
+            filter: filter,
+            toggled: toggled,
+            settings: settings,
+            sidebar: sidebar
+        )
         if key != self.key {
             self.key = key
-            rows = ConsoleLayout.rows(lines, levels: levels, filter: filter, toggled: toggled, settings: settings, sidebar: sidebar)
+            rows = ConsoleLayout.rows(
+                lines,
+                levels: levels,
+                filter: filter,
+                toggled: toggled,
+                settings: settings,
+                sidebar: sidebar
+            )
             let shown = Set(rows.map(\.line.id))
             var hidden = 0
-            for line in lines where ConsoleSidebarFilter.counted(line) && !shown.contains(line.id) && !ConsoleLayout.isGroupStart(line) {
+            for line in lines
+                where ConsoleSidebarFilter.counted(line) && !shown.contains(line.id) && !ConsoleLayout
+                .isGroupStart(line)
+            {
                 hidden += 1
             }
             self.hidden = hidden
@@ -963,7 +1152,10 @@ final class ConsoleLayoutMemo {
     func matches(_ query: String) -> [ConsoleFindMatch] {
         guard !query.isEmpty else { return [] }
         if findRevision == revision, findQuery == query { return found }
-        found = ConsoleFind.matches(rows.map { (id: $0.id, text: ConsoleRowContent.displayText($0.line)) }, query: query)
+        found = ConsoleFind.matches(
+            rows.map { (id: $0.id, text: ConsoleRowContent.displayText($0.line)) },
+            query: query
+        )
         findRevision = revision
         findQuery = query
         return found
@@ -1000,11 +1192,19 @@ enum ConsoleInput {
         var previous: Character = " "
         for character in source {
             defer { previous = character }
-            if lineComment { if character == "\n" { lineComment = false }; continue }
-            if blockComment { if previous == "*" && character == "/" { blockComment = false }; continue }
+            if lineComment { if character == "\n" { lineComment = false }
+                continue
+            }
+            if blockComment { if previous == "*" && character == "/" { blockComment = false }
+                continue
+            }
             if let open = quote {
-                if escaped { escaped = false; continue }
-                if character == "\\" { escaped = true; continue }
+                if escaped { escaped = false
+                    continue
+                }
+                if character == "\\" { escaped = true
+                    continue
+                }
                 if character == open { quote = nil }
                 continue
             }
@@ -1100,7 +1300,9 @@ final class DeveloperConsoleStore: ObservableObject {
     }
 
     func replaceProperty(_ property: ConsoleProperty, in key: String) {
-        guard var list = properties[key], let index = list.firstIndex(where: { $0.name == property.name }) else { return }
+        guard
+            var list = properties[key],
+            let index = list.firstIndex(where: { $0.name == property.name }) else { return }
         list[index] = property
         properties[key] = list
     }
@@ -1112,8 +1314,11 @@ final class DeveloperConsoleStore: ObservableObject {
 
     /// The formatter's header for a logged object, while custom formatters are on.
     func customHeader(_ object: ConsoleRemoteObject, config: ConsoleRemoteObject? = nil) -> ConsoleCustomPreview? {
-        guard settings.customFormatters, object.objectId != nil,
-              case .header(let preview)? = customHeaders[ConsoleCustomFormatting.key(object, config: config)] else { return nil }
+        guard
+            settings.customFormatters,
+            object.objectId != nil,
+            case .header(let preview)? = customHeaders[ConsoleCustomFormatting.key(object, config: config)]
+        else { return nil }
         return preview
     }
 
@@ -1146,17 +1351,26 @@ final class DeveloperConsoleStore: ObservableObject {
     /// The console menu's Expand all and Collapse all: every group, and
     /// every logged object's top level, opened or closed. `load` asks for
     /// an opened object's properties.
-    func setAllExpanded(_ expand: Bool, lines: [DeveloperToolsSession.ConsoleLine],
-                        load: (ConsoleRemoteObject, String?) -> Void = { _, _ in }) {
-        toggledGroups = Set(lines.filter { ConsoleLayout.isGroupStart($0) && ($0.details?.type == "startGroupCollapsed") == expand }.map(\.id))
-        guard expand else { expanded = []; deepExpansion = [:]; return }
+    func setAllExpanded(
+        _ expand: Bool,
+        lines: [DeveloperToolsSession.ConsoleLine],
+        load: (ConsoleRemoteObject, String?) -> Void = { _, _ in }
+    ) {
+        toggledGroups = Set(
+            lines
+                .filter { ConsoleLayout.isGroupStart($0) && ($0.details?.type == "startGroupCollapsed") == expand }
+                .map(\.id)
+        )
+        guard expand else { expanded = []
+            deepExpansion = [:]
+            return
+        }
         for line in lines {
             let objects = ConsoleRowContent.objects(line, store: self)
             guard !objects.isEmpty, expanded.insert(line.id.uuidString).inserted, objects.count == 1 else { continue }
             load(objects[0], line.details?.targetID)
         }
     }
-
 
     func reset() {
         inspectedNodes = []
@@ -1196,7 +1410,10 @@ extension DeveloperToolsSession {
             place["callFrameId"] = frame.id
             if let target = debugger.pause?.targetID { place["targetId"] = target }
             if completing {
-                place["scopes"] = Array(frame.scopes.filter { $0.kind != .global }.flatMap(\.objects).compactMap(\.objectID).prefix(12))
+                place["scopes"] = Array(
+                    frame.scopes.filter { $0.kind != .global }.flatMap(\.objects)
+                        .compactMap(\.objectID).prefix(12)
+                )
             }
         } else if let context = consoleStore.context, !context.isTop {
             place["contextId"] = context.contextID
@@ -1214,8 +1431,11 @@ extension DeveloperToolsSession {
         consoleStore.remember(expression)
         consoleStore.followRequest += 1
         let now = Date().timeIntervalSince1970
-        appendConsoleLine(ConsoleLine(level: "command", text: String(expression.prefix(8_192)),
-                                      details: ConsoleMessageDetails(timestamp: now)))
+        appendConsoleLine(ConsoleLine(
+            level: "command",
+            text: String(expression.prefix(8_192)),
+            details: ConsoleMessageDetails(timestamp: now)
+        ))
         if let node = selectedNode { consoleStore.noteInspected(node) }
         let nodes = consoleStore.inspectedNodes
         let gesture = consoleStore.settings.userActivation
@@ -1227,11 +1447,16 @@ extension DeveloperToolsSession {
             do {
                 let token = UUID().uuidString
                 let reply = try await self.bridge("""
-                    const reply = await searchConsole.evaluate(expression, nodes, gesture, null, place, awaited);
-                    searchInspector.mark?.(token);
-                    return reply;
-                    """, [
-                    "expression": prepared.expression, "awaited": prepared.awaited, "nodes": nodes, "gesture": gesture, "place": place, "token": token,
+                const reply = await searchConsole.evaluate(expression, nodes, gesture, null, place, awaited);
+                searchInspector.mark?.(token);
+                return reply;
+                """, [
+                    "expression": prepared.expression,
+                    "awaited": prepared.awaited,
+                    "nodes": nodes,
+                    "gesture": gesture,
+                    "place": place,
+                    "token": token,
                 ]) as? [String: Any]
                 if reply?["contextReset"] as? Bool == true { self.consoleStore.context = nil }
                 guard let raw = reply?["value"] as? [String: Any] else { return }
@@ -1241,8 +1466,12 @@ extension DeveloperToolsSession {
                 var text = ConsoleFormat.inline(object, nested: true)
                 if thrown { text = "Uncaught " + (object.description ?? text) }
                 var line = ConsoleLine(level: thrown ? "error" : "result", text: String(text.prefix(8_192)))
-                line.details = ConsoleMessageDetails(type: "result", timestamp: Date().timeIntervalSince1970,
-                                                     targetID: target, parameters: [object])
+                line.details = ConsoleMessageDetails(
+                    type: "result",
+                    timestamp: Date().timeIntervalSince1970,
+                    targetID: target,
+                    parameters: [object]
+                )
                 self.consoleStore.followRequest += 1
                 // The result goes where the reply came among the events (see
                 // searchInspector.mark), or last if that mark was missed.
@@ -1274,12 +1503,16 @@ extension DeveloperToolsSession {
 
     /// A logged Error's `stack`, which WebKit keeps out of its description.
     func loadConsoleErrorStack(_ object: ConsoleRemoteObject, targetID: String?) {
-        guard let id = object.objectId, consoleStore.errorStacks[id] == nil, !consoleStore.loading.contains("stack:" + id) else { return }
+        guard
+            let id = object.objectId,
+            consoleStore.errorStacks[id] == nil,
+            !consoleStore.loading.contains("stack:" + id) else { return }
         consoleStore.loading.insert("stack:" + id)
         Task { [weak self] in
             guard let self else { return }
             let stack = try? await self.bridge("return await searchConsole.errorStack(objectId, target);", [
-                "objectId": id, "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "target": targetID as Any? ?? NSNull(),
             ]) as? String
             self.consoleStore.setErrorStack(stack, for: id)
         }
@@ -1287,12 +1520,16 @@ extension DeveloperToolsSession {
 
     /// A logged node's element and its children, for the console's tree.
     func loadConsoleNodeTree(_ object: ConsoleRemoteObject, targetID: String?) {
-        guard let id = object.objectId, consoleStore.nodeTrees[id] == nil, !consoleStore.loading.contains("node:" + id) else { return }
+        guard
+            let id = object.objectId,
+            consoleStore.nodeTrees[id] == nil,
+            !consoleStore.loading.contains("node:" + id) else { return }
         consoleStore.loading.insert("node:" + id)
         Task { [weak self] in
             guard let self else { return }
             let reply = try? await self.bridge("return await searchConsole.nodeTree(objectId, target);", [
-                "objectId": id, "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "target": targetID as Any? ?? NSNull(),
             ]) as? [String: Any]
             self.consoleStore.setNodeTree(ConsoleNodeTree(reply ?? [:]), for: id)
         }
@@ -1311,21 +1548,34 @@ extension DeveloperToolsSession {
             try? await Task.sleep(for: .milliseconds(40))
             guard let self, !Task.isCancelled else { return }
             _ = try? await self.command("DOM.highlightNode", [
-                "objectId": id, "highlightConfig": ["contentColor": ["r": 70, "g": 160, "b": 150, "a": 0.27]],
+                "objectId": id,
+                "highlightConfig": ["contentColor": ["r": 70, "g": 160, "b": 150, "a": 0.27]],
             ], targetID: targetID ?? self.domTargetID)
         }
     }
 
     /// "Store as global variable" on a nested property: its own object
     /// when it has one, else the parent's property by name.
-    func storeConsolePropertyAsGlobal(_ value: ConsoleRemoteObject, name: String, parent: ConsoleRemoteObject?, targetID: String?) {
-        if value.objectId != nil { storeConsoleObjectAsGlobal(value, targetID: targetID); return }
+    func storeConsolePropertyAsGlobal(
+        _ value: ConsoleRemoteObject,
+        name: String,
+        parent: ConsoleRemoteObject?,
+        targetID: String?
+    ) {
+        if value.objectId != nil { storeConsoleObjectAsGlobal(value, targetID: targetID)
+            return
+        }
         guard let parentID = parent?.objectId else { return }
         Task { [weak self] in
             guard let self else { return }
-            let stored = try? await self.bridge("return await searchConsole.storePropertyAsGlobal(objectId, name, target);", [
-                "objectId": parentID, "name": name, "target": targetID as Any? ?? NSNull(),
-            ]) as? String
+            let stored = try? await self.bridge(
+                "return await searchConsole.storePropertyAsGlobal(objectId, name, target);",
+                [
+                    "objectId": parentID,
+                    "name": name,
+                    "target": targetID as Any? ?? NSNull(),
+                ]
+            ) as? String
             if let stored { self.evaluateInConsole(stored) }
         }
     }
@@ -1342,12 +1592,17 @@ extension DeveloperToolsSession {
 
     /// Loads an object's properties for its disclosure triangle.
     func loadConsoleProperties(_ object: ConsoleRemoteObject, targetID: String?) {
-        guard let id = object.objectId, consoleStore.properties[id] == nil, !consoleStore.loading.contains(id) else { return }
+        guard
+            let id = object.objectId,
+            consoleStore.properties[id] == nil,
+            !consoleStore.loading.contains(id) else { return }
         consoleStore.loading.insert(id)
         Task { [weak self] in
             guard let self else { return }
             let reply = try? await self.bridge("return await searchConsole.properties(objectId, subtype, target);", [
-                "objectId": id, "subtype": object.subtype as Any? ?? NSNull(), "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "subtype": object.subtype as Any? ?? NSNull(),
+                "target": targetID as Any? ?? NSNull(),
             ]) as? [String: Any]
             let list = (reply?["properties"] as? [[String: Any]] ?? []).map(ConsoleProperty.init)
             self.consoleStore.setProperties(Self.ordered(list), for: id, more: reply?["more"] as? Bool == true)
@@ -1380,7 +1635,9 @@ extension DeveloperToolsSession {
         Task { [weak self] in
             guard let self else { return }
             let reply = try? await self.bridge("return await searchConsole.invokeGetter(objectId, name, target);", [
-                "objectId": id, "name": property.name, "target": targetID as Any? ?? NSNull(),
+                "objectId": id,
+                "name": property.name,
+                "target": targetID as Any? ?? NSNull(),
             ]) as? [String: Any]
             guard let raw = reply?["value"] as? [String: Any] else { return }
             var updated = property
@@ -1406,7 +1663,10 @@ extension DeveloperToolsSession {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             guard let self else { return false }
-            let node = try? await self.bridge("return await searchConsole.nodeId(objectId, null);", ["objectId": id]) as? Int
+            let node = try? await self.bridge(
+                "return await searchConsole.nodeId(objectId, null);",
+                ["objectId": id]
+            ) as? Int
             guard let node, node > 0 else { return false }
             for _ in 0..<40 where self.nodes[node] == nil {
                 try? await Task.sleep(for: .milliseconds(50))
@@ -1426,7 +1686,9 @@ extension DeveloperToolsSession {
     func consoleEagerPreview(_ expression: String) async -> ConsoleRemoteObject? {
         guard ready else { return nil }
         let reply = try? await bridge("return await searchConsole.eager(expression, node, null, place);", [
-            "expression": expression, "node": selectedNode as Any? ?? NSNull(), "place": consolePlace(),
+            "expression": expression,
+            "node": selectedNode as Any? ?? NSNull(),
+            "place": consolePlace(),
         ]) as? [String: Any]
         return (reply?["value"] as? [String: Any]).map(ConsoleRemoteObject.init)
     }
@@ -1437,7 +1699,8 @@ extension DeveloperToolsSession {
     func consoleCompletions(_ text: String, force: Bool = false) async -> (prefix: String, names: [String]) {
         guard ready else { return ("", []) }
         let reply = try? await bridge("return await searchConsole.completions(text, null, place);", [
-            "text": text, "place": consolePlace(completing: true, force: force),
+            "text": text,
+            "place": consolePlace(completing: true, force: force),
         ]) as? [String: Any]
         return (reply?["prefix"] as? String ?? "", reply?["names"] as? [String] ?? [])
     }

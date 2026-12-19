@@ -120,7 +120,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     private func waitForPage() async throws {
         for _ in 0..<200 {
             if (try? await evaluate("document.readyState")) as? String == "complete" {
-                let frameReady = (try? await evaluate("document.querySelector('#frame')?.contentDocument?.body?.textContent")) as? String
+                let frameReady =
+                    (
+                        try? await evaluate("document.querySelector('#frame')?.contentDocument?.body?.textContent")
+                    ) as? String
                 if frameReady?.contains("frameword") == true { return }
             }
             try await Task.sleep(for: .milliseconds(25))
@@ -172,7 +175,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let painted = (try? await evaluate(
             "[CSS.highlights.get('search-find-match')?.size ?? 0, CSS.highlights.get('search-find-current')?.size ?? 0]"
         )) as? [Int]
-        check((painted?[0] ?? 0) > 1 && painted?[1] == 1, "Matches are painted, the current one on its own (got \(painted ?? []))")
+        check(
+            (painted?[0] ?? 0) > 1 && painted?[1] == 1,
+            "Matches are painted, the current one on its own (got \(painted ?? []))"
+        )
 
         await checkRapidNextRequests()
 
@@ -191,14 +197,24 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let composed = await update("café")
         expect(composed, count: 3, index: 1, "Composed query matches composed and decomposed café text")
         let unaccented = await update("cafe")
-        expect(unaccented, count: 4, index: 1, "A letter typed without its accent finds it with one, as WebKit's find does")
+        expect(
+            unaccented,
+            count: 4,
+            index: 1,
+            "A letter typed without its accent finds it with one, as WebKit's find does"
+        )
         let unaccentedCase = await update("cafe", matchCase: true)
         expect(unaccentedCase, count: 1, index: 1, "With Match case, accents count")
 
         let hidden = await update("ghostword")
         expect(hidden, count: 1, index: 1, "Hidden, display:none, and visibility:hidden text is excluded")
         let clipped = await update("clippedword")
-        expect(clipped, count: 1, index: 1, "Screen-reader-only text clipped by overflow, clip-path, or legacy clip is excluded")
+        expect(
+            clipped,
+            count: 1,
+            index: 1,
+            "Screen-reader-only text clipped by overflow, clip-path, or legacy clip is excluded"
+        )
         let clippedMatch = (try? await evaluate("window.getSelection()?.anchorNode?.parentElement?.id")) as? String
         check(clippedMatch == "visible-clip-match", "The only match selects the visible text")
         let truncated = await update("shortboxword")
@@ -248,12 +264,18 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         // Read in Search's world: the page's own view of a highlight Search
         // changed can lag behind what WebKit paints.
         let painted = (try? await web.callAsyncJavaScript("""
-            return [CSS.highlights.get('search-find-match')?.size ?? 0,
-                    CSS.highlights.get('search-find-current')?.size ?? 0,
-                    document.querySelector('#card').shadowRoot.adoptedStyleSheets.length]
-            """, arguments: [:], in: nil, contentWorld: Web.world)) as? [Int]
-        check(painted == [2, 1, 1], "Shadow matches are painted, the shadow root given the find's sheet (got \(painted ?? []))")
-        _ = try? await evaluate("document.querySelector('#card').shadowRoot.firstElementChild.append(' shadowword three')")
+        return [CSS.highlights.get('search-find-match')?.size ?? 0,
+                CSS.highlights.get('search-find-current')?.size ?? 0,
+                document.querySelector('#card').shadowRoot.adoptedStyleSheets.length]
+        """, arguments: [:], in: nil, contentWorld: Web.world)) as? [Int]
+        check(
+            painted == [2, 1, 1],
+            "Shadow matches are painted, the shadow root given the find's sheet (got \(painted ?? []))"
+        )
+        _ =
+            try? await evaluate(
+                "document.querySelector('#card').shadowRoot.firstElementChild.append(' shadowword three')"
+            )
         let mutated = await update("shadowword")
         check(mutated.count == 3, "A change inside the shadow tree is seen before Next (got \(describe(mutated)))")
     }
@@ -265,35 +287,56 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     /// WebKit's find, and a word in the page itself is still counted.
     private func checkSealedFrameFallsBackToWebKit() async {
         web.loadHTMLString("""
-            <!doctype html><body><p>outsideword</p>
-            <iframe sandbox="allow-scripts" style="width:300px;height:120px" srcdoc="<p>sealedword</p>"></iframe>
-            </body>
-            """, baseURL: URL(string: "https://find-tests.invalid/sealed")!)
+        <!doctype html><body><p>outsideword</p>
+        <iframe sandbox="allow-scripts" style="width:300px;height:120px" srcdoc="<p>sealedword</p>"></iframe>
+        </body>
+        """, baseURL: URL(string: "https://find-tests.invalid/sealed")!)
         for _ in 0..<200 {
-            if (try? await evaluate("document.readyState === 'complete' && !!document.querySelector('iframe')")) as? Bool == true { break }
+            if
+                (
+                    try? await evaluate("document.readyState === 'complete' && !!document.querySelector('iframe')")
+                ) as? Bool ==
+                true { break }
             try? await Task.sleep(for: .milliseconds(25))
         }
         try? await Task.sleep(for: .milliseconds(300))
         let outside = await update("outsideword")
         expect(outside, count: 1, index: 1, "A word in the page beside a sealed frame is counted as before")
         let sealed = await update("sealedword")
-        check(sealed.found && sealed.nativeFallback, "A word only in a sealed frame is found by WebKit's find (got \(describe(sealed)))")
+        check(
+            sealed.found && sealed.nativeFallback,
+            "A word only in a sealed frame is found by WebKit's find (got \(describe(sealed)))"
+        )
         let absent = await update("nowhereword")
         check(!absent.found && absent.available, "A word on no part of the page or frame still reports no match")
     }
 
     private func checkCutWalkFallsBackToWebKit() async {
         let rows = String(repeating: "<div><span>row</span></div>", count: 35_000)
-        web.loadHTMLString("<!doctype html><body><p>startword</p>\(rows)<p>pastbudgetword</p></body>",
-                           baseURL: URL(string: "https://find-tests.invalid/big")!)
+        web.loadHTMLString(
+            "<!doctype html><body><p>startword</p>\(rows)<p>pastbudgetword</p></body>",
+            baseURL: URL(string: "https://find-tests.invalid/big")!
+        )
         for _ in 0..<200 {
-            if (try? await evaluate("document.readyState === 'complete' && document.body.lastElementChild?.textContent === 'pastbudgetword'")) as? Bool == true { break }
+            if
+                (
+                    try? await evaluate(
+                        "document.readyState === 'complete' && document.body.lastElementChild?.textContent === 'pastbudgetword'"
+                    )
+                ) as? Bool ==
+                true { break }
             try? await Task.sleep(for: .milliseconds(25))
         }
         let early = await update("startword")
-        check(early.found && early.count == 1 && early.more, "A cut walk counts what it read and says more may follow (got \(describe(early)))")
+        check(
+            early.found && early.count == 1 && early.more,
+            "A cut walk counts what it read and says more may follow (got \(describe(early)))"
+        )
         let past = await update("pastbudgetword")
-        check(past.found && past.nativeFallback, "A word past the budget is found by WebKit's find (got \(describe(past)))")
+        check(
+            past.found && past.nativeFallback,
+            "A word past the budget is found by WebKit's find (got \(describe(past)))"
+        )
         let absent = await update("nowhereword")
         check(!absent.found && absent.available, "A word on no part of the page still reports no match")
     }
@@ -313,19 +356,22 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         """)
         let frameHit = await update("frameword")
         expect(frameHit, count: 1, index: 1, "Search includes a same-origin iframe")
-        let frameSelected = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        let frameSelected =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
         check(frameSelected == "frameword", "The current iframe match is selected in its own frame")
 
         let mainHit = await update("farendword")
         expect(mainHit, count: 1, index: 1, "Search can move from an iframe hit back to the main document")
-        let restoredFrame = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        let restoredFrame =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
         let mainSelected = (try? await evaluate("window.getSelection().toString()")) as? String
         check(restoredFrame == "originalframe", "Moving out of the frame restores its prior selection")
         check(mainSelected == "farendword", "The new main-document hit is selected")
         let cleared = await clear()
         check(cleared.count == 0 && !cleared.found, "Clear returns the empty result")
         let mainAfterClear = (try? await evaluate("window.getSelection().toString()")) as? String
-        let frameAfterClear = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        let frameAfterClear =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
         check(mainAfterClear?.isEmpty == true, "Clear removes the find selection from the main document")
         check(frameAfterClear == "originalframe", "Clear leaves the iframe's restored prior selection intact")
     }
@@ -351,34 +397,67 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         expect(mainHit, count: 3, index: 1, "The same query has one main, one input, and one iframe hit")
         let inputHit = await update("sharedmark")
         expect(inputHit, count: 3, index: 2, "Next moves from the main document into the input")
-        let inputRange = (try? await evaluate("[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]")) as? [Int]
+        let inputRange =
+            (
+                try? await evaluate(
+                    "[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]"
+                )
+            ) as? [Int]
         check(inputRange == [0, 10], "The current control hit is selected")
 
         let frameHit = await update("sharedmark")
         expect(frameHit, count: 3, index: 3, "Next moves from the input into the iframe")
-        let restoredInput = (try? await evaluate("[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]")) as? [Int]
-        let currentFrame = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        let restoredInput =
+            (
+                try? await evaluate(
+                    "[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]"
+                )
+            ) as? [Int]
+        let currentFrame =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
         check(restoredInput == [2, 4], "Next restores the input's prior selection when leaving the control")
         check(currentFrame == "sharedmark", "The current iframe hit replaces its prior selection")
 
         _ = await clear()
         let mainAfterClear = (try? await evaluate("window.getSelection().toString()")) as? String
-        let inputAfterClear = (try? await evaluate("[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]")) as? [Int]
-        let frameAfterClear = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
-        check(mainAfterClear == "mainoriginal", "Clear keeps the main document's selection after cross-context navigation")
+        let inputAfterClear =
+            (
+                try? await evaluate(
+                    "[document.querySelector('#sharedcontrol').selectionStart, document.querySelector('#sharedcontrol').selectionEnd]"
+                )
+            ) as? [Int]
+        let frameAfterClear =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        check(
+            mainAfterClear == "mainoriginal",
+            "Clear keeps the main document's selection after cross-context navigation"
+        )
         check(inputAfterClear == [2, 4], "Clear keeps the input's original selection after cross-context navigation")
-        check(frameAfterClear == "originalframe", "Clear restores the iframe's prior selection after cross-context navigation")
+        check(
+            frameAfterClear == "originalframe",
+            "Clear restores the iframe's prior selection after cross-context navigation"
+        )
     }
 
     private func checkControlsAndMutation() async {
         _ = try? await evaluate("document.querySelector('#field').setSelectionRange(2, 4)")
         let inputHit = await update("fieldpivot")
         expect(inputHit, count: 1, index: 1, "Visible input values participate in search")
-        let inputSelection = (try? await evaluate("[document.querySelector('#field').selectionStart, document.querySelector('#field').selectionEnd]")) as? [Int]
+        let inputSelection =
+            (
+                try? await evaluate(
+                    "[document.querySelector('#field').selectionStart, document.querySelector('#field').selectionEnd]"
+                )
+            ) as? [Int]
         check(inputSelection == [0, 10], "A found input value is selected without changing its DOM value")
         let clearedInput = await clear()
         check(clearedInput.count == 0, "Clearing after an input hit succeeds")
-        let restoredInput = (try? await evaluate("[document.querySelector('#field').selectionStart, document.querySelector('#field').selectionEnd]")) as? [Int]
+        let restoredInput =
+            (
+                try? await evaluate(
+                    "[document.querySelector('#field').selectionStart, document.querySelector('#field').selectionEnd]"
+                )
+            ) as? [Int]
         check(restoredInput == [2, 4], "Clear restores the input's earlier caret selection")
 
         let areaHit = await update("areapivot")
@@ -398,7 +477,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     }
 
     private func checkVisibleControlMatches() async {
-        _ = try? await evaluate("document.querySelector('#field').value = document.querySelector('#area').value = 'a this.word b'")
+        _ =
+            try? await evaluate(
+                "document.querySelector('#field').value = document.querySelector('#area').value = 'a this.word b'"
+            )
         for selector in ["#field", "#area"] {
             _ = await clear()
             _ = try? await evaluate("""
@@ -415,18 +497,26 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                 let before = try await controlSnapshot(selector)
                 var hit = await update(".word")
                 if selector == "#area" { hit = await update(".word") }
-                expect(hit, count: 2, index: selector == "#field" ? 1 : 2,
-                       "A literal substring in \(selector) is found")
+                expect(
+                    hit,
+                    count: 2,
+                    index: selector == "#field" ? 1 : 2,
+                    "A literal substring in \(selector) is found"
+                )
                 let after = try await controlSnapshot(selector)
                 let selection = (try? await evaluate("""
-                    (() => { const c = document.querySelector('\(selector)');
-                    return [c.selectionStart, c.selectionEnd]; })()
-                    """)) as? [Int]
+                (() => { const c = document.querySelector('\(selector)');
+                return [c.selectionStart, c.selectionEnd]; })()
+                """)) as? [Int]
                 check(selection == [6, 11], "Only .word is selected in \(selector), not the whole field")
-                check(window.firstResponder === findField.currentEditor(),
-                      "Find keeps keyboard focus after selecting \(selector)")
-                check((try? highlightPixels(after).orange) ?? 0 > 20,
-                      "The current match in \(selector) is painted orange")
+                check(
+                    window.firstResponder === findField.currentEditor(),
+                    "Find keeps keyboard focus after selecting \(selector)"
+                )
+                check(
+                    (try? highlightPixels(after).orange) ?? 0 > 20,
+                    "The current match in \(selector) is painted orange"
+                )
                 _ = await clear()
                 let cleared = try await controlSnapshot(selector)
                 check(before == cleared, "Clearing Find removes the visible selection in \(selector)")
@@ -439,9 +529,9 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     private func controlSnapshot(_ selector: String) async throws -> Data {
         try await Task.sleep(for: .milliseconds(100))
         let value = try await evaluate("""
-            (() => { const r = document.querySelector('\(selector)').getBoundingClientRect();
-            return [r.x, r.y, r.width, r.height]; })()
-            """)
+        (() => { const r = document.querySelector('\(selector)').getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height]; })()
+        """)
         guard let box = value as? [Double], box.count == 4 else { throw CocoaError(.coderInvalidValue) }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
@@ -453,18 +543,18 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     private func checkPersistentFieldHighlights() async {
         _ = await clear()
         _ = try? await evaluate("""
-            (() => {
-                const fixture = document.createElement('section');
-                fixture.id = 'field-paint';
-                fixture.innerHTML = `<p>paintword</p>
-                    <input id="paint-input" value="paintword gap paintword">
-                    <textarea id="paint-area">paintword gap paintword</textarea>`;
-                document.body.prepend(fixture);
-                for (const field of fixture.querySelectorAll('input, textarea')) {
-                    field.style.cssText = 'display:block;box-sizing:border-box;width:340px;height:40px;margin:8px;font:16px/20px monospace;padding:4px;border:2px solid #777';
-                }
-            })()
-            """)
+        (() => {
+            const fixture = document.createElement('section');
+            fixture.id = 'field-paint';
+            fixture.innerHTML = `<p>paintword</p>
+                <input id="paint-input" value="paintword gap paintword">
+                <textarea id="paint-area">paintword gap paintword</textarea>`;
+            document.body.prepend(fixture);
+            for (const field of fixture.querySelectorAll('input, textarea')) {
+                field.style.cssText = 'display:block;box-sizing:border-box;width:340px;height:40px;margin:8px;font:16px/20px monospace;padding:4px;border:2px solid #777';
+            }
+        })()
+        """)
         findField.stringValue = "paintword"
         window.makeFirstResponder(findField)
         _ = try? await evaluate("document.querySelector('#field-paint').scrollIntoView({ block: 'start' })")
@@ -475,29 +565,35 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         do {
             let input = try highlightPixels(await controlSnapshot("#paint-input"))
             let area = try highlightPixels(await controlSnapshot("#paint-area"))
-            check(input.yellow > 200 && input.orange == 0,
-                  "Input matches are yellow while the current result is page text")
-            check(area.yellow > 200 && area.orange == 0,
-                  "Textarea matches are yellow while the current result is page text")
+            check(
+                input.yellow > 200 && input.orange == 0,
+                "Input matches are yellow while the current result is page text"
+            )
+            check(
+                area.yellow > 200 && area.orange == 0,
+                "Textarea matches are yellow while the current result is page text"
+            )
             if let before {
                 let native = try highlightPixels(before)
                 let difference = native.ink.symmetricDifference(input.ink).count
-                check(Double(difference) / Double(max(1, native.ink.count)) < 0.05,
-                      "Painting keeps the input's original glyph positions")
+                check(
+                    Double(difference) / Double(max(1, native.ink.count)) < 0.05,
+                    "Painting keeps the input's original glyph positions"
+                )
             }
             let selectedText = try await pageSelectionText()
             check(selectedText == textBefore, "Page selection does not copy mirrored field values")
             let hit = try await evaluate("""
-                (() => { const field = document.querySelector('#paint-input');
-                const r = field.getBoundingClientRect();
-                return document.elementFromPoint(r.left + 10, r.top + 10) === field; })()
-                """) as? Bool
+            (() => { const field = document.querySelector('#paint-input');
+            const r = field.getBoundingClientRect();
+            return document.elementFromPoint(r.left + 10, r.top + 10) === field; })()
+            """) as? Bool
             check(hit == true, "Highlights let pointer events reach the real input")
             _ = try? await evaluate("""
-                (() => { const cover = document.createElement('div'); cover.id = 'paint-cover';
-                cover.style.cssText = 'position:fixed;inset:0;background:white;z-index:999999';
-                document.body.append(cover); })()
-                """)
+            (() => { const cover = document.createElement('div'); cover.id = 'paint-cover';
+            cover.style.cssText = 'position:fixed;inset:0;background:white;z-index:999999';
+            document.body.append(cover); })()
+            """)
             let covered = try highlightPixels(await controlSnapshot("#paint-input"))
             check(covered.yellow + covered.orange == 0, "Field highlights do not draw over a covering page panel")
             _ = try? await evaluate("document.querySelector('#paint-cover').remove()")
@@ -506,23 +602,33 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             let next = await update("paintword")
             expect(next, count: 5, index: 2, "Next enters the first input match")
             let current = try highlightPixels(await controlSnapshot("#paint-input"))
-            check(current.orange > 100 && current.yellow > 100,
-                  "One field can show an orange current match and a yellow other match")
+            check(
+                current.orange > 100 && current.yellow > 100,
+                "One field can show an orange current match and a yellow other match"
+            )
             check(window.firstResponder === findField.currentEditor(), "Painting keeps typing in Find")
 
-            _ = try? await evaluate("document.querySelector('#paint-input').value = 'paintword' + ' gap'.repeat(50) + ' paintword'")
+            _ =
+                try? await evaluate(
+                    "document.querySelector('#paint-input').value = 'paintword' + ' gap'.repeat(50) + ' paintword'"
+                )
             let lastInput = await update("paintword")
             expect(lastInput, count: 5, index: 3, "Next reaches the far-right input match")
             _ = try? await evaluate("document.querySelector('#paint-input').scrollLeft = 10000")
             let scrolledInput = try highlightPixels(await controlSnapshot("#paint-input"))
             check(scrolledInput.orange > 100, "The far-right input match stays orange after internal scrolling")
 
-            _ = try? await evaluate("document.querySelector('#paint-area').value = 'paintword\\n' + 'filler\\n'.repeat(12) + 'paintword'")
+            _ =
+                try? await evaluate(
+                    "document.querySelector('#paint-area').value = 'paintword\\n' + 'filler\\n'.repeat(12) + 'paintword'"
+                )
             _ = await update("paintword")
             _ = try? await evaluate("document.querySelector('#paint-area').scrollTop = 10000")
             let scrolledArea = try highlightPixels(await controlSnapshot("#paint-area"))
-            check(scrolledArea.yellow > 100 && scrolledArea.orange == 0,
-                  "Textarea scrolling reveals the other match and clips the off-screen current match")
+            check(
+                scrolledArea.yellow > 100 && scrolledArea.orange == 0,
+                "Textarea scrolling reveals the other match and clips the off-screen current match"
+            )
             let lastArea = await update("paintword")
             expect(lastArea, count: 5, index: 5, "Next reaches the final textarea match")
             let final = try highlightPixels(await controlSnapshot("#paint-area"))
@@ -531,8 +637,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             _ = await clear()
             let clearedInput = try highlightPixels(await controlSnapshot("#paint-input"))
             let clearedArea = try highlightPixels(await controlSnapshot("#paint-area"))
-            check(clearedInput.yellow + clearedInput.orange + clearedArea.yellow + clearedArea.orange == 0,
-                  "Clear removes every colored field highlight")
+            check(
+                clearedInput.yellow + clearedInput.orange + clearedArea.yellow + clearedArea.orange == 0,
+                "Clear removes every colored field highlight"
+            )
             let hosts = try await evaluate("document.querySelectorAll('search-find-fields').length") as? Int
             check(hosts == 0, "Clear removes the field painting surface")
         } catch {
@@ -545,45 +653,47 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     private func checkFieldHighlightLayout() async {
         _ = await clear()
         _ = try? await evaluate("""
-            (() => {
-                const fixture = document.createElement('section');
-                fixture.id = 'field-layout';
-                fixture.innerHTML = `<p>fixedword</p>
-                    <input id="paint-disabled" disabled value="fixedword">
-                    <input id="paint-readonly" readonly value="fixedword">
-                    <div id="paint-clip" style="width:120px;height:40px;overflow:auto">
-                        <input id="paint-clipped" value="${'gap '.repeat(24)}clipword">
-                    </div>
-                    <textarea id="paint-mask" style="-webkit-text-security:disc">maskword</textarea>
-                    <div id="paint-scale"><textarea id="paint-wrap">${'wrapword'.repeat(3)}</textarea></div>`;
-                document.body.prepend(fixture);
-                for (const control of fixture.querySelectorAll('input, textarea')) {
-                    Object.assign(control.style, { display: 'block', width: '320px', height: '40px',
-                        boxSizing: 'border-box', padding: '4px', font: '17px/22px serif' });
-                }
-                Object.assign(fixture.querySelector('#paint-wrap').style, { width: '120px', height: '80px' });
-                const shadow = document.createElement('input');
-                shadow.id = 'nested-paint'; shadow.value = 'nestedpaint';
-                document.querySelector('#card').shadowRoot.append(shadow);
-                document.querySelector('#card').style.display = 'block';
-                const frame = document.querySelector('#frame');
-                frame.dataset.fieldPaintOriginal = frame.getAttribute('srcdoc') || '';
-                frame.style.height = '100px';
-                const area = frame.contentDocument.createElement('textarea');
-                area.id = 'nested-paint'; area.value = 'nestedpaint';
-                frame.contentDocument.body.prepend(area);
-                const label = document.createElement('p'); label.textContent = 'nestedpaint';
-                fixture.append(label);
-            })()
-            """)
+        (() => {
+            const fixture = document.createElement('section');
+            fixture.id = 'field-layout';
+            fixture.innerHTML = `<p>fixedword</p>
+                <input id="paint-disabled" disabled value="fixedword">
+                <input id="paint-readonly" readonly value="fixedword">
+                <div id="paint-clip" style="width:120px;height:40px;overflow:auto">
+                    <input id="paint-clipped" value="${'gap '.repeat(24)}clipword">
+                </div>
+                <textarea id="paint-mask" style="-webkit-text-security:disc">maskword</textarea>
+                <div id="paint-scale"><textarea id="paint-wrap">${'wrapword'.repeat(3)}</textarea></div>`;
+            document.body.prepend(fixture);
+            for (const control of fixture.querySelectorAll('input, textarea')) {
+                Object.assign(control.style, { display: 'block', width: '320px', height: '40px',
+                    boxSizing: 'border-box', padding: '4px', font: '17px/22px serif' });
+            }
+            Object.assign(fixture.querySelector('#paint-wrap').style, { width: '120px', height: '80px' });
+            const shadow = document.createElement('input');
+            shadow.id = 'nested-paint'; shadow.value = 'nestedpaint';
+            document.querySelector('#card').shadowRoot.append(shadow);
+            document.querySelector('#card').style.display = 'block';
+            const frame = document.querySelector('#frame');
+            frame.dataset.fieldPaintOriginal = frame.getAttribute('srcdoc') || '';
+            frame.style.height = '100px';
+            const area = frame.contentDocument.createElement('textarea');
+            area.id = 'nested-paint'; area.value = 'nestedpaint';
+            frame.contentDocument.body.prepend(area);
+            const label = document.createElement('p'); label.textContent = 'nestedpaint';
+            fixture.append(label);
+        })()
+        """)
         findField.stringValue = "fixedword"
         window.makeFirstResponder(findField)
         expect(await update("fixedword"), count: 3, index: 1, "Disabled and readonly values remain searchable")
         do {
             let disabled = try highlightPixels(await controlSnapshot("#paint-disabled"))
             let readonly = try highlightPixels(await controlSnapshot("#paint-readonly"))
-            check(disabled.yellow > 100 && readonly.yellow > 100,
-                  "Disabled and readonly fields are highlighted without focusing them")
+            check(
+                disabled.yellow > 100 && readonly.yellow > 100,
+                "Disabled and readonly fields are highlighted without focusing them"
+            )
             _ = await update("fixedword")
             let current = try highlightPixels(await controlSnapshot("#paint-disabled"))
             check(current.orange > 100, "A disabled field can paint the current match")
@@ -604,10 +714,18 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             _ = await update("maskword")
             let masked = try highlightPixels(await controlSnapshot("#paint-mask"))
             check(masked.orange > 100, "CSS-masked text gets a visible match")
-            let mask = try await evaluate("getComputedStyle(document.querySelector('#paint-mask')).webkitTextSecurity") as? String
+            let mask =
+                try await evaluate(
+                    "getComputedStyle(document.querySelector('#paint-mask')).webkitTextSecurity"
+                ) as? String
             check(mask == "disc", "Painting preserves the field's CSS masking")
-            check(Double(maskedBefore.ink.symmetricDifference(masked.ink).count) / Double(max(1, maskedBefore.ink.count)) < 0.05,
-                  "Masked field highlights retain the original dots instead of revealing letters")
+            check(
+                Double(maskedBefore.ink.symmetricDifference(masked.ink).count) / Double(
+                    max(1, maskedBefore.ink.count)
+                ) <
+                    0.05,
+                "Masked field highlights retain the original dots instead of revealing letters"
+            )
             _ = try? await evaluate("document.querySelector('#paint-mask').value = 'changed';")
             try await Task.sleep(for: .milliseconds(300))
             let edited = try highlightPixels(await controlSnapshot("#paint-mask"))
@@ -615,17 +733,30 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
             _ = try? await evaluate("document.querySelector('#paint-wrap').scrollIntoView({block:'center'})")
             let wrapBefore = try highlightPixels(await controlSnapshot("#paint-wrap"))
-            expect(await update(String(repeating: "wrapword", count: 3)), count: 1, index: 1,
-                   "One textarea match can wrap over several lines")
+            expect(
+                await update(String(repeating: "wrapword", count: 3)),
+                count: 1,
+                index: 1,
+                "One textarea match can wrap over several lines"
+            )
             let wrapped = try highlightPixels(await controlSnapshot("#paint-wrap"))
-            check(wrapped.orange > 500 && Double(wrapBefore.ink.symmetricDifference(wrapped.ink).count) / Double(max(1, wrapBefore.ink.count)) < 0.05,
-                  "Wrapped highlighting follows the native textarea's glyph positions")
+            check(
+                wrapped.orange > 500 && Double(wrapBefore.ink.symmetricDifference(wrapped.ink).count) / Double(max(
+                    1,
+                    wrapBefore.ink.count
+                )) < 0.05,
+                "Wrapped highlighting follows the native textarea's glyph positions"
+            )
             _ = try? await evaluate("document.querySelector('#paint-scale').style.transform = 'scale(0.8)'")
             _ = await update(String(repeating: "wrapword", count: 3))
             let scaled = try highlightPixels(await controlSnapshot("#paint-wrap"))
             check(scaled.orange > 200, "Field highlights follow a scaled ancestor")
-            expect(await update("nestedpaint"), count: 3, index: 1,
-                   "One query spans the main page, an open shadow tree, and an iframe field")
+            expect(
+                await update("nestedpaint"),
+                count: 3,
+                index: 1,
+                "One query spans the main page, an open shadow tree, and an iframe field"
+            )
             _ = try? await evaluate("document.querySelector('#card').scrollIntoView({block:'center'})")
             var shadow = try highlightPixels(await controlSnapshot("#card"))
             for _ in 0..<5 {
@@ -637,25 +768,40 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             let frame = try highlightPixels(await controlSnapshot("#frame"))
             check(frame.yellow > 100, "A same-origin iframe field has a yellow match")
             _ = try? await evaluate("""
-                document.querySelector('#frame').srcdoc = '<input value="nestedpaint"><script>window.framePaintReady=true;window.frameTicks=0;setInterval(()=>frameTicks++,20);</script>';
-                """)
+            document.querySelector('#frame').srcdoc = '<input value="nestedpaint"><script>window.framePaintReady=true;window.frameTicks=0;setInterval(()=>frameTicks++,20);</script>';
+            """)
             for _ in 0..<100 {
-                if (try? await evaluate("document.querySelector('#frame').contentWindow.framePaintReady")) as? Bool == true { break }
+                if
+                    (try? await evaluate("document.querySelector('#frame').contentWindow.framePaintReady")) as? Bool ==
+                    true { break }
                 try await Task.sleep(for: .milliseconds(25))
             }
-            expect(await update("nestedpaint"), count: 3, index: 2,
-                   "Replacing an iframe document refreshes the shared result list")
+            expect(
+                await update("nestedpaint"),
+                count: 3,
+                index: 2,
+                "Replacing an iframe document refreshes the shared result list"
+            )
             let replaced = try highlightPixels(await controlSnapshot("#frame"))
             check(replaced.yellow > 100, "A replacement iframe document receives its own highlight stylesheet")
             let ticks = try await evaluate("document.querySelector('#frame').contentWindow.frameTicks") as? Int
             check((ticks ?? 0) > 1, "Retiring an iframe painter does not cancel the new page's timers")
-            _ = try? await evaluate("document.querySelector('#frame').removeAttribute('srcdoc'); document.querySelector('#frame').src = 'data:text/html,<input value=nestedpaint>'")
+            _ =
+                try? await evaluate(
+                    "document.querySelector('#frame').removeAttribute('srcdoc'); document.querySelector('#frame').src = 'data:text/html,<input value=nestedpaint>'"
+                )
             for _ in 0..<100 {
-                if (try? await evaluate("document.querySelector('#frame').contentDocument === null")) as? Bool == true { break }
+                if
+                    (try? await evaluate("document.querySelector('#frame').contentDocument === null")) as? Bool ==
+                    true { break }
                 try await Task.sleep(for: .milliseconds(25))
             }
-            expect(await update("nestedpaint"), count: 2, index: 1,
-                   "A cross-origin iframe navigation retires its painter without breaking Find")
+            expect(
+                await update("nestedpaint"),
+                count: 2,
+                index: 1,
+                "A cross-origin iframe navigation retires its painter without breaking Find"
+            )
             _ = await clear()
             let hosts = try await evaluate("document.querySelectorAll('search-find-fields').length") as? Int
             check(hosts == 0, "Clear removes remaining field painters after iframe navigation")
@@ -664,14 +810,14 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         }
         _ = await clear()
         _ = try? await evaluate("""
-            document.querySelector('#field-layout').remove();
-            document.querySelector('#card').shadowRoot.querySelector('#nested-paint').remove();
-            document.querySelector('#card').style.display = '';
-            const frame = document.querySelector('#frame');
-            frame.srcdoc = frame.dataset.fieldPaintOriginal;
-            delete frame.dataset.fieldPaintOriginal;
-            frame.style.height = '';
-            """)
+        document.querySelector('#field-layout').remove();
+        document.querySelector('#card').shadowRoot.querySelector('#nested-paint').remove();
+        document.querySelector('#card').style.display = '';
+        const frame = document.querySelector('#frame');
+        frame.srcdoc = frame.dataset.fieldPaintOriginal;
+        delete frame.dataset.fieldPaintOriginal;
+        frame.style.height = '';
+        """)
         try? await waitForPage()
     }
 
@@ -680,37 +826,55 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             ("search", "prefix styledword suffix", "text-align:left"),
             ("text", "prefix styledword suffix", "text-align:center"),
             ("text", "\u{05D0}\u{05D1}\u{05D2} styledword xyz", "direction:rtl;text-align:start"),
-            ("text", "styledword", "text-align:right;-webkit-text-security:disc")
+            ("text", "styledword", "text-align:right;-webkit-text-security:disc"),
         ]
         for (type, value, style) in cases {
             _ = await clear()
             _ = try? await web.callAsyncJavaScript("""
-                const fixture = document.createElement('section'); fixture.id = 'field-style';
-                const label = document.createElement('p'); label.textContent = 'styledword';
-                const input = document.createElement('input'); input.id = 'styled-input';
-                input.type = type; input.value = value;
-                input.style.cssText = 'font:17px/24px serif;width:330px;height:42px;box-sizing:border-box;padding:5px;border:2px solid #777;' + style;
-                fixture.append(label, input); document.body.prepend(fixture);
-                fixture.scrollIntoView({block:'start'});
-                """, arguments: ["type": type, "value": value, "style": style], in: nil, contentWorld: .page)
+            const fixture = document.createElement('section'); fixture.id = 'field-style';
+            const label = document.createElement('p'); label.textContent = 'styledword';
+            const input = document.createElement('input'); input.id = 'styled-input';
+            input.type = type; input.value = value;
+            input.style.cssText = 'font:17px/24px serif;width:330px;height:42px;box-sizing:border-box;padding:5px;border:2px solid #777;' + style;
+            fixture.append(label, input); document.body.prepend(fixture);
+            fixture.scrollIntoView({block:'start'});
+            """, arguments: ["type": type, "value": value, "style": style], in: nil, contentWorld: .page)
             findField.stringValue = "styledword"
             window.makeFirstResponder(findField)
             do {
                 let before = try highlightPixels(await controlSnapshot("#styled-input"))
-                expect(await update("styledword"), count: 2, index: 1, "Styled field matches are counted (\(type), \(style))")
+                expect(
+                    await update("styledword"),
+                    count: 2,
+                    index: 1,
+                    "Styled field matches are counted (\(type), \(style))"
+                )
                 let after = try highlightPixels(await controlSnapshot("#styled-input"))
-                let difference = Double(before.ink.symmetricDifference(after.ink).count) / Double(max(1, before.ink.count))
-                check(after.yellow > 100 && difference < 0.05,
-                      "Styled field highlighting preserves glyph positions (\(type), \(style), difference=\(difference))")
+                let difference = Double(before.ink.symmetricDifference(after.ink).count) / Double(max(
+                    1,
+                    before.ink.count
+                ))
+                check(
+                    after.yellow > 100 && difference < 0.05,
+                    "Styled field highlighting preserves glyph positions (\(type), \(style), difference=\(difference))"
+                )
                 if style == "text-align:center" {
-                    _ = try await evaluate("void document.querySelector('#styled-input').animate([{transform:'translateX(0)'},{transform:'translateX(40px)'}], {duration:100,fill:'forwards'})")
+                    _ =
+                        try await evaluate(
+                            "void document.querySelector('#styled-input').animate([{transform:'translateX(0)'},{transform:'translateX(40px)'}], {duration:100,fill:'forwards'})"
+                        )
                     try await Task.sleep(for: .milliseconds(350))
                     var moved = try highlightPixels(await controlSnapshot("#styled-input"))
                     for _ in 0..<5 where moved.yellow <= 100 {
                         moved = try highlightPixels(await controlSnapshot("#styled-input"))
                     }
-                    check(moved.yellow > 100 && Double(before.ink.symmetricDifference(moved.ink).count) / Double(max(1, before.ink.count)) < 0.05,
-                          "Field highlights follow layout changes that emit no DOM mutation or resize")
+                    check(
+                        moved.yellow > 100 && Double(before.ink.symmetricDifference(moved.ink).count) / Double(max(
+                            1,
+                            before.ink.count
+                        )) < 0.05,
+                        "Field highlights follow layout changes that emit no DOM mutation or resize"
+                    )
                 }
             } catch {
                 check(false, "Could not inspect styled field: \(error)")
@@ -722,16 +886,16 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
     private func pageSelectionText() async throws -> String? {
         try await evaluate("""
-            (() => {
-                const selection = window.getSelection();
-                const saved = Array.from({length: selection.rangeCount}, (_, i) => selection.getRangeAt(i).cloneRange());
-                document.execCommand('selectAll');
-                const text = selection.toString();
-                selection.removeAllRanges();
-                for (const range of saved) selection.addRange(range);
-                return text;
-            })()
-            """) as? String
+        (() => {
+            const selection = window.getSelection();
+            const saved = Array.from({length: selection.rangeCount}, (_, i) => selection.getRangeAt(i).cloneRange());
+            document.execCommand('selectAll');
+            const text = selection.toString();
+            selection.removeAllRanges();
+            for (const range of saved) selection.addRange(range);
+            return text;
+        })()
+        """) as? String
     }
 
     private func highlightPixels(_ data: Data) throws -> (yellow: Int, orange: Int, ink: Set<Int>) {
@@ -771,28 +935,44 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let oldGeneration = generation
         let staleTask = Task { @MainActor in
             await finder.update(
-                on: web, query: "orchid", matchCase: false, wholeWords: false,
-                centers: false, steps: 0, generation: oldGeneration
+                on: web,
+                query: "orchid",
+                matchCase: false,
+                wholeWords: false,
+                centers: false,
+                steps: 0,
+                generation: oldGeneration
             )
         }
         let winnerGeneration = oldGeneration + 1
         let winner = await finder.update(
-            on: web, query: "frameword", matchCase: false, wholeWords: false,
-            centers: false, steps: 0, generation: winnerGeneration
+            on: web,
+            query: "frameword",
+            matchCase: false,
+            wholeWords: false,
+            centers: false,
+            steps: 0,
+            generation: winnerGeneration
         )
         generation = winnerGeneration
         spec = Spec(query: "frameword", matchCase: false, wholeWords: false)
         let stale = await staleTask.value
         expect(winner, count: 1, index: 1, "The newest rapid query wins")
         check(stale.stale, "An older async result is marked stale after a newer query")
-        let winnerSelection = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        let winnerSelection =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
         check(winnerSelection == "frameword", "The stale response cannot replace the newest frame highlight")
 
         let pendingGeneration = winnerGeneration + 1
         let pending = Task { @MainActor in
             await finder.update(
-                on: web, query: "dynamicword", matchCase: false, wholeWords: false,
-                centers: false, steps: 0, generation: pendingGeneration
+                on: web,
+                query: "dynamicword",
+                matchCase: false,
+                wholeWords: false,
+                centers: false,
+                steps: 0,
+                generation: pendingGeneration
             )
         }
         let cleared = await finder.clear(on: web, generation: pendingGeneration + 1)
@@ -802,8 +982,12 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         check(cleared.count == 0 && !cleared.found, "Clear invalidates an in-flight find")
         check(cancelled.stale, "An in-flight result arriving after clear is marked stale")
         let mainSelection = (try? await evaluate("window.getSelection().toString()")) as? String
-        let frameSelection = (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
-        check(mainSelection?.isEmpty == true && frameSelection?.isEmpty == true, "Clear leaves no stale highlight in either document")
+        let frameSelection =
+            (try? await evaluate("document.querySelector('#frame').contentWindow.getSelection().toString()")) as? String
+        check(
+            mainSelection?.isEmpty == true && frameSelection?.isEmpty == true,
+            "Clear leaves no stale highlight in either document"
+        )
         let unpainted = (try? await evaluate(
             "[window, document.querySelector('#frame').contentWindow].reduce((sum, win) => sum + [...win.CSS.highlights.values()].reduce((n, h) => n + h.size, 0), 0)"
         )) as? Int
@@ -816,20 +1000,33 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         spec = Spec(query: "orchid", matchCase: false, wholeWords: false)
         let firstTask = Task { @MainActor in
             await finder.update(
-                on: web, query: "orchid", matchCase: false, wholeWords: false,
-                centers: false, steps: 0, generation: sameGeneration
+                on: web,
+                query: "orchid",
+                matchCase: false,
+                wholeWords: false,
+                centers: false,
+                steps: 0,
+                generation: sameGeneration
             )
         }
         let secondTask = Task { @MainActor in
             await finder.update(
-                on: web, query: "orchid", matchCase: false, wholeWords: false,
-                centers: false, steps: 1, generation: sameGeneration
+                on: web,
+                query: "orchid",
+                matchCase: false,
+                wholeWords: false,
+                centers: false,
+                steps: 1,
+                generation: sameGeneration
             )
         }
         let first = await firstTask.value
         let second = await secondTask.value
         let results = [first, second]
-        check(results.allSatisfy { $0.available && $0.count == 17 && !$0.stale }, "Rapid Next requests both return the shared 17-hit list")
+        check(
+            results.allSatisfy { $0.available && $0.count == 17 && !$0.stale },
+            "Rapid Next requests both return the shared 17-hit list"
+        )
         check(results.compactMap(\.index).sorted() == [1, 2], "Two rapid Next requests advance to consecutive hits")
     }
 
@@ -847,9 +1044,13 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         """) as? [String: Double]
         if let rect {
             check(rect["scrollY", default: 0] > 0, "Searching the lower paragraph scrolls the page")
-            print("OBSERVE: long hit rect top=\(rect["top", default: -1]), bottom=\(rect["bottom", default: -1]), viewport=\(rect["height", default: -1]), scrollY=\(rect["scrollY", default: -1])")
-            check(rect["top", default: -1] >= 0 && rect["bottom", default: 9999] <= rect["height", default: 0],
-                  "The selected range itself is inside the viewport")
+            print(
+                "OBSERVE: long hit rect top=\(rect["top", default: -1]), bottom=\(rect["bottom", default: -1]), viewport=\(rect["height", default: -1]), scrollY=\(rect["scrollY", default: -1])"
+            )
+            check(
+                rect["top", default: -1] >= 0 && rect["bottom", default: 9999] <= rect["height", default: 0],
+                "The selected range itself is inside the viewport"
+            )
         } else {
             check(false, "The current DOM range has a measurable rectangle")
         }
@@ -871,12 +1072,16 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         })()
         """) as? [String: Double]
         if let geometry {
-            print("OBSERVE: horizontal hit left=\(geometry["left", default: -1]), right=\(geometry["right", default: -1]), boxLeft=\(geometry["boxLeft", default: -1]), boxRight=\(geometry["boxRight", default: -1]), scrollLeft=\(geometry["scrollLeft", default: -1])")
+            print(
+                "OBSERVE: horizontal hit left=\(geometry["left", default: -1]), right=\(geometry["right", default: -1]), boxLeft=\(geometry["boxLeft", default: -1]), boxRight=\(geometry["boxRight", default: -1]), scrollLeft=\(geometry["scrollLeft", default: -1])"
+            )
             check(geometry["scrollLeft", default: 0] > 0, "Searching a far-right hit scrolls its horizontal container")
             let tolerance = 1.0 // WebKit snaps scrollLeft to whole CSS pixels.
-            check(geometry["left", default: -1] >= geometry["boxLeft", default: 0] - tolerance
-                  && geometry["right", default: 9999] <= geometry["boxRight", default: 0] + tolerance,
-                  "The selected range is visible within one CSS pixel in the horizontal container")
+            check(
+                geometry["left", default: -1] >= geometry["boxLeft", default: 0] - tolerance
+                    && geometry["right", default: 9999] <= geometry["boxRight", default: 0] + tolerance,
+                "The selected range is visible within one CSS pixel in the horizontal container"
+            )
         } else {
             check(false, "The horizontal hit has a measurable rectangle")
         }
@@ -903,8 +1108,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
         _ = await update("shorthop")
         let ordinaryNext = await update("shorthop")
-        check(ordinaryNext.found && ordinaryNext.indicator == nil,
-              "Find with centering off answers without indicator geometry")
+        check(
+            ordinaryNext.found && ordinaryNext.indicator == nil,
+            "Find with centering off answers without indicator geometry"
+        )
         _ = await clear()
         let viewportHeight = (try? await evaluate("innerHeight")) as? Double
 
@@ -926,13 +1133,17 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 
             try? await Task.sleep(for: .milliseconds(60))
             let early = (try? await evaluate("window.scrollY")) as? Double
-            check(early.flatMap { position in expected.map { position < $0 - 2 } } == true,
-                  "The \(query) scroll is still in progress at about 60 ms")
+            check(
+                early.flatMap { position in expected.map { position < $0 - 2 } } == true,
+                "The \(query) scroll is still in progress at about 60 ms"
+            )
 
             try? await Task.sleep(for: .milliseconds(340))
             let settled = (try? await evaluate("window.scrollY")) as? Double
-            check(settled.flatMap { position in expected.map { abs(position - $0) <= 2 } } == true,
-                  "The \(query) scroll reaches its final position by about 400 ms (got \(settled ?? -1), expected \(expected ?? -1))")
+            check(
+                settled.flatMap { position in expected.map { abs(position - $0) <= 2 } } == true,
+                "The \(query) scroll reaches its final position by about 400 ms (got \(settled ?? -1), expected \(expected ?? -1))"
+            )
             let centered = (try? await evaluate("""
             (() => {
               const rect = getSelection().getRangeAt(0).getBoundingClientRect();
@@ -964,8 +1175,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                   window.scrollY];
         })()
         """)) as? [Double] ?? []
-        check(offsets.count == 3 && abs(offsets[0]) <= 2 && abs(offsets[1]) <= 2 && offsets[2] == 0,
-              "The match centers on both axes inside the box and leaves the page in place (offsets \(offsets))")
+        check(
+            offsets.count == 3 && abs(offsets[0]) <= 2 && abs(offsets[1]) <= 2 && offsets[2] == 0,
+            "The match centers on both axes inside the box and leaves the page in place (offsets \(offsets))"
+        )
 
         _ = await update("longhop", centers: true)
         _ = await update("longhop", centers: true)
@@ -981,12 +1194,15 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     }
 
     private func expect(_ result: PageFind.Result, count: Int, index: Int?, _ label: String) {
-        check(result.available && result.found && result.count == count && result.index == index, label + " (got \(describe(result)))")
+        check(
+            result.available && result.found && result.count == count && result.index == index,
+            label + " (got \(describe(result)))"
+        )
     }
 
     private func describe(_ result: PageFind.Result) -> String {
         "count=\(result.count.map(String.init) ?? "nil"), index=\(result.index.map(String.init) ?? "nil"), " +
-        "found=\(result.found), stale=\(result.stale), available=\(result.available)"
+            "found=\(result.found), stale=\(result.stale), available=\(result.available)"
     }
 
     private func check(_ condition: Bool, _ label: String) {

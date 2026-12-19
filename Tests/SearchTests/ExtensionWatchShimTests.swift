@@ -68,19 +68,33 @@ final class ExtensionWatchShimTests: XCTestCase {
         """#)
         drain(js)
         XCTAssertEqual(js.evaluateScript("intervals.length")?.toInt32(), 0, "no 3 s timer asking after groups")
-        XCTAssertEqual(js.evaluateScript("portsNamed('search.groups').length")?.toInt32(), 1, "one port, however many events")
-        XCTAssertEqual(js.evaluateScript("JSON.stringify(portsNamed('search.groups')[0].posts[0])")?.toString(),
-                       #"{"listen":true,"worker":false}"#)
+        XCTAssertEqual(
+            js.evaluateScript("portsNamed('search.groups').length")?.toInt32(),
+            1,
+            "one port, however many events"
+        )
+        XCTAssertEqual(
+            js.evaluateScript("JSON.stringify(portsNamed('search.groups')[0].posts[0])")?.toString(),
+            #"{"listen":true,"worker":false}"#
+        )
         XCTAssertEqual(js.evaluateScript("callsTo('tabGroups.query')")?.toInt32(), 1, "the groups as they were, once")
 
         // The browser says the port has arrived, then answers the hello: the
         // groups are looked at again in case something changed before then.
         js.evaluateScript("portsNamed('search.groups')[0].onMessage.fire({ ready: true });")
-        XCTAssertEqual(js.evaluateScript("portsNamed('search.groups')[0].posts.length")?.toInt32(), 2, "the hello, again")
+        XCTAssertEqual(
+            js.evaluateScript("portsNamed('search.groups')[0].posts.length")?.toInt32(),
+            2,
+            "the hello, again"
+        )
         js.evaluateScript("portsNamed('search.groups')[0].onMessage.fire({ listening: true });")
         js.evaluateScript("portsNamed('search.groups')[0].onMessage.fire({ listening: true });")
         drain(js)
-        XCTAssertEqual(js.evaluateScript("callsTo('tabGroups.query')")?.toInt32(), 2, "an answer repeated is looked at once")
+        XCTAssertEqual(
+            js.evaluateScript("callsTo('tabGroups.query')")?.toInt32(),
+            2,
+            "an answer repeated is looked at once"
+        )
         XCTAssertEqual(js.evaluateScript("JSON.stringify(seen)")?.toString(), "[]", "nothing changed yet")
 
         // Search renames one group and makes another.
@@ -119,12 +133,18 @@ final class ExtensionWatchShimTests: XCTestCase {
         """#)
         drain(js)
         XCTAssertEqual(js.evaluateScript("callsTo('tabGroups.query')")?.toInt32(), 1, "no reason to look again")
-        js.evaluateScript("const before = idlePort.posts.length; sayAgain(); globalThis.grew = idlePort.posts.length - before;")
+        js
+            .evaluateScript(
+                "const before = idlePort.posts.length; sayAgain(); globalThis.grew = idlePort.posts.length - before;"
+            )
         XCTAssertEqual(js.evaluateScript("grew")?.toInt32(), 1, "still saying hello")
         // The browser's word, and the saying stops.
         js.evaluateScript("idlePort.onMessage.fire({ listening: true });")
         drain(js)
-        js.evaluateScript("const after = idlePort.posts.length; sayAgain(); globalThis.grew = idlePort.posts.length - after;")
+        js
+            .evaluateScript(
+                "const after = idlePort.posts.length; sayAgain(); globalThis.grew = idlePort.posts.length - after;"
+            )
         XCTAssertEqual(js.evaluateScript("grew")?.toInt32(), 0, "answered, it stops")
     }
 
@@ -148,7 +168,11 @@ final class ExtensionWatchShimTests: XCTestCase {
         """#)
         drain(js)
         js.evaluateScript("chrome.tabGroups.onUpdated.removeListener(first);")
-        XCTAssertEqual(js.evaluateScript("portsNamed('search.groups')[0].disconnects")?.toInt32(), 0, "one still listens")
+        XCTAssertEqual(
+            js.evaluateScript("portsNamed('search.groups')[0].disconnects")?.toInt32(),
+            0,
+            "one still listens"
+        )
         js.evaluateScript("chrome.tabGroups.onCreated.removeListener(second);")
         XCTAssertEqual(js.evaluateScript("portsNamed('search.groups')[0].disconnects")?.toInt32(), 1)
         // What the browser says after that is not looked at.
@@ -182,14 +206,22 @@ final class ExtensionWatchShimTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("intervals.length")?.toInt32(), 0, "no 15 s timer")
         XCTAssertEqual(js.evaluateScript("callsTo('idle.')")?.toInt32(), 0, "nobody asks the browser")
         XCTAssertEqual(js.evaluateScript("portsNamed('search.idle').length")?.toInt32(), 1)
-        XCTAssertEqual(js.evaluateScript("JSON.stringify(portsNamed('search.idle')[0].posts[0])")?.toString(),
-                       #"{"listen":true,"worker":false,"every":60}"#)
+        XCTAssertEqual(
+            js.evaluateScript("JSON.stringify(portsNamed('search.idle')[0].posts[0])")?.toString(),
+            #"{"listen":true,"worker":false,"every":60}"#
+        )
 
         // A new detection interval goes to the browser on the port already open.
-        XCTAssertEqual(js.evaluateScript("JSON.stringify(portsNamed('search.idle')[0].posts.slice(-1)[0])")?.toString(),
-                       #"{"listen":true,"worker":false,"every":30}"#)
+        XCTAssertEqual(
+            js.evaluateScript("JSON.stringify(portsNamed('search.idle')[0].posts.slice(-1)[0])")?.toString(),
+            #"{"listen":true,"worker":false,"every":30}"#
+        )
         js.evaluateScript("chrome.idle.setDetectionInterval(5);")
-        XCTAssertEqual(js.evaluateScript("portsNamed('search.idle')[0].posts.slice(-1)[0].every")?.toInt32(), 15, "never under 15 s, as in Chrome")
+        XCTAssertEqual(
+            js.evaluateScript("portsNamed('search.idle')[0].posts.slice(-1)[0].every")?.toInt32(),
+            15,
+            "never under 15 s, as in Chrome"
+        )
 
         // The Mac goes quiet, locks, and is used again; one word repeated
         // is not told twice, and "active" as it began is not news.
@@ -215,7 +247,11 @@ final class ExtensionWatchShimTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("portsNamed('search.idle')[0].disconnects")?.toInt32(), 0)
         js.evaluateScript("chrome.idle.onStateChanged.removeListener(b);")
         XCTAssertEqual(js.evaluateScript("portsNamed('search.idle')[0].disconnects")?.toInt32(), 1)
-        XCTAssertEqual(js.evaluateScript("portsNamed('search.idle').length")?.toInt32(), 1, "one port for two listeners")
+        XCTAssertEqual(
+            js.evaluateScript("portsNamed('search.idle').length")?.toInt32(),
+            1,
+            "one port for two listeners"
+        )
         XCTAssertEqual(js.evaluateScript("intervals.length")?.toInt32(), 0)
     }
 }

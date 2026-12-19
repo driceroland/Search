@@ -8,7 +8,9 @@ import XCTest
 /// Played in a stand-in full-screen window; nothing reaches the screen.
 @MainActor
 final class ColumnCarryTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     private var kept: (sidebar: Bool, side: SidebarPosition, motion: Bool?)?
 
@@ -62,7 +64,10 @@ final class ColumnCarryTests: XCTestCase {
         XCTAssertTrue(ColumnCarry.start(browser, step: -1, speed: nil))
         let clip = try XCTUnwrap(overlays(slot).first)
         let width = browser.prefs.columnWidth
-        XCTAssertEqual(clip.frame, CGRect(x: 800 - width + 1, y: slot.isFlipped ? 100 : 200, width: width - 1, height: 300))
+        XCTAssertEqual(
+            clip.frame,
+            CGRect(x: 800 - width + 1, y: slot.isFlipped ? 100 : 200, width: width - 1, height: 300)
+        )
     }
 
     func testNoRowsBandMeansTheWholeColumn() throws {
@@ -83,7 +88,12 @@ final class ColumnCarryTests: XCTestCase {
     }
 
     /// The moving picture's ancestor clips it to the column, wherever it goes.
-    private func assertClipped(_ slot: WindowSlot, to rect: CGRect, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertClipped(
+        _ slot: WindowSlot,
+        to rect: CGRect,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
         guard let moving = picture(slot), let clip = moving.superlayer else {
             return XCTFail("no moving picture", file: file, line: line)
         }

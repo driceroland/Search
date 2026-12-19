@@ -35,7 +35,9 @@ final class PinFolderColumnTests: XCTestCase {
         // left open counts as shown, and later tests that check nothing was
         // shown (PopupGestureRelayTests, SidePanelPrivacyTests,
         // WebsitePopupTests) failed on it.
-        for window in windows { window.contentView = nil; window.close() }
+        for window in windows { window.contentView = nil
+            window.close()
+        }
         for browser in browsers {
             PinFolders.set(browser.spaceID, [], from: nil)
             for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
@@ -63,7 +65,10 @@ final class PinFolderColumnTests: XCTestCase {
 
         let docs = try XCTUnwrap(browser.newPinFolder(named: "Docs", in: work, rename: false))
         browser.movePin(four, into: docs)
-        XCTAssertEqual(described(browser), ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 two", "pin 0 one", "pin 0 three"])
+        XCTAssertEqual(
+            described(browser),
+            ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 two", "pin 0 one", "pin 0 three"]
+        )
         XCTAssertEqual(browser.listedPins.map(\.title), ["four", "two", "one", "three"])
         // pins.json has it too, in the same order, each with its folder.
         let saved = Pins.defs(browser.spaceID).filter { $0.listed == true }
@@ -72,7 +77,10 @@ final class PinFolderColumnTests: XCTestCase {
 
         // Let go beside a pin: in its folder, before it.
         browser.movePin(three, to: PinTree.Place(folder: work, anchor: two.id, after: false))
-        XCTAssertEqual(described(browser), ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 three", "pin 1 two", "pin 0 one"])
+        XCTAssertEqual(
+            described(browser),
+            ["folder 0 Work", "folder 1 Docs", "pin 2 four", "pin 1 three", "pin 1 two", "pin 0 one"]
+        )
 
         browser.setPinFolderFolded(work, true)
         XCTAssertEqual(described(browser), ["folder 0 Work", "pin 0 one"])
@@ -161,7 +169,10 @@ final class PinFolderColumnTests: XCTestCase {
         _ = browser.newPinFolder(named: "Inner", in: work, rename: false)
         SideBar.drawnPinLines = []
         let width = Double(browser.prefs.columnWidth)
-        let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 600))
+        let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(
+            width: width,
+            height: 600
+        ))
         host.frame = NSRect(x: 0, y: 0, width: width, height: 600)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -171,7 +182,10 @@ final class PinFolderColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         host.layoutSubtreeIfNeeded()
         let drawn = SideBar.drawnPinLines.map { "\($0[0]) \($0[1]) \($0[2])" }
-        XCTAssertEqual(drawn, ["folder 0 Work", "folder 1 Inner", "pin 1 two", "pin 0 one", "pin 0 three", "pin 0 four"])
+        XCTAssertEqual(
+            drawn,
+            ["folder 0 Work", "folder 1 Inner", "pin 1 two", "pin 0 one", "pin 0 three", "pin 0 four"]
+        )
         XCTAssertFalse(window.isVisible, "never ordered in")
     }
 
@@ -188,7 +202,10 @@ final class PinFolderColumnTests: XCTestCase {
             browser.prefs.roomyTabs = on
             SideBar.drawnPinFrames = [:]
             let width = Double(browser.prefs.columnWidth)
-            let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(width: width, height: 360))
+            let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs).frame(
+                width: width,
+                height: 360
+            ))
             host.appearance = NSAppearance(named: .aqua)
             host.frame = NSRect(x: 0, y: 0, width: width, height: 360)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -202,11 +219,16 @@ final class PinFolderColumnTests: XCTestCase {
             let pin = try XCTUnwrap(SideBar.drawnPinFrames[two.id])
             XCTAssertEqual(folder.height, browser.prefs.sideRow, "roomier \(on)")
             XCTAssertEqual(folder.height, pin.height, "roomier \(on)")
-            if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-               let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            if
+                let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+            {
                 host.cacheDisplay(in: host.bounds, to: picture)
                 try picture.representation(using: .png, properties: [:])?
-                    .write(to: URL(fileURLWithPath: out).appendingPathComponent("pin-folder-rows-\(on ? "roomier" : "normal").png"))
+                    .write(
+                        to: URL(fileURLWithPath: out)
+                            .appendingPathComponent("pin-folder-rows-\(on ? "roomier" : "normal").png")
+                    )
             }
             XCTAssertFalse(window.isVisible, "never ordered in")
         }
@@ -222,10 +244,21 @@ final class PinFolderColumnTests: XCTestCase {
         let work = try XCTUnwrap(browser.newPinFolder(named: "Work", holding: two, rename: false))
         let docs = try XCTUnwrap(browser.newPinFolder(named: "Docs", in: work, rename: false))
         _ = try XCTUnwrap(browser.newPinFolder(named: "Home", holding: one, rename: false))
-        XCTAssertEqual(described(browser), ["folder 0 Work", "folder 1 Docs", "pin 1 two", "folder 0 Home", "pin 1 one",
-                                            "pin 0 three", "pin 0 four"])
-        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 600),
-                              styleMask: .borderless, backing: .buffered, defer: false)
+        XCTAssertEqual(described(browser), [
+            "folder 0 Work",
+            "folder 1 Docs",
+            "pin 1 two",
+            "folder 0 Home",
+            "pin 1 one",
+            "pin 0 three",
+            "pin 0 four",
+        ])
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 600),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
         // Ordered in far off every screen, as PinDragTests does: a window
@@ -247,14 +280,20 @@ final class PinFolderColumnTests: XCTestCase {
         let threeAt = try line(three(browser)).midY
         try await drag(from: at(docsAt), through: [at(docsAt + row / 2), at(threeAt)], in: window)
         XCTAssertEqual(browser.pinFolders.first { $0.id == docs }?.parent ?? nil, nil, "out of Work")
-        XCTAssertEqual(described(browser).filter { $0.hasPrefix("folder") }, ["folder 0 Work", "folder 0 Home", "folder 0 Docs"])
+        XCTAssertEqual(
+            described(browser).filter { $0.hasPrefix("folder") },
+            ["folder 0 Work", "folder 0 Home", "folder 0 Docs"]
+        )
 
         // Docs again, to the top of Work's heading: before Work.
         try await Task.sleep(for: .milliseconds(300))
         let docsNow = try line(docs).midY
         let workTop = try line(work).minY + 3
         try await drag(from: at(docsNow), through: [at(docsNow - row / 2), at(workTop)], in: window)
-        XCTAssertEqual(described(browser).filter { $0.hasPrefix("folder") }, ["folder 0 Docs", "folder 0 Work", "folder 0 Home"])
+        XCTAssertEqual(
+            described(browser).filter { $0.hasPrefix("folder") },
+            ["folder 0 Docs", "folder 0 Work", "folder 0 Home"]
+        )
 
         // Home into Work, over the middle of its heading: nested.
         try await Task.sleep(for: .milliseconds(300))
@@ -276,8 +315,10 @@ final class PinFolderColumnTests: XCTestCase {
             let steps = max(1, Int((hypot(target.x - last.x, target.y - last.y) / 12).rounded(.up)))
             for step in 1...steps {
                 let f = CGFloat(step) / CGFloat(steps)
-                try await send(.leftMouseDragged, at: NSPoint(x: last.x + (target.x - last.x) * f,
-                                                            y: last.y + (target.y - last.y) * f), in: window)
+                try await send(.leftMouseDragged, at: NSPoint(
+                    x: last.x + (target.x - last.x) * f,
+                    y: last.y + (target.y - last.y) * f
+                ), in: window)
             }
             last = target
         }
@@ -288,9 +329,16 @@ final class PinFolderColumnTests: XCTestCase {
 
     private func send(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) async throws {
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-            pressure: type == .leftMouseUp ? 0 : 1))
+            with: type,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1
+        ))
         window.sendEvent(event)
         try await Task.sleep(for: .milliseconds(30))
     }
@@ -314,7 +362,10 @@ final class PinFolderColumnTests: XCTestCase {
     func testAFoldedFoldersPeek() throws {
         let store = Store.settings
         let saved = store.object(forKey: "pins.folderPeek")
-        defer { if let saved { store.set(saved, forKey: "pins.folderPeek") } else { store.removeObject(forKey: "pins.folderPeek") } }
+        defer {
+            if let saved { store.set(saved, forKey: "pins.folderPeek") }
+            else { store.removeObject(forKey: "pins.folderPeek") }
+        }
         store.removeObject(forKey: "pins.folderPeek")
         XCTAssertFalse(Preferences().pinFolderPeek, "off unless turned on")
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "pins.folderPeek" })
@@ -342,7 +393,11 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(browser.folderPeek(work).isEmpty, "off: nothing")
         XCTAssertEqual(FolderPeek.refusal(work, in: browser), "off")
         browser.prefs.pinFolderPeek = true
-        XCTAssertEqual(browser.folderPeek(work).map(\.id), [two.id, one.id, three.id, five.id], "Work's own, not Inner's")
+        XCTAssertEqual(
+            browser.folderPeek(work).map(\.id),
+            [two.id, one.id, three.id, five.id],
+            "Work's own, not Inner's"
+        )
         XCTAssertEqual(FolderPeek.refusal(work, in: browser), "window not in front")
 
         // Opened from it: in front, Work still folded, the page under its heading.
@@ -350,7 +405,11 @@ final class PinFolderColumnTests: XCTestCase {
         XCTAssertTrue(browser.active === three)
         XCTAssertEqual(browser.pinFolders.first { $0.id == work }?.collapsed, true)
         XCTAssertEqual(described(browser), ["folder 0 Work", "pin 1 three"])
-        XCTAssertEqual(browser.folderPeek(work).map(\.id), [three.id, two.id, one.id, five.id], "the page on screen first")
+        XCTAssertEqual(
+            browser.folderPeek(work).map(\.id),
+            [three.id, two.id, one.id, five.id],
+            "the page on screen first"
+        )
 
         browser.setPinFolderFolded(work, false)
         XCTAssertTrue(browser.folderPeek(work).isEmpty, "open: nothing to peek into")
@@ -440,10 +499,23 @@ final class PinFolderColumnTests: XCTestCase {
     /// (Session.Entry.unseen), only for it, and a session without the key,
     /// older or another version's, reads as before.
     func testAPinNeverLookedAtStaysSoInTheSession() throws {
-        let entry = Session.Entry(url: "https://one.example/", title: "one", pin: "O", name: nil, home: nil, unseen: true)
+        let entry = Session.Entry(
+            url: "https://one.example/",
+            title: "one",
+            pin: "O",
+            name: nil,
+            home: nil,
+            unseen: true
+        )
         let data = try JSONEncoder().encode(entry)
         XCTAssertEqual(try JSONDecoder().decode(Session.Entry.self, from: data).unseen, true)
-        let plain = try JSONEncoder().encode(Session.Entry(url: "https://two.example/", title: "two", pin: nil, name: nil, home: nil))
+        let plain = try JSONEncoder().encode(Session.Entry(
+            url: "https://two.example/",
+            title: "two",
+            pin: nil,
+            name: nil,
+            home: nil
+        ))
         XCTAssertFalse(String(decoding: plain, as: UTF8.self).contains("unseen"), "not written for any other tab")
         let old = #"{"url":"https://three.example/","title":"three","pin":"T","touched":0}"#
         XCTAssertNil(try JSONDecoder().decode(Session.Entry.self, from: Data(old.utf8)).unseen)
@@ -482,12 +554,28 @@ final class PinFolderColumnTests: XCTestCase {
         activationPolicy = NSApp.activationPolicy()
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let previous = (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
-                        prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek)
+        let previous = (
+            prefs.sidebar,
+            prefs.usesTabGroups,
+            prefs.splitView,
+            prefs.listsPins,
+            prefs.pinFolders,
+            prefs.usesSpaces,
+            prefs.sharesPins,
+            prefs.pinFolderPeek
+        )
         let kept = (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek)
         restorePreferences = {
-            (prefs.sidebar, prefs.usesTabGroups, prefs.splitView, prefs.listsPins, prefs.pinFolders,
-             prefs.usesSpaces, prefs.sharesPins, prefs.pinFolderPeek) = previous
+            (
+                prefs.sidebar,
+                prefs.usesTabGroups,
+                prefs.splitView,
+                prefs.listsPins,
+                prefs.pinFolders,
+                prefs.usesSpaces,
+                prefs.sharesPins,
+                prefs.pinFolderPeek
+            ) = previous
             (prefs.folderKeepsOpen, prefs.pinsGoHome, prefs.pinsPeek) = kept
         }
         let browser = Browser(record: WindowRecord())

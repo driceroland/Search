@@ -62,7 +62,9 @@ enum WindowCorners {
         let began = ProcessInfo.processInfo.systemUptime
         let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak window] timer in
             MainActor.assumeIsolated {
-                guard let window else { timer.invalidate(); return }
+                guard let window else { timer.invalidate()
+                    return
+                }
                 let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
                 // Ease out: most of the way at once, as the column moves.
                 let eased = 1 - pow(1 - t, 3)
@@ -79,9 +81,12 @@ enum WindowCorners {
 
     /// The system's window radius, read once from a window never shown.
     static let system: Double = {
-        let probe = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                             backing: .buffered, defer: true)
+        let probe = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: true
+        )
         probe.isReleasedWhenClosed = false
         return radius(of: probe)
     }()

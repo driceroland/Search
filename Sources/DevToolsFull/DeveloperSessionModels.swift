@@ -29,8 +29,10 @@ enum DeveloperSessionModels {
     private static var entries: [Key: Entry] = [:]
 
     /// The session's model of this type, made with `make` the first time.
-    static func model<Model: AnyObject>(for session: DeveloperToolsSession,
-                                        make: (DeveloperToolsSession) -> Model) -> Model {
+    static func model<Model: AnyObject>(
+        for session: DeveloperToolsSession,
+        make: (DeveloperToolsSession) -> Model
+    ) -> Model {
         let key = Key(session: ObjectIdentifier(session), model: ObjectIdentifier(Model.self))
         if let entry = entries[key], entry.session === session, let model = entry.model as? Model { return model }
         pruneGoneSessions()

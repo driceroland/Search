@@ -78,15 +78,22 @@ enum ExtensionFetch {
     nonisolated static func declares(_ url: URL, in manifest: [String: Any]) -> Bool {
         guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return false }
         let port = url.port ?? (scheme == "https" ? 443 : 80)
-        let named = ((manifest["host_permissions"] as? [Any] ?? []) + (manifest["permissions"] as? [Any] ?? [])).compactMap { $0 as? String }
+        let named = ((manifest["host_permissions"] as? [Any] ?? []) + (manifest["permissions"] as? [Any] ?? []))
+            .compactMap { $0 as? String }
         let shape = #"^(\*|https?)://(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5}|\*)/"#
         for pattern in named {
             guard let found = pattern.range(of: shape, options: .regularExpression) else { continue }
             let parts = pattern[found].dropLast().components(separatedBy: "://")
             guard parts.count == 2, let colon = parts[1].lastIndex(of: ":") else { continue }
-            let (s, h, p) = (parts[0].lowercased(), String(parts[1][..<colon]).lowercased(), String(parts[1][parts[1].index(after: colon)...]))
+            let (s, h, p) = (
+                parts[0].lowercased(),
+                String(parts[1][..<colon]).lowercased(),
+                String(parts[1][parts[1].index(after: colon)...])
+            )
             guard s == "*" ? (scheme == "http" || scheme == "https") : s == scheme else { continue }
-            guard h.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) == host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { continue }
+            guard
+                h.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) == host
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else { continue }
             if p == "*" || Int(p) == port { return true }
         }
         return false
@@ -94,7 +101,10 @@ enum ExtensionFetch {
 
     /// An app on this Mac: localhost, 127.0.0.1 or [::1].
     nonisolated static func loopback(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = url.host else { return false }
+        guard
+            let scheme = url.scheme?.lowercased(),
+            scheme == "http" || scheme == "https",
+            let host = url.host else { return false }
         return loopbackHost(host)
     }
 
@@ -115,9 +125,9 @@ enum ExtensionFetch {
         guard inet_pton(AF_INET6, host, &v6) == 1 else { return false }
         let bytes = withUnsafeBytes(of: v6) { Array($0) }
         let zeros = bytes[0..<15].allSatisfy { $0 == 0 }
-        if zeros && (bytes[15] == 0 || bytes[15] == 1) { return true }        // :: and ::1
+        if zeros && (bytes[15] == 0 || bytes[15] == 1) { return true } // :: and ::1
         let mapped = bytes[0..<10].allSatisfy { $0 == 0 } && bytes[10] == 0xff && bytes[11] == 0xff
-        return mapped && bytes[12] == 127                                       // ::ffff:127.0.0.0/104
+        return mapped && bytes[12] == 127 // ::ffff:127.0.0.0/104
     }
 
     // MARK: - which store
@@ -134,11 +144,17 @@ enum ExtensionFetch {
     /// private tab's store: panelStore never returns one.
     static func store(for context: WKWebExtensionContext, popup: Bool = false) -> WKWebsiteDataStore? {
         guard let owner = Extensions.owner(of: context) else { return nil }
-        if popup, ExtensionPopup.shared.owner === owner, let browser = ExtensionPopup.shared.browser(for: context.uniqueIdentifier) {
+        if
+            popup,
+            ExtensionPopup.shared.owner === owner,
+            let browser = ExtensionPopup.shared.browser(for: context.uniqueIdentifier)
+        {
             return browser.panelStore(browser.spaceID)
         }
         let showing = owner.browsers.filter { browser in
-            if browser.sidePanelShown, case .page(let id, _, _)? = browser.sidePanel { return id == context.uniqueIdentifier }
+            if
+                browser.sidePanelShown,
+                case .page(let id, _, _)? = browser.sidePanel { return id == context.uniqueIdentifier }
             return false
         }
         let candidates = showing.isEmpty ? owner.browsers : showing
@@ -183,7 +199,8 @@ enum ExtensionFetch {
     /// RFC 6265 path-match.
     nonisolated static func pathMatches(_ path: String, _ cookiePath: String) -> Bool {
         let prefix = cookiePath.isEmpty ? "/" : cookiePath
-        return path == prefix || (path.hasPrefix(prefix) && (prefix.hasSuffix("/") || path.dropFirst(prefix.count).first == "/"))
+        return path == prefix ||
+            (path.hasPrefix(prefix) && (prefix.hasSuffix("/") || path.dropFirst(prefix.count).first == "/"))
     }
 
     /// A cookie kept for one top-level site (CHIPS, or WebKit's own
@@ -221,10 +238,14 @@ enum ExtensionFetch {
         }
         pieces.append(String(header[start...]))
         return pieces.flatMap { piece -> [SetCookie] in
-            let attributes = piece.split(separator: ";").dropFirst().map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            let attributes = piece.split(separator: ";").dropFirst()
+                .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             if attributes.contains(where: { $0 == "partitioned" || $0.hasPrefix("partitioned=") }) { return [] }
             let named = attributes.contains { $0.hasPrefix("domain=") && $0.count > "domain=".count }
-            return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": piece], for: url).map { SetCookie(cookie: $0, namedDomain: named) }
+            return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": piece], for: url).map { SetCookie(
+                cookie: $0,
+                namedDomain: named
+            ) }
         }
     }
 
@@ -235,8 +256,12 @@ enum ExtensionFetch {
     /// response not over https never replaces nor removes a Secure one.
     /// `isSuffix`: the public suffix test (nil: none known, so a named
     /// Domain is taken only when it is the host itself).
-    nonisolated static func accepts(_ set: SetCookie, from url: URL, stored: [HTTPCookie],
-                                    isSuffix: ((String) -> Bool)?) -> Bool {
+    nonisolated static func accepts(
+        _ set: SetCookie,
+        from url: URL,
+        stored: [HTTPCookie],
+        isSuffix: ((String) -> Bool)?
+    ) -> Bool {
         let cookie = set.cookie
         guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
         let secureResponse = url.scheme?.lowercased() == "https"
@@ -257,14 +282,20 @@ enum ExtensionFetch {
         if cookie.isSecure && !secureResponse { return false }
         // Prefixes.
         if cookie.name.lowercased().hasPrefix("__secure-") && !(cookie.isSecure && secureResponse) { return false }
-        if cookie.name.lowercased().hasPrefix("__host-") && !(cookie.isSecure && secureResponse && !set.namedDomain && cookie.path == "/") { return false }
+        if
+            cookie.name.lowercased()
+                .hasPrefix("__host-") &&
+                !(cookie.isSecure && secureResponse && !set.namedDomain && cookie.path == "/") { return false }
         // Leave Secure cookies alone: not replaced, nor removed, by a
         // response that isn't https.
         if !secureResponse {
             for old in stored where old.isSecure && old.name == cookie.name {
                 let oldDomain = old.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-                let overlap = oldDomain == domain || oldDomain.hasSuffix("." + domain) || domain.hasSuffix("." + oldDomain)
-                if overlap && (pathMatches(cookie.path, old.path) || pathMatches(old.path, cookie.path)) { return false }
+                let overlap = oldDomain == domain || oldDomain.hasSuffix("." + domain) || domain
+                    .hasSuffix("." + oldDomain)
+                if
+                    overlap &&
+                    (pathMatches(cookie.path, old.path) || pathMatches(old.path, cookie.path)) { return false }
             }
         }
         return true
@@ -277,9 +308,16 @@ enum ExtensionFetch {
 
     /// What a response from a granted address sets, into the store; each
     /// cookie, and each removal, only as `accepts` allows.
-    static func keep(_ response: HTTPURLResponse, in store: WKWebsiteDataStore, for context: WKWebExtensionContext?) async {
-        guard let url = response.url, let context, granted(url, to: context),
-              let header = response.value(forHTTPHeaderField: "Set-Cookie") else { return }
+    static func keep(
+        _ response: HTTPURLResponse,
+        in store: WKWebsiteDataStore,
+        for context: WKWebExtensionContext?
+    ) async {
+        guard
+            let url = response.url,
+            let context,
+            granted(url, to: context),
+            let header = response.value(forHTTPHeaderField: "Set-Cookie") else { return }
         let sets = setCookies(header, for: url)
         guard !sets.isEmpty else { return }
         let jar = store.httpCookieStore
@@ -294,7 +332,9 @@ enum ExtensionFetch {
                 continue
             }
             if let expires = cookie.expiresDate, expires <= now {
-                for old in named where old.domain.lowercased() == cookie.domain.lowercased() && old.path == cookie.path {
+                for old in named
+                    where old.domain.lowercased() == cookie.domain.lowercased() && old.path == cookie.path
+                {
                     await jar.deleteCookie(old)
                 }
             } else {
@@ -319,12 +359,23 @@ enum ExtensionFetch {
     /// Never changed by a rule: how the request is framed and sent, and its
     /// cookies (which come from the store, see `sign`).
     nonisolated static let neverByRule: Set<String> = [
-        "host", "content-length", "transfer-encoding", "connection", "keep-alive", "te", "trailer", "upgrade", "expect",
-        "cookie", "cookie2", "accept-encoding",
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "keep-alive",
+        "te",
+        "trailer",
+        "upgrade",
+        "expect",
+        "cookie",
+        "cookie2",
+        "accept-encoding",
     ]
 
     nonisolated static func ruleMayChange(_ name: String) -> Bool {
-        guard name.range(of: #"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"#, options: .regularExpression) != nil else { return false }
+        guard name.range(of: #"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"#, options: .regularExpression) != nil
+        else { return false }
         let lower = name.lowercased()
         return !neverByRule.contains(lower) && !lower.hasPrefix("proxy-")
     }
@@ -349,27 +400,42 @@ enum ExtensionFetch {
     /// only later appends add to it. Nothing for a request to an app on this
     /// Mac may touch its Origin or Sec-* headers: local apps go by Origin.
     /// Matching stops at `deadline` (nothing is changed then); nil if so.
-    nonisolated static func headerChanges(_ rules: [[String: Any]], url: URL, method: String,
-                                          deadline: Date = .distantFuture) -> [HeaderChange]? {
+    nonisolated static func headerChanges(
+        _ rules: [[String: Any]],
+        url: URL,
+        method: String,
+        deadline: Date = .distantFuture
+    ) -> [HeaderChange]? {
         var matching: [(priority: Int, id: Int, type: String, rule: [String: Any])] = []
         for rule in rules {
             guard Date() < deadline else { return nil }
-            guard let type = (rule["action"] as? [String: Any])?["type"] as? String, type == "modifyHeaders" || type == "allow",
-                  let verdict = ruleMatches(rule["condition"] as? [String: Any] ?? [:], url: url, method: method, deadline: deadline)
+            guard
+                let type = (rule["action"] as? [String: Any])?["type"] as? String,
+                type == "modifyHeaders" || type == "allow",
+                let verdict = ruleMatches(
+                    rule["condition"] as? [String: Any] ?? [:],
+                    url: url,
+                    method: method,
+                    deadline: deadline
+                )
             else { continue }
             guard verdict else { continue }
             matching.append(((rule["priority"] as? Int) ?? 1, (rule["id"] as? Int) ?? 0, type, rule))
         }
         guard Date() < deadline else { return nil }
         let allowedAbove = matching.filter { $0.type == "allow" }.map(\.priority).max()
-        let ordered = matching.filter { item in item.type == "modifyHeaders" && (allowedAbove.map { item.priority > $0 } ?? true) }
+        let ordered = matching
+            .filter { item in item.type == "modifyHeaders" && (allowedAbove.map { item.priority > $0 } ?? true) }
             .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : $0.id < $1.id }
         let local = loopback(url)
         var first = [String: String](), changes: [HeaderChange] = []
         for item in ordered {
             for entry in ((item.rule["action"] as? [String: Any])?["requestHeaders"] as? [[String: Any]]) ?? [] {
-                guard let name = entry["header"] as? String, ruleMayChange(name),
-                      let operation = entry["operation"] as? String, ["set", "remove", "append"].contains(operation) else { continue }
+                guard
+                    let name = entry["header"] as? String,
+                    ruleMayChange(name),
+                    let operation = entry["operation"] as? String,
+                    ["set", "remove", "append"].contains(operation) else { continue }
                 let key = name.lowercased()
                 if local && (key == "origin" || key.hasPrefix("sec-")) { continue }
                 let value = entry["value"] as? String
@@ -399,7 +465,12 @@ enum ExtensionFetch {
     /// xmlhttprequest, from no tab and no site. A condition this can't
     /// judge (domainType, initiator domains), or a regexFilter Chrome
     /// wouldn't take, doesn't match. Nil if the deadline passed.
-    nonisolated static func ruleMatches(_ c: [String: Any], url: URL, method: String, deadline: Date = .distantFuture) -> Bool? {
+    nonisolated static func ruleMatches(
+        _ c: [String: Any],
+        url: URL,
+        method: String,
+        deadline: Date = .distantFuture
+    ) -> Bool? {
         guard let host = url.host?.lowercased() else { return false }
         let strings = { (key: String) in (c[key] as? [Any])?.compactMap { ($0 as? String)?.lowercased() } }
         let ints = { (key: String) in (c[key] as? [Any])?.compactMap { $0 as? Int } }
@@ -428,7 +499,10 @@ enum ExtensionFetch {
         if let source = c["regexFilter"] as? String {
             // Over 2 KB of address, a regex isn't tried: the work grows with
             // it. Nor one that has once taken too long.
-            guard address.utf16.count <= 2048, !tooSlow(source), let regex = compiled(source, caseSensitive: sensitive) else { return false }
+            guard
+                address.utf16.count <= 2048,
+                !tooSlow(source),
+                let regex = compiled(source, caseSensitive: sensitive) else { return false }
             let started = Date()
             let found = regexMatches(regex, address, deadline: deadline)
             if Date().timeIntervalSince(started) > 0.02 { markTooSlow(source) }
@@ -447,20 +521,31 @@ enum ExtensionFetch {
     nonisolated static func regexAllowed(_ source: String) -> Bool {
         guard !source.isEmpty, source.utf8.count <= 2048 else { return false }
         if source.range(of: #"\\[1-9]|\\k<|\(\?<?[=!]"#, options: .regularExpression) != nil { return false }
-        var groups: [Bool] = []   // per open group: something inside multiplies
+        var groups: [Bool] = [] // per open group: something inside multiplies
         var escaped = false, inClass = false, lastClosedRisky = false, unbounded = 0, quantifiers = 0
         let chars = Array(source)
         var index = 0
         while index < chars.count {
             let ch = chars[index]
             defer { index += 1 }
-            if escaped { escaped = false; lastClosedRisky = false; continue }
-            if ch == "\\" { escaped = true; continue }
-            if inClass { if ch == "]" { inClass = false }; lastClosedRisky = false; continue }
+            if escaped { escaped = false
+                lastClosedRisky = false
+                continue
+            }
+            if ch == "\\" { escaped = true
+                continue
+            }
+            if inClass { if ch == "]" { inClass = false }
+                lastClosedRisky = false
+                continue
+            }
             switch ch {
-            case "[": inClass = true; lastClosedRisky = false
-            case "(": groups.append(false); lastClosedRisky = false
-            case "|": if !groups.isEmpty { groups[groups.count - 1] = true }; lastClosedRisky = false
+            case "[": inClass = true
+                lastClosedRisky = false
+            case "(": groups.append(false)
+                lastClosedRisky = false
+            case "|": if !groups.isEmpty { groups[groups.count - 1] = true }
+                lastClosedRisky = false
             case ")":
                 let risky = groups.popLast() ?? false
                 if risky, !groups.isEmpty { groups[groups.count - 1] = true }
@@ -472,7 +557,9 @@ enum ExtensionFetch {
                 lastClosedRisky = false
                 if ch == "{" {
                     var body = ""
-                    while index + 1 < chars.count && chars[index + 1] != "}" { index += 1; body.append(chars[index]) }
+                    while index + 1 < chars.count && chars[index + 1] != "}" { index += 1
+                        body.append(chars[index])
+                    }
                     index += 1
                     let bounds = body.split(separator: ",", omittingEmptySubsequences: false)
                     if bounds.count == 2, bounds[1].isEmpty || (Int(bounds[1]) ?? 1000) > 10 { unbounded += 1 }
@@ -496,13 +583,19 @@ enum ExtensionFetch {
     /// 60 characters ran 0.6 s past a 50 ms deadline). So a request waits
     /// for matching no longer than its budget
     /// (see `within`), and a slow pattern isn't given a second go.
-    nonisolated(unsafe) private static var slow = Set<String>()
+    private nonisolated(unsafe) static var slow = Set<String>()
     private static let slowLock = NSLock()
-    nonisolated static func tooSlow(_ source: String) -> Bool { slowLock.lock(); defer { slowLock.unlock() }; return slow.contains(source) }
-    nonisolated static func markTooSlow(_ source: String) { slowLock.lock(); slow.insert(source); slowLock.unlock() }
+    nonisolated static func tooSlow(_ source: String) -> Bool { slowLock.lock()
+        defer { slowLock.unlock() }
+        return slow.contains(source)
+    }
+    nonisolated static func markTooSlow(_ source: String) { slowLock.lock()
+        slow.insert(source)
+        slowLock.unlock()
+    }
 
     /// Compiled once, kept for the next request.
-    nonisolated(unsafe) private static let regexCache: NSCache<NSString, NSRegularExpression> = {
+    private nonisolated(unsafe) static let regexCache: NSCache<NSString, NSRegularExpression> = {
         let cache = NSCache<NSString, NSRegularExpression>()
         cache.countLimit = 1000
         return cache
@@ -512,7 +605,8 @@ enum ExtensionFetch {
         guard regexAllowed(source) else { return nil }
         let key = ((caseSensitive ? "1" : "0") + source) as NSString
         if let regex = regexCache.object(forKey: key) { return regex }
-        guard let regex = try? NSRegularExpression(pattern: source, options: caseSensitive ? [] : [.caseInsensitive]) else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: source, options: caseSensitive ? [] : [.caseInsensitive])
+        else { return nil }
         regexCache.setObject(regex, forKey: key)
         return regex
     }
@@ -521,9 +615,16 @@ enum ExtensionFetch {
     nonisolated static func regexMatches(_ regex: NSRegularExpression, _ address: String, deadline: Date) -> Bool? {
         var found = false, late = false
         let text = address as NSString
-        regex.enumerateMatches(in: address, options: [.reportProgress], range: NSRange(location: 0, length: text.length)) { result, _, stop in
-            if result != nil { found = true; stop.pointee = true }
-            else if Date() >= deadline { late = true; stop.pointee = true }
+        regex.enumerateMatches(
+            in: address,
+            options: [.reportProgress],
+            range: NSRange(location: 0, length: text.length)
+        ) { result, _, stop in
+            if result != nil { found = true
+                stop.pointee = true
+            } else if Date() >= deadline { late = true
+                stop.pointee = true
+            }
         }
         return late && !found ? nil : found
     }
@@ -532,19 +633,30 @@ enum ExtensionFetch {
     /// anchors at the start of a domain label, `|` at the start or end of
     /// the address, `*` is anything, `^` a separator (or the end). At worst
     /// address × pattern steps; never backtracks without end.
-    nonisolated static func urlFilterMatches(_ filter: String, _ address: String, caseSensitive: Bool,
-                                             deadline: Date = .distantFuture) -> Bool? {
+    nonisolated static func urlFilterMatches(
+        _ filter: String,
+        _ address: String,
+        caseSensitive: Bool,
+        deadline: Date = .distantFuture
+    ) -> Bool? {
         let lower = { (s: String) in caseSensitive ? s : s.lowercased() }
         var pattern = Array(lower(filter).unicodeScalars)
         let text = Array(lower(address).unicodeScalars)
         var domainAnchor = false, startAnchor = false, endAnchor = false
-        if pattern.starts(with: ["|", "|"]) { domainAnchor = true; pattern.removeFirst(2) }
-        else if pattern.first == "|" { startAnchor = true; pattern.removeFirst() }
-        if pattern.last == "|" { endAnchor = true; pattern.removeLast() }
+        if pattern.starts(with: ["|", "|"]) { domainAnchor = true
+            pattern.removeFirst(2)
+        } else if pattern.first == "|" { startAnchor = true
+            pattern.removeFirst()
+        }
+        if pattern.last == "|" { endAnchor = true
+            pattern.removeLast()
+        }
         // Where a match may start.
         var starts: [Int]
         if domainAnchor {
-            guard let colon = (0..<max(text.count - 2, 0)).first(where: { text[$0] == ":" && text[$0 + 1] == "/" && text[$0 + 2] == "/" })
+            guard
+                let colon = (0..<max(text.count - 2, 0))
+                    .first(where: { text[$0] == ":" && text[$0 + 1] == "/" && text[$0 + 2] == "/" })
             else { return false }
             let hostStart = colon + 3
             var hostEnd = hostStart
@@ -554,7 +666,7 @@ enum ExtensionFetch {
         } else if startAnchor {
             starts = [0]
         } else {
-            starts = [-1]   // anywhere: a leading `*`
+            starts = [-1] // anywhere: a leading `*`
         }
         let separator = { (c: Unicode.Scalar) -> Bool in
             !(c.properties.isAlphabetic || ("0"..."9").contains(c) || ["_", "-", ".", "%"].contains(c))
@@ -562,7 +674,13 @@ enum ExtensionFetch {
         for start in starts {
             let body = start < 0 ? [Unicode.Scalar("*")] + pattern : pattern
             let from = max(start, 0)
-            guard let matched = wildcard(body, Array(text[from...]), toEnd: endAnchor, separator: separator, deadline: deadline) else { return nil }
+            guard let matched = wildcard(
+                body,
+                Array(text[from...]),
+                toEnd: endAnchor,
+                separator: separator,
+                deadline: deadline
+            ) else { return nil }
             if matched { return true }
         }
         return false
@@ -570,16 +688,32 @@ enum ExtensionFetch {
 
     /// `*` and `^` matched greedily with one point to come back to: the
     /// classic linear wildcard match.
-    nonisolated private static func wildcard(_ p: [Unicode.Scalar], _ t: [Unicode.Scalar], toEnd: Bool,
-                                             separator: (Unicode.Scalar) -> Bool, deadline: Date) -> Bool? {
+    private nonisolated static func wildcard(
+        _ p: [Unicode.Scalar],
+        _ t: [Unicode.Scalar],
+        toEnd: Bool,
+        separator: (Unicode.Scalar) -> Bool,
+        deadline: Date
+    ) -> Bool? {
         var i = 0, j = 0, star = -1, mark = 0, steps = 0
         while j < t.count {
             steps += 1
             if steps & 0xFFF == 0, Date() >= deadline { return nil }
-            if i < p.count, p[i] == "*" { star = i; mark = j; i += 1; continue }
-            if i < p.count, p[i] == "^" ? separator(t[j]) : p[i] == t[j] { i += 1; j += 1; continue }
+            if i < p.count, p[i] == "*" { star = i
+                mark = j
+                i += 1
+                continue
+            }
+            if i < p.count, p[i] == "^" ? separator(t[j]) : p[i] == t[j] { i += 1
+                j += 1
+                continue
+            }
             if !toEnd, i == p.count { return true }
-            if star >= 0 { i = star + 1; mark += 1; j = mark; continue }
+            if star >= 0 { i = star + 1
+                mark += 1
+                j = mark
+                continue
+            }
             return false
         }
         // The address is spent: what is left must be `*`s, and a `^` may
@@ -592,7 +726,12 @@ enum ExtensionFetch {
     private final class Once: @unchecked Sendable {
         private let lock = NSLock()
         private var done = false
-        func first() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+        func first() -> Bool { lock.lock()
+            defer { lock.unlock() }
+            if done { return false }
+            done = true
+            return true
+        }
     }
 
     /// `work` off the main actor; nil if it hasn't finished within `seconds`
@@ -605,14 +744,26 @@ enum ExtensionFetch {
         private let lock = NSLock()
         private var waiting = 0
         init(_ id: String) { queue = DispatchQueue(label: "search.extension-fetch.rules." + id, qos: .userInitiated) }
-        func enter() -> Bool { lock.lock(); defer { lock.unlock() }; guard waiting < 4 else { return false }; waiting += 1; return true }
-        func leave() { lock.lock(); waiting -= 1; lock.unlock() }
-        var count: Int { lock.lock(); defer { lock.unlock() }; return waiting }
+        func enter() -> Bool { lock.lock()
+            defer { lock.unlock() }
+            guard waiting < 4 else { return false }
+            waiting += 1
+            return true
+        }
+        func leave() { lock.lock()
+            waiting -= 1
+            lock.unlock()
+        }
+        var count: Int { lock.lock()
+            defer { lock.unlock() }
+            return waiting
+        }
     }
-    nonisolated(unsafe) private static var lanes: [String: Lane] = [:]
+    private nonisolated(unsafe) static var lanes: [String: Lane] = [:]
     private static let lanesLock = NSLock()
-    nonisolated private static func lane(_ id: String) -> Lane {
-        lanesLock.lock(); defer { lanesLock.unlock() }
+    private nonisolated static func lane(_ id: String) -> Lane {
+        lanesLock.lock()
+        defer { lanesLock.unlock() }
         if let lane = lanes[id] { return lane }
         let lane = Lane(id)
         lanes[id] = lane
@@ -621,8 +772,11 @@ enum ExtensionFetch {
     /// Test runs: how many of an extension's matchings are queued or running.
     nonisolated static func waiting(for id: String) -> Int { lane(id).count }
 
-    nonisolated static func within<T: Sendable>(_ seconds: TimeInterval, lane id: String,
-                                                _ work: @escaping @Sendable () -> T) async -> T? {
+    nonisolated static func within<T: Sendable>(
+        _ seconds: TimeInterval,
+        lane id: String,
+        _ work: @escaping @Sendable () -> T
+    ) async -> T? {
         let lane = lane(id)
         guard lane.enter() else { return nil }
         return await withCheckedContinuation { (finished: CheckedContinuation<T?, Never>) in
@@ -651,10 +805,29 @@ enum ExtensionFetch {
     /// Headers the page may not set, as fetch forbids them; the browser
     /// sets its own.
     nonisolated static let forbidden: Set<String> = [
-        "cookie", "cookie2", "host", "origin", "referer", "content-length", "connection", "keep-alive", "te", "trailer",
-        "transfer-encoding", "upgrade", "via", "expect", "date", "dnt", "accept-encoding", "accept-charset",
-        "access-control-request-headers", "access-control-request-method",
-        "x-http-method", "x-http-method-override", "x-method-override",
+        "cookie",
+        "cookie2",
+        "host",
+        "origin",
+        "referer",
+        "content-length",
+        "connection",
+        "keep-alive",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+        "via",
+        "expect",
+        "date",
+        "dnt",
+        "accept-encoding",
+        "accept-charset",
+        "access-control-request-headers",
+        "access-control-request-method",
+        "x-http-method",
+        "x-http-method-override",
+        "x-method-override",
     ]
 
     /// A method fetch may send: a token, and not one fetch forbids.
@@ -667,7 +840,8 @@ enum ExtensionFetch {
     nonisolated static func sendable(_ name: String) -> Bool {
         // A token only: a name with a line break in it went out as two
         // header lines, an Origin or a Cookie of the extension's making.
-        guard name.range(of: #"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"#, options: .regularExpression) != nil else { return false }
+        guard name.range(of: #"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"#, options: .regularExpression) != nil
+        else { return false }
         let lower = name.lowercased()
         return !forbidden.contains(lower) && !lower.hasPrefix("sec-") && !lower.hasPrefix("proxy-")
     }
@@ -676,7 +850,12 @@ enum ExtensionFetch {
     /// ones, and the browser's own. Authorization and the page's custom
     /// headers stay with the origin they were meant for, as in Chrome.
     nonisolated static let followsAcrossOrigins: Set<String> = [
-        "accept", "accept-language", "content-language", "content-type", "user-agent", "origin",
+        "accept",
+        "accept-language",
+        "content-language",
+        "content-type",
+        "user-agent",
+        "origin",
     ]
 
     nonisolated static func sameOrigin(_ a: URL?, _ b: URL?) -> Bool {
@@ -694,7 +873,7 @@ enum ExtensionFetch {
         return previous?.scheme?.lowercased() != "https" && loopback(url)
     }
 
-    nonisolated private static func defaultPort(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
+    private nonisolated static func defaultPort(_ url: URL) -> Int { url.scheme?.lowercased() == "https" ? 443 : 80 }
 
     /// A redirect's next request: across origins, only what follows.
     nonisolated static func hop(_ next: URLRequest, from previous: URL?) -> URLRequest {
@@ -764,12 +943,18 @@ enum ExtensionFetch {
             xhr = message["xhr"] as? Bool == true
             let method = message["method"] as? String ?? "GET"
             guard allowed(method: method) else { return fail() }
-            guard ExtensionFetch.on, let context,
-                   let address = message["url"] as? String, let url = URL(string: address),
-                   permits(url, in: context),
-                  ["follow", "manual", "error"].contains(mode)
+            guard
+                ExtensionFetch.on,
+                let context,
+                let address = message["url"] as? String,
+                let url = URL(string: address),
+                permits(url, in: context),
+                ["follow", "manual", "error"].contains(mode)
             else {
-                ExtensionFetch.note(["pass": message["url"] as? String ?? "", "extension": context?.uniqueIdentifier ?? ""])
+                ExtensionFetch.note([
+                    "pass": message["url"] as? String ?? "",
+                    "extension": context?.uniqueIdentifier ?? "",
+                ])
                 return pass()
             }
             // An app on this Mac is reached without a store: a worker's fetch
@@ -787,7 +972,8 @@ enum ExtensionFetch {
             var request = URLRequest(url: url)
             request.httpMethod = method
             for pair in message["headers"] as? [[String]] ?? [] where pair.count == 2 && sendable(pair[0])
-                && !ExtensionFetch.breaksLine(pair[1]) {
+                && !ExtensionFetch.breaksLine(pair[1])
+            {
                 request.addValue(pair[1], forHTTPHeaderField: pair[0])
             }
             request.setValue(origin, forHTTPHeaderField: "Origin")
@@ -797,7 +983,11 @@ enum ExtensionFetch {
             if ExtensionFetch.mayUseHeaderRules(context), let rules = message["headerRules"] as? [[String: Any]] {
                 headerRules = Array(rules.prefix(500))
             }
-            if context.hasPermission(.webRequest), let tell = message["tell"] as? String, ["sent", "headers", "extra"].contains(tell) {
+            if
+                context.hasPermission(.webRequest),
+                let tell = message["tell"] as? String,
+                ["sent", "headers", "extra"].contains(tell)
+            {
                 self.tell = tell
             }
             let unsigned = request
@@ -845,12 +1035,18 @@ enum ExtensionFetch {
             guard let changes else {
                 ExtensionFetch.note(["ruleHeadersTimedOut": url.absoluteString])
                 if let context {
-                    Extensions.owner(of: context)?.noteError("declarativeNetRequest: header rules took too long to match \(url.host ?? "") and weren't applied", for: context.uniqueIdentifier)
+                    Extensions.owner(of: context)?.noteError(
+                        "declarativeNetRequest: header rules took too long to match \(url.host ?? "") and weren't applied",
+                        for: context.uniqueIdentifier
+                    )
                 }
                 return
             }
             ExtensionFetch.apply(changes, to: &request)
-            if !changes.isEmpty { ExtensionFetch.note(["ruleHeaders": changes.map { "\($0.operation) \($0.name)" }, "for": url.absoluteString]) }
+            if !changes.isEmpty { ExtensionFetch.note([
+                "ruleHeaders": changes.map { "\($0.operation) \($0.name)" },
+                "for": url.absoluteString,
+            ]) }
         }
 
         /// The request as it goes out, said to the shim that asked: Chrome
@@ -863,7 +1059,9 @@ enum ExtensionFetch {
             guard let tell, let url = request.url else { return }
             var headers: [[String]] = []
             if tell != "sent" {
-                for (name, value) in request.allHTTPHeaderFields ?? [:] where tell == "extra" || name.lowercased() != "cookie" {
+                for (name, value) in request.allHTTPHeaderFields ?? [:]
+                    where tell == "extra" || name.lowercased() != "cookie"
+                {
                     headers.append([name, value])
                 }
             }
@@ -874,17 +1072,32 @@ enum ExtensionFetch {
         /// reached for one).
         private func sign(_ request: inout URLRequest) async {
             request.setValue(nil, forHTTPHeaderField: "Cookie")
-            guard let url = request.url, let context, let store, ExtensionFetch.granted(url, to: context) else { return }
+            guard
+                let url = request.url,
+                let context,
+                let store,
+                ExtensionFetch.granted(url, to: context) else { return }
             let cookies = await ExtensionFetch.cookies(for: url, in: store)
             for (k, v) in HTTPCookie.requestHeaderFields(with: cookies) { request.setValue(v, forHTTPHeaderField: k) }
-            ExtensionFetch.note(["native": url.absoluteString, "method": request.httpMethod ?? "GET", "origin": origin,
-                                 "extension": context.uniqueIdentifier, "cookies": cookies.map(\.name).sorted(),
-                                 "store": Browsers.all.contains { $0.panelStore($0.spaceID) === store } ? "space" : "other",
-                                 "popup": popup])
+            ExtensionFetch.note([
+                "native": url.absoluteString,
+                "method": request.httpMethod ?? "GET",
+                "origin": origin,
+                "extension": context.uniqueIdentifier,
+                "cookies": cookies.map(\.name).sorted(),
+                "store": Browsers.all
+                    .contains { $0.panelStore($0.spaceID) === store } ? "space" : "other",
+                "popup": popup,
+            ])
         }
 
-        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        nonisolated func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
             nonisolated(unsafe) let handler = completionHandler
             Task { @MainActor in
                 if let store = self.store { await ExtensionFetch.keep(response, in: store, for: self.context) }
@@ -902,8 +1115,12 @@ enum ExtensionFetch {
                 }
                 // Only on to an address the extension is granted too:
                 // anything else fails the fetch, nothing of it read.
-                guard let next = request.url, let context = self.context, self.permits(next, in: context),
-                      !self.xhr || ExtensionFetch.allowsEmbeddedXHR(next, from: response.url) else {
+                guard
+                    let next = request.url,
+                    let context = self.context,
+                    self.permits(next, in: context),
+                    !self.xhr || ExtensionFetch.allowsEmbeddedXHR(next, from: response.url)
+                else {
                     ExtensionFetch.note(["redirectRefused": request.url?.absoluteString ?? ""])
                     self.stopped = true
                     self.fail()
@@ -918,7 +1135,9 @@ enum ExtensionFetch {
                 await self.applyHeaderRules(to: &hop)
                 await self.sign(&hop)
                 guard !self.ended else { return handler(nil) }
-                guard self.permits(next, in: context) else { self.fail(); return handler(nil) }
+                guard self.permits(next, in: context) else { self.fail()
+                    return handler(nil)
+                }
                 if self.xhr { self.xhrAuthorization = hop.value(forHTTPHeaderField: "Authorization") }
                 self.tellSent(hop)
                 self.redirected = true
@@ -926,8 +1145,12 @@ enum ExtensionFetch {
             }
         }
 
-        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                                     completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        nonisolated func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didReceive challenge: URLAuthenticationChallenge,
+            completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
             MainActor.assumeIsolated {
                 let method = challenge.protectionSpace.authenticationMethod
                 let browserCredential = method != NSURLAuthenticationMethodServerTrust
@@ -935,27 +1158,43 @@ enum ExtensionFetch {
                 // request while the session tries another authentication
                 // method. Cancel instead; the caller supplied its only
                 // credentials explicitly.
-                completionHandler(self.xhr && browserCredential ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
+                completionHandler(
+                    self.xhr && browserCredential ? .cancelAuthenticationChallenge : .performDefaultHandling,
+                    nil
+                )
             }
         }
 
-        nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
+        nonisolated func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
             nonisolated(unsafe) let handler = completionHandler
             Task { @MainActor in
                 guard !self.stopped else { return handler(.cancel) }
-                guard let http = response as? HTTPURLResponse else { self.fail(); return handler(.cancel) }
+                guard let http = response as? HTTPURLResponse else { self.fail()
+                    return handler(.cancel)
+                }
                 if let store = self.store { await ExtensionFetch.keep(http, in: store, for: self.context) }
                 ExtensionFetch.note(["answered": http.url?.absoluteString ?? "", "status": http.statusCode])
                 var headers: [[String]] = []
                 for (k, v) in http.allHeaderFields {
                     guard let k = k as? String, let v = v as? String else { continue }
                     // Set-Cookie is the browser's; the body arrives decoded.
-                    if ["set-cookie", "set-cookie2", "content-encoding", "content-length"].contains(k.lowercased()) { continue }
+                    if
+                        ["set-cookie", "set-cookie2", "content-encoding", "content-length"]
+                            .contains(k.lowercased()) { continue }
                     headers.append([k, v])
                 }
-                self.post(["head": ["status": http.statusCode, "statusText": HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
-                                    "headers": headers, "url": http.url?.absoluteString ?? "", "redirected": self.redirected]])
+                self.post(["head": [
+                    "status": http.statusCode,
+                    "statusText": HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
+                    "headers": headers,
+                    "url": http.url?.absoluteString ?? "",
+                    "redirected": self.redirected,
+                ]])
                 handler(.allow)
             }
         }
@@ -967,7 +1206,9 @@ enum ExtensionFetch {
         nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             MainActor.assumeIsolated {
                 guard !self.ended else { return }
-                if error == nil { self.post(["end": true]); self.end(tellingPort: false) } else { self.fail() }
+                if error == nil { self.post(["end": true])
+                    self.end(tellingPort: false)
+                } else { self.fail() }
             }
         }
 

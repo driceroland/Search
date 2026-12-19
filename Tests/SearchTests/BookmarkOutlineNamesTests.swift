@@ -16,14 +16,24 @@ final class BookmarkOutlineNamesTests: XCTestCase {
         super.setUp()
     }
 
-    private func site(_ title: String) -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
+    private func site(_ title: String)
+        -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
 
     private func show(_ list: Bookmarks, editable: Bool) {
         let all = Set(list.roots.filter(\.isFolder).map(\.id))
-        let outline = BookmarkOutline(bookmarks: list, expanded: .constant(all), editable: editable,
-                                      open: { _ in }, openInNewTab: { _ in })
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let outline = BookmarkOutline(
+            bookmarks: list,
+            expanded: .constant(all),
+            editable: editable,
+            open: { _ in },
+            openInNewTab: { _ in }
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: outline.frame(width: 400, height: 400))
         window.contentView?.layoutSubtreeIfNeeded()
@@ -43,7 +53,11 @@ final class BookmarkOutlineNamesTests: XCTestCase {
             show(list, editable: editable)
 
             let names = Bookmarks.urls(list.roots).compactMap { list.bookmark(for: $0)?.title }
-            XCTAssertEqual(names, ["Alpha", "Beta", "Gamma"], editable ? "the Bookmarks page" : "the list under the bookmark button")
+            XCTAssertEqual(
+                names,
+                ["Alpha", "Beta", "Gamma"],
+                editable ? "the Bookmarks page" : "the list under the bookmark button"
+            )
             XCTAssertEqual(list.roots[1].title, "Reading")
         }
     }

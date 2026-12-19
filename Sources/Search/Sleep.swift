@@ -289,8 +289,13 @@ extension Browser {
     /// Whether the site on the tab is allowed to send notifications (see
     /// Notifications.swift): answered yes, with notifications on in Settings.
     func mayNotify(_ tab: Tab) -> Bool {
-        guard prefs.siteNotifications, !tab.shy, let url = tab.address,
-              let scheme = url.scheme, let host = url.host(), !host.isEmpty else { return false }
+        guard
+            prefs.siteNotifications,
+            !tab.shy,
+            let url = tab.address,
+            let scheme = url.scheme,
+            let host = url.host(),
+            !host.isEmpty else { return false }
         let site = Browser.origin(scheme, host, url.port ?? 0)
         return Store.settings.object(forKey: SiteNotifications.key(site)) as? Bool == true
     }
@@ -301,7 +306,9 @@ extension Browser {
         if DevToolsPackages.busy(tab) { return "a developer tool is open" }
         if keepsAwake(tab) { return "kept awake for this site" }
         if tab.noisy { return "playing sound" }
-        if tab.floating || tab.inPictureInPicture || floating == tab.id || pictured == tab.id { return "its video is out" }
+        if
+            tab.floating || tab.inPictureInPicture || floating == tab.id || pictured == tab
+                .id { return "its video is out" }
         if let web = tab.built {
             if web.cameraCaptureState != .none || web.microphoneCaptureState != .none { return "on a call" }
             if #available(macOS 15.4, *), ExtensionCapture.screen(web) { return "recording the screen" }
@@ -390,9 +397,13 @@ extension Browser {
     /// The question Put to Sleep asks of a page holding something typed,
     /// as a sheet on the window in front.
     static func askSleepTyped(then: @escaping () -> Void, cancelled: (() -> Void)? = nil) {
-        Ask.sure("Put Tab to Sleep?",
-                 detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
-                 confirm: "Put to Sleep", then: then, cancelled: cancelled)
+        Ask.sure(
+            "Put Tab to Sleep?",
+            detail: "This page may have text that isn\u{2019}t saved yet. Put it to sleep anyway?",
+            confirm: "Put to Sleep",
+            then: then,
+            cancelled: cancelled
+        )
     }
 
     /// Pages that save what is typed in them by themselves, as you type:
@@ -426,7 +437,9 @@ extension Browser {
         let web = tab.built, document = tab.documentGeneration, touched = tab.touched
         let keepsTyped = { [weak self] (tab: Tab) in !typedOK && self?.savesByItself(tab) != true }
         tab.unsaved { [weak self, weak tab] typed in
-            guard let self, let tab else { done?("gone"); return }
+            guard let self, let tab else { done?("gone")
+                return
+            }
             if typed, keepsTyped(tab) {
                 done?(Browser.typedReason)
                 return
@@ -436,24 +449,32 @@ extension Browser {
                 return
             }
             tab.snapshot { [weak self, weak tab] picture in
-                guard let self, let tab else { done?("gone"); return }
-                if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
+                guard let self, let tab else { done?("gone")
+                    return
+                }
+                if let reason = self.awake(because: tab, byHand: byHand) { done?(reason)
+                    return
+                }
                 KeptSession.capture(tab) { storage in
-                  KeptPlace.capture(tab) { place in
-                    // A draft may have appeared while WebKit took the picture or read storage.
-                    tab.unsaved { typed in
-                        if tab.built !== web || tab.documentGeneration != document || tab.touched != touched {
-                            done?("page changed")
-                            return
+                    KeptPlace.capture(tab) { place in
+                        // A draft may have appeared while WebKit took the picture or read storage.
+                        tab.unsaved { typed in
+                            if tab.built !== web || tab.documentGeneration != document || tab.touched != touched {
+                                done?("page changed")
+                                return
+                            }
+                            if typed, keepsTyped(tab) { done?(Browser.typedReason)
+                                return
+                            }
+                            if let reason = self.awake(because: tab, byHand: byHand) { done?(reason)
+                                return
+                            }
+                            tab.sleepingSession = storage
+                            tab.sleepingPlace = place
+                            tab.sleep(picture: picture, showingConfirmation: byHand)
+                            done?("asleep")
                         }
-                        if typed, keepsTyped(tab) { done?(Browser.typedReason); return }
-                        if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
-                        tab.sleepingSession = storage
-                        tab.sleepingPlace = place
-                        tab.sleep(picture: picture, showingConfirmation: byHand)
-                        done?("asleep")
                     }
-                  }
                 }
             }
         }
@@ -548,16 +569,16 @@ enum KeptSession {
     static let cap = 512 * 1024
 
     private static let read = """
-        (() => {
-          try {
-            const s = sessionStorage;
-            if (!s.length) return null;
-            const items = [];
-            for (let i = 0; i < s.length; i++) { const k = s.key(i); items.push([k, s.getItem(k)]); }
-            return JSON.stringify([location.origin, items]);
-          } catch (e) { return null; }
-        })()
-        """
+    (() => {
+      try {
+        const s = sessionStorage;
+        if (!s.length) return null;
+        const items = [];
+        for (let i = 0; i < s.length; i++) { const k = s.key(i); items.push([k, s.getItem(k)]); }
+        return JSON.stringify([location.origin, items]);
+      } catch (e) { return null; }
+    })()
+    """
 
     /// Read the current page before its view goes. A page that doesn't answer keeps nothing.
     static func capture(_ tab: Tab, then: @escaping (String?) -> Void) {
@@ -573,21 +594,24 @@ enum KeptSession {
     static func script(for tab: Tab) -> String? {
         guard let json = tab.sleepingSession else { return nil }
         return """
-            (() => {
-              try {
-                const [origin, items] = \(json);
-                if (location.origin !== origin || sessionStorage.length) return;
-                for (const [k, v] of items) sessionStorage.setItem(k, v);
-              } catch (e) {}
-            })();
-            """
+        (() => {
+          try {
+            const [origin, items] = \(json);
+            if (location.origin !== origin || sessionStorage.length) return;
+            for (const [k, v] of items) sessionStorage.setItem(k, v);
+          } catch (e) {}
+        })();
+        """
     }
 
     /// The woken page committed (Tab.didCommit): its copy goes, and the
     /// answer says the tab should arm again without it. A blank page on the
     /// way there doesn't count.
     static func committed(_ tab: Tab) -> Bool {
-        guard tab.sleepingSession != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
+        guard
+            tab.sleepingSession != nil,
+            let url = tab.built?.url,
+            url.absoluteString != "about:blank" else { return false }
         tab.sleepingSession = nil
         return true
     }
@@ -611,41 +635,41 @@ enum KeptSession {
 @MainActor
 enum KeptPlace {
     private static let read = """
-        (() => {
-          try {
-            const view = innerWidth * innerHeight;
-            let best = null, area = 0;
-            const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
-            for (let el = walk.currentNode, n = 0; el && n < 60000; el = walk.nextNode(), n++) {
-              if (el === document.body || el === document.documentElement) continue;
-              // A reversed list scrolls up from zero, and a right-to-left box scrolls left.
-              if (!el.scrollTop && !el.scrollLeft) continue;
-              const a = el.clientWidth * el.clientHeight;
-              if (a > area) { best = el; area = a; }
-            }
-            // Not a menu or a list off to the side: a quarter of the page at least.
-            if (!best || area < view / 4) return null;
-            const step = (el) => {
-              let i = 1;
-              for (let s = el.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === el.tagName) i++;
-              return el.tagName.toLowerCase() + ':nth-of-type(' + i + ')';
-            };
-            const parts = [];
-            let el = best;
-            for (; el && el !== document.documentElement; el = el.parentElement) {
-              if (el.id && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1) {
-                parts.unshift('#' + CSS.escape(el.id));
-                break;
-              }
-              parts.unshift(step(el));
-            }
-            if (!el || el === document.documentElement) parts.unshift('html');
-            const classes = [...best.classList].map((c) => '.' + CSS.escape(c)).join('');
-            const like = classes ? best.tagName.toLowerCase() + classes : '';
-            return JSON.stringify([location.href, parts.join(' > '), like, best.scrollTop, best.scrollLeft]);
-          } catch (e) { return null; }
-        })()
-        """
+    (() => {
+      try {
+        const view = innerWidth * innerHeight;
+        let best = null, area = 0;
+        const walk = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+        for (let el = walk.currentNode, n = 0; el && n < 60000; el = walk.nextNode(), n++) {
+          if (el === document.body || el === document.documentElement) continue;
+          // A reversed list scrolls up from zero, and a right-to-left box scrolls left.
+          if (!el.scrollTop && !el.scrollLeft) continue;
+          const a = el.clientWidth * el.clientHeight;
+          if (a > area) { best = el; area = a; }
+        }
+        // Not a menu or a list off to the side: a quarter of the page at least.
+        if (!best || area < view / 4) return null;
+        const step = (el) => {
+          let i = 1;
+          for (let s = el.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === el.tagName) i++;
+          return el.tagName.toLowerCase() + ':nth-of-type(' + i + ')';
+        };
+        const parts = [];
+        let el = best;
+        for (; el && el !== document.documentElement; el = el.parentElement) {
+          if (el.id && document.querySelectorAll('#' + CSS.escape(el.id)).length === 1) {
+            parts.unshift('#' + CSS.escape(el.id));
+            break;
+          }
+          parts.unshift(step(el));
+        }
+        if (!el || el === document.documentElement) parts.unshift('html');
+        const classes = [...best.classList].map((c) => '.' + CSS.escape(c)).join('');
+        const like = classes ? best.tagName.toLowerCase() + classes : '';
+        return JSON.stringify([location.href, parts.join(' > '), like, best.scrollTop, best.scrollLeft]);
+      } catch (e) { return null; }
+    })()
+    """
 
     /// Read the page before its view goes. A page that doesn't answer keeps nothing.
     static func capture(_ tab: Tab, then: @escaping (String?) -> Void) {
@@ -660,53 +684,56 @@ enum KeptPlace {
     static func script(for tab: Tab) -> String? {
         guard let json = tab.sleepingPlace else { return nil }
         return """
-            (() => {
-              try {
-                const [href, path, like, top, left] = \(json);
-                if (location.href !== href) return;
-                let done = false, placed = null, timer = 0;
-                const kinds = ['wheel', 'keydown', 'mousedown', 'pointerdown', 'touchstart'];
-                const stop = () => {
-                  done = true; clearInterval(timer);
-                  for (const t of kinds) removeEventListener(t, person, true);
-                };
-                // The person's own, not one the page made up.
-                const person = (e) => { if (e.isTrusted) stop(); };
-                for (const t of kinds) addEventListener(t, person, true);
-                const find = () => {
-                  let el = null;
-                  try { el = document.querySelector(path); } catch (e) {}
-                  if (!el && like) { try { const all = document.querySelectorAll(like); if (all.length === 1) el = all[0]; } catch (e) {} }
-                  return el;
-                };
-                const end = Date.now() + 8000;
-                const look = () => {
-                  if (done) return;
-                  if (Date.now() > end) return stop();
-                  const el = find();
-                  if (!el) return;
-                  const now = [el.scrollTop, el.scrollLeft];
-                  // Moved by the page itself since: its place, not ours.
-                  if (placed ? (now[0] !== placed[0] || now[1] !== placed[1]) && (now[0] || now[1])
-                             : (now[0] || now[1])) return stop();
-                  if (el.scrollHeight - el.clientHeight < Math.abs(top) || el.scrollWidth - el.clientWidth < Math.abs(left)) return;
-                  el.scrollTop = top; el.scrollLeft = left;
-                  placed = [el.scrollTop, el.scrollLeft];
-                  // There, and stays there a moment: an app that lays out again may move it back to the top.
-                  if (placed[0] === top && placed[1] === left && !look.at) look.at = Date.now();
-                  if (look.at && Date.now() - look.at > 1500) stop();
-                };
-                timer = setInterval(look, 100);
-                addEventListener('DOMContentLoaded', look);
-              } catch (e) {}
-            })();
-            """
+        (() => {
+          try {
+            const [href, path, like, top, left] = \(json);
+            if (location.href !== href) return;
+            let done = false, placed = null, timer = 0;
+            const kinds = ['wheel', 'keydown', 'mousedown', 'pointerdown', 'touchstart'];
+            const stop = () => {
+              done = true; clearInterval(timer);
+              for (const t of kinds) removeEventListener(t, person, true);
+            };
+            // The person's own, not one the page made up.
+            const person = (e) => { if (e.isTrusted) stop(); };
+            for (const t of kinds) addEventListener(t, person, true);
+            const find = () => {
+              let el = null;
+              try { el = document.querySelector(path); } catch (e) {}
+              if (!el && like) { try { const all = document.querySelectorAll(like); if (all.length === 1) el = all[0]; } catch (e) {} }
+              return el;
+            };
+            const end = Date.now() + 8000;
+            const look = () => {
+              if (done) return;
+              if (Date.now() > end) return stop();
+              const el = find();
+              if (!el) return;
+              const now = [el.scrollTop, el.scrollLeft];
+              // Moved by the page itself since: its place, not ours.
+              if (placed ? (now[0] !== placed[0] || now[1] !== placed[1]) && (now[0] || now[1])
+                         : (now[0] || now[1])) return stop();
+              if (el.scrollHeight - el.clientHeight < Math.abs(top) || el.scrollWidth - el.clientWidth < Math.abs(left)) return;
+              el.scrollTop = top; el.scrollLeft = left;
+              placed = [el.scrollTop, el.scrollLeft];
+              // There, and stays there a moment: an app that lays out again may move it back to the top.
+              if (placed[0] === top && placed[1] === left && !look.at) look.at = Date.now();
+              if (look.at && Date.now() - look.at > 1500) stop();
+            };
+            timer = setInterval(look, 100);
+            addEventListener('DOMContentLoaded', look);
+          } catch (e) {}
+        })();
+        """
     }
 
     /// The woken page committed (Tab.didCommit): its copy goes, and the
     /// answer says the tab should arm again without it.
     static func committed(_ tab: Tab) -> Bool {
-        guard tab.sleepingPlace != nil, let url = tab.built?.url, url.absoluteString != "about:blank" else { return false }
+        guard
+            tab.sleepingPlace != nil,
+            let url = tab.built?.url,
+            url.absoluteString != "about:blank" else { return false }
         tab.sleepingPlace = nil
         return true
     }

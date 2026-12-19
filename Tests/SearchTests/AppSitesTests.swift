@@ -62,8 +62,14 @@ final class AppSitesTests: XCTestCase {
     }
 
     func testTheBoxSaysForHowLong() {
-        XCTAssertEqual(AppSites.offer(site: "zoom.us", app: "zoom.us", shy: false), "Always allow zoom.us to open zoom.us")
-        XCTAssertEqual(AppSites.offer(site: "zoom.us", app: "zoom.us", shy: true), "Allow zoom.us to open zoom.us in this tab")
+        XCTAssertEqual(
+            AppSites.offer(site: "zoom.us", app: "zoom.us", shy: false),
+            "Always allow zoom.us to open zoom.us"
+        )
+        XCTAssertEqual(
+            AppSites.offer(site: "zoom.us", app: "zoom.us", shy: true),
+            "Allow zoom.us to open zoom.us in this tab"
+        )
     }
 
     func testAllowingIsKeptInSettingsAndRemovedFromThere() {
@@ -87,7 +93,11 @@ final class AppSitesTests: XCTestCase {
         XCTAssertTrue(Preferences().appSites.isEmpty)
         XCTAssertTrue(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: page))
         // Another tab, private or not, is still asked.
-        XCTAssertFalse(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: tab("https://zoom.us/j/1", privateMode: true)))
+        XCTAssertFalse(browser.appAllowed(
+            "us.zoom.xos",
+            site: "zoom.us",
+            in: tab("https://zoom.us/j/1", privateMode: true)
+        ))
         XCTAssertFalse(browser.appAllowed("us.zoom.xos", site: "zoom.us", in: tab("https://zoom.us/j/1")))
         // But the saved list does apply in a private tab.
         browser.prefs.appSites = ["microsoft.com": ["com.microsoft.teams2"]]
@@ -114,8 +124,15 @@ final class AppSitesTests: XCTestCase {
         XCTAssertNil(AppSites.site(top: URL(string: "http://zoom.us/j/1"), frameScheme: "http", frameHost: "zoom.us"))
         XCTAssertNil(AppSites.site(top: top, frameScheme: "http", frameHost: "zoom.us"))
         // This Mac on http is as good as https.
-        XCTAssertEqual(AppSites.site(top: URL(string: "http://127.0.0.1:8080/own"), frameScheme: "http", frameHost: "127.0.0.1"), "127.0.0.1")
-        XCTAssertNil(AppSites.site(top: URL(string: "http://127.0.0.1:8080/own"), frameScheme: "http", frameHost: "localhost"))
+        XCTAssertEqual(
+            AppSites.site(top: URL(string: "http://127.0.0.1:8080/own"), frameScheme: "http", frameHost: "127.0.0.1"),
+            "127.0.0.1"
+        )
+        XCTAssertNil(AppSites.site(
+            top: URL(string: "http://127.0.0.1:8080/own"),
+            frameScheme: "http",
+            frameHost: "localhost"
+        ))
         // The address shown isn't the site of the page asking.
         XCTAssertNil(AppSites.site(top: top, frameScheme: "https", frameHost: "evil.example"))
         XCTAssertNil(AppSites.site(top: nil, frameScheme: "https", frameHost: "zoom.us"))

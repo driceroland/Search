@@ -8,7 +8,9 @@ import XCTest
 /// gives up back, forward, reload and the extensions, so each is drawn once.
 @MainActor
 final class ToolbarTests: XCTestCase {
-    override class func setUp() { TestWorld.enter(); super.setUp() }
+    override class func setUp() { TestWorld.enter()
+        super.setUp()
+    }
 
     func testOnlyAboveThePageWithTheTabsDownASide() {
         _ = NSApplication.shared
@@ -17,8 +19,10 @@ final class ToolbarTests: XCTestCase {
         let prefs = browser.prefs
         let saved = (prefs.addressLine, prefs.sidebar, prefs.addressPlace, prefs.hidesExtensionsDoor)
         defer {
-            prefs.addressLine = saved.0; prefs.sidebar = saved.1
-            prefs.addressPlace = saved.2; prefs.hidesExtensionsDoor = saved.3
+            prefs.addressLine = saved.0
+            prefs.sidebar = saved.1
+            prefs.addressPlace = saved.2
+            prefs.hidesExtensionsDoor = saved.3
         }
         prefs.hidesExtensionsDoor = false
         prefs.addressLine = true
@@ -75,7 +79,10 @@ final class ToolbarTests: XCTestCase {
         let drawn = (0..<rep.pixelsHigh).filter { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.02 }
         XCTAssertFalse(drawn.isEmpty, "the hairline is drawn")
         let foot = rep.pixelsHigh - Int(ceil(scale))
-        XCTAssertTrue(drawn.allSatisfy { $0 >= foot }, "only at the row's foot, not across it: rows \(drawn) of \(rep.pixelsHigh)")
+        XCTAssertTrue(
+            drawn.allSatisfy { $0 >= foot },
+            "only at the row's foot, not across it: rows \(drawn) of \(rep.pixelsHigh)"
+        )
     }
 
     func testSidebarByDefaultAndListed() {

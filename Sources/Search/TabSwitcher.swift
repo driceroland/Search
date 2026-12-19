@@ -207,8 +207,13 @@ final class TabSwitcher: ObservableObject {
         guard active else {
             guard row.contains(current) else { return }
             let planet = ordered(row: row, current: current, behindFirst: behindFirst)
-            begin(home: current, planet: planet, moons: moons.filter { !planet.contains($0) },
-                  moonsLead: false, backwards: backwards)
+            begin(
+                home: current,
+                planet: planet,
+                moons: moons.filter { !planet.contains($0) },
+                moonsLead: false,
+                backwards: backwards
+            )
             return
         }
         walk(backwards: backwards)
@@ -223,7 +228,13 @@ final class TabSwitcher: ObservableObject {
             guard moons.contains(moon) else { return }
             var seen: Set<Tab.ID> = []
             let latest = ([moon] + recentIDs + moons).filter { moons.contains($0) && seen.insert($0).inserted }
-            begin(home: moon, planet: Array(planet.prefix(Self.maxCards)), moons: latest, moonsLead: true, backwards: backwards)
+            begin(
+                home: moon,
+                planet: Array(planet.prefix(Self.maxCards)),
+                moons: latest,
+                moonsLead: true,
+                backwards: backwards
+            )
             return
         }
         walk(backwards: backwards)
@@ -255,7 +266,9 @@ final class TabSwitcher: ObservableObject {
     private func begin(home: Tab.ID, planet: [Tab.ID], moons: [Tab.ID], moonsLead: Bool, backwards: Bool) {
         // The tab just left, still waiting for its picture: taken now, for
         // the card it is about to have.
-        if let picturing { picturing.perform(); picturing.cancel() }
+        if let picturing { picturing.perform()
+            picturing.cancel()
+        }
         candidates = planet
         self.moons = Array(moons.prefix(Self.maxMoons))
         self.moonsLead = moonsLead
@@ -439,8 +452,11 @@ final class TabSwitcher: ObservableObject {
             defer { done() }
             guard let self, self.previewRequests[id] == request else { return }
             self.previewRequests[id] = nil
-            guard let tab, let image, tab.address == address,
-                  gesture == nil || (self.generation == gesture && self.visible)
+            guard
+                let tab,
+                let image,
+                tab.address == address,
+                gesture == nil || (self.generation == gesture && self.visible)
             else { return }
             self.cachePreview(image, for: id, address: address)
         }
@@ -495,8 +511,11 @@ struct TabSwitcherOverlay: View {
                 // The moons' panel, its gap to the grid and its own padding,
                 // come out of the room the grid's cards had.
                 let moonRoom: CGFloat = moonColumns == 0 ? 0 : 14 + 16 + CGFloat(moonColumns - 1) * 6
-                let width = min(176, (geometry.size.width - 64 - CGFloat(columns - 1) * 8 - moonRoom)
-                    / (CGFloat(columns) + Self.moonScale * CGFloat(moonColumns)))
+                let width = min(
+                    176,
+                    (geometry.size.width - 64 - CGFloat(columns - 1) * 8 - moonRoom)
+                        / (CGFloat(columns) + Self.moonScale * CGFloat(moonColumns))
+                )
                 let previewHeight = (width - 16) * 0.62
                 let cardHeight = previewHeight + 39
                 ZStack {
@@ -532,8 +551,10 @@ struct TabSwitcherOverlay: View {
     /// The planet: the tabs, five to a row.
     private func grid(width: CGFloat, previewHeight: CGFloat, cardHeight: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            if let selected = switcher.selectedID,
-               let index = switcher.candidates.firstIndex(of: selected) {
+            if
+                let selected = switcher.selectedID,
+                let index = switcher.candidates.firstIndex(of: selected)
+            {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Palette.faint)
                     .frame(width: width, height: cardHeight)

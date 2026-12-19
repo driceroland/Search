@@ -12,11 +12,23 @@ final class FloatingAddressCommandTests: XCTestCase {
     func testCommandLCanFloatWithTheBarVisibleInEachLayout() throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let before = (prefs.sidebar, prefs.sideIcons, prefs.addressPlace, prefs.addressLine, prefs.floatingAddressOnCommand)
+        let before = (
+            prefs.sidebar,
+            prefs.sideIcons,
+            prefs.addressPlace,
+            prefs.addressLine,
+            prefs.floatingAddressOnCommand
+        )
         let browser = Browser(record: WindowRecord())
         defer {
             browser.closeAll()
-            (prefs.sidebar, prefs.sideIcons, prefs.addressPlace, prefs.addressLine, prefs.floatingAddressOnCommand) = before
+            (
+                prefs.sidebar,
+                prefs.sideIcons,
+                prefs.addressPlace,
+                prefs.addressLine,
+                prefs.floatingAddressOnCommand
+            ) = before
         }
 
         browser.welcoming = false

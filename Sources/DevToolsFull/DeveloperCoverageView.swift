@@ -199,8 +199,10 @@ struct DeveloperCoverageView: View {
     /// Double-click: the file in Sources, as Chrome opens it.
     private func open(_ entry: DeveloperCoverageMath.Entry) {
         session.select(.sources)
-        if let resource = (session.resources + session.contentScripts)
-            .first(where: { DeveloperDebugger.sameScript($0.url, entry.url) }) {
+        if
+            let resource = (session.resources + session.contentScripts)
+                .first(where: { DeveloperDebugger.sameScript($0.url, entry.url) })
+        {
             session.openSource(resource)
         }
     }
@@ -241,8 +243,10 @@ struct DeveloperCoverageView: View {
             }
             Spacer(minLength: 0)
             if coverage.skippedSheets > 0 {
-                Text("\(coverage.skippedSheets) cross-origin stylesheet\(coverage.skippedSheets == 1 ? "" : "s") not read")
-                    .foregroundStyle(.tertiary)
+                Text(
+                    "\(coverage.skippedSheets) cross-origin stylesheet\(coverage.skippedSheets == 1 ? "" : "s") not read"
+                )
+                .foregroundStyle(.tertiary)
             }
         }
         .foregroundStyle(.secondary)

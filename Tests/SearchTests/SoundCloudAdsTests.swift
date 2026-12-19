@@ -26,18 +26,23 @@ final class SoundCloudAdsTests: XCTestCase {
     func testAudioAdsAreBlockedEverywhereAndNothingElseOfTheAPI() throws {
         let rule = try XCTUnwrap(SoundCloudAds.rules.first { blocks($0) && trigger($0)["if-domain"] == nil })
         let filter = try XCTUnwrap(trigger(rule)["url-filter"] as? String)
-        for url in ["https://api-v2.soundcloud.com/audio-ads?client_id=x&track_urn=soundcloud%3Atracks%3A1",
-                    "https://api-v2.soundcloud.com/audio-ads"] {
+        for url in [
+            "https://api-v2.soundcloud.com/audio-ads?client_id=x&track_urn=soundcloud%3Atracks%3A1",
+            "https://api-v2.soundcloud.com/audio-ads",
+        ] {
             XCTAssertTrue(try matches(filter, url), url)
         }
-        for url in ["https://api-v2.soundcloud.com/tracks/123/streams?client_id=x",
-                    "https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/hls",
-                    "https://cf-hls-media.sndcdn.com/media/0/30000/abc.m4s",
-                    "https://api-v2.soundcloud.com/stream?promoted_playlist=true",
-                    "https://api-v2.soundcloud.com/me/play-history",
-                    "https://api-v2.soundcloud.com/search?q=audio-ads",
-                    "https://example.com/audio-ads", "https://api-v2.soundcloud.com.evil.test/audio-ads",
-                    "https://api.soundcloud.com/audio-ads"] {
+        for url in [
+            "https://api-v2.soundcloud.com/tracks/123/streams?client_id=x",
+            "https://api-v2.soundcloud.com/media/soundcloud:tracks:1/abc/stream/hls",
+            "https://cf-hls-media.sndcdn.com/media/0/30000/abc.m4s",
+            "https://api-v2.soundcloud.com/stream?promoted_playlist=true",
+            "https://api-v2.soundcloud.com/me/play-history",
+            "https://api-v2.soundcloud.com/search?q=audio-ads",
+            "https://example.com/audio-ads",
+            "https://api-v2.soundcloud.com.evil.test/audio-ads",
+            "https://api.soundcloud.com/audio-ads",
+        ] {
             XCTAssertFalse(try matches(filter, url), url)
         }
     }
@@ -50,12 +55,18 @@ final class SoundCloudAdsTests: XCTestCase {
         }
         let filters = scoped.filter(blocks).compactMap { trigger($0)["url-filter"] as? String }
         func blocked(_ url: String) throws -> Bool { try filters.contains { try matches($0, url) } }
-        for url in ["https://synchrobox.adswizz.com/register2.php", "https://cdn.adswizz.com/adswizz/js/SynchroClient2.js",
-                    "https://htlbid.com/v3/soundcloud.com/htlbid.js"] {
+        for url in [
+            "https://synchrobox.adswizz.com/register2.php",
+            "https://cdn.adswizz.com/adswizz/js/SynchroClient2.js",
+            "https://htlbid.com/v3/soundcloud.com/htlbid.js",
+        ] {
             XCTAssertTrue(try blocked(url), url)
         }
-        for url in ["https://notadswizz.com/x", "https://a-v2.sndcdn.com/assets/0-f09975a1.js",
-                    "https://api-v2.soundcloud.com/tracks/1/streams"] {
+        for url in [
+            "https://notadswizz.com/x",
+            "https://a-v2.sndcdn.com/assets/0-f09975a1.js",
+            "https://api-v2.soundcloud.com/tracks/1/streams",
+        ] {
             XCTAssertFalse(try blocked(url), url)
         }
         let hiding = try XCTUnwrap(scoped.first { !blocks($0) })

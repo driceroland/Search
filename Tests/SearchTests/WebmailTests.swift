@@ -7,7 +7,8 @@ final class WebmailTests: XCTestCase {
     private func draft(_ text: String) -> MailDraft { MailDraft(string: text)! }
     private func query(_ url: URL?) -> [String: String] {
         var out: [String: String] = [:]
-        for item in URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems ?? [] { out[item.name] = item.value ?? "" }
+        for item in URLComponents(url: url!, resolvingAgainstBaseURL: false)?
+            .queryItems ?? [] { out[item.name] = item.value ?? "" }
         return out
     }
 
@@ -19,7 +20,10 @@ final class WebmailTests: XCTestCase {
     }
 
     func testRecipients() {
-        let d = draft("mailto:a@example.com,%20b@example.com?to=c@example.com&cc=d@example.com,e@example.com&bcc=f@example.com&CC=g@example.com")
+        let d =
+            draft(
+                "mailto:a@example.com,%20b@example.com?to=c@example.com&cc=d@example.com,e@example.com&bcc=f@example.com&CC=g@example.com"
+            )
         XCTAssertEqual(d.to, ["a@example.com", "b@example.com", "c@example.com"])
         XCTAssertEqual(d.cc, ["d@example.com", "e@example.com", "g@example.com"])
         XCTAssertEqual(d.bcc, ["f@example.com"])
@@ -32,7 +36,10 @@ final class WebmailTests: XCTestCase {
     }
 
     func testEncodedAndUnicode() {
-        let d = draft("mailto:%E5%BC%A0@example.com?subject=Caf%C3%A9%20%26%20cr%C3%A8me%20%F0%9F%8E%89&body=a%26b%3Dc%23d%3Fe%25")
+        let d =
+            draft(
+                "mailto:%E5%BC%A0@example.com?subject=Caf%C3%A9%20%26%20cr%C3%A8me%20%F0%9F%8E%89&body=a%26b%3Dc%23d%3Fe%25"
+            )
         XCTAssertEqual(d.to, ["张@example.com"])
         XCTAssertEqual(d.subject, "Café & crème 🎉")
         XCTAssertEqual(d.body, "a&b=c#d?e%")
@@ -67,7 +74,12 @@ final class WebmailTests: XCTestCase {
     }
 
     func testGmail() {
-        let url = Webmail.gmail.compose(draft("mailto:a@example.com,user+tag@example.com?cc=c@example.com&bcc=d@example.com&subject=Hi%20%26%20bye&body=x%3Dy%0D%0Anext%20line%20%2B%20%C3%A9"))
+        let url = Webmail.gmail
+            .compose(
+                draft(
+                    "mailto:a@example.com,user+tag@example.com?cc=c@example.com&bcc=d@example.com&subject=Hi%20%26%20bye&body=x%3Dy%0D%0Anext%20line%20%2B%20%C3%A9"
+                )
+            )
         XCTAssertTrue(url!.absoluteString.hasPrefix("https://mail.google.com/mail/?view=cm&fs=1&to="))
         let q = query(url)
         XCTAssertEqual(q["to"], "a@example.com,user+tag@example.com")
@@ -81,7 +93,11 @@ final class WebmailTests: XCTestCase {
 
     func testNoInjection() {
         // Values that try to end their parameter and start another.
-        let url = Webmail.outlook.compose(MailDraft(to: ["a@example.com&cc=evil@example.com"], subject: "x&to=evil@example.com#frag", body: "?body=no"))
+        let url = Webmail.outlook.compose(MailDraft(
+            to: ["a@example.com&cc=evil@example.com"],
+            subject: "x&to=evil@example.com#frag",
+            body: "?body=no"
+        ))
         let q = query(url)
         XCTAssertEqual(q.keys.sorted(), ["body", "subject", "to"])
         XCTAssertEqual(q["to"], "a@example.com&cc=evil@example.com")
@@ -92,18 +108,29 @@ final class WebmailTests: XCTestCase {
 
     func testOutlookAndFastmail() {
         let d = draft("mailto:a@example.com?subject=S&body=B")
-        XCTAssertEqual(Webmail.outlook.compose(d)?.absoluteString, "https://outlook.live.com/mail/0/deeplink/compose?to=a%40example.com&subject=S&body=B")
-        XCTAssertEqual(Webmail.fastmail.compose(d)?.absoluteString, "https://app.fastmail.com/mail/compose?to=a%40example.com&subject=S&body=B")
+        XCTAssertEqual(
+            Webmail.outlook.compose(d)?.absoluteString,
+            "https://outlook.live.com/mail/0/deeplink/compose?to=a%40example.com&subject=S&body=B"
+        )
+        XCTAssertEqual(
+            Webmail.fastmail.compose(d)?.absoluteString,
+            "https://app.fastmail.com/mail/compose?to=a%40example.com&subject=S&body=B"
+        )
         XCTAssertEqual(Webmail.gmail.compose(MailDraft())?.absoluteString, "https://mail.google.com/mail/?view=cm&fs=1")
         XCTAssertNil(Webmail.none.compose(d))
     }
 
     func testProton() {
-        let url = Webmail.proton.compose(draft("mailto:user+tag@example.com?cc=c@example.com&subject=Hi%20%26%20bye&body=a%0D%0Ab"))!
+        let url = Webmail.proton
+            .compose(draft("mailto:user+tag@example.com?cc=c@example.com&subject=Hi%20%26%20bye&body=a%0D%0Ab"))!
         XCTAssertTrue(url.absoluteString.hasPrefix("https://mail.proton.me/inbox#mailto=mailto%3A"))
         // Proton decodes the fragment once and reads a mailto: back.
-        let inner = URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedFragment!.dropFirst("mailto=".count).removingPercentEncoding!
-        XCTAssertEqual(MailDraft(string: inner), MailDraft(to: ["user+tag@example.com"], cc: ["c@example.com"], subject: "Hi & bye", body: "a\nb"))
+        let inner = URLComponents(url: url, resolvingAgainstBaseURL: false)!.percentEncodedFragment!
+            .dropFirst("mailto=".count).removingPercentEncoding!
+        XCTAssertEqual(
+            MailDraft(string: inner),
+            MailDraft(to: ["user+tag@example.com"], cc: ["c@example.com"], subject: "Hi & bye", body: "a\nb")
+        )
     }
 
     func testLengthCap() {

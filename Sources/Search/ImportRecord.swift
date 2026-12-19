@@ -27,8 +27,15 @@ enum ImportRecords {
 
     /// What an import from `name` just added, on top of what was noted
     /// before.
-    static func note(_ name: String, bookmarks ids: [UUID] = [], bookmarks added: Int = 0, places: Int = 0, passwords: Int = 0,
-                     spaces: Int = 0, pinned: Int = 0) {
+    static func note(
+        _ name: String,
+        bookmarks ids: [UUID] = [],
+        bookmarks added: Int = 0,
+        places: Int = 0,
+        passwords: Int = 0,
+        spaces: Int = 0,
+        pinned: Int = 0
+    ) {
         var records = all
         var record = records[name] ?? ImportRecord(date: Date())
         record.date = Date()

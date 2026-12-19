@@ -34,7 +34,8 @@ enum DeveloperHeaderParsing {
         for character in text {
             if quoted {
                 current.append(character)
-                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { quoted = false }
+                if escaped { escaped = false } else if character == "\\" { escaped = true }
+                else if character == "\"" { quoted = false }
                 continue
             }
             switch character {
@@ -60,7 +61,9 @@ enum DeveloperHeaderParsing {
         var result = ""
         var escaped = false
         for character in trimmed.dropFirst().dropLast() {
-            if escaped { result.append(character); escaped = false } else if character == "\\" { escaped = true } else { result.append(character) }
+            if escaped { result.append(character)
+                escaped = false
+            } else if character == "\\" { escaped = true } else { result.append(character) }
         }
         return result
     }
@@ -69,7 +72,8 @@ enum DeveloperHeaderParsing {
     static func cacheDirectives(_ header: String?) -> Set<String> {
         guard let header else { return [] }
         return Set(split(header, at: ",").map { directive in
-            String(directive.split(separator: "=", maxSplits: 1).first ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            String(directive.split(separator: "=", maxSplits: 1).first ?? "").trimmingCharacters(in: .whitespaces)
+                .lowercased()
         }.filter { !$0.isEmpty })
     }
 
@@ -109,7 +113,8 @@ enum DeveloperHeaderParsing {
         guard let header else { return [] }
         if legacy {
             return header.split(separator: ";").compactMap { item in
-                let words = item.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1).map(String.init)
+                let words = item.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
+                    .map(String.init)
                 guard let feature = words.first, !feature.isEmpty else { return nil }
                 return (feature.lowercased(), words.count > 1 ? words[1] : "'self'")
             }
@@ -127,15 +132,9 @@ enum DeveloperHeaderParsing {
 
 // MARK: Reporting API endpoints
 
-
-
 // MARK: Reports
 
-
 // MARK: Back/forward cache
-
-
-
 
 // MARK: Storage usage
 
@@ -192,7 +191,11 @@ enum DeveloperFrameDetails {
         var owner: String?
     }
 
-    static func sections(_ node: DeveloperFrameNode, context: Context, headers: DeveloperResponseHeaders?) -> [Section] {
+    static func sections(
+        _ node: DeveloperFrameNode,
+        context: Context,
+        headers: DeveloperResponseHeaders?
+    ) -> [Section] {
         var document = [["URL", String(node.url.prefix(4096))], ["Origin", node.origin.isEmpty ? "—" : node.origin]]
         if let name = node.name { document.append(["Name", name]) }
         if node.depth > 0 { document.append(["Owner element", context.owner ?? "—"]) }
@@ -201,8 +204,10 @@ enum DeveloperFrameDetails {
         document.append(["Resources", String(node.resources.count)])
 
         func yesNo(_ value: Bool?) -> String { value.map { $0 ? "Yes" : "No" } ?? "—" }
-        var security = [["Secure context", yesNo(context.secure ?? node.secure)],
-                        ["Cross-origin isolated", yesNo(context.crossOriginIsolated)]]
+        var security = [
+            ["Secure context", yesNo(context.secure ?? node.secure)],
+            ["Cross-origin isolated", yesNo(context.crossOriginIsolated)],
+        ]
         let missing = headers == nil ? "Not recorded" : "None"
         func policy(_ name: String) -> String {
             guard let parsed = DeveloperHeaderParsing.isolationPolicy(headers?.value(name)) else { return missing }
@@ -216,7 +221,10 @@ enum DeveloperFrameDetails {
         if headers?.value("Cross-Origin-Embedder-Policy-Report-Only") != nil {
             security.append(["COEP (report only)", policy("Cross-Origin-Embedder-Policy-Report-Only")])
         }
-        if let resource = headers?.value("Cross-Origin-Resource-Policy") { security.append(["Cross-Origin-Resource-Policy", resource]) }
+        if let resource = headers?.value("Cross-Origin-Resource-Policy") { security.append([
+            "Cross-Origin-Resource-Policy",
+            resource,
+        ]) }
         let csp = headers?.value("Content-Security-Policy")
         security.append(["Content-Security-Policy", csp.map { String($0.prefix(4096)) } ?? missing])
         if let reportOnly = headers?.value("Content-Security-Policy-Report-Only") {
@@ -225,7 +233,10 @@ enum DeveloperFrameDetails {
 
         var permissions: [[String]] = []
         if let allowed = context.allowedFeatures {
-            permissions.append(["Allowed features", allowed.isEmpty ? "None" : allowed.sorted().joined(separator: ", ")])
+            permissions.append([
+                "Allowed features",
+                allowed.isEmpty ? "None" : allowed.sorted().joined(separator: ", "),
+            ])
         }
         let header = headers?.value("Permissions-Policy")
         let legacy = headers?.value("Feature-Policy")
@@ -235,9 +246,11 @@ enum DeveloperFrameDetails {
         if permissions.isEmpty {
             permissions.append(["Permissions-Policy", headers == nil ? "Not recorded" : "None set"])
         }
-        return [Section(title: "Document", rows: document),
-                Section(title: "Security & Isolation", rows: security),
-                Section(title: "Permissions Policy", rows: permissions)]
+        return [
+            Section(title: "Document", rows: document),
+            Section(title: "Security & Isolation", rows: security),
+            Section(title: "Permissions Policy", rows: permissions),
+        ]
     }
 
     /// Where a subframe sits beneath the top frame: its index among its
@@ -254,7 +267,8 @@ enum DeveloperFrameDetails {
     static let folderOrder = ["Documents", "Scripts", "Stylesheets", "Images", "Fonts", "Fetch and XHR", "Other"]
 
     static func orderedGroups(_ node: DeveloperFrameNode) -> [DeveloperFrameNode.ResourceGroup] {
-        node.groups.sorted { (folderOrder.firstIndex(of: $0.title) ?? 99) < (folderOrder.firstIndex(of: $1.title) ?? 99) }
+        node.groups
+            .sorted { (folderOrder.firstIndex(of: $0.title) ?? 99) < (folderOrder.firstIndex(of: $1.title) ?? 99) }
     }
 
     /// Scripts, stylesheets and documents open in Sources; the rest in Network.
@@ -262,7 +276,6 @@ enum DeveloperFrameDetails {
 }
 
 // MARK: Notifications
-
 
 // MARK: Cookie issues
 
@@ -275,8 +288,12 @@ enum DeveloperCookieIssues {
         if sameSite.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("none") == .orderedSame, !secure {
             return "This cookie has SameSite=None but not Secure, so browsers that follow the current standard reject it. Add Secure and serve it over HTTPS."
         }
-        if secure, let origin, URL(string: origin)?.scheme?.lowercased() == "http",
-           !DeveloperApplication.potentiallyTrustworthy(origin) {
+        if
+            secure,
+            let origin,
+            URL(string: origin)?.scheme?.lowercased() == "http",
+            !DeveloperApplication.potentiallyTrustworthy(origin)
+        {
             return "This cookie is Secure, so it is not sent to \(origin), which isn't HTTPS."
         }
         return nil
@@ -286,10 +303,12 @@ enum DeveloperCookieIssues {
     /// Secure is column 7, ticked or empty, and SameSite column 8.
     static func issue(row values: [String], origin: String?) -> String? {
         guard values.count > 8 else { return nil }
-        return issue(sameSite: values[8], secure: !values[7].trimmingCharacters(in: .whitespaces).isEmpty,
-                     origin: origin)
+        return issue(
+            sameSite: values[8],
+            secure: !values[7].trimmingCharacters(in: .whitespaces).isEmpty,
+            origin: origin
+        )
     }
 }
 
 // MARK: Extension storage
-

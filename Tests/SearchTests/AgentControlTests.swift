@@ -88,10 +88,24 @@ final class AgentControlTests: XCTestCase {
         XCTAssertEqual(AgentRules.address("https://example.com/a?b=1")?.absoluteString, "https://example.com/a?b=1")
         XCTAssertEqual(AgentRules.address("http://127.0.0.1:8080/")?.host, "127.0.0.1")
         XCTAssertEqual(AgentRules.address("example.com")?.absoluteString, "https://example.com")
-        for refused in ["file:///etc/passwd", "search://settings", "search://passwords", "javascript:alert(1)",
-                        "data:text/html,hi", "about:blank", "webkit-extension://abc/popup.html",
-                        "chrome-extension://abc/x", "mailto:a@b.c", "tel:123", "ftp://example.com/",
-                        "https://user:pass@example.com/", "https://", "", "two words", "FILE:///tmp"] {
+        for refused in [
+            "file:///etc/passwd",
+            "search://settings",
+            "search://passwords",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "about:blank",
+            "webkit-extension://abc/popup.html",
+            "chrome-extension://abc/x",
+            "mailto:a@b.c",
+            "tel:123",
+            "ftp://example.com/",
+            "https://user:pass@example.com/",
+            "https://",
+            "",
+            "two words",
+            "FILE:///tmp",
+        ] {
             XCTAssertNil(AgentRules.address(refused), refused)
         }
         XCTAssertNil(AgentRules.address(InternalPage.scheme + "://settings"))
@@ -101,7 +115,14 @@ final class AgentControlTests: XCTestCase {
         for allowed in ["https://a.com", "http://a.com", "about:blank", "blob:https://a.com/x", "data:text/plain,x"] {
             XCTAssertTrue(AgentRules.mayLoad(URL(string: allowed)!), allowed)
         }
-        for refused in ["file:///tmp/x", "search://settings", "mailto:a@b.c", "tel:1", "zoommtg://x", "x-apple.systempreferences:x"] {
+        for refused in [
+            "file:///tmp/x",
+            "search://settings",
+            "mailto:a@b.c",
+            "tel:1",
+            "zoommtg://x",
+            "x-apple.systempreferences:x",
+        ] {
             XCTAssertFalse(AgentRules.mayLoad(URL(string: refused)!), refused)
         }
     }
@@ -131,8 +152,24 @@ final class AgentControlTests: XCTestCase {
         XCTAssertEqual(AgentRules.key("shift++")?.characters, "+")
         XCTAssertEqual(AgentRules.key("ctrl+ArrowLeft")?.flags.contains(.control), true)
         // H2: Cocoa's Emacs keys cut and yank: ctrl and a character, never.
-        for refused in ["cmd+v", "cmd+a", "command+w", "meta+c", "shift+cmd+n", "", "ab", "hyper+x",
-                        "ctrl+k", "ctrl+y", "control+k", "ctrl+shift+y", "ctrl+a", "ctrl+t", "ctrl+1", "ctrl++"] {
+        for refused in [
+            "cmd+v",
+            "cmd+a",
+            "command+w",
+            "meta+c",
+            "shift+cmd+n",
+            "",
+            "ab",
+            "hyper+x",
+            "ctrl+k",
+            "ctrl+y",
+            "control+k",
+            "ctrl+shift+y",
+            "ctrl+a",
+            "ctrl+t",
+            "ctrl+1",
+            "ctrl++",
+        ] {
             XCTAssertNil(AgentRules.key(refused), refused)
         }
     }
@@ -140,18 +177,29 @@ final class AgentControlTests: XCTestCase {
     // H1: no CSS of the agent's, escaped or not; on your tabs, only the
     // address and title, matched against the address with its secrets out.
     func testNoSelectorsAtAll() {
-        for selector in ["input[value^='a']", #"[va\lue^="a"]"#, #"[v\61lue^="a"]"#, "input:placeholder-shown",
-                         "input:invalid", "input:autofill", "#done"] {
+        for selector in [
+            "input[value^='a']",
+            #"[va\lue^="a"]"#,
+            #"[v\61lue^="a"]"#,
+            "input:placeholder-shown",
+            "input:invalid",
+            "input:autofill",
+            "#done",
+        ] {
             guard case .failure(let refusal) = AgentRules.condition(["selector": selector], own: true) else {
                 return XCTFail("took \(selector)")
             }
             XCTAssertEqual(refusal.code, "bad_condition")
         }
-        guard case .success(let own) = AgentRules.condition(["text": "Hello", "role": "button", "name": "Send"], own: true)
+        guard case .success(let own) = AgentRules.condition(
+            ["text": "Hello", "role": "button", "name": "Send"],
+            own: true
+        )
         else { return XCTFail("text, role and name, on its own tab") }
         XCTAssertEqual(own.page.count, 3)
         for key in ["text", "role", "name"] {
-            guard case .failure = AgentRules.condition([key: "x"], own: false) else { return XCTFail("\(key) on your tab") }
+            guard case .failure = AgentRules.condition([key: "x"], own: false)
+            else { return XCTFail("\(key) on your tab") }
         }
         guard case .success(let yours) = AgentRules.condition(["url": "/done", "title": "done"], own: false)
         else { return XCTFail("url and title on your tab") }
@@ -160,55 +208,112 @@ final class AgentControlTests: XCTestCase {
         // The address's secret is never something to wait on.
         guard case .success(let probing) = AgentRules.condition(["url": "pw=h"], own: false) else { return XCTFail() }
         XCTAssertFalse(probing.met(page: true, url: "https://a.test/done?pw=hunter2", title: ""))
-        guard case .success(let gone) = AgentRules.condition(["title": "Loading", "gone": true], own: false) else { return XCTFail() }
+        guard case .success(let gone) = AgentRules.condition(["title": "Loading", "gone": true], own: false)
+        else { return XCTFail() }
         XCTAssertTrue(gone.met(page: true, url: "", title: "Done"))
     }
 
     // L3
     func testSecretsTakenOutOfAddresses() {
-        XCTAssertEqual(AgentRules.url("https://a.test/done?name=Ada&pw=hunter2"), "https://a.test/done?name=Ada&pw=redacted")
-        XCTAssertEqual(AgentRules.url("https://a.test/?password=x&otp=123456&code=9&token=t&q=cats"),
-                       "https://a.test/?password=redacted&otp=redacted&code=redacted&token=redacted&q=cats")
-        XCTAssertEqual(AgentRules.url("https://a.test/cb#access_token=abc&state=1"), "https://a.test/cb#access_token=redacted&state=1")
-        XCTAssertEqual(AgentRules.url("https://a.test/?q=pass"), "https://a.test/?q=pass", "a value is only hidden by its name")
+        XCTAssertEqual(
+            AgentRules.url("https://a.test/done?name=Ada&pw=hunter2"),
+            "https://a.test/done?name=Ada&pw=redacted"
+        )
+        XCTAssertEqual(
+            AgentRules.url("https://a.test/?password=x&otp=123456&code=9&token=t&q=cats"),
+            "https://a.test/?password=redacted&otp=redacted&code=redacted&token=redacted&q=cats"
+        )
+        XCTAssertEqual(
+            AgentRules.url("https://a.test/cb#access_token=abc&state=1"),
+            "https://a.test/cb#access_token=redacted&state=1"
+        )
+        XCTAssertEqual(
+            AgentRules.url("https://a.test/?q=pass"),
+            "https://a.test/?q=pass",
+            "a value is only hidden by its name"
+        )
         XCTAssertEqual(AgentRules.url("https://a.test/#top"), "https://a.test/#top")
         XCTAssertEqual(AgentRules.url(""), "")
         for name in ["mdp", "kennwort", "pw1", "pwd2", "contrasena", "senha", "haslo", "passwd"] {
             XCTAssertEqual(AgentRules.url("https://a.test/?\(name)=s3cret"), "https://a.test/?\(name)=redacted", name)
         }
-        XCTAssertEqual(AgentRules.scrubbed("Couldn't open https://a.test/x?token=abc: refused. Also http://b.test/?q=1"),
-                       "Couldn't open https://a.test/x?token=redacted: refused. Also http://b.test/?q=1")
+        XCTAssertEqual(
+            AgentRules.scrubbed("Couldn't open https://a.test/x?token=abc: refused. Also http://b.test/?q=1"),
+            "Couldn't open https://a.test/x?token=redacted: refused. Also http://b.test/?q=1"
+        )
     }
 
     // M4: a fresh mouse click, on the control pressed, in its window.
     func testOnlyAFreshClickOnTheControlAnswers() throws {
         _ = NSApplication.shared
         func window() -> NSWindow {
-            NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 300, height: 200), styleMask: [.titled],
-                     backing: .buffered, defer: false)
+            NSWindow(
+                contentRect: NSRect(x: -20000, y: -20000, width: 300, height: 200),
+                styleMask: [.titled],
+                backing: .buffered,
+                defer: false
+            )
         }
         let here = window(), other = window()
         let button = NSView(frame: NSRect(x: 100, y: 50, width: 80, height: 30))
         here.contentView?.addSubview(button)
         let asked: TimeInterval = 1000
-        func mouse(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, at time: TimeInterval) -> NSEvent? {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber,
-                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        func mouse(
+            _ type: NSEvent.EventType,
+            at point: NSPoint,
+            in window: NSWindow,
+            at time: TimeInterval
+        ) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: time,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )
         }
         let middle = button.convert(NSPoint(x: 40, y: 15), to: nil)
         func click(_ event: NSEvent?) -> Bool { AgentRules.isClick(event, on: button, in: here, after: asked + 0.5) }
         XCTAssertFalse(click(nil), "Accessibility's press has no event")
         XCTAssertTrue(click(mouse(.leftMouseUp, at: middle, in: here, at: asked + 1)))
         XCTAssertTrue(click(mouse(.leftMouseDown, at: middle, in: here, at: asked + 1)))
-        XCTAssertFalse(click(mouse(.leftMouseUp, at: middle, in: here, at: asked - 3)), "an earlier click still current")
-        XCTAssertFalse(click(mouse(.leftMouseUp, at: middle, in: here, at: asked + 0.3)), "in the question's first half second")
-        XCTAssertFalse(click(mouse(.leftMouseUp, at: NSPoint(x: 10, y: 10), in: here, at: asked + 1)), "beside the button")
+        XCTAssertFalse(
+            click(mouse(.leftMouseUp, at: middle, in: here, at: asked - 3)),
+            "an earlier click still current"
+        )
+        XCTAssertFalse(
+            click(mouse(.leftMouseUp, at: middle, in: here, at: asked + 0.3)),
+            "in the question's first half second"
+        )
+        XCTAssertFalse(
+            click(mouse(.leftMouseUp, at: NSPoint(x: 10, y: 10), in: here, at: asked + 1)),
+            "beside the button"
+        )
         XCTAssertFalse(click(mouse(.leftMouseUp, at: middle, in: other, at: asked + 1)), "in another window")
         XCTAssertFalse(click(mouse(.rightMouseUp, at: middle, in: here, at: asked + 1)))
-        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: asked + 1, windowNumber: here.windowNumber,
-                                   context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+        let key = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: asked + 1,
+            windowNumber: here.windowNumber,
+            context: nil,
+            characters: "\r",
+            charactersIgnoringModifiers: "\r",
+            isARepeat: false,
+            keyCode: 36
+        )
         XCTAssertFalse(click(key), "Return never allows")
-        XCTAssertFalse(AgentRules.isClick(mouse(.leftMouseUp, at: middle, in: here, at: asked + 1), on: nil, in: here, after: asked))
+        XCTAssertFalse(AgentRules.isClick(
+            mouse(.leftMouseUp, at: middle, in: here, at: asked + 1),
+            on: nil,
+            in: here,
+            after: asked
+        ))
     }
 
     // Low 3: no control characters but tab and newline.
@@ -264,15 +369,15 @@ final class AgentControlTests: XCTestCase {
 
     func testSecretValuesNeverLeaveThePage() async throws {
         let web = try await page("""
-            <!doctype html><title>secrets</title>
-            <label>Name <input id=name value="Ada"></label>
-            <label>Password <input type=password id=pw value="hunter2"></label>
-            <label>Card <input id=cc autocomplete="cc-number" value="4242424242424242"></label>
-            <label>Security code <input id=cvc value="123"></label>
-            <label>Code <input id=otp autocomplete="one-time-code" value="987654"></label>
-            <label>Shown <input type=password id=shown value="opensesame"></label>
-            <button id=show onclick="document.getElementById('shown').type='text'">Show</button>
-            """)
+        <!doctype html><title>secrets</title>
+        <label>Name <input id=name value="Ada"></label>
+        <label>Password <input type=password id=pw value="hunter2"></label>
+        <label>Card <input id=cc autocomplete="cc-number" value="4242424242424242"></label>
+        <label>Security code <input id=cvc value="123"></label>
+        <label>Code <input id=otp autocomplete="one-time-code" value="987654"></label>
+        <label>Shown <input type=password id=shown value="opensesame"></label>
+        <button id=show onclick="document.getElementById('shown').type='text'">Show</button>
+        """)
         defer { web.removeFromSuperview() }
         let first = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 5000, text: true))
         // The field shown as text after it was read as a password.
@@ -290,9 +395,15 @@ final class AgentControlTests: XCTestCase {
         }
         // Typing into a secret field says whether it took, never what it held.
         let index = (second["nodes"] as? [[String: Any]] ?? []).firstIndex { $0["name"] as? String == "Password" } ?? -1
-        let focused = try await run(web, PageScripts.touch(key: "__test", snap: 2, index: index, how: "focus", text: "x", replace: false))
+        let focused = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 2, index: index, how: "focus", text: "x", replace: false)
+        )
         XCTAssertTrue(focused["want"] is NSNull || focused["want"] == nil, "what it held stays in the page")
-        let wrong = try await run(web, PageScripts.touch(key: "__test", snap: 2, index: index, how: "verify", text: "guess", replace: true))
+        let wrong = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 2, index: index, how: "verify", text: "guess", replace: true)
+        )
         XCTAssertEqual(wrong["verified"] as? Bool, false)
         XCTAssertNil(wrong["holds"])
         // And where a picture must be blacked out: the five fields.
@@ -303,10 +414,14 @@ final class AgentControlTests: XCTestCase {
     // The outline an agent reads (outline_page, actions that look): a link's
     // address written short keeps its secrets out as a full one does.
     func testOutlineLinksKeepSecretsOut() {
-        XCTAssertEqual(AgentControl.scrubbedLinks("[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=hunter2"),
-                       "[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=redacted")
-        XCTAssertEqual(AgentControl.scrubbedLinks("link \"x\" → /cb#access_token=abc&state=1 ↓"),
-                       "link \"x\" → /cb#access_token=redacted&state=1 ↓")
+        XCTAssertEqual(
+            AgentControl.scrubbedLinks("[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=hunter2"),
+            "[p1.s1.e3] link \"Back\" → /done?name=Ada&pw=redacted"
+        )
+        XCTAssertEqual(
+            AgentControl.scrubbedLinks("link \"x\" → /cb#access_token=abc&state=1 ↓"),
+            "link \"x\" → /cb#access_token=redacted&state=1 ↓"
+        )
         // Cut short by the outline: still read, the ellipsis put back.
         XCTAssertEqual(AgentControl.scrubbedLinks("link \"y\" → /a?token=abcdef…"), "link \"y\" → /a?token=redacted…")
         XCTAssertEqual(AgentControl.scrubbedLinks("link \"z\" → /plain/path"), "link \"z\" → /plain/path")
@@ -318,20 +433,26 @@ final class AgentControlTests: XCTestCase {
 
     func testOutlineKeepsSecretValuesInThePage() async throws {
         let web = try await page("""
-            <!doctype html><title>secrets</title><h1>Sign in</h1>
-            <label>Name <input id=name value="Ada"></label>
-            <label>Password <input type=password id=pw value="hunter2"></label>
-            <label>Card <input id=cc autocomplete="cc-number" value="4242424242424242"></label>
-            <button>Go</button>
-            """)
+        <!doctype html><title>secrets</title><h1>Sign in</h1>
+        <label>Name <input id=name value="Ada"></label>
+        <label>Password <input type=password id=pw value="hunter2"></label>
+        <label>Card <input id=cc autocomplete="cc-number" value="4242424242424242"></label>
+        <button>Go</button>
+        """)
         defer { web.removeFromSuperview() }
         for mode in ["see", "read", "seek"] {
-            let out = try await run(web, PageScripts.outline(key: "__test", snap: 1, options: ["mode": mode, "want": "a", "mark": "m:"]))
+            let out = try await run(
+                web,
+                PageScripts.outline(key: "__test", snap: 1, options: ["mode": mode, "want": "a", "mark": "m:"])
+            )
             let text = out["text"] as? String ?? ""
             XCTAssertFalse(text.contains("hunter2"), "\(mode): the password left the page")
             XCTAssertFalse(text.contains("4242424242424242"), "\(mode): the card left the page")
         }
-        let seen = try await run(web, PageScripts.outline(key: "__test", snap: 1, options: ["mode": "see", "mark": "m:"]))
+        let seen = try await run(
+            web,
+            PageScripts.outline(key: "__test", snap: 1, options: ["mode": "see", "mark": "m:"])
+        )
         XCTAssertTrue((seen["text"] as? String ?? "").contains("(secret, filled)"), seen["text"] as? String ?? "")
     }
 
@@ -339,31 +460,46 @@ final class AgentControlTests: XCTestCase {
     // before it is clicked.
     func testChoosingAnOptionAndReadingAState() async throws {
         let web = try await page("""
-            <!doctype html><title>choose</title>
-            <label>Country <select id=c><option value=fr>France</option><option value=jp>Japan</option>
-              <option disabled>Mars</option></select></label>
-            <label><input type=checkbox id=t checked> Terms</label>
-            <label><input type=checkbox id=n> News</label>
-            <div role=switch aria-checked=true tabindex=0>Dark</div>
-            <script>document.getElementById('c').onchange = function () { document.title = 'changed ' + this.value; };</script>
-            """)
+        <!doctype html><title>choose</title>
+        <label>Country <select id=c><option value=fr>France</option><option value=jp>Japan</option>
+          <option disabled>Mars</option></select></label>
+        <label><input type=checkbox id=t checked> Terms</label>
+        <label><input type=checkbox id=n> News</label>
+        <div role=switch aria-checked=true tabindex=0>Dark</div>
+        <script>document.getElementById('c').onchange = function () { document.title = 'changed ' + this.value; };</script>
+        """)
         defer { web.removeFromSuperview() }
         let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 100, text: false))
         let nodes = read["nodes"] as? [[String: Any]] ?? []
         func at(_ name: String) -> Int { nodes.firstIndex { ($0["name"] as? String ?? "").hasPrefix(name) } ?? -1 }
-        let chose = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "japan", replace: true))
+        let chose = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "japan", replace: true)
+        )
         XCTAssertEqual(chose["verified"] as? Bool, true)
         XCTAssertEqual(chose["chose"] as? String, "Japan")
         let title = try await web.evaluateJavaScript("document.title") as? String
         XCTAssertEqual(title, "changed jp", "the page hears the change")
-        let byValue = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "fr", replace: true))
+        let byValue = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "fr", replace: true)
+        )
         XCTAssertEqual(byValue["chose"] as? String, "France")
-        let none = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Atlantis", replace: true))
+        let none = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Atlantis", replace: true)
+        )
         XCTAssertEqual(none["error"] as? String, "no_option")
-        let off = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Mars", replace: true))
+        let off = try await run(
+            web,
+            PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "Mars", replace: true)
+        )
         XCTAssertEqual(off["error"] as? String, "not_editable")
         for (name, on) in [("Terms", true), ("News", false), ("Dark", true)] {
-            let state = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: at(name), how: "state", text: nil, replace: true))
+            let state = try await run(
+                web,
+                PageScripts.touch(key: "__test", snap: 1, index: at(name), how: "state", text: nil, replace: true)
+            )
             XCTAssertEqual(state["on"] as? Bool, on, name)
         }
     }
@@ -372,8 +508,20 @@ final class AgentControlTests: XCTestCase {
         let web = try await page("<!doctype html><input type=file id=f><button>Go</button>")
         defer { web.removeFromSuperview() }
         let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 100, text: false))
-        let index = (read["nodes"] as? [[String: Any]] ?? []).firstIndex { $0["role"] as? String == "button" && $0["name"] as? String != "Go" } ?? 0
-        let touched = try await run(web, PageScripts.touch(key: "__test", snap: 1, index: index, how: "click", text: nil, replace: true, strict: true))
+        let index = (read["nodes"] as? [[String: Any]] ?? [])
+            .firstIndex { $0["role"] as? String == "button" && $0["name"] as? String != "Go" } ?? 0
+        let touched = try await run(
+            web,
+            PageScripts.touch(
+                key: "__test",
+                snap: 1,
+                index: index,
+                how: "click",
+                text: nil,
+                replace: true,
+                strict: true
+            )
+        )
         XCTAssertEqual(touched["error"] as? String, "file_input")
     }
 
@@ -414,7 +562,10 @@ final class AgentControlTests: XCTestCase {
     func testALinkedFolderIsRefused() throws {
         let elsewhere = FileManager.default.temporaryDirectory.appendingPathComponent("agent-elsewhere-\(getpid())")
         try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: AgentControl.folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: AgentControl.folder.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
         try? FileManager.default.removeItem(at: AgentControl.folder)
         try FileManager.default.createSymbolicLink(at: AgentControl.folder, withDestinationURL: elsewhere)
         defer {
@@ -433,36 +584,49 @@ final class AgentControlTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(
-            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: FormRelay.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         PageRoom.shared.made().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
-            <!doctype html><title>fill</title>
-            <form><label>Email <input id=user type=email></label>
-            <label>Secret <input id=pass type=password></label></form>
-            <div id=cells><input id=c0 maxlength=1 autocomplete=one-time-code inputmode=numeric><input id=c1 maxlength=1 inputmode=numeric>
-            <input id=c2 maxlength=1 inputmode=numeric><input id=c3 maxlength=1 inputmode=numeric></div>
-            <label>Later <input id=later type=password></label>
-            """, baseURL: URL(string: "https://agent-fill.invalid/"))
+        <!doctype html><title>fill</title>
+        <form><label>Email <input id=user type=email></label>
+        <label>Secret <input id=pass type=password></label></form>
+        <div id=cells><input id=c0 maxlength=1 autocomplete=one-time-code inputmode=numeric><input id=c1 maxlength=1 inputmode=numeric>
+        <input id=c2 maxlength=1 inputmode=numeric><input id=c3 maxlength=1 inputmode=numeric></div>
+        <label>Later <input id=later type=password></label>
+        """, baseURL: URL(string: "https://agent-fill.invalid/"))
         for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
         try await Task.sleep(nanoseconds: 300_000_000)
         let filled = try await web.evaluateJavaScript("""
-            var ok = window.__officeForms.fill('ada@example.test', 'filled-pw-1');
-            document.getElementById('c0').focus();
-            var coded = window.__officeForms.code('4831');
-            // A password box focused and typed in, never read before it is shown as text.
-            var later = document.getElementById('later'); later.focus(); later.value = 'typed-pw-2';
-            later.dispatchEvent(new Event('input', { bubbles: true }));
-            // Every box shown as plain text, as "show password" would.
-            ['pass', 'later'].forEach(function (id) { document.getElementById(id).type = 'text'; });
-            ['c0', 'c1', 'c2', 'c3'].forEach(function (id) { document.getElementById(id).removeAttribute('autocomplete'); });
-            JSON.stringify([ok, coded, document.getElementById('c1').value]);
-            """, contentWorld: Web.world) as? String
+        var ok = window.__officeForms.fill('ada@example.test', 'filled-pw-1');
+        document.getElementById('c0').focus();
+        var coded = window.__officeForms.code('4831');
+        // A password box focused and typed in, never read before it is shown as text.
+        var later = document.getElementById('later'); later.focus(); later.value = 'typed-pw-2';
+        later.dispatchEvent(new Event('input', { bubbles: true }));
+        // Every box shown as plain text, as "show password" would.
+        ['pass', 'later'].forEach(function (id) { document.getElementById(id).type = 'text'; });
+        ['c0', 'c1', 'c2', 'c3'].forEach(function (id) { document.getElementById(id).removeAttribute('autocomplete'); });
+        JSON.stringify([ok, coded, document.getElementById('c1').value]);
+        """, contentWorld: Web.world) as? String
         XCTAssertEqual(filled, #"[true,true,"8"]"#, "Search filled the password and the code")
         let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 5000, text: true))
         let all = String(data: try JSONSerialization.data(withJSONObject: read), encoding: .utf8) ?? ""
-        for secret in ["filled-pw-1", "typed-pw-2", "\"value\":\"4\"", "\"value\":\"8\"", "\"value\":\"3\"", "\"value\":\"1\""] {
+        for secret in [
+            "filled-pw-1",
+            "typed-pw-2",
+            "\"value\":\"4\"",
+            "\"value\":\"8\"",
+            "\"value\":\"3\"",
+            "\"value\":\"1\"",
+        ] {
             XCTAssertFalse(all.contains(secret), "\(secret) left the page")
         }
         XCTAssertTrue(all.contains("ada@example.test"), "the name Search filled is not a secret")
@@ -478,38 +642,47 @@ final class AgentControlTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(
-            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: FormRelay.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         PageRoom.shared.made().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
-            <!doctype html><title>swap</title>
-            <p id=one><label>Code <input id=otp name=otp value="551177"></label></p>
-            <div id=later></div>
-            """, baseURL: URL(string: "https://agent-swap.invalid/"))
+        <!doctype html><title>swap</title>
+        <p id=one><label>Code <input id=otp name=otp value="551177"></label></p>
+        <div id=later></div>
+        """, baseURL: URL(string: "https://agent-swap.invalid/"))
         for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
         try await Task.sleep(nanoseconds: 300_000_000)
-        let watching = try await web.evaluateJavaScript("typeof globalThis.__searchWatchSwaps", contentWorld: Web.world) as? String
+        let watching = try await web.evaluateJavaScript(
+            "typeof globalThis.__searchWatchSwaps",
+            contentWorld: Web.world
+        ) as? String
         XCTAssertEqual(watching, "function")
         // An agent's read sees the code box as secret before anything was typed.
         let first = try await run(web, PageScripts.read(key: "__swap", snap: 1, most: 50, longest: 5000, text: true))
         XCTAssertFalse(String(describing: first).contains("551177"))
         _ = try await web.evaluateJavaScript("""
-            // The new box's own name says nothing secret.
-            var n = 0;
-            function swap(id, value) {
-              var old = document.getElementById(id), box = document.createElement('input');
-              box.id = 'shown' + (++n); box.value = value; old.replaceWith(box);
-            }
-            swap('otp', '551177');
-            // A password box comes only now: the code's swap above was
-            // watched because the agent's read found the code secret.
-            document.getElementById('later').innerHTML = '<label>Secret <input id=pass type=password></label>';
-            var pass = document.getElementById('pass'); pass.focus(); pass.value = 'typed-pw-9';
-            pass.dispatchEvent(new Event('input', { bubbles: true }));
-            swap('pass', 'typed-pw-9');
-            true;
-            """)
+        // The new box's own name says nothing secret.
+        var n = 0;
+        function swap(id, value) {
+          var old = document.getElementById(id), box = document.createElement('input');
+          box.id = 'shown' + (++n); box.value = value; old.replaceWith(box);
+        }
+        swap('otp', '551177');
+        // A password box comes only now: the code's swap above was
+        // watched because the agent's read found the code secret.
+        document.getElementById('later').innerHTML = '<label>Secret <input id=pass type=password></label>';
+        var pass = document.getElementById('pass'); pass.focus(); pass.value = 'typed-pw-9';
+        pass.dispatchEvent(new Event('input', { bubbles: true }));
+        swap('pass', 'typed-pw-9');
+        true;
+        """)
         try await Task.sleep(nanoseconds: 100_000_000)
         let read = try await run(web, PageScripts.read(key: "__swap", snap: 2, most: 50, longest: 5000, text: true))
         let all = String(data: try JSONSerialization.data(withJSONObject: read), encoding: .utf8) ?? ""
@@ -521,18 +694,18 @@ final class AgentControlTests: XCTestCase {
     // M2: whatever can't be read is blacked out of a picture.
     func testPicturesBlackOutWhatCantBeRead() async throws {
         let web = try await page("""
-            <!doctype html><title>frames</title>
-            <iframe srcdoc="<p>same origin</p>" style="width:200px;height:100px"></iframe>
-            <iframe src="https://elsewhere.invalid/" style="width:200px;height:100px"></iframe>
-            <embed type="text/plain" style="width:100px;height:50px">
-            <closed-thing style="display:block;width:120px;height:40px"></closed-thing>
-            <script>customElements.define('closed-thing', class extends HTMLElement {
-              constructor() { super(); this.attachShadow({ mode: 'closed' }).innerHTML = '<input value="4242">'; } });</script>
-            <open-thing style="display:block;width:120px;height:40px"></open-thing>
-            <script>customElements.define('open-thing', class extends HTMLElement {
-              constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<input type=password value="x">'; } });</script>
-            <p>Plain <input value="shown"></p>
-            """)
+        <!doctype html><title>frames</title>
+        <iframe srcdoc="<p>same origin</p>" style="width:200px;height:100px"></iframe>
+        <iframe src="https://elsewhere.invalid/" style="width:200px;height:100px"></iframe>
+        <embed type="text/plain" style="width:100px;height:50px">
+        <closed-thing style="display:block;width:120px;height:40px"></closed-thing>
+        <script>customElements.define('closed-thing', class extends HTMLElement {
+          constructor() { super(); this.attachShadow({ mode: 'closed' }).innerHTML = '<input value="4242">'; } });</script>
+        <open-thing style="display:block;width:120px;height:40px"></open-thing>
+        <script>customElements.define('open-thing', class extends HTMLElement {
+          constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<input type=password value="x">'; } });</script>
+        <p>Plain <input value="shown"></p>
+        """)
         defer { web.removeFromSuperview() }
         let boxes = try await run(web, PageScripts.secrets)
         // Two frames, the embed, the closed root's host, the open root's password.
@@ -542,10 +715,10 @@ final class AgentControlTests: XCTestCase {
     // Low 9: a closed root on a standard element, up to a widget's size.
     func testClosedRootsOnStandardElements() async throws {
         let web = try await page("""
-            <!doctype html><div id=small style="width:200px;height:40px"></div>
-            <div id=wide style="width:1200px;height:600px"></div>
-            <script>document.getElementById('small').attachShadow({ mode: 'closed' }).innerHTML = '<b>4242</b>';</script>
-            """)
+        <!doctype html><div id=small style="width:200px;height:40px"></div>
+        <div id=wide style="width:1200px;height:600px"></div>
+        <script>document.getElementById('small').attachShadow({ mode: 'closed' }).innerHTML = '<b>4242</b>';</script>
+        """)
         defer { web.removeFromSuperview() }
         let boxes = try await run(web, PageScripts.secrets)
         XCTAssertEqual((boxes["boxes"] as? [[Double]])?.count, 1, "the small one, not a page-sized background")
@@ -554,16 +727,18 @@ final class AgentControlTests: XCTestCase {
     // M2a: hidden in the page for the picture, then put back as it was.
     func testHiddenForThePictureAndPutBack() async throws {
         let web = try await page("""
-            <!doctype html><input id=pw type=password value=x>
-            <iframe id=f srcdoc="hi" style="opacity:0.5"></iframe><input id=plain value=y>
-            """)
+        <!doctype html><input id=pw type=password value=x>
+        <iframe id=f srcdoc="hi" style="opacity:0.5"></iframe><input id=plain value=y>
+        """)
         defer { web.removeFromSuperview() }
         func opacity(_ id: String) async throws -> String {
-            try await web.evaluateJavaScript("getComputedStyle(document.getElementById('\(id)')).opacity") as? String ?? ""
+            try await web
+                .evaluateJavaScript("getComputedStyle(document.getElementById('\(id)')).opacity") as? String ?? ""
         }
         let hidden = try await run(web, PageScripts.hidden(key: "__testHidden"))
         XCTAssertEqual((hidden["boxes"] as? [[Double]])?.count, 2)
-        let duringPw = try await opacity("pw"), duringFrame = try await opacity("f"), duringPlain = try await opacity("plain")
+        let duringPw = try await opacity("pw"), duringFrame = try await opacity("f"),
+            duringPlain = try await opacity("plain")
         XCTAssertEqual(duringPw, "0")
         XCTAssertEqual(duringFrame, "0")
         XCTAssertEqual(duringPlain, "1")
@@ -579,35 +754,48 @@ final class AgentControlTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(
-            WKUserScript(source: FormRelay.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Web.world))
+            WKUserScript(
+                source: FormRelay.script,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: true,
+                in: Web.world
+            )
+        )
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         PageRoom.shared.made().contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         web.loadHTMLString("""
-            <!doctype html><title>own</title>
-            <login-box id=host></login-box>
-            <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML =
-              '<label>Key <input id=inner type=password></label>';</script>
-            <span id=swap><input id=pw type=password></span>
-            <div id=row><input maxlength=1><input maxlength=1><input maxlength=1><input maxlength=1></div>
-            """, baseURL: URL(string: "https://agent-own.invalid/"))
+        <!doctype html><title>own</title>
+        <login-box id=host></login-box>
+        <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML =
+          '<label>Key <input id=inner type=password></label>';</script>
+        <span id=swap><input id=pw type=password></span>
+        <div id=row><input maxlength=1><input maxlength=1><input maxlength=1><input maxlength=1></div>
+        """, baseURL: URL(string: "https://agent-own.invalid/"))
         for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
         try await Task.sleep(nanoseconds: 300_000_000)
         _ = try await web.evaluateJavaScript("""
-            var inner = document.getElementById('host').shadowRoot.getElementById('inner');
-            inner.focus(); inner.value = 'shadow-pw-3'; inner.type = 'text';
-            var pw = document.getElementById('pw'); pw.focus(); pw.value = 'swapped-pw-4';
-            var shown = document.createElement('input'); shown.value = pw.value;
-            pw.replaceWith(shown);
-            document.querySelectorAll('#row input').forEach(function (b, i) {
-              b.value = String(7 - i); b.dispatchEvent(new Event('input', { bubbles: true }));
-            });
-            true
-            """)
+        var inner = document.getElementById('host').shadowRoot.getElementById('inner');
+        inner.focus(); inner.value = 'shadow-pw-3'; inner.type = 'text';
+        var pw = document.getElementById('pw'); pw.focus(); pw.value = 'swapped-pw-4';
+        var shown = document.createElement('input'); shown.value = pw.value;
+        pw.replaceWith(shown);
+        document.querySelectorAll('#row input').forEach(function (b, i) {
+          b.value = String(7 - i); b.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        true
+        """)
         try await Task.sleep(nanoseconds: 200_000_000)
         let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 5000, text: true))
         let all = String(data: try JSONSerialization.data(withJSONObject: read), encoding: .utf8) ?? ""
-        for secret in ["shadow-pw-3", "swapped-pw-4", "\"value\":\"7\"", "\"value\":\"6\"", "\"value\":\"5\"", "\"value\":\"4\""] {
+        for secret in [
+            "shadow-pw-3",
+            "swapped-pw-4",
+            "\"value\":\"7\"",
+            "\"value\":\"6\"",
+            "\"value\":\"5\"",
+            "\"value\":\"4\"",
+        ] {
             XCTAssertFalse(all.contains(secret), "\(secret) left the page")
         }
     }
@@ -617,7 +805,8 @@ final class AgentControlTests: XCTestCase {
     func testWhatEmacsKeysDoToAPassword() async throws {
         let web = try await page("<!doctype html><input id=pw type=password value=hunter2><input id=out>")
         defer { web.removeFromSuperview() }
-        _ = try await web.evaluateJavaScript("var p = document.getElementById('pw'); p.focus(); p.setSelectionRange(0, 0); true")
+        _ = try await web
+            .evaluateJavaScript("var p = document.getElementById('pw'); p.focus(); p.setSelectionRange(0, 0); true")
         PageRoom.shared.made().makeFirstResponder(web)
         PageHands.key(web, code: 40, characters: "\u{0b}", flags: .control)
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -626,26 +815,64 @@ final class AgentControlTests: XCTestCase {
         try await Task.sleep(nanoseconds: 300_000_000)
         let out = try await web.evaluateJavaScript("document.getElementById('out').value") as? String ?? ""
         let pw = try await web.evaluateJavaScript("document.getElementById('pw').value") as? String ?? ""
-        print("AgentControlTests: ctrl+k in a password box left it \(pw.isEmpty ? "empty" : "as it was"); ctrl+y yanked “\(out.isEmpty ? "" : out == "hunter2" ? "the password" : "something else")”")
+        print(
+            "AgentControlTests: ctrl+k in a password box left it \(pw.isEmpty ? "empty" : "as it was"); ctrl+y yanked “\(out.isEmpty ? "" : out == "hunter2" ? "the password" : "something else")”"
+        )
         XCTAssertNil(AgentRules.key("ctrl+k"))
         XCTAssertNil(AgentRules.key("ctrl+y"))
     }
 
-
     /// A selector can only say where something is: never a yes or no on what
     /// a field holds, where a link goes or what state something is in.
     func testSelectorsThatAnswerNothingSecret() {
-        for good in ["#delivery strong", "#code", ".result > a", "form#checkout input[name=email]",
-                     "ul li:nth-child(2n+1)", "li:first-child", "tr:nth-of-type(odd) td", "button:not(.ghost)",
-                     "[data-testid=\"submit\"]", "input[type=password]", "[aria-label='Close' i]", "a ~ b, c + d, *"] {
+        for good in [
+            "#delivery strong",
+            "#code",
+            ".result > a",
+            "form#checkout input[name=email]",
+            "ul li:nth-child(2n+1)",
+            "li:first-child",
+            "tr:nth-of-type(odd) td",
+            "button:not(.ghost)",
+            "[data-testid=\"submit\"]",
+            "input[type=password]",
+            "[aria-label='Close' i]",
+            "a ~ b, c + d, *",
+        ] {
             XCTAssertTrue(AgentRules.selector(good), good)
         }
-        for bad in ["body:has(input[type=password][value^=\"hun\"])", "[id*=\"a\"]", "[name~=x]", "[aria-label*=x]", "html:has(input[name=csrf][value^=\"C\"])",
-                    "input[value^=a]", "a[href*=\"token=abc\"]", "img[src*=x]", "form[action*=x]", "meta[content]",
-                    "input:autofill", "input:placeholder-shown", "input:invalid", "input:checked", ":is(a)", ":where(a)",
-                    "a:visited", "p::first-line", "li:nth-child(2 of .x)", "input[na\\6d e=pw]", "#a\\:b",
-                    "input[type=text]:not(:placeholder-shown)", "a[href]", "x[name=\"a]\"]", "=a", "", "a\"b",
-                    String(repeating: "a", count: 301), "li:nth-child", "a:not"] {
+        for bad in [
+            "body:has(input[type=password][value^=\"hun\"])",
+            "[id*=\"a\"]",
+            "[name~=x]",
+            "[aria-label*=x]",
+            "html:has(input[name=csrf][value^=\"C\"])",
+            "input[value^=a]",
+            "a[href*=\"token=abc\"]",
+            "img[src*=x]",
+            "form[action*=x]",
+            "meta[content]",
+            "input:autofill",
+            "input:placeholder-shown",
+            "input:invalid",
+            "input:checked",
+            ":is(a)",
+            ":where(a)",
+            "a:visited",
+            "p::first-line",
+            "li:nth-child(2 of .x)",
+            "input[na\\6d e=pw]",
+            "#a\\:b",
+            "input[type=text]:not(:placeholder-shown)",
+            "a[href]",
+            "x[name=\"a]\"]",
+            "=a",
+            "",
+            "a\"b",
+            String(repeating: "a", count: 301),
+            "li:nth-child",
+            "a:not",
+        ] {
             XCTAssertFalse(AgentRules.selector(bad), bad)
         }
     }

@@ -46,9 +46,10 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// decide where you end up rather than what you look for there.
     static func accepts(_ template: String) -> Bool {
         let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Engine.accepts(trimmed),
-              trimmed.components(separatedBy: "%s").count == 2,
-              let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: mark))
+        guard
+            Engine.accepts(trimmed),
+            trimmed.components(separatedBy: "%s").count == 2,
+            let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: mark))
         else { return false }
         return [parts.percentEncodedPath, parts.percentEncodedQuery, parts.percentEncodedFragment]
             .contains { $0?.contains(mark) == true }
@@ -61,8 +62,11 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// https, as the address field takes a site typed without one (#1654).
     static func address(_ typed: String) -> String {
         let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains("://"),
-              let first = trimmed.first, first.isLetter || first.isNumber else { return trimmed }
+        guard
+            !trimmed.isEmpty,
+            !trimmed.contains("://"),
+            let first = trimmed.first,
+            first.isLetter || first.isNumber else { return trimmed }
         return "https://" + trimmed
     }
 

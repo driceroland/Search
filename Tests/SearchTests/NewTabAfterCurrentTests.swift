@@ -14,13 +14,24 @@ final class NewTabAfterCurrentTests: XCTestCase {
         super.setUp()
     }
 
-    private func withBrowser(afterCurrent: Bool, place: NewTabPlace = .next, count: Int = 4,
-                             _ body: (Browser, [Tab]) throws -> Void) rethrows {
+    private func withBrowser(
+        afterCurrent: Bool,
+        place: NewTabPlace = .next,
+        count: Int = 4,
+        _ body: (Browser, [Tab]) throws -> Void
+    ) rethrows {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let prefs = Shared.prefs
-        let saved = (prefs.newTabAfterCurrent, prefs.newTabPlace, prefs.newTabEveryTime, prefs.floatingNewTab,
-                     prefs.newTabsArePrivate, prefs.usesTabGroups, prefs.splitView)
+        let saved = (
+            prefs.newTabAfterCurrent,
+            prefs.newTabPlace,
+            prefs.newTabEveryTime,
+            prefs.floatingNewTab,
+            prefs.newTabsArePrivate,
+            prefs.usesTabGroups,
+            prefs.splitView
+        )
         prefs.newTabAfterCurrent = false
         prefs.newTabPlace = .next
         prefs.newTabEveryTime = false
@@ -33,8 +44,15 @@ final class NewTabAfterCurrentTests: XCTestCase {
         browser.newsShowing = false
         defer {
             browser.closeAll()
-            (prefs.newTabAfterCurrent, prefs.newTabPlace, prefs.newTabEveryTime, prefs.floatingNewTab,
-             prefs.newTabsArePrivate, prefs.usesTabGroups, prefs.splitView) = saved
+            (
+                prefs.newTabAfterCurrent,
+                prefs.newTabPlace,
+                prefs.newTabEveryTime,
+                prefs.floatingNewTab,
+                prefs.newTabsArePrivate,
+                prefs.usesTabGroups,
+                prefs.splitView
+            ) = saved
         }
         for number in 1...count {
             if number > 1 { browser.newTab() }
