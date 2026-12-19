@@ -460,9 +460,11 @@ enum FrameHold {
         }
         held[key] = (frame, until, watch)
         DispatchQueue.main.asyncAfter(deadline: .now() + span) { [weak window] in
-            guard let window, let kept = held[ObjectIdentifier(window)], kept.until <= ProcessInfo.processInfo.systemUptime + 0.01 else { return }
-            restore(window)
-            release(ObjectIdentifier(window))
+            // A window may be gone before the timer fires. Remove its watch
+            // even then, but leave a later hold on the same key alone.
+            guard held[key]?.until == until else { return }
+            if let window { restore(window) }
+            release(key)
         }
     }
 
@@ -479,7 +481,7 @@ enum FrameHold {
         if window.frame != kept.frame { window.setFrame(kept.frame, display: true) }
     }
 
-    static func isHeld(_ window: NSWindow) -> Bool { held[ObjectIdentifier(window)] != nil }
+    static func isHeld(_ key: ObjectIdentifier) -> Bool { held[key] != nil }
 
     private static func release(_ key: ObjectIdentifier) {
         if let watch = held.removeValue(forKey: key)?.watch { NotificationCenter.default.removeObserver(watch) }
