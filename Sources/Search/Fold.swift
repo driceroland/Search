@@ -171,6 +171,11 @@ extension Browser {
     /// time; coming back, it is put in its place, still clear, a turn
     /// before it fades in.
     func moveColumn(out: Bool, _ change: @escaping () -> Void) {
+        // The column is about to lift off the glass or come back onto it:
+        // the blur is whole at once, not left with the hole cut around the
+        // folded page that covered the window, or the column would show the
+        // desktop through it until the page's card settled and cut it again.
+        GlassPanes.unsettle(window)
         guard prefs.sidebar, Motion.fadesColumn else {
             withAnimation(Motion.folding(out: out)) { change() }
             return
