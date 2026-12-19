@@ -45,12 +45,20 @@ struct Installed: Codable, Identifiable, Equatable {
     /// description of it): its version. Shown in Settings › Extensions until
     /// it is taken in, so one held can't go unseen (idea 1147).
     var heldUpdate: String? = nil
+    /// For one installed from a pinned GitHub Releases repo (ExtensionRelease):
+    /// `"owner/name"`, kept alongside `id` so updates check the same source
+    /// and verify packages against `id`.
+    var fromRelease: String? = nil
+
+    /// Whether updates come from an automatic signed source (Chrome Web Store
+    /// or a pinned GitHub Release).
+    var isAutoUpdated: Bool { fromStore || fromRelease != nil }
 
     /// Whether Reload may copy from `source` under this id: a link put on
     /// the way since would bring in another folder, which has another id.
     /// "local-…" ids came from no path, and reload as they always did.
     var sourceKeepsID: Bool {
-        guard let source, !fromStore, !id.hasPrefix("local-") else { return true }
+        guard let source, !fromStore, fromRelease == nil, !id.hasPrefix("local-") else { return true }
         return Crx.unpackedID(for: URL(fileURLWithPath: source, isDirectory: true)) == id
     }
 }
@@ -153,6 +161,38 @@ final class Extensions: NSObject, ObservableObject {
     /// the browser starting (see `installReason`).
     private let controllerMade: Date
     @Published private(set) var installed: [Installed] = []
+    /// The copy of uBlock Origin whose listener is asked about requests:
+    /// Settings › Extensions › Request blocking, nil unless
+    /// turned on, and this profile's own (ExtensionRequestBlocking.swift).
+    @Published private(set) var blockingID: String?
+    /// The first thing that went unchecked since the switch was turned,
+    /// said under it.
+    @Published private(set) var blockingWarning: String?
+
+    func selectBlocker(_ id: String?) {
+        guard id != blockingID else { return }
+        // Tabs asking the copy chosen before are let go; each takes up the
+        // new choice at its next load.
+        ExtensionRequestBlocking.stop(in: self)
+        blockingWarning = nil
+        blockingID = id
+        if let id { defaults.set(id, forKey: ExtensionRequestBlocking.key) }
+        else { defaults.removeObject(forKey: ExtensionRequestBlocking.key) }
+        ExtensionRequestBlocking.chose(id, in: self)
+    }
+
+    func missedRequest(_ reason: String) {
+        if blockingID != nil, blockingWarning == nil { blockingWarning = reason }
+    }
+
+    /// The chosen copy, while it is still to load at launch and `url` is a
+    /// page it would be asked about. Nil with the switch off.
+    func blockerStarting(for url: URL) -> String? {
+        guard let id = blockingID, starting, contexts[id] == nil, ["http", "https"].contains(url.scheme),
+              installed.contains(where: { $0.id == id && $0.enabled }) else { return nil }
+        return id
+    }
+
     /// The loaded ones, by id.
     @Published private(set) var contexts: [String: WKWebExtensionContext] = [:]
     /// Bumped when any extension's button changes — icon, badge, enabled.
@@ -268,6 +308,7 @@ final class Extensions: NSObject, ObservableObject {
         guard existing != nil || FileManager.default.fileExists(atPath: root(profile).path) else { return }
         if let owner = existing {
             owner.retired = true
+            ExtensionRequestBlocking.chose(nil, in: owner)
             owner.updateClock?.invalidate()
             owner.updateRound?.cancel()
             for id in Array(owner.contexts.keys) { owner.unload(id) }
@@ -362,6 +403,11 @@ final class Extensions: NSObject, ObservableObject {
         let read = InstalledList.read(list)
         installed = read.items
         listWritable = read.writable
+        // Kept only for a copy still installed.
+        if let id = defaults.string(forKey: ExtensionRequestBlocking.key), installed.contains(where: { $0.id == id }) {
+            blockingID = id
+            ExtensionRequestBlocking.chose(id, in: self)
+        }
         // An extension that held the proxy at quit holds it again, as in Chrome.
         BrowserProxy.shared.extensionsChanged(self)
     }
@@ -544,6 +590,11 @@ final class Extensions: NSObject, ObservableObject {
     /// on its tab, at any depth of its stack.
     func peekOwner(of tab: Tab) -> Browser? {
         browsers.first { $0.allPeekPages.contains { $0 === tab } }
+    }
+
+    /// Whether `tab` belongs to a window's tab row (not a small window or Peek).
+    func inRow(_ tab: Tab) -> Bool {
+        browsers.contains { $0.tabs.contains { $0 === tab } }
     }
 
     /// A window's tabs as WebKit is given them: the row, then the peek
@@ -1036,8 +1087,9 @@ final class Extensions: NSObject, ObservableObject {
     /// WebAssembly isn't supported (#1383, #716). On macOS 26 it runs. It is
     /// WebKit's to allow; said here so the extension isn't taken for broken.
     static func cantDo(_ manifest: [String: Any],
-                       macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion) -> String? {
-        let limits = [blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
+                       macOS: Int = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                       requestBlocking: Bool = false) -> String? {
+        let limits = [requestBlocking ? nil : blocking(manifest), wasm(manifest, macOS: macOS)].compactMap { $0 }
         return limits.isEmpty ? nil : limits.joined(separator: " ")
     }
 
@@ -1073,6 +1125,8 @@ final class Extensions: NSObject, ObservableObject {
         loadTickets[id, default: 0] += 1
         notStarted[id] = nil
         guard let context = contexts[id] else { return false }
+        // Requests held for its answer are sent before it goes.
+        if blockingID == id { ExtensionRequestBlocking.stop(in: self) }
         var unloaded = false
         do { try controller.unload(context); unloaded = true } catch {}
         // All paths retire the same endpoint: recovery, reload, disable and
@@ -1177,6 +1231,29 @@ final class Extensions: NSObject, ObservableObject {
             try Crx.unpack(zip, into: staged)
             try ExtensionShims.prepare(staged, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
+        } catch {
+            browser?.announce(error.localizedDescription)
+        }
+    }
+
+    /// One from a pinned GitHub Release repo (such as stable uBlock Origin):
+    /// fetched over HTTPS from GitHub, verified against `spec.id` as CRX3,
+    /// checked for its expected manifest, and admitted once approved.
+    func installRelease(_ spec: ExtensionRelease.Spec = .uBlockOrigin, confirm: Bool = true) async {
+        guard !retired, busy.insert(spec.id).inserted else { return }
+        defer { busy.remove(spec.id) }
+        guard !installed.contains(where: { $0.id == spec.id }) else { return }
+        let staged = stagingFolder(for: spec.id)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        do {
+            let release = try await ExtensionRelease.latest(spec)
+            let crx = try await ExtensionRelease.fetch(release.downloadURL)
+            let zip = try Crx.verifiedZip(crx, id: spec.id)
+            let target = package(spec.id)
+            try Crx.unpack(zip, into: staged)
+            try ExtensionRelease.validateManifest(in: staged, spec: spec)
+            try ExtensionShims.prepare(staged, fresh: true)
+            try await admit(staged, as: spec.id, fromStore: false, finalFolder: target, confirm: confirm || !Store.testing, fromRelease: spec.repo)
         } catch {
             browser?.announce(error.localizedDescription)
         }
@@ -1573,7 +1650,7 @@ final class Extensions: NSObject, ObservableObject {
 
     /// Reads what was unpacked, asks, and — on yes — moves it into place and
     /// loads it. On no, nothing is left behind.
-    private func admit(_ staged: URL, as id: String, fromStore: Bool, finalFolder: URL, confirm: Bool = true, source: URL? = nil, fromApp: String? = nil) async throws {
+    private func admit(_ staged: URL, as id: String, fromStore: Bool, finalFolder: URL, confirm: Bool = true, source: URL? = nil, fromApp: String? = nil, fromRelease: String? = nil) async throws {
         guard !Crx.isTheme(staged) else { throw Crx.Refused.theme }
         let found = try await WKWebExtension(resourceBaseURL: staged)
         let name = found.displayName ?? id
@@ -1591,7 +1668,8 @@ final class Extensions: NSObject, ObservableObject {
             id: id, name: name, version: found.version ?? "?", enabled: true, fromStore: fromStore,
             permissions: permissions,
             source: source?.path,
-            fromApp: fromApp
+            fromApp: fromApp,
+            fromRelease: fromRelease
         )
         installed.removeAll { $0.id == id }
         installed.append(item)
@@ -1618,6 +1696,7 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     func remove(_ id: String) {
+        if blockingID == id { selectBlocker(nil) }
         unload(id)
         ExtensionCapture.forget(id, in: self)
         ExtensionShims.forgetClipboard(id, in: self)
@@ -1852,7 +1931,7 @@ final class Extensions: NSObject, ObservableObject {
               Extensions.updateDue(checked: settings.object(forKey: Extensions.checkedKey) as? Date,
                                    retry: settings.object(forKey: Extensions.retryKey) as? Date, now: Date())
         else { return }
-        let items = installed.filter(\.fromStore)
+        let items = installed.filter(\.isAutoUpdated)
         guard !items.isEmpty else { return updatesChecked(failed: false) }
         updateRound = Task { [weak self] in
             guard let self else { return }
@@ -1877,47 +1956,80 @@ final class Extensions: NSObject, ObservableObject {
         }
     }
 
-    /// Asks the store about one extension and takes in a newer version.
-    /// False when that failed — no answer, a package that didn't download or
-    /// check out — so the round is tried again soon; true once the store has
-    /// answered and whatever followed is done or, waiting on a question
-    /// about more access, handed on.
+    /// Asks the store or pinned release repo about one extension and takes in
+    /// a newer version. False when that failed — no answer, a package that
+    /// didn't download or check out — so the round is tried again soon; true
+    /// once the source has answered and whatever followed is done or, waiting
+    /// on a question about more access, handed on.
     @discardableResult
     func update(_ item: Installed) async -> Bool {
         // Permission approval can wait past the next check; its staging folder must stay its own.
-        guard updating.insert(item.id).inserted else { return true }
+        guard item.isAutoUpdated, updating.insert(item.id).inserted else { return true }
         var handedOn = false
         defer { if !handedOn { updating.remove(item.id) } }
-        guard let request = Crx.updateCheckRequest(id: item.id, version: item.version),
-              let (data, response) = try? await ProxyNetwork.session.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-              let xml = String(data: data, encoding: .utf8),
-              // The answer is the <updatecheck> element alone: status="ok"
-              // with a version when there is a newer one, "noupdate" when
-              // not. Read across the whole reply, the first version="" is
-              // the XML declaration's "1.0", and status="ok" is on <app>
-              // either way — which took every reply for an update.
-              let check = xml.range(of: #"<updatecheck\b[^>]*>"#, options: .regularExpression)
-                .map({ String(xml[$0]) })
-        else { return false }
-        // noupdate, or an error about this one (gone from the store): an answer.
-        guard check.contains("status=\"ok\""),
-              let version = check.range(of: #"\bversion="([^"]+)""#, options: .regularExpression)
-                .map({ String(check[$0].dropFirst(9).dropLast()) }),
-              version != item.version
-        else {
-            setHeld(item.id, nil)
-            return true
-        }
+
+        let version: String
         let staged = stagingFolder(for: item.id)
         var keepStaged = false
         defer { if !keepStaged { try? FileManager.default.removeItem(at: staged) } }
+
+        if let repo = item.fromRelease {
+            guard let spec = ExtensionRelease.spec(for: repo, id: item.id) else { return true }
+            guard let release = try? await ExtensionRelease.latest(spec) else { return false }
+            guard ExtensionRelease.isNewer(release.version, than: item.version) else {
+                setHeld(item.id, nil)
+                return true
+            }
+            version = release.version
+            do {
+                let crx = try await ExtensionRelease.fetch(release.downloadURL)
+                let zip = try Crx.verifiedZip(crx, id: spec.id)
+                try Crx.unpack(zip, into: staged)
+                try ExtensionRelease.validateManifest(in: staged, spec: spec)
+            } catch {
+                NSLog("Extensions: update of %@ failed: %@", item.id, error.localizedDescription)
+                return false
+            }
+        } else {
+            guard let request = Crx.updateCheckRequest(id: item.id, version: item.version),
+                  let (data, response) = try? await ProxyNetwork.session.data(for: request),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                  let xml = String(data: data, encoding: .utf8),
+                  // The answer is the <updatecheck> element alone: status="ok"
+                  // with a version when there is a newer one, "noupdate" when
+                  // not. Read across the whole reply, the first version="" is
+                  // the XML declaration's "1.0", and status="ok" is on <app>
+                  // either way — which took every reply for an update.
+                  let check = xml.range(of: #"<updatecheck\b[^>]*>"#, options: .regularExpression)
+                    .map({ String(xml[$0]) })
+            else { return false }
+            // noupdate, or an error about this one (gone from the store): an answer.
+            guard check.contains("status=\"ok\""),
+                  let nextVersion = check.range(of: #"\bversion="([^"]+)""#, options: .regularExpression)
+                    .map({ String(check[$0].dropFirst(9).dropLast()) }),
+                  nextVersion != item.version
+            else {
+                setHeld(item.id, nil)
+                return true
+            }
+            version = nextVersion
+            do {
+                let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
+                try Crx.unpack(zip, into: staged)
+            } catch {
+                NSLog("Extensions: update of %@ failed: %@", item.id, error.localizedDescription)
+                return false
+            }
+        }
+
         do {
-            let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
-            try Crx.unpack(zip, into: staged)
             try ExtensionShims.prepare(staged, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)
-            guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
+            if item.fromRelease != nil, !ExtensionRelease.isNewer(found.version ?? version, than: item.version) {
+                setHeld(item.id, nil)
+                return true
+            }
+            guard let current = installed.first(where: { $0.id == item.id }), current.isAutoUpdated,
                   current.version == item.version else { return true }
             // Everything it could do, sites included, against what it was
             // allowed when it was added or last asked about.
@@ -1925,7 +2037,7 @@ final class Extensions: NSObject, ObservableObject {
             guard wants.isSubset(of: Set(current.permissions)) else {
                 // Shown until it is answered yes: with no window to ask on,
                 // or a no, it would otherwise wait a day unseen, every day.
-                setHeld(item.id, version)
+                setHeld(item.id, found.version ?? version)
                 // The answer can take days; the round doesn't wait for it.
                 handedOn = true
                 keepStaged = true
@@ -1958,12 +2070,12 @@ final class Extensions: NSObject, ObservableObject {
 
     /// Settings › Extensions' Review Update…: asks again now, with a window there to ask on.
     func reviewUpdate(_ id: String) {
-        guard let item = installed.first(where: { $0.id == id }), item.fromStore else { return }
+        guard let item = installed.first(where: { $0.id == id }), item.isAutoUpdated else { return }
         Task { await update(item) }
     }
 
     private func swapIn(_ item: Installed, staged: URL, found: WKWebExtension, version: String, wants: Set<String>, permissions: [String]) async throws {
-        guard let index = installed.firstIndex(where: { $0.id == item.id }), installed[index].fromStore,
+        guard let index = installed.firstIndex(where: { $0.id == item.id }), installed[index].isAutoUpdated,
               installed[index].version == item.version,
               installed[index].permissions == permissions else { return }
         let target = package(item.id)
@@ -3004,6 +3116,11 @@ final class ExtensionTab: NSObject, WKWebExtensionTab {
         try checkAccess(context)
         guard let tab else { return }
         try Extensions.mayOpen(url)
+        // Request blocking, when it holds a request of this tab
+        // for an answer: cancelled before the tab's page goes, where it would
+        // be sent as the page goes (ExtensionRequestBlocking.drop).
+        await ExtensionRequestBlocking.drop(tab.built)
+        try checkAccess(context)
         // A website's tab sent to one of an extension's own pages — 1Password
         // does, once a sign-in in its tab has added the account. The page
         // can only be served to a view built from that extension's

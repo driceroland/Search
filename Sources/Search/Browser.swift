@@ -22,7 +22,17 @@ enum Shared {
 
 @MainActor
 final class Browser: NSObject, ObservableObject {
+    private static let localInspectorConfigurationSelector = NSSelectorFromString("_webView:configurationForLocalInspector:")
+    private static let willCloseLocalInspectorSelector = NSSelectorFromString("_webView:willCloseLocalInspector:")
     private static var activeFileImports: [UUID: ImportFile.Control] = [:]
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        if aSelector == Self.localInspectorConfigurationSelector || aSelector == Self.willCloseLocalInspectorSelector {
+            if #available(macOS 15.4, *) { return ExtensionRequestBlocking.canShareProcess }
+            return false
+        }
+        return super.responds(to: aSelector)
+    }
     private static var fileImportTerminating = false
 
     static func cancelAllFileImports() -> Bool {
@@ -11943,7 +11953,16 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                 PrivacySignal.apply(to: preferences, shy: shy)
                 HTTPSFirst.apply(to: preferences, for: url)
             }
-            decisionHandler(Browser.staying(policy), preferences)
+            // Request blocking, only for a page being loaded
+            // again after its process ended: armed before its request goes
+            // out (ExtensionRequestBlocking.revive). Else answered here.
+            if #available(macOS 15.4, *), policy == .allow, action.targetFrame?.isMainFrame == true {
+                ExtensionRequestBlocking.revive(webView, url: action.request.url) {
+                    decisionHandler(Browser.staying(policy), preferences)
+                }
+            } else {
+                decisionHandler(Browser.staying(policy), preferences)
+            }
         }
     }
 
@@ -13459,6 +13478,18 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     @objc(_webView:getWindowFrameWithCompletionHandler:)
     func webView(_ webView: WKWebView, getWindowFrameWithCompletionHandler done: @escaping (CGRect) -> Void) {
         done(windowFrame(for: webView))
+    }
+
+    @available(macOS 15.4, *)
+    @objc(_webView:configurationForLocalInspector:)
+    func webView(_ webView: WKWebView, configurationForLocalInspector inspector: AnyObject) -> AnyObject {
+        ExtensionRequestBlocking.inspectorConfiguration(for: webView)
+    }
+
+    @available(macOS 15.4, *)
+    @objc(_webView:willCloseLocalInspector:)
+    func webView(_ webView: WKWebView, willCloseLocalInspector inspector: AnyObject) {
+        ExtensionRequestBlocking.willCloseInspector(inspector)
     }
 
     /// The window a page reads as its own: the one it is in, or, a tab's page
