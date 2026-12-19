@@ -33,15 +33,9 @@ final class DevMode: ObservableObject {
     /// Sites whose reloads skip the cache, until Search quits: a switch you
     /// flip while working, not a setting to find again weeks later.
     @Published private(set) var cacheOff: Set<String> = []
-    /// Each page's presses of the bar's reload arrow: a count, and when the
-    /// last one happened, so the turn still plays if reloading rebuilds the
-    /// bar, and only on the page that was clicked.
-    @Published private(set) var reloadSpins: [Tab.ID: Spin] = [:]
-
-    struct Spin {
-        var count: Int
-        var at: Date
-    }
+    /// When each page last pressed the bar's reload arrow, so its turn
+    /// still plays if reloading rebuilds the bar, and only on that page.
+    @Published private(set) var reloadSpins: [Tab.ID: Date] = [:]
 
     init(store: UserDefaults = Store.settings) {
         self.store = store
@@ -117,8 +111,7 @@ final class DevMode: ObservableObject {
 
     /// The bar's reload arrow on `tab` turns once more.
     func spinReload(_ tab: Tab.ID) {
-        let count = (reloadSpins[tab]?.count ?? 0) + 1
-        reloadSpins[tab] = Spin(count: count, at: Date())
+        reloadSpins[tab] = Date()
     }
 }
 
@@ -138,22 +131,15 @@ private enum DevTool: Hashable {
 /// The bar's own timings: quick off the mark, gliding to a stop, and none
 /// of it with Reduce Motion on.
 private enum DevMotion {
-    static var hover: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
+    static func ease(_ duration: Double) -> Animation? {
+        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: duration)
     }
 
-    static var tip: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
-    }
-
-    static var press: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12)
-    }
-
+    static var hover: Animation? { ease(0.16) }
+    static var tip: Animation? { ease(0.14) }
+    static var press: Animation? { ease(0.12) }
     /// One turn of the reload arrow, quick off the mark and easing into rest.
-    static var spin: Animation? {
-        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.45)
-    }
+    static var spin: Animation? { ease(0.45) }
 }
 
 /// The bar, over the page's bottom corner while its site is in Developer
@@ -182,7 +168,7 @@ struct DevBar: View {
     var body: some View {
         if mode.isOn(tab), let url = tab.pageAddress {
             let noCache = mode.skipsCache(url)
-            let spin = mode.reloadSpins[tab.id]
+            let spinAt = mode.reloadSpins[tab.id] ?? .distantPast
             HStack(spacing: 1) {
                 badge
                 address(url)
@@ -201,8 +187,7 @@ struct DevBar: View {
                 }
                 tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
                      detail: "Load once fresh from the server", keys: "view.reloadOrigin",
-                     spinCount: spin?.count ?? 0,
-                     spinAt: spin?.at ?? .distantPast) {
+                     spinAt: spinAt) {
                     mode.spinReload(tab.id)
                     tab.reload(fromOrigin: true)
                 }
@@ -318,14 +303,12 @@ struct DevBar: View {
         .accessibilityHint(copied ? "The full address is on the clipboard"
                                   : "Copy the full address to the clipboard")
         .onHover { inside in hover(.copy, inside) }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if tipShown && hot {
-                DevTipAnchor {
-                    DevTip(title: copied ? "Copied" : "Copy Address",
-                           detail: copied ? "The full address is on the clipboard"
-                                          : "Copy the full address to the clipboard")
-                }
-                .transition(.devTip)
+                DevTip(title: copied ? "Copied" : "Copy Address",
+                       detail: copied ? "The full address is on the clipboard"
+                                      : "Copy the full address to the clipboard")
+                    .transition(.devTip)
             }
         }
         .animation(DevMotion.hover, value: copied)
@@ -358,10 +341,10 @@ struct DevBar: View {
     private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
                       title: String, detail: String? = nil,
                       keys: String? = nil, on: Bool = false,
-                      spinCount: Int = 0, spinAt: Date = .distantPast,
+                      spinAt: Date = .distantPast,
                       danger: Bool = false, action: @escaping () -> Void) -> some View {
         DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
-                      keys: keys, on: on, spinCount: spinCount, spinAt: spinAt,
+                      keys: keys, on: on, spinAt: spinAt,
                       danger: danger, hovered: hoveredTool == kind,
                       tipShown: tipShown && hoveredTool == kind, action: action)
             .onHover { inside in hover(kind, inside) }
@@ -378,7 +361,6 @@ private struct DevToolButton: View {
     var detail: String? = nil
     var keys: String? = nil
     var on = false
-    var spinCount: Int = 0
     var spinAt: Date = .distantPast
     var danger = false
     var hovered = false
@@ -389,18 +371,16 @@ private struct DevToolButton: View {
         Button(action: action) {
             DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
                         foreground: foreground, fill: fill, shape: shape,
-                        spinCount: spinCount, spinAt: spinAt)
+                        spinAt: spinAt)
         }
         .buttonStyle(DevPress())
         .accessibilityLabel(title)
         .accessibilityHint(detail ?? "")
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if tipShown {
-                DevTipAnchor {
-                    DevTip(title: title, detail: detail,
-                           keys: keys.flatMap { ShortcutStore.shared.display($0) })
-                }
-                .transition(.devTip)
+                DevTip(title: title, detail: detail,
+                       keys: keys.flatMap { ShortcutStore.shared.display($0) })
+                    .transition(.devTip)
             }
         }
         .animation(DevMotion.hover, value: hovered)
@@ -409,13 +389,11 @@ private struct DevToolButton: View {
 
     /// Rounded squares like the other tools; the close button's trailing
     /// corners round further to nest inside the bar's capsule end.
-    private var shape: AnyShape {
-        if danger {
-            return AnyShape(UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7,
-                                                   bottomTrailingRadius: 12, topTrailingRadius: 12,
-                                                   style: .continuous))
-        }
-        return AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    private var shape: UnevenRoundedRectangle {
+        let trailing: CGFloat = danger ? 12 : 7
+        return UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7,
+                                      bottomTrailingRadius: trailing, topTrailingRadius: trailing,
+                                      style: .continuous)
     }
 
     private var foreground: Color {
@@ -485,8 +463,7 @@ private struct DevToolIcon: View {
     let on: Bool
     let foreground: Color
     let fill: Color
-    let shape: AnyShape
-    var spinCount: Int = 0
+    let shape: UnevenRoundedRectangle
     var spinAt: Date = .distantPast
     @State private var angle: Double = 0
 
@@ -502,27 +479,21 @@ private struct DevToolIcon: View {
             .background(fill, in: shape)
             .contentShape(shape)
             .animation(DevMotion.spin, value: angle)
-            .onAppear { followSpin() }
-            .onChange(of: spinCount) { _, _ in followSpin() }
+            .onAppear {
+                // A pulse just now, on a bar that has only just come back.
+                if Date().timeIntervalSince(spinAt) < 0.6 { turn() }
+            }
+            .onChange(of: spinAt) { _, _ in turn() }
     }
 
-    private func followSpin() {
-        guard spinCount > 0 else { return }
-        let target = Double(spinCount) * 360
-        // A pulse just now, on a bar that has only just come back: start a
-        // fresh turn next runloop, so the change is seen and animated.
-        if Date().timeIntervalSince(spinAt) < 0.6 {
-            let base = target - 360
-            if angle != base {
-                var quiet = Transaction()
-                quiet.disablesAnimations = true
-                withTransaction(quiet) { angle = base }
-            }
-            DispatchQueue.main.async {
-                if angle != target { angle = target }
-            }
-        } else if angle != target {
-            angle = target
+    private func turn() {
+        // -360 and 0 look alike, so the reset is unseen; the turn plays from
+        // there, and starting over next runloop lets SwiftUI see the change.
+        var quiet = Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) { angle = -360 }
+        DispatchQueue.main.async {
+            if angle != 0 { angle = 0 }
         }
     }
 }
@@ -542,40 +513,11 @@ private struct DevTip: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Palette.ground.opacity(0.10), lineWidth: 1))
             .shadow(color: .black.opacity(0.22), radius: 10, y: 3)
+            // 8 points clear above the 26-point control it belongs to.
+            .fixedSize()
+            .offset(y: -34)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-}
-
-private struct DevTipHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Holds a tooltip above its anchor, its bottom 8 points clear of the view
-/// it belongs to. The height is measured so it stays clear whatever it says;
-/// the starting value is a two-line tip, so the first frame is already right.
-private struct DevTipAnchor<Content: View>: View {
-    let content: Content
-    @State private var height: CGFloat = 42
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .fixedSize()
-            .background(GeometryReader { proxy in
-                Color.clear.preference(key: DevTipHeightKey.self, value: proxy.size.height)
-            })
-            .onPreferenceChange(DevTipHeightKey.self) { measured in
-                if abs(measured - height) > 0.5 { height = measured }
-            }
-            .offset(y: -(height + 8))
     }
 }
 
