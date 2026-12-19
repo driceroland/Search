@@ -19,6 +19,20 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("대한민국", "대한사회"))
     }
 
+    func testTypoAcrossTitleAndAddressKeepsWordBoundaries() {
+        let address = "https://example.org/notes/1234"
+        XCTAssertTrue(nearly("대한국민", "대한민국 기사 " + address))
+        XCTAssertTrue(nearly("대한국민", address + " " + "한대국민".decomposedStringWithCanonicalMapping))
+        XCTAssertFalse(nearly("대한국민", address + " x대한민국"))
+        XCTAssertTrue(nearly("école", "archive e\u{301}cloe " + address))
+        XCTAssertTrue(nearly("a한글날", address + " a한날글"))
+        XCTAssertTrue(nearly("여행ab", "여행ba " + address))
+        let query = ["대한국민", "notes"].map { Fuzzy.Word(Array($0.utf8)) }
+        XCTAssertEqual(Fuzzy.match(query, in: "대한국민 " + address), 1)
+        XCTAssertEqual(Fuzzy.match(query, in: "대한민국 " + address), 0)
+        XCTAssertNil(Fuzzy.match(query, in: "대한민국 기사"))
+    }
+
     func testASlipFindsTheWordItMeant() {
         XCTAssertTrue(nearly("githb", "GitHub"), "a letter left out")
         XCTAssertTrue(nearly("gihtub", "github.com"), "two letters swapped")

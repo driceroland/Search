@@ -694,9 +694,10 @@ final class History: ObservableObject {
             known(site, fit)
         }
 
-        // Room left: a typo (#762), fit 1. Slowest, so only then, from three letters.
-        guard best.count < limit, needle.count >= 3 else { return best.map(\.0) }
+        // Room left: a typo (#762), fit 1. Only words of four or more letters can slip.
+        guard best.count < limit, needle.count >= 4 else { return best.map(\.0) }
         let fuzzy = words.map(Fuzzy.Word.init)
+        guard fuzzy.contains(where: \.allowsTypo) else { return best.map(\.0) }
         for (key, text) in pageText {
             guard Fuzzy.match(fuzzy, in: text.findable) == 0, let visit = visits[key] else { continue }
             visited(visit, text, 1)
