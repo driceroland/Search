@@ -115,6 +115,27 @@ extension Browser {
     }
 }
 
+/// The tool whose tooltip the bar is showing, or about to.
+private enum DevTool: Hashable {
+    case inspector, reload, cache, copy, close
+}
+
+/// The bar's own timings: quick off the mark, gliding to a stop, and none
+/// of it with Reduce Motion on.
+private enum DevMotion {
+    static var hover: Animation? {
+        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
+    }
+
+    static var tip: Animation? {
+        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.14)
+    }
+
+    static var press: Animation? {
+        Motion.reduced ? nil : .timingCurve(0.23, 1, 0.32, 1, duration: 0.12)
+    }
+}
+
 /// The bar, over the page's bottom corner while its site is in Developer
 /// Mode: the whole address, then the tools.
 struct DevBar: View {
@@ -124,62 +145,382 @@ struct DevBar: View {
     /// For Settings' switch for local sites.
     @ObservedObject private var prefs = Shared.prefs
 
+    @State private var barHovered = false
+    @State private var hoveredTool: DevTool?
+    /// A tooltip has shown since the pointer came on the bar: the next one
+    /// comes at once, without the wait.
+    @State private var tipShown = false
+    @State private var copied = false
+
     var body: some View {
         if mode.isOn(tab), let url = tab.pageAddress {
             let noCache = mode.skipsCache(url)
-            HStack(spacing: 2) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                    .padding(.leading, 9)
-                    .padding(.trailing, 4)
-                    .help("Developer Mode")
-                // The whole address, selectable to copy a part of it.
-                Text(url.absoluteString)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: 420, alignment: .leading)
-                    .padding(.trailing, 6)
-                Divider().frame(height: 14)
-                tool("hammer", "Web Inspector", keys: "view.inspector") { browser.toggleWebInspector() }
-                tool("arrow.clockwise", "Reload Ignoring Cache", keys: "view.reloadOrigin") {
+            HStack(spacing: 1) {
+                badge
+                address(url)
+                Capsule()
+                    .fill(Palette.hairline)
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 4)
+                tool(.inspector, symbol: "hammer", title: "Web Inspector",
+                     detail: "Inspect elements, styles and scripts", keys: "view.inspector") {
+                    browser.toggleWebInspector()
+                }
+                tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
+                     detail: "Load once fresh from the server", keys: "view.reloadOrigin") {
                     tab.reload(fromOrigin: true)
                 }
-                tool(noCache ? "externaldrive.fill.badge.xmark" : "externaldrive.badge.xmark",
-                     noCache ? "Cache Off for This Site's Reloads — Turn On" : "Turn Cache Off for This Site's Reloads",
+                tool(.cache,
+                     symbol: "externaldrive.badge.xmark",
+                     activeSymbol: "externaldrive.fill.badge.xmark",
+                     title: noCache ? "Cache Off for This Site" : "Keep Cache Off",
+                     detail: noCache ? "Reloads skip the cache — turn it back on"
+                                     : "Skip the cache for this site's reloads",
                      on: noCache) {
                     mode.setSkipsCache(!noCache, for: url)
                 }
-                tool("xmark", "Turn Off Developer Mode for This Site", keys: "view.developerMode") {
+                tool(.close, symbol: "xmark", title: "Turn Off Developer Mode",
+                     detail: "Hide this bar for this site", keys: "view.developerMode",
+                     danger: true) {
                     mode.set(false, for: url, shy: tab.shy)
                 }
-                .padding(.trailing, 3)
             }
-            .frame(height: 26)
+            .padding(.horizontal, 4)
+            .frame(height: 34)
             .background(Palette.ground, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(barHovered ? Palette.faint.opacity(0.75) : Palette.hairline,
+                                            lineWidth: 1))
             .shadow(color: .black.opacity(0.08), radius: 12, y: 3)
             .padding(10)
+            .onHover { inside in
+                barHovered = inside
+                if !inside {
+                    withAnimation(DevMotion.tip) {
+                        hoveredTool = nil
+                        tipShown = false
+                    }
+                }
+            }
+            .animation(DevMotion.hover, value: barHovered)
             .transition(.opacity)
+            .task(id: hoveredTool) {
+                guard let tool = hoveredTool, !tipShown else { return }
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled, hoveredTool == tool else { return }
+                withAnimation(DevMotion.tip) { tipShown = true }
+            }
+            .task(id: copied) {
+                guard copied else { return }
+                try? await Task.sleep(for: .milliseconds(1400))
+                guard !Task.isCancelled else { return }
+                copied = false
+            }
         }
     }
 
-    private func tool(_ symbol: String, _ help: String, keys: String? = nil, on: Bool = false,
-                      action: @escaping () -> Void) -> some View {
-        let shown = keys.flatMap { ShortcutStore.shared.display($0) }.map { "\(help) (\($0))" } ?? help
-        return Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(on ? Palette.ink : Palette.muted)
-                .frame(width: 22, height: 22)
-                .background(on ? Palette.wash : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .contentShape(Rectangle())
+    private func hover(_ tool: DevTool, _ inside: Bool) {
+        if inside {
+            hoveredTool = tool
+        } else if hoveredTool == tool {
+            hoveredTool = nil
         }
-        .buttonStyle(.plain)
-        .help(shown)
-        .accessibilityLabel(help)
+    }
+
+    private var badge: some View {
+        Image(systemName: "chevron.left.forwardslash.chevron.right")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(Palette.muted)
+            .padding(.leading, 9)
+            .padding(.trailing, 4)
+    }
+
+    /// The address and its copy icon are one control: one hover state, and
+    /// a click anywhere on it copies the whole address.
+    private func address(_ url: URL) -> some View {
+        let hot = hoveredTool == .copy
+        return Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            copied = true
+        } label: {
+            HStack(spacing: 4) {
+                DevAddressFit(cap: 420) {
+                    Text(styledAddress(url.absoluteString))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(copied ? Palette.safe : hot ? Palette.ink : Palette.muted)
+                    .frame(width: 22, height: 26)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .frame(height: 26)
+            .padding(.leading, 6)
+            .padding(.trailing, 4)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(hot ? Palette.wash : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(DevPress(scale: 0.985))
+        .accessibilityLabel(copied ? "Copied" : "Copy address")
+        .accessibilityHint(copied ? "The full address is on the clipboard"
+                                  : "Copy the full address to the clipboard")
+        .onHover { inside in hover(.copy, inside) }
+        .overlay(alignment: .topTrailing) {
+            if tipShown && hot {
+                DevTipAnchor {
+                    DevTip(title: copied ? "Copied" : "Copy Address",
+                           detail: copied ? "The full address is on the clipboard"
+                                          : "Copy the full address to the clipboard")
+                }
+                .transition(.devTip)
+            }
+        }
+        .animation(DevMotion.hover, value: copied)
+    }
+
+    /// The address with its host in ink and the rest quieter, so the site
+    /// reads at a glance without losing the path.
+    private func styledAddress(_ raw: String) -> AttributedString {
+        var out = AttributedString()
+        func add(_ text: Substring, ink: Bool, weight: Font.Weight = .regular) {
+            guard !text.isEmpty else { return }
+            var part = AttributedString(String(text))
+            part.foregroundColor = ink ? Palette.ink : Palette.muted
+            part.font = .system(size: 11.5, weight: weight, design: .monospaced)
+            out += part
+        }
+        guard let sep = raw.range(of: "://") else {
+            add(raw[...], ink: true, weight: .medium)
+            return out
+        }
+        add(raw[..<sep.lowerBound], ink: false)
+        add(raw[sep.lowerBound..<sep.upperBound], ink: false)
+        let rest = raw[sep.upperBound...]
+        let end = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? rest.endIndex
+        add(rest[..<end], ink: true, weight: .medium)
+        add(rest[end...], ink: false)
+        return out
+    }
+
+    private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
+                      title: String, detail: String? = nil,
+                      keys: String? = nil, on: Bool = false,
+                      danger: Bool = false, action: @escaping () -> Void) -> some View {
+        DevToolButton(symbol: symbol, activeSymbol: activeSymbol, title: title, detail: detail,
+                      keys: keys, on: on, danger: danger, hovered: hoveredTool == kind,
+                      tipShown: tipShown && hoveredTool == kind, action: action)
+            .onHover { inside in hover(kind, inside) }
+    }
+}
+
+/// A tool on the Developer Mode bar: its icon lights up and takes a wash
+/// while the pointer is on it, gives a little under a press, and its
+/// tooltip says what it does above the bar.
+private struct DevToolButton: View {
+    let symbol: String
+    var activeSymbol: String? = nil
+    let title: String
+    var detail: String? = nil
+    var keys: String? = nil
+    var on = false
+    var danger = false
+    var hovered = false
+    var tipShown = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DevToolIcon(symbol: symbol, activeSymbol: activeSymbol, on: on,
+                        foreground: foreground, fill: fill, shape: shape)
+        }
+        .buttonStyle(DevPress())
+        .accessibilityLabel(title)
+        .accessibilityHint(detail ?? "")
+        .overlay(alignment: .topTrailing) {
+            if tipShown {
+                DevTipAnchor {
+                    DevTip(title: title, detail: detail,
+                           keys: keys.flatMap { ShortcutStore.shared.display($0) })
+                }
+                .transition(.devTip)
+            }
+        }
+        .animation(DevMotion.hover, value: hovered)
+        .animation(DevMotion.hover, value: on)
+    }
+
+    /// Rounded squares like the other tools; the close button's trailing
+    /// corners round further to nest inside the bar's capsule end.
+    private var shape: AnyShape {
+        if danger {
+            return AnyShape(UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 7,
+                                                   bottomTrailingRadius: 12, topTrailingRadius: 12,
+                                                   style: .continuous))
+        }
+        return AnyShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private var foreground: Color {
+        if danger { return Color(nsColor: .systemRed).opacity(hovered ? 1 : 0.85) }
+        if on { return Palette.ground }
+        return hovered ? Palette.ink : Palette.muted
+    }
+
+    /// On is a solid ink tile; off is clear until the pointer lights it.
+    private var fill: Color {
+        if on { return Palette.ink.opacity(hovered ? 0.88 : 1) }
+        if danger { return hovered ? Color(nsColor: .systemRed).opacity(0.14) : .clear }
+        return hovered ? Palette.wash : .clear
+    }
+}
+
+private extension AnyTransition {
+    /// A tooltip rises a hair out of the bar as it fades in, from the corner
+    /// of the thing it belongs to.
+    static var devTip: AnyTransition {
+        .opacity
+            .combined(with: .scale(scale: 0.96, anchor: .bottomTrailing))
+            .combined(with: .offset(y: 4))
+    }
+}
+
+/// The words of a tooltip: name and shortcut on one line, what it does
+/// under it.
+private struct DevTipContent: View {
+    let title: String
+    var detail: String? = nil
+    var keys: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Palette.ground)
+                    .lineLimit(1)
+                if let keys {
+                    Text(keys)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Palette.ground.opacity(0.86))
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(Palette.ground.opacity(0.16),
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+            }
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Palette.ground.opacity(0.68))
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+/// A tool's icon tile. The symbol's replace morph is paced to land with the
+/// tile's fill, so the black and the icon arrive together.
+private struct DevToolIcon: View {
+    let symbol: String
+    var activeSymbol: String? = nil
+    let on: Bool
+    let foreground: Color
+    let fill: Color
+    let shape: AnyShape
+
+    var body: some View {
+        Image(systemName: on ? activeSymbol ?? symbol : symbol)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(foreground)
+            .frame(width: 26, height: 26)
+            // The replace morph runs at twice its default pace so the glyph
+            // and the tile's fill, on DevMotion.hover, land together.
+            .contentTransition(.symbolEffect(.replace, options: .speed(2)))
+            .background(fill, in: shape)
+            .contentShape(shape)
+    }
+}
+
+/// A tooltip above the bar: the tool's name, what it does, and its shortcut
+/// as a keycap, on the ink of the interface turned inside out.
+private struct DevTip: View {
+    let title: String
+    var detail: String? = nil
+    var keys: String? = nil
+
+    var body: some View {
+        DevTipContent(title: title, detail: detail, keys: keys)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Palette.ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Palette.ground.opacity(0.10), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 10, y: 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct DevTipHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// Holds a tooltip above its anchor, its bottom 8 points clear of the view
+/// it belongs to. The height is measured so it stays clear whatever it says;
+/// the starting value is a two-line tip, so the first frame is already right.
+private struct DevTipAnchor<Content: View>: View {
+    let content: Content
+    @State private var height: CGFloat = 42
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .fixedSize()
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: DevTipHeightKey.self, value: proxy.size.height)
+            })
+            .onPreferenceChange(DevTipHeightKey.self) { measured in
+                if abs(measured - height) > 0.5 { height = measured }
+            }
+            .offset(y: -(height + 8))
+    }
+}
+
+/// A tool gives a little while pressed, like the app's other controls.
+private struct DevPress: ButtonStyle {
+    var scale: CGFloat = 0.92
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(DevMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// Lays the address out at its natural width but never wider than `cap`, so
+/// a short URL leaves the copy button beside it and a long one truncates.
+private struct DevAddressFit: Layout {
+    var cap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let ideal = text.sizeThatFits(.unspecified)
+        let width = min(ideal.width, min(cap, proposal.width ?? cap))
+        let measured = text.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width, height: measured.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
