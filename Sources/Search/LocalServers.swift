@@ -197,21 +197,40 @@ final class LocalServers: NSObject, WKURLSchemeHandler {
 
     // MARK: - CORS's preflight
 
-    /// What the browser says itself, or any page may without asking.
+    /// What only the browser says itself: a page can't set these.
     nonisolated private static let plain: Set<String> = [
-        "accept", "accept-language", "content-language", "accept-encoding", "user-agent", "origin", "referer", "host",
-        "connection", "content-length", "cache-control", "pragma", "priority",
+        "accept-encoding", "user-agent", "origin", "referer", "host", "connection", "content-length",
     ]
+
+    /// Whether a header a page may set goes without asking: Fetch's
+    /// CORS-safelisted request-headers, values included, and the cache and
+    /// priority values the browser adds itself (a page writing others asks).
+    nonisolated static func safe(_ name: String, _ value: String) -> Bool {
+        guard value.utf8.count <= 128 else { return false }
+        let unsafe = value.unicodeScalars.contains { c in
+            (c.value < 0x20 && c != "\t") || c.value == 0x7F || "\"():<>?@[\\]{}".unicodeScalars.contains(c)
+        }
+        let words = value.unicodeScalars.allSatisfy { c in
+            c.isASCII && (CharacterSet.alphanumerics.contains(c) || " *,-.;=".unicodeScalars.contains(c))
+        }
+        switch name {
+        case "accept": return !unsafe
+        case "accept-language", "content-language": return words
+        case "content-type":
+            let type = value.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+            return !unsafe && ["text/plain", "multipart/form-data", "application/x-www-form-urlencoded"].contains(type)
+        case "cache-control": return ["no-cache", "max-age=0"].contains(value.lowercased())
+        case "pragma": return value.lowercased() == "no-cache"
+        case "priority": return value.range(of: #"^u=[0-7](, ?i)?$|^i$"#, options: .regularExpression) != nil
+        default: return false
+        }
+    }
 
     /// The headers a server has to agree to first, in lower case, sorted.
     nonisolated static func asked(_ request: URLRequest) -> [String] {
         (request.allHTTPHeaderFields ?? [:]).compactMap { name, value in
             let name = name.lowercased()
-            if plain.contains(name) || name.hasPrefix("sec-") { return nil }
-            if name == "content-type" {
-                let type = value.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
-                if ["text/plain", "multipart/form-data", "application/x-www-form-urlencoded"].contains(type) { return nil }
-            }
+            if plain.contains(name) || name.hasPrefix("sec-") || safe(name, value) { return nil }
             return name
         }.sorted()
     }

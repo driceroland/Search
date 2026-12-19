@@ -18,7 +18,11 @@ final class LocalServersTests: XCTestCase {
         XCTAssertEqual(LocalServers.target(URL(string: "search-local://[::1]:2024/")!)?.absoluteString, "http://[::1]:2024/")
         XCTAssertNotNil(LocalServers.target(URL(string: "search-local://localhost:2024/")!))
         for other in ["search-local://example.com/", "search-local://192.168.1.1/", "search-local://127.0.0.1.example.com/",
-                      "search-local://app.test/", "search-local://me:pw@localhost/", "http://localhost/"] {
+                      "search-local://app.test/", "search-local://me:pw@localhost/", "http://localhost/",
+                      "search-local://0.0.0.0/", "search-local://[::ffff:127.0.0.1]/", "search-local://2130706433/",
+                      "search-local://0177.0.0.1/", "search-local://0x7f.0.0.1/", "search-local://127.1/",
+                      "search-local://localhost./", "search-local://127.0.0.1./", "search-local://127.0.0.256/",
+                      "search-local://localhost.example.com/", "search-local://127.0.0.1%2Eexample.com/"] {
             XCTAssertNil(LocalServers.target(URL(string: other)!), other)
         }
     }
@@ -49,6 +53,23 @@ final class LocalServersTests: XCTestCase {
         XCTAssertEqual(ask?.value(forHTTPHeaderField: "Access-Control-Request-Method"), "POST")
         XCTAssertEqual(ask?.value(forHTTPHeaderField: "Access-Control-Request-Headers"), "content-type,x-auth")
         XCTAssertNil(ask?.value(forHTTPHeaderField: "X-Auth"), "its value waits for the answer")
+    }
+
+    /// Fetch's safelist, values included: a page writing its own Accept,
+    /// Cache-Control or Priority beyond what the browser sends asks first.
+    func testSafelistedHeadersByValue() {
+        XCTAssertNil(LocalServers.preflight(for: request("GET", [
+            "Accept": "text/event-stream", "Accept-Language": "en-GB,en;q=0.9", "Content-Language": "de",
+            "Cache-Control": "no-cache", "Pragma": "no-cache", "Priority": "u=3, i",
+        ])))
+        XCTAssertNil(LocalServers.preflight(for: request("GET", ["Cache-Control": "max-age=0"])))
+        for (name, value) in [("Accept", "text/html(evil)"), ("Accept", String(repeating: "a", count: 129)),
+                              ("Accept-Language", "en/US"), ("Content-Language", "de\u{e9}"),
+                              ("Content-Type", "text/plain; x=\"y\""), ("Cache-Control", "max-age=60"),
+                              ("Pragma", "x"), ("Priority", "u=9"), ("Range", "bytes=0-1")] {
+            XCTAssertEqual(LocalServers.preflight(for: request("GET", [name: value]))?
+                .value(forHTTPHeaderField: "Access-Control-Request-Headers"), name.lowercased(), "\(name): \(value)")
+        }
     }
 
     func testTheServersAnswer() {

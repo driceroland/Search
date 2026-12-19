@@ -142,6 +142,19 @@ def run(port):
     out = js(tab, "return await (await fetch('https://example.com/')).status")
     check("an ordinary fetch is left alone", out == 200, out)
 
+    # A frame without the site's origin, writing the scheme by hand: a
+    # sandboxed one says Origin: null, and is refused before the server.
+    seen.clear()
+    frame = ("return await new Promise(y=>{const f=document.createElement('iframe'); f.sandbox='allow-scripts';"
+             " f.srcdoc=\"<script>fetch('search-local://127.0.0.1:PORT/info').then(r=>r.text())"
+             ".then(t=>parent.postMessage('read '+t,'*'),e=>parent.postMessage('ERR '+e.message,'*'))<\\/script>\";"
+             " addEventListener('message',m=>y(m.data),{once:true}); document.body.appendChild(f);"
+             " setTimeout(()=>y('ERR timeout'),5000)})").replace("PORT", str(port))
+    out = js(tab, frame)
+    check("a sandboxed frame on the site is refused", str(out).startswith("ERR") and not seen, (out, seen))
+    out = js(tab, f"return (await fetch('search-local://127.0.0.1:{port}/info', {{mode:'no-cors'}})).type")
+    check("… and so is a request without an Origin", not seen, (out, seen))
+
     sv.cmd({"do": "devmode", "id": tab, "reach": False})
     seen.clear()
     out = js(tab, get)
