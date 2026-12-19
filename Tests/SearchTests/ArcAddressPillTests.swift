@@ -22,6 +22,16 @@ final class ArcAddressPillTests: XCTestCase {
         XCTAssertEqual(AddressLine.look(siteOnly: false, arc: false, inColumn: true), .full)
     }
 
+    /// A long host in a narrow column keeps its end, the part that says
+    /// whose site it is: never "paypal.com…" for paypal.com.evil.example.
+    func testTheSiteAloneIsCutAtItsStart() {
+        XCTAssertEqual(AddressLine.truncation(siteOnly: true), .head)
+        XCTAssertEqual(AddressLine.truncation(siteOnly: false), .middle)
+        let host = URL(string: "https://paypal.com.secure-account-login.evil.example/signin")!
+        XCTAssertEqual(Address.displayed(host, siteOnly: true), "paypal.com.secure-account-login.evil.example",
+                       "the site alone is the host, whose end is the registrable domain")
+    }
+
     func testTheArcSwitchLeavesShowOnlyTheSiteAsItWas() {
         let prefs = Preferences()
         let saved = (prefs.arcSidebar, prefs.siteOnlyAddress)

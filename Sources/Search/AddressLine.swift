@@ -88,6 +88,13 @@ struct AddressLine: View {
         return arc && inColumn ? .pill : .centred
     }
 
+    /// Where the words are cut when they don't fit. The site alone (Show
+    /// only the site, Arc's pill) loses its start, never its end: the end is
+    /// the part that says whose site it is, so in a narrow column
+    /// paypal.com.evil.example reads "…evil.example", never "paypal.com…".
+    /// A whole address keeps its middle cut.
+    static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
+
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = tab ?? browser.active {
@@ -160,7 +167,7 @@ struct AddressLine: View {
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
                 .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(AddressLine.truncation(siteOnly: bare))
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
                 .background {
                     if Store.testing {
