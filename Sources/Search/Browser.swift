@@ -7734,7 +7734,10 @@ final class Browser: NSObject, ObservableObject {
 
     /// Put a tab in another space. If its store changes, ask only when the
     /// page has unsaved form entries; the new view then opens in that space.
-    func move(_ tab: Tab, toSpace id: UUID, then: (() -> Void)? = nil) {
+    /// The page in front, moved on its own, takes the window with it so it
+    /// stays on screen in its new space; a background tab, or one carried
+    /// between the panels (SpacesSpread.swift, `follow` false), goes quietly.
+    func move(_ tab: Tab, toSpace id: UUID, follow: Bool = true, then: (() -> Void)? = nil) {
         guard prefs.usesSpaces, id != spaceID,
               spaces.contains(where: { $0.id == id }),
               tabs.contains(where: { $0.id == tab.id }), !tab.bench,
@@ -7742,7 +7745,12 @@ final class Browser: NSObject, ObservableObject {
         else { return }
 
         let complete: () -> Void = { [weak self, weak tab] in
-            guard let self, let tab, self.finishMove(tab, toSpace: id) else { return }
+            guard let self, let tab else { return }
+            // A page of a split stays behind with its partner, as it always
+            // has; one on its own is still the page on screen after the move.
+            let front = follow && self.activeID == tab.id && self.split(for: tab) == nil
+            guard self.finishMove(tab, toSpace: id, front: front) else { return }
+            if front { self.switchSpace(to: id) }
             then?()
         }
         guard !tab.shy, tab.store !== Spaces.store(for: id) else {
@@ -7943,12 +7951,12 @@ final class Browser: NSObject, ObservableObject {
     /// reopening with the other's sign-ins where they differ, as Move to
     /// Space reopens it, and asking first only when the page has unsaved
     /// form entries. Not a pin: a pin is its space's, in its pins' list.
-    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, then: (() -> Void)? = nil) {
+    func move(_ tab: Tab, from source: UUID, toSpace target: UUID, follow: Bool = true, then: (() -> Void)? = nil) {
         guard prefs.usesSpaces, !privateWindow, source != target, tab.pin == nil, !tab.everywhere, !tab.bench,
               spaces.contains(where: { $0.id == target }),
               tab.address.flatMap({ Browser.extensionHost(of: $0) }) == nil
         else { return }
-        if source == spaceID { return move(tab, toSpace: target, then: then) }
+        if source == spaceID { return move(tab, toSpace: target, follow: follow, then: then) }
         guard parked[source]?.tabs.contains(where: { $0.id == tab.id }) == true,
               let destination = spaces.first(where: { $0.id == target }) else { return }
         let complete: () -> Void = { [weak self, weak tab] in
@@ -8116,7 +8124,7 @@ final class Browser: NSObject, ObservableObject {
 
     @discardableResult
     private func finishMove(_ tab: Tab, toSpace id: UUID, group: TabGroup? = nil, quietly: Bool = false,
-                            spacesOff: Bool = false, keepingFolder: Bool = false) -> Bool {
+                            spacesOff: Bool = false, keepingFolder: Bool = false, front: Bool = false) -> Bool {
         guard prefs.usesSpaces || spacesOff, !privateWindow, id != spaceID,
               let destination = spaces.first(where: { $0.id == id }),
               let index = tabs.firstIndex(where: { $0.id == tab.id })
@@ -8169,7 +8177,7 @@ final class Browser: NSObject, ObservableObject {
         let pins = row.tabs.firstIndex { $0.pin == nil } ?? row.tabs.count
         let place = tab.pin == nil ? row.tabs.count : (tab.listed ? pins : squares)
         row.tabs.insert(tab, at: place)
-        if row.active == nil { row.active = tab.id }
+        if row.active == nil || front { row.active = tab.id }
         parked[id] = row
 
         guard !quietly else { return true }
