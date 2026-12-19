@@ -93,4 +93,30 @@ final class DevModeTests: XCTestCase {
         XCTAssertEqual(ShortcutStore.shared.display("view.developerMode"), "⌥⇧⌘I")
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "developer.local" })
     }
+
+    /// The bar's address: the host it emphasises is the one the address
+    /// really goes to, whole, and the three pieces are the copied address.
+    func testBarAddressHost() {
+        func parts(_ raw: String) -> DevAddress { DevAddress(URL(string: raw)!) }
+        XCTAssertEqual(parts("https://paypal.com.evil.example/login?next=/#x"),
+                       DevAddress(lead: "https://", host: "paypal.com.evil.example", rest: "/login?next=/#x"))
+        // A name before an @ is not the site.
+        XCTAssertEqual(parts("https://paypal.com@evil.example/"),
+                       DevAddress(lead: "https://paypal.com@", host: "evil.example", rest: "/"))
+        XCTAssertEqual(parts("https://user:pw@evil.example:8443/a").host, "evil.example:8443")
+        XCTAssertEqual(parts("http://localhost:5173").host, "localhost:5173")
+        XCTAssertEqual(parts("http://localhost:5173"),
+                       DevAddress(lead: "http://", host: "localhost:5173", rest: ""))
+        XCTAssertEqual(parts("http://[::1]:8080/a").host, "[::1]:8080")
+        XCTAssertEqual(parts("http://[::1]/a").host, "[::1]")
+        // An IDN stays as WebKit has it, punycode, never prettified here.
+        XCTAssertEqual(parts("https://xn--pypal-4ve.com/").host, "xn--pypal-4ve.com")
+        XCTAssertEqual(parts("https://shop.test?q=a/b").host, "shop.test")
+        for raw in ["https://paypal.com.evil.example/login?next=/#x", "https://a:b@c.example:1/d?e#f",
+                    "http://[::1]:8080/a", "https://xn--pypal-4ve.com/", "http://localhost:5173",
+                    "https://example.com/" + String(repeating: "long/", count: 80)] {
+            let url = URL(string: raw)!
+            XCTAssertEqual(DevAddress(url).joined, url.absoluteString, raw)
+        }
+    }
 }

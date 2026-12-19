@@ -160,8 +160,11 @@ final class DevMode: ObservableObject {
 
     /// The bar's reload arrow on `tab` turns once more.
     func spinReload(_ tab: Tab.ID) {
+        let now = Date()
         let count = (reloadSpins[tab]?.count ?? 0) + 1
-        reloadSpins[tab] = Spin(count: count, at: Date())
+        // Turns long finished are forgotten, so closed tabs leave nothing.
+        reloadSpins = reloadSpins.filter { now.timeIntervalSince($0.value.at) < 5 }
+        reloadSpins[tab] = Spin(count: count, at: now)
     }
 }
 
@@ -223,7 +226,9 @@ struct DevBar: View {
     @State private var inspectorHoldUntil = Date.distantPast
 
     var body: some View {
-        if mode.isOn(tab), let url = tab.pageAddress {
+        // The page that is on screen, never one only on its way: the bar
+        // shows and copies the address of what the tab actually holds.
+        if let url = tab.restAddress, mode.isOn(url, shy: tab.shy) {
             let noCache = mode.skipsCache(url)
             let spin = mode.reloadSpins[tab.id]
             HStack(spacing: 1) {
@@ -306,7 +311,10 @@ struct DevBar: View {
                     if Date() >= inspectorHoldUntil, open != inspectorOpen {
                         inspectorOpen = open
                     }
-                    try? await Task.sleep(for: .milliseconds(60))
+                    // Quick right after a click, while WebKit opens or
+                    // closes it; at rest a look a second, not a busy loop.
+                    let settling = Date() < inspectorHoldUntil.addingTimeInterval(1)
+                    try? await Task.sleep(for: .milliseconds(settling ? 100 : 1000))
                 }
             }
         }
@@ -338,11 +346,7 @@ struct DevBar: View {
             copied = true
         } label: {
             HStack(spacing: 4) {
-                DevAddressFit(cap: 420) {
-                    Text(styledAddress(url.absoluteString))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
+                DevAddressFit(cap: 420) { DevAddressText(url: url) }
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(copied ? Palette.safe : hot ? Palette.ink : Palette.muted)
@@ -372,30 +376,6 @@ struct DevBar: View {
             }
         }
         .animation(DevMotion.hover, value: copied)
-    }
-
-    /// The address with its host in ink and the rest quieter, so the site
-    /// reads at a glance without losing the path.
-    private func styledAddress(_ raw: String) -> AttributedString {
-        var out = AttributedString()
-        func add(_ text: Substring, ink: Bool, weight: Font.Weight = .regular) {
-            guard !text.isEmpty else { return }
-            var part = AttributedString(String(text))
-            part.foregroundColor = ink ? Palette.ink : Palette.muted
-            part.font = .system(size: 11.5, weight: weight, design: .monospaced)
-            out += part
-        }
-        guard let sep = raw.range(of: "://") else {
-            add(raw[...], ink: true, weight: .medium)
-            return out
-        }
-        add(raw[..<sep.lowerBound], ink: false)
-        add(raw[sep.lowerBound..<sep.upperBound], ink: false)
-        let rest = raw[sep.upperBound...]
-        let end = rest.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? rest.endIndex
-        add(rest[..<end], ink: true, weight: .medium)
-        add(rest[end...], ink: false)
-        return out
     }
 
     private func tool(_ kind: DevTool, symbol: String, activeSymbol: String? = nil,
@@ -650,4 +630,81 @@ private struct DevAddressFit: Layout {
         subviews.first?.place(at: bounds.origin,
                               proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
+}
+
+/// The bar's address text.
+struct DevAddressText: View {
+    let url: URL
+
+    // The address with its host in ink and the rest quieter, so the site
+    // reads at a glance without losing the path. Space runs out from the
+    // path first; a host too long for the bar loses its start, never its
+    // end, so paypal.com.evil.example can never read as paypal.com.
+    var body: some View {
+        let parts = DevAddress(url)
+        func piece(_ text: String, ink: Bool) -> Text {
+            Text(text)
+                .font(.system(size: 11.5, weight: ink ? .medium : .regular, design: .monospaced))
+                .foregroundColor(ink ? Palette.ink : Palette.muted)
+        }
+        return HStack(spacing: 0) {
+            if !parts.lead.isEmpty {
+                piece(parts.lead, ink: false)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+            }
+            piece(parts.host, ink: true)
+                .lineLimit(1)
+                .truncationMode(.head)
+                .layoutPriority(2)
+            if !parts.rest.isEmpty {
+                piece(parts.rest, ink: false)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue(url.absoluteString)
+    }
+}
+
+/// An address cut for the Developer Mode bar: everything before the host,
+/// the host itself (with its port), and everything after it. The three put
+/// back together are the address exactly as it is copied. The host is the
+/// one the address really goes to: a name before an @ is shown quietly, in
+/// `lead`, never as the site.
+struct DevAddress: Equatable {
+    var lead: String
+    var host: String
+    var rest: String
+
+    init(lead: String, host: String, rest: String) {
+        self.lead = lead
+        self.host = host
+        self.rest = rest
+    }
+
+    init(_ url: URL) {
+        let raw = url.absoluteString
+        guard let parts = URLComponents(string: raw), parts.string == raw,
+              let host = parts.rangeOfHost, !host.isEmpty, let whole = parts.string
+        else {
+            self.init(lead: "", host: raw, rest: "")
+            return
+        }
+        let end = parts.rangeOfPort?.upperBound ?? host.upperBound
+        // The brackets of an IPv6 host sit just outside its range.
+        var start = host.lowerBound, stop = end
+        if start > whole.startIndex, whole[whole.index(before: start)] == "[" {
+            start = whole.index(before: start)
+        }
+        if parts.rangeOfPort == nil, stop < whole.endIndex, whole[stop] == "]" {
+            stop = whole.index(after: stop)
+        }
+        self.init(lead: String(whole[..<start]), host: String(whole[start..<stop]),
+                  rest: String(whole[stop...]))
+    }
+
+    var joined: String { lead + host + rest }
 }
