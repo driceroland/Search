@@ -144,6 +144,7 @@ enum Web {
         }
         HTTPSFirst.apply(to: config)
         if Store.testing, !Store.measuring { config.preferences.inactiveSchedulingPolicy = .none }
+        systemAndWebFonts(config.preferences)
         inspector(config.preferences)
         backspaceStays(config.preferences)
         tabLinks(config.preferences)
@@ -227,6 +228,15 @@ enum Web {
     @MainActor static func inspectable(_ web: WKWebView) {
         if #available(macOS 13.3, *) { web.isInspectable = true }
         inspector(web.configuration.preferences)
+    }
+
+    /// Keep sites from seeing user-installed fonts. This also avoids
+    /// missing canvas glyphs in WebKit's local font fallback (#2497).
+    static func systemAndWebFonts(_ preferences: WKPreferences) {
+        let set = NSSelectorFromString("_setShouldAllowUserInstalledFonts:")
+        guard preferences.responds(to: set), let method = preferences.method(for: set) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Setter.self)(preferences, set, false)
     }
 
     static func inspector(_ preferences: WKPreferences, on: Bool = true) {
@@ -1706,6 +1716,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Here rather than in Web.configuration: a tab's configuration is
         // made with the tab, often long before its page, and a site or an
         // extension can hand over one of its own.
+        Web.systemAndWebFonts(configuration.preferences)
         FrameRate.apply(to: configuration.preferences)
         ClickIDs.apply(to: configuration.preferences, shy: shy)
         // Born at the size pages last had in a window, not at none: WebKit's
