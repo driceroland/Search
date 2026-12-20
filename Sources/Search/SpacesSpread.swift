@@ -849,15 +849,17 @@ private struct TrayButton: View {
             .foregroundStyle(on || hovering ? Palette.ink : Palette.ink.opacity(0.65))
             .frame(width: SpreadTray.width - 16, height: 56)
             .background {
-                // Picked: a white card at 75% on the tray's grey, edged in
+                // Picked: a white card at 50% on the tray's grey, edged in
                 // light grey, as a segmented control's chosen segment; it
-                // fades in over 100ms as the place is picked. Hovered, a wash.
+                // fades in over 100ms as the place is picked. Hovered, a
+                // wash at 75%, fading in over 100ms too.
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Palette.hover)
-                        .opacity(hovering && !on ? 1 : 0)
+                        .opacity(hovering && !on ? 0.75 : 0)
+                        .animation(Motion.timed(.easeOut(duration: 0.1)), value: hovering)
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Palette.ground.opacity(0.75))
+                        .fill(Palette.ground.opacity(0.5))
                         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color(white: 0.84), lineWidth: 1))
                         .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
