@@ -2029,19 +2029,23 @@ struct SideBar: View {
     /// Half a room made a dozen at once, ~140 ms at 400 tabs.
     static func windowStep(_ room: CGFloat) -> CGFloat { room / CGFloat(stepsPerRoom) }
 
-    /// Keep the rows just crossed for the return trip. Grow only into bands
-    /// already visited, and let the far end go after one room of travel.
-    static func windowBands(at step: Int, previous: ClosedRange<Int>?) -> ClosedRange<Int> {
-        guard let previous else { return step...step }
-        if previous.contains(step) { return previous }
-        if step == previous.lowerBound - 1 {
-            return step...min(previous.upperBound, step + stepsPerRoom)
+    /// One window for both directions. The extra room lets the scroll
+    /// reverse without remaking the same groups. Move only the edge the
+    /// scroll reaches, and keep a single step ahead of either edge.
+    static func drawingWindow(at top: Int, previous: Range<Int>?) -> Range<Int> {
+        // The top is rounded down, so the bottom can be in the next step.
+        let needed = (top - 1)..<(top + stepsPerRoom + 2)
+        // A non-adjacent jump starts with just the destination.
+        guard let previous, needed.lowerBound >= previous.lowerBound - 1,
+              needed.upperBound <= previous.upperBound + 1 else { return needed }
+        let capacity = needed.count + stepsPerRoom
+        if needed.lowerBound < previous.lowerBound {
+            return needed.lowerBound..<min(previous.upperBound, needed.lowerBound + capacity)
         }
-        if step == previous.upperBound + 1 {
-            return max(previous.lowerBound, step - stepsPerRoom)...step
+        if needed.upperBound > previous.upperBound {
+            return max(previous.lowerBound, needed.upperBound - capacity)..<needed.upperBound
         }
-        // A jump to a distant tab need not make the rows on the way.
-        return step...step
+        return previous
     }
 
     private var loose: some View {
@@ -2102,7 +2106,7 @@ struct SideBar: View {
         let whole: Bool
         let room: Room
         @ViewBuilder let unit: (ColumnPlan.Unit) -> Unit
-        @State private var band: (space: UUID, at: ClosedRange<Int>)?
+        @State private var band: (space: UUID, at: Range<Int>)?
 
         private func shown() -> [ColumnPlan.Unit] {
             guard !whole else { return plan.units }
@@ -2115,11 +2119,11 @@ struct SideBar: View {
             // a space came in), so only that tab's neighbours until the scroll
             // says where it is.
             if let band, band.space == space {
-                let start = CGFloat(band.at.lowerBound) * step - room / 2
-                let end = CGFloat(band.at.upperBound) * step + room * 3 / 2 + step
+                let start = CGFloat(band.at.lowerBound) * step
+                let end = CGFloat(band.at.upperBound) * step
                 ranges.append((start, end))
             } else if active == nil {
-                ranges.append((-room / 2, room * 3 / 2 + step))
+                ranges.append((0, room + 2 * step))
             }
             if let active { ranges.append((active.minY - room, active.maxY + room)) }
             return plan.units.filter { unit in
@@ -2143,7 +2147,7 @@ struct SideBar: View {
             .onGeometryChange(for: CGFloat.self, of: { -$0.frame(in: .named("scroll")).minY }) { [room, space] top in
                 let now = Int((top / SideBar.windowStep(SideBar.windowRoom(room.height))).rounded(.down))
                 let previous = band?.space == space ? band?.at : nil
-                let next = SideBar.windowBands(at: now, previous: previous)
+                let next = SideBar.drawingWindow(at: now, previous: previous)
                 if next != previous { band = (space, next) }
             }
         }
