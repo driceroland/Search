@@ -13,9 +13,10 @@ import SwiftUI
 // - recording (an extension, RecordingIndicator): a red dot in the top
 //   corner;
 // - the page's host, on every tile, and private: in the tooltip;
-// - the close cross, on the tab you're on only, in its top-leading corner
-//   and only once the pointer has stayed a moment (crossDwell): passing
-//   over a 32 pt tile, or clicking it for the address, must not close it.
+// - the close cross, on the tab you're on only (on any tab but a pin with
+//   Close button on every tab, #2364), in its top-leading corner and only
+//   once the pointer has stayed a moment (crossDwell): passing over a 32 pt
+//   tile, clicking it for the address or picking it must not close it.
 // A pair (Split View) is one tile with both marks, one over the other; a
 // group is a short heading with the group's first letter, its tiles held by
 // a thin bracket.
@@ -427,12 +428,17 @@ struct IconTile: View {
     /// In the opened pill, while that look is asked for: off, the tile
     /// keeps its own ground and corner controls.
     private var pilled: Bool { inPill && prefs.openedIconPills }
-    private var closable: Bool { interactive && live && tab.pin == nil && !pilled }
+    /// The tab you're on; any tab's with Close button on every tab
+    /// (#2364): a press on a tile's cross is the cross's alone (CloseClick),
+    /// so a tile behind closes from its corner without being picked first.
+    private var closable: Bool { interactive && (live || prefs.iconCrossOnEvery) && tab.pin == nil && !pilled }
     private var crossShows: Bool { closable && dwelled && (hovering || overCross) }
     /// Close button in the middle of the icon (#1972): the tab you're on
     /// trades its mark for a big × the moment the pointer is over it, and a
     /// click there closes it, as before idea 1312. Off unless turned on.
-    private var middle: Bool { prefs.iconCrossInMiddle }
+    /// Only the tab you're on: a click in the middle of another picks it,
+    /// and that tile keeps its corner cross.
+    private var middle: Bool { prefs.iconCrossInMiddle && live }
     /// Whether resting on it shows its page's card (PinPreview.swift): a
     /// pin's, or any tab's with Preview every tab on hover on (#2057).
     private var glances: Bool { prefs.pinPreviews && (tab.pin != nil || prefs.tabPreviews) }

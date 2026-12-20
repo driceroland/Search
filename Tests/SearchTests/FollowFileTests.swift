@@ -45,6 +45,8 @@ final class FollowFileTests: XCTestCase {
             "foldStaysPut",
             // Icons only: the close button in the middle of the tile (#1972).
             "iconCrossInMiddle",
+            // Icons only: the close button on every tab (#2364).
+            "iconCrossOnEvery",
             // The column turned by ⌘S rather than chosen, undone when the
             // switch goes off (#1882).
             "iconsTurnedByFold",
