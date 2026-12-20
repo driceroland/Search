@@ -415,7 +415,10 @@ final class SharedPinLandingTests: XCTestCase {
         prefs.pinsSameTab = reuse
         let first = browser.spaceID
         let spaces = Set(browser.spaces.map(\.id))
-        let pin = try XCTUnwrap(browser.active)
+        // A tab in no Split View: the window may open with pages another
+        // suite left side by side, and a page of one is pinned and kept in
+        // every space with the rest of its split (#2663).
+        let pin = browser.newTab()
         pin.setAddressOptimistically(home)
         browser.pin(pin)
         browser.shareEverywhere(pin)

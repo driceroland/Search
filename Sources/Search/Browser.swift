@@ -4994,7 +4994,10 @@ final class Browser: NSObject, ObservableObject {
                           folder: tab.listed && !tab.everywhere ? tab.pinFolder : nil,
                           pair: pinnedPair(of: tab)?.id, titled: tab.pinTitle == nil ? nil : true,
                           shape: pinnedPair(of: tab).flatMap { pair in
-                              pair.left == tab.id && !pair.isFlat
+                              // One kept in every space has its sizes too,
+                              // side by side or not: every space makes it
+                              // from the pins (#2663).
+                              pair.left == tab.id && (!pair.isFlat || tab.everywhere)
                                   ? PairShape(axis: pair.axis, lanes: pair.lanes, sizes: pair.sizes, across: pair.across) : nil
                           })
         }
@@ -5027,14 +5030,54 @@ final class Browser: NSObject, ObservableObject {
             guard let id = def.pair, seen.insert(id).inserted else { continue }
             let members = defs.filter { $0.pair == id }.compactMap { member in row.first { $0.pinID == member.id } }
             let shape = defs.first { $0.pair == id && $0.shape != nil }?.shape
-            let pair = TabSplit(id: id, tabs: members.map(\.id), axis: shape?.axis ?? .horizontal,
+            var pair = TabSplit(id: id, tabs: members.map(\.id), axis: shape?.axis ?? .horizontal,
                                 sizes: shape?.sizes, lanes: shape?.lanes, across: shape?.across)
+            // One every space shows has its shares as pins.json has them:
+            // written from a split already made, three or four can move by a
+            // hair when clamped again (TabSplit.clamp), and the spaces wrote
+            // them back and forth at every visit (#2663). Only shares the
+            // clamp keeps, to a hair; any others are clamped as ever.
+            if let shape, members.allSatisfy(\.everywhere), pair.axis == shape.axis, pair.lanes == shape.lanes,
+               Browser.alike(pair.sizes, shape.sizes), Browser.alike(pair.across, shape.across) {
+                pair.sizes = shape.sizes
+                pair.across = shape.across
+            }
             guard members.count >= 2, members.count <= TabSplit.most,
                   !members.contains(where: { taken.contains($0.id) }),
                   Browser.holds(pair, in: row) else { continue }
             made.append(pair)
         }
         return made
+    }
+
+    /// Two lists of shares the same but for rounding: what a second
+    /// TabSplit.clamp moves shares already clamped by (see pinnedPairs).
+    private static func alike(_ made: [Double], _ written: [Double]) -> Bool {
+        made.count == written.count && zip(made, written).allSatisfy { abs($0 - $1) < 1e-9 }
+    }
+
+    /// A row's splits with the pairs pinnedPairs finds added, and each
+    /// pinned Split View every space shows made again from pins.json
+    /// (#2663): the same in every space, its id, its pages in their order,
+    /// its layout and sizes, so a divider moved or Separate Split Tabs in
+    /// one space is so in all of them, and no space writes back a split of
+    /// its own making. Each space keeps only the page it last focused, and
+    /// the split its place among the row's, so one that didn't change is
+    /// the same as before (⌘Z still goes back over it). A split of the
+    /// space's own pins, or of tabs, stays as the row has it.
+    private func withPinnedPairs(_ kept: [TabSplit], in row: [Tab], space: UUID) -> [TabSplit] {
+        let everywhere = { (pair: TabSplit) in
+            pair.tabs.allSatisfy { id in row.first { $0.id == id }.map { $0.pin != nil && $0.everywhere } == true }
+        }
+        var made = pinnedPairs(in: row, space: space, besides: kept.filter { !everywhere($0) })
+        let settled = kept.compactMap { pair -> TabSplit? in
+            guard everywhere(pair) else { return pair }
+            guard let lead = pair.tabs.first, let at = made.firstIndex(where: { $0.contains(lead) }) else { return nil }
+            var again = made.remove(at: at)
+            again.focused = pair.focused.flatMap { again.contains($0) ? $0 : nil }
+            return again
+        }
+        return settled + made
     }
 
     /// A row with the space's pins as they are now: this window's own tab
@@ -5096,14 +5139,14 @@ final class Browser: NSObject, ObservableObject {
             splits.removeAll { pair in
                 !pair.tabs.allSatisfy { id in tabs.contains { $0.id == id } }
             }
-            splits += pinnedPairs(in: tabs, space: space, besides: splits)
+            splits = withPinnedPairs(splits, in: tabs, space: space)
             writeRow(spaceID, session(tabs, active: activeID, groups: tabGroups, splits: splits), now: false)
         } else if var row = parked[space] {
             row.tabs = reconcilePins(row.tabs, space: space)
             row.splits.removeAll { pair in
                 !pair.tabs.allSatisfy { id in row.tabs.contains { $0.id == id } }
             }
-            row.splits += pinnedPairs(in: row.tabs, space: space, besides: row.splits)
+            row.splits = withPinnedPairs(row.splits, in: row.tabs, space: space)
             if let active = row.active, !row.tabs.contains(where: { $0.id == active }) {
                 row.active = row.tabs.first { $0.pin == nil }?.id ?? row.tabs.first?.id
             }
@@ -5131,12 +5174,24 @@ final class Browser: NSObject, ObservableObject {
 
     /// Pin menu › Keep in Every Space: this space's pin, shown by every
     /// space from now on, after the shared ones. This tab stays as it is;
-    /// the other spaces make theirs, asleep at the pin's page.
+    /// the other spaces make theirs, asleep at the pin's page. A pinned
+    /// Split View goes whole, its pages in their order, with its layout and
+    /// sizes (#2663).
     func shareEverywhere(_ tab: Tab) {
         guard prefs.showsSharedPins, tab.pin != nil, !tab.everywhere, !tab.shy else { return }
         writeSession(now: true)
-        guard let id = tab.pinID else { return }
-        let moved = Pins.share(id, own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        let pair = pinnedPair(of: tab)
+        let members = pair.map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [tab]
+        let ids = members.compactMap(\.pinID)
+        guard !ids.isEmpty, ids.count == members.count else { return }
+        var moved = (own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        for id in ids { moved = Pins.share(id, own: moved.own, shared: moved.shared) }
+        // The split's shape on its first pin before any row hears of it: made
+        // again from the pins (see withPinnedPairs), a split side by side,
+        // whose shape a space's own pins don't keep, would come out even.
+        if let pair, let first = moved.shared.firstIndex(where: { $0.id == ids[0] }) {
+            moved.shared[first].shape = PairShape(axis: pair.axis, lanes: pair.lanes, sizes: pair.sizes, across: pair.across)
+        }
         // The shared list first: in between, the pin is in both lists, which
         // Pins.row counts once, so every other window keeps its tab for it.
         // The other way round it was in neither, and they closed theirs.
@@ -5147,10 +5202,19 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// Pin menu › Only in This Space: a shared pin kept by this space alone,
-    /// first among its own. The other spaces close theirs.
+    /// first among its own. The other spaces close theirs. A pinned Split
+    /// View comes back whole, in its order (#2663).
     func keepHere(_ tab: Tab) {
-        guard tab.everywhere, let id = tab.pinID else { return }
-        let moved = Pins.unshare(id, own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        guard tab.everywhere, tab.pinID != nil else { return }
+        // Written first, as shareEverywhere does: a split every space shows
+        // is made again from the pins just below, and a divider moved or
+        // Separate Split Tabs a moment ago, not yet written, would be undone.
+        writeSession(now: true)
+        let members = pinnedPair(of: tab).map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [tab]
+        var moved = (own: Pins.defs(spaceID), shared: Pins.shared(profileID))
+        // The last page first: each goes first among the space's own, ahead
+        // of the one after it.
+        for id in members.compactMap(\.pinID).reversed() { moved = Pins.unshare(id, own: moved.own, shared: moved.shared) }
         Pins.set(spaceID, moved.own, from: self)
         Pins.setShared(moved.shared, from: self)
         sharedPinsChanged()
@@ -9799,7 +9863,7 @@ final class Browser: NSObject, ObservableObject {
             restoredSplits.append(pair)
             taken.formUnion(pair.tabs)
         }
-        restoredSplits += pinnedPairs(in: row, space: space, besides: restoredSplits)
+        restoredSplits = withPinnedPairs(restoredSplits, in: row, space: space)
         let active = said.flatMap { id in row.contains { $0.id == id } ? id : nil }
         return Parked(tabs: row, active: active, splits: restoredSplits)
     }

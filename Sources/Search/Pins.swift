@@ -43,7 +43,9 @@ struct PinDef: Codable, Equatable {
     var titled: Bool? = nil
     /// The pinned Split View's layout, its pages stacked as well as side by
     /// side (TabSplit.lanes), on its first pin only and only for those: a
-    /// row of pages is drawn from the pins alone, as it always was.
+    /// row of pages is drawn from the pins alone, as it always was. One kept
+    /// in every space has it however its pages lie, its sizes with it, for
+    /// every space to make it from (#2663).
     var shape: PairShape? = nil
 }
 

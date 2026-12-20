@@ -389,6 +389,24 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(Array(back.bySpace.keys), [mine])
     }
 
+    /// A pinned Split View never syncs, but a pass leaves the split of pins
+    /// this Mac knows as it is: taken out, one kept in every space would
+    /// come apart in every space (#2663).
+    func testAKnownPinKeepsItsSplitAndItsShape() {
+        let s = UUID(), pair = UUID()
+        var one = pin("O", "https://one.example/"), two = pin("T", "https://two.example/")
+        one.pair = pair
+        one.shape = PairShape(axis: .horizontal, lanes: [1, 1], sizes: [0.7, 0.3], across: [1, 1])
+        two.pair = pair
+        var own = pin("M", "https://mail.example/"), cal = pin("C", "https://cal.example/")
+        own.pair = UUID()
+        cal.pair = own.pair
+        let items = SyncItems.pins(bySpace: [s: [own, cal]], shared: [one, two], base: [:])
+        let back = SyncItems.applyPins(items, spaces: [s], local: [s: [own, cal]], localShared: [one, two])
+        XCTAssertEqual(back.shared, [one, two], "the shared split, its pair and shape kept")
+        XCTAssertEqual(back.bySpace[s], [own, cal], "a space's own split too")
+    }
+
     // MARK: - pin folders
 
     /// One Mac's pinned rows in one space, synced as the app does: its
