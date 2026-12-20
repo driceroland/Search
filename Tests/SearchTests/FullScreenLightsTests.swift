@@ -15,7 +15,11 @@ final class FullScreenLightsTests: XCTestCase {
     func testOffByDefaultAndKeepsTheRoomOnlyWhenTurnedOn() {
         let keys = ["sidebar", "window.lightsFullScreen"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
+        }
         keys.forEach(Store.settings.removeObject(forKey:))
 
         let browser = Browser(record: WindowRecord())

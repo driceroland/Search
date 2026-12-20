@@ -16,9 +16,13 @@ p.waitUntilExit()
 board.clearContents()
 let items: [NSPasteboardItem] = saved.map { pairs in
     let item = NSPasteboardItem()
-    for (t, d) in pairs { item.setData(d, forType: t) }
+    for (t, d) in pairs {
+        item.setData(d, forType: t)
+    }
     return item
 }
-if !items.isEmpty { board.writeObjects(items) }
+if !items.isEmpty {
+    board.writeObjects(items)
+}
 FileHandle.standardError.write("pbguard: pasteboard put back (\(saved.count) item(s))\n".data(using: .utf8)!)
 exit(p.terminationStatus)

@@ -111,7 +111,9 @@ final class ExtensionSandboxTests: XCTestCase {
     func testEvalIsLeftToFramesOnlyWhereTheExtensionsOwnPagesStayStrict() {
         let may = { (csp: Any?, version: Int) -> Bool in
             var manifest: [String: Any] = ["manifest_version": version]
-            if let csp { manifest["content_security_policy"] = csp }
+            if let csp {
+                manifest["content_security_policy"] = csp
+            }
             return ExtensionSandbox.mayLeaveEvalToFrames(manifest)
         }
         XCTAssertTrue(may(nil, 3), "WebKit's own policy")

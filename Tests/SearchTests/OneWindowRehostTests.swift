@@ -7,7 +7,8 @@ import XCTest
 /// screen: the windows are tucked ones, never ordered in.
 @MainActor
 final class OneWindowRehostTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 
@@ -139,7 +140,8 @@ final class OneWindowRehostTests: XCTestCase {
         let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
-        defer { a.spaceSwipe = 0
+        defer {
+            a.spaceSwipe = 0
             b.spaceSwipe = 0
         }
         Browsers.rehost(b, over: a)
@@ -158,7 +160,8 @@ final class OneWindowRehostTests: XCTestCase {
         let va = try XCTUnwrap(Browsers.slot(of: wa)?.shown.first)
         a.spaceSwipe = -120
         b.spaceSwipe = 40
-        defer { a.spaceSwipe = 0
+        defer {
+            a.spaceSwipe = 0
             b.spaceSwipe = 0
         }
         Browsers.rehost(b, over: a)
@@ -302,7 +305,9 @@ extension XCTestCase {
         Browsers.open(a, frame: NSRect(x: 0, y: 0, width: 900, height: 700))
         Browsers.open(b, frame: NSRect(x: 50, y: 50, width: 700, height: 500))
         addTeardownBlock {
-            for browser in [a, b] where Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
+            for browser in [a, b] where Browsers.all.contains(where: { $0 === browser }) {
+                Browsers.discard(browser)
+            }
         }
         return (a, b)
     }
@@ -312,7 +317,9 @@ extension XCTestCase {
     @MainActor func afterTheMove(in window: NSWindow) {
         let done = expectation(description: "the move over")
         func check() {
-            if (Browsers.slot(of: window)?.shown.count ?? 0) <= 1 { return done.fulfill() }
+            if (Browsers.slot(of: window)?.shown.count ?? 0) <= 1 {
+                return done.fulfill()
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
         }
         check()

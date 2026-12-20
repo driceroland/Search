@@ -22,8 +22,12 @@ final class CloseClickTests: XCTestCase {
     private var eventNumber = 300
 
     private final class KeyWindow: NSWindow {
-        override var isKeyWindow: Bool { true }
-        override var canBecomeKey: Bool { true }
+        override var isKeyWindow: Bool {
+            true
+        }
+        override var canBecomeKey: Bool {
+            true
+        }
     }
 
     private final class Log {
@@ -89,10 +93,8 @@ final class CloseClickTests: XCTestCase {
             window.close()
         }
         windows.removeAll()
-        if
-            let originalIsActive,
-            let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive))
-        {
+        if let originalIsActive,
+           let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) {
             method_setImplementation(method, originalIsActive)
             self.originalIsActive = nil
         }

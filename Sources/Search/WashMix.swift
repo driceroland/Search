@@ -34,7 +34,9 @@ final class WashMix: ObservableObject {
     @Published private(set) var now: Mixing?
 
     func set(_ next: Mixing?) {
-        if now != next { now = next }
+        if now != next {
+            now = next
+        }
     }
 }
 
@@ -48,10 +50,8 @@ extension Browser {
         // where it went, Home background and all, not back to its own as
         // the rows are put back.
         if let heading = spaceHeading, !spaces.contains(where: { $0.id == heading }) {
-            if
-                let step = [-1, 1].first(where: { beyondPage($0)?.space.id == heading }),
-                let there = pageAt(step < 0 ? -1 : spaces.count)
-            {
+            if let step = [-1, 1].first(where: { beyondPage($0)?.space.id == heading }),
+               let there = pageAt(step < 0 ? -1 : spaces.count) {
                 return washMix.set(Mixing(
                     from: there.look,
                     toward: there.look,
@@ -62,19 +62,18 @@ extension Browser {
             }
         }
         let page = SpaceSwipe.page(self)
-        guard
-            showsSpaces,
-            !makingSpace,
-            page > 0,
-            abs(offset) >= 0.5,
-            let here = spaces.firstIndex(where: { $0.id == spaceID }) else { return washMix.set(nil) }
+        guard showsSpaces,
+              !makingSpace,
+              page > 0,
+              abs(offset) >= 0.5,
+              let here = spaces.firstIndex(where: { $0.id == spaceID }) else {
+            return washMix.set(nil)
+        }
         // A space from further along (⌃1–⌃9) is drawn out of its order
         // (mapSlot): the pages there aren't the spaces beside, so no mix.
-        if
-            let coming = spaceComing,
-            let from = spaces.firstIndex(where: { $0.id == coming }),
-            comingSlot != from - here
-        {
+        if let coming = spaceComing,
+           let from = spaces.firstIndex(where: { $0.id == coming }),
+           comingSlot != from - here {
             return washMix.set(nil)
         }
         // No further than a stroke can bring (SpaceSwipe.oneAtATime): with
@@ -122,16 +121,24 @@ extension Browser {
     /// The space whose page lies at `index` in the swipe's order: this
     /// profile's, or past either end another profile's (PeekBeyond).
     private func spaceAt(_ index: Int) -> Space? {
-        if spaces.indices.contains(index) { return spaces[index] }
-        if index == -1 { return beyondPage(-1)?.space }
-        if index == spaces.count { return beyondPage(1)?.space }
+        if spaces.indices.contains(index) {
+            return spaces[index]
+        }
+        if index == -1 {
+            return beyondPage(-1)?.space
+        }
+        if index == spaces.count {
+            return beyondPage(1)?.space
+        }
         return nil
     }
 
     /// What the chrome wears on the page at `index`: the space's colour, or
     /// with the Home background behind it (on its blank tab) that alone.
     private func pageAt(_ index: Int) -> (look: SpaceLook?, home: Bool)? {
-        guard let space = spaceAt(index) else { return nil }
+        guard let space = spaceAt(index) else {
+            return nil
+        }
         let home: Bool
         if space.id == spaceID {
             home = homeBehindChrome
@@ -146,18 +153,26 @@ extension Browser {
     /// Home background behind the chrome, as homeBehindChrome says of the
     /// one on screen. A row not read yet is taken as a blank tab's.
     private func homeBehind(_ row: Parked?) -> Bool {
-        guard homeCanShow else { return false }
-        guard let row, let id = row.active, let tab = row.tabs.first(where: { $0.id == id }) else { return true }
+        guard homeCanShow else {
+            return false
+        }
+        guard let row, let id = row.active, let tab = row.tabs.first(where: { $0.id == id }) else {
+            return true
+        }
         return tab.isBlank && !row.splits.contains { $0.tabs.contains(id) }
     }
 
     /// Whether the Home background can lie behind the chrome at all, on
     /// some space's blank tab: the blend is drawn only then.
-    var homeCanShow: Bool { prefs.homeThemeBehindSidebar && !glassy && HomeBackground.behind(prefs) }
+    var homeCanShow: Bool {
+        prefs.homeThemeBehindSidebar && !glassy && HomeBackground.behind(prefs)
+    }
 
     /// The colour the chrome's washes wear at rest: none where the Home
     /// background lies behind it.
-    var chromeWash: SpaceLook? { homeBehindChrome ? nil : wash }
+    var chromeWash: SpaceLook? {
+        homeBehindChrome ? nil : wash
+    }
 }
 
 /// The ground under a piece of the chrome, `plain` or with the Home

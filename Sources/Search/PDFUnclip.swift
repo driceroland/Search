@@ -57,7 +57,11 @@ enum PDFUnclip {
 
     static func unclip(_ web: WKWebView, then go: @escaping (Bool) -> Void) {
         web.callAsyncJavaScript(unclip, arguments: [:], in: nil, in: Web.world) { result in
-            if case .success(let value) = result { go((value as? Bool) ?? false) } else { go(false) }
+            if case .success(let value) = result {
+                go((value as? Bool) ?? false)
+            } else {
+                go(false)
+            }
         }
     }
 

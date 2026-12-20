@@ -33,7 +33,9 @@ struct Handoff: View {
     }
 
     private func apply() {
-        if let window { Handoff.offer(prefs.handoff ? tab : nil, in: window) }
+        if let window {
+            Handoff.offer(prefs.handoff ? tab : nil, in: window)
+        }
     }
 
     /// Offers the tab's page from this window, or withdraws what was offered
@@ -57,13 +59,14 @@ struct Handoff: View {
     /// out of the others, whose pages stay out of everything else.
     static func address(of tab: Tab) -> URL? {
         let store = tab.store
-        guard
-            !tab.shy,
-            store.isPersistent,
-            Spaces.owner(of: store) == nil,
-            let url = tab.committed,
-            web(url)
-        else { return nil }
+        guard !tab.shy,
+              store.isPersistent,
+              Spaces.owner(of: store) == nil,
+              let url = tab.committed,
+              web(url)
+        else {
+            return nil
+        }
         return url
     }
 
@@ -75,7 +78,9 @@ struct Handoff: View {
 
     static func incoming(type: String, url: URL?) -> URL? {
         guard type == NSUserActivityTypeBrowsingWeb, let url, web(url), url.host?.isEmpty == false
-        else { return nil }
+        else {
+            return nil
+        }
         return url
     }
 

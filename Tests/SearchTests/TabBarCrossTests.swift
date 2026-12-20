@@ -26,19 +26,23 @@ final class TabBarCrossTests: XCTestCase {
         // Both widths depend on the exact number of tabs in the strip.
         Disk.drain()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-            where name.hasPrefix("session") && name.hasSuffix(".json")
-        {
+            where name.hasPrefix("session") && name.hasSuffix(".json") {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restore?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -62,7 +66,9 @@ final class TabBarCrossTests: XCTestCase {
         prefs.listsPins = false
         prefs.sharesPins = false
         for i in 0..<30 {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
         let window = NSWindow(
@@ -72,7 +78,8 @@ final class TabBarCrossTests: XCTestCase {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ZStack { Palette.ground
+        window.contentView = NSHostingView(rootView: ZStack {
+            Palette.ground
             TabBar(browser: browser)
         })
         window.orderFrontRegardless()
@@ -123,7 +130,9 @@ final class TabBarCrossTests: XCTestCase {
         prefs.listsPins = false
         prefs.sharesPins = false
         for i in 0..<8 {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(i)")!, title: "tab \(i)")
         }
         let window = NSWindow(
@@ -133,7 +142,8 @@ final class TabBarCrossTests: XCTestCase {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ZStack { Palette.ground
+        window.contentView = NSHostingView(rootView: ZStack {
+            Palette.ground
             TabBar(browser: browser)
         })
         window.orderFrontRegardless()
@@ -148,8 +158,14 @@ final class TabBarCrossTests: XCTestCase {
 
     private func cross(of tab: UUID, in window: NSWindow) -> CloseClick.Cross? {
         func walk(_ view: NSView) -> CloseClick.Cross? {
-            if let cross = view as? CloseClick.Cross, cross.tab == tab { return cross }
-            for sub in view.subviews { if let found = walk(sub) { return found } }
+            if let cross = view as? CloseClick.Cross, cross.tab == tab {
+                return cross
+            }
+            for sub in view.subviews {
+                if let found = walk(sub) {
+                    return found
+                }
+            }
             return nil
         }
         return window.contentView.flatMap(walk)

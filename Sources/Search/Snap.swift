@@ -53,9 +53,10 @@ enum SnapGeometry {
 
         /// As the page posts it. Nil for anything else, a cancel included.
         init?(_ value: Any?) {
-            guard
-                let found = value as? [String: Any],
-                let kind = (found["kind"] as? String).flatMap(Kind.init) else { return nil }
+            guard let found = value as? [String: Any],
+                  let kind = (found["kind"] as? String).flatMap(Kind.init) else {
+                return nil
+            }
             func number(_ key: String) -> CGFloat {
                 (found[key] as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
             }
@@ -120,9 +121,13 @@ enum SnapGeometry {
         // A page that says it has no size is its viewport.
         let bounds = page.width > 0 && page.height > 0 ? page : choice.rect
         let css = choice.kind == .page ? bounds : choice.rect.intersection(bounds)
-        guard !css.isNull, css.width >= 2, css.height >= 2 else { return nil }
+        guard !css.isNull, css.width >= 2, css.height >= 2 else {
+            return nil
+        }
         var rect = view(css, choice, zoom: zoom).integral
-        guard rect.width >= 2, rect.height >= 2 else { return nil }
+        guard rect.width >= 2, rect.height >= 2 else {
+            return nil
+        }
 
         // Its size with no pinch zoom: a whole page is taken at that, a part
         // as you see it.
@@ -153,39 +158,47 @@ enum SnapGeometry {
         tallest: CGFloat = SnapGeometry.tallest,
         budget: CGFloat = SnapGeometry.budget
     ) -> (size: CGSize, scale: CGFloat, cropped: Bool)? {
-        guard page.width >= 2, page.height >= 2 else { return nil }
+        guard page.width >= 2, page.height >= 2 else {
+            return nil
+        }
         let size = CGSize(width: page.width.rounded(.down), height: min(page.height, tallest).rounded(.down))
         var scale = backing
         let pixels = size.width * size.height * scale * scale
-        if pixels > budget { scale = (budget / (size.width * size.height)).squareRoot() }
+        if pixels > budget {
+            scale = (budget / (size.width * size.height)).squareRoot()
+        }
         return (size, scale, page.height > tallest)
     }
 
     /// The first page of a PDF, its top `size` points, as a bitmap at
     /// `scale` pixels a point, on white as the page's own ground is.
     static func draw(pdf data: Data, page: CGSize? = nil, backing: CGFloat) -> (image: NSImage, cropped: Bool)? {
-        guard
-            let provider = CGDataProvider(data: data as CFData),
-            let document = CGPDFDocument(provider),
-            let first = document.page(at: 1) else { return nil }
+        guard let provider = CGDataProvider(data: data as CFData),
+              let document = CGPDFDocument(provider),
+              let first = document.page(at: 1) else {
+            return nil
+        }
         let box = first.getBoxRect(.mediaBox)
-        guard let plan = raster(page ?? box.size, backing: backing) else { return nil }
+        guard let plan = raster(page ?? box.size, backing: backing) else {
+            return nil
+        }
         let (size, scale, cropped) = plan
         let wide = Int((size.width * scale).rounded(.down)), high = Int((size.height * scale).rounded(.down))
-        guard
-            wide > 0,
-            high > 0,
-            let srgb = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil,
-                width: wide,
-                height: high,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: srgb,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            )
-        else { return nil }
+        guard wide > 0,
+              high > 0,
+              let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil,
+                  width: wide,
+                  height: high,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: srgb,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else {
+            return nil
+        }
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: wide, height: high))
         context.interpolationQuality = .high
@@ -194,7 +207,9 @@ enum SnapGeometry {
         // the bitmap's, so a page cut short keeps its top.
         context.translateBy(x: -box.minX, y: size.height - box.maxY)
         context.drawPDFPage(first)
-        guard let cg = context.makeImage() else { return nil }
+        guard let cg = context.makeImage() else {
+            return nil
+        }
         return (NSImage(cgImage: cg, size: size), cropped)
     }
 
@@ -218,12 +233,17 @@ enum SnapGeometry {
     /// The picture as a PNG at its full resolution, tagged with its size in
     /// points so a Retina capture opens at the size it was on screen.
     static func png(_ image: NSImage) -> (png: Data, tiff: Data)? {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return nil
+        }
         let rep = NSBitmapImageRep(cgImage: cg)
-        if image.size.width > 0, image.size.height > 0 { rep.size = image.size }
-        guard
-            let png = rep.representation(using: .png, properties: [:]),
-            let tiff = rep.tiffRepresentation else { return nil }
+        if image.size.width > 0, image.size.height > 0 {
+            rep.size = image.size
+        }
+        guard let png = rep.representation(using: .png, properties: [:]),
+              let tiff = rep.tiffRepresentation else {
+            return nil
+        }
         return (png, tiff)
     }
 
@@ -247,7 +267,9 @@ enum SnapGeometry {
     /// for the layer's outline.
     static var accent: String {
         let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
-        func byte(_ part: CGFloat) -> Int { Int((part * 255).rounded()) }
+        func byte(_ part: CGFloat) -> Int {
+            Int((part * 255).rounded())
+        }
         return "\(byte(color.redComponent)), \(byte(color.greenComponent)), \(byte(color.blueComponent))"
     }
 
@@ -538,20 +560,30 @@ extension Browser {
     /// Capture… in the View menu: the layer goes up over the page in
     /// front, or, if it is already up, comes down.
     func toggleSnap() {
-        if snapping { return stopSnapping() }
-        guard prefs.capturesPages, let tab = active, tab.isWeb else { return }
+        if snapping {
+            return stopSnapping()
+        }
+        guard prefs.capturesPages, let tab = active, tab.isWeb else {
+            return
+        }
         // One pointing mode at a time.
-        if veiling { toggleHiding() }
+        if veiling {
+            toggleHiding()
+        }
         snapping = true
         snapTab = tab
         tab.web.callInSearch(SnapGeometry.script + """
 
         return await new Promise(function (answer) { window.__officeCapture.on(answer, accent); });
         """, arguments: ["accent": SnapGeometry.accent]) { [weak self, weak tab] value in
-            guard let self, let tab, snapTab === tab else { return }
+            guard let self, let tab, snapTab === tab else {
+                return
+            }
             snapping = false
             snapTab = nil
-            guard let choice = SnapGeometry.Choice(value) else { return }
+            guard let choice = SnapGeometry.Choice(value) else {
+                return
+            }
             // A test run keeps out of the Mac's clipboard and Downloads.
             if Store.testing {
                 let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("search-bench-snap")
@@ -623,7 +655,9 @@ extension Browser {
                     switch result {
                     case .success(let pdf):
                         guard let drawn = SnapGeometry.draw(pdf: pdf, backing: backing)
-                        else { return failed("no page in the PDF") }
+                        else {
+                            return failed("no page in the PDF")
+                        }
                         done(drawn.image, drawn.cropped)
                     case .failure(let error):
                         failed(error.localizedDescription)
@@ -636,10 +670,14 @@ extension Browser {
         config.rect = plan.rect
         // After the layer has gone from the screen, so it is never in it.
         config.afterScreenUpdates = true
-        if let width = plan.width { config.snapshotWidth = NSNumber(value: Double(width)) }
+        if let width = plan.width {
+            config.snapshotWidth = NSNumber(value: Double(width))
+        }
         web.takeSnapshot(with: config) { image, error in
             MainActor.assumeIsolated {
-                guard let image else { return failed(error?.localizedDescription) }
+                guard let image else {
+                    return failed(error?.localizedDescription)
+                }
                 done(image, plan.cropped)
             }
         }
@@ -656,12 +694,16 @@ extension Browser {
         failed: (String?) -> Void,
         finished: (([String: Any]) -> Void)?
     ) {
-        guard let data = SnapGeometry.png(image) else { return failed("no PNG") }
+        guard let data = SnapGeometry.png(image) else {
+            return failed("no PNG")
+        }
         SnapGeometry.copy(png: data.png, tiff: data.tiff, passing: passing, to: board)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let wrote = file.map { (try? data.png.write(to: $0, options: .atomic)) != nil } ?? false
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 let copied = cropped ? "The top of the page copied" : "Copied"
                 if let file, wrote {
                     self.announce(

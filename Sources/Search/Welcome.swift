@@ -36,7 +36,9 @@ struct WelcomePanel: View {
     @State private var isDefault = Links.isDefault
     @State private var asked = false
 
-    private var importsPasswords: Bool { (source ?? ImportSource.installed().first)?.importsPasswords ?? false }
+    private var importsPasswords: Bool {
+        (source ?? ImportSource.installed().first)?.importsPasswords ?? false
+    }
 
     /// Read once: the email page stays to the end once it is there, for
     /// its thanks.
@@ -52,7 +54,9 @@ struct WelcomePanel: View {
     @State private var arcSaid: String?
     @ObservedObject private var likeArc = LikeArc.shared
 
-    private var pages: Int { offersEmail ? 5 : 4 }
+    private var pages: Int {
+        offersEmail ? 5 : 4
+    }
 
     var body: some View {
         ZStack {
@@ -62,11 +66,16 @@ struct WelcomePanel: View {
                 Spacer(minLength: 0)
                 ZStack {
                     switch page {
-                    case 0: welcome
-                    case 1: bring
-                    case 2: hold
-                    case 3: links
-                    default: early
+                    case 0:
+                        welcome
+                    case 1:
+                        bring
+                    case 2:
+                        hold
+                    case 3:
+                        links
+                    default:
+                        early
                     }
                 }
                 .frame(maxWidth: 520)
@@ -83,7 +92,9 @@ struct WelcomePanel: View {
         .animation(Motion.glide, value: page)
         .transition(.opacity)
         .onAppear {
-            guard !began else { return }
+            guard !began else {
+                return
+            }
             began = true
             page = min(startPage, pages - 1)
         }
@@ -191,7 +202,9 @@ struct WelcomePanel: View {
                             bringing || brought != nil ||
                                 !((importsPasswords && wantsPasswords) || wantsHistory || wantsBookmarks)
                         )
-                    if bringing { Ring(size: 10) }
+                    if bringing {
+                        Ring(size: 10)
+                    }
                     if let brought {
                         Text(brought)
                             .font(.system(size: 13))
@@ -377,7 +390,8 @@ struct WelcomePanel: View {
             }
             Spacer()
             if page > 0 {
-                Button("Back") { forward = false
+                Button("Back") {
+                    forward = false
                     page -= 1
                 }
                 .buttonStyle(.plain)
@@ -391,9 +405,12 @@ struct WelcomePanel: View {
                     .foregroundStyle(Palette.muted)
             }
             Big(page < pages - 1 ? "Continue" : "Start browsing", filled: true) {
-                if page < pages - 1 { forward = true
+                if page < pages - 1 {
+                    forward = true
                     page += 1
-                } else { finish() }
+                } else {
+                    finish()
+                }
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -403,7 +420,9 @@ struct WelcomePanel: View {
     // MARK: - doing
 
     private func bringAll() {
-        guard let source = source ?? ImportSource.installed().first else { return }
+        guard let source = source ?? ImportSource.installed().first else {
+            return
+        }
         // The profile used most recently, without asking: the sheet in
         // Settings › Passwords is where another is chosen.
         let profile = source.usual
@@ -559,12 +578,14 @@ struct WelcomePanel: View {
                         if sidebar {
                             HStack(spacing: 0) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in
-                                        Circle().fill(Palette.faint).frame(
-                                            width: 5,
-                                            height: 5
-                                        )
-                                    } }
+                                    HStack(spacing: 3) {
+                                        ForEach(0..<3, id: \.self) { _ in
+                                            Circle().fill(Palette.faint).frame(
+                                                width: 5,
+                                                height: 5
+                                            )
+                                        }
+                                    }
                                     .padding(.bottom, 4)
                                     ForEach(0..<4, id: \.self) { i in
                                         HStack(spacing: 3) {
@@ -581,12 +602,14 @@ struct WelcomePanel: View {
                             }
                         } else {
                             HStack(spacing: 3) {
-                                HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in
-                                    Circle().fill(Palette.faint).frame(
-                                        width: 5,
-                                        height: 5
-                                    )
-                                } }
+                                HStack(spacing: 3) {
+                                    ForEach(0..<3, id: \.self) { _ in
+                                        Circle().fill(Palette.faint).frame(
+                                            width: 5,
+                                            height: 5
+                                        )
+                                    }
+                                }
                                 .padding(.trailing, 6)
                                 ForEach(0..<4, id: \.self) { i in
                                     HStack(spacing: 3) {
@@ -659,7 +682,8 @@ struct WelcomePanel: View {
     private struct Key: View {
         let keys: String
         let what: String
-        init(_ keys: String, _ what: String) { self.keys = keys
+        init(_ keys: String, _ what: String) {
+            self.keys = keys
             self.what = what
         }
         var body: some View {

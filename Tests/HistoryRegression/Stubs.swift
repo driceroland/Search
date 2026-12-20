@@ -10,7 +10,9 @@ final class ChangePublisher {
 }
 
 extension ObservableObject {
-    var objectWillChange: ChangePublisher { ChangePublisher() }
+    var objectWillChange: ChangePublisher {
+        ChangePublisher()
+    }
 }
 
 // History tells the icons when an address goes; this runner keeps none.
@@ -23,7 +25,9 @@ final class Favicons {
 enum AddressCommand {
     case settings
 
-    var title: String { "Settings" }
+    var title: String {
+        "Settings"
+    }
 }
 
 enum Store {
@@ -58,7 +62,9 @@ enum Store {
 // synchronous so savedFile() can inspect the bytes after that delay.
 enum Disk {
     static func write(_ file: URL, now: Bool = false, _ encode: @escaping @Sendable () -> Data?) {
-        guard let data = encode() else { return }
+        guard let data = encode() else {
+            return
+        }
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(),
             withIntermediateDirectories: true

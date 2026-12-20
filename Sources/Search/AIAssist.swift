@@ -54,7 +54,9 @@ final class Assistant: ObservableObject, Identifiable {
         self.model = model
         self.summary = summary
         Task { @MainActor [weak self, weak tab] in
-            guard let self, let tab else { return }
+            guard let self, let tab else {
+                return
+            }
             self.read = await AIPage.read(tab)
             self.addressed = self.read?.addressed ?? false
             self.reading = false
@@ -62,11 +64,15 @@ final class Assistant: ObservableObject, Identifiable {
                 self.trouble = "There's nothing on this page to read."
                 return
             }
-            if summary { self.ask(.summary) }
+            if summary {
+                self.ask(.summary)
+            }
         }
     }
 
-    var busy: Bool { reading || turns.last.map { !$0.done } ?? false }
+    var busy: Bool {
+        reading || turns.last.map { !$0.done } ?? false
+    }
 
     /// Where it ran, for the foot of every answer.
     var place: String {
@@ -76,7 +82,9 @@ final class Assistant: ObservableObject, Identifiable {
 
     func submit() {
         let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, !busy, notice == nil, read != nil else { return }
+        guard !question.isEmpty, !busy, notice == nil, read != nil else {
+            return
+        }
         draft = ""
         ask(.question(String(question.prefix(2000))))
     }
@@ -94,12 +102,16 @@ final class Assistant: ObservableObject, Identifiable {
     func agree() {
         Store.settings.set(true, forKey: "ai.told.\(provider.rawValue)")
         notice = nil
-        if let waiting { send(waiting) }
+        if let waiting {
+            send(waiting)
+        }
         waiting = nil
     }
 
     private func send(_ ask: AIPage.Ask) {
-        guard let read else { return }
+        guard let read else {
+            return
+        }
         switch ask {
         case .summary:
             messages = [AIMessage(role: .user, text: AIPage.opening(read, .summary, fence: fence))]
@@ -125,11 +137,15 @@ final class Assistant: ObservableObject, Identifiable {
         task = Task { @MainActor [weak self] in
             do {
                 for try await piece in stream {
-                    guard let self, !self.turns.isEmpty else { return }
+                    guard let self, !self.turns.isEmpty else {
+                        return
+                    }
                     self.turns[self.turns.count - 1].answer += piece
                     // Longer than any answer about a page needs: a model
                     // talked into writing on and on is stopped.
-                    if self.turns[self.turns.count - 1].answer.count > Assistant.longest { break }
+                    if self.turns[self.turns.count - 1].answer.count > Assistant.longest {
+                        break
+                    }
                 }
                 self?.finish(nil)
             } catch {
@@ -141,7 +157,9 @@ final class Assistant: ObservableObject, Identifiable {
     static let longest = 16_000
 
     private func finish(_ failed: String?) {
-        guard !turns.isEmpty, let read else { return }
+        guard !turns.isEmpty, let read else {
+            return
+        }
         var turn = turns[turns.count - 1]
         turn.done = true
         turn.failed = failed
@@ -151,7 +169,9 @@ final class Assistant: ObservableObject, Identifiable {
         Task.detached(priority: .userInitiated) { [weak self] in
             let strays = AIPage.strays(in: answer, from: read)
             await MainActor.run {
-                guard let self, let index = self.turns.firstIndex(where: { $0.id == id }) else { return }
+                guard let self, let index = self.turns.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
                 self.turns[index].strays = strays
             }
         }
@@ -190,11 +210,17 @@ enum AIAssist {
 }
 
 extension Browser {
-    func summarizePage() { startAssistant(summary: true) }
-    func askAboutPage() { startAssistant(summary: false) }
+    func summarizePage() {
+        startAssistant(summary: true)
+    }
+    func askAboutPage() {
+        startAssistant(summary: false)
+    }
 
     private func startAssistant(summary: Bool) {
-        guard AI.shipped || Store.testing, let tab = active, tab.isWeb else { return }
+        guard AI.shipped || Store.testing, let tab = active, tab.isWeb else {
+            return
+        }
         guard prefs.ai, let provider = prefs.aiProvider else {
             settingsPage = .ai
             tuning = true
@@ -233,7 +259,9 @@ extension Browser {
         }
         // Asked again on the page the panel is already about: the same
         // conversation goes on.
-        if !summary, let open = assisting, open.tab == tab.id, open.provider == provider { return }
+        if !summary, let open = assisting, open.tab == tab.id, open.provider == provider {
+            return
+        }
         assisting?.stop()
         assisting = Assistant(tab: tab, provider: provider, model: model, summary: summary)
     }
@@ -307,7 +335,11 @@ struct AssistantPanel: View {
         .background(Palette.ground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
         .shadow(color: .black.opacity(0.14), radius: 24, y: 8)
-        .onAppear { if !assistant.summary, !drawn { typing = true } }
+        .onAppear {
+            if !assistant.summary, !drawn {
+                typing = true
+            }
+        }
     }
 
     private var conversation: some View {
@@ -347,7 +379,9 @@ struct AssistantPanel: View {
                     .padding(.bottom, 12)
             }
             .onChange(of: assistant.turns.last?.answer) { _, _ in
-                if let last = assistant.turns.last { scroller.scrollTo(last.id, anchor: .bottom) }
+                if let last = assistant.turns.last {
+                    scroller.scrollTo(last.id, anchor: .bottom)
+                }
             }
         }
         .frame(maxHeight: 420)
@@ -450,7 +484,8 @@ struct AISettings: View {
                                 Text("Choose…").tag(AIProvider?.none)
                                 ForEach(
                                     AIProvider.allCases
-                                        .filter { $0 != .thisMac || engine.available || prefs.aiProvider == .thisMac
+                                        .filter {
+                                            $0 != .thisMac || engine.available || prefs.aiProvider == .thisMac
                                         }
                                 ) { provider in
                                     Text(
@@ -467,8 +502,12 @@ struct AISettings: View {
                     }
                     if let provider = prefs.aiProvider {
                         Rule()
-                        if provider == .thisMac { onThisMac } else if provider.isLocal { localModel(provider) }
-                        else { key(provider)
+                        if provider == .thisMac {
+                            onThisMac
+                        } else if provider.isLocal {
+                            localModel(provider)
+                        } else {
+                            key(provider)
                             Rule()
                             cloudModel(provider)
                         }
@@ -530,7 +569,9 @@ struct AISettings: View {
     }
 
     private var place: String {
-        guard let provider = prefs.aiProvider else { return "A provider you have a key with, or an app on this Mac" }
+        guard let provider = prefs.aiProvider else {
+            return "A provider you have a key with, or an app on this Mac"
+        }
         return provider.isLocal
             ? "Nothing leaves this Mac. Also in private tabs"
             : "Your key, kept in this Mac's keychain, sent only to \(provider.host). Never from a private tab"
@@ -606,7 +647,8 @@ struct AISettings: View {
         let text: String
         var menu = false
         var width: CGFloat?
-        init(_ text: String, menu: Bool = false, width: CGFloat? = nil) { self.text = text
+        init(_ text: String, menu: Bool = false, width: CGFloat? = nil) {
+            self.text = text
             self.menu = menu
             self.width = width
         }
@@ -661,9 +703,12 @@ struct AISettings: View {
         let key = pasted
         pasted = ""
         switch AIKeys.save(key, for: provider) {
-        case .kept: browser.announce("Key kept in the keychain")
-        case .unavailable: browser.announce("This copy of Search can't keep keys")
-        case .failed: browser.announce("The key wasn't kept")
+        case .kept:
+            browser.announce("Key kept in the keychain")
+        case .unavailable:
+            browser.announce("This copy of Search can't keep keys")
+        case .failed:
+            browser.announce("The key wasn't kept")
         }
         refresh()
     }
@@ -671,10 +716,14 @@ struct AISettings: View {
     /// Looked at when the page is: a local app is asked for its models only
     /// now, never in the background.
     private func refresh() {
-        guard let provider = prefs.aiProvider else { return }
+        guard let provider = prefs.aiProvider else {
+            return
+        }
         hint = provider.isLocal ? nil : AIKeys.hint(for: provider)
         models = []
-        guard provider.isLocal else { return }
+        guard provider.isLocal else {
+            return
+        }
         looking = true
         Task { @MainActor in
             models = await AIClient.shared.localModels(provider)

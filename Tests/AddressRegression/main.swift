@@ -8,7 +8,9 @@ private var failures = 0
 
 private func expect(_ typed: String, _ wanted: String?) {
     let got = Address.url(from: typed)?.absoluteString
-    guard got != wanted else { return }
+    guard got != wanted else {
+        return
+    }
     failures += 1
     fputs("FAIL: \(typed) became \(got ?? "nothing"), expected \(wanted ?? "nothing")\n", stderr)
 }
@@ -49,7 +51,9 @@ expect("hello world", nil)
 expect("todo", nil)
 
 private func same(_ actual: String?, _ wanted: String, _ detail: String) {
-    guard actual != wanted else { return }
+    guard actual != wanted else {
+        return
+    }
     failures += 1
     fputs("FAIL: \(detail): got \(actual ?? "nothing"), expected \(wanted)\n", stderr)
 }
@@ -106,7 +110,9 @@ if InternationalDomain.canCheckDisplay {
         "δοκιμή.gr",
         "উদাহরণ.বাংলা",
     ] {
-        guard let page = URL(string: "https://\(name)/") else { continue }
+        guard let page = URL(string: "https://\(name)/") else {
+            continue
+        }
         same(Address.displayed(page), page.absoluteString, "look-alike or invalid label stays encoded")
     }
 

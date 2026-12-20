@@ -46,13 +46,18 @@ enum DNSRetryPolicy {
     /// site you have never been to (`known`): "gogle.cmo" is a typo, not a
     /// site that is down.
     static func mayRetry(_ url: URL, method: String?, form: Bool, guessed: Bool, known: Bool) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
-        guard
-            let host = url.host()?.lowercased(),
-            host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2
-        else { return false }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
+        guard let host = url.host()?.lowercased(),
+              host.split(separator: ".", omittingEmptySubsequences: false).filter({ !$0.isEmpty }).count >= 2
+        else {
+            return false
+        }
         let method = (method ?? "GET").uppercased()
-        guard method == "GET" || method == "HEAD", !form else { return false }
+        guard method == "GET" || method == "HEAD", !form else {
+            return false
+        }
         return !guessed || known
     }
 }
@@ -80,11 +85,15 @@ final class DNSRetry {
     /// Every tab's, for a network change and a view coming into sight.
     private static let all = NSHashTable<DNSRetry>.weakObjects()
 
-    init(tab: Tab) { self.tab = tab }
+    init(tab: Tab) {
+        self.tab = tab
+    }
 
     /// Whether the try in hand is still under way: waiting for its time or
     /// for the tab to be looked at.
-    var pending: Bool { timer != nil || waitingForSight }
+    var pending: Bool {
+        timer != nil || waitingForSight
+    }
 
     // MARK: what the browser tells it
 
@@ -92,12 +101,18 @@ final class DNSRetry {
     /// anywhere but the page being tried ends the tries.
     func going(to url: URL, method: String?, form: Bool) {
         asked = (url, method, form)
-        if let guessed, guessed.host()?.lowercased() != url.host()?.lowercased() { self.guessed = nil }
-        if let tried = self.url, !Self.same(tried, url) { stop() }
+        if let guessed, guessed.host()?.lowercased() != url.host()?.lowercased() {
+            self.guessed = nil
+        }
+        if let tried = self.url, !Self.same(tried, url) {
+            stop()
+        }
     }
 
     /// The field sent the tab to an address it made from what was typed.
-    func typedGuess(_ url: URL) { guessed = url }
+    func typedGuess(_ url: URL) {
+        guessed = url
+    }
 
     /// The page at `url` failed on its lookup. What the page should say.
     func failed(_ url: URL, known: (String) -> Bool) -> String {
@@ -156,7 +171,9 @@ final class DNSRetry {
     /// none is to come.
     private(set) var nextWait: TimeInterval?
 
-    private var inSight: Bool { tab.map(sight) ?? false }
+    private var inSight: Bool {
+        tab.map(sight) ?? false
+    }
 
     private func cancelTimer() {
         timer?.cancel()
@@ -166,7 +183,9 @@ final class DNSRetry {
     /// The time has come, the tab was looked at, or the network changed.
     func fire() {
         // Only a try that was waiting: not one given up, nor one made.
-        guard pending else { return }
+        guard pending else {
+            return
+        }
         cancelTimer()
         guard let tab, let url, tab.failure != nil, let at = tab.failedAt, Self.same(at, url) else {
             stop()
@@ -207,7 +226,9 @@ final class DNSRetry {
 
     /// Started with the first page to try, and left running: one monitor.
     private static func watchNetwork() {
-        guard monitor == nil else { return }
+        guard monitor == nil else {
+            return
+        }
         let monitor = NWPathMonitor()
         self.monitor = monitor
         monitor.pathUpdateHandler = { path in
@@ -217,7 +238,9 @@ final class DNSRetry {
                 MainActor.assumeIsolated {
                     // The first answer is how things are, not a change.
                     defer { lastPath = shape }
-                    guard let last = lastPath, last != shape, satisfied else { return }
+                    guard let last = lastPath, last != shape, satisfied else {
+                        return
+                    }
                     networkChanged()
                 }
             }
@@ -233,11 +256,12 @@ final class DNSRetry {
 
     /// Whether a load of `url` should fail as if its lookup had (test runs).
     static func failsForTest(_ url: URL) -> Bool {
-        guard
-            Store.testing,
-            let host = url.host()?.lowercased(),
-            let left = testFailures[host],
-            left > 0 else { return false }
+        guard Store.testing,
+              let host = url.host()?.lowercased(),
+              let left = testFailures[host],
+              left > 0 else {
+            return false
+        }
         testFailures[host] = left - 1
         return true
     }

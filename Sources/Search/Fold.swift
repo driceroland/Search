@@ -69,8 +69,12 @@ extension Browser {
     }
 
     static func foldTitle(sidebar: Bool, folded: Bool, shrinks: Bool, icons: Bool) -> String {
-        if shrinks, !folded { return icons ? "Show Sidebar Titles" : "Show Sidebar as Icons Only" }
-        if sidebar { return folded ? "Show Sidebar" : "Hide Sidebar" }
+        if shrinks, !folded {
+            return icons ? "Show Sidebar Titles" : "Show Sidebar as Icons Only"
+        }
+        if sidebar {
+            return folded ? "Show Sidebar" : "Hide Sidebar"
+        }
         return folded ? "Show Tab Bar" : "Hide Tab Bar"
     }
 
@@ -91,12 +95,20 @@ extension Browser {
             // the edge is let go (SideBar.pages).
             turnTicket += 1
             let ticket = turnTicket
-            if !columnTurning { columnTurning = true }
+            if !columnTurning {
+                columnTurning = true
+            }
             withAnimation(Motion.turn) {
-                if prefs.narrowStrip { prefs.narrowed = false } else { prefs.turnIconsByFold() }
+                if prefs.narrowStrip {
+                    prefs.narrowed = false
+                } else {
+                    prefs.turnIconsByFold()
+                }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                guard let self, ticket == self.turnTicket else { return }
+                guard let self, ticket == self.turnTicket else {
+                    return
+                }
                 self.columnTurning = false
             }
             return
@@ -115,14 +127,18 @@ extension Browser {
         }
         // Only if it was out: set at all, every row of the column is built
         // again, 30 of them with 30 tabs, before the slide starts.
-        if peeking { peeking = false }
+        if peeking {
+            peeking = false
+        }
         // A reveal from the keyboard may still be waiting for its first frame.
         floatingSidebarHeld = false
         foldTicket += 1
         // Going away, however the column or the strip moves, what a page
         // grows into is in its own colour until WebKit has drawn it there
         // (see cover). Called off, it shrinks back and the cover goes.
-        if !folded, !foldingAway { Browser.cover(shownPages) }
+        if !folded, !foldingAway {
+            Browser.cover(shownPages)
+        }
         // Pressed again before the column went: it stays.
         if foldingAway {
             foldingAway = false
@@ -130,7 +146,9 @@ extension Browser {
             return
         }
         // On glass, the column keeps it until it has gone (columnGlass).
-        if prefs.sidebar, glassy { leaveOnGlass(!folded) }
+        if prefs.sidebar, glassy {
+            leaveOnGlass(!folded)
+        }
         // Going away, the page is given the column's room first, and the
         // column slides only once WebKit has drawn the page at that size.
         // Given it as the slide started, the page grew while it slid, and
@@ -148,7 +166,9 @@ extension Browser {
             let ticket = foldTicket
             foldingAway = true
             Browser.drawn(pages, within: 0.12) { [weak self] in
-                guard let self, ticket == self.foldTicket, self.foldingAway else { return }
+                guard let self, ticket == self.foldTicket, self.foldingAway else {
+                    return
+                }
                 self.moveColumn(out: false) {
                     self.foldingAway = false
                     self.folded = true
@@ -159,7 +179,9 @@ extension Browser {
         }
         let away = !folded
         moveColumn(out: folded) { self.folded.toggle() }
-        if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
+        if away, leavingOnGlass {
+            leaveOnGlass(false, after: Motion.columnAway + 0.1)
+        }
     }
 
     /// `change`, which brings the column out (`out`) or puts it away, on
@@ -189,7 +211,9 @@ extension Browser {
             withTransaction(Transaction()) { change() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fade + 0.05) { [weak self] in
-            guard let self, ticket == self.fadeTicket else { return }
+            guard let self, ticket == self.fadeTicket else {
+                return
+            }
             withTransaction(still) { self.fadeHeld = false }
         }
     }
@@ -197,7 +221,9 @@ extension Browser {
     /// The pages on screen beside the column: the one in front, and its
     /// other half in Split View.
     private var shownPages: [WKWebView] {
-        guard let active else { return [] }
+        guard let active else {
+            return []
+        }
         // Not `tabs`: a local of that name is in scope in its own closure,
         // which Swift 6.3 rejects as captured before it is declared.
         let shown = activeSplit.map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [active]
@@ -212,7 +238,9 @@ extension Browser {
     static func drawn(_ pages: [WKWebView], within: TimeInterval, _ done: @escaping @MainActor () -> Void) {
         var finished = false
         let finish = {
-            guard !finished else { return }
+            guard !finished else {
+                return
+            }
             finished = true
             done()
         }
@@ -221,7 +249,9 @@ extension Browser {
         // is the one already on its way, at the old size.
         let sizes = pages.map(\.frame.size)
         func resized() {
-            guard !finished else { return }
+            guard !finished else {
+                return
+            }
             guard zip(pages, sizes).contains(where: { $0.frame.size != $1 }) else {
                 DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
                 return
@@ -247,7 +277,9 @@ extension Browser {
     /// page's surround, and goes once the page has been put on screen at
     /// its new size, or after a second whatever happens.
     static func cover(_ pages: [WKWebView]) {
-        guard !pages.isEmpty else { return }
+        guard !pages.isEmpty else {
+            return
+        }
         let sizes = pages.map(\.frame.size)
         let until = CFAbsoluteTimeGetCurrent() + 0.25
         // Covered here, so the stage leaves them be (PaneStage.backPages).
@@ -257,9 +289,8 @@ extension Browser {
                 page.frame.width > size.width + 0.5 || page.frame.height > size.height + 0.5
             }
             guard !grown.isEmpty else {
-                guard
-                    CFAbsoluteTimeGetCurrent() < until,
-                    zip(pages, sizes).allSatisfy({ $0.frame.size == $1 })
+                guard CFAbsoluteTimeGetCurrent() < until,
+                      zip(pages, sizes).allSatisfy({ $0.frame.size == $1 })
                 else {
                     pages.forEach { FoldCover.coming.remove($0) }
                     return
@@ -281,7 +312,9 @@ extension Browser {
             Bench.foldCovers = covers.count
             var gone = false
             let remove = {
-                guard !gone else { return }
+                guard !gone else {
+                    return
+                }
                 gone = true
                 covers.forEach { $0.removeFromSuperview() }
             }
@@ -316,13 +349,17 @@ extension Browser {
         var left = pages.count
         let ask = NSSelectorFromString("_doAfterNextPresentationUpdate:")
         for page in pages {
-            guard page.responds(to: ask), let imp = page.method(for: ask) else { continue }
+            guard page.responds(to: ask), let imp = page.method(for: ask) else {
+                continue
+            }
             typealias Then = @convention(block) () -> Void
             typealias After = @convention(c) (AnyObject, Selector, Then) -> Void
             let then: Then = {
                 MainActor.assumeIsolated {
                     left -= 1
-                    if left == 0 { finish() }
+                    if left == 0 {
+                        finish()
+                    }
                 }
             }
             unsafeBitCast(imp, to: After.self)(page, ask, then)
@@ -334,26 +371,40 @@ extension Browser {
     }
 
     func toggleFloatingSidebar() {
-        guard canToggleFloatingSidebar else { return }
-        if dismissFloatingSidebar() { return }
+        guard canToggleFloatingSidebar else {
+            return
+        }
+        if dismissFloatingSidebar() {
+            return
+        }
         floatingSidebarHeld = true
-        if !peeking { peek(true, fromShortcut: true) }
+        if !peeking {
+            peek(true, fromShortcut: true)
+        }
     }
 
     func dismissFloatingSidebar() -> Bool {
-        guard floatingSidebarHeld else { return false }
+        guard floatingSidebarHeld else {
+            return false
+        }
         floatingSidebarHeld = false
-        if peeking { peek(false) }
+        if peeking {
+            peek(false)
+        }
         return true
     }
 
     /// The folded column out over the page, or back in.
     func peek(_ out: Bool, fromShortcut: Bool = false) {
-        if out, leavingOnGlass { leaveOnGlass(false) }
+        if out, leavingOnGlass {
+            leaveOnGlass(false)
+        }
         moveColumn(out: out) {
             // In fade mode the reveal starts a turn later. It may have
             // been dismissed or docked while waiting for that frame.
-            guard !fromShortcut || (self.floatingSidebarHeld && self.canToggleFloatingSidebar) else { return }
+            guard !fromShortcut || (self.floatingSidebarHeld && self.canToggleFloatingSidebar) else {
+                return
+            }
             self.peeking = out
         }
     }
@@ -363,14 +414,22 @@ extension Browser {
     /// this window's Space is the one in view: the window is whole again, to
     /// be used beside the video.
     func fillsHere(_ tab: Tab) -> Bool {
-        guard tab.immersed else { return false }
-        if tab.built?.usesInWindowFullScreen == true { return true }
-        guard prefs.keepsWindow, let window, tab.built?.fullscreenState == .inFullscreen else { return true }
+        guard tab.immersed else {
+            return false
+        }
+        if tab.built?.usesInWindowFullScreen == true {
+            return true
+        }
+        guard prefs.keepsWindow, let window, tab.built?.fullscreenState == .inFullscreen else {
+            return true
+        }
         return !window.isOnActiveSpace
     }
 
     /// The tab in front is such a page.
-    var frontFillsHere: Bool { active.map(fillsHere) ?? false }
+    var frontFillsHere: Bool {
+        active.map(fillsHere) ?? false
+    }
 
     /// Whether something of the window's lies over `page` at `point`, in the
     /// window's own coordinates: a peek over the page in front (not over its
@@ -399,33 +458,40 @@ extension Browser {
     }
 
     func cover(_ page: NSView, at point: NSPoint, press: Bool = false) -> Cover? {
-        guard let window, page.window === window else { return nil }
-        if coversOver(page, window, at: point) { return .over }
+        guard let window, page.window === window else {
+            return nil
+        }
+        if coversOver(page, window, at: point) {
+            return .over
+        }
         return coversColumn(window, at: point, press: press) ? .column : nil
     }
 
     private func coversOver(_ page: NSView, _ window: NSWindow, at point: NSPoint) -> Bool {
-        if peekInFront, let peek = peekTab, peek.built !== page { return true }
+        if peekInFront, let peek = peekTab, peek.built !== page {
+            return true
+        }
         // The address field raised over the page in front, by ⌘L or by ⌘T's
         // floating field, dims all of that page and only that page: with
         // Split View on, the other pane is still there to point at.
-        if editing, let active, !active.isBlank, active.built === page { return true }
+        if editing, let active, !active.isBlank, active.built === page {
+            return true
+        }
         // What comes over the whole window: the ⌃Tab switcher, the hidden
         // elements' list and a site's style (a click beside either puts it
         // away), Welcome and What's New.
-        if
-            tabSwitcher
-                .visible || reviewing || styling != nil || welcoming || newsShowing || iphoneAsking { return true }
+        if tabSwitcher
+            .visible || reviewing || styling != nil || welcoming || newsShowing || iphoneAsking {
+            return true
+        }
         // The Find bar is a pill over one corner of the page: whatever a
         // click there would land on decides. Asking the window costs far more
         // than the flags above, so only while the bar is open.
-        if
-            finding,
-            let frame = window.contentView?.superview,
-            let hit = frame.hitTest(frame.convert(point, from: nil)),
-            hit !== page,
-            !hit.isDescendant(of: page)
-        {
+        if finding,
+           let frame = window.contentView?.superview,
+           let hit = frame.hitTest(frame.convert(point, from: nil)),
+           hit !== page,
+           !hit.isDescendant(of: page) {
             return true
         }
         return false
@@ -438,34 +504,51 @@ extension Browser {
             let right = prefs.sidePosition == .right
             return right ? point.x >= size.width - prefs.columnWidth : point.x <= prefs.columnWidth
         }
-        guard folded, !frontFillsHere, let size = window.contentView?.bounds.size else { return false }
+        guard folded, !frontFillsHere, let size = window.contentView?.bounds.size else {
+            return false
+        }
         let right = prefs.sidebar && prefs.sidePosition == .right
         // Out, or still sliding back in: where it lies.
         func lies() -> Bool {
-            if !prefs.sidebar { return point.y >= size.height - Metrics.strip }
+            if !prefs.sidebar {
+                return point.y >= size.height - Metrics.strip
+            }
             // A floating card stands a gap in, its edge to pull just past it.
             let reach = prefs.columnWidth + (asCards ? Metrics.cardGap + 5 : 0)
             return right ? point.x >= size.width - reach : point.x <= reach
         }
-        if peeking { return lies() }
-        guard !press else { return false }
-        if ProcessInfo.processInfo.systemUptime < columnGoneAt { return lies() }
+        if peeking {
+            return lies()
+        }
+        guard !press else {
+            return false
+        }
+        if ProcessInfo.processInfo.systemUptime < columnGoneAt {
+            return lies()
+        }
         // Away: the edge that brings it out. The pointer waits there for
         // the column, and a page's own menu along that edge (Gmail's rail
         // opens on hover) is not to stir for a column on its way (idea
         // 1048). Not in full screen's corner, which doesn't bring it
         // (Fold.follow).
-        if !prefs.sidebar { return point.y >= size.height - Fold.edge }
-        if window.styleMask.contains(.fullScreen), size.height - point.y < Fold.fullScreenCorner { return false }
+        if !prefs.sidebar {
+            return point.y >= size.height - Fold.edge
+        }
+        if window.styleMask.contains(.fullScreen), size.height - point.y < Fold.fullScreenCorner {
+            return false
+        }
         let zone = prefs.sideHides ? Fold.hiddenZone(window, right: right, at: window.frame.minY + point.y) : Fold.edge
-        guard right ? point.x >= size.width - zone : point.x < zone else { return false }
+        guard right ? point.x >= size.width - zone : point.x < zone else {
+            return false
+        }
         // Off the very edge, over something the page has to press there
         // (Airtable's button 6 points in): the page's, hover and all
         // (idea 1308). Plain page in the band stays covered (Gmail's rail).
-        if
-            prefs.sideHides,
-            (right ? size.width - point.x : point.x) >= Fold.trueEdge,
-            EdgeAsk.pageHas(window, at: point) == true { return false }
+        if prefs.sideHides,
+           (right ? size.width - point.x : point.x) >= Fold.trueEdge,
+           EdgeAsk.pageHas(window, at: point) == true {
+            return false
+        }
         return true
     }
 }
@@ -485,8 +568,12 @@ enum EdgeAsk {
     /// What the page has said of `point` (the window's): true, something of
     /// its own to press there; false, nothing; nil, not asked or not yet.
     static func pageHas(_ window: NSWindow, at point: NSPoint) -> Bool? {
-        guard let answer, answer.window == ObjectIdentifier(window) else { return nil }
-        if let box = answer.box { return box.insetBy(dx: -0.5, dy: -0.5).contains(point) ? true : nil }
+        guard let answer, answer.window == ObjectIdentifier(window) else {
+            return nil
+        }
+        if let box = answer.box {
+            return box.insetBy(dx: -0.5, dy: -0.5).contains(point) ? true : nil
+        }
         return hypot(answer.at.x - point.x, answer.at.y - point.y) <= 3 ? false : nil
     }
 
@@ -495,36 +582,40 @@ enum EdgeAsk {
     /// is handed the move it was kept from, so it lights up under a pointer
     /// that hasn't moved since.
     static func ask(_ window: NSWindow, at point: NSPoint, then: (@MainActor () -> Void)? = nil) {
-        guard pageHas(window, at: point) == nil else { then?()
+        guard pageHas(window, at: point) == nil else {
+            then?()
             return
         }
         // One at a time, but not behind a page that never answers.
-        if out != nil, !late { next = (window, point)
+        if out != nil, !late {
+            next = (window, point)
             return
         }
         out = (point, ProcessInfo.processInfo.systemUptime)
         ticket &+= 1
         let mine = ticket
         PageUnder.ask(in: window, at: point) { [weak window] web, box in
-            if mine == ticket { out = nil }
-            guard let window else { return }
+            if mine == ticket {
+                out = nil
+            }
+            guard let window else {
+                return
+            }
             answer = (ObjectIdentifier(window), point, box)
-            if
-                box != nil,
-                let page = web as? PageView,
-                page.covered,
-                let move = NSEvent.mouseEvent(
-                    with: .mouseMoved,
-                    location: point,
-                    modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber,
-                    context: nil,
-                    eventNumber: 0,
-                    clickCount: 0,
-                    pressure: 0
-                )
-            {
+            if box != nil,
+               let page = web as? PageView,
+               page.covered,
+               let move = NSEvent.mouseEvent(
+                   with: .mouseMoved,
+                   location: point,
+                   modifierFlags: [],
+                   timestamp: ProcessInfo.processInfo.systemUptime,
+                   windowNumber: window.windowNumber,
+                   context: nil,
+                   eventNumber: 0,
+                   clickCount: 0,
+                   pressure: 0
+               ) {
                 page.mouseMoved(with: move)
             }
             then?()
@@ -537,7 +628,9 @@ enum EdgeAsk {
 
     /// Whether a question has been out longer than the edge waits.
     static var late: Bool {
-        guard let out else { return false }
+        guard let out else {
+            return false
+        }
         return ProcessInfo.processInfo.systemUptime - out.since > Fold.askWait
     }
 }
@@ -555,11 +648,15 @@ enum OpenMenus {
     private static var open = 0
     private static var watching = false
 
-    static var isOpen: Bool { open > 0 }
+    static var isOpen: Bool {
+        open > 0
+    }
 
     /// Hears every menu begin and end, once, the first time a column asks.
     static func watch() {
-        guard !watching else { return }
+        guard !watching else {
+            return
+        }
         watching = true
         let centre = NotificationCenter.default
         centre.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
@@ -630,7 +727,9 @@ struct Fold: View {
     /// where another display lies beyond the screen's edge: the pointer goes
     /// on to it rather than stopping, and sailed past the 2 points (#1988).
     static func hiddenZone(window: CGRect, screen: CGRect?, screens: [CGRect], right: Bool, at y: CGFloat) -> CGFloat {
-        guard let screen else { return hiddenEdge }
+        guard let screen else {
+            return hiddenEdge
+        }
         return hiddenZone(
             againstScreen: againstScreenEdge(window, screen: screen, right: right)
                 && !screenBeyond(screen, right: right, at: y, among: screens)
@@ -665,8 +764,12 @@ struct Fold: View {
     /// of what lies there (nil: not yet). True to come, false not to,
     /// nil to wait for the page.
     static func edgeComes(distance: CGFloat, pageHas: Bool?) -> Bool? {
-        guard distance >= trueEdge else { return true }
-        guard let pageHas else { return nil }
+        guard distance >= trueEdge else {
+            return true
+        }
+        guard let pageHas else {
+            return nil
+        }
         return !pageHas
     }
 
@@ -704,7 +807,9 @@ struct Fold: View {
     /// text selection, cells, a row, or a page's own sidebar along the same
     /// edge pulled open (Airtable's lies 6 points in) — had the column slide
     /// out over it on the way.
-    static func edgeBrings(pressed buttons: Int) -> Bool { buttons & 1 == 0 }
+    static func edgeBrings(pressed buttons: Int) -> Bool {
+        buttons & 1 == 0
+    }
 
     /// Whether ⌘S's icons-only column is to be open with its titles over
     /// the page (idea 1604), the pointer `distance` in from the window's
@@ -723,7 +828,9 @@ struct Fold: View {
         pressed: Int,
         holding: Bool
     ) -> Bool {
-        if opened { return holding || (over && distance >= 0 && distance < width) }
+        if opened {
+            return holding || (over && distance >= 0 && distance < width)
+        }
         return over && distance >= 0 && distance < Metrics.iconColumn && edgeBrings(pressed: pressed)
     }
 
@@ -742,7 +849,9 @@ struct Fold: View {
     /// top, in full screen or a window under the menu bar's own edge, it
     /// can't rise any further, and the wait runs.
     static func rising(from last: NSPoint?, to point: NSPoint) -> Bool {
-        guard let last else { return false }
+        guard let last else {
+            return false
+        }
         return point.y > last.y
     }
 
@@ -888,7 +997,9 @@ struct Fold: View {
         .background(WindowSetup { window in
             // Not a window a trade (Browsers.rehost) has given the other
             // browser since: its buttons and pointer are that one's.
-            if Browsers.tradedAway(window, from: browser) { return }
+            if Browsers.tradedAway(window, from: browser) {
+                return
+            }
             window.standardWindowButton(.closeButton)?.superview?.isHidden = lightsOff && !window.styleMask
                 .contains(.fullScreen)
             pointer.window = window
@@ -897,14 +1008,23 @@ struct Fold: View {
         // Slid with the column, they are placed frame by frame there
         // (LightsRide): placed here as well, they stood at the slide's end
         // for its first frame.
-        .onChange(of: lightsOff ? nil : lightsInset) { _, _ in if !ridesLights { hideLights() } }
+        .onChange(of: lightsOff ? nil : lightsInset) {
+            _, _ in
+            if !ridesLights {
+                hideLights()
+            }
+        }
         // Into full screen, the buttons are given back to macOS; out of it,
         // they go the way the fold says again.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
-            if (note.object as? NSWindow) === browser.window { hideLights() }
+            if (note.object as? NSWindow) === browser.window {
+                hideLights()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
-            if (note.object as? NSWindow) === browser.window { hideLights() }
+            if (note.object as? NSWindow) === browser.window {
+                hideLights()
+            }
         }
         .onChange(of: folding) { _, _ in
             resetPending()
@@ -912,7 +1032,9 @@ struct Fold: View {
         }
         .onChange(of: opensIcons) { _, opens in
             resetPending()
-            if !opens, prefs.iconsOpened { prefs.iconsOpened = false }
+            if !opens, prefs.iconsOpened {
+                prefs.iconsOpened = false
+            }
             watch()
         }
         // Back to the strip and then to the column again: the column comes
@@ -936,22 +1058,30 @@ struct Fold: View {
             }
         }
         .onChange(of: prefs.columnWidth) { _, _ in
-            if browser.folded { hideLights() }
+            if browser.folded {
+                hideLights()
+            }
         }
         .onChange(of: prefs.sideHides) { _, hides in
             resetPending()
-            guard prefs.sidebar else { return }
+            guard prefs.sidebar else {
+                return
+            }
             browser.peeking = false
             browser.moveColumn(out: !hides) { browser.folded = hides }
         }
         // The address typed into a row is done with, and the pointer went
         // elsewhere while it was: the column goes the way it would have.
         .onChange(of: browser.editingTab) { _, editing in
-            if editing == nil, !inside, browser.peeking { peek(false) }
+            if editing == nil, !inside, browser.peeking {
+                peek(false)
+            }
         }
         // The bookmarks list closed with the pointer elsewhere: the same.
         .onChange(of: browser.bookmarksOpen) { _, open in
-            if !open, !inside, browser.peeking { peek(false) }
+            if !open, !inside, browser.peeking {
+                peek(false)
+            }
         }
     }
 
@@ -962,9 +1092,15 @@ struct Fold: View {
     /// a column that had gone, so it holds the column out wherever the
     /// pointer goes, on the way to a menu beside it included (#88).
     private var holding: Bool {
-        if browser.bookmarksOpen { return true }
-        if #available(macOS 15.4, *), Extensions.of(browser.profileID).menuOpen { return true }
-        if SiteCardPanel.isShown(in: browser.window) { return true }
+        if browser.bookmarksOpen {
+            return true
+        }
+        if #available(macOS 15.4, *), Extensions.of(browser.profileID).menuOpen {
+            return true
+        }
+        if SiteCardPanel.isShown(in: browser.window) {
+            return true
+        }
         return OpenMenus.isOpen
     }
 
@@ -1001,7 +1137,9 @@ struct Fold: View {
     /// How far the column is slid off the window's edge: all of it, the
     /// floating card's gap included.
     private var columnOffset: CGFloat {
-        guard lightsOff, !browser.fadeHeld else { return 0 }
+        guard lightsOff, !browser.fadeHeld else {
+            return 0
+        }
         return columnAway
     }
 
@@ -1053,15 +1191,21 @@ struct Fold: View {
     /// and after a few quick opens and closes the column stayed open, or the
     /// edge stopped opening it.
     private func follow() {
-        if !folding, opensIcons, let window = pointer.window, window.isVisible { return followIcons(in: window) }
-        guard folding, let window = pointer.window, window.isVisible else { return pass() }
+        if !folding, opensIcons, let window = pointer.window, window.isVisible {
+            return followIcons(in: window)
+        }
+        guard folding, let window = pointer.window, window.isVisible else {
+            return pass()
+        }
         guard Fold.edgeWatched(
             sidebar: prefs.sidebar,
             hides: prefs.sideHides,
             staysPut: prefs.foldStaysPut,
             peeking: browser.peeking
         )
-        else { return pass() }
+        else {
+            return pass()
+        }
         let screen = NSEvent.mouseLocation
         let point = window.convertPoint(fromScreen: screen)
         let size = window.frame.size
@@ -1095,7 +1239,9 @@ struct Fold: View {
             && last
             .map { NSWindow.windowNumber(at: window.convertPoint(toScreen: $0), belowWindowWithWindowNumber: 0) } ==
             window.windowNumber
-        if flung { pointer.flungUntil = now + Fold.flingHold }
+        if flung {
+            pointer.flungUntil = now + Fold.flingHold
+        }
         // Flung out, the column waits a moment for the pointer to come back,
         // while it is still beside the window on that side.
         let flingHeld = prefs.sidebar && now < pointer.flungUntil && past > 0
@@ -1115,45 +1261,56 @@ struct Fold: View {
             // An extension's popup hangs from its button in the column: the
             // column stays out while it is up, or the popup is left hanging
             // from nothing (see ExtensionPopup).
-            let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
+            let popup = if #available(macOS 15.4, *) {
+                ExtensionPopup.shared.isUp
+            } else {
+                false
+            }
             // The edge held: the column stays out for the whole drag. Measured
             // against the width saved before it, or the strip's, the pointer
             // counted as off the column halfway and it slid away (#1462).
             let over = onOwnPanel || popup || holding || pointer.edgeHeld || overshot || flingHeld
                 || (onWindow && inWindow && distance < reach)
-            if over != inside { inside = over }
+            if over != inside {
+                inside = over
+            }
             peek(over)
-        } else if
-            inWindow,
-            distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(
-                window,
-                right: onRight,
-                at: screen.y
-            ) : Fold.edge),
-            // Not with the button held: a drag in the page, a text
-            // selection or Airtable's own sidebar edge pulled, came
-            // to the edge and the column slid out over it mid-drag.
-            Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons),
-            // In full screen, not from the corner where macOS brings
-            // the window's buttons down with the menu bar: the column
-            // came out over them there, on the way to the red one (#241).
-            !(prefs.sidebar && window.styleMask.contains(.fullScreen) && size.height - point.y < Fold
-                .fullScreenCorner)
-        {
+        } else if inWindow,
+                  distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(
+                      window,
+                      right: onRight,
+                      at: screen.y
+                  ) : Fold.edge),
+                  // Not with the button held: a drag in the page, a text
+                  // selection or Airtable's own sidebar edge pulled, came
+                  // to the edge and the column slid out over it mid-drag.
+                  Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons),
+                  // In full screen, not from the corner where macOS brings
+                  // the window's buttons down with the menu bar: the column
+                  // came out over them there, on the way to the red one (#241).
+                  !(prefs.sidebar && window.styleMask.contains(.fullScreen) && size.height - point.y < Fold
+                      .fullScreenCorner) {
             // Ask what's under the pointer only when the column's window
             // isn't in front: another app's window over it shouldn't bring
             // it out. In front, a window manager's floating panel can
             // cover the screen's outermost points without covering the column,
             // so position decides, even with picture in picture over the edge.
-            guard
-                frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window
-                    .windowNumber
-            else { return pass() }
-            if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
+            guard frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window
+                .windowNumber
+            else {
+                return pass()
+            }
+            if !prefs.sidebar, Fold.rising(from: last, to: point) {
+                pass()
+            }
             // Off the very edge of a column hidden for good: ask the page
             // what is there before the dwell is out (idea 1308).
-            if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { EdgeAsk.ask(window, at: point) }
-            if arriving == nil { arrive() }
+            if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge {
+                EdgeAsk.ask(window, at: point)
+            }
+            if arriving == nil {
+                arrive()
+            }
         } else if flung {
             pass()
             peek(true)
@@ -1171,10 +1328,8 @@ struct Fold: View {
             // the fling started the wait again with every move. Not with the
             // Dock hidden on that side, which the same push brings out.
             let further = NSPoint(x: screen.x + (onRight ? 1 : -1), y: screen.y)
-            if
-                NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
-                || Fold.dockHides(right: onRight)
-            {
+            if NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
+                || Fold.dockHides(right: onRight) {
                 arrive(resting: true)
             } else {
                 pass()
@@ -1200,7 +1355,11 @@ struct Fold: View {
         let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
         // Not from the corner where full screen brings the window's buttons.
         let corner = window.styleMask.contains(.fullScreen) && size.height - point.y < Fold.fullScreenCorner
-        let popup = if #available(macOS 15.4, *) { ExtensionPopup.shared.isUp } else { false }
+        let popup = if #available(macOS 15.4, *) {
+            ExtensionPopup.shared.isUp
+        } else {
+            false
+        }
         let open = Fold.iconsOpen(
             opened: prefs.iconsOpened,
             over: inWindow && !corner && (front || top == window.windowNumber),
@@ -1211,16 +1370,21 @@ struct Fold: View {
                 || browser.editingTab != nil || Bench.iconsHeld
         )
         if open {
-            if let leaving { leaving.cancel()
+            if let leaving {
+                leaving.cancel()
                 self.leaving = nil
             }
             // A hover's answer, not a slide: the hand is already on its tile,
             // and the titles are out within a frame or two of it.
-            if !prefs.iconsOpened { withAnimation(Motion.quick) { prefs.iconsOpened = true } }
+            if !prefs.iconsOpened {
+                withAnimation(Motion.quick) { prefs.iconsOpened = true }
+            }
         } else if prefs.iconsOpened, leaving == nil {
             let going = DispatchWorkItem {
                 leaving = nil
-                guard prefs.iconsOpened, browser.editingTab == nil, !holding else { return }
+                guard prefs.iconsOpened, browser.editingTab == nil, !holding else {
+                    return
+                }
                 withAnimation(Motion.quick) { prefs.iconsOpened = false }
             }
             leaving = going
@@ -1240,10 +1404,14 @@ struct Fold: View {
     /// past the edge, and was never seen at the edge or just past it at
     /// all (idea 1144). Zen counts the crossing, and so does this.
     static func flung(from last: NSPoint?, to point: NSPoint, size: CGSize, right: Bool) -> Bool {
-        guard let last, last.x >= 0, last.x < size.width, last.y >= 0, last.y < size.height else { return false }
+        guard let last, last.x >= 0, last.x < size.width, last.y >= 0, last.y < size.height else {
+            return false
+        }
         let edge = right ? size.width : 0
         let past = right ? point.x - size.width : -point.x
-        guard past > 0, point.x != last.x else { return false }
+        guard past > 0, point.x != last.x else {
+            return false
+        }
         // Where the move crossed the edge's line: within the window's height,
         // not off its top or bottom corner on the way somewhere above or below.
         let t = (edge - last.x) / (point.x - last.x)
@@ -1254,7 +1422,9 @@ struct Fold: View {
     /// Whether the window's `right` (or left) side lies on its screen's own
     /// edge, or past it.
     static func againstScreenEdge(_ window: NSWindow, right: Bool) -> Bool {
-        guard let screen = window.screen?.frame else { return true }
+        guard let screen = window.screen?.frame else {
+            return true
+        }
         return againstScreenEdge(window.frame, screen: screen, right: right)
     }
 
@@ -1265,7 +1435,9 @@ struct Fold: View {
     /// Whether the Dock hides on the screen's `right` (or left) edge, and
     /// comes out there when the pointer pushes against it.
     static func dockHides(right: Bool) -> Bool {
-        guard let dock = UserDefaults(suiteName: "com.apple.dock"), dock.bool(forKey: "autohide") else { return false }
+        guard let dock = UserDefaults(suiteName: "com.apple.dock"), dock.bool(forKey: "autohide") else {
+            return false
+        }
         return dock.string(forKey: "orientation") == (right ? "right" : "left")
     }
 
@@ -1273,26 +1445,34 @@ struct Fold: View {
     /// column is folded for good, and always for the strip, whose edge is
     /// the way to the menu bar, and for the pointer just past the edge.
     private func arrive(resting: Bool = false, after wait: TimeInterval = Fold.dwell) {
-        guard resting || !prefs.sidebar || prefs.sideHides else { return peek(true) }
+        guard resting || !prefs.sidebar || prefs.sideHides else {
+            return peek(true)
+        }
         pass()
         let coming = DispatchWorkItem {
             arriving = nil
             // Pressed during the wait: the hand is at work in the page.
-            guard resting || Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons) else { return }
+            guard resting || Fold.edgeBrings(pressed: NSEvent.pressedMouseButtons) else {
+                return
+            }
             // Off the very edge, over a button of the page's, the band is
             // the page's: the column comes from the edge itself (idea 1308).
             if !resting, prefs.sidebar, let window = pointer.window {
                 let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
                 let distance = onRight ? window.frame.width - point.x : point.x
                 switch Fold.edgeComes(distance: distance, pageHas: EdgeAsk.pageHas(window, at: point)) {
-                case false?: return
+                case false?:
+                    return
                 case nil:
                     // The page has yet to answer: a moment more, unless it
                     // is too busy to, and the band stays its own.
-                    guard !EdgeAsk.late else { return }
+                    guard !EdgeAsk.late else {
+                        return
+                    }
                     EdgeAsk.ask(window, at: point)
                     return arrive(after: 0.02)
-                case true?: break
+                case true?:
+                    break
                 }
             }
             peek(true)
@@ -1303,7 +1483,9 @@ struct Fold: View {
 
     /// The pointer crossed the edge without stopping.
     private func pass() {
-        guard let arriving else { return }
+        guard let arriving else {
+            return
+        }
         arriving.cancel()
         self.arriving = nil
     }
@@ -1311,19 +1493,27 @@ struct Fold: View {
     /// Out at once; in only once the pointer has stayed away for the grace,
     /// counted from when it left rather than from its latest move.
     private func peek(_ out: Bool) {
-        guard !browser.floatingSidebarHeld else { return }
+        guard !browser.floatingSidebarHeld else {
+            return
+        }
         if out {
             if let leaving {
                 leaving.cancel()
                 self.leaving = nil
             }
-            guard !browser.peeking else { return }
+            guard !browser.peeking else {
+                return
+            }
             browser.peek(true)
         } else {
-            guard leaving == nil else { return }
+            guard leaving == nil else {
+                return
+            }
             let going = DispatchWorkItem {
                 leaving = nil
-                guard !browser.floatingSidebarHeld, browser.editingTab == nil, !holding else { return }
+                guard !browser.floatingSidebarHeld, browser.editingTab == nil, !holding else {
+                    return
+                }
                 browser.peek(false)
             }
             leaving = going
@@ -1335,7 +1525,9 @@ struct Fold: View {
     /// circles drawn over them while the app is behind (see RestingLights),
     /// so hiding it hides both, and hidden buttons take no clicks.
     private func hideLights() {
-        guard let bar = browser.window?.standardWindowButton(.closeButton)?.superview else { return }
+        guard let bar = browser.window?.standardWindowButton(.closeButton)?.superview else {
+            return
+        }
         // In full screen the buttons are macOS's to show, in the bar that
         // comes down with the menu bar; hidden or slid away here, they were
         // missing from it, or out of reach behind the column (#241).
@@ -1408,7 +1600,9 @@ struct Fold: View {
             CATransaction.begin()
             CATransaction.setCompletionBlock {
                 MainActor.assumeIsolated {
-                    guard turn == slides else { return }
+                    guard turn == slides else {
+                        return
+                    }
                     layer.removeAnimation(forKey: "fold")
                     bar.isHidden = off
                 }
@@ -1468,7 +1662,9 @@ struct Fold: View {
         CATransaction.begin()
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {
-                guard turn == slides else { return }
+                guard turn == slides else {
+                    return
+                }
                 layer.removeAnimation(forKey: "fold")
                 bar.isHidden = off
             }
@@ -1495,7 +1691,8 @@ private struct LightsRide: ViewModifier, Animatable {
 
     var animatableData: AnimatablePair<CGFloat, CGSize.AnimatableData> {
         get { AnimatablePair(offset, inset.animatableData) }
-        set { offset = newValue.first
+        set {
+            offset = newValue.first
             inset.animatableData = newValue.second
         }
     }
@@ -1517,7 +1714,9 @@ private struct LightsRide: ViewModifier, Animatable {
         }
         layer.removeAnimation(forKey: "fold")
         position(bar, layer: layer, offset: offset, inset: inset)
-        if bar.isHidden != hidden { bar.isHidden = hidden }
+        if bar.isHidden != hidden {
+            bar.isHidden = hidden
+        }
     }
 
     @MainActor static func position(_ bar: NSView, layer: CALayer, offset: CGFloat, inset: CGSize) {
@@ -1527,7 +1726,9 @@ private struct LightsRide: ViewModifier, Animatable {
         // AppKit needs it too: slid on the layer alone, a button took its
         // clicks a gap away from where it was drawn. No view's frame moves.
         let origin = NSPoint(x: -inset.width, y: -inset.height)
-        if bar.bounds.origin != origin { bar.setBoundsOrigin(origin) }
+        if bar.bounds.origin != origin {
+            bar.setBoundsOrigin(origin)
+        }
         layer.setAffineTransform(CGAffineTransform(translationX: offset, y: 0))
         CATransaction.commit()
     }
@@ -1541,19 +1742,24 @@ private struct LightsRider: NSViewRepresentable {
     let hidden: Bool
     let rides: Bool
 
-    func makeNSView(context: Context) -> NSView { Rider() }
+    func makeNSView(context: Context) -> NSView {
+        Rider()
+    }
 
     func updateNSView(_ view: NSView, context: Context) {
-        guard
-            rides,
-            let window = view.window,
-            !window.styleMask.contains(.fullScreen),
-            let bar = window.standardWindowButton(.closeButton)?.superview else { return }
+        guard rides,
+              let window = view.window,
+              !window.styleMask.contains(.fullScreen),
+              let bar = window.standardWindowButton(.closeButton)?.superview else {
+            return
+        }
         LightsRide.place(bar, offset: offset, inset: inset, hidden: hidden)
     }
 
     private final class Rider: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
     }
 }
 
@@ -1619,7 +1825,9 @@ private final class Pointer {
     private var accepted = false
 
     func start(_ moved: @escaping @MainActor () -> Void) {
-        guard local == nil, let window else { return }
+        guard local == nil, let window else {
+            return
+        }
         crossing = false
         last = nil
         flungUntil = 0
@@ -1638,9 +1846,15 @@ private final class Pointer {
     }
 
     func stop() {
-        guard local != nil || global != nil else { return }
-        if let local { NSEvent.removeMonitor(local) }
-        if let global { NSEvent.removeMonitor(global) }
+        guard local != nil || global != nil else {
+            return
+        }
+        if let local {
+            NSEvent.removeMonitor(local)
+        }
+        if let global {
+            NSEvent.removeMonitor(global)
+        }
         local = nil
         global = nil
         window?.acceptsMouseMovedEvents = accepted
@@ -1655,8 +1869,12 @@ final class FoldCover: NSView {
     /// PaneStage.backPages).
     @MainActor static let coming = NSHashTable<WKWebView>.weakObjects()
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override var isOpaque: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+    override var isOpaque: Bool {
+        true
+    }
 }
 
 /// Settings › The column folded away › A loading line (idea 269): with the
@@ -1670,9 +1888,15 @@ final class FoldCover: NSView {
 struct LoadingLine: NSViewRepresentable {
     let web: WKWebView?
 
-    func makeNSView(context: Context) -> LineView { LineView() }
-    func updateNSView(_ view: LineView, context: Context) { view.watch(web) }
-    static func dismantleNSView(_ view: LineView, coordinator: ()) { view.watch(nil) }
+    func makeNSView(context: Context) -> LineView {
+        LineView()
+    }
+    func updateNSView(_ view: LineView, context: Context) {
+        view.watch(web)
+    }
+    static func dismantleNSView(_ view: LineView, coordinator: ()) {
+        view.watch(nil)
+    }
 
     final class LineView: NSView {
         private let line = CALayer()
@@ -1691,17 +1915,26 @@ struct LoadingLine: NSViewRepresentable {
             layer?.addSublayer(line)
         }
 
-        required init?(coder: NSCoder) { nil }
+        required init?(coder: NSCoder) {
+            nil
+        }
 
         /// Seen, never pressed.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+        override var isFlipped: Bool {
+            true
+        }
 
         func watch(_ next: WKWebView?) {
-            guard next !== web || (next == nil && !watched.isEmpty) else { return }
+            guard next !== web || (next == nil && !watched.isEmpty) else {
+                return
+            }
             watched = []
             web = next
-            guard let next else { show(false, 0, animated: false)
+            guard let next else {
+                show(false, 0, animated: false)
                 return
             }
             let changed: (WKWebView) -> Void = { [weak self] web in
@@ -1731,7 +1964,9 @@ struct LoadingLine: NSViewRepresentable {
             let was = shown
             // Already stopped: the page's progress goes on after its document
             // is in, and must not cut the line's run to the end short.
-            if !loading, !was, animated { return }
+            if !loading, !was, animated {
+                return
+            }
             fraction = loading ? max(0.08, progress) : (was ? 1 : 0)
             shown = loading
             CATransaction.begin()
@@ -1745,7 +1980,9 @@ struct LoadingLine: NSViewRepresentable {
                 // Run to the end, then fade, as a line that just stopped
                 // halfway reads as a page that didn't come.
                 CATransaction.setCompletionBlock { [weak self] in
-                    guard let self, !self.shown else { return }
+                    guard let self, !self.shown else {
+                        return
+                    }
                     CATransaction.begin()
                     CATransaction.setAnimationDuration(0.3)
                     self.line.opacity = 0

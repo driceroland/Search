@@ -33,7 +33,9 @@ import WebKit
 @objc(SearchDevToolsFull)
 @MainActor
 public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
-    public static var apiVersion: Int { SearchDevToolsAPI.version }
+    public static var apiVersion: Int {
+        SearchDevToolsAPI.version
+    }
 
     weak static var current: FullPlugin?
 
@@ -44,7 +46,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     /// The dock's view, made once for the session it shows.
     private var dock: (session: ObjectIdentifier, view: DeveloperToolsHostView)?
 
-    override public required init() { super.init() }
+    override public required init() {
+        super.init()
+    }
 
     public func start(host: SearchDevToolsHost) {
         self.host = host
@@ -59,7 +63,8 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         DeveloperResponseMedia.clear()
         for session in shared.values {
             session.end()
-            if let web = session.web { host?.rearm(web)
+            if let web = session.web {
+                host?.rearm(web)
                 host?.keepAwake(false, webView: web)
             }
         }
@@ -69,7 +74,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         host?.invalidate()
     }
 
-    var world: WKContentWorld { host?.isolatedWorld ?? .defaultClient }
+    var world: WKContentWorld {
+        host?.isolatedWorld ?? .defaultClient
+    }
 
     public func menuItems() -> [[String: String]] {
         [
@@ -84,8 +91,12 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 
     /// The tab's Lighthouse, Recorder and device toolbar.
     func sharedSession(_ web: WKWebView, making: Bool = true) -> DevToolsSession? {
-        if let made = shared[ObjectIdentifier(web)] { return made }
-        guard making else { return nil }
+        if let made = shared[ObjectIdentifier(web)] {
+            return made
+        }
+        guard making else {
+            return nil
+        }
         let made = DevToolsSession(web: web, plugin: self)
         shared[ObjectIdentifier(web)] = made
         host?.keepAwake(true, webView: web)
@@ -96,10 +107,14 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         let tools = DeveloperTools.shared
         switch item {
         case "devtools":
-            if tools.isOpen(on: webView) { tools.close() } else { tools.open(
-                web: webView,
-                panel: tools.session?.panel ?? .elements
-            ) }
+            if tools.isOpen(on: webView) {
+                tools.close()
+            } else {
+                tools.open(
+                    web: webView,
+                    panel: tools.session?.panel ?? .elements
+                )
+            }
         case "console":
             tools.open(web: webView, panel: .console)
         case "pick":
@@ -112,9 +127,13 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
             _ = sharedSession(webView)
             tools.open(web: webView, panel: .recorder)
         case DevTool.device.rawValue:
-            guard let session = sharedSession(webView) else { return }
+            guard let session = sharedSession(webView) else {
+                return
+            }
             session.device.on.toggle()
-            if session.idle { toolsIdle(webView: webView) }
+            if session.idle {
+                toolsIdle(webView: webView)
+            }
         default:
             return
         }
@@ -125,17 +144,23 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     /// its session goes, with what it put in the page.
     func toolsIdle(webView: WKWebView) {
         let id = ObjectIdentifier(webView)
-        guard let session = shared[id], session.idle else { return }
+        guard let session = shared[id], session.idle else {
+            return
+        }
         shared[id] = nil
         bars[id] = nil
         session.end()
         host?.rearm(webView)
-        if !DeveloperTools.shared.isOpen(on: webView) { host?.keepAwake(false, webView: webView) }
+        if !DeveloperTools.shared.isOpen(on: webView) {
+            host?.keepAwake(false, webView: webView)
+        }
         host?.invalidate()
     }
 
     public func close(webView: WKWebView) {
-        if DeveloperTools.shared.isOpen(on: webView) { DeveloperTools.shared.close() }
+        if DeveloperTools.shared.isOpen(on: webView) {
+            DeveloperTools.shared.close()
+        }
         let id = ObjectIdentifier(webView)
         if let session = shared.removeValue(forKey: id) {
             session.end()
@@ -154,15 +179,15 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // F12 on the page, as in Chrome; in the tools it closes them
         // (DeveloperToolsKeys).
-        if
-            event.keyCode == DeveloperToolsKeyRouting.f12,
-            flags.isEmpty,
-            DeveloperToolsKeys.host(of: event.window?.firstResponder) == nil
-        {
+        if event.keyCode == DeveloperToolsKeyRouting.f12,
+           flags.isEmpty,
+           DeveloperToolsKeys.host(of: event.window?.firstResponder) == nil {
             open("devtools", webView: webView)
             return true
         }
-        guard DeveloperTools.shared.session != nil else { return false }
+        guard DeveloperTools.shared.session != nil else {
+            return false
+        }
         return DeveloperToolsKeys.takeFirst(event)
     }
 
@@ -175,7 +200,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 
     public func dockView(webView: WKWebView) -> NSView? {
         let tools = DeveloperTools.shared
-        guard let session = tools.session, session.web === webView else { return nil }
+        guard let session = tools.session, session.web === webView else {
+            return nil
+        }
         let context = DeveloperToolsContext(session: session, tools: tools, shell: DeveloperToolsShell.shared)
         let root = AnyView(DeveloperToolsRoot(session: session, tools: tools).id(ObjectIdentifier(session)))
         if tools.dockPosition == .window {
@@ -209,15 +236,21 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 
     public func barView(webView: WKWebView) -> NSView? {
         let id = ObjectIdentifier(webView)
-        guard let session = shared[id], session.device.on else { return nil }
-        if let made = bars[id] { return made }
+        guard let session = shared[id], session.device.on else {
+            return nil
+        }
+        if let made = bars[id] {
+            return made
+        }
         let view = NSHostingView(rootView: DeviceBar(device: session.device))
         bars[id] = view
         return view
     }
 
     public func viewportSize(webView: WKWebView) -> NSValue? {
-        guard let device = shared[ObjectIdentifier(webView)]?.device, device.on else { return nil }
+        guard let device = shared[ObjectIdentifier(webView)]?.device, device.on else {
+            return nil
+        }
         return NSValue(size: device.size)
     }
 
@@ -225,7 +258,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
 
     public func scripts(webView: WKWebView) -> [WKUserScript] {
         let mine = shared[ObjectIdentifier(webView)]?.scripts() ?? []
-        guard let session = DeveloperTools.shared.session, session.web === webView else { return mine }
+        guard let session = DeveloperTools.shared.session, session.web === webView else {
+            return mine
+        }
         return mine + session.pageScripts()
     }
 
@@ -234,7 +269,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner {
     }
 
     public func tabWillUnload(webView: WKWebView) {
-        if DeveloperTools.shared.isOpen(on: webView) { DeveloperTools.shared.close() }
+        if DeveloperTools.shared.isOpen(on: webView) {
+            DeveloperTools.shared.close()
+        }
         let id = ObjectIdentifier(webView)
         if let session = shared.removeValue(forKey: id) {
             session.end(quietly: true)
@@ -260,7 +297,8 @@ struct DeveloperToolsRoot: View {
 
     var body: some View {
         DeveloperToolsView(session: session, tools: tools, extensionPanels: session.extensionPanels, retry: {
-            if let web = session.web { tools.close()
+            if let web = session.web {
+                tools.close()
                 tools.open(web: web, panel: session.panel)
             }
         })

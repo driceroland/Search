@@ -4,11 +4,15 @@ import XCTest
 /// mailto: links read as RFC 6068 has them, and the webmail compose pages
 /// made from them (Webmail.swift).
 final class WebmailTests: XCTestCase {
-    private func draft(_ text: String) -> MailDraft { MailDraft(string: text)! }
+    private func draft(_ text: String) -> MailDraft {
+        MailDraft(string: text)!
+    }
     private func query(_ url: URL?) -> [String: String] {
         var out: [String: String] = [:]
         for item in URLComponents(url: url!, resolvingAgainstBaseURL: false)?
-            .queryItems ?? [] { out[item.name] = item.value ?? "" }
+            .queryItems ?? [] {
+            out[item.name] = item.value ?? ""
+        }
         return out
     }
 

@@ -39,7 +39,8 @@ final class HiddenPanelTests: XCTestCase {
         let view = NSHostingView(rootView: HiddenPanel(browser: browser))
         view.sizingOptions = [.intrinsicContentSize]
         window.contentView = view
-        defer { window.contentView = nil
+        defer {
+            window.contentView = nil
             window.close()
         }
         func height() -> CGFloat {
@@ -60,7 +61,9 @@ final class HiddenPanelTests: XCTestCase {
     }
 
     func testOpensAwayFromWhereTheHiddenThingsSat() {
-        func veil(_ note: String?) -> Veil { Veil(selector: UUID().uuidString, label: "x", note: note, date: Date()) }
+        func veil(_ note: String?) -> Veil {
+            Veil(selector: UUID().uuidString, label: "x", note: note, date: Date())
+        }
         XCTAssertFalse(HiddenPanel.leading(for: []), "the right edge, as before")
         XCTAssertFalse(HiddenPanel.leading(for: [veil("10×10 · top left"), veil(nil)]))
         XCTAssertTrue(HiddenPanel.leading(for: [veil("10×10 · top right")]), "a thing on the right: the left edge")

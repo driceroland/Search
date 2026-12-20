@@ -49,9 +49,10 @@ final class LittleWindowCommandsTests: XCTestCase {
     /// The key that types `letter` in the layout in use, as shortcuts read
     /// it: on an AZERTY Mac code 13 is z and 46 is a comma, not w and m.
     private static func keyCode(typing letter: String, or qwerty: UInt16) -> UInt16 {
-        guard
-            let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-            let layout = KeyLayout.Layout(source) else { return qwerty }
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let layout = KeyLayout.Layout(source) else {
+            return qwerty
+        }
         return (0..<128).map(UInt16.init).first { layout.type($0, modifiers: 0) == letter.lowercased() } ?? qwerty
     }
 
@@ -147,7 +148,9 @@ final class LittleWindowCommandsTests: XCTestCase {
         let (little, tab) = try little(over: browser, at: address.absoluteString)
         defer {
             little.close()
-            if let mark = browser.bookmarks.bookmark(for: address) { browser.bookmarks.remove(mark.id) }
+            if let mark = browser.bookmarks.bookmark(for: address) {
+                browser.bookmarks.remove(mark.id)
+            }
         }
 
         XCTAssertEqual(browser.bookmarkWithoutCard(tab), "Bookmarked")

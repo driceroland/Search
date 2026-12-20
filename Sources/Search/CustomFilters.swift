@@ -67,22 +67,28 @@ final class CustomFilters: ObservableObject {
     }
 
     func start() {
-        guard enabled else { return }
-        for list in lists { lastUpdated[list] = cachedDate(for: list) }
-        if
-            let data = settings.data(forKey: Self.manifestKey),
-            let manifest = try? PropertyListDecoder().decode(Manifest.self, from: data),
-            manifest.fingerprint == inputs().fingerprint
-        {
+        guard enabled else {
+            return
+        }
+        for list in lists {
+            lastUpdated[list] = cachedDate(for: list)
+        }
+        if let data = settings.data(forKey: Self.manifestKey),
+           let manifest = try? PropertyListDecoder().decode(Manifest.self, from: data),
+           manifest.fingerprint == inputs().fingerprint {
             startupManifest = manifest
             shield.setRestoringCustomFilters(true)
         }
         compile()
-        if startupManifest == nil { update(force: false) }
+        if startupManifest == nil {
+            update(force: false)
+        }
     }
 
     func setEnabled(_ value: Bool) {
-        guard value != enabled else { return }
+        guard value != enabled else {
+            return
+        }
         enabled = value
         settings.set(value, forKey: "shield.custom")
         if value {
@@ -101,7 +107,9 @@ final class CustomFilters: ObservableObject {
     }
 
     func save(_ text: String) {
-        guard text != myFilters else { return }
+        guard text != myFilters else {
+            return
+        }
         myFilters = text
         settings.set(text, forKey: "shield.myFilters")
         compile()
@@ -109,18 +117,23 @@ final class CustomFilters: ObservableObject {
 
     nonisolated static func subscriptionURL(_ text: String) -> URL? {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            var parts = URLComponents(string: value),
-            parts.scheme?.lowercased() == "https",
-            let host = parts.host?.lowercased(),
-            !host.isEmpty,
-            parts.user == nil,
-            parts.password == nil else { return nil }
+        guard var parts = URLComponents(string: value),
+              parts.scheme?.lowercased() == "https",
+              let host = parts.host?.lowercased(),
+              !host.isEmpty,
+              parts.user == nil,
+              parts.password == nil else {
+            return nil
+        }
         parts.scheme = "https"
         parts.host = host
         parts.fragment = nil
-        if parts.port == 443 { parts.port = nil }
-        if parts.path.isEmpty { parts.path = "/" }
+        if parts.port == 443 {
+            parts.port = nil
+        }
+        if parts.path.isEmpty {
+            parts.path = "/"
+        }
         return parts.url
     }
 
@@ -132,7 +145,9 @@ final class CustomFilters: ObservableObject {
         var seen = Set(lists)
         let new = urls.compactMap { Self.subscriptionURL($0.absoluteString)?.absoluteString }
             .filter { seen.insert($0).inserted }
-        guard !new.isEmpty else { return }
+        guard !new.isEmpty else {
+            return
+        }
         lists.append(contentsOf: new)
         settings.set(lists, forKey: "shield.lists")
         compile()
@@ -140,7 +155,9 @@ final class CustomFilters: ObservableObject {
     }
 
     func remove(_ list: String) {
-        guard let index = lists.firstIndex(of: list) else { return }
+        guard let index = lists.firstIndex(of: list) else {
+            return
+        }
         lists.remove(at: index)
         settings.set(lists, forKey: "shield.lists")
         attempts[list] = nil
@@ -152,13 +169,18 @@ final class CustomFilters: ObservableObject {
         scheduleRefresh()
     }
 
-    func updateNow() { update(force: true) }
+    func updateNow() {
+        update(force: true)
+    }
 
     private func update(force: Bool) {
-        guard enabled, refresh == nil else { return }
+        guard enabled, refresh == nil else {
+            return
+        }
         let cutoff = Date().timeIntervalSince1970 - Self.day
         let due = lists.filter { force || (attempts[$0] ?? 0) <= cutoff }
-        guard !due.isEmpty else { scheduleRefresh()
+        guard !due.isEmpty else {
+            scheduleRefresh()
             return
         }
         nextRefresh?.cancel()
@@ -168,27 +190,45 @@ final class CustomFilters: ObservableObject {
             // holds up the rules already available on this Mac.
             var changed = false
             for list in due {
-                guard !Task.isCancelled else { return }
-                guard lists.contains(list), let url = Self.subscriptionURL(list) else { continue }
+                guard !Task.isCancelled else {
+                    return
+                }
+                guard lists.contains(list), let url = Self.subscriptionURL(list) else {
+                    continue
+                }
                 attempts[list] = Date().timeIntervalSince1970
                 settings.set(attempts, forKey: "shield.listAttempts")
                 do {
                     let data = try await fetch(url)
-                    guard !Task.isCancelled else { return }
-                    guard lists.contains(list) else { continue }
-                    if data.count > Self.sizeLimit { throw FilterError.tooLarge }
-                    guard String(data: data, encoding: .utf8) != nil else { throw FilterError.encoding }
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    guard lists.contains(list) else {
+                        continue
+                    }
+                    if data.count > Self.sizeLimit {
+                        throw FilterError.tooLarge
+                    }
+                    guard String(data: data, encoding: .utf8) != nil else {
+                        throw FilterError.encoding
+                    }
                     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
                     try data.write(to: cacheFile(for: list), options: .atomic)
                     changed = true
                     lastUpdated[list] = cachedDate(for: list)
                     listTrouble[list] = nil
                 } catch {
-                    guard !Task.isCancelled else { return }
-                    if lists.contains(list) { listTrouble[list] = error.localizedDescription }
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    if lists.contains(list) {
+                        listTrouble[list] = error.localizedDescription
+                    }
                 }
             }
-            if changed { compile() }
+            if changed {
+                compile()
+            }
             refresh = nil
             refreshing = false
             scheduleRefresh()
@@ -197,14 +237,18 @@ final class CustomFilters: ObservableObject {
 
     private func scheduleRefresh() {
         nextRefresh?.cancel()
-        guard
-            enabled,
-            refresh == nil,
-            let earliest = lists.map({ attempts[$0] ?? 0 }).min() else { return }
+        guard enabled,
+              refresh == nil,
+              let earliest = lists.map({ attempts[$0] ?? 0 }).min() else {
+            return
+        }
         let seconds = max(0, earliest + Self.day - Date().timeIntervalSince1970)
         nextRefresh = Task {
-            do { try await Task.sleep(for: .seconds(min(Self.day, seconds))) }
-            catch { return }
+            do {
+                try await Task.sleep(for: .seconds(min(Self.day, seconds)))
+            } catch {
+                return
+            }
             nextRefresh = nil
             update(force: false)
         }
@@ -255,23 +299,30 @@ final class CustomFilters: ObservableObject {
     }
 
     private func restore(_ manifest: Manifest) async -> [WKContentRuleList]? {
-        guard Set(manifest.identifiers).count == manifest.identifiers.count else { return nil }
+        guard Set(manifest.identifiers).count == manifest.identifiers.count else {
+            return nil
+        }
         var lists: [WKContentRuleList] = []
         for identifier in manifest.identifiers {
-            guard
-                identifier.hasPrefix(Self.identifierPrefix),
-                let store,
-                let list = try? await store.contentRuleList(forIdentifier: identifier) else { return nil }
+            guard identifier.hasPrefix(Self.identifierPrefix),
+                  let store,
+                  let list = try? await store.contentRuleList(forIdentifier: identifier) else {
+                return nil
+            }
             lists.append(list)
         }
         return lists
     }
 
     private func finishStartupLookup() {
-        guard startupManifest != nil else { return }
+        guard startupManifest != nil else {
+            return
+        }
         startupManifest = nil
         shield.setRestoringCustomFilters(false)
-        if enabled { update(force: false) }
+        if enabled {
+            update(force: false)
+        }
     }
 
     private func install(_ lists: [WKContentRuleList], count: Int, skipped: Int, responses: FilterResponses) {
@@ -308,9 +359,13 @@ final class CustomFilters: ObservableObject {
     }
 
     private func compile() {
-        guard enabled else { return }
+        guard enabled else {
+            return
+        }
         revision += 1
-        guard compilation == nil else { return }
+        guard compilation == nil else {
+            return
+        }
         // Run one compile at a time so an obsolete job cannot remove the
         // identifiers just written by a newer job.
         compilation = Task {
@@ -324,7 +379,9 @@ final class CustomFilters: ObservableObject {
                 let (files, fingerprint) = inputs()
                 if let manifest = startupManifest {
                     let restored = manifest.fingerprint == fingerprint ? await restore(manifest) : nil
-                    guard current == revision else { continue }
+                    guard current == revision else {
+                        continue
+                    }
                     if let restored {
                         install(
                             restored,
@@ -334,20 +391,30 @@ final class CustomFilters: ObservableObject {
                         )
                     }
                     finishStartupLookup()
-                    guard current == revision else { continue }
-                    if restored != nil { break }
+                    guard current == revision else {
+                        continue
+                    }
+                    if restored != nil {
+                        break
+                    }
                 }
                 do {
-                    if !compiling { compiling = true }
+                    if !compiling {
+                        compiling = true
+                    }
                     onPrepare()
                     let prepared = try await Task.detached(priority: .utility) {
                         try Prepared(text: text, files: files)
                     }.value
-                    guard current == revision else { continue }
+                    guard current == revision else {
+                        continue
+                    }
                     var lists: [WKContentRuleList] = []
                     for chunk in prepared.chunks {
                         lists.append(try await compiledList(chunk))
-                        guard current == revision else { continue prepare }
+                        guard current == revision else {
+                            continue prepare
+                        }
                     }
                     // Keep the last working set installed until every new
                     // chunk is ready, including the copies of the exceptions.
@@ -365,23 +432,30 @@ final class CustomFilters: ObservableObject {
                     if let store {
                         let identifiers = Set(installed.keys)
                         for old in await store.availableIdentifiers() ?? []
-                            where old.hasPrefix(Self.identifierPrefix) && !identifiers.contains(old)
-                        {
+                            where old.hasPrefix(Self.identifierPrefix) && !identifiers.contains(old) {
                             try? await store.removeContentRuleList(forIdentifier: old)
                         }
                     }
                 } catch {
-                    guard current == revision else { continue }
+                    guard current == revision else {
+                        continue
+                    }
                     trouble = error.localizedDescription
                 }
-                if current == revision { break }
+                if current == revision {
+                    break
+                }
             }
         }
     }
 
     private func compiledList(_ chunk: Prepared.Chunk) async throws -> WKContentRuleList {
-        if let current = installed[chunk.identifier] { return current }
-        guard let store else { throw FilterError.noRuleStore }
+        if let current = installed[chunk.identifier] {
+            return current
+        }
+        guard let store else {
+            throw FilterError.noRuleStore
+        }
         if let found = try? await store.contentRuleList(forIdentifier: chunk.identifier) {
             return found
         }
@@ -403,11 +477,16 @@ final class CustomFilters: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .refused: return "The server refused the HTTPS download"
-            case .tooLarge: return "Filter lists can be up to 50 MB"
-            case .encoding: return "The list isn't UTF-8 text"
-            case .noRuleStore: return "WebKit has nowhere to compile custom filters"
-            case .noCompiledList: return "WebKit did not return the compiled custom filters"
+            case .refused:
+                return "The server refused the HTTPS download"
+            case .tooLarge:
+                return "Filter lists can be up to 50 MB"
+            case .encoding:
+                return "The list isn't UTF-8 text"
+            case .noRuleStore:
+                return "WebKit has nowhere to compile custom filters"
+            case .noCompiledList:
+                return "WebKit did not return the compiled custom filters"
             }
         }
     }
@@ -426,17 +505,22 @@ final class CustomFilters: ObservableObject {
         do {
             result = try await session.download(from: url, delegate: watcher)
         } catch {
-            if watcher.exceededLimit { throw FilterError.tooLarge }
+            if watcher.exceededLimit {
+                throw FilterError.tooLarge
+            }
             throw error
         }
         let (file, response) = result
         defer { try? FileManager.default.removeItem(at: file) }
-        guard
-            let http = response as? HTTPURLResponse,
-            (200..<300).contains(http.statusCode),
-            response.url?.scheme?.lowercased() == "https" else { throw FilterError.refused }
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              response.url?.scheme?.lowercased() == "https" else {
+            throw FilterError.refused
+        }
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= sizeLimit else { throw FilterError.tooLarge }
+        guard size <= sizeLimit else {
+            throw FilterError.tooLarge
+        }
         return try Data(contentsOf: file)
     }
 
@@ -444,7 +528,9 @@ final class CustomFilters: ObservableObject {
         private let lock = NSLock()
         private var tooLarge = false
 
-        var exceededLimit: Bool { lock.withLock { tooLarge } }
+        var exceededLimit: Bool {
+            lock.withLock { tooLarge }
+        }
 
         func urlSession(
             _ session: URLSession,
@@ -467,10 +553,8 @@ final class CustomFilters: ObservableObject {
             totalBytesWritten: Int64,
             totalBytesExpectedToWrite: Int64
         ) {
-            if
-                totalBytesWritten > Int64(CustomFilters.sizeLimit) || totalBytesExpectedToWrite >
-                Int64(CustomFilters.sizeLimit)
-            {
+            if totalBytesWritten > Int64(CustomFilters.sizeLimit) || totalBytesExpectedToWrite >
+                Int64(CustomFilters.sizeLimit) {
                 lock.withLock { tooLarge = true }
                 downloadTask.cancel()
             }

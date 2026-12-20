@@ -38,21 +38,31 @@ import AppKit
 
 extension Browser {
     /// Pins left out now: asked for, in a window of your tabs.
-    var hidesPins: Bool { pinless && regularWindow }
+    var hidesPins: Bool {
+        pinless && regularWindow
+    }
 
     /// A pin this window leaves out.
-    func hides(_ tab: Tab) -> Bool { hidesPins && tab.pin != nil }
+    func hides(_ tab: Tab) -> Bool {
+        hidesPins && tab.pin != nil
+    }
 
     /// The row as the strip across the top draws it: displayedTabs, less
     /// the pins it leaves out. Only for drawing: the row itself keeps them.
-    var drawnTabs: [Tab] { hidesPins ? displayedTabs.filter { $0.pin == nil } : displayedTabs }
+    var drawnTabs: [Tab] {
+        hidesPins ? displayedTabs.filter { $0.pin == nil } : displayedTabs
+    }
 
     /// Whether Window and the column's menu offer Show or Hide Pins: only
     /// with the switch on, or in a window already without them.
-    var offersPinless: Bool { prefs.tabsOutPinless || pinless }
+    var offersPinless: Bool {
+        prefs.tabsOutPinless || pinless
+    }
 
     /// As Window and the column's menu say it.
-    var pinlessTitle: String { Browser.pinlessTitle(pinless) }
+    var pinlessTitle: String {
+        Browser.pinlessTitle(pinless)
+    }
 
     static func pinlessTitle(_ pinless: Bool) -> String {
         pinless ? "Show Pins in This Window" : "Hide Pins in This Window"
@@ -60,7 +70,9 @@ extension Browser {
 
     /// Show or Hide Pins in This Window.
     func togglePinless() {
-        guard regularWindow else { return }
+        guard regularWindow else {
+            return
+        }
         pinless.toggle()
     }
 
@@ -68,7 +80,9 @@ extension Browser {
     /// window's space, and without pins when Settings says so.
     func newWindowRecord() -> WindowRecord {
         var record = WindowRecord(space: spaceID)
-        if prefs.tabsOutPinless, regularWindow { record.pinless = true }
+        if prefs.tabsOutPinless, regularWindow {
+            record.pinless = true
+        }
         return record
     }
 
@@ -76,7 +90,9 @@ extension Browser {
     /// at last instead, or a new one, as putting a pin down leaves it
     /// (see leave). Its page isn't closed: it is still the pin's.
     func leaveHiddenPin() {
-        guard hidesPins, let here = active, here.pin != nil else { return }
+        guard hidesPins, let here = active, here.pin != nil else {
+            return
+        }
         let open = tabs.filter { !hides($0) && standsInRow($0) }
         if let back = open.max(by: { $0.touched < $1.touched }) {
             select(back)

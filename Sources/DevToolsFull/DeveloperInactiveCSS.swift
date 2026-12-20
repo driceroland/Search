@@ -34,9 +34,12 @@ enum DeveloperInactiveCSS {
             self.parent = parent.filter { Self.fields.contains($0.key) }
         }
 
-        func own(_ name: String) -> String { (computed[name] ?? "").trimmingCharacters(in: .whitespaces).lowercased() }
-        func ofParent(_ name: String) -> String { (parent[name] ?? "").trimmingCharacters(in: .whitespaces)
-            .lowercased()
+        func own(_ name: String) -> String {
+            (computed[name] ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        func ofParent(_ name: String) -> String {
+            (parent[name] ?? "").trimmingCharacters(in: .whitespaces)
+                .lowercased()
         }
     }
 
@@ -114,8 +117,12 @@ enum DeveloperInactiveCSS {
         "table-column-group",
     ]
 
-    static func isFlex(_ display: String) -> Bool { display.contains("flex") }
-    static func isGrid(_ display: String) -> Bool { display.contains("grid") }
+    static func isFlex(_ display: String) -> Bool {
+        display.contains("flex")
+    }
+    static func isGrid(_ display: String) -> Bool {
+        display.contains("grid")
+    }
 
     /// Why `property` has no effect on the element `context` describes,
     /// in Chrome's words; nil when it may have one (or the context is too
@@ -144,12 +151,10 @@ enum DeveloperInactiveCSS {
             if gaps.contains(name), !isFlex(display), !isGrid(display), !isMulticol(context) {
                 return own("display", display, prevents: name, fix: "Try setting display to flex or grid.")
             }
-            if
-                name == "width" || name == "height",
-                display == "inline",
-                !replaced.contains(context.tag),
-                !context.svgShape
-            {
+            if name == "width" || name == "height",
+               display == "inline",
+               !replaced.contains(context.tag),
+               !context.svgShape {
                 return own(
                     "display",
                     display,
@@ -228,7 +233,9 @@ enum DeveloperInactiveCSS {
                 )
             }
         }
-        guard parentKnown else { return nil }
+        guard parentKnown else {
+            return nil
+        }
         if flexItem.contains(name), !isFlex(parentDisplay) {
             return parent(
                 "display",
@@ -245,11 +252,9 @@ enum DeveloperInactiveCSS {
                 fix: "Try setting the display of the parent to grid."
             )
         }
-        if
-            flexOrGridItem.contains(name),
-            !parentFlexOrGrid,
-            !(name == "align-self" && (position == "absolute" || position == "fixed"))
-        {
+        if flexOrGridItem.contains(name),
+           !parentFlexOrGrid,
+           !(name == "align-self" && (position == "absolute" || position == "fixed")) {
             return parent(
                 "display",
                 parentDisplay,

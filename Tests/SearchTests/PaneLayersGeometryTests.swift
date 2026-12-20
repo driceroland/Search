@@ -12,13 +12,16 @@ import XCTest
 /// Search on macOS 15 (#2139). In a window that is never seen (Tests/NoWindows).
 @MainActor
 final class PaneLayersGeometryTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 
     nonisolated(unsafe) static var negative: [String] = []
 
-    private func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+    private func spin(_ seconds: Double) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
 
     func testNoViewIsSizedBelowZeroAsTabsComeAndGo() throws {
         _ = NSApplication.shared
@@ -65,7 +68,9 @@ final class PaneLayersGeometryTests: XCTestCase {
 
     private struct Root: View {
         let slot: WindowSlot
-        var body: some View { Host(slot: slot).ignoresSafeArea() }
+        var body: some View {
+            Host(slot: slot).ignoresSafeArea()
+        }
 
         struct Host: NSViewRepresentable {
             let slot: WindowSlot

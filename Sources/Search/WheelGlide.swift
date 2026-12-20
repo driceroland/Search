@@ -97,28 +97,30 @@ final class WheelGlide: NSObject {
 
     /// Takes a mouse wheel's notch, or says no and leaves it to the page.
     func take(_ event: NSEvent) -> Bool {
-        guard
-            Self.on,
-            !event.hasPreciseScrollingDeltas,
-            event.phase == [],
-            event.momentumPhase == [],
-            event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-            let view,
-            let cg = event.cgEvent?.copy()
-        else { return false }
+        guard Self.on,
+              !event.hasPreciseScrollingDeltas,
+              event.phase == [],
+              event.momentumPhase == [],
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let view,
+              let cg = event.cgEvent?.copy()
+        else {
+            return false
+        }
         let add = CGVector(dx: event.scrollingDeltaX * Self.line, dy: event.scrollingDeltaY * Self.line)
-        guard add.dx != 0 || add.dy != 0 else { return false }
+        guard add.dx != 0 || add.dy != 0 else {
+            return false
+        }
         // A made step must read as a step in points, from the same window
         // and place as the notch; a WebKit or a Mac that reads them some
         // other way gets its notches as they came.
         template = cg
-        guard
-            let check = make(0, 3),
-            check.hasPreciseScrollingDeltas,
-            check.scrollingDeltaY == 3,
-            check.window === event.window,
-            check.locationInWindow == event.locationInWindow
+        guard let check = make(0, 3),
+              check.hasPreciseScrollingDeltas,
+              check.scrollingDeltaY == 3,
+              check.window === event.window,
+              check.locationInWindow == event.locationInWindow
         else {
             template = nil
             return false
@@ -181,7 +183,9 @@ final class WheelGlide: NSObject {
     /// points sends it. The point deltas go last: setting the line or fixed
     /// deltas after them clears what NSEvent reads.
     private func make(_ dx: CGFloat, _ dy: CGFloat) -> NSEvent? {
-        guard let cg = template?.copy() else { return nil }
+        guard let cg = template?.copy() else {
+            return nil
+        }
         cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(dy.sign == .minus ? -1 : dy == 0 ? 0 : 1))
         cg.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64(dx.sign == .minus ? -1 : dx == 0 ? 0 : 1))

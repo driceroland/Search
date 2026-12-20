@@ -46,9 +46,12 @@ enum IPhoneAsk {
 
         var source: OptIn.Source {
             switch self {
-            case .about: return .about
-            case .help: return .help
-            case .newTab: return .newTab
+            case .about:
+                return .about
+            case .help:
+                return .help
+            case .newTab:
+                return .newTab
             }
         }
     }
@@ -66,14 +69,20 @@ enum IPhoneAsk {
     /// Whether a blank tab offers it now: while open, and for the first
     /// `newTabDays` days after a blank tab first showed it.
     static func onNewTab(_ store: UserDefaults = Store.settings, now: Date = Date()) -> Bool {
-        guard open(store) else { return false }
-        guard let since = store.object(forKey: newTabSinceKey) as? Date else { return true }
+        guard open(store) else {
+            return false
+        }
+        guard let since = store.object(forKey: newTabSinceKey) as? Date else {
+            return true
+        }
         return now.timeIntervalSince(since) < TimeInterval(newTabDays) * 86_400
     }
 
     /// The first time a blank tab shows it: the days count from here.
     static func seenOnNewTab(_ store: UserDefaults = Store.settings, now: Date = Date()) {
-        if store.object(forKey: newTabSinceKey) == nil { store.set(now, forKey: newTabSinceKey) }
+        if store.object(forKey: newTabSinceKey) == nil {
+            store.set(now, forKey: newTabSinceKey)
+        }
     }
 
     /// Whether this window's blank tab draws the line: the tab in front is
@@ -238,7 +247,9 @@ struct IPhoneAskCard: View {
         ) { _ in
             MainActor.assumeIsolated {
                 let now = IPhoneAsk.open()
-                if IPhoneAskWatch.shared.open != now { IPhoneAskWatch.shared.open = now }
+                if IPhoneAskWatch.shared.open != now {
+                    IPhoneAskWatch.shared.open = now
+                }
             }
         }
     }

@@ -18,7 +18,9 @@ final class TabRenameTests: XCTestCase {
         configuration.websiteDataStore = .nonPersistent()
         let tab = Tab(configuration: configuration)
         tab.setAddressOptimistically(URL(string: "https://example.com")!)
-        if pin { tab.pin = "P" }
+        if pin {
+            tab.pin = "P"
+        }
         return tab
     }
 
@@ -30,7 +32,8 @@ final class TabRenameTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         let loose = tab(pin: false), pinned = tab(pin: true)
-        defer { loose.close()
+        defer {
+            loose.close()
             pinned.close()
         }
 

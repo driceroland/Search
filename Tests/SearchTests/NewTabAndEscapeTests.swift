@@ -30,7 +30,9 @@ final class NewTabAndEscapeTests: XCTestCase {
         })
     }
 
-    private var blanks: (Browser) -> [Tab] { { $0.tabs.filter { $0.pin == nil && $0.isBlank } } }
+    private var blanks: (Browser) -> [Tab] {
+        { $0.tabs.filter { $0.pin == nil && $0.isBlank } }
+    }
 
     func testBothSwitchesAreOffByDefault() {
         Store.settings.removeObject(forKey: "tabs.newEveryTime")
@@ -109,7 +111,9 @@ final class NewTabAndEscapeTests: XCTestCase {
         let tab = browser.newTab()
         tab.go(to: URL(string: "http://127.0.0.1:\(port)/hangs")!)
         let until = Date().addingTimeInterval(10)
-        while !tab.loading, Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        while !tab.loading, Date() < until {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         try XCTSkipUnless(tab.loading, "the page never started loading here")
         XCTAssertFalse(browser.escapeStops(), "off: Escape is the page's")
         Shared.prefs.escapeStopsLoading = true

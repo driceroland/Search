@@ -19,12 +19,16 @@ enum Glyph: String, CaseIterable, Identifiable {
     /// site without an icon still shows its letter (Mark).
     static let standard: Glyph = .icons
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .letters: return "Letters"
-        case .icons: return "Site icons"
+        case .letters:
+            return "Letters"
+        case .icons:
+            return "Site icons"
         }
     }
 }
@@ -37,12 +41,16 @@ enum SpotifyRowStyle: String, CaseIterable, Identifiable {
 
     nonisolated static let key = "sidebar.spotify.style"
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .thin: return "Thin"
-        case .artwork: return "Album art"
+        case .thin:
+            return "Thin"
+        case .artwork:
+            return "Album art"
         }
     }
 }
@@ -57,22 +65,32 @@ enum PeekClick: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .shift: return "Shift-click"
-        case .optionShift: return "Option-Shift-click"
-        case .optionCommand: return "Option-Command-click"
-        case .middle: return "Middle-click"
+        case .shift:
+            return "Shift-click"
+        case .optionShift:
+            return "Option-Shift-click"
+        case .optionCommand:
+            return "Option-Command-click"
+        case .middle:
+            return "Middle-click"
         }
     }
 
     /// A left click with keys held, read off a link's navigation.
-    var modified: Bool { self != .middle }
+    var modified: Bool {
+        self != .middle
+    }
 
     var flags: NSEvent.ModifierFlags {
         switch self {
-        case .shift: return .shift
-        case .optionShift: return [.option, .shift]
-        case .optionCommand: return [.option, .command]
-        case .middle: return []
+        case .shift:
+            return .shift
+        case .optionShift:
+            return [.option, .shift]
+        case .optionCommand:
+            return [.option, .command]
+        case .middle:
+            return []
         }
     }
 }
@@ -82,17 +100,26 @@ enum PeekClick: String, CaseIterable {
 enum TabLife: Int, CaseIterable, Identifiable {
     case never = 0, halfDay = 12, day = 24, week = 168, month = 720
 
-    var id: Int { rawValue }
+    var id: Int {
+        rawValue
+    }
     /// Nil when tabs never close.
-    var interval: TimeInterval? { self == .never ? nil : TimeInterval(rawValue) * 60 * 60 }
+    var interval: TimeInterval? {
+        self == .never ? nil : TimeInterval(rawValue) * 60 * 60
+    }
 
     var title: String {
         switch self {
-        case .never: return "Never"
-        case .halfDay: return "After 12 hours"
-        case .day: return "After a day"
-        case .week: return "After a week"
-        case .month: return "After a month"
+        case .never:
+            return "Never"
+        case .halfDay:
+            return "After 12 hours"
+        case .day:
+            return "After a day"
+        case .week:
+            return "After a week"
+        case .month:
+            return "After a month"
         }
     }
 }
@@ -109,11 +136,16 @@ enum TabKeyPins: String {
     }
 
     func includes(isPin: Bool, shownAsRow: Bool) -> Bool {
-        guard isPin else { return true }
+        guard isPin else {
+            return true
+        }
         switch self {
-        case .all: return true
-        case .squares: return !shownAsRow
-        case .none: return false
+        case .all:
+            return true
+        case .squares:
+            return !shownAsRow
+        case .none:
+            return false
         }
     }
 }
@@ -129,20 +161,26 @@ enum NewTabPlace: String {
 enum PinSize: String, CaseIterable, Identifiable {
     case compact, large
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .compact: return "Compact"
-        case .large: return "Large"
+        case .compact:
+            return "Compact"
+        case .large:
+            return "Large"
         }
     }
 
     /// The narrowest a square is laid out, as a share of its height.
     var wide: CGFloat {
         switch self {
-        case .compact: return 1
-        case .large: return 2
+        case .compact:
+            return 1
+        case .large:
+            return 2
         }
     }
 }
@@ -153,23 +191,33 @@ enum PinSize: String, CaseIterable, Identifiable {
 enum PinCorner: String, CaseIterable, Identifiable {
     case sharp, boxy, rounded, round
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .sharp: return "Sharp"
-        case .boxy: return "Boxy"
-        case .rounded: return "Rounded"
-        case .round: return "Round"
+        case .sharp:
+            return "Sharp"
+        case .boxy:
+            return "Boxy"
+        case .rounded:
+            return "Rounded"
+        case .round:
+            return "Round"
         }
     }
 
     var ratio: CGFloat {
         switch self {
-        case .sharp: return 2 / 34
-        case .boxy: return 5 / 34
-        case .rounded: return 9 / 34
-        case .round: return 13 / 34
+        case .sharp:
+            return 2 / 34
+        case .boxy:
+            return 5 / 34
+        case .rounded:
+            return 9 / 34
+        case .round:
+            return 13 / 34
         }
     }
 }
@@ -180,13 +228,18 @@ enum PinCorner: String, CaseIterable, Identifiable {
 enum DownloadsOpening: String, CaseIterable, Identifiable {
     case tab, popover, panel
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .tab: return "In a tab"
-        case .popover: return "Floating by the button"
-        case .panel: return "In the side panel"
+        case .tab:
+            return "In a tab"
+        case .popover:
+            return "Floating by the button"
+        case .panel:
+            return "In the side panel"
         }
     }
 }
@@ -195,7 +248,9 @@ enum DownloadsOpening: String, CaseIterable, Identifiable {
 enum SidebarPosition: String, CaseIterable, Identifiable {
     case left, right
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 }
 
 /// Where the tabs go when the settings have no line for it. Down the side,
@@ -213,7 +268,9 @@ enum SidebarDefault {
     /// The column, except in a test world: the hidden suites were written
     /// against tabs across the top and set `sidebar` when they want the
     /// column.
-    static func fresh(testing: Bool) -> Bool { !testing }
+    static func fresh(testing: Bool) -> Bool {
+        !testing
+    }
 
     /// Lines only a Search that has run before leaves behind: the welcome
     /// walked through, a choice of what tabs wear (written by every build
@@ -225,13 +282,16 @@ enum SidebarDefault {
     /// the new default never reaches it. `ranBefore` is whether a session
     /// or windows file is already in the folder.
     static func settle(_ store: UserDefaults, testing: Bool, ranBefore: Bool) {
-        guard !store.bool(forKey: settledKey) else { return }
+        guard !store.bool(forKey: settledKey) else {
+            return
+        }
         store.set(true, forKey: settledKey)
-        guard
-            fresh(testing: testing),
-            store.object(forKey: "sidebar") == nil,
-            store.object(forKey: "manner") == nil
-        else { return }
+        guard fresh(testing: testing),
+              store.object(forKey: "sidebar") == nil,
+              store.object(forKey: "manner") == nil
+        else {
+            return
+        }
         if ranBefore || traces.contains(where: { store.object(forKey: $0) != nil }) {
             store.set(false, forKey: "sidebar")
         }
@@ -282,7 +342,9 @@ enum Retired {
         let title: String
         /// What is built in for everyone who never touched it.
         let builtIn: Bool
-        var id: String { key }
+        var id: String {
+            key
+        }
     }
 
     static let switches: [Switch] = [
@@ -386,7 +448,9 @@ enum Retired {
     /// The switches whose line says otherwise than what is built in: the
     /// "Your earlier choices" rows. None for anyone who never touched one.
     static func earlier(_ store: UserDefaults = Store.settings) -> [Switch] {
-        guard honoured else { return [] }
+        guard honoured else {
+            return []
+        }
         return switches.filter { item in chosen(item.key, store).map { $0 != item.builtIn } ?? false }
     }
 }
@@ -402,43 +466,78 @@ extension Preferences {
     /// didSet: what it does happens and its line is written. Put back to
     /// what is built in, its line goes, as if it had never been touched.
     func setRetired(_ key: String, _ on: Bool) {
-        guard let path = retiredPath(key) else { return }
+        guard let path = retiredPath(key) else {
+            return
+        }
         self[keyPath: path] = on
-        guard let item = Retired.switches.first(where: { $0.key == key }), on == item.builtIn else { return }
-        for line in key == "pins.keep" ? ["pins.home", "pins.peek"] : [key] { store.removeObject(forKey: line) }
+        guard let item = Retired.switches.first(where: { $0.key == key }), on == item.builtIn else {
+            return
+        }
+        for line in key == "pins.keep" ? ["pins.home", "pins.peek"] : [key] {
+            store.removeObject(forKey: line)
+        }
     }
 
     private func retiredPath(_ key: String) -> ReferenceWritableKeyPath<Preferences, Bool>? {
         switch key {
-        case "tabs.undoReopens": return \.undoReopensTab
-        case "video.keys": return \.videoKeys
-        case "tabs.popupWindows": return \.popupWindows
-        case "tabs.frontBeside": return \.frontLinksBeside
-        case "tabs.swipeBackCloses": return \.swipeBackCloses
-        case "reader.follows": return \.readerFollowsLook
-        case "pages.capture": return \.capturesPages
-        case "sites.styles": return \.sitesStyles
-        case "home.grid": return \.homeGrid
-        case Motion.lightKey: return \.lightMotion
-        case "float.minimize": return \.floatMinimizes
-        case "pins.folders": return \.pinFolders
-        case "pins.keep": return \.pinsKeepSite
-        case "pins.preview": return \.pinPreviews
-        case "commandbar": return \.commandBar
-        case "newtab.recent": return \.recentInNewTab
-        case "sidebar.player": return \.showsPlayer
-        case "tabs.pinCounts": return \.showsPinCounts
-        case "tabs.newAfterLast": return \.newTabAfterLast
-        case "meet.pip": return \.meetPiP
-        case "swipe.history": return \.holdsHistory
-        case UpdateNotice.key: return \.showsUpdateReady
-        case "tabs.reading": return \.showsReading
-        case "tabs.give": return \.tabsGive
-        case "reader.twins": return \.readsTwins
-        case "field.hidesPage": return \.fieldHidesPage
-        case "tabs.clickAddressOnly": return \.tabClickAddressOnly
-        case "pages.bounce": return \.bounces
-        default: return nil
+        case "tabs.undoReopens":
+            return \.undoReopensTab
+        case "video.keys":
+            return \.videoKeys
+        case "tabs.popupWindows":
+            return \.popupWindows
+        case "tabs.frontBeside":
+            return \.frontLinksBeside
+        case "tabs.swipeBackCloses":
+            return \.swipeBackCloses
+        case "reader.follows":
+            return \.readerFollowsLook
+        case "pages.capture":
+            return \.capturesPages
+        case "sites.styles":
+            return \.sitesStyles
+        case "home.grid":
+            return \.homeGrid
+        case Motion.lightKey:
+            return \.lightMotion
+        case "float.minimize":
+            return \.floatMinimizes
+        case "pins.folders":
+            return \.pinFolders
+        case "pins.keep":
+            return \.pinsKeepSite
+        case "pins.preview":
+            return \.pinPreviews
+        case "commandbar":
+            return \.commandBar
+        case "newtab.recent":
+            return \.recentInNewTab
+        case "sidebar.player":
+            return \.showsPlayer
+        case "tabs.pinCounts":
+            return \.showsPinCounts
+        case "tabs.newAfterLast":
+            return \.newTabAfterLast
+        case "meet.pip":
+            return \.meetPiP
+        case "swipe.history":
+            return \.holdsHistory
+        case UpdateNotice.key:
+            return \.showsUpdateReady
+        case "tabs.reading":
+            return \.showsReading
+        case "tabs.give":
+            return \.tabsGive
+        case "reader.twins":
+            return \.readsTwins
+        case "field.hidesPage":
+            return \.fieldHidesPage
+        case "tabs.clickAddressOnly":
+            return \.tabClickAddressOnly
+        case "pages.bounce":
+            return \.bounces
+        default:
+            return nil
         }
     }
 }
@@ -480,7 +579,9 @@ final class Preferences: ObservableObject {
             store.set(agents, forKey: "agents")
             agents ? Preferences.agentsMark.grant() : Preferences.agentsMark.revoke()
             // Turned off, or on afresh: nobody is remembered (AgentTrust).
-            if agents != oldValue { AgentTrust.shared.forgetAll() }
+            if agents != oldValue {
+                AgentTrust.shared.forgetAll()
+            }
         }
     }
     static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
@@ -504,8 +605,11 @@ final class Preferences: ObservableObject {
     /// Where the chosen picture's copy lives, for the image theme.
     @Published var homeThemeImage: String? {
         didSet {
-            if let homeThemeImage { store.set(homeThemeImage, forKey: "home.theme.image") }
-            else { store.removeObject(forKey: "home.theme.image") }
+            if let homeThemeImage {
+                store.set(homeThemeImage, forKey: "home.theme.image")
+            } else {
+                store.removeObject(forKey: "home.theme.image")
+            }
         }
     }
     /// Show the Home background behind the sidebar or tab strip on a blank
@@ -524,7 +628,8 @@ final class Preferences: ObservableObject {
                 max(sidePanelWidth, Preferences.sidePanelWidths.lowerBound),
                 Preferences.sidePanelWidths.upperBound
             )
-            if kept != sidePanelWidth { sidePanelWidth = kept
+            if kept != sidePanelWidth {
+                sidePanelWidth = kept
                 return
             }
             store.set(Double(sidePanelWidth), forKey: "sidepanel.width")
@@ -612,7 +717,9 @@ final class Preferences: ObservableObject {
         didSet { store.set(arcSidebar, forKey: Preferences.arcSidebarKey) }
     }
     nonisolated static let arcSidebarKey = "sidebar.arc"
-    var usesArcSidebar: Bool { sidebar && arcSidebar && !iconColumn && !iconsOpened }
+    var usesArcSidebar: Bool {
+        sidebar && arcSidebar && !iconColumn && !iconsOpened
+    }
     /// The column as icons only: each tab its site's mark, no titles, a
     /// fixed narrow width, and nothing that grows under the pointer (idea
     /// 413). Off unless asked for; Settings › Appearance › Tabs, Icons only.
@@ -621,10 +728,14 @@ final class Preferences: ObservableObject {
             store.set(sideIcons, forKey: "sidebar.icons")
             // Chosen anywhere but ⌘S (Settings, Set Up, What's New): that
             // is the layout now, with nothing of ⌘S's left to undo.
-            if !turningByFold, sideIcons != oldValue, iconsTurnedByFold { iconsTurnedByFold = false }
+            if !turningByFold, sideIcons != oldValue, iconsTurnedByFold {
+                iconsTurnedByFold = false
+            }
             // Turned either way, by ⌘S included, the column is what it now
             // is: no longer opened over the page.
-            if sideIcons != oldValue, iconsOpened { iconsOpened = false }
+            if sideIcons != oldValue, iconsOpened {
+                iconsOpened = false
+            }
         }
     }
     /// ⌘S's icons-only column opened with its titles over the page by the
@@ -635,7 +746,9 @@ final class Preferences: ObservableObject {
     /// Whether the pointer at the window's edge opens the column that way:
     /// made icons only by ⌘S (not chosen in Settings), with Only ⌘S brings
     /// the folded column back off.
-    var edgeOpensIcons: Bool { shrinks && sideIcons && iconsTurnedByFold && !foldStaysPut }
+    var edgeOpensIcons: Bool {
+        shrinks && sideIcons && iconsTurnedByFold && !foldStaysPut
+    }
     /// Icons only: the tab you're on shows a big × in the middle of its
     /// tile the moment the pointer is over it, and a click there closes it,
     /// as before idea 1312 moved a small one to the corner after a dwell.
@@ -652,7 +765,9 @@ final class Preferences: ObservableObject {
             // Turned off with the column turned by ⌘S: it goes back to the
             // layout chosen in Settings, titles or icons, rather than
             // staying as ⌘S left it with no ⌘S to undo it (#1882).
-            if !foldsToIcons, iconsTurnedByFold { undoFoldTurn() }
+            if !foldsToIcons, iconsTurnedByFold {
+                undoFoldTurn()
+            }
         }
     }
     /// The column of icons opened over the page as one pill per tab, with
@@ -702,7 +817,9 @@ final class Preferences: ObservableObject {
     /// Whether ⌘S does that as things are set: with the tabs down a side,
     /// and not with the column kept folded, where ⌘S is what brings it out
     /// to stay (see Fold.swift).
-    var shrinks: Bool { sidebar && foldsToIcons && !sideHides }
+    var shrinks: Bool {
+        sidebar && foldsToIcons && !sideHides
+    }
     /// Pulled past its least width (Metrics.narrowLine), the column becomes a strip
     /// of the sites' marks with its buttons, and pulled back out it has its
     /// titles again: under that width the rows' titles, the lights' row and
@@ -719,7 +836,9 @@ final class Preferences: ObservableObject {
     /// The strip it narrows to: the column of icons, without back, forward
     /// and reload unless stripHelm asks for them, its buttons where Buttons
     /// at the top puts them.
-    var narrowStrip: Bool { sidebar && !sideIcons && narrowsToIcons && narrowed }
+    var narrowStrip: Bool {
+        sidebar && !sideIcons && narrowsToIcons && narrowed
+    }
     /// Back, forward and reload one above the other under the lights in that
     /// strip too, as icons only has them; off, they stay on their keys
     /// (X, 15 Dec). Off unless asked for.
@@ -728,7 +847,9 @@ final class Preferences: ObservableObject {
     }
     /// Whether the column is showing as icons now: down a side, and asked
     /// for, or pulled narrow enough to become the strip.
-    var iconColumn: Bool { sidebar && sideIcons && !iconsOpened || narrowStrip }
+    var iconColumn: Bool {
+        sidebar && sideIcons && !iconsOpened || narrowStrip
+    }
     /// The column's width as drawn: fixed with icons only, pulled by its
     /// edge otherwise (the width pulled is kept for when titles come back),
     /// and never under the least width while narrowing to the strip is on.
@@ -737,7 +858,9 @@ final class Preferences: ObservableObject {
     }
     /// The column's width as the page beside it is laid out: the icons'
     /// while they are opened over the page (iconsOpened).
-    var laidColumnWidth: CGFloat { iconsOpened ? Metrics.iconColumn : columnWidth }
+    var laidColumnWidth: CGFloat {
+        iconsOpened ? Metrics.iconColumn : columnWidth
+    }
     /// A tab playing sound out of sight shows at the foot of the sidebar,
     /// with its pause (see Player.swift). On unless turned off.
     @Published var showsPlayer: Bool {
@@ -758,10 +881,16 @@ final class Preferences: ObservableObject {
         didSet { store.set(spotifyRowStyle.rawValue, forKey: SpotifyRowStyle.key) }
     }
     /// One tab's line in the column, and the size its title is set in.
-    var sideRow: CGFloat { iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28 }
-    var sideTitle: CGFloat { roomyTabs ? 14 : 12.5 }
+    var sideRow: CGFloat {
+        iconColumn ? Metrics.iconTile : roomyTabs ? 36 : 28
+    }
+    var sideTitle: CGFloat {
+        roomyTabs ? 14 : 12.5
+    }
     /// A pinned square at its tallest in the column (SideBar.square).
-    var pinSquare: CGFloat { SideBar.square(roomy: roomyTabs, squares: roomySquares) }
+    var pinSquare: CGFloat {
+        SideBar.square(roomy: roomyTabs, squares: roomySquares)
+    }
     /// How wide the column is. Pulled by its edge, and remembered.
     @Published var sideWidth: CGFloat {
         didSet { store.set(Double(sideWidth), forKey: "sidebar.width") }
@@ -861,17 +990,26 @@ final class Preferences: ObservableObject {
     }
     /// The row above the page is drawn: the address in sight, put there,
     /// with the tabs down a side. Across the top, the strip has all of it.
-    var toolbar: Bool { addressLine && sidebar && addressPlace == .page }
+    var toolbar: Bool {
+        addressLine && sidebar && addressPlace == .page
+    }
     /// View › Show Toolbar, as in Arc: on puts the address above the page,
     /// off hides the address line again. Only with the tabs in the column:
     /// across the top there is no page-top address to show.
     func toggleToolbar() {
-        guard sidebar else { return }
-        if toolbar { addressLine = false } else { addressPlace = .page
+        guard sidebar else {
+            return
+        }
+        if toolbar {
+            addressLine = false
+        } else {
+            addressPlace = .page
             addressLine = true
         }
     }
-    var extensionsAtAddressShown: Bool { extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar }
+    var extensionsAtAddressShown: Bool {
+        extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar
+    }
     /// The ground the card and the column sit on as glass: what is behind
     /// the window shows through, blurred (see Glass.swift). Off unless
     /// turned on.
@@ -930,8 +1068,11 @@ final class Preferences: ObservableObject {
     /// Shift-Return is Return, as it always was.
     @Published var shiftEngine: Engine? {
         didSet {
-            if let shiftEngine { store.set(shiftEngine.rawValue, forKey: "search.shift") }
-            else { store.removeObject(forKey: "search.shift") }
+            if let shiftEngine {
+                store.set(shiftEngine.rawValue, forKey: "search.shift")
+            } else {
+                store.removeObject(forKey: "search.shift")
+            }
         }
     }
     @Published var shiftCustom: String {
@@ -1001,31 +1142,50 @@ final class Preferences: ObservableObject {
     }
     /// Back, forward and reload, each hidden on its own, for whoever uses
     /// the keys: the tabs get the room (idea 815). Shown unless hidden.
-    @Published var hidesBack: Bool { didSet { store.set(hidesBack, forKey: "helm.back.hidden") } }
-    @Published var hidesForward: Bool { didSet { store.set(hidesForward, forKey: "helm.forward.hidden") } }
-    @Published var hidesReload: Bool { didSet { store.set(hidesReload, forKey: "helm.reload.hidden") } }
+    @Published var hidesBack: Bool {
+        didSet { store.set(hidesBack, forKey: "helm.back.hidden") }
+    }
+    @Published var hidesForward: Bool {
+        didSet { store.set(hidesForward, forKey: "helm.forward.hidden") }
+    }
+    @Published var hidesReload: Bool {
+        didSet { store.set(hidesReload, forKey: "helm.reload.hidden") }
+    }
     /// How many of back, forward and reload are shown.
-    var helmDoors: Int { [hidesBack, hidesForward, hidesReload].filter { !$0 }.count }
+    var helmDoors: Int {
+        [hidesBack, hidesForward, hidesReload].filter { !$0 }.count
+    }
     /// How many of them sit in the lights' row: none once the row above
     /// the page has them.
-    var rowHelmDoors: Int { toolbar ? 0 : helmDoors }
+    var rowHelmDoors: Int {
+        toolbar ? 0 : helmDoors
+    }
     /// The puzzle at the column's foot: not hidden, and not gone up to the
     /// row above the page with the pinned extensions.
-    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar }
+    var footPuzzle: Bool {
+        !hidesExtensionsDoor && !toolbar
+    }
     /// The buttons at the column's foot (and the strip's end), each hidden on
     /// its own: the extensions' puzzle, bookmarks and the profile (idea 426).
     /// Shown unless hidden. A pinned extension keeps its button.
     @Published var hidesExtensionsDoor: Bool {
         didSet { store.set(hidesExtensionsDoor, forKey: "foot.extensions.hidden") }
     }
-    @Published var hidesBookmarksDoor: Bool { didSet { store.set(hidesBookmarksDoor, forKey: "foot.bookmarks.hidden") }
+    @Published var hidesBookmarksDoor: Bool {
+        didSet { store.set(hidesBookmarksDoor, forKey: "foot.bookmarks.hidden") }
     }
-    @Published var hidesProfileDoor: Bool { didSet { store.set(hidesProfileDoor, forKey: "foot.profile.hidden") } }
+    @Published var hidesProfileDoor: Bool {
+        didSet { store.set(hidesProfileDoor, forKey: "foot.profile.hidden") }
+    }
     /// The New tab row under the column's tabs, for whoever opens them with
     /// ⌘T or a double-click below the tabs (#1846). Shown unless hidden.
-    @Published var hidesNewTabRow: Bool { didSet { store.set(hidesNewTabRow, forKey: "column.newTab.hidden") } }
+    @Published var hidesNewTabRow: Bool {
+        didSet { store.set(hidesNewTabRow, forKey: "column.newTab.hidden") }
+    }
     /// The profile's badge is drawn: several profiles, and not hidden.
-    var showsProfileDoor: Bool { Profiles.shared.several && !hidesProfileDoor }
+    var showsProfileDoor: Bool {
+        Profiles.shared.several && !hidesProfileDoor
+    }
     /// Tabs you haven't pinned, named or grouped close once left alone this
     /// long, as in Arc. Never unless asked for.
     @Published var tabLife: TabLife {
@@ -1059,7 +1219,9 @@ final class Preferences: ObservableObject {
     @Published var keepWindowAfterLast: Bool {
         didSet {
             store.set(keepWindowAfterLast, forKey: "tabs.keepWindow")
-            if keepWindowAfterLast, closesWindowWithLastPage { closesWindowWithLastPage = false }
+            if keepWindowAfterLast, closesWindowWithLastPage {
+                closesWindowWithLastPage = false
+            }
         }
     }
     /// ⌘W on a window's only page closes the window, as in Safari and
@@ -1069,7 +1231,9 @@ final class Preferences: ObservableObject {
     @Published var closesWindowWithLastPage: Bool {
         didSet {
             store.set(closesWindowWithLastPage, forKey: "tabs.closeWindowWithPage")
-            if closesWindowWithLastPage, keepWindowAfterLast { keepWindowAfterLast = false }
+            if closesWindowWithLastPage, keepWindowAfterLast {
+                keepWindowAfterLast = false
+            }
         }
     }
     /// ⌘W with the field ⌘L or ⌘K raised over a page closes that page, as
@@ -1181,8 +1345,12 @@ final class Preferences: ObservableObject {
         case continueLast = "continue"
         case newTab = "newTab"
 
-        init(fresh: Bool) { self = fresh ? .newTab : .continueLast }
-        var fresh: Bool { self == .newTab }
+        init(fresh: Bool) {
+            self = fresh ? .newTab : .continueLast
+        }
+        var fresh: Bool {
+            self == .newTab
+        }
     }
     /// Each launch starts with a fresh window: the pins stay, last time's
     /// other tabs don't come back (see Session.startFresh). Off unless
@@ -1293,7 +1461,9 @@ final class Preferences: ObservableObject {
     @Published var tidiesTitles: Bool {
         didSet {
             store.set(tidiesTitles, forKey: "tabs.tidy")
-            if tidiesTitles != oldValue { TidyTitles.turned(tidiesTitles) }
+            if tidiesTitles != oldValue {
+                TidyTitles.turned(tidiesTitles)
+            }
         }
     }
     /// A double-click on a tab renames it, as Rename in its menu does; a
@@ -1383,7 +1553,9 @@ final class Preferences: ObservableObject {
     /// that decides it — a profile file in the bundle proves nothing on its
     /// own, and an ad-hoc build has neither.
     static var entitledToPasskeys: Bool {
-        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        guard let task = SecTaskCreateFromSelf(nil) else {
+            return false
+        }
         let value = SecTaskCopyValueForEntitlement(
             task,
             "com.apple.developer.web-browser.public-key-credential" as CFString,
@@ -1397,13 +1569,17 @@ final class Preferences: ObservableObject {
     @Published var asksWhereToSave: Bool {
         didSet {
             store.set(asksWhereToSave, forKey: "downloads.ask")
-            if !asksWhereToSave { downloadChoices.removeAll() }
+            if !asksWhereToSave {
+                downloadChoices.removeAll()
+            }
         }
     }
     @Published var remembersDownloadFolder: Bool {
         didSet {
             store.set(remembersDownloadFolder, forKey: "downloads.rememberFolder")
-            if !remembersDownloadFolder { downloadChoices.removeAll() }
+            if !remembersDownloadFolder {
+                downloadChoices.removeAll()
+            }
         }
     }
 
@@ -1415,16 +1591,16 @@ final class Preferences: ObservableObject {
     private var downloadChoices: [DownloadScope: (base: URL, folder: URL)] = [:]
 
     func downloadPanelFolder(for scope: DownloadScope?, defaultFolder: URL) -> URL {
-        guard
-            asksWhereToSave,
-            remembersDownloadFolder,
-            let scope,
-            let choice = downloadChoices[scope] else { return defaultFolder }
+        guard asksWhereToSave,
+              remembersDownloadFolder,
+              let scope,
+              let choice = downloadChoices[scope] else {
+            return defaultFolder
+        }
         var directory: ObjCBool = false
-        guard
-            choice.base == defaultFolder,
-            FileManager.default.fileExists(atPath: choice.folder.path, isDirectory: &directory),
-            directory.boolValue
+        guard choice.base == defaultFolder,
+              FileManager.default.fileExists(atPath: choice.folder.path, isDirectory: &directory),
+              directory.boolValue
         else {
             downloadChoices[scope] = nil
             return defaultFolder
@@ -1433,7 +1609,9 @@ final class Preferences: ObservableObject {
     }
 
     func rememberDownload(_ file: URL, for scope: DownloadScope?, defaultFolder: URL) {
-        guard asksWhereToSave, remembersDownloadFolder, let scope else { return }
+        guard asksWhereToSave, remembersDownloadFolder, let scope else {
+            return
+        }
         downloadChoices[scope] = (defaultFolder, file.deletingLastPathComponent())
     }
     /// Ask before downloading a file again (idea 512): one still coming
@@ -1481,7 +1659,9 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(fillsCards, forKey: "cards.fill")
             FormRelay.cards = fillsCards
-            if !fillsCards { CardProof.forget() }
+            if !fillsCards {
+                CardProof.forget()
+            }
         }
     }
     /// Accounts from the Mac's Passwords app under the sign-in box too, by
@@ -1594,7 +1774,9 @@ final class Preferences: ObservableObject {
     @Published var inspectorChrome: Bool {
         didSet {
             store.set(inspectorChrome, forKey: "inspector.chrome")
-            guard inspectorChrome != oldValue else { return }
+            guard inspectorChrome != oldValue else {
+                return
+            }
             Browser.coatOpenInspectors()
         }
     }
@@ -1604,7 +1786,9 @@ final class Preferences: ObservableObject {
     @Published var inspectorDark: Bool {
         didSet {
             store.set(inspectorDark, forKey: "inspector.dark")
-            guard inspectorDark != oldValue else { return }
+            guard inspectorDark != oldValue else {
+                return
+            }
             Browser.coatOpenInspectors()
         }
     }
@@ -1768,7 +1952,9 @@ final class Preferences: ObservableObject {
     @Published var keepsMediaKeys: Bool {
         didSet {
             store.set(keepsMediaKeys, forKey: "media.keepKeys")
-            if !keepsMediaKeys { MediaKeysKeeper.shared.settingChanged() }
+            if !keepsMediaKeys {
+                MediaKeysKeeper.shared.settingChanged()
+            }
         }
     }
     /// Pins as in Arc: a link from a pinned tab to another site opens in a
@@ -1809,7 +1995,9 @@ final class Preferences: ObservableObject {
     /// (which finds those lines) doesn't take it for an old one. A choice
     /// already made stands. Before anything else in init writes a line.
     nonisolated static func settleLittleLinks(in store: UserDefaults) {
-        guard store.object(forKey: littleKey) == nil else { return }
+        guard store.object(forKey: littleKey) == nil else {
+            return
+        }
         let before = ["welcomed", "glyph", "passkeys.for", "passkeys.entitled"]
             .contains { store.object(forKey: $0) != nil }
         store.set(!before, forKey: littleKey)
@@ -1857,7 +2045,9 @@ final class Preferences: ObservableObject {
         didSet { store.set(spaceHeading, forKey: Preferences.spaceHeadingKey) }
     }
     nonisolated static let spaceHeadingKey = "spaces.heading"
-    var showsSpaceHeading: Bool { spaceHeading && usesSpaces }
+    var showsSpaceHeading: Bool {
+        spaceHeading && usesSpaces
+    }
     /// Past the last space, go to the first instead of the New Space card
     /// (and before the first, to the last). Off unless asked for: today a
     /// swipe past the end still opens that card (idea 449, #2271).
@@ -1866,7 +2056,9 @@ final class Preferences: ObservableObject {
     }
     nonisolated static let wrapSpacesKey = "spaces.wrap"
     /// Whether the space buttons stand in for the dot: asked for, with spaces on.
-    var showsSpaceButtons: Bool { spaceButtons && usesSpaces }
+    var showsSpaceButtons: Bool {
+        spaceButtons && usesSpaces
+    }
     /// A button at the column's foot that lays every space's column out
     /// side by side beside it, and puts them away again (SpacesSpread.swift).
     /// Off unless asked for, and only with spaces on.
@@ -1874,7 +2066,9 @@ final class Preferences: ObservableObject {
         didSet { store.set(spreadDoor, forKey: Preferences.spreadDoorKey) }
     }
     nonisolated static let spreadDoorKey = "spaces.spread"
-    var showsSpreadDoor: Bool { spreadDoor && usesSpaces }
+    var showsSpreadDoor: Bool {
+        spreadDoor && usesSpaces
+    }
     /// With the spaces out side by side, Bookmarks, Downloads, Settings,
     /// History and Archived Tabs shown beside the tray, in the panels' room, rather than in a tab
     /// (SpacesSpread.swift, #1958). Off unless asked for: it changes where
@@ -1960,7 +2154,9 @@ final class Preferences: ObservableObject {
     /// for there, and the tabs down a side. With the bar hidden it is hidden
     /// in the column too (Show Bookmarks Bar still says where it is); with
     /// the tabs across the top it stays above the page, where it always was.
-    var sideBookmarks: Bool { sidebar && bookmarksBar && bookmarksInSidebar }
+    var sideBookmarks: Bool {
+        sidebar && bookmarksBar && bookmarksInSidebar
+    }
     /// Every bookmark on the bar above the page as its icon alone, its name
     /// on hover, as Edge's "Show icons only" and Vivaldi's "Icon only" do
     /// (idea 980). Folders keep their names. Off unless asked for.
@@ -2066,13 +2262,17 @@ final class Preferences: ObservableObject {
     @Published var keepsWindow: Bool {
         didSet {
             store.set(keepsWindow, forKey: "fullscreen.keepsWindow")
-            if keepsWindow, fullScreenInWindow { fullScreenInWindow = false }
+            if keepsWindow, fullScreenInWindow {
+                fullScreenInWindow = false
+            }
         }
     }
     @Published var fullScreenInWindow: Bool {
         didSet {
             store.set(fullScreenInWindow, forKey: InWindowFullScreen.key)
-            if fullScreenInWindow, keepsWindow { keepsWindow = false }
+            if fullScreenInWindow, keepsWindow {
+                keepsWindow = false
+            }
             InWindowFullScreen.updatePages()
         }
     }
@@ -2083,7 +2283,9 @@ final class Preferences: ObservableObject {
         didSet {
             store.set(installsUpdates, forKey: Updater.installKey)
             // Switched back on with one waiting: it goes in now.
-            if installsUpdates { Updater.shared.install() }
+            if installsUpdates {
+                Updater.shared.install()
+            }
         }
     }
     /// "Update ready" at the foot of the column, or a pill at the far end
@@ -2118,7 +2320,9 @@ final class Preferences: ObservableObject {
     @Published var profilesInOneWindow: Bool {
         didSet {
             store.set(profilesInOneWindow, forKey: "profiles.oneWindow")
-            if oldValue, !profilesInOneWindow { Browsers.unmerge() }
+            if oldValue, !profilesInOneWindow {
+                Browsers.unmerge()
+            }
         }
     }
     /// Named, collapsible sections in the sidebar.
@@ -2218,11 +2422,17 @@ final class Preferences: ObservableObject {
     @Published var pinNumberGoesBack = true
     /// Whether the pinned rows are drawn as rows: asked for, and with the
     /// tabs down the side. Across the top every pin is a square.
-    var showsPinRows: Bool { listsPins && sidebar }
+    var showsPinRows: Bool {
+        listsPins && sidebar
+    }
     /// Whether those rows (with no pin folders) draw as a bare tile grid.
-    var showsListedPinTiles: Bool { listedPinsTiles && showsPinRows }
+    var showsListedPinTiles: Bool {
+        listedPinsTiles && showsPinRows
+    }
     /// Whether the pinned rows are drawn in their folders.
-    var showsPinFolders: Bool { pinFolders && showsPinRows }
+    var showsPinFolders: Bool {
+        pinFolders && showsPinRows
+    }
     /// Pins every space shows above its own, as Arc's favourites sit above
     /// every space (see Pins.shared).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2231,17 +2441,22 @@ final class Preferences: ObservableObject {
     @Published var sharesPins = true
     /// Whether the shared pins are in the rows: asked for, and with Spaces
     /// on. Off, they wait in pins.json for the switch to come back.
-    var showsSharedPins: Bool { sharesPins && usesSpaces }
+    var showsSharedPins: Bool {
+        sharesPins && usesSpaces
+    }
     /// Whether a shared pin's page goes with you from space to space: asked
     /// for, and with shared pins in the rows to go with.
-    var reusesSharedPins: Bool { pinsSameTab && showsSharedPins }
+    var reusesSharedPins: Bool {
+        pinsSameTab && showsSharedPins
+    }
     /// The AI add-on: summaries of the page and questions about it (see
     /// AIAssist). Off unless asked for; nothing is sent until you ask.
     @Published var ai: Bool {
         didSet {
             // Never on in a build without it (AI.shipped); a test run's
             // bench may still turn it on to exercise the code.
-            if ai, !AI.shipped, !Store.testing { ai = false
+            if ai, !AI.shipped, !Store.testing {
+                ai = false
                 return
             }
             store.set(ai, forKey: "ai")
@@ -2266,10 +2481,12 @@ final class Preferences: ObservableObject {
     func setAIModel(_ model: String, for provider: AIProvider) {
         let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let looksLikeKey = ["sk-", "AIza", "AQ.", "gsk_", "hf_"].contains { name.hasPrefix($0) } || name.count > 100
-        guard
-            name
-                .isEmpty || (!looksLikeKey && name.range(of: #"^[A-Za-z0-9._:/@\-]+$"#, options: .regularExpression) != nil)
-        else { return }
+        guard name
+            .isEmpty ||
+            (!looksLikeKey && name.range(of: #"^[A-Za-z0-9._:/@\-]+$"#, options: .regularExpression) != nil)
+        else {
+            return
+        }
         aiModels[provider.rawValue] = name
     }
 
@@ -2301,9 +2518,13 @@ final class Preferences: ObservableObject {
         didSet { store.set(splitsSideBySide, forKey: "tabs.splitRow") }
     }
     /// What the column goes by: a tab dropped onto a tab splits them.
-    var dropsOntoTabs: Bool { splitView && splitsOnDrop }
+    var dropsOntoTabs: Bool {
+        splitView && splitsOnDrop
+    }
     /// What the column goes by: a split is one line, side by side.
-    var splitsInOneLine: Bool { dropsOntoTabs && splitsSideBySide }
+    var splitsInOneLine: Bool {
+        dropsOntoTabs && splitsSideBySide
+    }
     /// ⌃W, ⌃R, ⌃M and ⌃O on the ⌃Tab switcher's card picked, with the keys
     /// listed under the tabs (see TabSwitcher.Action).
     /// Always on since the Settings rework (Drice, 24 Oct 2026): it only
@@ -2646,9 +2867,10 @@ final class Preferences: ObservableObject {
         // macOS stop it to ask for access, with a dialog on the screen of
         // whoever is working beside it.
         let testDownloads = Store.folder.appendingPathComponent("Downloads", isDirectory: true)
-        if
-            Store
-                .testing { try? FileManager.default.createDirectory(at: testDownloads, withIntermediateDirectories: true) }
+        if Store
+            .testing {
+            try? FileManager.default.createDirectory(at: testDownloads, withIntermediateDirectories: true)
+        }
         downloads = Store.testing
             ? testDownloads
             : (store.string(forKey: "downloads")).map { URL(fileURLWithPath: $0) }
@@ -2887,7 +3109,9 @@ final class Preferences: ObservableObject {
     func followFile() {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Preferences")
         let handle = open(folder.path, O_EVTONLY)
-        guard handle >= 0 else { return }
+        guard handle >= 0 else {
+            return
+        }
         let watch = DispatchSource.makeFileSystemObjectSource(fileDescriptor: handle, eventMask: .write, queue: .main)
         watch.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.reread() } }
         watch.resume()
@@ -3072,14 +3296,20 @@ final class Preferences: ObservableObject {
         _ read: T?,
         or fallback: T
     ) {
-        if let read { return take(setting, read) }
-        guard store.object(forKey: key) == nil, self[keyPath: setting] != fallback else { return }
+        if let read {
+            return take(setting, read)
+        }
+        guard store.object(forKey: key) == nil, self[keyPath: setting] != fallback else {
+            return
+        }
         self[keyPath: setting] = fallback
         store.removeObject(forKey: key)
     }
 
     private func take<T: Equatable>(_ setting: ReferenceWritableKeyPath<Preferences, T>, _ value: T) {
-        if self[keyPath: setting] != value { self[keyPath: setting] = value }
+        if self[keyPath: setting] != value {
+            self[keyPath: setting] = value
+        }
     }
 
     /// WebKit's text checker takes its orders from the app's standard

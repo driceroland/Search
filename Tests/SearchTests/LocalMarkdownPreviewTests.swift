@@ -175,7 +175,8 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: home)
         let homeFD = open(home.path, O_RDONLY | O_DIRECTORY)
         let projectFD = open(project.path, O_RDONLY | O_DIRECTORY)
-        defer { close(homeFD)
+        defer {
+            close(homeFD)
             close(projectFD)
         }
         XCTAssertFalse(LocalAssetScope.allowsSubdirectories(fd: homeFD, folder: home, home: alias))
@@ -274,7 +275,8 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         coordinator.update(preview, view: view)
         let deadline = Date().addingTimeInterval(10)
         while view.url == nil || view.isLoading {
-            guard Date() < deadline else { XCTFail("Preview did not load")
+            guard Date() < deadline else {
+                XCTFail("Preview did not load")
                 return
             }
             try await Task.sleep(for: .milliseconds(25))

@@ -6,16 +6,18 @@
 --exclude .build,.swiftpm,build,DerivedData,Sources/DevToolsFull/Shared,Sources/DevToolsLite/Shared
 --symlinks ignore
 
-# Four-space indentation, K&R braces and consistent multiline wrapping.
+# Four-space indentation and K&R braces, including multiline declarations.
 --indent 4
 --allman false
 --ifdef preserve
 --indent-strings false
+
+# Wrap long lists consistently and align continued conditions with the first one.
 --max-width 120
 --wrap-arguments before-first
 --wrap-parameters before-first
 --wrap-collections before-first
---wrap-conditions before-first
+--wrap-conditions after-first
 --allow-partial-wrapping false
 --closing-paren balanced
 --wrap-string-interpolation false
@@ -24,6 +26,10 @@
 --semicolons never
 --import-grouping testable-last,alpha
 
+# Expand statement and declaration bodies, and keep simple expression closures compact.
+# Wrap Task bodies for readability. Other closures can remain inline.
+--wrap-closure-bodies Task,Task.detached
+
 # Explicit rule list so a new tool version cannot silently enable new rules.
 # Keep automatic changes to layout and import ordering.
---rules blankLineAfterImports,blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,braces,consecutiveBlankLines,consecutiveSpaces,duplicateImports,elseOnSameLine,emptyBraces,indent,linebreakAtEndOfFile,linebreaks,modifierOrder,semicolons,sortImports,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingCommas,trailingSpace,wrap,wrapArguments,wrapMultilineStatementBraces
+--rules blankLineAfterImports,blankLinesAroundMark,blankLinesAtEndOfScope,blankLinesAtStartOfScope,braces,consecutiveBlankLines,consecutiveSpaces,duplicateImports,elseOnSameLine,emptyBraces,indent,linebreakAtEndOfFile,linebreaks,modifierOrder,semicolons,sortImports,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingCommas,trailingSpace,wrap,wrapArguments,wrapCaseBodies,wrapClosureBodies,wrapDoBodies,wrapFunctionBodies,wrapGuardStatementBodies,wrapIfExpressionBodies,wrapIfStatementBodies,wrapLoopBodies,wrapPropertyBodies

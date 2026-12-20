@@ -101,7 +101,8 @@ struct DeveloperDrawerView: View {
             if !closed.isEmpty {
                 Divider()
                 ForEach(closed) { panel in
-                    Button { shell.panels.closed.remove(panel)
+                    Button {
+                        shell.panels.closed.remove(panel)
                         session.select(panel)
                     } label: {
                         Label(panel.rawValue, systemImage: panel.icon)
@@ -137,17 +138,24 @@ struct DeveloperDrawerView: View {
             } else {
                 DeveloperSourcesSearchView(session: session) { shell.closeDrawerTab(.tool(.search)) }
             }
-        case .tool(.networkConditions): DeveloperNetworkConditionsView(session: session, tools: session.networkTools)
+        case .tool(.networkConditions):
+            DeveloperNetworkConditionsView(session: session, tools: session.networkTools)
         case .tool(.requestBlocking):
             DeveloperNetworkBlockingView(tools: session.networkTools, requests: session.requests) {
                 shell.closeDrawerTab(.tool(.requestBlocking))
             }
-        case .tool(.coverage): DeveloperCoverageView(session: session, coverage: session.coverage)
-        case .tool(.cssOverview): DeveloperCSSOverviewView(session: session)
-        case .tool(.issues): DeveloperIssuesView(session: session)
-        case .tool(.developerResources): DeveloperResourcesView(session: session)
-        case .tool(.quickSource): DeveloperQuickSourceView(session: session)
-        case .panel(let shown): panel(shown)
+        case .tool(.coverage):
+            DeveloperCoverageView(session: session, coverage: session.coverage)
+        case .tool(.cssOverview):
+            DeveloperCSSOverviewView(session: session)
+        case .tool(.issues):
+            DeveloperIssuesView(session: session)
+        case .tool(.developerResources):
+            DeveloperResourcesView(session: session)
+        case .tool(.quickSource):
+            DeveloperQuickSourceView(session: session)
+        case .panel(let shown):
+            panel(shown)
         }
     }
 
@@ -216,14 +224,16 @@ struct DeveloperNetworkConditionsView: View {
                 section("User agent") {
                     Toggle("Use browser default", isOn: Binding(
                         get: { session.userAgentOverride == nil },
-                        set: { session.setUserAgentOverride($0 ? nil : (draft.isEmpty ? Self.presets[0].agent : draft))
+                        set: {
+                            session.setUserAgentOverride($0 ? nil : (draft.isEmpty ? Self.presets[0].agent : draft))
                         }
                     ))
                     .toggleStyle(.developerCheckbox)
                     if session.userAgentOverride != nil {
                         Menu(Self.presets.first { $0.agent == session.userAgentOverride }?.name ?? "Custom…") {
                             ForEach(Self.presets, id: \.name) { preset in
-                                Button(preset.name) { draft = preset.agent
+                                Button(preset.name) {
+                                    draft = preset.agent
                                     session.setUserAgentOverride(preset.agent)
                                 }
                             }
@@ -240,7 +250,8 @@ struct DeveloperNetworkConditionsView: View {
                 section("Accepted Content-Encodings") {
                     Toggle("Use browser default", isOn: Binding(
                         get: { tools.acceptedEncodings == nil },
-                        set: { tools.acceptedEncodings = $0 ? nil : Set(DeveloperNetworkTools.ContentEncoding.allCases)
+                        set: {
+                            tools.acceptedEncodings = $0 ? nil : Set(DeveloperNetworkTools.ContentEncoding.allCases)
                         }
                     ))
                     .toggleStyle(.developerCheckbox)
@@ -250,8 +261,14 @@ struct DeveloperNetworkConditionsView: View {
                                 Toggle(encoding.rawValue, isOn: Binding(
                                     get: { tools.acceptedEncodings?.contains(encoding) == true },
                                     set: { on in
-                                        guard var next = tools.acceptedEncodings else { return }
-                                        if on { next.insert(encoding) } else { next.remove(encoding) }
+                                        guard var next = tools.acceptedEncodings else {
+                                            return
+                                        }
+                                        if on {
+                                            next.insert(encoding)
+                                        } else {
+                                            next.remove(encoding)
+                                        }
                                         tools.acceptedEncodings = next
                                     }
                                 ))
@@ -268,8 +285,11 @@ struct DeveloperNetworkConditionsView: View {
                         Toggle("Disable " + format.title, isOn: Binding(
                             get: { tools.disabledImageFormats.contains(format) },
                             set: { on in
-                                if on { tools.disabledImageFormats.insert(format) }
-                                else { tools.disabledImageFormats.remove(format) }
+                                if on {
+                                    tools.disabledImageFormats.insert(format)
+                                } else {
+                                    tools.disabledImageFormats.remove(format)
+                                }
                             }
                         ))
                         .toggleStyle(.developerCheckbox)

@@ -32,7 +32,9 @@ enum ExtensionExternal {
         var found: [String: [String]] = [:]
         for (id, context) in owner.contexts {
             let patterns = patterns(in: context.webExtension.manifest)
-            if !patterns.isEmpty { found[id] = Array(Set(patterns)).sorted() }
+            if !patterns.isEmpty {
+                found[id] = Array(Set(patterns)).sorted()
+            }
         }
         return found
     }
@@ -50,35 +52,40 @@ enum ExtensionExternal {
     /// Keep this in step with `listed` below. WebKit's location omits a
     /// default port, uses an escaped path and query, and leaves out the fragment.
     nonisolated static func lists(_ pattern: String, _ url: URL) -> Bool {
-        guard
-            let separator = pattern.range(of: "://"),
-            let pathStart = pattern[separator.upperBound...].firstIndex(of: "/"),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let hostname = url.host?.lowercased(),
-            !hostname.isEmpty,
-            let address = URLComponents(url: url, resolvingAgainstBaseURL: true)
-        else { return false }
+        guard let separator = pattern.range(of: "://"),
+              let pathStart = pattern[separator.upperBound...].firstIndex(of: "/"),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let hostname = url.host?.lowercased(),
+              !hostname.isEmpty,
+              let address = URLComponents(url: url, resolvingAgainstBaseURL: true)
+        else {
+            return false
+        }
         let wantedScheme = pattern[..<separator.lowerBound]
-        guard wantedScheme == "*" || wantedScheme == scheme else { return false }
+        guard wantedScheme == "*" || wantedScheme == scheme else {
+            return false
+        }
 
         var host = pattern[separator.upperBound..<pathStart]
         let defaultPort = scheme == "https" ? 443 : 80
-        if
-            let colon = host.lastIndex(of: ":"),
-            colon > host.startIndex,
-            host.lastIndex(of: "]").map({ $0 < colon }) ?? true
-        {
+        if let colon = host.lastIndex(of: ":"),
+           colon > host.startIndex,
+           host.lastIndex(of: "]").map({ $0 < colon }) ?? true {
             let port = host[host.index(after: colon)...]
             if !port.isEmpty, port != "*" {
-                guard let actual = address.port, actual != defaultPort, port == String(actual) else { return false }
+                guard let actual = address.port, actual != defaultPort, port == String(actual) else {
+                    return false
+                }
             }
             host = host[..<colon]
         }
         let here = hostname.contains(":") ? "[" + hostname + "]" : hostname
         if host.hasPrefix("*.") {
             let base = host.dropFirst(2)
-            guard base.contains("."), here == base || here.hasSuffix("." + base) else { return false }
+            guard base.contains("."), here == base || here.hasSuffix("." + base) else {
+                return false
+            }
         } else if host != here {
             return false
         }
@@ -87,16 +94,24 @@ enum ExtensionExternal {
         let query = address.percentEncodedQuery.flatMap { $0.isEmpty ? nil : "?" + $0 } ?? ""
         let target = path + query
         let glob = pattern[pathStart...].split(separator: "*", omittingEmptySubsequences: false)
-        guard glob.count > 1 else { return target == pattern[pathStart...] }
+        guard glob.count > 1 else {
+            return target == pattern[pathStart...]
+        }
 
         // Find the literal pieces in order. Each star can cover any gap.
         let prefix = glob[0], suffix = glob[glob.count - 1]
-        guard target.hasPrefix(prefix) else { return false }
+        guard target.hasPrefix(prefix) else {
+            return false
+        }
         let afterPrefix = target.dropFirst(prefix.count)
-        guard afterPrefix.hasSuffix(suffix) else { return false }
+        guard afterPrefix.hasSuffix(suffix) else {
+            return false
+        }
         var between = afterPrefix.dropLast(suffix.count)
         for piece in glob.dropFirst().dropLast() where !piece.isEmpty {
-            guard let found = between.range(of: piece, options: .literal) else { return false }
+            guard let found = between.range(of: piece, options: .literal) else {
+                return false
+            }
             between = between[found.upperBound...]
         }
         return true
@@ -110,17 +125,29 @@ enum ExtensionExternal {
     /// look for to turn a browser away, the reason Search keeps its own
     /// names out of pages (and nothing that needs this lives there).
     nonisolated static func allowed(_ pattern: String) -> Bool {
-        guard let start = pattern.range(of: "://") else { return false }
+        guard let start = pattern.range(of: "://") else {
+            return false
+        }
         let scheme = pattern[..<start.lowerBound]
-        guard ["*", "http", "https"].contains(scheme) else { return false }
+        guard ["*", "http", "https"].contains(scheme) else {
+            return false
+        }
         let rest = pattern[start.upperBound...]
         var host = String(rest.prefix { $0 != "/" }).lowercased()
-        guard rest.dropFirst(host.count).hasPrefix("/") else { return false }
-        if let colon = host.lastIndex(of: ":"), !host.hasSuffix("]") { host = String(host[..<colon]) }
-        guard host != "*", !host.isEmpty else { return false }
+        guard rest.dropFirst(host.count).hasPrefix("/") else {
+            return false
+        }
+        if let colon = host.lastIndex(of: ":"), !host.hasSuffix("]") {
+            host = String(host[..<colon])
+        }
+        guard host != "*", !host.isEmpty else {
+            return false
+        }
         if host.hasPrefix("*.") {
             let base = host.dropFirst(2)
-            guard base.contains("."), !base.contains("*") else { return false }
+            guard base.contains("."), !base.contains("*") else {
+                return false
+            }
         } else if host.contains("*") {
             return false
         }
@@ -133,11 +160,12 @@ enum ExtensionExternal {
     @available(macOS 15.4, *)
     @MainActor static func script(for owner: Extensions) -> String? {
         let found = listings(for: owner)
-        guard
-            !found.isEmpty,
-            let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
-            let list = String(data: data, encoding: .utf8)
-        else { return nil }
+        guard !found.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: found, options: .sortedKeys),
+              let list = String(data: data, encoding: .utf8)
+        else {
+            return nil
+        }
         return """
         (function (listings) {
           var made = window.browser, runtime = made && made.runtime;

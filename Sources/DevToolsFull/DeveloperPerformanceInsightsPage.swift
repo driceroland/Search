@@ -40,30 +40,44 @@ enum DeveloperPerformanceInsightsPage {
     }
 
     private static func json(_ text: String?) -> Any? {
-        guard let data = text?.data(using: .utf8) else { return nil }
+        guard let data = text?.data(using: .utf8) else {
+            return nil
+        }
         return try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
     }
 
-    private static func number(_ value: Any?) -> Double { DeveloperProtocolValue.measure(value) ?? 0 }
+    private static func number(_ value: Any?) -> Double {
+        DeveloperProtocolValue.measure(value) ?? 0
+    }
 
     /// The viewport meta tag's content: nil when the page wasn't asked,
     /// .some(nil) when it has none.
     static func viewport(_ info: [String: String]) -> String?? {
-        guard let raw = info["viewport"] else { return nil }
-        guard let value = json(raw) else { return .some(nil) }
+        guard let raw = info["viewport"] else {
+            return nil
+        }
+        guard let value = json(raw) else {
+            return .some(nil)
+        }
         return .some(value as? String)
     }
 
     static func devicePixelRatio(_ info: [String: String]) -> Double {
-        guard let value = info["devicePixelRatio"].flatMap(Double.init), value.isFinite, value > 0 else { return 1 }
+        guard let value = info["devicePixelRatio"].flatMap(Double.init), value.isFinite, value > 0 else {
+            return 1
+        }
         return value
     }
 
     static func images(_ info: [String: String]) -> [Image]? {
-        guard info["pageImages"] != nil else { return nil }
+        guard info["pageImages"] != nil else {
+            return nil
+        }
         let list = json(info["pageImages"]) as? [[String: Any]] ?? []
         return list.compactMap { item in
-            guard let src = item["src"] as? String, !src.isEmpty else { return nil }
+            guard let src = item["src"] as? String, !src.isEmpty else {
+                return nil
+            }
             return Image(
                 src: src,
                 naturalWidth: number(item["nw"]),
@@ -85,11 +99,14 @@ enum DeveloperPerformanceInsightsPage {
     /// The page's charset meta tag: nil when the page wasn't asked,
     /// .some(nil) when it has none.
     static func charsetMeta(_ info: [String: String]) -> CharsetMeta?? {
-        guard let raw = info["charsetMeta"] else { return nil }
-        guard
-            let item = json(raw) as? [String: Any],
-            let charset = item["charset"] as? String,
-            !charset.trimmingCharacters(in: .whitespaces).isEmpty else { return .some(nil) }
+        guard let raw = info["charsetMeta"] else {
+            return nil
+        }
+        guard let item = json(raw) as? [String: Any],
+              let charset = item["charset"] as? String,
+              !charset.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return .some(nil)
+        }
         let end = (item["end"] as? NSNumber)?.intValue ?? -1
         return .some(CharsetMeta(charset: charset.trimmingCharacters(in: .whitespaces), end: end))
     }
@@ -97,20 +114,28 @@ enum DeveloperPerformanceInsightsPage {
     /// The charset a Content-Type header names, as `text/html; charset=utf-8`
     /// does; nil when it names none.
     static func charset(contentType: String?) -> String? {
-        guard let contentType else { return nil }
+        guard let contentType else {
+            return nil
+        }
         for parameter in contentType.split(separator: ";").dropFirst() {
             let pair = parameter.split(separator: "=", maxSplits: 1).map {
                 $0.trimmingCharacters(in: .whitespaces)
             }
-            guard pair.count == 2, pair[0].lowercased() == "charset" else { continue }
+            guard pair.count == 2, pair[0].lowercased() == "charset" else {
+                continue
+            }
             let value = pair[1].trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
-            if !value.isEmpty { return value }
+            if !value.isEmpty {
+                return value
+            }
         }
         return nil
     }
 
     static func fontFaces(_ info: [String: String]) -> [FontFace]? {
-        guard info["fontFaces"] != nil else { return nil }
+        guard info["fontFaces"] != nil else {
+            return nil
+        }
         let list = json(info["fontFaces"]) as? [[String: Any]] ?? []
         return list.map { item in
             let display = (item["display"] as? String)?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
@@ -141,7 +166,9 @@ extension DeveloperPerformanceInsights {
         let document = mainDocument(profile, page: page)
         let header = DeveloperPerformanceInsightsPage.charset(contentType: document?.contentType)
         let meta = DeveloperPerformanceInsightsPage.charsetMeta(profile.pageInfo)
-        guard header != nil || meta != nil else { return nil }
+        guard header != nil || meta != nil else {
+            return nil
+        }
         let found: DeveloperPerformanceInsightsPage.CharsetMeta? = meta ?? nil
         // A tag whose place couldn't be told (-1) is given the benefit of the doubt.
         let early = found.map { $0.end <= charsetPrescanBytes } ?? false

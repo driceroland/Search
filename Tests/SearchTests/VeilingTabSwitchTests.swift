@@ -52,7 +52,9 @@ final class VeilingTabSwitchTests: XCTestCase {
         prefs.usesTabGroups = false
         prefs.splitView = false
         for number in 1...2 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

@@ -14,8 +14,14 @@ final class SidePanelToolbarTests: XCTestCase {
     func testBothSwitchesOffByDefault() {
         let keys = ["address.panelBeside", "address.panelToolbar"]
         let saved = keys.map { Store.settings.object(forKey: $0) }
-        defer { for (key, value) in zip(keys, saved) { Store.settings.set(value, forKey: key) } }
-        for key in keys { Store.settings.removeObject(forKey: key) }
+        defer {
+            for (key, value) in zip(keys, saved) {
+                Store.settings.set(value, forKey: key)
+            }
+        }
+        for key in keys {
+            Store.settings.removeObject(forKey: key)
+        }
         let prefs = Preferences()
         XCTAssertFalse(prefs.panelToolbarBeside)
         XCTAssertFalse(prefs.panelToolbar)

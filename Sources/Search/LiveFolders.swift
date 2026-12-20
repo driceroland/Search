@@ -32,7 +32,9 @@ enum LiveFolders {
     /// At launch: a first fetch once the windows are up, then every half
     /// hour.
     static func start() {
-        guard timer == nil else { return }
+        guard timer == nil else {
+            return
+        }
         timer = Timer.scheduledTimer(withTimeInterval: every, repeats: true) { _ in
             MainActor.assumeIsolated { refreshAll() }
         }
@@ -42,26 +44,35 @@ enum LiveFolders {
 
     /// Every live folder of every space, while the switch is on.
     static func refreshAll() {
-        guard Shared.prefs.showsPinFolders else { return }
+        guard Shared.prefs.showsPinFolders else {
+            return
+        }
         PinFolders.load()
         for (space, folders) in PinFolders.bySpace {
-            for folder in folders where folder.isLive { refresh(folder.id, in: space) }
+            for folder in folders where folder.isLive {
+                refresh(folder.id, in: space)
+            }
         }
     }
 
-    static func isFetching(_ id: UUID) -> Bool { fetching.contains(id) }
+    static func isFetching(_ id: UUID) -> Bool {
+        fetching.contains(id)
+    }
 
     static func refresh(_ id: UUID, in space: UUID) {
-        guard
-            let feed = PinFolders.folders(space).first(where: { $0.id == id })?.feed,
-            fetching.insert(id).inserted else { return }
+        guard let feed = PinFolders.folders(space).first(where: { $0.id == id })?.feed,
+              fetching.insert(id).inserted else {
+            return
+        }
         Task {
             let result = await Feed.load(feed)
             fetching.remove(id)
             // The folder as it is now, renamed or moved meanwhile: only its
             // posts change.
             var folders = PinFolders.folders(space)
-            guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+            guard let index = folders.firstIndex(where: { $0.id == id }) else {
+                return
+            }
             switch result {
             case .success(let read):
                 failed.remove(id)
@@ -110,7 +121,9 @@ extension Browser {
     /// no folders (#1930).
     @discardableResult
     func newLiveFolder(_ read: Feed.Read, in parent: UUID? = nil) -> UUID? {
-        guard !privateWindow else { return nil }
+        guard !privateWindow else {
+            return nil
+        }
         var folders = pinFolders
         let parent = PinTree.canMake(in: parent, in: folders) ? parent : nil
         let made = PinFolder(
@@ -150,9 +163,12 @@ enum Feed {
 
         func said(_ url: URL) -> String {
             switch self {
-            case .network: "\(url.host() ?? url.absoluteString) couldn’t be reached."
-            case .tooBig: "What \(url.host() ?? url.absoluteString) sent is too large to be a feed."
-            case .notAFeed: "There’s no RSS or Atom feed at \(url.absoluteString), nor one that page points to."
+            case .network:
+                "\(url.host() ?? url.absoluteString) couldn’t be reached."
+            case .tooBig:
+                "What \(url.host() ?? url.absoluteString) sent is too large to be a feed."
+            case .notAFeed:
+                "There’s no RSS or Atom feed at \(url.absoluteString), nor one that page points to."
             }
         }
     }
@@ -162,13 +178,16 @@ enum Feed {
     /// What was typed, as an address: a bare `example.com/feed` is https.
     static func address(_ text: String) -> URL? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !text.contains(" ") else { return nil }
+        guard !text.isEmpty, !text.contains(" ") else {
+            return nil
+        }
         let full = text.contains("://") ? text : "https://" + text
-        guard
-            let url = URL(string: full),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "https" || scheme == "http",
-            url.host()?.isEmpty == false else { return nil }
+        guard let url = URL(string: full),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              url.host()?.isEmpty == false else {
+            return nil
+        }
         return url
     }
 
@@ -192,31 +211,44 @@ enum Feed {
     /// The feed at `url`, or, for a page, the feed the page points to.
     static func load(_ url: URL) async -> Result<Read, Problem> {
         switch await fetch(url) {
-        case .failure(let problem): return .failure(problem)
+        case .failure(let problem):
+            return .failure(problem)
         case .success(let data):
-            if let read = parse(data, url: url) { return .success(read) }
-            guard let found = discover(data, page: url), found != url else { return .failure(.notAFeed) }
+            if let read = parse(data, url: url) {
+                return .success(read)
+            }
+            guard let found = discover(data, page: url), found != url else {
+                return .failure(.notAFeed)
+            }
             switch await fetch(found) {
-            case .failure(let problem): return .failure(problem)
-            case .success(let data): return parse(data, url: found).map { .success($0) } ?? .failure(.notAFeed)
+            case .failure(let problem):
+                return .failure(problem)
+            case .success(let data):
+                return parse(data, url: found).map { .success($0) } ?? .failure(.notAFeed)
             }
         }
     }
 
     private static func fetch(_ url: URL) async -> Result<Data, Problem> {
-        guard
-            let scheme = url.scheme?.lowercased(),
-            scheme == "https" || scheme == "http" else { return .failure(.notAFeed) }
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            return .failure(.notAFeed)
+        }
         do {
             let (bytes, response) = try await session.bytes(from: url)
-            if
-                let http = response as? HTTPURLResponse,
-                !(200..<300).contains(http.statusCode) { return .failure(.network) }
-            if response.expectedContentLength > maxBytes { return .failure(.tooBig) }
+            if let http = response as? HTTPURLResponse,
+               !(200..<300).contains(http.statusCode) {
+                return .failure(.network)
+            }
+            if response.expectedContentLength > maxBytes {
+                return .failure(.tooBig)
+            }
             var data = Data()
             for try await byte in bytes {
                 data.append(byte)
-                if data.count > maxBytes { return .failure(.tooBig) }
+                if data.count > maxBytes {
+                    return .failure(.tooBig)
+                }
             }
             return .success(data)
         } catch {
@@ -231,7 +263,9 @@ enum Feed {
         let ids = Dictionary(old.map { ($0.link, $0.id) }, uniquingKeysWith: { a, _ in a })
         return fresh.map { item in
             var item = item
-            if let id = ids[item.link] { item.id = id }
+            if let id = ids[item.link] {
+                item.id = id
+            }
             return item
         }
     }
@@ -246,7 +280,9 @@ enum Feed {
         parser.shouldResolveExternalEntities = false
         parser.delegate = reader
         parser.parse()
-        guard reader.isFeed else { return nil }
+        guard reader.isFeed else {
+            return nil
+        }
         var seen = Set<URL>()
         let items = reader.items.filter { seen.insert($0.link).inserted }.prefix(LiveFolders.most)
         let title = clean(reader.title ?? "", html: false)
@@ -256,23 +292,25 @@ enum Feed {
     /// A page's own feed: the first `<link rel="alternate">` of an RSS or
     /// Atom type in it, against the page's address.
     static func discover(_ data: Data, page: URL) -> URL? {
-        guard
-            let html = String(data: data.prefix(maxBytes), encoding: .utf8)
-            ?? String(data: data.prefix(maxBytes), encoding: .isoLatin1) else { return nil }
+        guard let html = String(data: data.prefix(maxBytes), encoding: .utf8)
+            ?? String(data: data.prefix(maxBytes), encoding: .isoLatin1) else {
+            return nil
+        }
         let tags = html.matches(of: #/<link\b[^>]*>/#.ignoresCase())
         for tag in tags {
             let attributes = Self.attributes(String(tag.output))
             let rel = (attributes["rel"] ?? "").lowercased().split(separator: " ")
             let type = (attributes["type"] ?? "").lowercased()
-            guard
-                rel.contains("alternate"),
-                type == "application/rss+xml" || type == "application/atom+xml",
-                let href = attributes["href"].map({ decode($0) }),
-                let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: page)?
-                    .absoluteURL,
-                let scheme = url.scheme?.lowercased(),
-                scheme == "https" || scheme == "http"
-            else { continue }
+            guard rel.contains("alternate"),
+                  type == "application/rss+xml" || type == "application/atom+xml",
+                  let href = attributes["href"].map({ decode($0) }),
+                  let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: page)?
+                      .absoluteURL,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "https" || scheme == "http"
+            else {
+                continue
+            }
             return url
         }
         return nil
@@ -292,14 +330,18 @@ enum Feed {
     /// feed escaped twice read, and the spaces made one.
     static func clean(_ text: String, html: Bool) -> String {
         var text = text
-        if html { text = text.replacing(#/<[^>]*>/#, with: "") }
+        if html {
+            text = text.replacing(#/<[^>]*>/#, with: "")
+        }
         text = decode(text)
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     /// The entities a title carries most: &amp; and friends, and numbers.
     static func decode(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.contains("&") else {
+            return text
+        }
         let named = [
             "amp": "&",
             "lt": "<",
@@ -318,11 +360,17 @@ enum Feed {
         ]
         return text.replacing(#/&(#[xX][0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[A-Za-z]{2,8});/#) { match in
             let name = String(match.output.1)
-            if let known = named[name] ?? named[name.lowercased()] { return known }
+            if let known = named[name] ?? named[name.lowercased()] {
+                return known
+            }
             let number: UInt32?
-            if name.hasPrefix("#x") || name.hasPrefix("#X") { number = UInt32(name.dropFirst(2), radix: 16) }
-            else if name.hasPrefix("#") { number = UInt32(name.dropFirst()) }
-            else { number = nil }
+            if name.hasPrefix("#x") || name.hasPrefix("#X") {
+                number = UInt32(name.dropFirst(2), radix: 16)
+            } else if name.hasPrefix("#") {
+                number = UInt32(name.dropFirst())
+            } else {
+                number = nil
+            }
             return number.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? String(match.output.0)
         }
     }
@@ -349,7 +397,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
     private var text = ""
     private var titleHTML = false
 
-    init(base: URL) { self.base = base }
+    init(base: URL) {
+        self.base = base
+    }
 
     private static func local(_ name: String) -> String {
         name.split(separator: ":").last.map(String.init)?.lowercased() ?? name.lowercased()
@@ -365,8 +415,12 @@ private final class FeedReader: NSObject, XMLParserDelegate {
         let name = Self.local(elementName)
         let parent = path.last
         path.append(name)
-        if path.count == 1 { isFeed = ["rss", "feed", "rdf"].contains(name) }
-        guard isFeed, gathering == nil else { return }
+        if path.count == 1 {
+            isFeed = ["rss", "feed", "rdf"].contains(name)
+        }
+        guard isFeed, gathering == nil else {
+            return
+        }
         switch name {
         case "item", "entry":
             inPost = true
@@ -383,7 +437,9 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             if let href = attributes["href"] {
                 // Atom: the page is the alternate link, or one with no rel.
                 let rel = attributes["rel"]?.lowercased() ?? "alternate"
-                if rel == "alternate", postLink == nil { postLink = href }
+                if rel == "alternate", postLink == nil {
+                    postLink = href
+                }
             } else {
                 gathering = (name, path.count)
                 text = ""
@@ -398,11 +454,15 @@ private final class FeedReader: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if gathering != nil { text += string }
+        if gathering != nil {
+            text += string
+        }
     }
 
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
-        if gathering != nil, let string = String(data: CDATABlock, encoding: .utf8) { text += string }
+        if gathering != nil, let string = String(data: CDATABlock, encoding: .utf8) {
+            text += string
+        }
     }
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
@@ -413,29 +473,45 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch name {
             case "title":
-                if inPost { postTitle = value
+                if inPost {
+                    postTitle = value
                     postHTML = titleHTML
-                } else if title == nil { title = value }
-            case "link": if postLink == nil, !value.isEmpty { postLink = value }
-            case "guid": postGuid = value
-            default: break
+                } else if title == nil {
+                    title = value
+                }
+            case "link":
+                if postLink == nil, !value.isEmpty {
+                    postLink = value
+                }
+            case "guid":
+                postGuid = value
+            default:
+                break
             }
             return
         }
-        guard (name == "item" || name == "entry"), inPost else { return }
+        guard (name == "item" || name == "entry"), inPost else {
+            return
+        }
         inPost = false
         let raw = postLink ?? (guidIsLink ? postGuid : nil)
-        guard
-            let raw,
-            let link = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: base)?.absoluteURL,
-            let scheme = link.scheme?.lowercased(),
-            scheme == "https" || scheme == "http"
-        else { return }
+        guard let raw,
+              let link = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: base)?
+                  .absoluteURL,
+              let scheme = link.scheme?.lowercased(),
+              scheme == "https" || scheme == "http"
+        else {
+            return
+        }
         var said = Feed.clean(postTitle ?? "", html: postHTML)
         // No title: where it goes, as a bookmark with none reads.
-        if said.isEmpty { said = (link.host() ?? "") + (link.path() == "/" ? "" : link.path()) }
+        if said.isEmpty {
+            said = (link.host() ?? "") + (link.path() == "/" ? "" : link.path())
+        }
         items.append(FeedItem(id: UUID(), title: String(said.prefix(300)), link: link))
         // Enough, with room for repeats: the rest of a long feed goes unread.
-        if items.count >= LiveFolders.most * 2 { parser.abortParsing() }
+        if items.count >= LiveFolders.most * 2 {
+            parser.abortParsing()
+        }
     }
 }

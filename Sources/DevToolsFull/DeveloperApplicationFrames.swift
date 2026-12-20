@@ -12,12 +12,18 @@ enum DeveloperApplicationMore {
 
         var errorDescription: String? {
             switch self {
-            case .pageChanged: "Wait for the current website to finish loading, then try again."
-            case .couldNotLeave: "Search could not navigate away from the page to test it."
-            case .couldNotReturn: "Search could not come back to the page. Use Back to return to it."
-            case .unavailable: "The inspected page could not provide this information."
-            case .saveFailed: "The extension did not save the change."
-            case .message(let text): text
+            case .pageChanged:
+                "Wait for the current website to finish loading, then try again."
+            case .couldNotLeave:
+                "Search could not navigate away from the page to test it."
+            case .couldNotReturn:
+                "Search could not come back to the page. Use Back to return to it."
+            case .unavailable:
+                "The inspected page could not provide this information."
+            case .saveFailed:
+                "The extension did not save the change."
+            case .message(let text):
+                text
             }
         }
     }
@@ -25,7 +31,9 @@ enum DeveloperApplicationMore {
     private static func wait(seconds: Double, until condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
-            if condition() { return true }
+            if condition() {
+                return true
+            }
             try? await Task.sleep(for: .milliseconds(50))
         }
         return condition()
@@ -35,16 +43,19 @@ enum DeveloperApplicationMore {
 
     /// The document's response as Network recorded it, when it did.
     static func documentDetails(_ url: String, in session: DeveloperToolsSession) async -> DeveloperRequestDetails? {
-        guard
-            let request = session.requests.last(where: { $0.url == url && $0.type == "Document" })
-            ?? session.requests.last(where: { $0.url == url }) else { return nil }
+        guard let request = session.requests.last(where: { $0.url == url && $0.type == "Document" })
+            ?? session.requests.last(where: { $0.url == url }) else {
+            return nil
+        }
         return await session.requestDetails(request.id)
     }
 
     /// Network, with the request for `url` selected. False when Network has none.
     @discardableResult
     static func revealInNetwork(_ url: String, in session: DeveloperToolsSession) -> Bool {
-        guard let request = session.requests.last(where: { $0.url == url }) else { return false }
+        guard let request = session.requests.last(where: { $0.url == url }) else {
+            return false
+        }
         let id = request.id
         session.select(.network)
         // The Network view may only now be appearing (as the Issues panel's link does).
@@ -97,7 +108,9 @@ enum DeveloperApplicationMore {
         address: URL
     ) async -> DeveloperFrameDetails.Context {
         var context = DeveloperFrameDetails.Context()
-        guard let web = session.web, web.url == address else { return context }
+        guard let web = session.web, web.url == address else {
+            return context
+        }
         let source = frameWalk + "\n" + """
         const describe = (element) => {
             if (!element) return null;
@@ -123,7 +136,9 @@ enum DeveloperApplicationMore {
             in: nil,
             contentWorld: DevHost.world
         )) as? [String: Any]
-        else { return context }
+        else {
+            return context
+        }
         context.owner = reply["owner"] as? String
         context.secure = reply["secure"] as? Bool
         context.crossOriginIsolated = reply["isolated"] as? Bool
@@ -135,7 +150,9 @@ enum DeveloperApplicationMore {
     /// reads the document afresh, which renumbers WebKit's nodes, so the node
     /// is asked for once that is done (as the Issues panel's reveal does).
     static func revealOwner(path: [Int], in session: DeveloperToolsSession) {
-        guard !path.isEmpty, let json = try? JSONSerialization.data(withJSONObject: path) else { return }
+        guard !path.isEmpty, let json = try? JSONSerialization.data(withJSONObject: path) else {
+            return
+        }
         let expression = "(() => { const path = \(String(decoding: json, as: UTF8.self)); "
             + frameWalk + "\n"
             + " return owner; })()"
@@ -144,25 +161,30 @@ enum DeveloperApplicationMore {
         session.select(.elements)
         Task { @MainActor in
             for _ in 0..<40 where switching {
-                guard session.root == before || session.root == nil else { break }
+                guard session.root == before || session.root == nil else {
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             let target = session.runtimeTargetID
-            guard
-                let reply = try? await session.command("Runtime.evaluate", [
-                    "expression": expression,
-                    "objectGroup": "search-application",
-                    "doNotPauseOnExceptionsAndMuteConsole": true,
-                    "includeCommandLineAPI": false,
-                ], targetID: target),
-                let object = (reply["result"] as? [String: Any])?["objectId"] as? String else { return }
+            guard let reply = try? await session.command("Runtime.evaluate", [
+                "expression": expression,
+                "objectGroup": "search-application",
+                "doNotPauseOnExceptionsAndMuteConsole": true,
+                "includeCommandLineAPI": false,
+            ], targetID: target),
+            let object = (reply["result"] as? [String: Any])?["objectId"] as? String else {
+                return
+            }
             let node = try? await session.command(
                 "DOM.requestNode",
                 ["objectId": object],
                 targetID: session.domTargetID
             )
             _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: target)
-            guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else { return }
+            guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else {
+                return
+            }
             for _ in 0..<40 where session.nodes[id] == nil {
                 try? await Task.sleep(for: .milliseconds(50))
             }

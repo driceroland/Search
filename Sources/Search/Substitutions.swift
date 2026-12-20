@@ -18,42 +18,56 @@ enum Substitution: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .quotes: return "Smart Quotes"
-        case .dashes: return "Smart Dashes"
-        case .replacement: return "Text Replacement"
+        case .quotes:
+            return "Smart Quotes"
+        case .dashes:
+            return "Smart Dashes"
+        case .replacement:
+            return "Text Replacement"
         }
     }
 
     /// Where WebKit keeps it.
     var key: String {
         switch self {
-        case .quotes: return "WebAutomaticQuoteSubstitutionEnabled"
-        case .dashes: return "WebAutomaticDashSubstitutionEnabled"
-        case .replacement: return "WebAutomaticTextReplacementEnabled"
+        case .quotes:
+            return "WebAutomaticQuoteSubstitutionEnabled"
+        case .dashes:
+            return "WebAutomaticDashSubstitutionEnabled"
+        case .replacement:
+            return "WebAutomaticTextReplacementEnabled"
         }
     }
 
     /// WebKit's own action for it, as Safari's menu sends it.
     var action: Selector {
         switch self {
-        case .quotes: return NSSelectorFromString("toggleAutomaticQuoteSubstitution:")
-        case .dashes: return NSSelectorFromString("toggleAutomaticDashSubstitution:")
-        case .replacement: return NSSelectorFromString("toggleAutomaticTextReplacement:")
+        case .quotes:
+            return NSSelectorFromString("toggleAutomaticQuoteSubstitution:")
+        case .dashes:
+            return NSSelectorFromString("toggleAutomaticDashSubstitution:")
+        case .replacement:
+            return NSSelectorFromString("toggleAutomaticTextReplacement:")
         }
     }
 
     /// What the Mac says, for every app that hasn't been told otherwise.
     var mac: Bool {
         switch self {
-        case .quotes: return NSSpellChecker.isAutomaticQuoteSubstitutionEnabled
-        case .dashes: return NSSpellChecker.isAutomaticDashSubstitutionEnabled
-        case .replacement: return NSSpellChecker.isAutomaticTextReplacementEnabled
+        case .quotes:
+            return NSSpellChecker.isAutomaticQuoteSubstitutionEnabled
+        case .dashes:
+            return NSSpellChecker.isAutomaticDashSubstitutionEnabled
+        case .replacement:
+            return NSSpellChecker.isAutomaticTextReplacementEnabled
         }
     }
 
     /// Where each starts when nothing was chosen in the menu: text
     /// replacement as the Mac has it, smart quotes and dashes off.
-    var start: Bool { self == .replacement ? mac : false }
+    var start: Bool {
+        self == .replacement ? mac : false
+    }
 
     /// Before the first web view: where each starts, as what WebKit reads
     /// when nothing was chosen here. Registered, so kept in memory only and
@@ -63,14 +77,18 @@ enum Substitution: String, CaseIterable {
     /// what was written then is off too, and is left as it is.
     static func register() {
         var start: [String: Any] = [:]
-        for kind in allCases { start[kind.key] = kind.start }
+        for kind in allCases {
+            start[kind.key] = kind.start
+        }
         UserDefaults.standard.register(defaults: start)
     }
 
     /// Whether it's on in pages, asked of WebKit the way it is asked for a
     /// menu's tick. Without a web view yet, what WebKit will read.
     func isOn(in web: WKWebView?) -> Bool {
-        guard let web, web.responds(to: action) else { return UserDefaults.standard.bool(forKey: key) }
+        guard let web, web.responds(to: action) else {
+            return UserDefaults.standard.bool(forKey: key)
+        }
         let item = NSMenuItem(title: "", action: action, keyEquivalent: "")
         _ = web.validateUserInterfaceItem(item)
         return item.state == .on

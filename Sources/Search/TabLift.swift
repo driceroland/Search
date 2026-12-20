@@ -18,11 +18,17 @@ final class TabLift {
     private init() {}
 
     /// Under way, for the tests.
-    var carrying: Bool { model.tab != nil }
+    var carrying: Bool {
+        model.tab != nil
+    }
     /// Which tab it shows, for the tests.
-    var shown: Tab.ID? { model.tab?.id }
+    var shown: Tab.ID? {
+        model.tab?.id
+    }
     /// What it draws, for the tests.
-    var content: NSView? { panel?.contentView }
+    var content: NSView? {
+        panel?.contentView
+    }
 
     func carry(_ tab: Tab, browser: Browser, at point: NSPoint) {
         if model.tab?.id != tab.id {
@@ -35,11 +41,15 @@ final class TabLift {
             x: point.x - TabLift.hold.x,
             y: point.y + TabLift.hold.y - Panel.size.height
         ))
-        if !panel.isVisible { panel.orderFront(nil) }
+        if !panel.isVisible {
+            panel.orderFront(nil)
+        }
     }
 
     func put() {
-        guard carrying else { return }
+        guard carrying else {
+            return
+        }
         panel?.orderOut(nil)
         model.tab = nil
     }
@@ -79,8 +89,12 @@ final class TabLift {
             contentView = host
         }
 
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+        override var canBecomeKey: Bool {
+            false
+        }
+        override var canBecomeMain: Bool {
+            false
+        }
     }
 }
 

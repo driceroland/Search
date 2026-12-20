@@ -33,14 +33,18 @@ final class SidebarMergeTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.window = nil
+        for browser in browsers {
+            browser.window = nil
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -184,12 +188,15 @@ final class SidebarMergeTests: XCTestCase {
     /// The column with a split shown on a row, for looking at by eye: only
     /// when SIDEBAR_MERGE_SHOTS names a folder.
     func testLooks() async throws {
-        guard let folder = ProcessInfo.processInfo.environment["SIDEBAR_MERGE_SHOTS"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["SIDEBAR_MERGE_SHOTS"] else {
+            return
+        }
         let (_, _, window) = try await setUp()
         func shoot(_ name: String) throws {
-            guard
-                let view = window.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            guard let view = window.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                return
+            }
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -234,11 +241,15 @@ final class SidebarMergeTests: XCTestCase {
         browser.prefs.splitsOnDrop = dropsOnto
         browser.prefs.splitsSideBySide = sideBySide
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         let t = browser.tabs
-        if pairFirstTwo { browser.pair(t[1], with: t[0], onLeft: false) }
+        if pairFirstTwo {
+            browser.pair(t[1], with: t[0], onLeft: false)
+        }
         browser.select(t[0])
         let window = NSWindow(
             contentRect: NSRect(x: -20_000, y: -20_000, width: browser.prefs.sideWidth, height: 400),

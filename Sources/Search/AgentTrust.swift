@@ -57,16 +57,21 @@ struct AgentLauncher: Equatable {
     /// Why it can't be remembered, or nil when it can (AgentLauncher.refusal).
     var unrememberable: String?
 
-    var name: String { (path as NSString).lastPathComponent }
+    var name: String {
+        (path as NSString).lastPathComponent
+    }
 
     /// The signer as a person would say it: "Anthropic PBC".
     var who: String {
         var text = signer
         for prefix in ["Developer ID Application: ", "Apple Development: ", "Apple Distribution: ", "Mac Developer: "]
-            where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
-        if
-            let open = text.range(of: " (", options: .backwards),
-            text.hasSuffix(")") { text = String(text[..<open.lowerBound]) }
+            where text.hasPrefix(prefix) {
+            text.removeFirst(prefix.count)
+        }
+        if let open = text.range(of: " (", options: .backwards),
+           text.hasSuffix(")") {
+            text = String(text[..<open.lowerBound])
+        }
         return text.isEmpty ? team : text
     }
 
@@ -91,14 +96,20 @@ struct AgentLauncher: Equatable {
 
     /// The requirement this launcher is remembered by: the allowlist's own
     /// for its identifier, once it has passed it (AgentIdentity.describe).
-    var allowlisted: String? { unrememberable == nil ? Self.requirements[identifier] : nil }
+    var allowlisted: String? {
+        unrememberable == nil ? Self.requirements[identifier] : nil
+    }
 
     /// Why a launcher can't be remembered, or nil when it can.
     static func refusal(signed: Bool, adhoc: Bool, team: String, identifier: String, path: String) -> String? {
         let name = (path as NSString).lastPathComponent
         let called = name.isEmpty ? "the program that started it" : name
-        guard signed else { return "\(called), which started it, isn't signed" }
-        guard !adhoc, !team.isEmpty else { return "\(called), which started it, isn't signed by a named developer" }
+        guard signed else {
+            return "\(called), which started it, isn't signed"
+        }
+        guard !adhoc, !team.isEmpty else {
+            return "\(called), which started it, isn't signed by a named developer"
+        }
         guard let expected = allowed[identifier], expected == team else {
             return "it was started by \(called), which isn't an agent's own program Search knows"
         }
@@ -117,13 +128,16 @@ enum AgentIdentity {
         var token = audit_token_t()
         var size = socklen_t(MemoryLayout<audit_token_t>.size)
         // SOL_LOCAL, LOCAL_PEERTOKEN.
-        guard
-            getsockopt(fd, 0, 0x006, &token, &size) == 0,
-            size == socklen_t(MemoryLayout<audit_token_t>.size) else { return nil }
+        guard getsockopt(fd, 0, 0x006, &token, &size) == 0,
+              size == socklen_t(MemoryLayout<audit_token_t>.size) else {
+            return nil
+        }
         return token
     }
 
-    static func pid(_ token: audit_token_t) -> pid_t { pid_t(bitPattern: token.val.5) }
+    static func pid(_ token: audit_token_t) -> pid_t {
+        pid_t(bitPattern: token.val.5)
+    }
 
     /// A running process's code: by its audit token, or by pid.
     static func code(token: audit_token_t) -> SecCode? {
@@ -132,12 +146,16 @@ enum AgentIdentity {
         return guest([kSecGuestAttributeAudit: data])
     }
 
-    static func code(pid: pid_t) -> SecCode? { guest([kSecGuestAttributePid: NSNumber(value: pid)]) }
+    static func code(pid: pid_t) -> SecCode? {
+        guest([kSecGuestAttributePid: NSNumber(value: pid)])
+    }
 
     private static func guest(_ attributes: [CFString: Any]) -> SecCode? {
         var code: SecCode?
         guard SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, [], &code) == errSecSuccess
-        else { return nil }
+        else {
+            return nil
+        }
         return code
     }
 
@@ -146,7 +164,9 @@ enum AgentIdentity {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else { return nil }
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0, info.kp_proc.p_pid == pid else {
+            return nil
+        }
         return (info.kp_eproc.e_ppid, info.kp_proc.p_starttime)
     }
 
@@ -155,10 +175,11 @@ enum AgentIdentity {
     /// requirement met.
     static func passes(_ code: SecCode, _ requirement: String) -> Bool {
         var made: SecRequirement?
-        guard
-            !requirement.isEmpty,
-            SecRequirementCreateWithString(requirement as CFString, [], &made) == errSecSuccess,
-            let made else { return false }
+        guard !requirement.isEmpty,
+              SecRequirementCreateWithString(requirement as CFString, [], &made) == errSecSuccess,
+              let made else {
+            return false
+        }
         return SecCodeCheckValidity(code, [], made) == errSecSuccess
     }
 
@@ -169,13 +190,13 @@ enum AgentIdentity {
         var staticCode: SecStaticCode?
         if SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode {
             var path: CFURL?
-            if SecCodeCopyPath(staticCode, [], &path) == errSecSuccess, let path { out.path = (path as URL).path }
+            if SecCodeCopyPath(staticCode, [], &path) == errSecSuccess, let path {
+                out.path = (path as URL).path
+            }
             var info: CFDictionary?
-            if
-                SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) ==
+            if SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) ==
                 errSecSuccess,
-                let info = info as? [String: Any]
-            {
+               let info = info as? [String: Any] {
                 out.identifier = info[kSecCodeInfoIdentifier as String] as? String ?? ""
                 out.team = info[kSecCodeInfoTeamIdentifier as String] as? String ?? ""
                 let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
@@ -186,16 +207,16 @@ enum AgentIdentity {
             }
             var requirement: SecRequirement?
             var text: CFString?
-            if
-                SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess,
-                let requirement,
-                SecRequirementCopyString(requirement, [], &text) == errSecSuccess,
-                let text
-            {
+            if SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess,
+               let requirement,
+               SecRequirementCopyString(requirement, [], &text) == errSecSuccess,
+               let text {
                 out.requirement = text as String
             }
         }
-        if out.requirement.isEmpty { out.signed = false }
+        if out.requirement.isEmpty {
+            out.signed = false
+        }
         out.unrememberable = AgentLauncher.refusal(
             signed: out.signed,
             adhoc: out.adhoc,
@@ -204,10 +225,8 @@ enum AgentIdentity {
             path: out.path
         )
         // What it says it is, checked against what Search says that is.
-        if
-            out.unrememberable == nil,
-            !(AgentLauncher.requirements[out.identifier].map { passes(code, $0) } ?? false)
-        {
+        if out.unrememberable == nil,
+           !(AgentLauncher.requirements[out.identifier].map { passes(code, $0) } ?? false) {
             out.unrememberable = "\(out.name), which started it, isn't signed as \(out.identifier) must be"
         }
         return out
@@ -223,24 +242,24 @@ enum AgentIdentity {
     ) -> (launcher: AgentLauncher, passed: Set<String>)? {
         let peer = pid(token)
         // The client by its token: alive, and the very process that connected.
-        guard
-            peer > 0,
-            code(token: token) != nil,
-            let before = process(peer),
-            before.parent > 1,
-            let parentBefore = process(before.parent),
-            let parent = code(pid: before.parent) else { return nil }
+        guard peer > 0,
+              code(token: token) != nil,
+              let before = process(peer),
+              before.parent > 1,
+              let parentBefore = process(before.parent),
+              let parent = code(pid: before.parent) else {
+            return nil
+        }
         let launcher = describe(parent)
         let passed = Set(requirements.filter { passes(parent, $0) })
         // The same chain afterwards: the client still the one that
         // connected, its parent the same pid, started at the same moment.
-        guard
-            code(token: token) != nil,
-            let after = process(peer),
-            after.parent == before.parent,
-            let parentAfter = process(before.parent),
-            parentAfter.started.tv_sec == parentBefore.started.tv_sec,
-            parentAfter.started.tv_usec == parentBefore.started.tv_usec
+        guard code(token: token) != nil,
+              let after = process(peer),
+              after.parent == before.parent,
+              let parentAfter = process(before.parent),
+              parentAfter.started.tv_sec == parentBefore.started.tv_sec,
+              parentAfter.started.tv_usec == parentBefore.started.tv_usec
         else {
             log.notice("the program that started an agent changed while it was being checked")
             return nil
@@ -274,7 +293,9 @@ struct RememberedAgent: Codable, Equatable, Identifiable {
     /// a test run.
     var simulated: Bool?
 
-    var id: String { client + "\n" + requirement }
+    var id: String {
+        client + "\n" + requirement
+    }
 
     /// Remembered for this long after it was granted…
     static let lasts: TimeInterval = 30 * 86_400
@@ -282,8 +303,12 @@ struct RememberedAgent: Codable, Equatable, Identifiable {
     static let idleLasts: TimeInterval = 7 * 86_400
 
     /// When it is forgotten by itself.
-    var expires: Date { min(added.addingTimeInterval(Self.lasts), used.addingTimeInterval(Self.idleLasts)) }
-    func expired(at now: Date) -> Bool { now >= expires }
+    var expires: Date {
+        min(added.addingTimeInterval(Self.lasts), used.addingTimeInterval(Self.idleLasts))
+    }
+    func expired(at now: Date) -> Bool {
+        now >= expires
+    }
 }
 
 /// Where the remembered agents are kept.
@@ -305,10 +330,11 @@ struct KeychainVault: AgentVault {
     /// this copy is signed with (TEAM.com.officecommun.search), from its own
     /// entitlements. A copy without one has no group, and nowhere to keep this.
     static let group: String? = {
-        guard
-            let task = SecTaskCreateFromSelf(nil),
-            let value = SecTaskCopyValueForEntitlement(task, "com.apple.application-identifier" as CFString, nil)
-        else { return nil }
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, "com.apple.application-identifier" as CFString, nil)
+        else {
+            return nil
+        }
         return value as? String
     }()
 
@@ -324,13 +350,17 @@ struct KeychainVault: AgentVault {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
-        if let group = Self.group { out[kSecAttrAccessGroup as String] = group }
+        if let group = Self.group {
+            out[kSecAttrAccessGroup as String] = group
+        }
         return out
     }
 
     /// A copy built without Search's profile has no access group: no.
     var usable: Bool {
-        guard Self.group != nil else { return false }
+        guard Self.group != nil else {
+            return false
+        }
         var asked = query
         asked[kSecReturnAttributes as String] = true
         let status = SecItemCopyMatching(asked as CFDictionary, nil)
@@ -341,14 +371,20 @@ struct KeychainVault: AgentVault {
         var asked = query
         asked[kSecReturnData as String] = true
         var found: CFTypeRef?
-        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess else { return nil }
+        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess else {
+            return nil
+        }
         return found as? Data
     }
 
     func write(_ data: Data) -> Bool {
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
+        if status == errSecSuccess {
+            return true
+        }
+        guard status == errSecItemNotFound else {
+            return false
+        }
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -366,14 +402,22 @@ final class MemoryVault: AgentVault {
     var usable = true
     /// Every write fails, as a keychain might.
     var refuses = false
-    init(_ data: Data? = nil) { self.data = data }
-    func read() -> Data? { usable ? data : nil }
+    init(_ data: Data? = nil) {
+        self.data = data
+    }
+    func read() -> Data? {
+        usable ? data : nil
+    }
     func write(_ data: Data) -> Bool {
-        guard usable, !refuses else { return false }
+        guard usable, !refuses else {
+            return false
+        }
         self.data = data
         return true
     }
-    func erase() { data = nil }
+    func erase() {
+        data = nil
+    }
 }
 
 @MainActor
@@ -388,14 +432,14 @@ final class AgentTrust: ObservableObject {
     init(vault: AgentVault, now: Date = Date()) {
         self.vault = vault
         usable = vault.usable
-        if
-            usable,
-            let data = vault.read(),
-            let found = try? JSONDecoder().decode([RememberedAgent].self, from: data)
-        {
+        if usable,
+           let data = vault.read(),
+           let found = try? JSONDecoder().decode([RememberedAgent].self, from: data) {
             remembered = found
             // What has run out is forgotten for good.
-            if found.contains(where: { $0.expired(at: now) }) { _ = save(found.filter { !$0.expired(at: now) }) }
+            if found.contains(where: { $0.expired(at: now) }) {
+                _ = save(found.filter { !$0.expired(at: now) })
+            }
         }
     }
 
@@ -403,7 +447,9 @@ final class AgentTrust: ObservableObject {
     /// program that started it by its signature. Only a launcher that can be.
     @discardableResult
     func remember(client: String, launcher: AgentLauncher, now: Date = Date()) -> Bool {
-        guard usable, let requirement = launcher.allowlisted else { return false }
+        guard usable, let requirement = launcher.allowlisted else {
+            return false
+        }
         let entry = RememberedAgent(
             client: client,
             requirement: requirement,
@@ -424,10 +470,14 @@ final class AgentTrust: ObservableObject {
     func suspend(client: String, also id: RememberedAgent.ID? = nil) {
         let next = remembered.map { entry in
             var entry = entry
-            if entry.client == client || entry.id == id { entry.suspended = true }
+            if entry.client == client || entry.id == id {
+                entry.suspended = true
+            }
             return entry
         }
-        guard next != remembered else { return }
+        guard next != remembered else {
+            return
+        }
         if !save(next) {
             remembered = next
             AgentIdentity.log
@@ -438,10 +488,14 @@ final class AgentTrust: ObservableObject {
     /// "Always allow" ticked again in the question: what was suspended
     /// under that name is let in again next time.
     func resume(client: String) {
-        guard remembered.contains(where: { $0.client == client && $0.suspended == true }) else { return }
+        guard remembered.contains(where: { $0.client == client && $0.suspended == true }) else {
+            return
+        }
         _ = save(remembered.map { entry in
             var entry = entry
-            if entry.client == client { entry.suspended = nil }
+            if entry.client == client {
+                entry.suspended = nil
+            }
             return entry
         })
     }
@@ -450,7 +504,9 @@ final class AgentTrust: ObservableObject {
     /// launcher that couldn't otherwise be — a test harness's own.
     @discardableResult
     func rememberSimulated(client: String, requirement: String, added: Date = Date()) -> Bool {
-        guard Store.testing, usable else { return false }
+        guard Store.testing, usable else {
+            return false
+        }
         return keep(RememberedAgent(
             client: client,
             requirement: requirement,
@@ -482,7 +538,9 @@ final class AgentTrust: ObservableObject {
 
     /// Last let in now.
     func used(_ entry: RememberedAgent, now: Date = Date()) {
-        guard let index = remembered.firstIndex(where: { $0.id == entry.id }) else { return }
+        guard let index = remembered.firstIndex(where: { $0.id == entry.id }) else {
+            return
+        }
         var next = remembered
         next[index].used = now
         next[index].path = entry.path
@@ -490,7 +548,9 @@ final class AgentTrust: ObservableObject {
     }
 
     private func save(_ next: [RememberedAgent]) -> Bool {
-        guard usable, let data = try? JSONEncoder().encode(next) else { return false }
+        guard usable, let data = try? JSONEncoder().encode(next) else {
+            return false
+        }
         if next.isEmpty {
             vault.erase()
         } else if !vault.write(data) {
@@ -518,14 +578,19 @@ final class AgentTrust: ObservableObject {
         testing: Bool = Store.testing,
         now: Date = Date()
     ) -> RememberedAgent? {
-        guard let launcher else { return nil }
+        guard let launcher else {
+            return nil
+        }
         return remembered.first { entry in
-            guard
-                entry.client == client,
-                passed.contains(entry.requirement),
-                entry.suspended != true,
-                !entry.expired(at: now) else { return false }
-            if entry.simulated == true { return testing }
+            guard entry.client == client,
+                  passed.contains(entry.requirement),
+                  entry.suspended != true,
+                  !entry.expired(at: now) else {
+                return false
+            }
+            if entry.simulated == true {
+                return testing
+            }
             return launcher.unrememberable == nil
         }
     }

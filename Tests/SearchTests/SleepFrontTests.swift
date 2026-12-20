@@ -43,7 +43,9 @@ final class SleepFrontTests: XCTestCase {
         browser.select(front)
         try await loaded(front)
         press()
-        for _ in 0..<50 where !front.asleep { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<50 where !front.asleep {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         XCTAssertTrue(front.asleep, "let go once it was off screen")
         XCTAssertTrue(browser.active === before, "back on the tab looked at before")
         XCTAssertTrue(browser.tabs.contains { $0 === front }, "the row stays")
@@ -67,13 +69,17 @@ final class SleepFrontTests: XCTestCase {
     /// A page that has finished loading: one still loading stays awake.
     private func loaded(_ tab: Tab) async throws {
         tab.web.loadHTMLString("<p>Front</p>", baseURL: tab.address)
-        for _ in 0..<50 where tab.loading || tab.web.isLoading { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<50 where tab.loading || tab.web.isLoading {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(browser.awake(because: tab, onScreen: false), "nothing but the screen keeps it awake")
     }
 
     private func press() {
-        guard let command = Command.named("tabs.sleep") else { return XCTFail("no tabs.sleep command") }
+        guard let command = Command.named("tabs.sleep") else {
+            return XCTFail("no tabs.sleep command")
+        }
         command.run(browser)
     }
 

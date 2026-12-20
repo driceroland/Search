@@ -10,7 +10,9 @@ final class MarkdownDocument: ObservableObject {
     // two drafts for a view update must not walk TextKit's entire NSString.
     final class Draft: Sendable {
         let text: String
-        init(_ text: String) { self.text = text }
+        init(_ text: String) {
+            self.text = text
+        }
     }
     @Published private(set) var draft: Draft
     var text: String {
@@ -18,7 +20,9 @@ final class MarkdownDocument: ObservableObject {
         set {
             draft = Draft(newValue)
             let dirty = !matchesSavedText(newValue)
-            if isDirty != dirty { isDirty = dirty }
+            if isDirty != dirty {
+                isDirty = dirty
+            }
         }
     }
     @Published private(set) var isDirty = false
@@ -33,8 +37,12 @@ final class MarkdownDocument: ObservableObject {
 
     private func matchesSavedText(_ candidate: String) -> Bool {
         let count = savedText.utf8.count
-        guard candidate.utf8.count == count else { return false }
-        guard count > 0 else { return true }
+        guard candidate.utf8.count == count else {
+            return false
+        }
+        guard count > 0 else {
+            return true
+        }
         var candidate = candidate
         var baseline = savedText
         return candidate.withUTF8 { textBytes in
@@ -57,11 +65,15 @@ final class MarkdownDocument: ObservableObject {
     nonisolated static func preload(url: URL) throws -> Loaded {
         try Self.checkLocal(url)
         let (openedURL, revision) = try Self.coordinated(at: url, writing: nil) { target in
-            if target != url { try Self.checkLocal(target) }
+            if target != url {
+                try Self.checkLocal(target)
+            }
             return (target, try Revision(reading: target))
         }
         let prefix = revision.bytes.starts(with: Self.bom) ? Self.bom.count : 0
-        guard LocalText.isText(revision.bytes) else { throw DocumentError.notText }
+        guard LocalText.isText(revision.bytes) else {
+            throw DocumentError.notText
+        }
         let text = String(decoding: revision.bytes.dropFirst(prefix), as: UTF8.self)
         let ending = uniformReturnEnding(in: text)
         // TextKit inserts LF for Return. In a CR file a Return immediately
@@ -93,7 +105,9 @@ final class MarkdownDocument: ObservableObject {
 
     /// The panel confirms overwrites; passing its cancelled selection does nothing.
     func saveAs(to destination: URL?) throws {
-        guard let destination else { return }
+        guard let destination else {
+            return
+        }
         try Self.checkLocal(destination, allowMissing: true)
         if destination.standardizedFileURL == url.standardizedFileURL {
             try save()
@@ -115,7 +129,9 @@ final class MarkdownDocument: ObservableObject {
         ) { target -> (URL, Revision) in
             try Self.checkLocal(target, allowMissing: savingAs)
             let existing = try Revision(ifPresentAt: target)
-            if savingAs, selectedRevision != existing { throw DocumentError.changed }
+            if savingAs, selectedRevision != existing {
+                throw DocumentError.changed
+            }
             // A second tab (or another application) may already have saved.
             // Compare the actual file and its bytes inside the write coordination.
             // Account for alternate spellings of the same file, including a
@@ -124,8 +140,12 @@ final class MarkdownDocument: ObservableObject {
                 $0.identity == self.revision.identity || $0.identity == Identity(at: self.url)
             } ?? false
             if !savingAs || sameFile {
-                guard existing == self.revision else { throw DocumentError.changed }
-                if bytes == self.revision.bytes { return (target, self.revision) }
+                guard existing == self.revision else {
+                    throw DocumentError.changed
+                }
+                if bytes == self.revision.bytes {
+                    return (target, self.revision)
+                }
             }
 
             if existing != nil, !FileManager.default.isWritableFile(atPath: target.path) {
@@ -135,7 +155,9 @@ final class MarkdownDocument: ObservableObject {
             return (result, try Revision(reading: result))
         }
         // A non-cooperating writer can still change a coordinated file.
-        guard savedRevision.bytes == bytes else { throw DocumentError.changed }
+        guard savedRevision.bytes == bytes else {
+            throw DocumentError.changed
+        }
         revision = savedRevision
         if isDirty {
             // The editor keeps its original buffer (and selection/undo history).
@@ -143,12 +165,18 @@ final class MarkdownDocument: ObservableObject {
             savedText = text
             isDirty = false
         }
-        if url != savedURL { url = savedURL }
+        if url != savedURL {
+            url = savedURL
+        }
     }
 
     private func encodeDraft() throws -> Data {
-        guard text.utf8.count <= LocalText.largest - bomLength else { throw DocumentError.tooLarge }
-        guard !text.utf8.contains(0) else { throw DocumentError.notText }
+        guard text.utf8.count <= LocalText.largest - bomLength else {
+            throw DocumentError.tooLarge
+        }
+        guard !text.utf8.contains(0) else {
+            throw DocumentError.notText
+        }
         // A bare LF from NSTextView's Return key follows a uniform CR/CRLF
         // file's convention; existing separators in mixed files stay literal.
         let diskText: String
@@ -160,7 +188,9 @@ final class MarkdownDocument: ObservableObject {
         default:
             diskText = text
         }
-        guard diskText.utf8.count <= LocalText.largest - bomLength else { throw DocumentError.tooLarge }
+        guard diskText.utf8.count <= LocalText.largest - bomLength else {
+            throw DocumentError.tooLarge
+        }
         var bytes = Data(Self.bom.prefix(bomLength))
         bytes.append(contentsOf: diskText.utf8)
         return bytes
@@ -168,8 +198,12 @@ final class MarkdownDocument: ObservableObject {
 
     private nonisolated static func uniformReturnEnding(in text: String) -> String? {
         let characters = text as NSString
-        guard characters.range(of: "\r", options: .literal).location != NSNotFound else { return nil }
-        if characters.range(of: "\n", options: .literal).location == NSNotFound { return "\r" }
+        guard characters.range(of: "\r", options: .literal).location != NSNotFound else {
+            return nil
+        }
+        if characters.range(of: "\n", options: .literal).location == NSNotFound {
+            return "\r"
+        }
         // With both bytes present, only exclusively paired CRLF is uniform.
         let unpaired = characters.range(of: "\\r(?!\\n)|(?<!\\r)\\n", options: .regularExpression)
         return unpaired.location == NSNotFound ? "\r\n" : nil
@@ -184,7 +218,11 @@ final class MarkdownDocument: ObservableObject {
             create: true
         )
         var cleanup = true
-        defer { if cleanup { try? manager.removeItem(at: directory) } }
+        defer {
+            if cleanup {
+                try? manager.removeItem(at: directory)
+            }
+        }
         let staged = directory.appendingPathComponent("draft")
         try bytes.write(to: staged, options: .withoutOverwriting)
         if existing {
@@ -200,25 +238,32 @@ final class MarkdownDocument: ObservableObject {
         }
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
         // Publish a complete new file, without clobbering an intervening creation.
-        guard renamex_np(staged.path, url.path, UInt32(RENAME_EXCL)) == 0 else { throw systemError() }
+        guard renamex_np(staged.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw systemError()
+        }
         return url
     }
 
     private nonisolated static func checkLocal(_ url: URL, allowMissing: Bool = false) throws {
-        guard
-            url.isFileURL,
-            url.path.hasPrefix("/"),
-            url.host == nil || url.host == "" || url.host?.lowercased() == "localhost",
-            try url.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
-        else { throw DocumentError.notLocal }
+        guard url.isFileURL,
+              url.path.hasPrefix("/"),
+              url.host == nil || url.host == "" || url.host?.lowercased() == "localhost",
+              try url.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
+        else {
+            throw DocumentError.notLocal
+        }
         // The coordinator itself can open the target before calling its accessor.
         // Preflight special files here as well as checking the descriptor inside.
         var info = stat()
         guard lstat(url.path, &info) == 0 else {
-            if allowMissing, errno == ENOENT { return }
+            if allowMissing, errno == ENOENT {
+                return
+            }
             throw systemError()
         }
-        guard info.st_mode & S_IFMT == S_IFREG else { throw DocumentError.notLocal }
+        guard info.st_mode & S_IFMT == S_IFREG else {
+            throw DocumentError.notLocal
+        }
     }
 
     /// A nil writing option requests a read. Never use the uncoordinated URL
@@ -237,7 +282,9 @@ final class MarkdownDocument: ObservableObject {
         } else {
             coordinator.coordinate(readingItemAt: url, options: [], error: &error, byAccessor: access)
         }
-        if let result { return try result.get() }
+        if let result {
+            return try result.get()
+        }
         throw error ?? CocoaError(.fileReadUnknown) as NSError
     }
 
@@ -252,7 +299,9 @@ final class MarkdownDocument: ObservableObject {
 
         init?(at url: URL) {
             var info = stat()
-            guard lstat(url.path, &info) == 0 else { return nil }
+            guard lstat(url.path, &info) == 0 else {
+                return nil
+            }
             self.init(info)
         }
     }
@@ -262,24 +311,37 @@ final class MarkdownDocument: ObservableObject {
         let bytes: Data
 
         init?(ifPresentAt url: URL) throws {
-            do { try self.init(reading: url) }
-            catch let error as POSIXError where error.code == .ENOENT { return nil }
+            do {
+                try self.init(reading: url)
+            } catch let error as POSIXError where error.code == .ENOENT {
+                return nil
+            }
         }
 
         init(reading url: URL) throws {
             // Inspect the descriptor we actually read. Do not follow a replaced
             // leaf symlink or hang opening a FIFO with an innocent-looking name.
             let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            guard fd >= 0 else { throw systemError() }
+            guard fd >= 0 else {
+                throw systemError()
+            }
             let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
             var info = stat()
-            guard fstat(fd, &info) == 0 else { throw systemError() }
-            guard info.st_mode & S_IFMT == S_IFREG else { throw DocumentError.notLocal }
-            guard info.st_size <= LocalText.largest else { throw DocumentError.tooLarge }
+            guard fstat(fd, &info) == 0 else {
+                throw systemError()
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else {
+                throw DocumentError.notLocal
+            }
+            guard info.st_size <= LocalText.largest else {
+                throw DocumentError.tooLarge
+            }
             var data = Data()
             while let chunk = try handle.read(upToCount: LocalText.largest + 1 - data.count), !chunk.isEmpty {
                 data.append(chunk)
-                guard data.count <= LocalText.largest else { throw DocumentError.tooLarge }
+                guard data.count <= LocalText.largest else {
+                    throw DocumentError.tooLarge
+                }
             }
             identity = Identity(info)
             bytes = data
@@ -291,10 +353,14 @@ final class MarkdownDocument: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .notLocal: return "Choose a regular file on a local volume."
-            case .tooLarge: return "This document exceeds the 5 MiB editing limit."
-            case .notText: return "The document must be UTF-8 text without NUL characters."
-            case .changed: return "The file changed on disk. Use Save As to keep your edits in another file."
+            case .notLocal:
+                return "Choose a regular file on a local volume."
+            case .tooLarge:
+                return "This document exceeds the 5 MiB editing limit."
+            case .notText:
+                return "The document must be UTF-8 text without NUL characters."
+            case .changed:
+                return "The file changed on disk. Use Save As to keep your edits in another file."
             }
         }
     }

@@ -56,7 +56,8 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         stage.show([tab], split: nil, focused: tab.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind()
+        defer {
+            browser.closeFind()
             window.close()
         }
         let web = tab.web
@@ -108,7 +109,9 @@ final class FindStageTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         try await waitUntil("X closes Find and clears page highlights") {
-            guard !browser.finding else { return false }
+            guard !browser.finding else {
+                return false
+            }
             return (try await web.evaluateJavaScript("CSS.highlights.get('search-find-match')?.size ?? 0")) as? Int == 0
         }
         XCTAssertEqual(browser.needle, "")
@@ -126,7 +129,8 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         stage.show([tab], split: nil, focused: tab.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind()
+        defer {
+            browser.closeFind()
             window.close()
         }
         let web = tab.web
@@ -193,7 +197,8 @@ final class FindStageTests: XCTestCase {
         let stage = PaneStage(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
         stage.show([left, right], split: pair, focused: left.id)
         let window = makeWindow(stage)
-        defer { browser.closeFind()
+        defer {
+            browser.closeFind()
             window.close()
             browser.prefs.splitView = savedSplit
         }
@@ -224,7 +229,9 @@ final class FindStageTests: XCTestCase {
         browser.focusPane(right)
         stage.show([left, right], split: pair, focused: right.id)
         try await waitUntil("Find selects the right textarea") {
-            guard !browser.findBusy, browser.findStatus == "1 of 1" else { return false }
+            guard !browser.findBusy, browser.findStatus == "1 of 1" else {
+                return false
+            }
             return (try await right.web.evaluateJavaScript("area.selectionStart")) as? Int == 6
         }
         let focused = try await left.web.evaluateJavaScript("document.activeElement.id") as? String
@@ -253,7 +260,9 @@ final class FindStageTests: XCTestCase {
     }
 
     private func textField(in view: NSView) -> NSTextField? {
-        if let field = view as? NSTextField { return field }
+        if let field = view as? NSTextField {
+            return field
+        }
         return view.subviews.compactMap { textField(in: $0) }.first
     }
 
@@ -296,7 +305,9 @@ final class FindStageTests: XCTestCase {
 
     private func waitUntil(_ message: String, _ predicate: () async throws -> Bool) async throws {
         for _ in 0..<200 {
-            if try await predicate() { return }
+            if try await predicate() {
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("Timed out waiting for \(message)")

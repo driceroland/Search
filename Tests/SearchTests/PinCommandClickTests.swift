@@ -17,13 +17,17 @@ final class PinCommandClickTests: XCTestCase {
         _ = NSApplication.shared
         browser = Browser(record: WindowRecord())
         browser.prefs.pinCommandOpensTab = true
-        for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+        for tab in browser.tabs where tab.pin != nil {
+            browser.unpin(tab)
+        }
         browser.closeAll()
     }
 
     override func tearDown() {
         browser.prefs.pinCommandOpensTab = false
-        for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+        for tab in browser.tabs where tab.pin != nil {
+            browser.unpin(tab)
+        }
         browser.closeAll()
         browser = nil
     }

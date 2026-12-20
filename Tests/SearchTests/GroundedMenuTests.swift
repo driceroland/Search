@@ -132,8 +132,11 @@ final class GroundedMenuTests: XCTestCase {
             browser.prefs.floatsAway = oldAway
             browser.prefs.floatStyle = oldStyle
             MeetPiP.on = oldMeetOn
-            if let oldTestHost { Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey) }
-            else { Store.settings.removeObject(forKey: MeetPiP.testHostKey) }
+            if let oldTestHost {
+                Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey)
+            } else {
+                Store.settings.removeObject(forKey: MeetPiP.testHostKey)
+            }
             Grounded.set(false, for: host)
             Grounded.set(false, for: meetHost)
         }
@@ -208,7 +211,9 @@ final class GroundedMenuTests: XCTestCase {
         browser.closeAll()
 
         defer {
-            if let pending = browser.spaceFloat.pending { browser.spaceFloat.finish(pending) }
+            if let pending = browser.spaceFloat.pending {
+                browser.spaceFloat.finish(pending)
+            }
             browser.land(covering: false)
             browser.closeAll()
             owner.close()
@@ -234,7 +239,9 @@ final class GroundedMenuTests: XCTestCase {
         browser.toggleGround(videoTab)
 
         try await waitFor {
-            guard browser.spaceFloat.pending == nil else { return false }
+            guard browser.spaceFloat.pending == nil else {
+                return false
+            }
             return (try? await self.inPage(
                 videoTab,
                 "document.documentElement.classList.contains('office-floating')"
@@ -285,7 +292,9 @@ final class GroundedMenuTests: XCTestCase {
         browser.closeAll()
 
         defer {
-            if let pending = browser.spaceFloat.pending { browser.spaceFloat.finish(pending) }
+            if let pending = browser.spaceFloat.pending {
+                browser.spaceFloat.finish(pending)
+            }
             browser.unpicture()
             browser.closeAll()
             owner.close()
@@ -316,7 +325,9 @@ final class GroundedMenuTests: XCTestCase {
         browser.toggleGround(videoTab)
 
         try await waitFor {
-            guard browser.spaceFloat.pending == nil else { return false }
+            guard browser.spaceFloat.pending == nil else {
+                return false
+            }
             return (try? await self.inPage(
                 videoTab,
                 "document.querySelector('video').webkitPresentationMode"
@@ -354,8 +365,11 @@ final class GroundedMenuTests: XCTestCase {
             browser.closeAll()
             owner.close()
             MeetPiP.on = oldMeetOn
-            if let oldTestHost { Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey) }
-            else { Store.settings.removeObject(forKey: MeetPiP.testHostKey) }
+            if let oldTestHost {
+                Store.settings.set(oldTestHost, forKey: MeetPiP.testHostKey)
+            } else {
+                Store.settings.removeObject(forKey: MeetPiP.testHostKey)
+            }
             Grounded.set(false, for: host)
         }
 
@@ -484,7 +498,9 @@ final class GroundedMenuTests: XCTestCase {
 
     private func waitFor(_ condition: () async throws -> Bool) async throws {
         for _ in 0..<150 {
-            if (try? await condition()) == true { return }
+            if (try? await condition()) == true {
+                return
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
     }

@@ -176,7 +176,9 @@ final class PullRequestStatusTests: XCTestCase {
 
     private func until(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = Date().addingTimeInterval(5)
-        while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        while !condition(), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertTrue(condition(), file: file, line: line)
     }
 
@@ -302,10 +304,13 @@ final class PullRequestStatusTests: XCTestCase {
         host.cacheDisplay(in: host.bounds, to: bitmap)
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
-                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                if
-                    c.alphaComponent > 0.5 && c.blueComponent - c.greenComponent > 0.25
-                    && c.blueComponent - c.redComponent > 0.15 { return true }
+                guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else {
+                    continue
+                }
+                if c.alphaComponent > 0.5 && c.blueComponent - c.greenComponent > 0.25
+                    && c.blueComponent - c.redComponent > 0.15 {
+                    return true
+                }
             }
         }
         return false

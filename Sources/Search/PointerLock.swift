@@ -43,9 +43,15 @@ final class PointerLock {
     /// in a coding agent's tab, only in the tab in front, and only right
     /// after a real click or key in the page.
     nonisolated static func refusal(agent: Bool, front: Bool, input: Bool) -> String? {
-        if agent { return "agent" }
-        if !front { return "not in front" }
-        if !input { return "no gesture" }
+        if agent {
+            return "agent"
+        }
+        if !front {
+            return "not in front"
+        }
+        if !input {
+            return "no gesture"
+        }
         return nil
     }
 
@@ -57,7 +63,9 @@ final class PointerLock {
             answer(false)
         }
         asked += 1
-        guard let page = webView as? PageView, let tab = browser.tab(for: webView) else { return refuse("not a tab") }
+        guard let page = webView as? PageView, let tab = browser.tab(for: webView) else {
+            return refuse("not a tab")
+        }
         if let why = Self.refusal(
             agent: tab.agent,
             front: tab.id == browser.activeID,
@@ -74,7 +82,9 @@ final class PointerLock {
     /// WebKit's word that the page no longer has the pointer: Escape, the
     /// page letting go, the tab or window losing focus.
     func lost(_ webView: WKWebView) {
-        guard page === webView else { return }
+        guard page === webView else {
+            return
+        }
         release()
     }
 
@@ -83,10 +93,18 @@ final class PointerLock {
     /// lets the pointer go on it — and none of Search's own Escape jobs.
     /// True when it goes on to the page.
     func escape(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 53, let page, let window = page.window, event.window === window else { return false }
-        if window.firstResponder !== page { window.makeFirstResponder(page) }
+        guard event.keyCode == 53, let page, let window = page.window, event.window === window else {
+            return false
+        }
+        if window.firstResponder !== page {
+            window.makeFirstResponder(page)
+        }
         // A test run held it only here: Escape lets it go here.
-        if Store.testing { release() } else { hide() }
+        if Store.testing {
+            release()
+        } else {
+            hide()
+        }
         return true
     }
 
@@ -104,7 +122,9 @@ final class PointerLock {
         self.expiry = expiry
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shown, execute: expiry)
         // A test run never puts a window up: `showing` is what it reads.
-        guard !Store.testing, let window = page.window else { return }
+        guard !Store.testing, let window = page.window else {
+            return
+        }
         let panel = self.panel ?? PointerLockPanel()
         self.panel = panel
         if panel.parent !== window {
@@ -126,13 +146,17 @@ final class PointerLock {
         expiry?.cancel()
         expiry = nil
         showing = false
-        guard let panel, panel.parent != nil else { return }
+        guard let panel, panel.parent != nil else {
+            return
+        }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Motion.reduced ? 0 : 0.2
             panel.animator().alphaValue = 0
         }, completionHandler: {
             MainActor.assumeIsolated {
-                guard !self.showing else { return }
+                guard !self.showing else {
+                    return
+                }
                 panel.parent?.removeChildWindow(panel)
                 panel.orderOut(nil)
             }
@@ -164,8 +188,12 @@ private final class PointerLockPanel: NSPanel {
         contentView = content
     }
 
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        false
+    }
+    override var canBecomeMain: Bool {
+        false
+    }
 
     /// Centred across the page, a little below its top; `area` is the
     /// page's frame in the window.

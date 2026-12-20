@@ -33,11 +33,12 @@ struct InternalPage: Equatable {
 
     /// search://settings, search://settings/privacy, search://import/Arc.
     init?(url: URL) {
-        guard
-            url.scheme?.lowercased() == InternalPage.scheme,
-            let host = url.host()?.lowercased(),
-            let kind = Kind(rawValue: host)
-        else { return nil }
+        guard url.scheme?.lowercased() == InternalPage.scheme,
+              let host = url.host()?.lowercased(),
+              let kind = Kind(rawValue: host)
+        else {
+            return nil
+        }
         let rest = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         self.init(kind, rest)
     }
@@ -52,27 +53,43 @@ struct InternalPage: Equatable {
 
     var title: String {
         switch kind {
-        case .settings: return "Settings"
-        case .history: return "History"
-        case .downloads: return "Downloads"
-        case .bookmarks: return "Bookmarks"
-        case .passwords: return "Passwords"
-        case .archive: return "Archived Tabs"
-        case .importing: return "Bring Things Over"
-        case .notes: return "What's New"
+        case .settings:
+            return "Settings"
+        case .history:
+            return "History"
+        case .downloads:
+            return "Downloads"
+        case .bookmarks:
+            return "Bookmarks"
+        case .passwords:
+            return "Passwords"
+        case .archive:
+            return "Archived Tabs"
+        case .importing:
+            return "Bring Things Over"
+        case .notes:
+            return "What's New"
         }
     }
 
     var symbol: String {
         switch kind {
-        case .settings: return "gearshape"
-        case .history: return "clock"
-        case .downloads: return "arrow.down.circle"
-        case .bookmarks: return "book"
-        case .passwords: return "key"
-        case .archive: return "archivebox"
-        case .importing: return "square.and.arrow.down"
-        case .notes: return "sparkles"
+        case .settings:
+            return "gearshape"
+        case .history:
+            return "clock"
+        case .downloads:
+            return "arrow.down.circle"
+        case .bookmarks:
+            return "book"
+        case .passwords:
+            return "key"
+        case .archive:
+            return "archivebox"
+        case .importing:
+            return "square.and.arrow.down"
+        case .notes:
+            return "sparkles"
         }
     }
 
@@ -114,7 +131,9 @@ private struct ListHeight: ViewModifier {
 }
 
 extension View {
-    func listHeight(_ cap: CGFloat) -> some View { modifier(ListHeight(cap: cap)) }
+    func listHeight(_ cap: CGFloat) -> some View {
+        modifier(ListHeight(cap: cap))
+    }
 }
 
 struct OwnPageScale: ViewModifier {
@@ -171,7 +190,9 @@ struct InternalPageView: View {
             // In a pair, a click on this page makes it the one with the keys,
             // as a click on a web page does (see PageView.onKeys).
             .simultaneousGesture(TapGesture().onEnded {
-                if browser.activeID != tab.id, browser.split(for: tab) != nil { browser.focusPane(tab) }
+                if browser.activeID != tab.id, browser.split(for: tab) != nil {
+                    browser.focusPane(tab)
+                }
             })
             .onAppear { OwnPageWheel.began() }
             .onDisappear { OwnPageWheel.ended() }
@@ -216,17 +237,22 @@ enum OwnPageWheel {
 
     static func began() {
         depth += 1
-        guard depth == 1, monitor == nil else { return }
+        guard depth == 1, monitor == nil else {
+            return
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { event in
-            guard
-                let browser = Browsers.all.first(where: { $0.window === event.window }),
-                browser.handlesOwnPageZoom
-            else { return event }
+            guard let browser = Browsers.all.first(where: { $0.window === event.window }),
+                  browser.handlesOwnPageZoom
+            else {
+                return event
+            }
             if event.type == .magnify {
                 browser.zoom(by: 1 + event.magnification)
                 return nil
             }
-            guard let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) else { return event }
+            guard let factor = WheelZoom.factor(event.wheel, on: Shared.prefs.wheelZoom) else {
+                return event
+            }
             browser.zoom(by: factor)
             return nil
         }
@@ -234,7 +260,9 @@ enum OwnPageWheel {
 
     static func ended() {
         depth = max(0, depth - 1)
-        guard depth == 0, let monitor else { return }
+        guard depth == 0, let monitor else {
+            return
+        }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
     }

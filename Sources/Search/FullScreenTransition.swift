@@ -22,7 +22,9 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
     /// Puts a transition in as `window`'s delegate, the one there before
     /// kept behind it. Asked again it leaves the window as it is.
     static func adopt(_ window: NSWindow) {
-        if window.delegate is FullScreenTransition { return }
+        if window.delegate is FullScreenTransition {
+            return
+        }
         let transition = FullScreenTransition()
         transition.inner = window.delegate
         // The window holds its delegate weakly: the window keeps this alive.
@@ -35,13 +37,19 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
     }
 
     override func forwardingTarget(for selector: Selector!) -> Any? {
-        if let inner, inner.responds(to: selector) { return inner }
+        if let inner, inner.responds(to: selector) {
+            return inner
+        }
         return super.forwardingTarget(for: selector)
     }
 
     func windowShouldClose(_ window: NSWindow) -> Bool {
-        guard inner?.windowShouldClose?(window) ?? true else { return false }
-        guard let browser = Browsers.browser(for: window) else { return true }
+        guard inner?.windowShouldClose?(window) ?? true else {
+            return false
+        }
+        guard let browser = Browsers.browser(for: window) else {
+            return true
+        }
         return Tab
             .reviewMarkdownChanges(in: ([browser] + OneWindow.siblings(of: browser)).flatMap(\.tabsWithMarkdownDrafts))
     }

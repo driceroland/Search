@@ -38,7 +38,9 @@ struct SplitDropZone: NSViewRepresentable {
         weak var tab: Tab?
         var kind: Kind = .strip
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
     }
 }
 
@@ -119,7 +121,9 @@ final class TabDrag: ObservableObject {
 
     private final class WeakMarker {
         weak var view: SplitDropZone.Marker?
-        init(_ view: SplitDropZone.Marker) { self.view = view }
+        init(_ view: SplitDropZone.Marker) {
+            self.view = view
+        }
     }
 
     private var markers: [ObjectIdentifier: WeakMarker] = [:]
@@ -160,10 +164,16 @@ final class TabDrag: ObservableObject {
     /// more before it lets go.
     /// Left or right only, along a line from `minX` to `maxX`.
     nonisolated static func side(at x: CGFloat, from minX: CGFloat, to maxX: CGFloat, shown: Side? = nil) -> Side? {
-        guard x >= minX, x <= maxX else { return nil }
+        guard x >= minX, x <= maxX else {
+            return nil
+        }
         let band = band(for: maxX - minX)
-        if x <= minX + band + (shown == .left ? slack : 0) { return .left }
-        if x >= maxX - band - (shown == .right ? slack : 0) { return .right }
+        if x <= minX + band + (shown == .left ? slack : 0) {
+            return .left
+        }
+        if x >= maxX - band - (shown == .right ? slack : 0) {
+            return .right
+        }
         return nil
     }
     /// How far out of the band the pointer goes before a shown split lets go.
@@ -199,19 +209,24 @@ final class TabDrag: ObservableObject {
         stacks: Bool = true,
         allowed: Set<Side>? = nil
     ) -> Side? {
-        guard
-            point.x >= frame.minX,
-            point.x <= frame.maxX,
-            point.y >= frame.minY,
-            point.y <= frame.maxY else { return nil }
+        guard point.x >= frame.minX,
+              point.x <= frame.maxX,
+              point.y >= frame.minY,
+              point.y <= frame.maxY else {
+            return nil
+        }
         let across = band(for: frame.width)
         let down = downBand(for: frame.height)
         var sides: [(Side, CGFloat, CGFloat)] = [
             (.left, point.x - frame.minX, across),
             (.right, frame.maxX - point.x, across),
         ]
-        if stacks { sides += [(.top, frame.maxY - point.y, down), (.bottom, point.y - frame.minY, down)] }
-        if let allowed { sides = sides.filter { allowed.contains($0.0) } }
+        if stacks {
+            sides += [(.top, frame.maxY - point.y, down), (.bottom, point.y - frame.minY, down)]
+        }
+        if let allowed {
+            sides = sides.filter { allowed.contains($0.0) }
+        }
         let inside = sides.compactMap { side, depth, band -> (Side, CGFloat)? in
             let reach = band + (shown == side ? slack : 0)
             return depth <= reach ? (side, depth / max(1, band)) : nil
@@ -255,14 +270,20 @@ final class TabDrag: ObservableObject {
     /// `column`: carried down the column, where a tab held over the middle of
     /// another becomes a split with it (see TabMerge).
     func update(browser: Browser, tab: Tab, translation: CGSize, column: Bool = false) -> Bool {
-        guard browser.prefs.splitView else { return false }
+        guard browser.prefs.splitView else {
+            return false
+        }
         if sourceBrowser !== browser || gestureTab !== tab {
             let pointer = pointer(in: browser)
             let origin = NSPoint(x: pointer.x - translation.width, y: pointer.y + translation.height)
             begin(browser: browser, tab: tab, at: origin)
         }
-        guard cancelledID != tab.id else { return true }
-        guard sourceTab != nil else { return false }
+        guard cancelledID != tab.id else {
+            return true
+        }
+        guard sourceTab != nil else {
+            return false
+        }
         let point = pointer(in: browser)
         bringBack(browser: browser, at: point)
         let now = ProcessInfo.processInfo.systemUptime
@@ -276,11 +297,19 @@ final class TabDrag: ObservableObject {
     /// edge band, or kept while it is still near the one shown.
     @discardableResult
     private func look(browser: Browser, at point: NSPoint) -> Bool {
-        guard let sourceTab else { return false }
+        guard let sourceTab else {
+            return false
+        }
         if inColumn, let onto = ontoRow(browser: browser, source: sourceTab, at: point) {
-            if over != nil { over = nil }
-            if preview != nil { preview = nil }
-            if separation != nil { showSeparation(nil) }
+            if over != nil {
+                over = nil
+            }
+            if preview != nil {
+                preview = nil
+            }
+            if separation != nil {
+                showSeparation(nil)
+            }
             target = .onto(onto.tab, onLeft: onto.onLeft)
             let wanted = TabMerge.Shown(
                 browserID: ObjectIdentifier(browser),
@@ -289,18 +318,24 @@ final class TabDrag: ObservableObject {
                 onLeft: onto.onLeft
             )
             let merge = TabMerge.shared
-            if merge.shown == wanted { return true }
+            if merge.shown == wanted {
+                return true
+            }
             // Already shown on this tab: the other half follows the hand at
             // once, with no wait.
             if merge.shown?.targetID == wanted.targetID && merge.shown?.sourceID == wanted.sourceID {
                 merge.shown = wanted
                 return true
             }
-            if merge.shown != nil { merge.shown = nil }
+            if merge.shown != nil {
+                merge.shown = nil
+            }
             guard settled(at: point) else {
                 recheck?.cancel()
                 let work = DispatchWorkItem { [weak self, weak browser] in
-                    guard let self, let browser, self.sourceBrowser === browser else { return }
+                    guard let self, let browser, self.sourceBrowser === browser else {
+                        return
+                    }
                     self.look(browser: browser, at: self.pointer(in: browser))
                 }
                 recheck = work
@@ -311,7 +346,9 @@ final class TabDrag: ObservableObject {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             return true
         }
-        if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
+        if TabMerge.shared.shown != nil {
+            TabMerge.shared.shown = nil
+        }
         let page = splittablePage(browser: browser, source: sourceTab, at: point)
         let now = page.map { page in
             Over(
@@ -320,18 +357,26 @@ final class TabDrag: ObservableObject {
                 whole: sides(browser: browser, source: sourceTab, page: page)
             )
         }
-        if over != now { over = now }
+        if over != now {
+            over = now
+        }
         let matched = match(browser: browser, source: sourceTab, at: point)
         target = matched
         if case .strip(let place) = matched {
-            if preview != nil { preview = nil }
+            if preview != nil {
+                preview = nil
+            }
             separate(sourceTab, before: place, browser: browser, at: point)
             return false
         }
-        if separation != nil { showSeparation(nil) }
+        if separation != nil {
+            showSeparation(nil)
+        }
         guard case .stage(let page, let edge) = matched else {
             recheck?.cancel()
-            if preview != nil { preview = nil }
+            if preview != nil {
+                preview = nil
+            }
             return false
         }
         let wanted = Preview(
@@ -340,13 +385,17 @@ final class TabDrag: ObservableObject {
             side: edge,
             sourceID: sourceTab.id
         )
-        if preview == wanted { return true }
+        if preview == wanted {
+            return true
+        }
         guard settled(at: point) else {
             // Look again once it may have stopped: a hand at rest sends
             // nothing more to look at.
             recheck?.cancel()
             let work = DispatchWorkItem { [weak self, weak browser] in
-                guard let self, let browser, self.sourceBrowser === browser else { return }
+                guard let self, let browser, self.sourceBrowser === browser else {
+                    return
+                }
                 self.look(browser: browser, at: self.pointer(in: browser))
             }
             recheck = work
@@ -364,8 +413,12 @@ final class TabDrag: ObservableObject {
     /// past the pair's own edge on the way to its new place, it shows
     /// nothing, and the pair is let go of as one (#883).
     private func separate(_ half: Tab, before place: Tab?, browser: Browser, at point: NSPoint) {
-        if let separation, separation.leaving == half.id, separation.before == place?.id { return }
-        if separation != nil { showSeparation(nil) }
+        if let separation, separation.leaving == half.id, separation.before == place?.id {
+            return
+        }
+        if separation != nil {
+            showSeparation(nil)
+        }
         // Known for less than that, the hand has only just set off: a
         // single point isn't a hand at rest.
         let now = ProcessInfo.processInfo.systemUptime
@@ -373,7 +426,9 @@ final class TabDrag: ObservableObject {
         guard known, settled(at: point, for: TabDrag.parting) else {
             recheck?.cancel()
             let work = DispatchWorkItem { [weak self, weak browser] in
-                guard let self, let browser, self.sourceBrowser === browser else { return }
+                guard let self, let browser, self.sourceBrowser === browser else {
+                    return
+                }
                 self.look(browser: browser, at: self.pointer(in: browser))
             }
             recheck = work
@@ -386,14 +441,18 @@ final class TabDrag: ObservableObject {
 
     private func showSeparation(_ shown: (leaving: Tab.ID, before: Tab.ID?)?) {
         separation = shown
-        if PairSeparation.shared.leaving != shown?.leaving { PairSeparation.shared.leaving = shown?.leaving }
+        if PairSeparation.shared.leaving != shown?.leaving {
+            PairSeparation.shared.leaving = shown?.leaving
+        }
     }
 
     private func settled(at point: NSPoint, for still: TimeInterval = TabDrag.still) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
         let recent = trail.filter { now - $0.at <= still }
         // Nothing new for a while: at rest.
-        guard let first = recent.first else { return true }
+        guard let first = recent.first else {
+            return true
+        }
         return recent.allSatisfy { hypot($0.point.x - point.x, $0.point.y - point.y) < TabDrag.settle }
             && hypot(first.point.x - point.x, first.point.y - point.y) < TabDrag.settle
     }
@@ -404,35 +463,31 @@ final class TabDrag: ObservableObject {
         var result: Drop
         if cancelledID == tab.id {
             result = .cancelled
-        } else if
-            sourceBrowser === browser && gestureTab === tab,
-            let shown = TabMerge.shared.shown,
-            shown.sourceID == source.id,
-            shown.browserID == ObjectIdentifier(browser),
-            let onto = browser.tabs.first(where: { $0.id == shown.targetID })
-        {
+        } else if sourceBrowser === browser && gestureTab === tab,
+                  let shown = TabMerge.shared.shown,
+                  shown.sourceID == source.id,
+                  shown.browserID == ObjectIdentifier(browser),
+                  let onto = browser.tabs.first(where: { $0.id == shown.targetID }) {
             // Onto a tab only where that was shown, on the side shown.
             result = .onto(onto, onLeft: shown.onLeft)
         } else if sourceBrowser === browser && gestureTab === tab {
             result = match(browser: browser, source: source, at: point)
-            if case .onto = result { result = .outside }
+            if case .onto = result {
+                result = .outside
+            }
             // A split only where one was shown.
-            if
-                case .stage(let page, let edge) = result,
-                preview != Preview(
-                    browserID: ObjectIdentifier(browser),
-                    targetID: page.id,
-                    side: edge,
-                    sourceID: sourceTab?.id
-                )
-            {
+            if case .stage(let page, let edge) = result,
+               preview != Preview(
+                   browserID: ObjectIdentifier(browser),
+                   targetID: page.id,
+                   side: edge,
+                   sourceID: sourceTab?.id
+               ) {
                 result = .outside
             }
             // A pair apart only where that was shown.
-            if
-                case .strip(let place) = result,
-                separation.map({ $0.leaving == source.id && $0.before == place?.id }) != true
-            {
+            if case .strip(let place) = result,
+               separation.map({ $0.leaving == source.id && $0.before == place?.id }) != true {
                 result = .outside
             }
         } else {
@@ -451,13 +506,13 @@ final class TabDrag: ObservableObject {
     static var testPointer: NSPoint?
 
     func pointer(in browser: Browser) -> NSPoint {
-        if Store.testing, let point = TabDrag.testPointer { return point }
-        if
-            let window = browser.window,
-            let event = NSApp.currentEvent,
-            event.window === window,
-            event.type == .leftMouseDragged || event.type == .leftMouseUp
-        {
+        if Store.testing, let point = TabDrag.testPointer {
+            return point
+        }
+        if let window = browser.window,
+           let event = NSApp.currentEvent,
+           event.window === window,
+           event.type == .leftMouseDragged || event.type == .leftMouseUp {
             return window.convertToScreen(NSRect(origin: event.locationInWindow, size: .zero)).origin
         }
         return NSEvent.mouseLocation
@@ -473,16 +528,14 @@ final class TabDrag: ObservableObject {
         // still open. A press long ago, or one that opened nothing, leaves
         // the page as it is.
         let now = ProcessInfo.processInfo.systemUptime
-        if
-            let opened = TabPress.openedAt,
-            now - opened < TabDrag.pressed,
-            let came = browser.cameFrom,
-            came.at >= opened,
-            let before = came.id,
-            browser.visibleTabIDs.contains(tab.id),
-            !browser.visibleTabIDs.contains(before),
-            browser.tabs.contains(where: { $0.id == before })
-        {
+        if let opened = TabPress.openedAt,
+           now - opened < TabDrag.pressed,
+           let came = browser.cameFrom,
+           came.at >= opened,
+           let before = came.id,
+           browser.visibleTabIDs.contains(tab.id),
+           !browser.visibleTabIDs.contains(before),
+           browser.tabs.contains(where: { $0.id == before }) {
             putAway = before
         }
         // Escape is the drag's only while the button is down. A gesture
@@ -490,11 +543,12 @@ final class TabDrag: ObservableObject {
         // to eat the next Escape anywhere, one meant for a video's full
         // screen too, which then took two.
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard
-                event.keyCode == 53,
-                NSEvent.pressedMouseButtons & 1 != 0,
-                let self,
-                self.gestureTab != nil else { return event }
+            guard event.keyCode == 53,
+                  NSEvent.pressedMouseButtons & 1 != 0,
+                  let self,
+                  self.gestureTab != nil else {
+                return event
+            }
             self.cancel()
             return nil
         }
@@ -509,7 +563,9 @@ final class TabDrag: ObservableObject {
     /// The gesture carrying `tab` was taken away mid-drag (see CarryGuard):
     /// what it showed goes, and its Escape with it.
     func callOff(_ tab: Tab) {
-        guard gestureTab === tab else { return }
+        guard gestureTab === tab else {
+            return
+        }
         clear()
     }
 
@@ -517,7 +573,9 @@ final class TabDrag: ObservableObject {
         // The monitor goes first: a drag whose tab has gone has nothing to
         // cancel, and kept, its monitor would go on asking.
         removeMonitor()
-        guard let gestureTab else { return }
+        guard let gestureTab else {
+            return
+        }
         cancelledID = gestureTab.id
         preview = nil
         over = nil
@@ -530,7 +588,9 @@ final class TabDrag: ObservableObject {
     /// The hand over the carried tab's own page (or its pair's): the page
     /// that was on screen before the press comes back, once.
     private func bringBack(browser: Browser, at point: NSPoint) {
-        guard let back = putAway, let source = sourceTab, let window = browser.window else { return }
+        guard let back = putAway, let source = sourceTab, let window = browser.window else {
+            return
+        }
         let own = browser.split(for: source)?.tabs ?? [source.id]
         markers = markers.filter { $0.value.view != nil }
         let overOwn = markers.values.compactMap(\.view).contains { view in
@@ -539,9 +599,13 @@ final class TabDrag: ObservableObject {
                 && view.tab.map { own.contains($0.id) } == true
                 && window.convertToScreen(view.convert(view.bounds, to: nil)).contains(point)
         }
-        guard overOwn else { return }
+        guard overOwn else {
+            return
+        }
         putAway = nil
-        if let tab = browser.tabs.first(where: { $0.id == back }) { browser.select(tab) }
+        if let tab = browser.tabs.first(where: { $0.id == back }) {
+            browser.select(tab)
+        }
     }
 
     private func clear() {
@@ -550,7 +614,9 @@ final class TabDrag: ObservableObject {
         trail = []
         preview = nil
         over = nil
-        if TabMerge.shared.shown != nil { TabMerge.shared.shown = nil }
+        if TabMerge.shared.shown != nil {
+            TabMerge.shared.shown = nil
+        }
         inColumn = false
         showSeparation(nil)
         sourceBrowser = nil
@@ -562,14 +628,18 @@ final class TabDrag: ObservableObject {
     }
 
     private func removeMonitor() {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        if let escapeMonitor {
+            NSEvent.removeMonitor(escapeMonitor)
+        }
         escapeMonitor = nil
     }
 
     /// The page under the hand, anywhere on it, that the carried tab could
     /// be split with.
     private func splittablePage(browser: Browser, source: Tab, at point: NSPoint) -> Tab? {
-        guard let window = browser.window, !overTabs(browser: browser, at: point) else { return nil }
+        guard let window = browser.window, !overTabs(browser: browser, at: point) else {
+            return nil
+        }
         markers = markers.filter { $0.value.view != nil }
         return markers.values.compactMap(\.view).first { view in
             view.kind == .stage && view.browser === browser && view.window === window
@@ -581,7 +651,9 @@ final class TabDrag: ObservableObject {
 
     /// The hand over the column or the strip, whatever lies under them.
     private func overTabs(browser: Browser, at point: NSPoint) -> Bool {
-        guard let window = browser.window else { return false }
+        guard let window = browser.window else {
+            return false
+        }
         return markers.values.compactMap(\.view).contains { view in
             view.kind == .strip && view.browser === browser && view.window === window && !view
                 .isHiddenOrHasHiddenAncestor
@@ -590,7 +662,9 @@ final class TabDrag: ObservableObject {
     }
 
     private func match(browser: Browser, source: Tab, at point: NSPoint) -> Drop {
-        guard let window = browser.window else { return .outside }
+        guard let window = browser.window else {
+            return .outside
+        }
         markers = markers.filter { $0.value.view != nil }
         let candidates = markers.values.compactMap(\.view).filter { view in
             view.browser === browser && view.window === window && !view.isHiddenOrHasHiddenAncestor
@@ -615,10 +689,12 @@ final class TabDrag: ObservableObject {
                 allowed = sides
             }
             // The side shown keeps a little more room before it lets go.
-            let shown = preview.flatMap { pair(of: $0.targetID, browser: browser) == pair(
-                of: page.id,
-                browser: browser
-            ) ? $0.side : nil }
+            let shown = preview.flatMap {
+                pair(of: $0.targetID, browser: browser) == pair(
+                    of: page.id,
+                    browser: browser
+                ) ? $0.side : nil
+            }
             if let edge = TabDrag.edge(
                 at: point,
                 in: frame,
@@ -628,13 +704,11 @@ final class TabDrag: ObservableObject {
             ) {
                 // Over the same split, the page named is the one shown, so
                 // moving between its pages doesn't show it again.
-                if
-                    let shown = preview,
-                    shown.side == edge,
-                    allowed != nil,
-                    pair(of: shown.targetID, browser: browser) == pair(of: page.id, browser: browser),
-                    let same = browser.tabs.first(where: { $0.id == shown.targetID })
-                {
+                if let shown = preview,
+                   shown.side == edge,
+                   allowed != nil,
+                   pair(of: shown.targetID, browser: browser) == pair(of: page.id, browser: browser),
+                   let same = browser.tabs.first(where: { $0.id == shown.targetID }) {
                     return .stage(same, edge: edge)
                 }
                 return .stage(page, edge: edge)
@@ -642,7 +716,9 @@ final class TabDrag: ObservableObject {
         }
         // Not `pair`: a local of that name, even declared down here, hides
         // pair(of:browser:) from the closures above for Swift 6.3 (#2245).
-        guard let carried = browser.split(for: source) else { return .outside }
+        guard let carried = browser.split(for: source) else {
+            return .outside
+        }
         if let stripTab = candidates.first(where: { view in
             view.kind == .strip && view.tab.map { !carried.contains($0.id) } == true
         }), let page = stripTab.tab {
@@ -650,8 +726,12 @@ final class TabDrag: ObservableObject {
         }
         if candidates.contains(where: { view in
             view.kind == .strip && view.tab.map { carried.contains($0.id) } == true
-        }) { return .outside }
-        if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) { return .strip(nil) }
+        }) {
+            return .outside
+        }
+        if candidates.contains(where: { $0.kind == .strip && $0.tab == nil }) {
+            return .strip(nil)
+        }
         return .outside
     }
 
@@ -687,7 +767,9 @@ final class TabDrag: ObservableObject {
             view.kind == .stage && view.browser === browser && view.window === window
                 && !view.isHiddenOrHasHiddenAncestor && view.tab.map { pair.contains($0.id) } == true
         }.map { window.convertToScreen($0.convert($0.bounds, to: nil)) }
-        guard let first = frames.first else { return nil }
+        guard let first = frames.first else {
+            return nil
+        }
         return frames.dropFirst().reduce(first) { $0.union($1) }
     }
 
@@ -696,29 +778,36 @@ final class TabDrag: ObservableObject {
     /// carried tab, nor a page of its own split, nor a pin: a pin's row is
     /// the pins' to move along (see SideBar's pinned rows).
     private func ontoRow(browser: Browser, source: Tab, at point: NSPoint) -> (tab: Tab, onLeft: Bool)? {
-        guard let window = browser.window, source.pin == nil else { return nil }
+        guard let window = browser.window, source.pin == nil else {
+            return nil
+        }
         let own = browser.split(for: source)?.tabs ?? [source.id]
         markers = markers.filter { $0.value.view != nil }
         for view in markers.values.compactMap(\.view) {
-            guard
-                view.kind == .strip,
-                view.browser === browser,
-                view.window === window,
-                !view.isHiddenOrHasHiddenAncestor,
-                let tab = view.tab,
-                !own.contains(tab.id),
-                tab.pin == nil,
-                browser.canJoin(source, beside: tab) else { continue }
+            guard view.kind == .strip,
+                  view.browser === browser,
+                  view.window === window,
+                  !view.isHiddenOrHasHiddenAncestor,
+                  let tab = view.tab,
+                  !own.contains(tab.id),
+                  tab.pin == nil,
+                  browser.canJoin(source, beside: tab) else {
+                continue
+            }
             let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
             let middle = frame.height * TabDrag.ontoShare
-            guard frame.contains(point), abs(point.y - frame.midY) <= middle else { continue }
+            guard frame.contains(point), abs(point.y - frame.midY) <= middle else {
+                continue
+            }
             return (tab, point.x < frame.midX)
         }
         return nil
     }
 
     private func sourceHalf(browser: Browser, gesture: Tab, at point: NSPoint) -> Tab {
-        guard let pair = browser.split(for: gesture), let window = browser.window else { return gesture }
+        guard let pair = browser.split(for: gesture), let window = browser.window else {
+            return gesture
+        }
         markers = markers.filter { $0.value.view != nil }
         return markers.values.compactMap(\.view).first { view in
             view.kind == .strip && view.browser === browser && view.window === window

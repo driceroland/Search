@@ -426,9 +426,10 @@ enum PageScripts {
     }
 
     static func json(_ value: Any) -> String {
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed]),
-            let text = String(data: data, encoding: .utf8) else { return "null" }
+        guard let data = try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "null"
+        }
         return String(text.dropFirst().dropLast())
     }
 
@@ -578,7 +579,9 @@ enum PageHands {
         held: NSEvent.ModifierFlags = [],
         middle: Bool = false
     ) -> Bool {
-        guard point.count == 2, let window = view.window else { return false }
+        guard point.count == 2, let window = view.window else {
+            return false
+        }
         // The page measures in its own CSS pixels; zoomed (View › Zoom In,
         // a site's own zoom, Settings' page zoom) each is that many of the
         // view's points. Taken as points, a click at 125% landed a quarter
@@ -599,16 +602,24 @@ enum PageHands {
                 eventNumber: 0,
                 clickCount: 1,
                 pressure: type == types[0] ? 1 : 0
-            ) else { continue }
+            ) else {
+                continue
+            }
             if middle, let raw = event.cgEvent {
                 raw.setIntegerValueField(.mouseEventButtonNumber, value: 2)
-                if let again = NSEvent(cgEvent: raw) { event = again }
+                if let again = NSEvent(cgEvent: raw) {
+                    event = again
+                }
             }
             switch type {
-            case .leftMouseDown: view.mouseDown(with: event)
-            case .otherMouseDown: view.otherMouseDown(with: event)
-            case .otherMouseUp: view.otherMouseUp(with: event)
-            default: view.mouseUp(with: event)
+            case .leftMouseDown:
+                view.mouseDown(with: event)
+            case .otherMouseDown:
+                view.otherMouseDown(with: event)
+            case .otherMouseUp:
+                view.otherMouseUp(with: event)
+            default:
+                view.mouseUp(with: event)
             }
         }
         return true
@@ -637,11 +648,16 @@ enum PageHands {
                 charactersIgnoringModifiers: characters,
                 isARepeat: false,
                 keyCode: code
-            ) else { continue }
-            if type == .keyDown { down = event
+            ) else {
+                continue
+            }
+            if type == .keyDown {
+                down = event
                 before(event)
                 view.keyDown(with: event)
-            } else { view.keyUp(with: event) }
+            } else {
+                view.keyUp(with: event)
+            }
         }
         return down
     }
@@ -662,7 +678,9 @@ enum PageHands {
     ) {
         let shot = WKSnapshotConfiguration()
         shot.afterScreenUpdates = true
-        if let width { shot.snapshotWidth = NSNumber(value: width) }
+        if let width {
+            shot.snapshotWidth = NSNumber(value: width)
+        }
         web.takeSnapshot(with: shot) { image, error in
             MainActor.assumeIsolated {
                 guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else {
@@ -692,7 +710,9 @@ final class PageRoom {
 
     /// The room, made the first time it is needed.
     func made() -> NSWindow {
-        if let window { return window }
+        if let window {
+            return window
+        }
         // Off every screen, and never key or main: it exists so that a web
         // view has a window, and for nothing else.
         let window = NSWindow(
@@ -731,7 +751,9 @@ final class PageRoom {
 
     /// The room off every screen again, where it was made.
     func putBack() {
-        guard let window, window.frame.origin != Self.far else { return }
+        guard let window, window.frame.origin != Self.far else {
+            return
+        }
         window.setFrameOrigin(Self.far)
     }
 
@@ -740,14 +762,18 @@ final class PageRoom {
     /// takes a window off every screen for one nobody sees.
     static func seen(_ web: WKWebView, always: Bool) {
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        guard web.responds(to: occlusion) else { return }
+        guard web.responds(to: occlusion) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, !always)
     }
 
     /// Only a script's or an agent's tab, and only while it has no window.
     func house(_ tab: Tab) {
-        guard tab.bench, tab.web.window == nil else { return }
+        guard tab.bench, tab.web.window == nil else {
+            return
+        }
         let window = made()
         tab.web.frame = window.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         tab.web.autoresizingMask = [.width, .height]

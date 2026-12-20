@@ -47,9 +47,8 @@ enum Session {
         var unseen: Bool? = nil
 
         enum CodingKeys: String,
-            CodingKey
-        { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
-               unseen
+            CodingKey { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
+                         unseen
         }
     }
 
@@ -105,7 +104,9 @@ enum Session {
     static func startFresh(spaces: [UUID], mirroring: Bool) -> [UUID: FreshRow] {
         var rows: [UUID: FreshRow] = [:]
         for space in spaces {
-            guard let shape = readIfPresent(space: space) else { continue }
+            guard let shape = readIfPresent(space: space) else {
+                continue
+            }
             let left = fresh(shape)
             let discardedTwins = mirroring
                 ? Set(shape.tabs.compactMap(\.twinID)).subtracting(left.tabs.compactMap(\.twinID)) : []
@@ -128,14 +129,18 @@ enum Session {
         var tabs: [Entry] = []
         for (index, entry) in shape.tabs.enumerated() {
             let kept = entry.pin != nil || entry.name != nil || entry.groupID.map(grouped.contains) == true
-            guard kept, entry.twinID.map(discardingTwins.contains) != true else { continue }
+            guard kept, entry.twinID.map(discardingTwins.contains) != true else {
+                continue
+            }
             places[index] = tabs.count
             tabs.append(entry)
         }
         let keptGroups = groups.filter { group in tabs.contains { $0.groupID == group.id } }
         let splits = shape.splits.compactMap { pair -> Split? in
             let moved = pair.tabs.compactMap { places[$0] }
-            guard moved.count == pair.tabs.count else { return nil }
+            guard moved.count == pair.tabs.count else {
+                return nil
+            }
             var kept = pair
             kept.tabs = moved
             kept.focused = pair.focused.flatMap { places[$0] }
@@ -147,7 +152,9 @@ enum Session {
     /// A space deleted: its file set aside in Backups (see Backups.Going),
     /// so tabs a sync took away, or a slip, can still be found.
     static func erase(space: UUID, _ going: Backups.Going) {
-        guard space != Space.firstID else { return }
+        guard space != Space.firstID else {
+            return
+        }
         Backups.setAside(file(space), going)
     }
 
@@ -157,7 +164,9 @@ enum Session {
 
     private static func readIfPresent(space: UUID) -> Shape? {
         let file = file(space)
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = try? Data(contentsOf: file) else {
+            return nil
+        }
         guard let shape = try? JSONDecoder().decode(Shape.self, from: data) else {
             // A file that's there but won't decode is not the same as no
             // file: something wrote it, and overwriting it on the next save
@@ -188,9 +197,8 @@ enum Session {
 
 extension Session.Entry {
     private enum Keys: String,
-        CodingKey
-    { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
-           unseen
+        CodingKey { case url, title, pin, name, home, groupID, pinID, touched, letGo, listed, muted, twinID, lifted,
+                     unseen
     }
 
     init(from decoder: Decoder) throws {

@@ -94,7 +94,9 @@ final class TidyTitlesSearchTests: XCTestCase {
         let savedClip = NSPasteboard.general.string(forType: .string)
         defer {
             NSPasteboard.general.clearContents()
-            if let savedClip { NSPasteboard.general.setString(savedClip, forType: .string) }
+            if let savedClip {
+                NSPasteboard.general.setString(savedClip, forType: .string)
+            }
         }
         browser.copyMarkdownLink()
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), Browser.markdownLink(raw, pageURL))
@@ -105,7 +107,9 @@ final class TidyTitlesSearchTests: XCTestCase {
 
     private func until(_ what: String, _ done: () -> Bool) {
         let end = Date().addingTimeInterval(3)
-        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        while !done(), Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
         XCTAssertTrue(done(), what)
     }
 }

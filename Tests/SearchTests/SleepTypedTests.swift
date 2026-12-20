@@ -116,7 +116,9 @@ final class SleepTypedTests: XCTestCase {
 
         Ask.testing = true
         Command.named("tabs.sleep")?.run(browser)
-        for _ in 0..<50 where !front.asleep { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<50 where !front.asleep {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         XCTAssertTrue(front.asleep, "put to sleep once answered yes")
         XCTAssertTrue(browser.active === before)
     }
@@ -160,7 +162,9 @@ final class SleepTypedTests: XCTestCase {
         )
         for _ in 0..<20 {
             let held = await withCheckedContinuation { c in tab.unsaved { c.resume(returning: $0) } }
-            if held { return }
+            if held {
+                return
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTFail("the page never said it held something typed")

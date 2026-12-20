@@ -6,7 +6,8 @@ private enum TestFailure: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .check(let message): message
+        case .check(let message):
+            message
         }
     }
 }
@@ -160,21 +161,36 @@ private struct ExtensionFilesTests {
         var fullyCleared = false
         defer {
             if !fullyCleared {
-                for candidate in clearPaths { try? setFlags(0, at: candidate) }
+                for candidate in clearPaths {
+                    try? setFlags(0, at: candidate)
+                }
             }
         }
 
         var bodyError: Error?
-        do { try body() } catch { bodyError = error }
+        do {
+            try body()
+        } catch {
+            bodyError = error
+        }
 
         var clearError: Error?
         for candidate in clearPaths {
-            do { try setFlags(0, at: candidate) }
-            catch { if clearError == nil { clearError = error } }
+            do {
+                try setFlags(0, at: candidate)
+            } catch {
+                if clearError == nil {
+                    clearError = error
+                }
+            }
         }
         fullyCleared = clearError == nil
-        if let clearError { throw clearError }
-        if let bodyError { throw bodyError }
+        if let clearError {
+            throw clearError
+        }
+        if let bodyError {
+            throw bodyError
+        }
     }
 
     private static func setFlags(_ flags: UInt32, at path: URL) throws {
@@ -185,6 +201,8 @@ private struct ExtensionFilesTests {
     }
 
     private static func require(_ condition: Bool, _ message: String) throws {
-        guard condition else { throw TestFailure.check(message) }
+        guard condition else {
+            throw TestFailure.check(message)
+        }
     }
 }

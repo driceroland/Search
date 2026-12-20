@@ -13,7 +13,9 @@ final class SourceMapHostileTests: XCTestCase {
         repeat {
             var digit = rest & 31
             rest >>= 5
-            if rest > 0 { digit |= 32 }
+            if rest > 0 {
+                digit |= 32
+            }
             out.append(digits[digit])
         } while rest > 0
         return out
@@ -21,7 +23,9 @@ final class SourceMapHostileTests: XCTestCase {
 
     private func map(_ mappings: String, offsetLine: Int? = nil) -> String {
         let inner = #"{"version":3,"sources":["a.js"],"names":[],"mappings":"\#(mappings)"}"#
-        guard let offsetLine else { return inner }
+        guard let offsetLine else {
+            return inner
+        }
         return #"{"version":3,"sections":[{"offset":{"line":\#(offsetLine),"column":0},"map":\#(inner)}]}"#
     }
 

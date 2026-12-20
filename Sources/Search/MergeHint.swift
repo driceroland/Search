@@ -10,8 +10,16 @@ struct SplitDropMarks: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { if on { SplitDropZone(browser: browser, tab: tab, kind: .strip) } }
-            .overlay { if on && hint { MergeHint(browser: browser, tab: tab) } }
+            .background {
+                if on {
+                    SplitDropZone(browser: browser, tab: tab, kind: .strip)
+                }
+            }
+            .overlay {
+                if on && hint {
+                    MergeHint(browser: browser, tab: tab)
+                }
+            }
     }
 }
 
@@ -27,10 +35,11 @@ struct MergeHint: View {
     @Environment(\.greys) private var greys
 
     private var shown: TabMerge.Shown? {
-        guard
-            let shown = merge.shown,
-            shown.targetID == tab.id,
-            shown.browserID == ObjectIdentifier(browser) else { return nil }
+        guard let shown = merge.shown,
+              shown.targetID == tab.id,
+              shown.browserID == ObjectIdentifier(browser) else {
+            return nil
+        }
         return shown
     }
 

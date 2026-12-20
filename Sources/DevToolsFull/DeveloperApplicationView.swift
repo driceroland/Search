@@ -75,11 +75,12 @@ struct DeveloperApplicationView: View {
             // The page changed its Local or Session storage: the table is
             // read again, as Chrome's updates.
             .onChange(of: session.domStorageRevision) { _, _ in
-                guard
-                    query.section == .local || query.section == .session,
-                    !working,
-                    editingItem == nil,
-                    editingValue == nil else { return }
+                guard query.section == .local || query.section == .session,
+                      !working,
+                      editingItem == nil,
+                      editingValue == nil else {
+                    return
+                }
                 refresh += 1
             }
             .task(id: request) { await load(request) }
@@ -89,11 +90,15 @@ struct DeveloperApplicationView: View {
                     return
                 }
                 let fresh = await DeveloperApplication.tree(in: session, address: page)
-                if !Task.isCancelled, fresh != tree { tree = fresh }
+                if !Task.isCancelled, fresh != tree {
+                    tree = fresh
+                }
             }
             .developerSheet(item: $editingValue) { edit in
                 DeveloperApplicationValueEditor(reference: edit.reference, session: session) {
-                    guard editingValue?.id == edit.id else { return }
+                    guard editingValue?.id == edit.id else {
+                        return
+                    }
                     editingValue = nil
                     refresh += 1
                 }
@@ -130,16 +135,19 @@ struct DeveloperApplicationView: View {
         }
     }
 
-    private var key: LoadKey { LoadKey(page: page, loading: loading, refresh: refresh, query: query) }
+    private var key: LoadKey {
+        LoadKey(page: page, loading: loading, refresh: refresh, query: query)
+    }
 
     /// The frame whose view (DeveloperFrameDetailsView) is shown, when one is.
     private var frameDetail: String? {
-        guard
-            query.section == .frames,
-            query.resource == nil,
-            let frame = query.frame,
-            !loading,
-            page.flatMap(DeveloperApplication.origin) != nil else { return nil }
+        guard query.section == .frames,
+              query.resource == nil,
+              let frame = query.frame,
+              !loading,
+              page.flatMap(DeveloperApplication.origin) != nil else {
+            return nil
+        }
         return frame
     }
 
@@ -245,7 +253,9 @@ struct DeveloperApplicationView: View {
                         )
                 }
                 Spacer(minLength: 0)
-                if working { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
+                if working {
+                    ProgressView().controlSize(.mini).accessibilityLabel("Working")
+                }
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
             .padding(.vertical, DeveloperToolsStyle.controlSpacing)
@@ -254,23 +264,31 @@ struct DeveloperApplicationView: View {
         .background(DeveloperToolsStyle.chrome)
     }
 
-    private var current: DeveloperApplicationSnapshot? { showsQuery ? snapshot : nil }
+    private var current: DeveloperApplicationSnapshot? {
+        showsQuery ? snapshot : nil
+    }
 
     /// The rows on screen are this query's, though they may be being read
     /// again (Refresh, a change on the page).
     private var showsQuery: Bool {
-        guard let displayed else { return false }
+        guard let displayed else {
+            return false
+        }
         return displayed == key || (displayed.query == key.query && displayed.page == key.page
             && !displayed.loading && !key.loading)
     }
 
     private var selectedItem: DeveloperApplicationItem? {
-        guard let id = selectedRow else { return nil }
+        guard let id = selectedRow else {
+            return nil
+        }
         return current?.rows.first { $0.id == id }?.item
     }
 
     private var cookiesWritable: Bool {
-        if #available(macOS 27, *) { return true }
+        if #available(macOS 27, *) {
+            return true
+        }
         return false
     }
 
@@ -288,7 +306,9 @@ struct DeveloperApplicationView: View {
     }
 
     private func cookieIssue(_ row: DeveloperApplicationSnapshot.Row) -> String? {
-        guard query.section == .cookies else { return nil }
+        guard query.section == .cookies else {
+            return nil
+        }
         return DeveloperCookieIssues.issue(row: row.values, origin: shownOrigin)
     }
 
@@ -314,12 +334,13 @@ struct DeveloperApplicationView: View {
     }
 
     private func clearAction(_ data: DeveloperApplicationSnapshot)
-        -> (title: String, icon: String, items: [DeveloperApplicationItem], after: () -> Void)?
-    {
+        -> (title: String, icon: String, items: [DeveloperApplicationItem], after: () -> Void)? {
         let filtered = matchingRows(data).compactMap(\.item)
         switch query.section {
         case .local, .session:
-            if !filter.isEmpty { return ("Clear filtered items", "nosign", filtered, {}) }
+            if !filter.isEmpty {
+                return ("Clear filtered items", "nosign", filtered, {})
+            }
             return ("Clear all", "nosign", data.container.map { [$0] } ?? [], {})
         case .cookies:
             return (
@@ -329,16 +350,23 @@ struct DeveloperApplicationView: View {
                 {}
             )
         case .indexedDB:
-            guard let container = data.container else { return nil }
-            if query.store != nil { return ("Clear object store", "nosign", [container], {}) }
+            guard let container = data.container else {
+                return nil
+            }
+            if query.store != nil {
+                return ("Clear object store", "nosign", [container], {})
+            }
             return ("Delete database", "trash", [container], { resetDrilldown() })
         case .caches:
-            guard let container = data.container else { return nil }
+            guard let container = data.container else {
+                return nil
+            }
             return ("Delete cache", "trash", [container], {
                 query = DeveloperApplicationQuery(section: .caches)
                 filter = ""
             })
-        default: return nil
+        default:
+            return nil
         }
     }
 
@@ -355,12 +383,16 @@ struct DeveloperApplicationView: View {
     }
 
     private func deleteSelected() {
-        guard let item = selectedItem, !working else { return }
+        guard let item = selectedItem, !working else {
+            return
+        }
         perform([item]) {}
     }
 
     private func perform(_ items: [DeveloperApplicationItem], after: @escaping () -> Void) {
-        guard !items.isEmpty, !working else { return }
+        guard !items.isEmpty, !working else {
+            return
+        }
         working = true
         actionProblem = nil
         Task {
@@ -538,7 +570,12 @@ struct DeveloperApplicationView: View {
                 activate: { show($0) },
                 fullText: { row, column in await fullText(row, column: column) },
                 commit: { row, changes in await commit(row, changes) },
-                delete: { row in if let item = row.item, !working { perform([item]) {} } }
+                delete: {
+                    row in
+                    if let item = row.item, !working {
+                        perform([item]) {}
+                    }
+                }
             ) { row in
                 if let editable = row.editableValue {
                     Button("Edit Value…") { beginEditing(editable) }
@@ -549,7 +586,9 @@ struct DeveloperApplicationView: View {
                     }
                 }
                 if let item = row.item {
-                    if row.editableValue != nil || item.editable { Divider() }
+                    if row.editableValue != nil || item.editable {
+                        Divider()
+                    }
                     Button(item.deleteTitle) { perform([item]) {} }
                 }
             }
@@ -561,14 +600,19 @@ struct DeveloperApplicationView: View {
 
     private var editableColumns: [Int] {
         switch query.section {
-        case .local, .session: [0, 1]
-        case .cookies: cookiesWritable ? Self.cookieText : []
-        default: []
+        case .local, .session:
+            [0, 1]
+        case .cookies:
+            cookiesWritable ? Self.cookieText : []
+        default:
+            []
         }
     }
 
     /// HttpOnly and Secure, which a double-click turns on or off, as Chrome's checkboxes do.
-    private var toggleColumns: Set<Int> { query.section == .cookies && cookiesWritable ? [6, 7] : [] }
+    private var toggleColumns: Set<Int> {
+        query.section == .cookies && cookiesWritable ? [6, 7] : []
+    }
 
     private var addsRows: Bool {
         current != nil && !working && (query.section == .local || query.section == .session
@@ -577,22 +621,29 @@ struct DeveloperApplicationView: View {
 
     /// The whole key or value, which the table shows cut at 4 KB.
     private func fullText(_ row: DeveloperApplicationSnapshot.Row, column: Int) async -> String? {
-        guard query.section == .local || query.section == .session, let item = row.item else { return nil }
-        if column == 0 { return item.storageKey }
+        guard query.section == .local || query.section == .session, let item = row.item else {
+            return nil
+        }
+        if column == 0 {
+            return item.storageKey
+        }
         return try? await DeveloperApplication.storageValue(of: item, in: session)
     }
 
     /// Saves cells edited in place through the editors' own paths.
     private func commit(_ row: DeveloperApplicationSnapshot.Row?, _ changes: [Int: String]) async -> String? {
-        guard let page else { return DeveloperApplication.Issue.pageChanged.errorDescription }
+        guard let page else {
+            return DeveloperApplication.Issue.pageChanged.errorDescription
+        }
         do {
             switch query.section {
             case .local, .session:
                 let persistent = query.section == .local
                 if let row {
-                    guard
-                        let item = row.item,
-                        let key = item.storageKey else { throw DeveloperApplication.Issue.unavailable }
+                    guard let item = row.item,
+                          let key = item.storageKey else {
+                        throw DeveloperApplication.Issue.unavailable
+                    }
                     let newKey = changes[0] ?? key
                     // As in Chrome DevTools, clearing an item's key removes it.
                     if newKey.isEmpty {
@@ -609,7 +660,9 @@ struct DeveloperApplicationView: View {
                     }
                 } else {
                     let key = changes[0] ?? ""
-                    guard !key.isEmpty else { return "Enter a key for the new item." }
+                    guard !key.isEmpty else {
+                        return "Enter a key for the new item."
+                    }
                     try await DeveloperApplication.setStorageItem(
                         key: key,
                         value: changes[1] ?? "",
@@ -622,11 +675,15 @@ struct DeveloperApplicationView: View {
                 }
             case .cookies:
                 var draft = DeveloperCookieDraft()
-                if let item = row?.item { draft = try await DeveloperApplication.cookieDraft(for: item, in: session) }
+                if let item = row?.item {
+                    draft = try await DeveloperApplication.cookieDraft(for: item, in: session)
+                }
                 // A subframe origin's cookies are host-only for its host.
                 let host = query.origin.flatMap { URL(string: $0)?.host() } ?? page.host()
                 try Self.apply(changes, to: &draft, host: host?.lowercased())
-                guard !draft.name.isEmpty else { return row == nil ? "Enter a name for the new cookie." : nil }
+                guard !draft.name.isEmpty else {
+                    return row == nil ? "Enter a name for the new cookie." : nil
+                }
                 try await DeveloperApplication.saveCookie(
                     draft,
                     replacing: row?.item,
@@ -650,28 +707,42 @@ struct DeveloperApplicationView: View {
         for (column, text) in changes {
             let value = text.trimmingCharacters(in: .whitespaces)
             switch column {
-            case 0: draft.name = value
-            case 1: draft.value = text
-            case 2: draft.domain = value.lowercased() == host ? "" : value
-            case 3: draft.path = value.isEmpty ? "/" : value
+            case 0:
+                draft.name = value
+            case 1:
+                draft.value = text
+            case 2:
+                draft.domain = value.lowercased() == host ? "" : value
+            case 3:
+                draft.path = value.isEmpty ? "/" : value
             case 4:
-                if value.isEmpty || value.lowercased() == "session" { draft.expires = nil }
-                else if let date = Self.date(value) { draft.expires = date }
-                else {
+                if value.isEmpty || value.lowercased() == "session" {
+                    draft.expires = nil
+                } else if let date = Self.date(value) {
+                    draft.expires = date
+                } else {
                     throw DeveloperApplication.Issue
                         .invalidCookie("Enter the expiry as a date such as 2027-01-31T12:00:00Z, or Session.")
                 }
-            case 6: draft.httpOnly = !value.isEmpty && value.lowercased() != "false"
-            case 7: draft.secure = !value.isEmpty && value.lowercased() != "false"
+            case 6:
+                draft.httpOnly = !value.isEmpty && value.lowercased() != "false"
+            case 7:
+                draft.secure = !value.isEmpty && value.lowercased() != "false"
             case 8:
                 switch value.lowercased() {
-                case "": draft.sameSite = ""
-                case "lax": draft.sameSite = "Lax"
-                case "strict": draft.sameSite = "Strict"
-                case "none": draft.sameSite = "None"
-                default: throw DeveloperApplication.Issue.invalidCookie("SameSite is Lax, Strict, None or empty.")
+                case "":
+                    draft.sameSite = ""
+                case "lax":
+                    draft.sameSite = "Lax"
+                case "strict":
+                    draft.sameSite = "Strict"
+                case "none":
+                    draft.sameSite = "None"
+                default:
+                    throw DeveloperApplication.Issue.invalidCookie("SameSite is Lax, Strict, None or empty.")
                 }
-            default: break
+            default:
+                break
             }
         }
     }
@@ -679,9 +750,13 @@ struct DeveloperApplicationView: View {
     /// An expiry as the table shows it (ISO 8601), with or without fractions of a second.
     static func date(_ text: String) -> Date? {
         let format = ISO8601DateFormatter()
-        if let date = format.date(from: text) { return date }
+        if let date = format.date(from: text) {
+            return date
+        }
         format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = format.date(from: text) { return date }
+        if let date = format.date(from: text) {
+            return date
+        }
         format.formatOptions = [.withFullDate]
         return format.date(from: text)
     }
@@ -718,14 +793,22 @@ struct DeveloperApplicationView: View {
         }
         return columns.enumerated().map { index, column in
             switch column {
-            case "Value", "Scope", "Script URL": 218
-            case "Expires", "State": 127
-            case "Expires / Max-Age", "Date": 170
-            case "HttpOnly", "Secure", "SameSite", "Size", "Priority": 71
-            case "#": 44
-            case "URL": 260
-            case "Name" where query.section == .caches || query.section == .fileSystem: 260
-            default: index == 0 && columns.count == 1 ? available : 145
+            case "Value", "Scope", "Script URL":
+                218
+            case "Expires", "State":
+                127
+            case "Expires / Max-Age", "Date":
+                170
+            case "HttpOnly", "Secure", "SameSite", "Size", "Priority":
+                71
+            case "#":
+                44
+            case "URL":
+                260
+            case "Name" where query.section == .caches || query.section == .fileSystem:
+                260
+            default:
+                index == 0 && columns.count == 1 ? available : 145
             }
         }
     }
@@ -761,7 +844,9 @@ struct DeveloperApplicationView: View {
     private func detailFields(_ row: DeveloperApplicationSnapshot.Row, columns: [String]) -> [(String, String)] {
         var pairs: [[String]] = zip(columns, row.values).map { [$0, $1] }
         pairs += row.details
-        if let issue = cookieIssue(row) { pairs.append(["Issue", issue]) }
+        if let issue = cookieIssue(row) {
+            pairs.append(["Issue", issue])
+        }
         return pairs.map { ($0.first ?? "", $0.dropFirst().first ?? "") }
     }
 
@@ -773,14 +858,18 @@ struct DeveloperApplicationView: View {
     }
 
     private func choose(_ section: DeveloperApplicationSection) {
-        guard query.section != section else { return }
+        guard query.section != section else {
+            return
+        }
         query = DeveloperApplicationQuery(section: section)
         filter = ""
     }
 
     /// An entry of the sidebar's tree.
     private func choose(_ target: DeveloperApplicationQuery) {
-        guard query != target else { return }
+        guard query != target else {
+            return
+        }
         query = target
         startKeyDraft = ""
         filter = ""
@@ -793,8 +882,11 @@ struct DeveloperApplicationView: View {
 
     private func show(_ row: DeveloperApplicationSnapshot.Row) {
         if query.section == .indexedDB, query.store == nil, let first = row.values.first {
-            if query.database == nil { query.database = first }
-            else { query.store = first }
+            if query.database == nil {
+                query.database = first
+            } else {
+                query.store = first
+            }
             filter = ""
         } else if query.section == .caches, query.cache == nil, let first = row.values.first {
             query.cache = first
@@ -805,17 +897,23 @@ struct DeveloperApplicationView: View {
     }
 
     private func beginEditing(_ reference: DeveloperApplicationValue) {
-        guard displayed == key, !loading, editingValue == nil else { return }
+        guard displayed == key, !loading, editingValue == nil else {
+            return
+        }
         editingValue = EditRequest(reference: reference)
     }
 
     private func beginEditing(_ item: DeveloperApplicationItem) {
-        guard displayed == key, !loading, editingItem == nil, item.editable else { return }
+        guard displayed == key, !loading, editingItem == nil, item.editable else {
+            return
+        }
         editingItem = ItemEdit(cookie: query.section == .cookies, previous: item, key: item.storageKey ?? item.name)
     }
 
     private func load(_ key: LoadKey) async {
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         // The same table read again (Refresh, a change on the page): the
         // rows and the selection stay until the new rows come.
         let again = displayed.map { $0.query == key.query && $0.page == key.page && !$0.loading } ?? false
@@ -824,25 +922,33 @@ struct DeveloperApplicationView: View {
             selectedRow = nil
         }
         problem = nil
-        if !again { displayed = nil }
-        guard !key.loading, let page = key.page, DeveloperApplication.origin(of: page) != nil else { return }
+        if !again {
+            displayed = nil
+        }
+        guard !key.loading, let page = key.page, DeveloperApplication.origin(of: page) != nil else {
+            return
+        }
         // Sections with views of their own read the page themselves.
-        if
-            key.query.section
-                .ownView || (key.query.section == .frames && key.query.frame != nil && key.query.resource == nil)
-        {
+        if key.query.section
+            .ownView || (key.query.section == .frames && key.query.frame != nil && key.query.resource == nil) {
             displayed = key
             return
         }
         do {
             let data = try await DeveloperApplication.read(key.query, in: session, address: page)
-            guard !Task.isCancelled, self.key == key else { return }
+            guard !Task.isCancelled, self.key == key else {
+                return
+            }
             // The selection follows its row by key, wherever it is now.
             let selectedKey = again ? snapshot?.rows.first { $0.id == selectedRow }?.values.first : nil
             snapshot = data
-            if again { selectedRow = selectedKey.flatMap { key in data.rows.first { $0.values.first == key }?.id } }
+            if again {
+                selectedRow = selectedKey.flatMap { key in data.rows.first { $0.values.first == key }?.id }
+            }
         } catch {
-            guard !Task.isCancelled, self.key == key else { return }
+            guard !Task.isCancelled, self.key == key else {
+                return
+            }
             snapshot = nil
             problem = (error as? DeveloperApplication.Issue)?.errorDescription
                 ?? DeveloperApplication.Issue.unavailable.errorDescription
@@ -911,7 +1017,9 @@ private struct DeveloperApplicationValueEditor: View {
         .interactiveDismissDisabled(saveTask != nil)
         .task { await load() }
         .onChange(of: problem) { _, problem in
-            if let problem { AccessibilityNotification.Announcement(problem).post() }
+            if let problem {
+                AccessibilityNotification.Announcement(problem).post()
+            }
         }
         .onDisappear {
             saveTask?.cancel()
@@ -925,28 +1033,38 @@ private struct DeveloperApplicationValueEditor: View {
     private func load() async {
         do {
             let value = try await DeveloperApplication.value(for: reference, in: session)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             original = value
             draft = value
             editorFocused = true
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             problem = message(for: error)
         }
     }
 
     private func save() {
-        guard let original, draft != original, saveTask == nil else { return }
+        guard let original, draft != original, saveTask == nil else {
+            return
+        }
         let updated = draft
         problem = nil
         saveTask = Task {
             defer { saveTask = nil }
             do {
                 try await DeveloperApplication.setValue(updated, replacing: original, for: reference, in: session)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 didSave()
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 problem = message(for: error)
             }
         }

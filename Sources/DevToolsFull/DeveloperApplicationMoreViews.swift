@@ -116,10 +116,9 @@ struct DeveloperFrameDetailsView: View {
     }
 
     private func load() async {
-        guard
-            let raw = try? await session.command("Page.getResourceTree")["frameTree"] as? [String: Any],
-            let root = DeveloperFrameNode.parse(raw),
-            let found = root.find(frameID)
+        guard let raw = try? await session.command("Page.getResourceTree")["frameTree"] as? [String: Any],
+              let root = DeveloperFrameNode.parse(raw),
+              let found = root.find(frameID)
         else {
             node = nil
             problem = "This frame is no longer on the page."
@@ -128,7 +127,9 @@ struct DeveloperFrameDetailsView: View {
         let route = DeveloperFrameDetails.path(to: frameID, in: root) ?? []
         let context = await DeveloperApplicationMore.frameContext(path: route, in: session, address: page)
         let details = await DeveloperApplicationMore.documentDetails(found.url, in: session)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         path = route
         hasOwner = context.owner != nil
         sections = DeveloperFrameDetails.sections(
@@ -152,14 +153,22 @@ struct DeveloperStorageBreakdownBar: View {
 
     static func color(_ name: String) -> Color {
         switch name {
-        case "Local storage": .blue
-        case "Session storage": .teal
-        case "IndexedDB": .purple
-        case "Cache storage": .orange
-        case "File system": .green
-        case "Cookies": .brown
-        case "Service workers": .pink
-        default: .gray
+        case "Local storage":
+            .blue
+        case "Session storage":
+            .teal
+        case "IndexedDB":
+            .purple
+        case "Cache storage":
+            .orange
+        case "File system":
+            .green
+        case "Cookies":
+            .brown
+        case "Service workers":
+            .pink
+        default:
+            .gray
         }
     }
 

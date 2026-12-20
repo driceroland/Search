@@ -10,30 +10,41 @@ import SwiftUI
 enum DeveloperToolsTheme: String, CaseIterable, Identifiable {
     case system, light, dark
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var title: String {
         switch self {
-        case .system: return "System preference"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system:
+            return "System preference"
+        case .light:
+            return "Light"
+        case .dark:
+            return "Dark"
         }
     }
 
     /// Nil follows the window, which follows the browser's own Look.
     var appearance: NSAppearance? {
         switch self {
-        case .system: return nil
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
+        case .system:
+            return nil
+        case .light:
+            return NSAppearance(named: .aqua)
+        case .dark:
+            return NSAppearance(named: .darkAqua)
         }
     }
 
     var colorScheme: ColorScheme? {
         switch self {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
+        case .system:
+            return nil
+        case .light:
+            return .light
+        case .dark:
+            return .dark
         }
     }
 }
@@ -59,7 +70,9 @@ private struct DeveloperToolsThemed<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     let content: Content
 
-    init(content: Content) { self.content = content }
+    init(content: Content) {
+        self.content = content
+    }
 
     var body: some View {
         content.environment(\.colorScheme, store.theme.colorScheme ?? scheme)
@@ -67,5 +80,7 @@ private struct DeveloperToolsThemed<Content: View>: View {
 }
 
 extension View {
-    func developerToolsThemed() -> some View { DeveloperToolsThemed(content: self) }
+    func developerToolsThemed() -> some View {
+        DeveloperToolsThemed(content: self)
+    }
 }

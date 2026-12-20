@@ -41,19 +41,27 @@ enum WindowCorners {
     /// reduced. Asked again for where it already is or is going, nothing new
     /// starts.
     static func set(_ window: NSWindow?, square: Bool, animated: Bool) {
-        guard let window, window.responds(to: getter), window.responds(to: setter) else { return }
+        guard let window, window.responds(to: getter), window.responds(to: setter) else {
+            return
+        }
         let id = ObjectIdentifier(window)
         let now = radius(of: window)
         if natural[id] == nil {
             // Square already, and not by us: nothing to give back later.
-            guard now > flat else { return }
+            guard now > flat else {
+                return
+            }
             natural[id] = now
         }
-        guard let round = natural[id] else { return }
+        guard let round = natural[id] else {
+            return
+        }
         let target = square ? flat : round
         walks[id]?.invalidate()
         walks[id] = nil
-        guard abs(now - target) > 0.001 else { return }
+        guard abs(now - target) > 0.001 else {
+            return
+        }
         guard animated, !Motion.reduced else {
             apply(target, to: window)
             return
@@ -62,7 +70,8 @@ enum WindowCorners {
         let began = ProcessInfo.processInfo.systemUptime
         let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak window] timer in
             MainActor.assumeIsolated {
-                guard let window else { timer.invalidate()
+                guard let window else {
+                    timer.invalidate()
                     return
                 }
                 let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
@@ -71,7 +80,9 @@ enum WindowCorners {
                 apply(start + (target - start) * eased, to: window)
                 if t >= 1 {
                     timer.invalidate()
-                    if walks[id] === timer { walks[id] = nil }
+                    if walks[id] === timer {
+                        walks[id] = nil
+                    }
                 }
             }
         }
@@ -93,7 +104,9 @@ enum WindowCorners {
 
     /// The radius AppKit has for the window now; 0 on a macOS without the call.
     static func radius(of window: NSWindow) -> Double {
-        guard window.responds(to: getter) else { return 0 }
+        guard window.responds(to: getter) else {
+            return 0
+        }
         return unsafeBitCast(window.method(for: getter), to: Get.self)(window, getter)
     }
 

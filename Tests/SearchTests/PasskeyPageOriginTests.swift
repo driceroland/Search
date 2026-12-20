@@ -2,7 +2,9 @@ import XCTest
 @testable import Search
 
 final class PasskeyPageOriginTests: XCTestCase {
-    private func page(_ text: String) -> URL? { URL(string: text) }
+    private func page(_ text: String) -> URL? {
+        URL(string: text)
+    }
 
     func testThePagesOwnOrigin() {
         XCTAssertTrue(Passkeys.isPage(

@@ -52,7 +52,9 @@ enum KeyLayout {
         let isLatin: Bool
 
         init?(_ source: TISInputSource) {
-            guard let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+            guard let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+                return nil
+            }
             data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
             isLatin = KeyLayout.isLatin(source)
         }
@@ -66,7 +68,9 @@ enum KeyLayout {
         /// it types nothing.
         func type(_ keyCode: UInt16, modifiers: Int, action: Int = kUCKeyActionDown) -> String? {
             data.withUnsafeBytes { raw -> String? in
-                guard let base = raw.baseAddress else { return nil }
+                guard let base = raw.baseAddress else {
+                    return nil
+                }
                 let layout = base.assumingMemoryBound(to: UCKeyboardLayout.self)
                 var dead: UInt32 = 0
                 var length = 0
@@ -83,7 +87,9 @@ enum KeyLayout {
                     &length,
                     &typed
                 )
-                guard status == noErr, length > 0 else { return nil }
+                guard status == noErr, length > 0 else {
+                    return nil
+                }
                 return String(utf16CodeUnits: typed, count: length)
             }
         }
@@ -92,11 +98,12 @@ enum KeyLayout {
         /// gives it another character under ⌘ than without — Dvorak –
         /// QWERTY ⌘'s QWERTY keys; nil on a layout where ⌘ changes nothing.
         func underCommand(_ keyCode: UInt16, shift: Bool) -> String? {
-            guard
-                let plain = type(keyCode, modifiers: 0),
-                let command = type(keyCode, modifiers: cmdKey),
-                plain.lowercased() != command.lowercased()
-            else { return nil }
+            guard let plain = type(keyCode, modifiers: 0),
+                  let command = type(keyCode, modifiers: cmdKey),
+                  plain.lowercased() != command.lowercased()
+            else {
+                return nil
+            }
             return (shift ? type(keyCode, modifiers: cmdKey | shiftKey) : command)?.lowercased()
         }
     }
@@ -116,18 +123,24 @@ enum KeyLayout {
         let fallback = typed?.lowercased() ?? ""
         // Plain typing never asks the system for the layout: the key
         // monitor sees every key press.
-        guard !flags.isDisjoint(with: [.command, .control, .option]), let current else { return fallback }
+        guard !flags.isDisjoint(with: [.command, .control, .option]), let current else {
+            return fallback
+        }
         if !current.isLatin {
             return latin()?.type(keyCode, modifiers: shift ? shiftKey : 0, action: kUCKeyActionDisplay)?
                 .lowercased() ?? fallback
         }
-        if flags.contains(.command), let key = current.underCommand(keyCode, shift: shift) { return key }
+        if flags.contains(.command), let key = current.underCommand(keyCode, shift: shift) {
+            return key
+        }
         return fallback
     }
 
     /// The same, read through the layout in use.
     static func shortcut(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, shift: Bool, typed: String?) -> String {
-        guard !flags.isDisjoint(with: [.command, .control, .option]) else { return typed?.lowercased() ?? "" }
+        guard !flags.isDisjoint(with: [.command, .control, .option]) else {
+            return typed?.lowercased() ?? ""
+        }
         return shortcut(keyCode, flags: flags, shift: shift, typed: typed, current: inUse, latin: pairedLatin)
     }
 
@@ -135,7 +148,9 @@ enum KeyLayout {
     /// input source in use types Latin — under an input method (Japanese,
     /// Chinese) the keyboard layout is Latin while the source isn't.
     private static var inUse: Layout? {
-        guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
+        guard let current = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
+            return nil
+        }
         let keys = TISCopyCurrentKeyboardLayoutInputSource().flatMap { Layout($0.takeRetainedValue()) }
         return Layout(data: keys?.data ?? Data(), isLatin: isLatin(current))
     }
@@ -145,7 +160,9 @@ enum KeyLayout {
     }
 
     private static func isLatin(_ source: TISInputSource) -> Bool {
-        guard let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable) else { return true }
+        guard let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable) else {
+            return true
+        }
         return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(value).takeUnretainedValue())
     }
 }

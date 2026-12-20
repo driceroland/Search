@@ -74,7 +74,9 @@ final class TrustAnswers {
             let mine = Substring(tab.uuidString)
             for key in Array(waiting.keys) {
                 let (owner, other) = Self.parts(key)
-                guard owner == mine, Self.host(of: String(other)) == host else { continue }
+                guard owner == mine, Self.host(of: String(other)) == host else {
+                    continue
+                }
                 handlers += waiting.removeValue(forKey: key) ?? []
             }
         }

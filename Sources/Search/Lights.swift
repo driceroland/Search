@@ -17,11 +17,15 @@ final class Lights: NSObject {
     /// Where the close button's centre goes, from the window's top-left: where
     /// a unified toolbar put it, which Metrics.lights and sideLights are
     /// measured from. Down the strip's middle, however tall it is.
-    static var centre: CGPoint { CGPoint(x: 26, y: Metrics.strip / 2) }
+    static var centre: CGPoint {
+        CGPoint(x: 26, y: Metrics.strip / 2)
+    }
 
     /// Hovering over any button or the gaps between them lights the group.
     static func hoverRect(_ frames: [CGRect]) -> CGRect? {
-        guard let first = frames.first else { return nil }
+        guard let first = frames.first else {
+            return nil
+        }
         return frames.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
     }
 
@@ -71,19 +75,25 @@ final class Lights: NSObject {
     /// `dress` calls `keep` in the same turn it sets `browser.fullScreen`,
     /// before SwiftUI can lay a Row.
     static func spacing(in window: NSWindow) -> CGFloat? {
-        guard let lights = kept[ObjectIdentifier(window)], lights.window === window else { return nil }
+        guard let lights = kept[ObjectIdentifier(window)], lights.window === window else {
+            return nil
+        }
         return lights.spacing
     }
 
     static func refresh(_ window: NSWindow?) {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         kept[ObjectIdentifier(window)]?.place()
     }
 
     /// Puts the lights back only when something moved them. A page whose
     /// title changes every second asks for this each time, so it only looks.
     static func refreshIfMoved(_ window: NSWindow?) {
-        guard let window, let lights = kept[ObjectIdentifier(window)], lights.misplaced() else { return }
+        guard let window, let lights = kept[ObjectIdentifier(window)], lights.misplaced() else {
+            return
+        }
         lights.place()
     }
 
@@ -164,10 +174,16 @@ final class Lights: NSObject {
 
     /// Whether `place` would move anything: the same arithmetic, changing nothing.
     private func misplaced() -> Bool {
-        guard !placing, let window, !window.styleMask.contains(.fullScreen) else { return false }
+        guard !placing, let window, !window.styleMask.contains(.fullScreen) else {
+            return false
+        }
         let buttons = self.buttons
-        guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else { return false }
-        if container.frame.height != band(window) || container.frame.maxY != window.frame.height { return true }
+        guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else {
+            return false
+        }
+        if container.frame.height != band(window) || container.frame.maxY != window.frame.height {
+            return true
+        }
         for (index, button) in buttons.enumerated() where button.frame.origin != origin(
             of: button,
             at: index,
@@ -206,19 +222,26 @@ final class Lights: NSObject {
     static let stackTop: CGFloat = 22
 
     @objc private func place() {
-        if !placing { retries = 0 }
+        if !placing {
+            retries = 0
+        }
         placeOnce()
     }
 
     private func placeOnce() {
-        if placing { heard = true
+        if placing {
+            heard = true
             return
         }
         // Full screen keeps its title bar in a window of its own, laid out by
         // macOS; it is left to it.
-        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        guard let window, !window.styleMask.contains(.fullScreen) else {
+            return
+        }
         let buttons = self.buttons
-        guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else { return }
+        guard buttons.count == 3, let bar = buttons[0].superview, let container = bar.superview else {
+            return
+        }
         placing = true
         heard = false
         defer {
@@ -227,7 +250,9 @@ final class Lights: NSObject {
                 heard = false
                 retries += 1
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.misplaced() else { return }
+                    guard let self, self.misplaced() else {
+                        return
+                    }
                     self.placeOnce()
                 }
             }

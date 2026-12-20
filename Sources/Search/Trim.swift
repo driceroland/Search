@@ -41,10 +41,14 @@ enum Trim {
         queue.asyncAfter(deadline: .now() + 2) { lookNow() }
     }
 
-    private static func look() { queue.async { lookNow() } }
+    private static func look() {
+        queue.async { lookNow() }
+    }
 
     private static func lookNow() {
-        guard footprint() > after + margin else { return }
+        guard footprint() > after + margin else {
+            return
+        }
         malloc_zone_pressure_relief(nil, 0)
         after = footprint()
     }

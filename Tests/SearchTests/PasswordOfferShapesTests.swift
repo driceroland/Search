@@ -446,7 +446,9 @@ final class PasswordOfferShapesTests: XCTestCase {
 
     private func submitted() async throws -> [String: Any]? {
         for _ in 0..<40 {
-            if let sent = listening?.heard.first(where: { $0["kind"] as? String == "submit" }) { return sent }
+            if let sent = listening?.heard.first(where: { $0["kind"] as? String == "submit" }) {
+                return sent
+            }
             try await Task.sleep(nanoseconds: 25_000_000)
         }
         XCTFail("no sign-in offered: \(listening?.heard ?? [])")
@@ -663,7 +665,9 @@ final class PasswordOfferShapesTests: XCTestCase {
         private(set) var heard: [[String: Any]] = []
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            if let body = message.body as? [String: Any] { heard.append(body) }
+            if let body = message.body as? [String: Any] {
+                heard.append(body)
+            }
         }
     }
 
@@ -672,7 +676,9 @@ final class PasswordOfferShapesTests: XCTestCase {
         private var done = false
 
         func wait() async throws {
-            if done { return }
+            if done {
+                return
+            }
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 

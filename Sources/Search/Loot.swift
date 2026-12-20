@@ -15,17 +15,25 @@ struct Keep: Codable, Identifiable, Equatable {
     /// and one whose address went with the history.
     var address: String?
 
-    var id: String { path }
+    var id: String {
+        path
+    }
 
-    var url: URL { URL(fileURLWithPath: path) }
-    var stillThere: Bool { FileManager.default.fileExists(atPath: path) }
+    var url: URL {
+        URL(fileURLWithPath: path)
+    }
+    var stillThere: Bool {
+        FileManager.default.fileExists(atPath: path)
+    }
 
     /// What the row carries when dragged out of the list (idea 566): the
     /// file itself, as a Finder file's drag does, so a page takes it as an
     /// upload and another app as the file. None once it has gone from where
     /// it was saved.
     var dragged: NSItemProvider? {
-        guard stillThere else { return nil }
+        guard stillThere else {
+            return nil
+        }
         let provider = NSItemProvider(object: url as NSURL)
         provider.suggestedName = name
         return provider
@@ -36,12 +44,13 @@ struct Keep: Codable, Identifiable, Equatable {
     /// password in the address goes in neither the list's file nor the
     /// clipboard.
     static func address(of url: URL?) -> String? {
-        guard
-            let url,
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        else { return nil }
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return nil
+        }
         parts.user = nil
         parts.password = nil
         return parts.string
@@ -75,7 +84,9 @@ final class Loot: ObservableObject {
     init(file: URL, persists: Bool = true) {
         self.file = file
         self.persists = persists
-        if persists { load() }
+        if persists {
+            load()
+        }
     }
 
     // MARK: - each profile's
@@ -84,7 +95,9 @@ final class Loot: ObservableObject {
     /// Profiles deleted this run (ids are never used again).
     private static var gone: Set<UUID> = []
 
-    static func wasDeleted(_ profile: UUID) -> Bool { gone.contains(profile) }
+    static func wasDeleted(_ profile: UUID) -> Bool {
+        gone.contains(profile)
+    }
 
     /// downloads.json for Personal, one of its own for each other profile,
     /// as history is (see Profiles.history).
@@ -93,7 +106,9 @@ final class Loot: ObservableObject {
     }
 
     static func of(_ profile: UUID) -> Loot {
-        if let loot = made[profile] { return loot }
+        if let loot = made[profile] {
+            return loot
+        }
         let loot = Loot(file: file(of: profile), persists: !gone.contains(profile))
         made[profile] = loot
         return loot
@@ -110,7 +125,9 @@ final class Loot: ObservableObject {
         kept.removeAll { $0.path == keep.path }
         kept.insert(keep, at: 0)
         // Fifty is more than anybody scrolls back through.
-        if kept.count > 50 { kept.removeLast(kept.count - 50) }
+        if kept.count > 50 {
+            kept.removeLast(kept.count - 50)
+        }
         save()
     }
 
@@ -129,15 +146,23 @@ final class Loot: ObservableObject {
     /// History cleared: the addresses are a list of where you have been, and
     /// can carry a signed link. The files stay listed.
     func forgetAddresses() {
-        guard kept.contains(where: { $0.address != nil }) else { return }
-        for index in kept.indices { kept[index].address = nil }
+        guard kept.contains(where: { $0.address != nil }) else {
+            return
+        }
+        for index in kept.indices {
+            kept[index].address = nil
+        }
         save()
     }
 
     /// The same, for the files fetched at or after `cutoff` only.
     func forgetAddresses(since cutoff: Date) {
-        guard kept.contains(where: { $0.address != nil && $0.date >= cutoff }) else { return }
-        for index in kept.indices where kept[index].date >= cutoff { kept[index].address = nil }
+        guard kept.contains(where: { $0.address != nil && $0.date >= cutoff }) else {
+            return
+        }
+        for index in kept.indices where kept[index].date >= cutoff {
+            kept[index].address = nil
+        }
         save()
     }
 
@@ -150,15 +175,18 @@ final class Loot: ObservableObject {
     }
 
     private func load() {
-        guard
-            let data = try? Data(contentsOf: file),
-            let list = try? JSONDecoder().decode([Keep].self, from: data)
-        else { return }
+        guard let data = try? Data(contentsOf: file),
+              let list = try? JSONDecoder().decode([Keep].self, from: data)
+        else {
+            return
+        }
         kept = list
     }
 
     private func save() {
-        guard persists else { return }
+        guard persists else {
+            return
+        }
         let snapshot = kept
         // One after another, the newest last (see Disk).
         Disk.write(file) { try? JSONEncoder().encode(snapshot) }

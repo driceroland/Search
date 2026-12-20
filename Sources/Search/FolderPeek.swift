@@ -31,7 +31,9 @@ enum FolderPeek {
     private static var monitor: Any?
     private static var resign: Any?
 
-    static var isShown: Bool { panel != nil }
+    static var isShown: Bool {
+        panel != nil
+    }
 
     /// The pointer onto a folder's heading (`on`) or off it. `view` stands
     /// behind the heading, measured only when the list opens.
@@ -39,11 +41,17 @@ enum FolderPeek {
         waiting?.cancel()
         waiting = nil
         // Back on the heading from its list: the list stays as it is.
-        if folder == id, self.browser === browser, panel != nil { return }
-        guard on, refusal(id, in: browser) == nil else { return }
+        if folder == id, self.browser === browser, panel != nil {
+            return
+        }
+        guard on, refusal(id, in: browser) == nil else {
+            return
+        }
         let work = DispatchWorkItem { [weak browser, weak view] in
             MainActor.assumeIsolated {
-                guard let browser, let view else { return }
+                guard let browser, let view else {
+                    return
+                }
                 show(id, view: view, in: browser)
             }
         }
@@ -55,21 +63,35 @@ enum FolderPeek {
     static func gone(_ id: UUID, from browser: Browser) {
         waiting?.cancel()
         waiting = nil
-        if folder == id, self.browser === browser { hide() }
+        if folder == id, self.browser === browser {
+            hide()
+        }
     }
 
     /// Why the list for `id` would not be shown now, nil when it would.
     /// `opening`: a button held down is a drag or a click on its way, but
     /// once the list is up, it is the click on one of its rows.
     static func refusal(_ id: UUID, in browser: Browser, opening: Bool = true) -> String? {
-        if !browser.prefs.pinFolderPeek { return "off" }
+        if !browser.prefs.pinFolderPeek {
+            return "off"
+        }
         let foldedFolder = browser.pinFolders.first { $0.id == id }.map { $0.collapsed && !$0.isLive } ?? false
         let foldedGroup = browser.tabGroups.first { $0.id == id }?.collapsed ?? false
-        guard foldedFolder || foldedGroup else { return "not a folded folder" }
-        if browser.editingPinFolder == id || browser.editingGroupID == id { return "being renamed" }
-        if listed(id, in: browser).isEmpty { return "no pages" }
-        if browser.folded && !browser.peeking { return "column away" }
-        if opening, NSEvent.pressedMouseButtons != 0 { return "a button is down" }
+        guard foldedFolder || foldedGroup else {
+            return "not a folded folder"
+        }
+        if browser.editingPinFolder == id || browser.editingGroupID == id {
+            return "being renamed"
+        }
+        if listed(id, in: browser).isEmpty {
+            return "no pages"
+        }
+        if browser.folded && !browser.peeking {
+            return "column away"
+        }
+        if opening, NSEvent.pressedMouseButtons != 0 {
+            return "a button is down"
+        }
         guard let window = browser.window, window.isVisible, window.isKeyWindow, NSApp.isActive else {
             return "window not in front"
         }
@@ -82,7 +104,9 @@ enum FolderPeek {
     }
 
     private static func show(_ id: UUID, view: NSView, in browser: Browser) {
-        guard refusal(id, in: browser) == nil, let window = view.window, window === browser.window else { return }
+        guard refusal(id, in: browser) == nil, let window = view.window, window === browser.window else {
+            return
+        }
         hide()
         let tabs = listed(id, in: browser)
         let name = browser.pinFolders.first { $0.id == id }?.name ?? browser.tabGroups.first { $0.id == id }?.name ?? ""
@@ -111,7 +135,9 @@ enum FolderPeek {
         let onRight = browser.prefs.sidePosition == .right
         var origin = NSPoint(x: onRight ? rect.minX - 6 - size.width : rect.maxX + 6, y: rect.maxY - size.height + 6)
         // Tabs along the top have no column: the list hangs below the heading.
-        if !browser.prefs.sidebar { origin = NSPoint(x: rect.minX, y: rect.minY - 6 - size.height) }
+        if !browser.prefs.sidebar {
+            origin = NSPoint(x: rect.minX, y: rect.minY - 6 - size.height)
+        }
         if let visible = window.screen?.visibleFrame {
             origin.y = max(visible.minY + 4, min(origin.y, visible.maxY - size.height - 4))
             origin.x = max(visible.minX + 4, min(origin.x, visible.maxX - size.width - 4))
@@ -134,7 +160,11 @@ enum FolderPeek {
             .keyDown,
             .scrollWheel,
         ]) { event in
-            MainActor.assumeIsolated { if event.window !== self.panel { hide() } }
+            MainActor.assumeIsolated {
+                if event.window !== self.panel {
+                    hide()
+                }
+            }
             return event
         }
         resign = NotificationCenter.default.addObserver(
@@ -150,20 +180,23 @@ enum FolderPeek {
     private static func watch() {
         let work = DispatchWorkItem {
             MainActor.assumeIsolated {
-                guard let panel, let browser, let folder else { return hide() }
-                guard
-                    refusal(folder, in: browser, opening: false) == nil,
-                    listed(folder, in: browser).map(\.id) == pages
-                else { return hide() }
+                guard let panel, let browser, let folder else {
+                    return hide()
+                }
+                guard refusal(folder, in: browser, opening: false) == nil,
+                      listed(folder, in: browser).map(\.id) == pages
+                else {
+                    return hide()
+                }
                 let pointer = NSEvent.mouseLocation
                 let now = ProcessInfo.processInfo.systemUptime
-                if
-                    heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4)
-                        .contains(pointer)
-                {
+                if heading.insetBy(dx: -4, dy: -2).contains(pointer) || panel.frame.insetBy(dx: -4, dy: -4)
+                    .contains(pointer) {
                     awaySince = nil
                 } else if let since = awaySince {
-                    if now - since > grace { return hide() }
+                    if now - since > grace {
+                        return hide()
+                    }
                 } else {
                     awaySince = now
                 }
@@ -177,24 +210,34 @@ enum FolderPeek {
     /// A row clicked: its page, as a click on the pin's own row goes to it.
     static func open(_ tab: Tab, in browser: Browser) {
         hide()
-        guard browser.tabs.contains(where: { $0 === tab }) else { return }
+        guard browser.tabs.contains(where: { $0 === tab }) else {
+            return
+        }
         browser.clearTabSelection()
         browser.select(tab, taking: true)
     }
 
     static func hide() {
-        if let panel { PinPreview.hide(ifIn: panel) }
+        if let panel {
+            PinPreview.hide(ifIn: panel)
+        }
         waiting?.cancel()
         waiting = nil
         watching?.cancel()
         watching = nil
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
-        if let resign { NotificationCenter.default.removeObserver(resign) }
+        if let resign {
+            NotificationCenter.default.removeObserver(resign)
+        }
         resign = nil
         folder = nil
         pages = []
-        guard let panel else { return }
+        guard let panel else {
+            return
+        }
         self.panel = nil
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -211,22 +254,32 @@ enum FolderPeek {
             spot.view = view
             return view
         }
-        func updateNSView(_ view: NSView, context: Context) { spot.view = view }
+        func updateNSView(_ view: NSView, context: Context) {
+            spot.view = view
+        }
     }
 
     /// Only there to be measured: clicks go to the heading in front.
     private final class Bare: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
     }
 
     private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+        override var canBecomeKey: Bool {
+            false
+        }
+        override var canBecomeMain: Bool {
+            false
+        }
     }
 
     /// Takes the first click though its window never becomes key.
     private final class Host: NSHostingView<AnyView> {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
     }
 }
 
@@ -287,7 +340,8 @@ private struct FolderPeekRow: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hovering ? Palette.hover : .clear))
         .contentShape(Rectangle())
         .background(FolderPeek.Holder(spot: spot))
-        .onHover { hovering = $0
+        .onHover {
+            hovering = $0
             PinPreview.hover($0, tab: tab, in: browser, anchor: spot.view)
         }
         .onTapGesture { FolderPeek.open(tab, in: browser) }
@@ -303,7 +357,9 @@ extension Browser {
     /// group that is open or gone. With the tabs on top it lists too: the
     /// list hangs below the heading.
     func groupPeek(_ id: UUID) -> [Tab] {
-        guard prefs.pinFolderPeek, tabGroups.first(where: { $0.id == id })?.collapsed == true else { return [] }
+        guard prefs.pinFolderPeek, tabGroups.first(where: { $0.id == id })?.collapsed == true else {
+            return []
+        }
         let members = tabs.filter { $0.groupID == id }
         let visible = visibleTabIDs
         let now = Date()

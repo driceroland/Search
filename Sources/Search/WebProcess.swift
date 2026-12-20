@@ -6,21 +6,23 @@ enum WebProcess {
     /// The memory a page's process holds, as "183 MB"; nil when there is no
     /// process to ask, or no number to say.
     @MainActor static func memory(of web: WKWebView) -> String? {
-        guard
-            let pid = id(of: web),
-            let footprint = usage(pid)?.ri_phys_footprint,
-            let bytes = Int64(exactly: footprint),
-            bytes > 0 else { return nil }
+        guard let pid = id(of: web),
+              let footprint = usage(pid)?.ri_phys_footprint,
+              let bytes = Int64(exactly: footprint),
+              bytes > 0 else {
+            return nil
+        }
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
     }
 
     @MainActor static func id(of web: WKWebView) -> pid_t? {
         let key = "_webProcessIdentifier"
-        guard
-            web.responds(to: NSSelectorFromString(key)),
-            let value = web.value(forKey: key) as? Int,
-            let pid = pid_t(exactly: value),
-            pid > 0 else { return nil }
+        guard web.responds(to: NSSelectorFromString(key)),
+              let value = web.value(forKey: key) as? Int,
+              let pid = pid_t(exactly: value),
+              pid > 0 else {
+            return nil
+        }
         return pid
     }
 

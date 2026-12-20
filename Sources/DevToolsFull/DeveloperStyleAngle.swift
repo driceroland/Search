@@ -19,31 +19,45 @@ struct DeveloperAngle: Equatable {
     /// `45deg`, `-1.5rad`, `.25turn`, `100GRAD`; nil for anything else.
     init?(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let unit = Unit.allCases.first(where: { trimmed.hasSuffix($0.rawValue) }) else { return nil }
+        guard let unit = Unit.allCases.first(where: { trimmed.hasSuffix($0.rawValue) }) else {
+            return nil
+        }
         let number = String(trimmed.dropLast(unit.rawValue.count))
         // "grad" ends in "rad": the longer name wins, as it is listed first.
-        guard !number.isEmpty, number.last != "g", let value = Double(number), value.isFinite else { return nil }
+        guard !number.isEmpty, number.last != "g", let value = Double(number), value.isFinite else {
+            return nil
+        }
         self.value = value
         self.unit = unit
     }
 
-    var degrees: Double { Self.degrees(value, from: unit) }
+    var degrees: Double {
+        Self.degrees(value, from: unit)
+    }
 
     static func degrees(_ value: Double, from unit: Unit) -> Double {
         switch unit {
-        case .deg: value
-        case .grad: value * 0.9
-        case .rad: value * 180 / .pi
-        case .turn: value * 360
+        case .deg:
+            value
+        case .grad:
+            value * 0.9
+        case .rad:
+            value * 180 / .pi
+        case .turn:
+            value * 360
         }
     }
 
     static func value(fromDegrees degrees: Double, in unit: Unit) -> Double {
         switch unit {
-        case .deg: degrees
-        case .grad: degrees / 0.9
-        case .rad: degrees * .pi / 180
-        case .turn: degrees / 360
+        case .deg:
+            degrees
+        case .grad:
+            degrees / 0.9
+        case .rad:
+            degrees * .pi / 180
+        case .turn:
+            degrees / 360
         }
     }
 
@@ -57,14 +71,19 @@ struct DeveloperAngle: Equatable {
     func roundedByUnit() -> DeveloperAngle {
         let places: Double
         switch unit {
-        case .deg, .grad: places = 1
-        case .rad: places = 10_000
-        case .turn: places = 100
+        case .deg, .grad:
+            places = 1
+        case .rad:
+            places = 10_000
+        case .turn:
+            places = 100
         }
         return DeveloperAngle(value: (value * places).rounded() / places, unit: unit)
     }
 
-    var css: String { DeveloperStyleEditing.format(value) + unit.rawValue }
+    var css: String {
+        DeveloperStyleEditing.format(value) + unit.rawValue
+    }
 
     /// The dial dragged to `degrees` (0 at twelve o'clock, clockwise), in
     /// this angle's unit, rounded as Chrome rounds it. With Shift the dial
@@ -88,7 +107,9 @@ struct DeveloperAngle: Equatable {
     /// with Shift, written back in its own unit.
     func stepped(up: Bool, shift: Bool) -> DeveloperAngle {
         let delta = (up ? 1.0 : -1.0) * (shift ? 10 : 1)
-        if unit == .deg { return DeveloperAngle(value: value + delta, unit: .deg) }
+        if unit == .deg {
+            return DeveloperAngle(value: value + delta, unit: .deg)
+        }
         let places: Double = unit == .grad ? 100 : 10_000
         let moved = Self.value(fromDegrees: degrees + delta, in: unit)
         return DeveloperAngle(value: (moved * places).rounded() / places, unit: unit)
@@ -98,7 +119,9 @@ struct DeveloperAngle: Equatable {
     /// o'clock, 0..<360, in a y-down view.
     static func degrees(at point: CGPoint, center: CGPoint) -> Double {
         let dx = Double(point.x - center.x), dy = Double(point.y - center.y)
-        guard dx != 0 || dy != 0 else { return 0 }
+        guard dx != 0 || dy != 0 else {
+            return 0
+        }
         return normalized(atan2(dx, -dy) * 180 / .pi)
     }
 
@@ -110,12 +133,15 @@ struct DeveloperAngle: Equatable {
     )
 
     static func matches(in value: String) -> [(range: Range<String.Index>, angle: DeveloperAngle)] {
-        guard let expression = Self.expression else { return [] }
+        guard let expression = Self.expression else {
+            return []
+        }
         let range = NSRange(value.startIndex..., in: value)
         return expression.matches(in: value, range: range).compactMap { match in
-            guard
-                let found = Range(match.range, in: value),
-                let angle = DeveloperAngle(String(value[found])) else { return nil }
+            guard let found = Range(match.range, in: value),
+                  let angle = DeveloperAngle(String(value[found])) else {
+                return nil
+            }
             return (range: found, angle: angle)
         }
     }
@@ -123,7 +149,9 @@ struct DeveloperAngle: Equatable {
     /// The value with its `index`th angle replaced.
     static func replacing(_ index: Int, in value: String, with angle: DeveloperAngle) -> String {
         let found = matches(in: value)
-        guard found.indices.contains(index) else { return value }
+        guard found.indices.contains(index) else {
+            return value
+        }
         return value.replacingCharacters(in: found[index].range, with: angle.css)
     }
 }
@@ -140,7 +168,11 @@ struct DeveloperAngleSwatch: View {
         let found = DeveloperAngle.matches(in: value)
         if found.indices.contains(index) {
             let angle = found[index].angle
-            Button { if onChange != nil { shown = true } } label: {
+            Button {
+                if onChange != nil {
+                    shown = true
+                }
+            } label: {
                 DeveloperAngleClock(degrees: angle.degrees).frame(width: 10, height: 10)
             }
             .buttonStyle(.plain)
@@ -236,7 +268,9 @@ struct DeveloperAngleEditor: View {
     }
 
     private func set(_ new: DeveloperAngle) {
-        guard new != angle else { return }
+        guard new != angle else {
+            return
+        }
         angle = new
         onChange(new)
     }

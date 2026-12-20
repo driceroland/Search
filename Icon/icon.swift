@@ -29,13 +29,17 @@ func svgCommands(_ d: String) -> [(Character, [CGFloat])] {
     var numbers: [CGFloat] = []
     var token = ""
     func flushNumber() {
-        if !token.isEmpty, let v = Double(token) { numbers.append(CGFloat(v)) }
+        if !token.isEmpty, let v = Double(token) {
+            numbers.append(CGFloat(v))
+        }
         token = ""
     }
     for ch in d {
         if "MLHVCZmlhvcz".contains(ch) {
             flushNumber()
-            if let current { out.append((current, numbers)) }
+            if let current {
+                out.append((current, numbers))
+            }
             current = ch
             numbers = []
         } else if ch == " " || ch == "," {
@@ -48,7 +52,9 @@ func svgCommands(_ d: String) -> [(Character, [CGFloat])] {
         }
     }
     flushNumber()
-    if let current { out.append((current, numbers)) }
+    if let current {
+        out.append((current, numbers))
+    }
     return out
 }
 
@@ -68,14 +74,18 @@ func markPath(in plate: NSRect, fraction: CGFloat) -> NSBezierPath {
     var start = NSPoint.zero
     for (c, n) in svgCommands(markData) {
         switch c {
-        case "M": last = NSPoint(x: n[0], y: n[1])
+        case "M":
+            last = NSPoint(x: n[0], y: n[1])
             start = last
             path.move(to: pt(n[0], n[1]))
-        case "L": last = NSPoint(x: n[0], y: n[1])
+        case "L":
+            last = NSPoint(x: n[0], y: n[1])
             path.line(to: pt(n[0], n[1]))
-        case "H": last.x = n[0]
+        case "H":
+            last.x = n[0]
             path.line(to: pt(last.x, last.y))
-        case "V": last.y = n[0]
+        case "V":
+            last.y = n[0]
             path.line(to: pt(last.x, last.y))
         case "C":
             var k = 0
@@ -88,9 +98,11 @@ func markPath(in plate: NSRect, fraction: CGFloat) -> NSBezierPath {
                 last = NSPoint(x: n[k + 4], y: n[k + 5])
                 k += 6
             }
-        case "Z": path.close()
+        case "Z":
+            path.close()
             last = start
-        default: break
+        default:
+            break
         }
     }
     return path
@@ -127,10 +139,11 @@ func draw(_ size: CGFloat) -> NSImage {
 }
 
 func write(_ image: NSImage, to url: URL, pixels: Int) {
-    guard
-        let tiff = image.tiffRepresentation,
-        let rep = NSBitmapImageRep(data: tiff)
-    else { return }
+    guard let tiff = image.tiffRepresentation,
+          let rep = NSBitmapImageRep(data: tiff)
+    else {
+        return
+    }
     // The bitmap is asked for at the pixel size, whatever the screen thinks.
     let sized = NSBitmapImageRep(
         bitmapDataPlanes: nil,
@@ -150,7 +163,9 @@ func write(_ image: NSImage, to url: URL, pixels: Int) {
     NSGraphicsContext.current?.imageInterpolation = .high
     rep.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels))
     NSGraphicsContext.restoreGraphicsState()
-    guard let png = sized.representation(using: .png, properties: [:]) else { return }
+    guard let png = sized.representation(using: .png, properties: [:]) else {
+        return
+    }
     try? png.write(to: url)
 }
 

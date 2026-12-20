@@ -50,31 +50,43 @@ final class RecordingIndicator: ObservableObject {
     /// there are any, or a page is lent to the pill; gone when there are
     /// none. A tab whose page is among them wears a mark in the row.
     func update(_ lines: [RecordingLine], pages: [WKWebView] = []) {
-        if self.lines != lines { self.lines = lines }
+        if self.lines != lines {
+            self.lines = lines
+        }
         let kept = dismissed.filter { id, what in lines.contains { $0.id == id && $0.what == what } }
-        if kept != dismissed { dismissed = kept }
+        if kept != dismissed {
+            dismissed = kept
+        }
         let capturing = Set(pages.map(ObjectIdentifier.init))
         for browser in Browsers.all {
             for tab in browser.tabs {
                 let now = tab.built.map { capturing.contains(ObjectIdentifier($0)) } ?? false
-                if tab.recording != now { tab.recording = now }
+                if tab.recording != now {
+                    tab.recording = now
+                }
             }
         }
         settle()
     }
 
     /// The lines the pill shows now: those not closed with ✕.
-    var shown: [RecordingLine] { lines.filter { dismissed[$0.id] != $0.what } }
+    var shown: [RecordingLine] {
+        lines.filter { dismissed[$0.id] != $0.what }
+    }
 
     /// A line's ✕: the pill stops showing it. The share itself goes on.
     func dismiss(_ id: String) {
-        guard let line = lines.first(where: { $0.id == id && $0.dismissible }) else { return }
+        guard let line = lines.first(where: { $0.id == id && $0.dismissible }) else {
+            return
+        }
         dismissed[id] = line.what
         settle()
     }
 
     /// A line's Stop.
-    func stop(_ id: String) { onStop?(id) }
+    func stop(_ id: String) {
+        onStop?(id)
+    }
 
     // MARK: - lending an offscreen page (phase 2)
 
@@ -82,7 +94,9 @@ final class RecordingIndicator: ObservableObject {
     /// it as seen while it records. Asked again for the same page, nothing
     /// more happens.
     func host(_ web: WKWebView) {
-        guard !hosted.contains(where: { $0.web === web }) else { return }
+        guard !hosted.contains(where: { $0.web === web }) else {
+            return
+        }
         hosted.append((web, web.superview))
         let panel = ownPanel()
         web.removeFromSuperview()
@@ -92,15 +106,21 @@ final class RecordingIndicator: ObservableObject {
 
     /// Given back to where it was, or to nowhere if it had no home.
     func release(_ web: WKWebView) {
-        guard let index = hosted.firstIndex(where: { $0.web === web }) else { return }
+        guard let index = hosted.firstIndex(where: { $0.web === web }) else {
+            return
+        }
         let home = hosted.remove(at: index).home
         web.removeFromSuperview()
-        if let home { home.addSubview(web) }
+        if let home {
+            home.addSubview(web)
+        }
         settle()
     }
 
     /// Whether a page is lent to the pill now, for the bench.
-    func hosts(_ web: WKWebView) -> Bool { hosted.contains { $0.web === web } }
+    func hosts(_ web: WKWebView) -> Bool {
+        hosted.contains { $0.web === web }
+    }
 
     // MARK: - on screen
 
@@ -116,14 +136,22 @@ final class RecordingIndicator: ObservableObject {
         }
         let panel = ownPanel()
         panel.fit()
-        guard !Store.testing else { return }
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        guard !Store.testing else {
+            return
+        }
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
     }
 
-    private func isLent(_ web: WKWebView) -> Bool { panel?.holds(web) == true }
+    private func isLent(_ web: WKWebView) -> Bool {
+        panel?.holds(web) == true
+    }
 
     private func ownPanel() -> PillPanel {
-        if let panel { return panel }
+        if let panel {
+            return panel
+        }
         let made = PillPanel(indicator: self)
         panel = made
         return made
@@ -137,7 +165,9 @@ final class RecordingIndicator: ObservableObject {
         let size = view.fittingSize
         view.frame = NSRect(origin: .zero, size: NSSize(width: max(size.width, 10), height: max(size.height, 10)))
         view.layoutSubtreeIfNeeded()
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return nil
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
     }
@@ -174,15 +204,21 @@ private final class PillPanel: NSPanel {
         contentView = root
     }
 
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        false
+    }
+    override var canBecomeMain: Bool {
+        false
+    }
 
     func lend(_ web: WKWebView) {
         web.frame = lending.bounds
         lending.addSubview(web)
     }
 
-    func holds(_ web: WKWebView) -> Bool { web.superview === lending }
+    func holds(_ web: WKWebView) -> Bool {
+        web.superview === lending
+    }
 
     /// Its size for what it says, at the foot of the screen, centred.
     func fit() {
@@ -192,10 +228,14 @@ private final class PillPanel: NSPanel {
         let area = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = NSRect(x: area.midX - size.width / 2, y: area.minY + 24, width: size.width, height: size.height)
         content.frame = NSRect(origin: .zero, size: size)
-        if isVisible { setFrame(NSRect(origin: self.frame.origin, size: size), display: true) } else { setFrame(
-            frame,
-            display: false
-        ) }
+        if isVisible {
+            setFrame(NSRect(origin: self.frame.origin, size: size), display: true)
+        } else {
+            setFrame(
+                frame,
+                display: false
+            )
+        }
     }
 }
 

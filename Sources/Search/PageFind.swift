@@ -14,19 +14,20 @@ final class PageFind {
         let gliding: Bool
 
         init?(_ value: Any?) {
-            guard
-                let box = value as? [String: Double],
-                let x = box["x"],
-                let y = box["y"],
-                let width = box["width"],
-                let height = box["height"],
-                let offsetX = box["offsetX"],
-                let offsetY = box["offsetY"],
-                let scale = box["scale"],
-                box.values.allSatisfy(\.isFinite),
-                width > 0,
-                height > 0,
-                scale > 0 else { return nil }
+            guard let box = value as? [String: Double],
+                  let x = box["x"],
+                  let y = box["y"],
+                  let width = box["width"],
+                  let height = box["height"],
+                  let offsetX = box["offsetX"],
+                  let offsetY = box["offsetY"],
+                  let scale = box["scale"],
+                  box.values.allSatisfy(\.isFinite),
+                  width > 0,
+                  height > 0,
+                  scale > 0 else {
+                return nil
+            }
             rect = CGRect(x: x, y: y, width: width, height: height)
             viewportOffset = CGPoint(x: offsetX, y: offsetY)
             viewportScale = scale
@@ -68,7 +69,9 @@ final class PageFind {
         steps: Int,
         generation: UInt64
     ) async -> Result {
-        guard generation >= newestGeneration else { return Self.staleResult }
+        guard generation >= newestGeneration else {
+            return Self.staleResult
+        }
         newestGeneration = max(newestGeneration, generation)
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return await clear(on: web, generation: generation)
@@ -87,12 +90,16 @@ final class PageFind {
                     "generation": NSNumber(value: generation),
                 ]
             )
-            guard generation >= newestGeneration else { return Self.staleResult }
+            guard generation >= newestGeneration else {
+                return Self.staleResult
+            }
             guard let result = value as? [String: Any], let status = result["status"] as? String else {
                 return Self.unavailableResult
             }
 
-            if status == "stale" { return Self.staleResult }
+            if status == "stale" {
+                return Self.staleResult
+            }
             // "cut" is a page too big to walk with nothing in the part read,
             // or with nothing found and a frame on screen this world can't
             // read: WebKit's own find looks past where the walk stopped.
@@ -115,7 +122,9 @@ final class PageFind {
                     matchCase: matchCase,
                     forward: steps >= 0
                 )
-                guard generation >= newestGeneration else { return Self.staleResult }
+                guard generation >= newestGeneration else {
+                    return Self.staleResult
+                }
                 return Result(
                     count: nil,
                     index: nil,
@@ -128,10 +137,9 @@ final class PageFind {
                 )
             }
 
-            guard
-                status == "ok",
-                let count = result["count"] as? Int,
-                let index = result["index"] as? Int
+            guard status == "ok",
+                  let count = result["count"] as? Int,
+                  let index = result["index"] as? Int
             else {
                 return Self.unavailableResult
             }
@@ -147,7 +155,9 @@ final class PageFind {
                 indicator: Indicator(result["indicator"])
             )
         } catch {
-            guard generation >= newestGeneration else { return Self.staleResult }
+            guard generation >= newestGeneration else {
+                return Self.staleResult
+            }
             return Self.unavailableResult
         }
     }

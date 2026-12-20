@@ -13,7 +13,9 @@ extension Browser {
     /// native macOS Share sheet, without switching away from the active tab.
     func share(_ tab: Tab? = nil, atPointer: Bool = false) {
         let target = tab ?? active
-        guard let target, target.isWeb, let url = target.address else { return }
+        guard let target, target.isWeb, let url = target.address else {
+            return
+        }
         shareURLs([url], page: target === active ? target.built : nil, atPointer: atPointer)
     }
 
@@ -21,16 +23,19 @@ extension Browser {
     /// macOS Share sheet (#1833).
     func share(_ tabs: [Tab], atPointer: Bool = false) {
         let urls = tabs.compactMap { $0.isWeb ? $0.address : nil }
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else {
+            return
+        }
         shareURLs(urls, page: nil, atPointer: atPointer)
     }
 
     private func shareURLs(_ urls: [URL], page: NSView?, atPointer: Bool) {
-        guard
-            let window = self.window ?? Links.window,
-            let view = (atPointer ? window.contentView : page.flatMap({ $0.window === window ? $0 : nil }) ?? window
-                .contentView)
-        else { return }
+        guard let window = self.window ?? Links.window,
+              let view = (atPointer ? window.contentView : page.flatMap({ $0.window === window ? $0 : nil }) ?? window
+                  .contentView)
+        else {
+            return
+        }
         let inset: CGFloat = 12
         let anchor: NSRect
         if atPointer, window.frame.contains(NSEvent.mouseLocation) {

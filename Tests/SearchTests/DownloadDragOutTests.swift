@@ -49,7 +49,11 @@ final class DownloadDragOutTests: XCTestCase {
         XCTAssertEqual(provider.suggestedName, "report.txt")
         let carried: URL? = try await withCheckedThrowingContinuation { done in
             _ = provider.loadObject(ofClass: URL.self) { url, error in
-                if let error { done.resume(throwing: error) } else { done.resume(returning: url) }
+                if let error {
+                    done.resume(throwing: error)
+                } else {
+                    done.resume(returning: url)
+                }
             }
         }
         XCTAssertEqual(carried?.standardizedFileURL, keep.url.standardizedFileURL)
@@ -151,7 +155,9 @@ final class DownloadDragOutTests: XCTestCase {
         holding.append(info)
         _ = web.draggingEntered(info)
         for _ in 0..<20 {
-            if web.draggingUpdated(info) != [] { break }
+            if web.draggingUpdated(info) != [] {
+                break
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTAssertNotEqual(web.draggingUpdated(info), [], "the page refused the file")
@@ -162,7 +168,9 @@ final class DownloadDragOutTests: XCTestCase {
 
     private func waitFor(_ web: WKWebView, _ body: String) async throws -> Any? {
         for _ in 0..<60 {
-            if let value = try await call(web, body) { return value }
+            if let value = try await call(web, body) {
+                return value
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         return nil
@@ -181,7 +189,9 @@ final class DownloadDragOutTests: XCTestCase {
         private var done = false
 
         func wait() async throws {
-            if done { return }
+            if done {
+                return
+            }
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 
@@ -210,14 +220,30 @@ final class DownloadDragOutTests: XCTestCase {
             self.point = point
         }
 
-        var draggingDestinationWindow: NSWindow? { window }
-        var draggingSourceOperationMask: NSDragOperation { [.copy, .generic, .link] }
-        var draggingLocation: NSPoint { point }
-        var draggedImageLocation: NSPoint { point }
-        var draggedImage: NSImage? { nil }
-        var draggingPasteboard: NSPasteboard { board }
-        var draggingSource: Any? { nil }
-        var draggingSequenceNumber: Int { 4242 }
+        var draggingDestinationWindow: NSWindow? {
+            window
+        }
+        var draggingSourceOperationMask: NSDragOperation {
+            [.copy, .generic, .link]
+        }
+        var draggingLocation: NSPoint {
+            point
+        }
+        var draggedImageLocation: NSPoint {
+            point
+        }
+        var draggedImage: NSImage? {
+            nil
+        }
+        var draggingPasteboard: NSPasteboard {
+            board
+        }
+        var draggingSource: Any? {
+            nil
+        }
+        var draggingSequenceNumber: Int {
+            4242
+        }
         func slideDraggedImage(to screenPoint: NSPoint) {}
         var draggingFormation: NSDraggingFormation = .default
         var animatesToDestination = false
@@ -229,7 +255,9 @@ final class DownloadDragOutTests: XCTestCase {
             searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
             using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
         ) {}
-        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+        var springLoadingHighlight: NSSpringLoadingHighlight {
+            .none
+        }
         func resetSpringLoading() {}
     }
 }

@@ -40,7 +40,9 @@ struct Profile: Codable, Identifiable, Equatable {
     var downloads: String? = nil
 
     static let personalID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1") ?? UUID()
-    var isPersonal: Bool { id == Profile.personalID }
+    var isPersonal: Bool {
+        id == Profile.personalID
+    }
     static let personal = Profile(id: personalID, name: "Personal", home: Space.firstID)
 }
 
@@ -52,16 +54,24 @@ final class Profiles: ObservableObject {
     /// unless moved (see move). The order is profiles.json's own.
     @Published private(set) var list: [Profile]
 
-    private init() { list = Profiles.read() }
+    private init() {
+        list = Profiles.read()
+    }
 
     /// More than one: only then does anything about profiles show.
-    var several: Bool { list.count > 1 }
+    var several: Bool {
+        list.count > 1
+    }
 
-    func profile(_ id: UUID) -> Profile { list.first { $0.id == id } ?? .personal }
+    func profile(_ id: UUID) -> Profile {
+        list.first { $0.id == id } ?? .personal
+    }
 
     // MARK: - the file
 
-    private nonisolated static var file: URL { Store.file("profiles.json") }
+    private nonisolated static var file: URL {
+        Store.file("profiles.json")
+    }
 
     nonisolated static func read() -> [Profile] {
         var saved: [Profile] = []
@@ -76,15 +86,19 @@ final class Profiles: ObservableObject {
                 saved = kept.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
             }
         }
-        let personal = saved.first(where: \.isPersonal).map { Profile(
-            id: Profile.personalID,
-            name: $0.name,
-            home: $0.home
-        ) } ?? .personal
+        let personal = saved.first(where: \.isPersonal).map {
+            Profile(
+                id: Profile.personalID,
+                name: $0.name,
+                home: $0.home
+            )
+        } ?? .personal
         let others = saved.filter { !$0.isPersonal }
         // Where Personal stands in the file is where it was moved to; a file
         // without it (only ever written by hand) has it first.
-        guard let at = saved.firstIndex(where: \.isPersonal) else { return [personal] + others }
+        guard let at = saved.firstIndex(where: \.isPersonal) else {
+            return [personal] + others
+        }
         var list = others
         list.insert(personal, at: min(saved[..<at].filter { !$0.isPersonal }.count, list.count))
         return list
@@ -97,13 +111,17 @@ final class Profiles: ObservableObject {
             try? FileManager.default.removeItem(at: Profiles.file)
             return
         }
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        guard let data = try? JSONEncoder().encode(snapshot) else {
+            return
+        }
         try? FileManager.default.createDirectory(
             at: Profiles.file.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
         Backups.before(replacing: Profiles.file, with: data.count)
-        if (try? data.write(to: Profiles.file, options: .atomic)) != nil { Backups.wrote(Profiles.file, data) }
+        if (try? data.write(to: Profiles.file, options: .atomic)) != nil {
+            Backups.wrote(Profiles.file, data)
+        }
     }
 
     // MARK: - what each holds
@@ -121,26 +139,40 @@ final class Profiles: ObservableObject {
             BrowserProxy.shared.attach(shared, profile: id)
             return shared
         }
-        if let made = stores[id] { return made }
+        if let made = stores[id] {
+            return made
+        }
         let made = WKWebsiteDataStore(forIdentifier: id)
-        if Store.keepsSignIns { Store.followSignIns(made) } else { Store.followCookies(made) }
+        if Store.keepsSignIns {
+            Store.followSignIns(made)
+        } else {
+            Store.followCookies(made)
+        }
         BrowserProxy.shared.attach(made, profile: id)
         stores[id] = made
         return made
     }
 
     /// The profile stores made so far, Personal's aside.
-    static var madeStores: [WKWebsiteDataStore] { Array(stores.values) }
+    static var madeStores: [WKWebsiteDataStore] {
+        Array(stores.values)
+    }
 
     /// The profile whose own store this is, if it is one: Personal's is the
     /// store there always was, any other's is held by identifier. A test
     /// run's Personal store is made by identifier each time it is asked for,
     /// so it is recognised by that too, not by the object alone.
     static func profile(of store: WKWebsiteDataStore) -> UUID? {
-        guard store.isPersistent else { return nil }
+        guard store.isPersistent else {
+            return nil
+        }
         if let id = store.identifier {
-            if Store.testing, !Store.ownContainer, id == Store.probeStore(1) { return Profile.personalID }
-            if let profile = stores.first(where: { $0.value === store })?.key { return profile }
+            if Store.testing, !Store.ownContainer, id == Store.probeStore(1) {
+                return Profile.personalID
+            }
+            if let profile = stores.first(where: { $0.value === store })?.key {
+                return profile
+            }
             return Profiles.shared.list.first { $0.id == id }?.id
         }
         // The default store: there was one before profiles, and it is
@@ -154,7 +186,9 @@ final class Profiles: ObservableObject {
     /// Its history: Personal's in history.json, as always; another's in a
     /// file of its own.
     static func history(_ id: UUID) -> History {
-        if let made = histories[id] { return made }
+        if let made = histories[id] {
+            return made
+        }
         let made = History(file: id == Profile.personalID ? "history.json" : "history-\(id.uuidString).json")
         histories[id] = made
         return made
@@ -162,11 +196,15 @@ final class Profiles: ObservableObject {
 
     /// Quitting: every history made so far, written now.
     static func flushHistories() {
-        for history in histories.values { history.flush() }
+        for history in histories.values {
+            history.flush()
+        }
     }
 
     static func bookmarks(_ id: UUID) -> Bookmarks {
-        if let made = bookmarkLists[id] { return made }
+        if let made = bookmarkLists[id] {
+            return made
+        }
         let made = Bookmarks(file: id == Profile.personalID ? "bookmarks.json" : "bookmarks-\(id.uuidString).json")
         bookmarkLists[id] = made
         return made
@@ -192,14 +230,18 @@ final class Profiles: ObservableObject {
 
     /// A profile's own downloads folder, or nil to go back to Personal's.
     func setDownloads(_ id: UUID, to folder: URL?) {
-        guard id != Profile.personalID, let at = list.firstIndex(where: { $0.id == id }) else { return }
+        guard id != Profile.personalID, let at = list.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         list[at].downloads = folder?.path
         write()
     }
 
     func rename(_ id: UUID, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let at = list.firstIndex(where: { $0.id == id }) else { return }
+        guard !name.isEmpty, let at = list.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         list[at].name = name
         write()
     }
@@ -207,14 +249,18 @@ final class Profiles: ObservableObject {
     /// One place to the left (-1) or right (1), with its spaces: the order
     /// of the space's menu, ⌃1–⌃9 and the swipe with profiles in one window.
     func move(_ id: UUID, by step: Int) {
-        guard let at = list.firstIndex(where: { $0.id == id }), list.indices.contains(at + step) else { return }
+        guard let at = list.firstIndex(where: { $0.id == id }), list.indices.contains(at + step) else {
+            return
+        }
         list.swapAt(at, at + step)
         write()
     }
 
     /// Its home deleted: the space that takes its place.
     func rehome(_ id: UUID, to space: UUID) {
-        guard let at = list.firstIndex(where: { $0.id == id }), list[at].home != space else { return }
+        guard let at = list.firstIndex(where: { $0.id == id }), list[at].home != space else {
+            return
+        }
         list[at].home = space
         write()
     }
@@ -223,16 +269,18 @@ final class Profiles: ObservableObject {
     /// with their tabs and pins, and its cookies, sign-ins, site data,
     /// history and bookmarks are erased from this Mac. Personal stays.
     func delete(_ id: UUID) {
-        guard id != Profile.personalID, list.contains(where: { $0.id == id }) else { return }
+        guard id != Profile.personalID, list.contains(where: { $0.id == id }) else {
+            return
+        }
         // Never left without a window: one of Personal's first, if no other
         // profile has one open.
-        if
-            Browsers.all.contains(where: { $0.profileID == id && $0.isOpen }),
-            !Browsers.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup })
-        {
+        if Browsers.all.contains(where: { $0.profileID == id && $0.isOpen }),
+           !Browsers.all.contains(where: { $0.profileID != id && $0.isOpen && !$0.isPopup }) {
             Browsers.open(profile: Profile.personalID)
         }
-        for browser in Browsers.all where browser.profileID == id { Browsers.discard(browser) }
+        for browser in Browsers.all where browser.profileID == id {
+            Browsers.discard(browser)
+        }
         OneWindow.tidy()
         let all = Spaces.read()
         let gone = all.filter { $0.profileID == id }
@@ -242,12 +290,16 @@ final class Profiles: ObservableObject {
             Pins.forget(space.id)
             Twins.forget(space.id)
             // A space with sign-ins of its own has a store of its own.
-            if space.sharesSignIns != true { Spaces.erase(space.id) }
+            if space.sharesSignIns != true {
+                Spaces.erase(space.id)
+            }
         }
         Pins.forgetShared(of: id)
         // Their tabs and pins as Backups kept them go too.
         Backups.forget(spaces: gone.map(\.id))
-        if #available(macOS 15.4, *) { Extensions.forgetProfile(id) }
+        if #available(macOS 15.4, *) {
+            Extensions.forgetProfile(id)
+        }
         Spaces.eraseStore(Profiles.stores.removeValue(forKey: id), id: id)
         SharedSignIns.forget(profile: id)
         Profiles.histories.removeValue(forKey: id)?.retire()
@@ -267,7 +319,9 @@ final class Profiles: ObservableObject {
     }
 
     /// The spaces a profile holds, for Settings.
-    func spaces(of id: UUID) -> [Space] { Spaces.read(profile: id) }
+    func spaces(of id: UUID) -> [Space] {
+        Spaces.read(profile: id)
+    }
 }
 
 extension Profiles {
@@ -275,7 +329,9 @@ extension Profiles {
     /// as File › Profile would bring it. Nothing past the last (#1437).
     static func go(index: Int, from browser: Browser) {
         let list = shared.list
-        guard shared.several, list.indices.contains(index), list[index].id != browser.profileID else { return }
+        guard shared.several, list.indices.contains(index), list[index].id != browser.profileID else {
+            return
+        }
         Browsers.open(profile: list[index].id)
     }
 
@@ -283,7 +339,9 @@ extension Profiles {
     /// window's, round from the last to the first (#1437).
     static func step(_ step: Int, from browser: Browser) {
         let list = shared.list
-        guard shared.several, let here = list.firstIndex(where: { $0.id == browser.profileID }) else { return }
+        guard shared.several, let here = list.firstIndex(where: { $0.id == browser.profileID }) else {
+            return
+        }
         go(index: (here + step + list.count) % list.count, from: browser)
     }
 }
@@ -329,7 +387,9 @@ struct ProfileBadge: View {
     @ObservedObject var profiles = Profiles.shared
     @State private var hovering = false
 
-    private var name: String { profiles.profile(browser.profileID).name }
+    private var name: String {
+        profiles.profile(browser.profileID).name
+    }
 
     var body: some View {
         Button { ProfileMenu.show(for: browser) } label: {
@@ -362,8 +422,12 @@ struct ProfileBadge: View {
 enum ProfileMenu {
     private final class Action: NSObject {
         let run: () -> Void
-        init(_ run: @escaping () -> Void) { self.run = run }
-        @objc func fire() { run() }
+        init(_ run: @escaping () -> Void) {
+            self.run = run
+        }
+        @objc func fire() {
+            run()
+        }
     }
     private static var actions: [Action] = []
 
@@ -382,13 +446,17 @@ enum ProfileMenu {
         let current = browser.profileID
         for profile in Profiles.shared.list {
             items.append(item(profile.name, checked: profile.id == current) {
-                if profile.id != current { Browsers.open(profile: profile.id) }
+                if profile.id != current {
+                    Browsers.open(profile: profile.id)
+                }
             })
         }
         items.append(.separator())
         items.append(item("New Profile…") { askNew() })
         items.append(item("Manage Profiles…") { [weak browser] in
-            if let browser { manage(in: browser) }
+            if let browser {
+                manage(in: browser)
+            }
         })
         return items
     }
@@ -396,13 +464,17 @@ enum ProfileMenu {
     static func show(for browser: Browser) {
         actions = []
         let menu = NSMenu()
-        for entry in items(for: browser) { menu.addItem(entry) }
+        for entry in items(for: browser) {
+            menu.addItem(entry)
+        }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
     /// Settings › Spaces & Pins, where profiles are ordered, renamed and deleted.
     static func manage(in browser: Browser) {
-        if let open = browser.pageTab(.settings) { browser.settingsQueries.removeValue(forKey: open.id) }
+        if let open = browser.pageTab(.settings) {
+            browser.settingsQueries.removeValue(forKey: open.id)
+        }
         browser.settingsPage = .spaces
         browser.tuning = true
     }
@@ -540,7 +612,9 @@ struct ProfilesSettings: View {
                             Profiles.shared.move(profile.id, by: step)
                         }
                     }
-                    if !current { Pill("Open") { Browsers.open(profile: profile.id) } }
+                    if !current {
+                        Pill("Open") { Browsers.open(profile: profile.id) }
+                    }
                     Pill("Rename…") {
                         Ask
                             .name(

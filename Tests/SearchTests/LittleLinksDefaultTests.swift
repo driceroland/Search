@@ -20,7 +20,9 @@ final class LittleLinksDefaultTests: XCTestCase {
         super.tearDown()
     }
 
-    private var little: Bool? { store.object(forKey: Preferences.littleKey) as? Bool }
+    private var little: Bool? {
+        store.object(forKey: Preferences.littleKey) as? Bool
+    }
 
     func testANewInstallGetsSmallWindows() {
         Preferences.settleLittleLinks(in: store)

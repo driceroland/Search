@@ -15,7 +15,9 @@ struct DeveloperFlameHides: Equatable {
     /// function merge into it.
     var repeating: Set<Int> = []
 
-    var isEmpty: Bool { functions.isEmpty && children.isEmpty && repeating.isEmpty }
+    var isEmpty: Bool {
+        functions.isEmpty && children.isEmpty && repeating.isEmpty
+    }
 
     /// `events` as the flame chart, Call tree and Bottom-up show them with
     /// these hides: the same ids, a hidden record marked `isHidden` with
@@ -23,7 +25,9 @@ struct DeveloperFlameHides: Equatable {
     /// its row among shown ancestors, and its self time including what was
     /// merged into it. Records come parents first, as the profile builds them.
     func apply(to events: [DeveloperPerformanceEvent]) -> [DeveloperPerformanceEvent] {
-        guard !isEmpty else { return events }
+        guard !isEmpty else {
+            return events
+        }
         var hidden = Array(repeating: false, count: events.count)
         /// Under an entry whose children are hidden.
         var collapsed = Array(repeating: false, count: events.count)
@@ -37,15 +41,21 @@ struct DeveloperFlameHides: Equatable {
             if let parent = event.parent, events.indices.contains(parent) {
                 collapsed[id] = collapsed[parent] || children.contains(parent)
                 repeats[id] = repeats[parent]
-                if repeating.contains(parent) { repeats[id].insert(events[parent].activity) }
+                if repeating.contains(parent) {
+                    repeats[id].insert(events[parent].activity)
+                }
             }
             hidden[id] = collapsed[id] || repeats[id].contains(event.activity)
                 || (functions.contains(event.activity) && !revealed.contains(id))
             // The nearest ancestor shown.
             var parent = event.parent
-            while let index = parent, events.indices.contains(index), hidden[index] { parent = events[index].parent }
+            while let index = parent, events.indices.contains(index), hidden[index] {
+                parent = events[index].parent
+            }
             if hidden[id] {
-                if let parent { hasHidden[parent] = true }
+                if let parent {
+                    hasHidden[parent] = true
+                }
             } else {
                 parents[id] = parent
                 rows[id] = parent.map { rows[$0] + 1 } ?? 0
@@ -72,7 +82,9 @@ struct DeveloperFlameHides: Equatable {
             )
         }
         for event in laidOut where !event.isHidden {
-            if let parent = event.parent { laidOut[parent].children.append(event.id) }
+            if let parent = event.parent {
+                laidOut[parent].children.append(event.id)
+            }
         }
         for index in laidOut.indices where !laidOut[index].isHidden {
             let event = laidOut[index]
@@ -93,15 +105,21 @@ struct DeveloperFlameHides: Equatable {
     /// Reset children: the hides under `id` undone, and `id` itself no
     /// longer collapsing what it holds.
     mutating func resetChildren(of id: Int, in events: [DeveloperPerformanceEvent]) {
-        guard events.indices.contains(id) else { return }
+        guard events.indices.contains(id) else {
+            return
+        }
         children.remove(id)
         repeating.remove(id)
         var stack = events[id].children
         while let next = stack.popLast() {
-            guard events.indices.contains(next) else { continue }
+            guard events.indices.contains(next) else {
+                continue
+            }
             children.remove(next)
             repeating.remove(next)
-            if functions.contains(events[next].activity) { revealed.insert(next) }
+            if functions.contains(events[next].activity) {
+                revealed.insert(next)
+            }
             stack.append(contentsOf: events[next].children)
         }
     }

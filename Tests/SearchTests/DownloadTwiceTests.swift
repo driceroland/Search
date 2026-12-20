@@ -36,7 +36,9 @@ final class DownloadTwiceTests: XCTestCase {
 
     func testOneStillComingInIsFound() {
         let first = going(url)
-        guard case let .underWay(found)? = twice(entries: [first]) else { return XCTFail("the one under way is found") }
+        guard case let .underWay(found)? = twice(entries: [first]) else {
+            return XCTFail("the one under way is found")
+        }
         XCTAssertTrue(found === first)
     }
 
@@ -64,7 +66,9 @@ final class DownloadTwiceTests: XCTestCase {
 
     func testAFileDownloadedBeforeAndStillThereIsFound() {
         guard case let .kept(keep)? = twice(kept: [kept(url.absoluteString)])
-        else { return XCTFail("the kept file is found") }
+        else {
+            return XCTFail("the kept file is found")
+        }
         XCTAssertEqual(keep.path, "/Downloads/report.pdf")
     }
 

@@ -21,29 +21,45 @@ enum SourceLanguage: Equatable {
         let path = (URL(string: url)?.path ?? url).lowercased()
         let ext = (path as NSString).pathExtension
         switch ext {
-        case "js", "mjs", "cjs": return .js
-        case "jsx": return .javascript(typescript: false, jsx: true)
-        case "ts", "mts", "cts": return .javascript(typescript: true, jsx: false)
-        case "tsx": return .javascript(typescript: true, jsx: true)
-        case "css": return .css
-        case "json", "map", "webmanifest": return .json
-        case "html", "htm", "xhtml", "svg", "xml": return .html
-        default: break
+        case "js", "mjs", "cjs":
+            return .js
+        case "jsx":
+            return .javascript(typescript: false, jsx: true)
+        case "ts", "mts", "cts":
+            return .javascript(typescript: true, jsx: false)
+        case "tsx":
+            return .javascript(typescript: true, jsx: true)
+        case "css":
+            return .css
+        case "json", "map", "webmanifest":
+            return .json
+        case "html", "htm", "xhtml", "svg", "xml":
+            return .html
+        default:
+            break
         }
         switch type {
-        case "Script": return .js
-        case "Stylesheet": return .css
-        default: break
+        case "Script":
+            return .js
+        case "Stylesheet":
+            return .css
+        default:
+            break
         }
         let head = text.utf16.prefix(512).first { !SourceLexing.isSpace($0) && !SourceLexing.isNewline($0) }
         switch head {
-        case UInt16(ascii: "{"), UInt16(ascii: "["): return .json
-        case UInt16(ascii: "<"): return .html
-        default: return type == "Document" ? .html : .plain
+        case UInt16(ascii: "{"), UInt16(ascii: "["):
+            return .json
+        case UInt16(ascii: "<"):
+            return .html
+        default:
+            return type == "Document" ? .html : .plain
         }
     }
 
-    var canPrettyPrint: Bool { self != .plain }
+    var canPrettyPrint: Bool {
+        self != .plain
+    }
 }
 
 enum SourceTokenKind: UInt8, CaseIterable {
@@ -55,7 +71,9 @@ struct SourceToken: Equatable {
     var start: Int
     var length: Int
     var kind: SourceTokenKind
-    var end: Int { start + length }
+    var end: Int {
+        start + length
+    }
 }
 
 // MARK: Colours
@@ -75,20 +93,34 @@ enum SourceTheme {
         for kind in SourceTokenKind.allCases {
             let (light, dark): (NSColor, NSColor)
             switch kind {
-            case .keyword: (light, dark) = (rgb(185, 0, 99), rgb(191, 103, 255))
-            case .string: (light, dark) = (rgb(179, 38, 30), rgb(254, 141, 89))
-            case .stringSpecial: (light, dark) = (rgb(220, 54, 46), rgb(254, 141, 89))
-            case .number: (light, dark) = (rgb(11, 87, 208), rgb(196, 238, 208))
-            case .atom: (light, dark) = (rgb(6, 46, 111), rgb(196, 238, 208))
-            case .comment: (light, dark) = (rgb(20, 108, 46), rgb(171, 171, 171))
-            case .property: (light, dark) = (rgb(31, 31, 31), rgb(250, 204, 21))
-            case .definition: (light, dark) = (rgb(8, 66, 160), rgb(124, 172, 248))
-            case .type: (light, dark) = (rgb(25, 134, 57), rgb(124, 172, 248))
-            case .variableSpecial: (light, dark) = (rgb(8, 66, 160), rgb(109, 213, 140))
-            case .tag: (light, dark) = (rgb(142, 0, 75), rgb(124, 172, 248))
-            case .attribute: (light, dark) = (rgb(159, 67, 18), rgb(168, 199, 250))
-            case .attributeValue: (light, dark) = (rgb(8, 66, 160), rgb(254, 141, 89))
-            case .meta: (light, dark) = (rgb(143, 143, 143), rgb(143, 143, 143))
+            case .keyword:
+                (light, dark) = (rgb(185, 0, 99), rgb(191, 103, 255))
+            case .string:
+                (light, dark) = (rgb(179, 38, 30), rgb(254, 141, 89))
+            case .stringSpecial:
+                (light, dark) = (rgb(220, 54, 46), rgb(254, 141, 89))
+            case .number:
+                (light, dark) = (rgb(11, 87, 208), rgb(196, 238, 208))
+            case .atom:
+                (light, dark) = (rgb(6, 46, 111), rgb(196, 238, 208))
+            case .comment:
+                (light, dark) = (rgb(20, 108, 46), rgb(171, 171, 171))
+            case .property:
+                (light, dark) = (rgb(31, 31, 31), rgb(250, 204, 21))
+            case .definition:
+                (light, dark) = (rgb(8, 66, 160), rgb(124, 172, 248))
+            case .type:
+                (light, dark) = (rgb(25, 134, 57), rgb(124, 172, 248))
+            case .variableSpecial:
+                (light, dark) = (rgb(8, 66, 160), rgb(109, 213, 140))
+            case .tag:
+                (light, dark) = (rgb(142, 0, 75), rgb(124, 172, 248))
+            case .attribute:
+                (light, dark) = (rgb(159, 67, 18), rgb(168, 199, 250))
+            case .attributeValue:
+                (light, dark) = (rgb(8, 66, 160), rgb(254, 141, 89))
+            case .meta:
+                (light, dark) = (rgb(143, 143, 143), rgb(143, 143, 143))
             }
             map[kind] = dynamic(light, dark)
         }
@@ -126,14 +158,18 @@ enum SourceLexing {
             || (c >= 0x2000 && c <= 0x200A) || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0x1680
     }
 
-    @inline(__always) static func isDigit(_ c: UInt16) -> Bool { c >= 48 && c <= 57 }
+    @inline(__always) static func isDigit(_ c: UInt16) -> Bool {
+        c >= 48 && c <= 57
+    }
 
     @inline(__always) static func isIDStart(_ c: UInt16) -> Bool {
         (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 36 || c == 95
             || (c >= 0x80 && !isSpace(c) && !isNewline(c))
     }
 
-    @inline(__always) static func isIDPart(_ c: UInt16) -> Bool { isIDStart(c) || isDigit(c) }
+    @inline(__always) static func isIDPart(_ c: UInt16) -> Bool {
+        isIDStart(c) || isDigit(c)
+    }
 
     /// Where every line starts, counting line breaks the way NSTextView
     /// does: \n, \r, \r\n, U+2028, U+2029 and U+0085.
@@ -143,7 +179,11 @@ enum SourceLexing {
         var index = 0
         for c in text.utf16 {
             if c == 10 {
-                if previous == 13 { starts[starts.count - 1] = index + 1 } else { starts.append(index + 1) }
+                if previous == 13 {
+                    starts[starts.count - 1] = index + 1
+                } else {
+                    starts.append(index + 1)
+                }
             } else if c == 13 || c == 0x2028 || c == 0x2029 || c == 0x85 {
                 starts.append(index + 1)
             }
@@ -161,15 +201,23 @@ enum SourceLexing {
         var lines = 0
         for c in text.utf16 {
             if c == 10 || c == 13 {
-                if length > 0 { lines += 1 }
-                if length > 500 { long += 1 }
+                if length > 0 {
+                    lines += 1
+                }
+                if length > 500 {
+                    long += 1
+                }
                 length = 0
             } else {
                 length += 1
             }
         }
-        if length > 0 { lines += 1 }
-        if length > 500 { long += 1 }
+        if length > 0 {
+            lines += 1
+        }
+        if length > 500 {
+            long += 1
+        }
         return long > 0 && (lines < 10 || long * 20 >= lines)
     }
 }
@@ -188,7 +236,9 @@ struct JSLexeme {
     /// Line breaks between this and the lexeme before, capped at 2.
     var breaks: UInt8
 
-    var isComment: Bool { kind == .lineComment || kind == .blockComment }
+    var isComment: Bool {
+        kind == .lineComment || kind == .blockComment
+    }
 }
 
 /// Facts about the words that are keywords somewhere, packed by spelling.
@@ -206,13 +256,20 @@ struct JSKeyword: OptionSet {
     /// Up to ten ASCII letters, six bits each.
     @inline(__always) static func pack(_ u: UnsafeBufferPointer<UInt16>, _ start: Int, _ end: Int) -> UInt64? {
         let length = end - start
-        guard length >= 2, length <= 10 else { return nil }
+        guard length >= 2, length <= 10 else {
+            return nil
+        }
         var key: UInt64 = 0
         for i in start..<end {
             let c = u[i]
             let v: UInt64
-            if c >= 97 && c <= 122 { v = UInt64(c - 96) } else if c >= 65 && c <= 90 { v = UInt64(c - 64 + 26) }
-            else { return nil }
+            if c >= 97 && c <= 122 {
+                v = UInt64(c - 96)
+            } else if c >= 65 && c <= 90 {
+                v = UInt64(c - 64 + 26)
+            } else {
+                return nil
+            }
             key = key << 6 | v
         }
         return key
@@ -226,7 +283,9 @@ struct JSKeyword: OptionSet {
     static let table: [UInt64: JSKeyword] = {
         var table = [UInt64: JSKeyword]()
         func add(_ words: String, _ flags: JSKeyword) {
-            for word in words.split(separator: " ") { table[pack(String(word)), default: []].formUnion(flags) }
+            for word in words.split(separator: " ") {
+                table[pack(String(word)), default: []].formUnion(flags)
+            }
         }
         add(
             "break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof new return super switch this throw try typeof var void while with yield let static async await of",
@@ -249,7 +308,9 @@ struct JSKeyword: OptionSet {
     }()
 
     static func lookup(_ u: UnsafeBufferPointer<UInt16>, _ start: Int, _ end: Int) -> JSKeyword {
-        guard let key = pack(u, start, end) else { return [] }
+        guard let key = pack(u, start, end) else {
+            return []
+        }
         return table[key] ?? []
     }
 }
@@ -289,46 +350,65 @@ struct JSLexer {
         return lexer.out
     }
 
-    @inline(__always) private func at(_ k: Int) -> UInt16 { k < end ? u[k] : 0 }
+    @inline(__always) private func at(_ k: Int) -> UInt16 {
+        k < end ? u[k] : 0
+    }
 
     private mutating func emit(_ kind: JSLexeme.Kind, _ start: Int, _ stop: Int) {
         let lexeme = JSLexeme(kind: kind, start: start, end: stop, breaks: breaks)
         out.append(lexeme)
         breaks = 0
-        if !lexeme.isComment { last = lexeme }
+        if !lexeme.isComment {
+            last = lexeme
+        }
     }
 
     private var regexAllowed: Bool {
-        guard let last else { return true }
+        guard let last else {
+            return true
+        }
         switch last.kind {
-        case .identifier, .number, .string, .regex, .privateName, .jsxText: return false
-        case .template: return u[last.end - 1] == UInt16(ascii: "{")
-        case .keyword: return JSKeyword.lookup(u, last.start, last.end).contains(.regexAfter)
-        case .jsxTag, .jsxAttribute: return false
+        case .identifier, .number, .string, .regex, .privateName, .jsxText:
+            return false
+        case .template:
+            return u[last.end - 1] == UInt16(ascii: "{")
+        case .keyword:
+            return JSKeyword.lookup(u, last.start, last.end).contains(.regexAfter)
+        case .jsxTag, .jsxAttribute:
+            return false
         case .punctuator:
             let c = u[last.start]
             let length = last.end - last.start
-            if length == 1 { return c != UInt16(ascii: ")") && c != UInt16(ascii: "]") }
-            if
-                length == 2,
-                (c == UInt16(ascii: "+") || c == UInt16(ascii: "-")),
-                u[last.start + 1] == c { return false }
+            if length == 1 {
+                return c != UInt16(ascii: ")") && c != UInt16(ascii: "]")
+            }
+            if length == 2,
+               (c == UInt16(ascii: "+") || c == UInt16(ascii: "-")),
+               u[last.start + 1] == c {
+                return false
+            }
             return true
-        default: return true
+        default:
+            return true
         }
     }
 
     mutating func run() {
         if i + 1 < end, u[i] == UInt16(ascii: "#"), u[i + 1] == UInt16(ascii: "!") {
             let start = i
-            while i < end, !SourceLexing.isNewline(u[i]) { i += 1 }
+            while i < end, !SourceLexing.isNewline(u[i]) {
+                i += 1
+            }
             emit(.lineComment, start, i)
         }
         while i < end {
             switch mode {
-            case .js: lexJS()
-            case .jsxAttributes: lexJSXAttribute()
-            case .jsxChildren: lexJSXChildren()
+            case .js:
+                lexJS()
+            case .jsxAttributes:
+                lexJSXAttribute()
+            case .jsxChildren:
+                lexJSXChildren()
             }
         }
     }
@@ -337,7 +417,9 @@ struct JSLexer {
         while i < end {
             let c = u[i]
             if SourceLexing.isNewline(c) {
-                if !(c == 10 && i > 0 && u[i - 1] == 13) { breaks = min(breaks + 1, 2) }
+                if !(c == 10 && i > 0 && u[i - 1] == 13) {
+                    breaks = min(breaks + 1, 2)
+                }
                 i += 1
             } else if SourceLexing.isSpace(c) {
                 i += 1
@@ -349,27 +431,37 @@ struct JSLexer {
     }
 
     private mutating func lexJS() {
-        guard skipSpace() else { return }
+        guard skipSpace() else {
+            return
+        }
         let start = i
         let c = u[i]
         let next = at(i + 1)
         let slash = UInt16(ascii: "/")
 
         if c == slash && next == slash {
-            while i < end, !SourceLexing.isNewline(u[i]) { i += 1 }
+            while i < end, !SourceLexing.isNewline(u[i]) {
+                i += 1
+            }
             return emit(.lineComment, start, i)
         }
         if c == slash && next == UInt16(ascii: "*") {
             i += 2
-            while i < end, !(u[i] == UInt16(ascii: "*") && at(i + 1) == slash) { i += 1 }
+            while i < end, !(u[i] == UInt16(ascii: "*") && at(i + 1) == slash) {
+                i += 1
+            }
             i = min(i + 2, end)
             return emit(.blockComment, start, i)
         }
         if SourceLexing.isIDStart(c) || c == UInt16(ascii: "\\") {
             i += 1
-            while i < end, SourceLexing.isIDPart(u[i]) || u[i] == UInt16(ascii: "\\") { i += 1 }
+            while i < end, SourceLexing.isIDPart(u[i]) || u[i] == UInt16(ascii: "\\") {
+                i += 1
+            }
             let afterDot: Bool = {
-                guard let last, last.kind == .punctuator else { return false }
+                guard let last, last.kind == .punctuator else {
+                    return false
+                }
                 let l = u[last.end - 1]
                 return l == UInt16(ascii: ".") && (last.end - last.start == 1 || u[last.start] == UInt16(ascii: "?"))
             }()
@@ -378,7 +470,9 @@ struct JSLexer {
         }
         if c == UInt16(ascii: "#") && SourceLexing.isIDStart(next) {
             i += 1
-            while i < end, SourceLexing.isIDPart(u[i]) { i += 1 }
+            while i < end, SourceLexing.isIDPart(u[i]) {
+                i += 1
+            }
             return emit(.privateName, start, i)
         }
         if SourceLexing.isDigit(c) || (c == UInt16(ascii: ".") && SourceLexing.isDigit(next)) {
@@ -388,11 +482,9 @@ struct JSLexer {
                 let d = u[i]
                 if SourceLexing.isIDPart(d) || d == UInt16(ascii: ".") {
                     i += 1
-                } else if
-                    !hex,
-                    (d == UInt16(ascii: "+") || d == UInt16(ascii: "-")),
-                    (u[i - 1] | 0x20) == UInt16(ascii: "e")
-                {
+                } else if !hex,
+                          (d == UInt16(ascii: "+") || d == UInt16(ascii: "-")),
+                          (u[i - 1] | 0x20) == UInt16(ascii: "e") {
                     i += 1
                 } else {
                     break
@@ -404,13 +496,17 @@ struct JSLexer {
             i += 1
             while i < end {
                 let d = u[i]
-                if d == UInt16(ascii: "\\") { i += 2
+                if d == UInt16(ascii: "\\") {
+                    i += 2
                     continue
                 }
-                if d == c { i += 1
+                if d == c {
+                    i += 1
                     break
                 }
-                if d == 10 || d == 13 { break }
+                if d == 10 || d == 13 {
+                    break
+                }
                 i += 1
             }
             i = min(i, end)
@@ -434,7 +530,8 @@ struct JSLexer {
                 mode = .jsxAttributes
             case .jsxChild?:
                 mode = .jsxChildren
-            default: break
+            default:
+                break
             }
             i += 1
             return emit(.punctuator, start, i)
@@ -443,10 +540,8 @@ struct JSLexer {
             i = stop
             return emit(.regex, start, i)
         }
-        if
-            jsx && c == UInt16(ascii: "<") && regexAllowed &&
-            (SourceLexing.isIDStart(next) || next == UInt16(ascii: ">"))
-        {
+        if jsx && c == UInt16(ascii: "<") && regexAllowed &&
+            (SourceLexing.isIDStart(next) || next == UInt16(ascii: ">")) {
             jsxDepths.append(0)
             return openJSXTag()
         }
@@ -462,10 +557,12 @@ struct JSLexer {
     private mutating func lexTemplate(from start: Int) {
         while i < end {
             let d = u[i]
-            if d == UInt16(ascii: "\\") { i += 2
+            if d == UInt16(ascii: "\\") {
+                i += 2
                 continue
             }
-            if d == UInt16(ascii: "`") { i += 1
+            if d == UInt16(ascii: "`") {
+                i += 1
                 break
             }
             if d == UInt16(ascii: "$") && at(i + 1) == UInt16(ascii: "{") {
@@ -486,14 +583,22 @@ struct JSLexer {
         var inClass = false
         while j < end {
             let d = u[j]
-            if SourceLexing.isNewline(d) { return nil }
-            if d == UInt16(ascii: "\\") { j += 2
+            if SourceLexing.isNewline(d) {
+                return nil
+            }
+            if d == UInt16(ascii: "\\") {
+                j += 2
                 continue
             }
-            if d == UInt16(ascii: "[") { inClass = true } else if d == UInt16(ascii: "]") { inClass = false }
-            else if d == UInt16(ascii: "/") && !inClass {
+            if d == UInt16(ascii: "[") {
+                inClass = true
+            } else if d == UInt16(ascii: "]") {
+                inClass = false
+            } else if d == UInt16(ascii: "/") && !inClass {
                 j += 1
-                while j < end, SourceLexing.isIDPart(u[j]) { j += 1 }
+                while j < end, SourceLexing.isIDPart(u[j]) {
+                    j += 1
+                }
                 return j
             }
             j += 1
@@ -502,37 +607,57 @@ struct JSLexer {
     }
 
     static func punctuatorLength(_ u: UnsafeBufferPointer<UInt16>, _ k: Int, _ end: Int) -> Int {
-        @inline(__always) func at(_ n: Int) -> UInt16 { k + n < end ? u[k + n] : 0 }
+        @inline(__always) func at(_ n: Int) -> UInt16 {
+            k + n < end ? u[k + n] : 0
+        }
         let c = at(0), d = at(1), e = at(2)
         let eq = UInt16(ascii: "=")
         switch c {
         case UInt16(ascii: "."):
             return d == c && e == c ? 3 : 1
         case UInt16(ascii: "?"):
-            if d == UInt16(ascii: ".") && !SourceLexing.isDigit(e) { return 2 }
-            if d == c { return e == eq ? 3 : 2 }
+            if d == UInt16(ascii: ".") && !SourceLexing.isDigit(e) {
+                return 2
+            }
+            if d == c {
+                return e == eq ? 3 : 2
+            }
             return 1
         case UInt16(ascii: "="):
-            if d == UInt16(ascii: ">") { return 2 }
-            if d == eq { return e == eq ? 3 : 2 }
+            if d == UInt16(ascii: ">") {
+                return 2
+            }
+            if d == eq {
+                return e == eq ? 3 : 2
+            }
             return 1
         case UInt16(ascii: "!"):
-            if d == eq { return e == eq ? 3 : 2 }
+            if d == eq {
+                return e == eq ? 3 : 2
+            }
             return 1
         case UInt16(ascii: "<"):
-            if d == c { return e == eq ? 3 : 2 }
+            if d == c {
+                return e == eq ? 3 : 2
+            }
             return d == eq ? 2 : 1
         case UInt16(ascii: ">"):
             if d == c {
-                if e == c { return at(3) == eq ? 4 : 3 }
+                if e == c {
+                    return at(3) == eq ? 4 : 3
+                }
                 return e == eq ? 3 : 2
             }
             return d == eq ? 2 : 1
         case UInt16(ascii: "*"):
-            if d == c { return e == eq ? 3 : 2 }
+            if d == c {
+                return e == eq ? 3 : 2
+            }
             return d == eq ? 2 : 1
         case UInt16(ascii: "&"), UInt16(ascii: "|"):
-            if d == c { return e == eq ? 3 : 2 }
+            if d == c {
+                return e == eq ? 3 : 2
+            }
             return d == eq ? 2 : 1
         case UInt16(ascii: "+"), UInt16(ascii: "-"):
             return d == c || d == eq ? 2 : 1
@@ -540,7 +665,9 @@ struct JSLexer {
             return d == eq ? 2 : 1
         default:
             // A lone surrogate half would split a character; keep pairs whole.
-            if c >= 0xD800 && c <= 0xDBFF && d >= 0xDC00 && d <= 0xDFFF { return 2 }
+            if c >= 0xD800 && c <= 0xDBFF && d >= 0xDC00 && d <= 0xDFFF {
+                return 2
+            }
             return 1
         }
     }
@@ -548,11 +675,12 @@ struct JSLexer {
     // MARK: JSX
 
     private mutating func scanName() {
-        while
-            i < end,
-            SourceLexing
-                .isIDPart(u[i]) || u[i] == UInt16(ascii: "-") || u[i] == UInt16(ascii: ".") || u[i] ==
-                UInt16(ascii: ":") { i += 1 }
+        while i < end,
+              SourceLexing
+                  .isIDPart(u[i]) || u[i] == UInt16(ascii: "-") || u[i] == UInt16(ascii: ".") || u[i] ==
+                  UInt16(ascii: ":") {
+            i += 1
+        }
     }
 
     /// `<name` or the `<>` of a fragment.
@@ -575,13 +703,18 @@ struct JSLexer {
     private mutating func closeJSXTag() -> Bool {
         let start = i
         var j = i + 2
-        while
-            j < end,
-            SourceLexing
-                .isIDPart(u[j]) || u[j] == UInt16(ascii: "-") || u[j] == UInt16(ascii: ".") || u[j] ==
-                UInt16(ascii: ":") { j += 1 }
-        while j < end, SourceLexing.isSpace(u[j]) { j += 1 }
-        guard j < end, u[j] == UInt16(ascii: ">") else { return false }
+        while j < end,
+              SourceLexing
+                  .isIDPart(u[j]) || u[j] == UInt16(ascii: "-") || u[j] == UInt16(ascii: ".") || u[j] ==
+                  UInt16(ascii: ":") {
+            j += 1
+        }
+        while j < end, SourceLexing.isSpace(u[j]) {
+            j += 1
+        }
+        guard j < end, u[j] == UInt16(ascii: ">") else {
+            return false
+        }
         i = j + 1
         emit(.jsxTag, start, i)
         closedJSXElement()
@@ -589,7 +722,8 @@ struct JSLexer {
     }
 
     private mutating func closedJSXElement() {
-        guard !jsxDepths.isEmpty else { mode = .js
+        guard !jsxDepths.isEmpty else {
+            mode = .js
             return
         }
         jsxDepths[jsxDepths.count - 1] -= 1
@@ -602,7 +736,9 @@ struct JSLexer {
     }
 
     private mutating func lexJSXAttribute() {
-        guard skipSpace() else { return }
+        guard skipSpace() else {
+            return
+        }
         let start = i
         let c = u[i]
         if c == UInt16(ascii: "/") && at(i + 1) == UInt16(ascii: ">") {
@@ -624,7 +760,9 @@ struct JSLexer {
         }
         if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") {
             i += 1
-            while i < end, u[i] != c { i += 1 }
+            while i < end, u[i] != c {
+                i += 1
+            }
             i = min(i + 1, end)
             return emit(.string, start, i)
         }
@@ -640,8 +778,12 @@ struct JSLexer {
         let start = i
         let c = u[i]
         if c == UInt16(ascii: "<") {
-            if at(i + 1) == UInt16(ascii: "/"), closeJSXTag() { return }
-            if SourceLexing.isIDStart(at(i + 1)) || at(i + 1) == UInt16(ascii: ">") { return openJSXTag() }
+            if at(i + 1) == UInt16(ascii: "/"), closeJSXTag() {
+                return
+            }
+            if SourceLexing.isIDStart(at(i + 1)) || at(i + 1) == UInt16(ascii: ">") {
+                return openJSXTag()
+            }
         }
         if c == UInt16(ascii: "{") {
             i += 1
@@ -650,7 +792,9 @@ struct JSLexer {
             return emit(.punctuator, start, i)
         }
         i += 1
-        while i < end, u[i] != UInt16(ascii: "<"), u[i] != UInt16(ascii: "{") { i += 1 }
+        while i < end, u[i] != UInt16(ascii: "<"), u[i] != UInt16(ascii: "{") {
+            i += 1
+        }
         emit(.jsxText, start, i)
     }
 }
@@ -663,7 +807,8 @@ enum SourceHighlighter {
         return units.withUnsafeBufferPointer { u in
             var tokens = [SourceToken]()
             switch language {
-            case let .javascript(typescript, jsx): javascript(
+            case let .javascript(typescript, jsx):
+                javascript(
                     u,
                     0,
                     u.count,
@@ -672,10 +817,14 @@ enum SourceHighlighter {
                     json: false,
                     into: &tokens
                 )
-            case .json: javascript(u, 0, u.count, typescript: false, jsx: false, json: true, into: &tokens)
-            case .css: css(u, 0, u.count, into: &tokens)
-            case .html: html(u, into: &tokens)
-            case .plain: break
+            case .json:
+                javascript(u, 0, u.count, typescript: false, jsx: false, json: true, into: &tokens)
+            case .css:
+                css(u, 0, u.count, into: &tokens)
+            case .html:
+                html(u, into: &tokens)
+            case .plain:
+                break
             }
             return tokens
         }
@@ -696,12 +845,16 @@ enum SourceHighlighter {
         tokens.reserveCapacity(tokens.count + lexemes.count / 2)
 
         func punct(_ lexeme: JSLexeme?, _ text: String) -> Bool {
-            guard
-                let lexeme,
-                lexeme.kind == .punctuator,
-                lexeme.end - lexeme.start == text.utf16.count else { return false }
+            guard let lexeme,
+                  lexeme.kind == .punctuator,
+                  lexeme.end - lexeme.start == text.utf16.count else {
+                return false
+            }
             var k = lexeme.start
-            for c in text.utf16 { if u[k] != c { return false }
+            for c in text.utf16 {
+                if u[k] != c {
+                    return false
+                }
                 k += 1
             }
             return true
@@ -710,7 +863,9 @@ enum SourceHighlighter {
         // The lexemes that aren't comments, in order, as indices into lexemes.
         var significant = [Int]()
         significant.reserveCapacity(lexemes.count)
-        for (index, lexeme) in lexemes.enumerated() where !lexeme.isComment { significant.append(index) }
+        for (index, lexeme) in lexemes.enumerated() where !lexeme.isComment {
+            significant.append(index)
+        }
 
         var s = 0
         for (index, lexeme) in lexemes.enumerated() {
@@ -718,17 +873,17 @@ enum SourceHighlighter {
                 tokens.append(SourceToken(start: lexeme.start, length: lexeme.end - lexeme.start, kind: .comment))
                 continue
             }
-            while s < significant.count, significant[s] < index { s += 1 }
+            while s < significant.count, significant[s] < index {
+                s += 1
+            }
             let previous = s > 0 ? lexemes[significant[s - 1]] : nil
             let next = s + 1 < significant.count ? lexemes[significant[s + 1]] : nil
             let kind: SourceTokenKind?
             switch lexeme.kind {
             case .keyword:
                 let word = JSKeyword.lookup(u, lexeme.start, lexeme.end)
-                if
-                    punct(next, ":") && (punct(previous, "{") || punct(previous, ",")) && !word
-                        .contains(.atom) && !(lexeme.end - lexeme.start == 7 && u[lexeme.start] == UInt16(ascii: "d"))
-                {
+                if punct(next, ":") && (punct(previous, "{") || punct(previous, ",")) && !word
+                    .contains(.atom) && !(lexeme.end - lexeme.start == 7 && u[lexeme.start] == UInt16(ascii: "d")) {
                     kind = .property
                 } else if word.contains(.atom) {
                     kind = .atom
@@ -746,14 +901,20 @@ enum SourceHighlighter {
                     kind = .property
                 } else if let previous, previous.kind == .keyword {
                     let word = JSKeyword.lookup(u, previous.start, previous.end)
-                    if word.contains(.declares) { kind = .definition }
-                    else if typescript && word.contains(.declaresType) { kind = .type } else { kind = nil }
+                    if word.contains(.declares) {
+                        kind = .definition
+                    } else if typescript && word.contains(.declaresType) {
+                        kind = .type
+                    } else {
+                        kind = nil
+                    }
                 } else if punct(next, ":") && (punct(previous, "{") || punct(previous, ",")) {
                     kind = .property
                 } else {
                     kind = nil
                 }
-            case .privateName: kind = .property
+            case .privateName:
+                kind = .property
             case .string:
                 if json && punct(next, ":") {
                     kind = .property
@@ -762,12 +923,18 @@ enum SourceHighlighter {
                 } else {
                     kind = .string
                 }
-            case .template: kind = .string
-            case .regex: kind = .stringSpecial
-            case .number: kind = .number
-            case .jsxTag: kind = .tag
-            case .jsxAttribute: kind = .attribute
-            default: kind = nil
+            case .template:
+                kind = .string
+            case .regex:
+                kind = .stringSpecial
+            case .number:
+                kind = .number
+            case .jsxTag:
+                kind = .tag
+            case .jsxAttribute:
+                kind = .attribute
+            default:
+                kind = nil
             }
             if let kind {
                 tokens.append(SourceToken(start: lexeme.start, length: lexeme.end - lexeme.start, kind: kind))
@@ -780,7 +947,9 @@ enum SourceHighlighter {
     static func css(_ u: UnsafeBufferPointer<UInt16>, _ start: Int, _ end: Int, into tokens: inout [SourceToken]) {
         var i = start
         var depth = 0
-        @inline(__always) func at(_ k: Int) -> UInt16 { k < end ? u[k] : 0 }
+        @inline(__always) func at(_ k: Int) -> UInt16 {
+            k < end ? u[k] : 0
+        }
 
         while i < end {
             // The statement from here: up to `{`, `;` or `}` at the top level.
@@ -791,7 +960,9 @@ enum SourceHighlighter {
                 let c = u[j]
                 if c == UInt16(ascii: "/") && at(j + 1) == UInt16(ascii: "*") {
                     j += 2
-                    while j < end, !(u[j] == UInt16(ascii: "*") && at(j + 1) == UInt16(ascii: "/")) { j += 1 }
+                    while j < end, !(u[j] == UInt16(ascii: "*") && at(j + 1) == UInt16(ascii: "/")) {
+                        j += 1
+                    }
                     j = min(j + 2, end)
                     continue
                 }
@@ -799,11 +970,14 @@ enum SourceHighlighter {
                     j = cssStringEnd(u, j, end)
                     continue
                 }
-                if c == UInt16(ascii: "(") { parens += 1 }
-                else if c == UInt16(ascii: ")") { parens = max(0, parens - 1) } else if
-                    parens == 0,
-                    c == UInt16(ascii: "{") || c == UInt16(ascii: ";") || c == UInt16(ascii: "}")
-                {
+                if c == UInt16(ascii: "(") {
+                    parens += 1
+                } else if c == UInt16(ascii: ")") {
+                    parens = max(0, parens - 1)
+                } else if parens == 0,
+                          c == UInt16(ascii: "{") || c ==
+                          UInt16(ascii: ";") || c ==
+                          UInt16(ascii: "}") {
                     terminator = c
                     break
                 }
@@ -812,15 +986,20 @@ enum SourceHighlighter {
             let first = firstSignificant(u, i, j)
             let atRule = first < j && u[first] == UInt16(ascii: "@")
             if terminator == UInt16(ascii: "{") {
-                if atRule { cssValue(u, i, j, prelude: true, into: &tokens) }
-                else { cssSelector(u, i, j, into: &tokens) }
+                if atRule {
+                    cssValue(u, i, j, prelude: true, into: &tokens)
+                } else {
+                    cssSelector(u, i, j, into: &tokens)
+                }
                 depth += 1
             } else if depth == 0 && !atRule {
                 cssSelector(u, i, j, into: &tokens)
             } else {
                 cssDeclaration(u, i, j, atRule: atRule, into: &tokens)
             }
-            if terminator == UInt16(ascii: "}") { depth = max(0, depth - 1) }
+            if terminator == UInt16(ascii: "}") {
+                depth = max(0, depth - 1)
+            }
             i = j + 1
         }
     }
@@ -830,11 +1009,16 @@ enum SourceHighlighter {
         var j = k + 1
         while j < end {
             let c = u[j]
-            if c == UInt16(ascii: "\\") { j += 2
+            if c == UInt16(ascii: "\\") {
+                j += 2
                 continue
             }
-            if c == quote { return j + 1 }
-            if c == 10 { return j }
+            if c == quote {
+                return j + 1
+            }
+            if c == 10 {
+                return j
+            }
             j += 1
         }
         return end
@@ -844,12 +1028,15 @@ enum SourceHighlighter {
         var k = start
         while k < end {
             let c = u[k]
-            if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) { k += 1
+            if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) {
+                k += 1
                 continue
             }
             if c == UInt16(ascii: "/") && k + 1 < end && u[k + 1] == UInt16(ascii: "*") {
                 k += 2
-                while k + 1 < end, !(u[k] == UInt16(ascii: "*") && u[k + 1] == UInt16(ascii: "/")) { k += 1 }
+                while k + 1 < end, !(u[k] == UInt16(ascii: "*") && u[k + 1] == UInt16(ascii: "/")) {
+                    k += 1
+                }
                 k += 2
                 continue
             }
@@ -873,7 +1060,9 @@ enum SourceHighlighter {
         let c = u[k]
         if c == UInt16(ascii: "/") && k + 1 < end && u[k + 1] == UInt16(ascii: "*") {
             var j = k + 2
-            while j + 1 < end, !(u[j] == UInt16(ascii: "*") && u[j + 1] == UInt16(ascii: "/")) { j += 1 }
+            while j + 1 < end, !(u[j] == UInt16(ascii: "*") && u[j + 1] == UInt16(ascii: "/")) {
+                j += 1
+            }
             j = min(j + 2, end)
             tokens.append(SourceToken(start: k, length: j - k, kind: .comment))
             return j
@@ -895,35 +1084,48 @@ enum SourceHighlighter {
         var k = start
         var inAttribute = false
         while k < end {
-            if let j = cssCommon(u, k, end, into: &tokens) { k = j
+            if let j = cssCommon(u, k, end, into: &tokens) {
+                k = j
                 continue
             }
             let c = u[k]
             let s = k
-            if c == UInt16(ascii: "[") { inAttribute = true
+            if c == UInt16(ascii: "[") {
+                inAttribute = true
                 k += 1
                 continue
             }
-            if c == UInt16(ascii: "]") { inAttribute = false
+            if c == UInt16(ascii: "]") {
+                inAttribute = false
                 k += 1
                 continue
             }
             if c == UInt16(ascii: ".") || c == UInt16(ascii: "#") || c == UInt16(ascii: ":") {
                 k += 1
-                if c == UInt16(ascii: ":") && k < end && u[k] == c { k += 1 }
-                guard k < end, isCSSName(u[k]) else { continue }
-                while k < end, isCSSName(u[k]) { k += 1 }
+                if c == UInt16(ascii: ":") && k < end && u[k] == c {
+                    k += 1
+                }
+                guard k < end, isCSSName(u[k]) else {
+                    continue
+                }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 let kind: SourceTokenKind = c == UInt16(ascii: ".") ? .type : c == UInt16(ascii: "#") ? .definition :
                     .variableSpecial
                 tokens.append(SourceToken(start: s, length: k - s, kind: kind))
                 continue
             }
             if isCSSName(c) && !SourceLexing.isDigit(c) {
-                while k < end, isCSSName(u[k]) { k += 1 }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 tokens.append(SourceToken(start: s, length: k - s, kind: inAttribute ? .attribute : .tag))
                 continue
             }
-            if c == UInt16(ascii: "*") { tokens.append(SourceToken(start: s, length: 1, kind: .tag)) }
+            if c == UInt16(ascii: "*") {
+                tokens.append(SourceToken(start: s, length: 1, kind: .tag))
+            }
             k += 1
         }
     }
@@ -935,29 +1137,39 @@ enum SourceHighlighter {
         atRule: Bool,
         into tokens: inout [SourceToken]
     ) {
-        if atRule { return cssValue(u, start, end, prelude: true, into: &tokens) }
+        if atRule {
+            return cssValue(u, start, end, prelude: true, into: &tokens)
+        }
         var k = start
         while k < end {
-            if let j = cssCommon(u, k, end, into: &tokens) { k = j
+            if let j = cssCommon(u, k, end, into: &tokens) {
+                k = j
                 continue
             }
             let c = u[k]
             if isCSSName(c) {
                 let s = k
-                while k < end, isCSSName(u[k]) { k += 1 }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 tokens.append(SourceToken(start: s, length: k - s, kind: .property))
                 break
             }
-            if c == UInt16(ascii: ":") { break }
+            if c == UInt16(ascii: ":") {
+                break
+            }
             k += 1
         }
         while k < end, u[k] != UInt16(ascii: ":") {
-            if let j = cssCommon(u, k, end, into: &tokens) { k = j
+            if let j = cssCommon(u, k, end, into: &tokens) {
+                k = j
                 continue
             }
             k += 1
         }
-        if k < end { cssValue(u, k + 1, end, prelude: false, into: &tokens) }
+        if k < end {
+            cssValue(u, k + 1, end, prelude: false, into: &tokens)
+        }
     }
 
     private static func cssValue(
@@ -969,7 +1181,8 @@ enum SourceHighlighter {
     ) {
         var k = start
         while k < end {
-            if let j = cssCommon(u, k, end, into: &tokens) { k = j
+            if let j = cssCommon(u, k, end, into: &tokens) {
+                k = j
                 continue
             }
             let c = u[k]
@@ -977,50 +1190,64 @@ enum SourceHighlighter {
             let next: UInt16 = k + 1 < end ? u[k + 1] : 0
             if c == UInt16(ascii: "@") || c == UInt16(ascii: "!") {
                 k += 1
-                while k < end, SourceLexing.isSpace(u[k]) { k += 1 }
-                while k < end, isCSSName(u[k]) { k += 1 }
+                while k < end, SourceLexing.isSpace(u[k]) {
+                    k += 1
+                }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 tokens.append(SourceToken(start: s, length: k - s, kind: .keyword))
                 continue
             }
             if c == UInt16(ascii: "#") && isCSSName(next) {
                 k += 1
-                while k < end, isCSSName(u[k]) { k += 1 }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 tokens.append(SourceToken(start: s, length: k - s, kind: .atom))
                 continue
             }
-            if
-                SourceLexing
-                    .isDigit(c) ||
-                    ((c == UInt16(ascii: ".") || c == UInt16(ascii: "-") || c == UInt16(ascii: "+")) && SourceLexing
-                        .isDigit(next))
-                    || (c == UInt16(ascii: "-") && next == UInt16(ascii: "."))
-            {
+            if SourceLexing
+                .isDigit(c) ||
+                ((c == UInt16(ascii: ".") || c == UInt16(ascii: "-") || c == UInt16(ascii: "+")) && SourceLexing
+                    .isDigit(next))
+                || (c == UInt16(ascii: "-") && next == UInt16(ascii: ".")) {
                 k += 1
-                while k < end, SourceLexing.isDigit(u[k]) || u[k] == UInt16(ascii: ".") { k += 1 }
+                while k < end, SourceLexing.isDigit(u[k]) || u[k] == UInt16(ascii: ".") {
+                    k += 1
+                }
                 if k < end, (u[k] | 0x20) == UInt16(ascii: "e"), k + 1 < end, SourceLexing.isDigit(u[k + 1]) {
                     k += 1
-                    while k < end, SourceLexing.isDigit(u[k]) { k += 1 }
+                    while k < end, SourceLexing.isDigit(u[k]) {
+                        k += 1
+                    }
                 }
-                while k < end, SourceLexing.isIDStart(u[k]) || u[k] == UInt16(ascii: "%") { k += 1 }
+                while k < end, SourceLexing.isIDStart(u[k]) || u[k] == UInt16(ascii: "%") {
+                    k += 1
+                }
                 tokens.append(SourceToken(start: s, length: k - s, kind: .number))
                 continue
             }
             if isCSSName(c) {
-                while k < end, isCSSName(u[k]) { k += 1 }
+                while k < end, isCSSName(u[k]) {
+                    k += 1
+                }
                 let length = k - s
                 if k < end && u[k] == UInt16(ascii: "(") {
                     // url(…) unquoted reads as a string, as in Chrome.
-                    if
-                        length == 3,
-                        (u[s] | 0x20) == UInt16(ascii: "u"),
-                        (u[s + 1] | 0x20) == UInt16(ascii: "r"),
-                        (u[s + 2] | 0x20) == UInt16(ascii: "l")
-                    {
+                    if length == 3,
+                       (u[s] | 0x20) == UInt16(ascii: "u"),
+                       (u[s + 1] | 0x20) == UInt16(ascii: "r"),
+                       (u[s + 2] | 0x20) == UInt16(ascii: "l") {
                         var j = k + 1
-                        while j < end, SourceLexing.isSpace(u[j]) { j += 1 }
+                        while j < end, SourceLexing.isSpace(u[j]) {
+                            j += 1
+                        }
                         if j < end, u[j] != UInt16(ascii: "\""), u[j] != UInt16(ascii: "'") {
                             var close = j
-                            while close < end, u[close] != UInt16(ascii: ")") { close += 1 }
+                            while close < end, u[close] != UInt16(ascii: ")") {
+                                close += 1
+                            }
                             tokens.append(SourceToken(start: j, length: close - j, kind: .string))
                             k = close
                         }
@@ -1029,7 +1256,9 @@ enum SourceHighlighter {
                 }
                 if prelude {
                     var j = k
-                    while j < end, SourceLexing.isSpace(u[j]) { j += 1 }
+                    while j < end, SourceLexing.isSpace(u[j]) {
+                        j += 1
+                    }
                     let isFeature = j < end && u[j] == UInt16(ascii: ":")
                     tokens.append(SourceToken(start: s, length: length, kind: isFeature ? .property : .atom))
                 } else {
@@ -1046,37 +1275,45 @@ enum SourceHighlighter {
     static func html(_ u: UnsafeBufferPointer<UInt16>, into tokens: inout [SourceToken]) {
         let end = u.count
         var k = 0
-        @inline(__always) func at(_ n: Int) -> UInt16 { n < end ? u[n] : 0 }
+        @inline(__always) func at(_ n: Int) -> UInt16 {
+            n < end ? u[n] : 0
+        }
         while k < end {
-            guard u[k] == UInt16(ascii: "<") else { k += 1
+            guard u[k] == UInt16(ascii: "<") else {
+                k += 1
                 continue
             }
             let s = k
             if at(k + 1) == UInt16(ascii: "!") && at(k + 2) == UInt16(ascii: "-") && at(k + 3) == UInt16(ascii: "-") {
                 k += 4
-                while
-                    k < end,
-                    !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) ==
-                        UInt16(ascii: ">")) { k += 1 }
+                while k < end,
+                      !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) ==
+                          UInt16(ascii: ">")) {
+                    k += 1
+                }
                 k = min(k + 3, end)
                 tokens.append(SourceToken(start: s, length: k - s, kind: .comment))
                 continue
             }
             if at(k + 1) == UInt16(ascii: "!") || at(k + 1) == UInt16(ascii: "?") {
-                while k < end, u[k] != UInt16(ascii: ">") { k += 1 }
+                while k < end, u[k] != UInt16(ascii: ">") {
+                    k += 1
+                }
                 k = min(k + 1, end)
                 tokens.append(SourceToken(start: s, length: k - s, kind: .meta))
                 continue
             }
             let closing = at(k + 1) == UInt16(ascii: "/")
             let nameStart = closing ? k + 2 : k + 1
-            guard SourceLexing.isIDStart(at(nameStart)) else { k += 1
+            guard SourceLexing.isIDStart(at(nameStart)) else {
+                k += 1
                 continue
             }
             var n = nameStart
-            while
-                n < end,
-                SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") { n += 1 }
+            while n < end,
+                  SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") {
+                n += 1
+            }
             let name = String(decoding: UnsafeBufferPointer(rebasing: u[nameStart..<n]), as: UTF16.self).lowercased()
             tokens.append(SourceToken(start: s, length: n - s, kind: .tag))
             k = n
@@ -1091,25 +1328,33 @@ enum SourceHighlighter {
                     k += length
                     break
                 }
-                if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) || c == UInt16(ascii: "/") { k += 1
+                if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) || c == UInt16(ascii: "/") {
+                    k += 1
                     continue
                 }
                 if c == UInt16(ascii: "=") {
                     k += 1
-                    while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) { k += 1 }
-                    guard k < end else { break }
+                    while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) {
+                        k += 1
+                    }
+                    guard k < end else {
+                        break
+                    }
                     let v = k
                     let quote = u[k]
                     if quote == UInt16(ascii: "\"") || quote == UInt16(ascii: "'") {
                         k += 1
-                        while k < end, u[k] != quote { k += 1 }
+                        while k < end, u[k] != quote {
+                            k += 1
+                        }
                         k = min(k + 1, end)
                     } else {
-                        while
-                            k < end,
-                            !SourceLexing.isSpace(u[k]),
-                            !SourceLexing.isNewline(u[k]),
-                            u[k] != UInt16(ascii: ">") { k += 1 }
+                        while k < end,
+                              !SourceLexing.isSpace(u[k]),
+                              !SourceLexing.isNewline(u[k]),
+                              u[k] != UInt16(ascii: ">") {
+                            k += 1
+                        }
                     }
                     tokens.append(SourceToken(start: v, length: k - v, kind: .attributeValue))
                     if lastAttribute == "type" {
@@ -1119,27 +1364,33 @@ enum SourceHighlighter {
                     continue
                 }
                 let a = k
-                while
-                    k < end,
-                    !SourceLexing.isSpace(u[k]),
-                    !SourceLexing.isNewline(u[k]),
-                    u[k] != UInt16(ascii: "="),
-                    u[k] != UInt16(ascii: ">"),
-                    u[k] != UInt16(ascii: "/") { k += 1 }
-                if k == a { k += 1
+                while k < end,
+                      !SourceLexing.isSpace(u[k]),
+                      !SourceLexing.isNewline(u[k]),
+                      u[k] != UInt16(ascii: "="),
+                      u[k] != UInt16(ascii: ">"),
+                      u[k] != UInt16(ascii: "/") {
+                    k += 1
+                }
+                if k == a {
+                    k += 1
                     continue
                 }
                 tokens.append(SourceToken(start: a, length: k - a, kind: .attribute))
                 lastAttribute = String(decoding: UnsafeBufferPointer(rebasing: u[a..<k]), as: UTF16.self).lowercased()
             }
-            guard !closing, name == "script" || name == "style" else { continue }
+            guard !closing, name == "script" || name == "style" else {
+                continue
+            }
             let bodyEnd = rawTextEnd(u, from: k, name: name)
             if name == "style" {
                 css(u, k, bodyEnd, into: &tokens)
             } else if let kind = HTMLScriptKind(type: scriptType) {
                 switch kind {
-                case .javascript: javascript(u, k, bodyEnd, typescript: false, jsx: false, json: false, into: &tokens)
-                case .json: javascript(u, k, bodyEnd, typescript: false, jsx: false, json: true, into: &tokens)
+                case .javascript:
+                    javascript(u, k, bodyEnd, typescript: false, jsx: false, json: false, into: &tokens)
+                case .json:
+                    javascript(u, k, bodyEnd, typescript: false, jsx: false, json: true, into: &tokens)
                 }
             }
             k = bodyEnd
@@ -1154,10 +1405,13 @@ enum SourceHighlighter {
         while j + 1 + target.count < end {
             if u[j] == UInt16(ascii: "<"), u[j + 1] == UInt16(ascii: "/") {
                 var matches = true
-                for (offset, c) in target.enumerated() where (u[j + 2 + offset] | 0x20) != c { matches = false
+                for (offset, c) in target.enumerated() where (u[j + 2 + offset] | 0x20) != c {
+                    matches = false
                     break
                 }
-                if matches { return j }
+                if matches {
+                    return j
+                }
             }
             j += 1
         }
@@ -1169,14 +1423,14 @@ enum HTMLScriptKind {
     case javascript, json
 
     init?(type: String?) {
-        guard let type, !type.isEmpty else { self = .javascript
+        guard let type, !type.isEmpty else {
+            self = .javascript
             return
         }
-        if type.contains("json") { self = .json }
-        else if
-            type.contains("javascript") || type.contains("ecmascript") || type == "module" || type
-                .contains("jsx") || type.contains("babel")
-        {
+        if type.contains("json") {
+            self = .json
+        } else if type.contains("javascript") || type.contains("ecmascript") || type == "module" || type
+            .contains("jsx") || type.contains("babel") {
             self = .javascript
         } else {
             return nil
@@ -1186,5 +1440,7 @@ enum HTMLScriptKind {
 
 fileprivate extension UInt16 {
     /// A code unit for an ASCII character, as UInt8(ascii:) is for bytes.
-    @inline(__always) init(ascii scalar: Unicode.Scalar) { self = UInt16(truncatingIfNeeded: scalar.value) }
+    @inline(__always) init(ascii scalar: Unicode.Scalar) {
+        self = UInt16(truncatingIfNeeded: scalar.value)
+    }
 }

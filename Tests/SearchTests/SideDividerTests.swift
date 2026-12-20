@@ -21,7 +21,9 @@ final class SideDividerTests: XCTestCase {
 
     override func tearDown() async throws {
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restorePreferences?()
@@ -77,10 +79,18 @@ final class SideDividerTests: XCTestCase {
     ) async throws -> [Int] {
         let browser = makeBrowser(marks: marks, groups: groups, folder: folder)
         let tabs = browser.tabs
-        for tab in tabs.prefix(squares) { browser.pin(tab) }
-        for tab in tabs.dropFirst(squares).prefix(rows) { browser.pin(tab, listed: true) }
-        if groups { _ = browser.addTabGroup(containing: tabs[4]) }
-        if folder { _ = browser.newPinFolder(rename: false) }
+        for tab in tabs.prefix(squares) {
+            browser.pin(tab)
+        }
+        for tab in tabs.dropFirst(squares).prefix(rows) {
+            browser.pin(tab, listed: true)
+        }
+        if groups {
+            _ = browser.addTabGroup(containing: tabs[4])
+        }
+        if folder {
+            _ = browser.newPinFolder(rename: false)
+        }
         browser.select(tabs[5])
         let width = browser.prefs.columnWidth
         let host = NSHostingView(rootView: SideBar(browser: browser, prefs: browser.prefs))
@@ -97,10 +107,18 @@ final class SideDividerTests: XCTestCase {
                 .write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
         }
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            for group in browser.tabGroups { browser.removeTabGroup(group.id) }
-            for folder in browser.pinFolders { browser.deletePinFolder(folder.id) }
-            for root in browser.bookmarks.roots { browser.bookmarks.remove(root.id) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
+            for group in browser.tabGroups {
+                browser.removeTabGroup(group.id)
+            }
+            for folder in browser.pinFolders {
+                browser.deletePinFolder(folder.id)
+            }
+            for root in browser.bookmarks.roots {
+                browser.bookmarks.remove(root.id)
+            }
         }
         return Self.thinLines(rep)
     }
@@ -129,20 +147,29 @@ final class SideDividerTests: XCTestCase {
             for x in stride(from: from, to: to, by: 2) {
                 let p = px(x, y)
                 total += 1
-                if zip(p, margin).contains(where: { abs($0 - $1) > 0.012 }) { off += 1 }
-                if !zip(p, first).contains(where: { abs($0 - $1) > 0.02 }) { same += 1 }
+                if zip(p, margin).contains(where: { abs($0 - $1) > 0.012 }) {
+                    off += 1
+                }
+                if !zip(p, first).contains(where: { abs($0 - $1) > 0.02 }) {
+                    same += 1
+                }
             }
             lineRows.append(off * 10 >= total * 9 && same * 10 >= total * 9)
         }
         var out: [Int] = []
         var y = 0
         while y < h {
-            guard lineRows[y] else { y += 1
+            guard lineRows[y] else {
+                y += 1
                 continue
             }
             var end = y
-            while end + 1 < h, lineRows[end + 1] { end += 1 }
-            if end - y + 1 <= Int(2 * scale) { out.append(Int(CGFloat(y) / scale)) }
+            while end + 1 < h, lineRows[end + 1] {
+                end += 1
+            }
+            if end - y + 1 <= Int(2 * scale) {
+                out.append(Int(CGFloat(y) / scale))
+            }
             y = end + 1
         }
         return out
@@ -179,8 +206,7 @@ final class SideDividerTests: XCTestCase {
         }
         Disk.drain()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-            where name.hasPrefix("session") && name.hasSuffix(".json")
-        {
+            where name.hasPrefix("session") && name.hasSuffix(".json") {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
         let browser = Browser(record: WindowRecord())
@@ -196,7 +222,9 @@ final class SideDividerTests: XCTestCase {
             browser.bookmarks.add(URL(string: "https://example.com/mark")!, title: "Mark")
         }
         for word in ["one", "two", "three", "four", "five", "six", "seven"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(word)")!, title: word)
         }
         return browser

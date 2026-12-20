@@ -30,7 +30,8 @@ final class OptionClickTests: XCTestCase {
 
     override func tearDown() async throws {
         TabClick.forget()
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         for browser in browsers {
@@ -38,11 +39,15 @@ final class OptionClickTests: XCTestCase {
             browser.cancelTabEdit()
             // Pins are kept for the space in every window (Pins.swift): the
             // one made here would be a row in the next suite's column.
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await settle()
@@ -181,7 +186,9 @@ final class OptionClickTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.roomyTabs = false
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.invalid/\(word)")!, title: word)
         }
         XCTAssertEqual(browser.tabs.count, 4)

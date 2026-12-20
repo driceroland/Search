@@ -131,7 +131,8 @@ final class PageDraftTests: XCTestCase {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let tab = Tab(configuration: configuration)
-        defer { tab.close()
+        defer {
+            tab.close()
             browser.closeAll()
         }
         let web = tab.web

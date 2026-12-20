@@ -9,7 +9,9 @@ enum DeveloperPerformanceCategory: String, CaseIterable, Identifiable {
     case painting = "Painting"
     case system = "System"
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     /// The category of a WebKit timeline record type.
     static func of(_ type: String) -> Self {
@@ -61,60 +63,98 @@ struct DeveloperPerformanceEvent: Identifiable, Equatable {
     /// `stack` with full addresses, which the Summary links through source maps.
     var frames: [ConsoleCallFrame] = []
 
-    var duration: Double { end - start }
+    var duration: Double {
+        end - start
+    }
 
     /// What Bottom-up and Call tree group by, as Chrome groups by activity.
-    var activity: String { detail.map { "\(title) — \($0)" } ?? title }
+    var activity: String {
+        detail.map { "\(title) — \($0)" } ?? title
+    }
 
     /// Chrome's names for WebKit's record types.
     static func title(_ type: String, data: [String: String]) -> String {
         switch type {
-        case "EventDispatch": data["type"].map { "Event: \($0)" } ?? "Event"
-        case "FunctionCall": "Function call"
-        case "EvaluateScript": "Evaluate script"
-        case "JavaScriptFrame": data["name"] ?? "(anonymous)"
-        case "TimerInstall": "Install timer"
-        case "TimerRemove": "Remove timer"
-        case "TimerFire": "Timer fired"
-        case "RequestAnimationFrame": "Request animation frame"
-        case "CancelAnimationFrame": "Cancel animation frame"
-        case "FireAnimationFrame": "Animation frame fired"
-        case "ObserverCallback": "Observer callback"
-        case "ScheduleStyleRecalculation": "Schedule style recalculation"
-        case "RecalculateStyles": "Recalculate style"
-        case "InvalidateLayout": "Invalidate layout"
-        case "Layout": "Layout"
-        case "Paint": "Paint"
-        case "Composite": "Composite layers"
-        case "RenderingFrame": "Frame"
-        case "TimeStamp": "Timestamp"
-        case "Time": "console.time"
-        case "TimeEnd": "console.timeEnd"
-        case "ConsoleProfile": "Profile"
-        case "ProbeSample": "Probe sample"
-        case "Screenshot": "Screenshot"
-        case "ParseHTML": "Parse HTML"
-        default: spaced(type)
+        case "EventDispatch":
+            data["type"].map { "Event: \($0)" } ?? "Event"
+        case "FunctionCall":
+            "Function call"
+        case "EvaluateScript":
+            "Evaluate script"
+        case "JavaScriptFrame":
+            data["name"] ?? "(anonymous)"
+        case "TimerInstall":
+            "Install timer"
+        case "TimerRemove":
+            "Remove timer"
+        case "TimerFire":
+            "Timer fired"
+        case "RequestAnimationFrame":
+            "Request animation frame"
+        case "CancelAnimationFrame":
+            "Cancel animation frame"
+        case "FireAnimationFrame":
+            "Animation frame fired"
+        case "ObserverCallback":
+            "Observer callback"
+        case "ScheduleStyleRecalculation":
+            "Schedule style recalculation"
+        case "RecalculateStyles":
+            "Recalculate style"
+        case "InvalidateLayout":
+            "Invalidate layout"
+        case "Layout":
+            "Layout"
+        case "Paint":
+            "Paint"
+        case "Composite":
+            "Composite layers"
+        case "RenderingFrame":
+            "Frame"
+        case "TimeStamp":
+            "Timestamp"
+        case "Time":
+            "console.time"
+        case "TimeEnd":
+            "console.timeEnd"
+        case "ConsoleProfile":
+            "Profile"
+        case "ProbeSample":
+            "Probe sample"
+        case "Screenshot":
+            "Screenshot"
+        case "ParseHTML":
+            "Parse HTML"
+        default:
+            spaced(type)
         }
     }
 
     static func detail(_ type: String, data: [String: String]) -> String? {
         func place(_ address: String?, line: String?) -> String? {
-            guard let address, !address.isEmpty else { return nil }
+            guard let address, !address.isEmpty else {
+                return nil
+            }
             let file = URL(string: address)?.lastPathComponent ?? address
             let number = line.flatMap(Int.init).map { ":\($0)" } ?? ""
             return (file.isEmpty ? address : file) + number
         }
         switch type {
-        case "FunctionCall": return place(
+        case "FunctionCall":
+            return place(
                 data["scriptName"] ?? data["url"],
                 line: data["scriptLine"] ?? data["lineNumber"]
             )
-        case "EvaluateScript", "JavaScriptFrame": return place(data["url"], line: data["lineNumber"])
-        case "ObserverCallback": return data["type"]
-        case "TimeStamp", "Time", "TimeEnd": return data["message"]
-        case "ConsoleProfile": return data["title"]
-        default: return nil
+        case "EvaluateScript", "JavaScriptFrame":
+            return place(data["url"], line: data["lineNumber"])
+        case "ObserverCallback":
+            return data["type"]
+        case "TimeStamp", "Time", "TimeEnd":
+            return data["message"]
+        case "ConsoleProfile":
+            return data["title"]
+        default:
+            return nil
         }
     }
 
@@ -122,7 +162,9 @@ struct DeveloperPerformanceEvent: Identifiable, Equatable {
     static func spaced(_ type: String) -> String {
         var words = ""
         for (index, character) in type.enumerated() {
-            if index > 0, character.isUppercase { words.append(" ") }
+            if index > 0, character.isUppercase {
+                words.append(" ")
+            }
             words += index > 0 ? character.lowercased() : String(character)
         }
         return words.isEmpty ? "Event" : words
@@ -145,7 +187,9 @@ struct DeveloperPerformanceNode: Identifiable, Equatable {
     var event: Int? = nil
 
     /// For OutlineGroup, which wants nil at a leaf.
-    var outline: [DeveloperPerformanceNode]? { children.isEmpty ? nil : children }
+    var outline: [DeveloperPerformanceNode]? {
+        children.isEmpty ? nil : children
+    }
 }
 
 /// A recording laid out for the Performance panel: each record with its
@@ -190,14 +234,22 @@ struct DeveloperPerformanceProfile: Equatable {
         /// The response's Content-Type header, as Character set reads it.
         var contentType: String?
 
-        var duration: Double { end - start }
+        var duration: Double {
+            end - start
+        }
 
         /// The caching headers, lowercased, as Lighthouse's cache checks read them.
         var cacheHeaders: [String: String] {
             var headers: [String: String] = [:]
-            if let cacheControl { headers["cache-control"] = cacheControl }
-            if let expires { headers["expires"] = expires }
-            if let pragma { headers["pragma"] = pragma }
+            if let cacheControl {
+                headers["cache-control"] = cacheControl
+            }
+            if let expires {
+                headers["expires"] = expires
+            }
+            if let pragma {
+                headers["pragma"] = pragma
+            }
             return headers
         }
     }
@@ -221,7 +273,9 @@ struct DeveloperPerformanceProfile: Equatable {
         /// an extended console.timeStamp put here.
         var color: String?
 
-        var isMarker: Bool { DeveloperPerformanceProfile.markerKinds.contains(kind) }
+        var isMarker: Bool {
+            DeveloperPerformanceProfile.markerKinds.contains(kind)
+        }
     }
 
     /// The Interactions track: a user event the page handled, from its
@@ -256,12 +310,20 @@ struct DeveloperPerformanceProfile: Equatable {
             self.row = row
         }
 
-        var duration: Double { end - start }
+        var duration: Double {
+            end - start
+        }
         /// Chrome's three phases: waiting for the main thread, the event's
         /// handlers, and from them to the frame that showed their work.
-        var inputDelay: Double { processingStart - start }
-        var processingDuration: Double { processingEnd - processingStart }
-        var presentationDelay: Double { end - processingEnd }
+        var inputDelay: Double {
+            processingStart - start
+        }
+        var processingDuration: Double {
+            processingEnd - processingStart
+        }
+        var presentationDelay: Double {
+            end - processingEnd
+        }
     }
 
     /// The Layout shifts track: a shift, its score, and up to five of the
@@ -324,8 +386,12 @@ struct DeveloperPerformanceProfile: Equatable {
             )
         }
 
-        var duration: Double { end - start }
-        var delay: Double { activeStart - start }
+        var duration: Double {
+            end - start
+        }
+        var delay: Double {
+            activeStart - start
+        }
     }
 
     /// Shifts grouped as Chrome's clusters (and CLS's session windows) are:
@@ -343,14 +409,19 @@ struct DeveloperPerformanceProfile: Equatable {
         var first = 0
         for index in shifts.indices {
             let shift = shifts[index]
-            if
-                index > first,
-                shift.time - shifts[index - 1].time < 1_000,
-                shift.time - shifts[first].time < 5_000 { continue }
-            if index > first { result.append(makeCluster(shifts, first..<index)) }
+            if index > first,
+               shift.time - shifts[index - 1].time < 1_000,
+               shift.time - shifts[first].time < 5_000 {
+                continue
+            }
+            if index > first {
+                result.append(makeCluster(shifts, first..<index))
+            }
             first = index
         }
-        if first < shifts.count { result.append(makeCluster(shifts, first..<shifts.count)) }
+        if first < shifts.count {
+            result.append(makeCluster(shifts, first..<shifts.count))
+        }
         return result
     }
 
@@ -441,9 +512,13 @@ struct DeveloperPerformanceProfile: Equatable {
     /// Compared in place of the events, which can number thousands.
     private let revision = UUID()
 
-    static func == (a: Self, b: Self) -> Bool { a.revision == b.revision && a.hides == b.hides }
+    static func == (a: Self, b: Self) -> Bool {
+        a.revision == b.revision && a.hides == b.hides
+    }
 
-    var bounds: ClosedRange<Double> { 0...max(duration, 1) }
+    var bounds: ClosedRange<Double> {
+        0...max(duration, 1)
+    }
     var isEmpty: Bool {
         events.isEmpty && screenshots.isEmpty && network.isEmpty && heap.isEmpty && pageTimings.isEmpty && markers
             .isEmpty
@@ -459,14 +534,20 @@ struct DeveloperPerformanceProfile: Equatable {
     init() {}
 
     init(_ timings: [DeveloperToolsSession.Timing]) {
-        guard let origin = timings.map(\.start).min() else { return }
+        guard let origin = timings.map(\.start).min() else {
+            return
+        }
         // Lay records out by time, as Chrome does: a record starting
         // inside another goes on the row beneath it. Longer records come
         // first when two start together, so the container is the parent.
         let order = timings.indices.sorted { a, b in
             let x = timings[a], y = timings[b]
-            if x.start != y.start { return x.start < y.start }
-            if x.end != y.end { return x.end > y.end }
+            if x.start != y.start {
+                return x.start < y.start
+            }
+            if x.end != y.end {
+                return x.end > y.end
+            }
             return x.depth < y.depth
         }
         let slack = 0.000_5
@@ -480,14 +561,17 @@ struct DeveloperPerformanceProfile: Equatable {
             let end = (timing.end - origin) * 1_000
             duration = max(duration, end)
             switch timing.type {
-            case "RecordingBounds": continue
+            case "RecordingBounds":
+                continue
             case "NetworkRequest":
-                if let url = timing.data["url"] { network.append(Self.networkBar(
-                    url,
-                    start: start,
-                    end: end,
-                    data: timing.data
-                )) }
+                if let url = timing.data["url"] {
+                    network.append(Self.networkBar(
+                        url,
+                        start: start,
+                        end: end,
+                        data: timing.data
+                    ))
+                }
                 continue
             case "PageInfo":
                 pageInfo.merge(timing.data) { $1 }
@@ -498,7 +582,9 @@ struct DeveloperPerformanceProfile: Equatable {
                 }
                 continue
             case DeveloperPerformanceCPU.type:
-                if let sample = DeveloperPerformanceCPU.sample(timing.data, at: start) { cpu.append(sample) }
+                if let sample = DeveloperPerformanceCPU.sample(timing.data, at: start) {
+                    cpu.append(sample)
+                }
                 continue
             case DeveloperPerformanceAnimationTrack.type:
                 animations.append(AnimationBar(timing.data, start: start, end: end))
@@ -510,7 +596,8 @@ struct DeveloperPerformanceProfile: Equatable {
                     extensionMarkers.append(marker)
                 }
                 continue
-            default: break
+            default:
+                break
             }
             if timing.type == "PageTiming" {
                 let kind = timing.data["kind"] ?? "mark"
@@ -521,7 +608,11 @@ struct DeveloperPerformanceProfile: Equatable {
                     end: max(start, end),
                     color: timing.data["color"].map { DeveloperPerformanceExtensions.colorName($0) }
                 )
-                if item.isMarker { markers.append(item) } else { pageTimings.append(item) }
+                if item.isMarker {
+                    markers.append(item)
+                } else {
+                    pageTimings.append(item)
+                }
                 continue
             }
             if timing.type == "LayoutShift" {
@@ -542,7 +633,9 @@ struct DeveloperPerformanceProfile: Equatable {
                 }
                 continue
             }
-            while let last = open.last, built[last].end <= start + slack { open.removeLast() }
+            while let last = open.last, built[last].end <= start + slack {
+                open.removeLast()
+            }
             let id = built.count
             let parent = open.last
             built.append(DeveloperPerformanceEvent(
@@ -559,7 +652,9 @@ struct DeveloperPerformanceProfile: Equatable {
                 stack: timing.stack,
                 frames: timing.frames
             ))
-            if let parent { built[parent].children.append(id) }
+            if let parent {
+                built[parent].children.append(id)
+            }
             open.append(id)
         }
         for index in built.indices {
@@ -593,17 +688,17 @@ struct DeveloperPerformanceProfile: Equatable {
         longTasks = built.filter { $0.parent == nil && $0.duration > Self.longTask }.map(\.id)
         var found: [Interaction] = []
         for event in built where event.type == "EventDispatch" {
-            guard let type = event.data["type"], Self.interactionTypes.contains(type) else { continue }
+            guard let type = event.data["type"], Self.interactionTypes.contains(type) else {
+                continue
+            }
             // The outermost dispatch only: one an event handler sent from
             // inside another is part of that interaction.
             var parent = event.parent
             var nested = false
             while let index = parent {
-                if
-                    built[index].type == "EventDispatch",
-                    let outer = built[index].data["type"],
-                    Self.interactionTypes.contains(outer)
-                {
+                if built[index].type == "EventDispatch",
+                   let outer = built[index].data["type"],
+                   Self.interactionTypes.contains(outer) {
                     nested = true
                     break
                 }
@@ -628,7 +723,9 @@ struct DeveloperPerformanceProfile: Equatable {
 
     static func networkBar(_ url: String, start: Double, end: Double, data: [String: String]) -> NetworkBar {
         func number(_ key: String) -> Double? {
-            guard let value = data[key].flatMap({ Double($0) }), value.isFinite, value >= 0 else { return nil }
+            guard let value = data[key].flatMap({ Double($0) }), value.isFinite, value >= 0 else {
+                return nil
+            }
             return value
         }
         var bar = NetworkBar(url: url, start: start, end: max(start, end))
@@ -671,7 +768,9 @@ struct DeveloperPerformanceProfile: Equatable {
         while let index = parent, events.indices.contains(index) {
             let outer = events[index]
             if outer.type == "RenderingFrame" {
-                if outer.end > dispatch.end { enclosingFrame = outer.end }
+                if outer.end > dispatch.end {
+                    enclosingFrame = outer.end
+                }
             } else {
                 input = min(input, outer.start)
             }
@@ -683,9 +782,15 @@ struct DeveloperPerformanceProfile: Equatable {
         let first = events.firstIndex { $0.start >= after } ?? events.count
         for index in first..<events.count {
             let event = events[index]
-            if event.start > dispatch.end + 1_000 { break }
-            if event.type == "Paint" || event.type == "Composite" { return (input, max(dispatch.end, event.end)) }
-            if frame == nil, event.type == "RenderingFrame" { frame = event.end }
+            if event.start > dispatch.end + 1_000 {
+                break
+            }
+            if event.type == "Paint" || event.type == "Composite" {
+                return (input, max(dispatch.end, event.end))
+            }
+            if frame == nil, event.type == "RenderingFrame" {
+                frame = event.end
+            }
         }
         return (input, max(dispatch.end, enclosingFrame ?? frame ?? dispatch.end))
     }
@@ -699,7 +804,9 @@ struct DeveloperPerformanceProfile: Equatable {
         row: WritableKeyPath<Item, Int>,
         most: Int
     ) -> Int {
-        guard most > 0 else { return 0 }
+        guard most > 0 else {
+            return 0
+        }
         var free = Array(repeating: -Double.infinity, count: most)
         var used = 0
         for index in items.indices {
@@ -716,14 +823,18 @@ struct DeveloperPerformanceProfile: Equatable {
 
     /// Hide function: every entry of the record's function merges into its parent.
     mutating func hideFunction(_ id: Int) {
-        guard events.indices.contains(id) else { return }
+        guard events.indices.contains(id) else {
+            return
+        }
         hides.hideFunction(events[id].activity, in: events)
         applyHides()
     }
 
     /// Hide children: what the record holds collapses into it.
     mutating func hideChildren(_ id: Int) {
-        guard events.indices.contains(id) else { return }
+        guard events.indices.contains(id) else {
+            return
+        }
         hides.children.insert(id)
         applyHides()
     }
@@ -731,7 +842,9 @@ struct DeveloperPerformanceProfile: Equatable {
     /// Hide repeating children: the record's descendants of its own
     /// function merge into it.
     mutating func hideRepeatingChildren(_ id: Int) {
-        guard events.indices.contains(id) else { return }
+        guard events.indices.contains(id) else {
+            return
+        }
         hides.repeating.insert(id)
         applyHides()
     }
@@ -755,11 +868,15 @@ struct DeveloperPerformanceProfile: Equatable {
 
     /// Whether the record has a descendant of its own function shown.
     func canHideRepeatingChildren(_ id: Int) -> Bool {
-        guard canHideChildren(id) else { return false }
+        guard canHideChildren(id) else {
+            return false
+        }
         let activity = shown[id].activity
         var stack = shown[id].children
         while let next = stack.popLast() {
-            if shown[next].activity == activity { return true }
+            if shown[next].activity == activity {
+                return true
+            }
             stack.append(contentsOf: shown[next].children)
         }
         return false
@@ -767,11 +884,17 @@ struct DeveloperPerformanceProfile: Equatable {
 
     /// Whether Reset children has something to undo under the record.
     func canResetChildren(_ id: Int) -> Bool {
-        guard events.indices.contains(id) else { return false }
-        if hides.children.contains(id) || hides.repeating.contains(id) { return true }
+        guard events.indices.contains(id) else {
+            return false
+        }
+        if hides.children.contains(id) || hides.repeating.contains(id) {
+            return true
+        }
         var stack = events[id].children
         while let next = stack.popLast() {
-            if shown[next].isHidden || shown[next].hidesChildren { return true }
+            if shown[next].isHidden || shown[next].hidesChildren {
+                return true
+            }
             stack.append(contentsOf: events[next].children)
         }
         return false
@@ -791,7 +914,9 @@ struct DeveloperPerformanceProfile: Equatable {
     /// The record's self time that falls inside `range`.
     func selfTime(_ event: DeveloperPerformanceEvent, in range: ClosedRange<Double>) -> Double {
         let own = overlap(event, range)
-        guard own > 0 else { return 0 }
+        guard own > 0 else {
+            return 0
+        }
         let lower = max(range.lowerBound, event.start)
         let clipped = lower...max(lower, min(range.upperBound, event.end))
         let nested = event.children.reduce(0) { $0 + overlap(events[$1], clipped) }
@@ -803,7 +928,9 @@ struct DeveloperPerformanceProfile: Equatable {
         var totals: [DeveloperPerformanceCategory: Double] = [:]
         for event in events where event.end >= range.lowerBound && event.start <= range.upperBound {
             let time = selfTime(event, in: range)
-            if time > 0 { totals[event.category, default: 0] += time }
+            if time > 0 {
+                totals[event.category, default: 0] += time
+            }
         }
         let busy = totals.values.reduce(0, +)
         return (totals, max(0, (range.upperBound - range.lowerBound) - busy))
@@ -821,7 +948,9 @@ struct DeveloperPerformanceProfile: Equatable {
         var order: [String] = []
         for id in ids where overlap(shown[id], range) > 0 {
             let key = shown[id].activity
-            if groups[key] == nil { order.append(key) }
+            if groups[key] == nil {
+                order.append(key)
+            }
             groups[key, default: []].append(id)
         }
         return order.map { key -> DeveloperPerformanceNode in
@@ -860,7 +989,9 @@ struct DeveloperPerformanceProfile: Equatable {
         depth: Int
     ) -> [DeveloperPerformanceNode] {
         var groups: [String: [(leaf: Int, at: Int)]] = [:]
-        for pair in pairs { groups[shown[pair.at].activity, default: []].append(pair) }
+        for pair in pairs {
+            groups[shown[pair.at].activity, default: []].append(pair)
+        }
         return groups.map { entry -> DeveloperPerformanceNode in
             let key = entry.key, members = entry.value
             let up = members.compactMap { pair in shown[pair.at].parent.map { (leaf: pair.leaf, at: $0) } }
@@ -889,7 +1020,9 @@ struct DeveloperPerformanceProfile: Equatable {
     func hasAncestor(_ event: DeveloperPerformanceEvent, activity: String) -> Bool {
         var parent = event.parent
         while let index = parent {
-            if shown[index].activity == activity { return true }
+            if shown[index].activity == activity {
+                return true
+            }
             parent = shown[index].parent
         }
         return false
@@ -905,10 +1038,16 @@ struct DeveloperPerformanceProfile: Equatable {
     ) -> [DeveloperPerformanceEvent] {
         var found: [DeveloperPerformanceEvent] = []
         for event in events where event.end >= range.lowerBound && event.start <= range.upperBound {
-            guard event.duration >= minimum else { continue }
-            if !filter.isEmpty, !event.activity.localizedCaseInsensitiveContains(filter) { continue }
+            guard event.duration >= minimum else {
+                continue
+            }
+            if !filter.isEmpty, !event.activity.localizedCaseInsensitiveContains(filter) {
+                continue
+            }
             found.append(event)
-            if found.count >= limit { break }
+            if found.count >= limit {
+                break
+            }
         }
         return found
     }
@@ -919,11 +1058,11 @@ struct DeveloperPerformanceProfile: Equatable {
         var best: (event: DeveloperPerformanceEvent, distance: Double)?
         for event in shown where event.row == row && !event.isHidden {
             let distance = time < event.start ? event.start - time : time > event.end ? time - event.end : 0
-            guard distance <= tolerance else { continue }
-            if
-                best == nil || distance < best!
-                    .distance || (distance == best!.distance && event.duration < best!.event.duration)
-            {
+            guard distance <= tolerance else {
+                continue
+            }
+            if best == nil || distance < best!
+                .distance || (distance == best!.distance && event.duration < best!.event.duration) {
                 best = (event, distance)
             }
         }
@@ -933,7 +1072,9 @@ struct DeveloperPerformanceProfile: Equatable {
     /// The overview strip's activity chart: for each of `buckets` slices of
     /// the recording, how busy each category kept the page, from 0 to 1.
     func activity(buckets: Int) -> [[DeveloperPerformanceCategory: Double]] {
-        guard buckets > 0, duration > 0 else { return [] }
+        guard buckets > 0, duration > 0 else {
+            return []
+        }
         var result = Array(repeating: [DeveloperPerformanceCategory: Double](), count: buckets)
         let width = duration / Double(buckets)
         for event in events where event.selfTime > 0 && event.duration > 0 {
@@ -942,7 +1083,9 @@ struct DeveloperPerformanceProfile: Equatable {
             for bucket in first...last {
                 let slice = Double(bucket) * width...Double(bucket + 1) * width
                 let share = selfTime(event, in: slice) / width
-                if share > 0 { result[bucket][event.category, default: 0] += share }
+                if share > 0 {
+                    result[bucket][event.category, default: 0] += share
+                }
             }
         }
         return result.map { slice in slice.mapValues { min(1, $0) } }
@@ -967,16 +1110,26 @@ struct DeveloperFlameWindow: Equatable {
         self.init(lower: range.lowerBound, upper: range.upperBound)
     }
 
-    var span: Double { max(upper - lower, .leastNonzeroMagnitude) }
-    var range: ClosedRange<Double> { lower...max(lower, upper) }
+    var span: Double {
+        max(upper - lower, .leastNonzeroMagnitude)
+    }
+    var range: ClosedRange<Double> {
+        lower...max(lower, upper)
+    }
 
-    func x(_ time: Double, width: Double) -> Double { (time - lower) / span * width }
-    func time(atX x: Double, width: Double) -> Double { lower + x / max(width, 1) * span }
+    func x(_ time: Double, width: Double) -> Double {
+        (time - lower) / span * width
+    }
+    func time(atX x: Double, width: Double) -> Double {
+        lower + x / max(width, 1) * span
+    }
 
     /// Zoomed in by `factor` (above 1) or out (below 1), keeping `anchor`
     /// where it is on screen, never past `bounds` or narrower than `least`.
     func zoomed(by factor: Double, around anchor: Double, in bounds: ClosedRange<Double>) -> Self {
-        guard factor > 0 else { return self }
+        guard factor > 0 else {
+            return self
+        }
         let whole = bounds.upperBound - bounds.lowerBound
         let next = min(whole, max(Self.least, span / factor))
         let ratio = min(1, max(0, (anchor - lower) / span))
@@ -993,8 +1146,12 @@ struct DeveloperFlameWindow: Equatable {
     func clamped(to bounds: ClosedRange<Double>) -> Self {
         let width = min(upper - lower, bounds.upperBound - bounds.lowerBound)
         var start = lower
-        if start < bounds.lowerBound { start = bounds.lowerBound }
-        if start + width > bounds.upperBound { start = bounds.upperBound - width }
+        if start < bounds.lowerBound {
+            start = bounds.lowerBound
+        }
+        if start + width > bounds.upperBound {
+            start = bounds.upperBound - width
+        }
         return Self(lower: start, upper: start + width)
     }
 }
@@ -1007,9 +1164,15 @@ enum DeveloperOverviewDrag {
     /// What a drag starting at `x` takes hold of, given where the window's
     /// edges are drawn.
     static func grab(atX x: Double, lowerX: Double, upperX: Double, grip: Double = 5) -> Grab {
-        if abs(x - lowerX) <= grip { return .lower }
-        if abs(x - upperX) <= grip { return .upper }
-        if x > lowerX && x < upperX { return .slide }
+        if abs(x - lowerX) <= grip {
+            return .lower
+        }
+        if abs(x - upperX) <= grip {
+            return .upper
+        }
+        if x > lowerX && x < upperX {
+            return .slide
+        }
         return .choose
     }
 
@@ -1028,7 +1191,9 @@ enum DeveloperOverviewDrag {
         case .choose:
             let start = min(bounds.upperBound, max(bounds.lowerBound, from))
             let lower = min(start, to), upper = max(start, to)
-            guard upper - lower >= least else { return original }
+            guard upper - lower >= least else {
+                return original
+            }
             return DeveloperFlameWindow(lower: lower, upper: upper)
         case .lower:
             return DeveloperFlameWindow(lower: min(to, original.upper - least), upper: original.upper)
@@ -1044,10 +1209,14 @@ enum DeveloperOverviewDrag {
 /// times a power of ten apart, at least `spacing` points apart.
 enum DeveloperPerformanceRuler {
     static func step(span: Double, width: Double, spacing: Double = 80) -> Double {
-        guard span > 0, width > 0 else { return 1 }
+        guard span > 0, width > 0 else {
+            return 1
+        }
         let least = span * spacing / width
         let power = pow(10, floor(log10(least)))
-        for multiple in [1.0, 2, 5, 10] where power * multiple >= least { return power * multiple }
+        for multiple in [1.0, 2, 5, 10] where power * multiple >= least {
+            return power * multiple
+        }
         return power * 10
     }
 
@@ -1065,17 +1234,27 @@ enum DeveloperPerformanceRuler {
     /// "850 ms", "1.25 s", "120 µs", as Chrome labels times.
     static func label(_ milliseconds: Double) -> String {
         let value = abs(milliseconds)
-        if value == 0 { return "0 ms" }
-        if value < 1 { return "\(trimmed(milliseconds * 1_000, digits: 0)) µs" }
-        if value < 1_000 { return "\(trimmed(milliseconds, digits: value < 10 ? 1 : 0)) ms" }
+        if value == 0 {
+            return "0 ms"
+        }
+        if value < 1 {
+            return "\(trimmed(milliseconds * 1_000, digits: 0)) µs"
+        }
+        if value < 1_000 {
+            return "\(trimmed(milliseconds, digits: value < 10 ? 1 : 0)) ms"
+        }
         return "\(trimmed(milliseconds / 1_000, digits: 2)) s"
     }
 
     private static func trimmed(_ value: Double, digits: Int) -> String {
         var text = String(format: "%.\(digits)f", value)
         if text.contains(".") {
-            while text.hasSuffix("0") { text.removeLast() }
-            if text.hasSuffix(".") { text.removeLast() }
+            while text.hasSuffix("0") {
+                text.removeLast()
+            }
+            if text.hasSuffix(".") {
+                text.removeLast()
+            }
         }
         return text
     }

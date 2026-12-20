@@ -29,12 +29,16 @@ final class SpotifyTests: XCTestCase {
             var source = SpotifySource(
                 running: { [weak self] in self?.pid },
                 permission: { [weak self] _, ask in
-                    guard let self else { return .failed }
+                    guard let self else {
+                        return .failed
+                    }
                     self.asked.append(ask)
                     return self.permissionReply
                 },
                 query: { [weak self] in
-                    guard let self else { return .failed }
+                    guard let self else {
+                        return .failed
+                    }
                     self.queries += 1
                     if self.holdNextQuery {
                         self.holdNextQuery = false
@@ -67,8 +71,11 @@ final class SpotifyTests: XCTestCase {
         defer {
             Shared.prefs.showsSpotifyPlayer = wasEnabled
             for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
+                if let value {
+                    Store.settings.set(value, forKey: key)
+                } else {
+                    Store.settings.removeObject(forKey: key)
+                }
             }
             SpotifyPlayer.shared.setEnabled(false)
         }
@@ -154,8 +161,12 @@ final class SpotifyTests: XCTestCase {
         // A look at Spotify starts, then the pause button is pressed before
         // Spotify answers that look with the old playing state.
         fake.holdNextQuery = true
-        let stale = Task { await player.refresh() }
-        while fake.heldQuery == nil { await Task.yield() }
+        let stale = Task {
+            await player.refresh()
+        }
+        while fake.heldQuery == nil {
+            await Task.yield()
+        }
         player.pauseFromRow()
         fake.reply = .paused
         let held = fake.heldQuery
@@ -383,8 +394,11 @@ final class SpotifyTests: XCTestCase {
         defer {
             Shared.prefs.showsSpotifyPlayer = wasEnabled
             for (key, value) in saved {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
+                if let value {
+                    Store.settings.set(value, forKey: key)
+                } else {
+                    Store.settings.removeObject(forKey: key)
+                }
             }
         }
         keys.forEach(Store.settings.removeObject(forKey:))
@@ -429,8 +443,11 @@ final class SpotifyTests: XCTestCase {
             Shared.prefs.showsSpotifyPlayer = wasEnabled
             SpotifyPlayer.shared.setEnabled(false)
             for (name, value) in [(key, saved), ("sidebar", sidebar), ("sidebar.icons", icons)] {
-                if let value { Store.settings.set(value, forKey: name) }
-                else { Store.settings.removeObject(forKey: name) }
+                if let value {
+                    Store.settings.set(value, forKey: name)
+                } else {
+                    Store.settings.removeObject(forKey: name)
+                }
             }
         }
         Store.settings.removeObject(forKey: key)

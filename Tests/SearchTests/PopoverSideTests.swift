@@ -121,7 +121,9 @@ final class PopoverSideTests: XCTestCase {
     }
 
     override func tearDown() {
-        if let realScreens { PopoverSide.screens = realScreens }
+        if let realScreens {
+            PopoverSide.screens = realScreens
+        }
         super.tearDown()
     }
 
@@ -178,7 +180,9 @@ final class PopoverSideTests: XCTestCase {
     // MARK: - the view the popover is shown from
 
     private final class Flipped: NSView {
-        override var isFlipped: Bool { true }
+        override var isFlipped: Bool {
+            true
+        }
     }
 
     /// The first button at the column's foot: a view of the button's own
@@ -248,7 +252,9 @@ final class PopoverSideTests: XCTestCase {
             ProcessInfo.processInfo.environment["SEARCH_ONSCREEN_TESTS"] == "1",
             "shows a window on screen: SEARCH_ONSCREEN_TESTS=1 to run it"
         )
-        if let realScreens { PopoverSide.screens = realScreens }
+        if let realScreens {
+            PopoverSide.screens = realScreens
+        }
         let screen = try XCTUnwrap(NSScreen.main)
         let room = screen.visibleFrame
         try XCTSkipIf(room.width < 4 * clear || room.height < 4 * clear, "screen too small")

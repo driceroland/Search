@@ -23,7 +23,9 @@ struct ImportRecord: Codable, Equatable {
 enum ImportRecords {
     private static let key = "import.records"
 
-    static func of(_ name: String) -> ImportRecord? { all[name] }
+    static func of(_ name: String) -> ImportRecord? {
+        all[name]
+    }
 
     /// What an import from `name` just added, on top of what was noted
     /// before.
@@ -43,8 +45,12 @@ enum ImportRecords {
         record.places += places
         record.passwords += passwords
         record.bookmarkIDs += ids
-        if spaces > 0 { record.spaces = (record.spaces ?? 0) + spaces }
-        if pinned > 0 { record.pinned = (record.pinned ?? 0) + pinned }
+        if spaces > 0 {
+            record.spaces = (record.spaces ?? 0) + spaces
+        }
+        if pinned > 0 {
+            record.pinned = (record.pinned ?? 0) + pinned
+        }
         records[name] = record
         all = records
     }

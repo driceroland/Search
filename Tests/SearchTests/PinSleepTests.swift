@@ -10,7 +10,9 @@ import XCTest
 final class PinSleepTests: XCTestCase {
     private var browser: Browser!
     private let site = "https://pinned.example"
-    private var notifying: String { SiteNotifications.key(site) }
+    private var notifying: String {
+        SiteNotifications.key(site)
+    }
 
     override class func setUp() {
         TestWorld.enter()

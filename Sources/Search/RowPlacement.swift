@@ -21,25 +21,36 @@ struct RowDropLayout {
 
     init(vertical: Bool, groups: [TabGroup], frames: [UUID: GroupDropFrame], loose: [UUID: CGRect]) {
         self.vertical = vertical
-        func start(_ rect: CGRect) -> CGFloat { vertical ? rect.minY : rect.minX }
+        func start(_ rect: CGRect) -> CGFloat {
+            vertical ? rect.minY : rect.minX
+        }
         bounds = (frames.values.map(\.rect) + loose.values).reduce(CGRect.null) { $0.union($1) }
         let members = Dictionary(grouping: frames.values.filter { $0.tab != nil }, by: \.group)
         sections = groups.compactMap { group in
-            guard let title = frames[group.id]?.rect else { return nil }
+            guard let title = frames[group.id]?.rect else {
+                return nil
+            }
             return (group, title, (members[group.id] ?? []).sorted { start($0.rect) < start($1.rect) })
         }
         self.loose = loose.sorted { start($0.value) < start($1.value) }
     }
 
     func resolve(at point: CGPoint, memberInset: CGFloat = 0) -> RowPlacement? {
-        func start(_ rect: CGRect) -> CGFloat { vertical ? rect.minY : rect.minX }
-        func end(_ rect: CGRect) -> CGFloat { vertical ? rect.maxY : rect.maxX }
-        func middle(_ rect: CGRect) -> CGFloat { vertical ? rect.midY : rect.midX }
+        func start(_ rect: CGRect) -> CGFloat {
+            vertical ? rect.minY : rect.minX
+        }
+        func end(_ rect: CGRect) -> CGFloat {
+            vertical ? rect.maxY : rect.maxX
+        }
+        func middle(_ rect: CGRect) -> CGFloat {
+            vertical ? rect.midY : rect.midX
+        }
         let position = vertical ? point.y : point.x
-        guard
-            !bounds.isNull,
-            vertical ? (bounds.minX...bounds.maxX).contains(point.x)
-            : (bounds.minY...bounds.maxY).contains(point.y) else { return nil }
+        guard !bounds.isNull,
+              vertical ? (bounds.minX...bounds.maxX).contains(point.x)
+              : (bounds.minY...bounds.maxY).contains(point.y) else {
+            return nil
+        }
         var last: UUID?
         for (group, title, tabs) in sections {
             let foot = tabs.last?.rect ?? title
@@ -47,14 +58,14 @@ struct RowDropLayout {
             if position >= start(title), position <= end(foot) {
                 // The margin alongside the children is outside their group.
                 // It remains a usable way out when the group fills the column.
-                if vertical, position > end(title), point.x < bounds.minX + memberInset { continue }
+                if vertical, position > end(title), point.x < bounds.minX + memberInset {
+                    continue
+                }
                 // A heading takes a tab at the end, including when folded.
-                if
-                    !group.collapsed,
-                    position >= end(title),
-                    let next = tabs.first(where: { position < middle($0.rect) }),
-                    let id = next.tab
-                {
+                if !group.collapsed,
+                   position >= end(title),
+                   let next = tabs.first(where: { position < middle($0.rect) }),
+                   let id = next.tab {
                     return RowPlacement(
                         destination: .member(.init(group: group.id, member: id)),
                         line: .init(id: id, after: false, depth: 1)
@@ -121,13 +132,18 @@ struct RowPlacementGesture {
         preview = { point in
             let outside = browser.isPastEdge(TabDrag.shared.pointer(in: browser))
             var next = outside ? nil : point.flatMap(resolve)
-            if case .member? = next?.destination, tab.shy { next = nil }
-            if next != shown.wrappedValue { shown.wrappedValue = next }
+            if case .member? = next?.destination, tab.shy {
+                next = nil
+            }
+            if next != shown.wrappedValue {
+                shown.wrappedValue = next
+            }
         }
         commit = {
-            guard
-                let place = shown.wrappedValue,
-                !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else { return }
+            guard let place = shown.wrappedValue,
+                  !browser.isPastEdge(TabDrag.shared.pointer(in: browser)) else {
+                return
+            }
             withAnimation(Motion.settle) {
                 browser.placeTab(tab, at: place.destination)
             }

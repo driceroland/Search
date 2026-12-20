@@ -11,7 +11,8 @@ final class SidebarPressTests: XCTestCase {
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         // Pins are kept for the space in every window (Pins.swift): put down,
@@ -19,11 +20,15 @@ final class SidebarPressTests: XCTestCase {
         // rowPoint has them, and a drag from there carries a pin, not the row.
         for browser in browsers {
             browser.cancelTabEdit()
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await settle()
@@ -293,7 +298,8 @@ final class SidebarPressTests: XCTestCase {
         for kind in ["row", "pin"] {
             let browser = makeBrowser()
             let tabs = browser.tabs
-            if kind == "pin" { browser.pin(tabs[0])
+            if kind == "pin" {
+                browser.pin(tabs[0])
                 browser.pin(tabs[1])
             }
             let window = makeWindow(browser)
@@ -332,7 +338,9 @@ final class SidebarPressTests: XCTestCase {
             XCTAssertNotEqual(browser.tabs.map(\.id), before, "\(kind): still moved once let go")
             XCTAssertNil(browser.editingTab)
             XCTAssertNil(browser.editingPin)
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
         }
     }
 
@@ -391,7 +399,9 @@ final class SidebarPressTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.roomyTabs = false
         for word in ["one", "two", "three"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         return browser
@@ -447,9 +457,13 @@ final class SidebarPressTests: XCTestCase {
                 until: Date(timeIntervalSinceNow: 0.2),
                 inMode: .default,
                 dequeue: true
-            ) else { break }
+            ) else {
+                break
+            }
             NSApp.sendEvent(queued)
-            if queued.type == type, queued.window === window { break }
+            if queued.type == type, queued.window === window {
+                break
+            }
         }
         try await Task.sleep(for: .milliseconds(30))
     }

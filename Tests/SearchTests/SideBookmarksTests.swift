@@ -21,7 +21,9 @@ final class SideBookmarksTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        for (key, value) in saved {
+            Store.settings.set(value, forKey: key)
+        }
     }
 
     func testOffUnlessAskedForAndOnlyDownASide() {
@@ -76,7 +78,9 @@ final class SideBookmarksTests: XCTestCase {
     /// No setting of its own, and the height the column adds up is the
     /// lines drawn.
     func testIconsOnlyTilesTheBookmarksInTheColumn() throws {
-        func mark(_ n: Int) -> Bookmark { Bookmark(title: "Site \(n)", url: "https://s\(n).example/", children: nil) }
+        func mark(_ n: Int) -> Bookmark {
+            Bookmark(title: "Site \(n)", url: "https://s\(n).example/", children: nil)
+        }
         let folder = Bookmark(title: "Work", url: nil, children: [mark(99)])
         let roots = (0..<5).map(mark) + [folder] + [mark(5), mark(6)]
         // 4 tiles of 28 with gaps of 2 across 120 points: (120 + 2) / 30.
@@ -121,7 +125,9 @@ final class SideBookmarksTests: XCTestCase {
     /// sets what it holds in under it, folders in folders too; one folded
     /// away holds nothing drawn. With the column icons only, menus.
     func testFoldersOpenInPlace() throws {
-        func mark(_ n: Int) -> Bookmark { Bookmark(title: "Site \(n)", url: "https://s\(n).example/", children: nil) }
+        func mark(_ n: Int) -> Bookmark {
+            Bookmark(title: "Site \(n)", url: "https://s\(n).example/", children: nil)
+        }
         let inner = Bookmark(title: "Inner", url: nil, children: [mark(3)])
         let work = Bookmark(title: "Work", url: nil, children: [mark(1), inner, mark(2)])
         let roots = [mark(0), work, mark(4)]

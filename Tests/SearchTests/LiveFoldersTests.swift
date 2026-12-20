@@ -212,7 +212,9 @@ final class LiveFoldersTests: XCTestCase {
         var live = liveFolder()
         let lines = PinTree.lines(pins: [], folders: [live])
         XCTAssertEqual(lines.count, 2)
-        guard case .item(let item, let folder, 1) = lines[1] else { return XCTFail("\(lines)") }
+        guard case .item(let item, let folder, 1) = lines[1] else {
+            return XCTFail("\(lines)")
+        }
         XCTAssertEqual(item.title, "Post")
         XCTAssertEqual(folder, live.id)
         live.collapsed = true

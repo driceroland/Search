@@ -67,26 +67,38 @@ final class CaptivePortal: ObservableObject {
     // MARK: Lifecycle
 
     /// Switched on in Settings, and running.
-    var isOn: Bool { started }
+    var isOn: Bool {
+        started
+    }
 
     func setEnabled(_ on: Bool) {
-        if on { start() } else { stop() }
+        if on {
+            start()
+        } else {
+            stop()
+        }
     }
 
     private func start() {
-        guard !started else { return }
+        guard !started else {
+            return
+        }
         started = true
         let monitor = NWPathMonitor()
         self.monitor = monitor
         monitor.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
-            Task { @MainActor [weak self] in self?.pathChanged(up: up) }
+            Task { @MainActor [weak self] in
+                self?.pathChanged(up: up)
+            }
         }
         monitor.start(queue: monitorQueue)
     }
 
     private func stop() {
-        guard started else { return }
+        guard started else {
+            return
+        }
         started = false
         monitor?.cancel()
         monitor = nil
@@ -98,7 +110,9 @@ final class CaptivePortal: ObservableObject {
     }
 
     private func pathChanged(up: Bool) {
-        guard started else { return }
+        guard started else {
+            return
+        }
         pathUp = up
         if !up {
             // No network at all is not a sign-in; and what was learned was
@@ -118,13 +132,19 @@ final class CaptivePortal: ObservableObject {
     /// Look now: a page failed to load. Coalesced: one look at a time, none
     /// within 2 seconds of the last.
     func checkNow() {
-        guard started else { return }
-        Task { [weak self] in _ = await self?.run(force: false) }
+        guard started else {
+            return
+        }
+        Task { [weak self] in
+            _ = await self?.run(force: false)
+        }
     }
 
     /// Look once, a moment from now: a page has just arrived while the bar is up.
     func checkSoon() {
-        guard started else { return }
+        guard started else {
+            return
+        }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             _ = await self?.run(force: false)
@@ -135,8 +155,12 @@ final class CaptivePortal: ObservableObject {
     /// network? Looks, unless it has in the last two seconds. False when off,
     /// so the person gets the ordinary question.
     func confirm() async -> Bool {
-        guard started, pathUp else { return false }
-        if Date().timeIntervalSince(lastRun) < 2 { return isBehindPortal }
+        guard started, pathUp else {
+            return false
+        }
+        if Date().timeIntervalSince(lastRun) < 2 {
+            return isBehindPortal
+        }
         return await run(force: false)
     }
 
@@ -157,11 +181,17 @@ final class CaptivePortal: ObservableObject {
     /// really is its own, and the sign-in's own name is where you sign in.
     func mayBeIntercepted(_ host: String) -> Bool {
         let host = host.lowercased()
-        guard host.contains("."), !isPortalHost(host) else { return false }
+        guard host.contains("."), !isPortalHost(host) else {
+            return false
+        }
         // Addresses, of any kind: not names a gateway stands in for.
-        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) { return false }
+        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) {
+            return false
+        }
         for suffix in [".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa"]
-            where host.hasSuffix(suffix) { return false }
+            where host.hasSuffix(suffix) {
+            return false
+        }
         return true
     }
 
@@ -183,13 +213,17 @@ final class CaptivePortal: ObservableObject {
 
     /// Put the bar away without leaving the network: not shown again until a
     /// look has got through once and the network has come back to wanting one.
-    func dismiss() { portalURL = nil }
+    func dismiss() {
+        portalURL = nil
+    }
 
     /// Online, or no network at all: nothing to sign in to.
     func clear() {
         openedFromBar = []
         isBehindPortal = false
-        if portalURL != nil { portalURL = nil }
+        if portalURL != nil {
+            portalURL = nil
+        }
     }
 
     /// A page committed in a tab. If the bar sent that tab, where it landed
@@ -197,18 +231,21 @@ final class CaptivePortal: ObservableObject {
     func learn(from url: URL?, in tabID: UUID) {
         // While the network still wants a sign-in, the last page a tab opened from the bar
         // arrives at is the sign-in page itself, past any redirect the page makes.
-        guard isBehindPortal, openedFromBar.contains(tabID), let url = Self.signInURL(url) else { return }
+        guard isBehindPortal, openedFromBar.contains(tabID), let url = Self.signInURL(url) else {
+            return
+        }
         remembered = url
     }
 
     /// A sign-in address worth opening: http or https, with a host. Nothing
     /// else a network might name (a file, an app's own scheme) is offered.
     private static func signInURL(_ url: URL?) -> URL? {
-        guard
-            let url,
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            url.host != nil else { return nil }
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host != nil else {
+            return nil
+        }
         return url
     }
 
@@ -218,13 +255,21 @@ final class CaptivePortal: ObservableObject {
     /// Returns whether this Mac is behind a sign-in network.
     @discardableResult
     private func run(force: Bool) async -> Bool {
-        guard started, pathUp else { return false }
-        if let running { return await running.value }
-        if !force, Date().timeIntervalSince(lastRun) < 2 { return isBehindPortal }
+        guard started, pathUp else {
+            return false
+        }
+        if let running {
+            return await running.value
+        }
+        if !force, Date().timeIntervalSince(lastRun) < 2 {
+            return isBehindPortal
+        }
 
         let task = Task { [weak self] () -> Bool in
             let outcome = await CaptivePortal.probe()
-            guard let self, !Task.isCancelled else { return false }
+            guard let self, !Task.isCancelled else {
+                return false
+            }
             return self.apply(outcome)
         }
         running = task
@@ -235,7 +280,9 @@ final class CaptivePortal: ObservableObject {
     }
 
     private func apply(_ outcome: Outcome) -> Bool {
-        guard started else { return false }
+        guard started else {
+            return false
+        }
         switch outcome {
         case .online:
             Self.log.debug("online")
@@ -295,8 +342,12 @@ final class CaptivePortal: ObservableObject {
         if case .wrongAnswer = http {
             return .portal(redirect: nil, intercepted: false, why: "http answered by something else")
         }
-        if case .clear = https { return .online }
-        if case .clear = http { return .online }
+        if case .clear = https {
+            return .online
+        }
+        if case .clear = http {
+            return .online
+        }
         return .unreachable
     }
 
@@ -319,18 +370,30 @@ final class CaptivePortal: ObservableObject {
         request.setValue("Search/captive-probe", forHTTPHeaderField: "User-Agent")
         do {
             let (data, response) = try await session.data(for: request, delegate: watcher)
-            if let redirect = watcher.redirect { return .redirected(redirect) }
-            guard let http = response as? HTTPURLResponse else { return .wrongAnswer }
-            guard let expected else { return .clear }
+            if let redirect = watcher.redirect {
+                return .redirected(redirect)
+            }
+            guard let http = response as? HTTPURLResponse else {
+                return .wrongAnswer
+            }
+            guard let expected else {
+                return .clear
+            }
             let body = String(decoding: data.prefix(2048), as: UTF8.self)
-            if http.statusCode == 200, body.lowercased().contains(expected) { return .clear }
+            if http.statusCode == 200, body.lowercased().contains(expected) {
+                return .clear
+            }
             // 401, 403, 407 and 511 aren't anything Apple's page says: an
             // intermediary is. Another failure is that host having a bad moment.
             return [200, 401, 403, 407, 511].contains(http.statusCode) ? .wrongAnswer : .silent
         } catch {
-            if let redirect = watcher.redirect { return .redirected(redirect) }
+            if let redirect = watcher.redirect {
+                return .redirected(redirect)
+            }
             let code = (error as NSError).code
-            if watcher.untrusted || tlsCodes.contains(code) { return .intercepted }
+            if watcher.untrusted || tlsCodes.contains(code) {
+                return .intercepted
+            }
             return .silent
         }
     }
@@ -360,8 +423,12 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
         self.tracksRedirects = tracksRedirects
     }
 
-    var redirect: URL? { lock.withLock { _redirect } }
-    var untrusted: Bool { lock.withLock { _untrusted } }
+    var redirect: URL? {
+        lock.withLock { _redirect }
+    }
+    var untrusted: Bool {
+        lock.withLock { _untrusted }
+    }
 
     func urlSession(
         _ session: URLSession,
@@ -382,7 +449,9 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
             completionHandler(request)
             return
         }
-        if let to = request.url { lock.withLock { _redirect = to } }
+        if let to = request.url {
+            lock.withLock { _redirect = to }
+        }
         completionHandler(nil)
     }
 
@@ -392,14 +461,15 @@ private final class LegWatcher: NSObject, URLSessionTaskDelegate, @unchecked Sen
         didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        guard
-            challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-            let trust = challenge.protectionSpace.serverTrust
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust
         else {
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        if !SecTrustEvaluateWithError(trust, nil) { lock.withLock { _untrusted = true } }
+        if !SecTrustEvaluateWithError(trust, nil) {
+            lock.withLock { _untrusted = true }
+        }
         // Default handling still refuses it: nothing is ever sent to it.
         completionHandler(.performDefaultHandling, nil)
     }

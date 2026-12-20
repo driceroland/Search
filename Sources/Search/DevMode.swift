@@ -62,18 +62,23 @@ final class DevMode: ObservableObject {
     /// Whether a site on this Mac turns it on by itself (Settings › About ›
     /// Developer). Set here only by unit tests.
     var localOverride: Bool?
-    var local: Bool { localOverride ?? Shared.prefs.developerLocal }
+    var local: Bool {
+        localOverride ?? Shared.prefs.developerLocal
+    }
 
     /// The host as kept: lowercased, without IPv6's brackets.
     static func host(of url: URL?) -> String? {
-        guard
-            let url,
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            var host = url.host(percentEncoded: false)?.lowercased(),
-            !host.isEmpty
-        else { return nil }
-        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              var host = url.host(percentEncoded: false)?.lowercased(),
+              !host.isEmpty
+        else {
+            return nil
+        }
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
         return host
     }
 
@@ -82,10 +87,18 @@ final class DevMode: ObservableObject {
     /// addresses, and .test, which is never a real site (RFC 6761).
     static func isLocal(_ host: String) -> Bool {
         var host = host.lowercased()
-        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
-        if host.hasSuffix(".") { host.removeLast() }
-        if host == "localhost" || host == "::1" || host == "0.0.0.0" { return true }
-        if host.hasSuffix(".localhost") || host.hasSuffix(".test") { return true }
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        if host.hasSuffix(".") {
+            host.removeLast()
+        }
+        if host == "localhost" || host == "::1" || host == "0.0.0.0" {
+            return true
+        }
+        if host.hasSuffix(".localhost") || host.hasSuffix(".test") {
+            return true
+        }
         // 127.0.0.0/8, written out in full.
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts[0] == "127"
@@ -97,41 +110,71 @@ final class DevMode: ObservableObject {
 
     /// Whether the page at `url` is in Developer Mode.
     func isOn(_ url: URL?, shy: Bool) -> Bool {
-        guard let host = Self.host(of: url) else { return false }
-        if shy, let chosen = shySites[host] { return chosen }
-        if let chosen = sites[host] { return chosen }
+        guard let host = Self.host(of: url) else {
+            return false
+        }
+        if shy, let chosen = shySites[host] {
+            return chosen
+        }
+        if let chosen = sites[host] {
+            return chosen
+        }
         return local && Self.isLocal(host)
     }
 
-    func isOn(_ tab: Tab) -> Bool { isOn(tab.pageAddress, shy: tab.shy) }
+    func isOn(_ tab: Tab) -> Bool {
+        isOn(tab.pageAddress, shy: tab.shy)
+    }
 
     /// Turned on or off for the site at `url`. Back to what it would be by
     /// itself, nothing is kept.
     func set(_ on: Bool, for url: URL?, shy: Bool) {
-        guard let host = Self.host(of: url) else { return }
+        guard let host = Self.host(of: url) else {
+            return
+        }
         let byItself = local && Self.isLocal(host)
         // Out of Developer Mode, a site's reach to this Mac's servers goes
         // too: turned on again, it asks for it again.
-        if !on { setReachesLocal(false, for: url, shy: shy) }
+        if !on {
+            setReachesLocal(false, for: url, shy: shy)
+        }
         if shy {
             shySites[host] = on
             return
         }
-        if on == byItself { sites[host] = nil } else { sites[host] = on }
-        if sites.isEmpty { store.removeObject(forKey: Self.sitesKey) } else { store.set(sites, forKey: Self.sitesKey) }
+        if on == byItself {
+            sites[host] = nil
+        } else {
+            sites[host] = on
+        }
+        if sites.isEmpty {
+            store.removeObject(forKey: Self.sitesKey)
+        } else {
+            store.set(sites, forKey: Self.sitesKey)
+        }
     }
 
-    func toggle(_ tab: Tab) { set(!isOn(tab), for: tab.pageAddress, shy: tab.shy) }
+    func toggle(_ tab: Tab) {
+        set(!isOn(tab), for: tab.pageAddress, shy: tab.shy)
+    }
 
     /// Whether reloads of the site at `url` skip the cache.
     func skipsCache(_ url: URL?) -> Bool {
-        guard let host = Self.host(of: url) else { return false }
+        guard let host = Self.host(of: url) else {
+            return false
+        }
         return cacheOff.contains(host)
     }
 
     func setSkipsCache(_ on: Bool, for url: URL?) {
-        guard let host = Self.host(of: url) else { return }
-        if on { cacheOff.insert(host) } else { cacheOff.remove(host) }
+        guard let host = Self.host(of: url) else {
+            return
+        }
+        if on {
+            cacheOff.insert(host)
+        } else {
+            cacheOff.remove(host)
+        }
     }
 
     /// Whether the site could be let reach this Mac's servers: an https one,
@@ -143,21 +186,37 @@ final class DevMode: ObservableObject {
     /// Whether it is: out of Developer Mode, it isn't. A private tab goes by
     /// its own choices alone.
     func reachesLocal(_ url: URL?, shy: Bool) -> Bool {
-        guard let host = Self.host(of: url), offersReach(url, shy: shy) else { return false }
+        guard let host = Self.host(of: url), offersReach(url, shy: shy) else {
+            return false
+        }
         return (shy ? shyReach : reach).contains(host)
     }
 
     func setReachesLocal(_ on: Bool, for url: URL?, shy: Bool) {
-        guard let host = Self.host(of: url) else { return }
-        if shy {
-            if on { shyReach.insert(host) } else { shyReach.remove(host) }
+        guard let host = Self.host(of: url) else {
             return
         }
-        if on { reach.insert(host) } else { reach.remove(host) }
-        if reach.isEmpty { store.removeObject(forKey: Self.reachKey) } else { store.set(
-            reach.sorted(),
-            forKey: Self.reachKey
-        ) }
+        if shy {
+            if on {
+                shyReach.insert(host)
+            } else {
+                shyReach.remove(host)
+            }
+            return
+        }
+        if on {
+            reach.insert(host)
+        } else {
+            reach.remove(host)
+        }
+        if reach.isEmpty {
+            store.removeObject(forKey: Self.reachKey)
+        } else {
+            store.set(
+                reach.sorted(),
+                forKey: Self.reachKey
+            )
+        }
     }
 
     /// For a tab's site. On, the page is loaded again: what lets it through
@@ -165,7 +224,9 @@ final class DevMode: ObservableObject {
     func setReachesLocal(_ on: Bool, for tab: Tab) {
         setReachesLocal(on, for: tab.pageAddress, shy: tab.shy)
         tab.rearm()
-        if on { tab.reload() }
+        if on {
+            tab.reload()
+        }
     }
 
     /// The bar's reload arrow on `tab` turns once more.
@@ -181,7 +242,9 @@ final class DevMode: ObservableObject {
 extension Browser {
     /// ⇧⌥⌘I, and the site card's switch: Developer Mode for the site in front.
     func toggleDeveloperMode() {
-        guard let tab = active, DevMode.host(of: tab.pageAddress) != nil else { return }
+        guard let tab = active, DevMode.host(of: tab.pageAddress) != nil else {
+            return
+        }
         DevMode.shared.toggle(tab)
     }
 }
@@ -319,15 +382,23 @@ struct DevBar: View {
             .animation(DevMotion.hover, value: barHovered)
             .transition(.opacity)
             .task(id: hoveredTool) {
-                guard let tool = hoveredTool, !tipShown else { return }
+                guard let tool = hoveredTool, !tipShown else {
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(420))
-                guard !Task.isCancelled, hoveredTool == tool else { return }
+                guard !Task.isCancelled, hoveredTool == tool else {
+                    return
+                }
                 withAnimation(DevMotion.tip) { tipShown = true }
             }
             .task(id: copied) {
-                guard copied else { return }
+                guard copied else {
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(1400))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 copied = false
             }
             .task(id: tab.id) {
@@ -511,15 +582,23 @@ private struct DevToolButton: View {
     }
 
     private var foreground: Color {
-        if danger { return Color(nsColor: .systemRed).opacity(hovered ? 1 : 0.85) }
-        if on { return Palette.ground }
+        if danger {
+            return Color(nsColor: .systemRed).opacity(hovered ? 1 : 0.85)
+        }
+        if on {
+            return Palette.ground
+        }
         return hovered ? Palette.ink : Palette.muted
     }
 
     /// On is a solid ink tile; off is clear until the pointer lights it.
     private var fill: Color {
-        if on { return Palette.ink.opacity(hovered ? 0.88 : 1) }
-        if danger { return hovered ? Color(nsColor: .systemRed).opacity(0.14) : .clear }
+        if on {
+            return Palette.ink.opacity(hovered ? 0.88 : 1)
+        }
+        if danger {
+            return hovered ? Color(nsColor: .systemRed).opacity(0.14) : .clear
+        }
         return hovered ? Palette.wash : .clear
     }
 }
@@ -601,7 +680,9 @@ private struct DevToolIcon: View {
     }
 
     private func followSpin() {
-        guard spinCount > 0 else { return }
+        guard spinCount > 0 else {
+            return
+        }
         let target = Double(spinCount) * 360
         // A pulse just now, on a bar that has only just come back: start a
         // fresh turn next runloop, so the change is seen and animated.
@@ -613,7 +694,9 @@ private struct DevToolIcon: View {
                 withTransaction(quiet) { angle = base }
             }
             DispatchQueue.main.async {
-                if angle != target { angle = target }
+                if angle != target {
+                    angle = target
+                }
             }
         } else if angle != target {
             angle = target
@@ -669,7 +752,9 @@ private struct DevTipAnchor<Content: View>: View {
                 Color.clear.preference(key: DevTipHeightKey.self, value: proxy.size.height)
             })
             .onPreferenceChange(DevTipHeightKey.self) { measured in
-                if abs(measured - height) > 0.5 { height = measured }
+                if abs(measured - height) > 0.5 {
+                    height = measured
+                }
             }
             .offset(y: -(height + 8))
     }
@@ -692,7 +777,9 @@ private struct DevAddressFit: Layout {
     var cap: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let text = subviews.first else { return .zero }
+        guard let text = subviews.first else {
+            return .zero
+        }
         let ideal = text.sizeThatFits(.unspecified)
         let width = min(ideal.width, min(cap, proposal.width ?? cap))
         let measured = text.sizeThatFits(ProposedViewSize(width: width, height: nil))
@@ -762,12 +849,11 @@ struct DevAddress: Equatable {
 
     init(_ url: URL) {
         let raw = url.absoluteString
-        guard
-            let parts = URLComponents(string: raw),
-            parts.string == raw,
-            let host = parts.rangeOfHost,
-            !host.isEmpty,
-            let whole = parts.string
+        guard let parts = URLComponents(string: raw),
+              parts.string == raw,
+              let host = parts.rangeOfHost,
+              !host.isEmpty,
+              let whole = parts.string
         else {
             // Never the whole address as the "host": cut at its start, its
             // path could end in another site's name. Only the host, if any.
@@ -798,5 +884,7 @@ struct DevAddress: Equatable {
     }
 
     /// The address as the bar shows it: the copied one without its user name.
-    var joined: String { lead + host + rest }
+    var joined: String {
+        lead + host + rest
+    }
 }

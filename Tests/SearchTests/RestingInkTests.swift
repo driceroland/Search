@@ -60,7 +60,9 @@ final class RestingInkTests: XCTestCase {
         for y in 0..<rep.pixelsHigh {
             for x in 0..<rep.pixelsWide {
                 let v = grey(rep, x, y)
-                if abs(v - ground) > abs(furthest - ground) { furthest = v }
+                if abs(v - ground) > abs(furthest - ground) {
+                    furthest = v
+                }
             }
         }
         return furthest

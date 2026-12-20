@@ -14,68 +14,104 @@ enum HomeTheme: String, CaseIterable, Identifiable {
     case northernLights, saturnRise, moonscape, cityAtNight, monsoonForest
     case stickers, solid, gradient, custom
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     /// The groups the Themes page offers, each with its own presets.
     enum Family: String, CaseIterable, Identifiable {
         case off, solid, gradient, image
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
         var title: String {
             switch self {
-            case .off: return "Off"
-            case .solid: return "Solid colour"
-            case .gradient: return "Gradient"
-            case .image: return "Image"
+            case .off:
+                return "Off"
+            case .solid:
+                return "Solid colour"
+            case .gradient:
+                return "Gradient"
+            case .image:
+                return "Image"
             }
         }
         /// What choosing the family alone puts on the wall.
         var first: HomeTheme {
             switch self {
-            case .off: return .off
-            case .solid: return .solid
-            case .gradient: return .gradient
-            case .image: return .custom
+            case .off:
+                return .off
+            case .solid:
+                return .solid
+            case .gradient:
+                return .gradient
+            case .image:
+                return .custom
             }
         }
     }
 
     var family: Family {
         switch self {
-        case .off: return .off
+        case .off:
+            return .off
         case .openRoad, .desertHighway, .coastalCliffs, .mountainLake, .riceTerraces,
-             .northernLights, .saturnRise, .moonscape, .cityAtNight, .monsoonForest, .stickers: return .off
-        case .solid: return .solid
-        case .gradient: return .gradient
-        case .custom: return .image
+             .northernLights, .saturnRise, .moonscape, .cityAtNight, .monsoonForest, .stickers:
+            return .off
+        case .solid:
+            return .solid
+        case .gradient:
+            return .gradient
+        case .custom:
+            return .image
         }
     }
 
     var title: String {
         switch self {
-        case .off: return "Off"
-        case .openRoad: return "Open Road"
-        case .desertHighway: return "Desert Highway"
-        case .coastalCliffs: return "Coastal Cliffs"
-        case .mountainLake: return "Mountain Lake"
-        case .riceTerraces: return "Rice Terraces"
-        case .northernLights: return "Northern Lights"
-        case .saturnRise: return "Saturn Rise"
-        case .moonscape: return "Moonscape"
-        case .cityAtNight: return "City at Night"
-        case .monsoonForest: return "Monsoon Forest"
-        case .stickers: return "Stickers"
-        case .solid: return "Solid colour"
-        case .gradient: return "Gradient"
-        case .custom: return "Image"
+        case .off:
+            return "Off"
+        case .openRoad:
+            return "Open Road"
+        case .desertHighway:
+            return "Desert Highway"
+        case .coastalCliffs:
+            return "Coastal Cliffs"
+        case .mountainLake:
+            return "Mountain Lake"
+        case .riceTerraces:
+            return "Rice Terraces"
+        case .northernLights:
+            return "Northern Lights"
+        case .saturnRise:
+            return "Saturn Rise"
+        case .moonscape:
+            return "Moonscape"
+        case .cityAtNight:
+            return "City at Night"
+        case .monsoonForest:
+            return "Monsoon Forest"
+        case .stickers:
+            return "Stickers"
+        case .solid:
+            return "Solid colour"
+        case .gradient:
+            return "Gradient"
+        case .custom:
+            return "Image"
         }
     }
 
     /// Whether it is one of the families taken out: a wall or the stickers.
-    var retired: Bool { self != .off && family == .off }
+    var retired: Bool {
+        self != .off && family == .off
+    }
 
     /// Reads a stored name. A wall or the stickers, taken out, is Off.
     static func stored(_ name: String) -> HomeTheme? {
-        guard let theme = HomeTheme(rawValue: name) else { return nil }
+        guard let theme = HomeTheme(rawValue: name) else {
+            return nil
+        }
         return theme.retired ? .off : theme
     }
 
@@ -90,14 +126,18 @@ enum HomeTheme: String, CaseIterable, Identifiable {
     static func keep(_ source: URL) -> String? {
         let files = FileManager.default
         // The kept copy chosen again: removing the old one would delete it.
-        if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) { return source.path }
+        if source.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) {
+            return source.path
+        }
         do {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
             let target = folder
                 .appendingPathComponent("home." + (source.pathExtension.isEmpty ? "img" : source.pathExtension))
             // One picture at a time: the old one goes, so none pile up.
             for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-                where old.lastPathComponent.hasPrefix("home.") { try? files.removeItem(at: old) }
+                where old.lastPathComponent.hasPrefix("home.") {
+                try? files.removeItem(at: old)
+            }
             try files.copyItem(at: source, to: target)
             return target.path
         } catch {
@@ -107,7 +147,9 @@ enum HomeTheme: String, CaseIterable, Identifiable {
 
     /// Drops the kept copy, if any.
     static func forget(_ path: String?) {
-        guard let path, path.hasPrefix(folder.path) else { return }
+        guard let path, path.hasPrefix(folder.path) else {
+            return
+        }
         try? FileManager.default.removeItem(atPath: path)
     }
 
@@ -119,41 +161,64 @@ enum HomeTheme: String, CaseIterable, Identifiable {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.prompt = "Choose"
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return nil
+        }
         return keep(url)
     }
 }
 
 enum StickerPack: String, CaseIterable, Identifiable, Codable {
     case space, roadTrip, ocean, jungle, streetFood, retroTech, weather, music, wonders, search
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
     var title: String {
         switch self {
-        case .space: return "Space"
-        case .roadTrip: return "Road Trip"
-        case .ocean: return "Ocean"
-        case .jungle: return "Jungle"
-        case .streetFood: return "Street Food"
-        case .retroTech: return "Retro Tech"
-        case .weather: return "Weather"
-        case .music: return "Music"
-        case .wonders: return "Wonders"
-        case .search: return "Search"
+        case .space:
+            return "Space"
+        case .roadTrip:
+            return "Road Trip"
+        case .ocean:
+            return "Ocean"
+        case .jungle:
+            return "Jungle"
+        case .streetFood:
+            return "Street Food"
+        case .retroTech:
+            return "Retro Tech"
+        case .weather:
+            return "Weather"
+        case .music:
+            return "Music"
+        case .wonders:
+            return "Wonders"
+        case .search:
+            return "Search"
         }
     }
 }
 
 enum GradientPreset: String, CaseIterable, Identifiable {
     case dusk, sea, peach, mint, mono
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var id: String {
+        rawValue
+    }
+    var title: String {
+        rawValue.capitalized
+    }
     var colours: (a: String, b: String, angle: Double) {
         switch self {
-        case .dusk: return ("#E9B8A0", "#8E86B8", 150)
-        case .sea: return ("#BFE0DC", "#5E8FA8", 160)
-        case .peach: return ("#FBE0C8", "#F0A58F", 135)
-        case .mint: return ("#DDF0DC", "#8FC7AA", 140)
-        case .mono: return ("#F1EFEB", "#B9B5AE", 90)
+        case .dusk:
+            return ("#E9B8A0", "#8E86B8", 150)
+        case .sea:
+            return ("#BFE0DC", "#5E8FA8", 160)
+        case .peach:
+            return ("#FBE0C8", "#F0A58F", 135)
+        case .mint:
+            return ("#DDF0DC", "#8FC7AA", 140)
+        case .mono:
+            return ("#F1EFEB", "#B9B5AE", 90)
         }
     }
 }
@@ -167,9 +232,12 @@ enum FieldSize: String, Codable, CaseIterable {
 
     var scale: CGFloat {
         switch self {
-        case .small: return 0.85
-        case .medium: return 1
-        case .large: return 1.25
+        case .small:
+            return 0.85
+        case .medium:
+            return 1
+        case .large:
+            return 1.25
         }
     }
 }
@@ -214,7 +282,9 @@ struct HomeTuning: Codable, Equatable, Hashable {
     }
 
     static func read(_ text: String?) -> HomeTuning? {
-        guard let data = text?.data(using: .utf8) else { return nil }
+        guard let data = text?.data(using: .utf8) else {
+            return nil
+        }
         return try? JSONDecoder().decode(HomeTuning.self, from: data)
     }
 
@@ -233,7 +303,9 @@ extension Color {
     }
 
     var hex: String {
-        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#888888" }
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else {
+            return "#888888"
+        }
         return String(
             format: "#%02X%02X%02X",
             Int((c.redComponent * 255).rounded()),
@@ -254,7 +326,9 @@ struct Pen {
     var night = false
     func callAsFunction(_ c: RGB, _ alpha: Double = 1) -> Color {
         var c = c
-        if night && !dark { c = (c.0 * 0.9 + 0.08, c.1 * 0.9 + 0.08, c.2 * 0.9 + 0.08) }
+        if night && !dark {
+            c = (c.0 * 0.9 + 0.08, c.1 * 0.9 + 0.08, c.2 * 0.9 + 0.08)
+        }
         let k = dark ? (night ? 0.8 : 0.42) : 1
         return Color(red: c.0 * k, green: c.1 * k, blue: c.2 * k).opacity(alpha)
     }
@@ -264,7 +338,9 @@ struct Pen {
 /// render: SystemRandomNumberGenerator would give a new one each time.
 struct Seeded: RandomNumberGenerator {
     var state: UInt64
-    init(_ seed: UInt64) { state = seed == 0 ? 0x9E3779B97F4A7C15 : seed }
+    init(_ seed: UInt64) {
+        state = seed == 0 ? 0x9E3779B97F4A7C15 : seed
+    }
     mutating func next() -> UInt64 {
         state ^= state << 13
         state ^= state >> 7
@@ -293,7 +369,9 @@ enum HomeRender {
         dark: Bool,
         scale: CGFloat
     ) -> NSImage? {
-        guard size.width >= 1, size.height >= 1 else { return nil }
+        guard size.width >= 1, size.height >= 1 else {
+            return nil
+        }
         let key = Key(
             theme: theme,
             tuning: tuning,
@@ -302,7 +380,9 @@ enum HomeRender {
             dark: dark,
             scale: scale
         )
-        if let image = made[key] { return image }
+        if let image = made[key] {
+            return image
+        }
         let ground = groundColour(dark: dark)
         let canvas = Canvas { context, size in
             HomeBackground.paint(theme, tuning, in: &context, size: size, dark: dark, ground: ground)
@@ -310,11 +390,14 @@ enum HomeRender {
         .frame(width: size.width, height: size.height)
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = scale
-        guard let cg = renderer.cgImage else { return nil }
+        guard let cg = renderer.cgImage else {
+            return nil
+        }
         // A full-window image is tens of megabytes at Retina scale, so only a
         // handful are kept: the current one and the few a resize or a look
         // change steps through. Older sizes and themes go first.
-        if made.count >= 4, let oldest = order.first { made[oldest] = nil
+        if made.count >= 4, let oldest = order.first {
+            made[oldest] = nil
             order.removeFirst()
         }
         order.append(key)
@@ -328,7 +411,9 @@ enum HomeRender {
     private static func groundColour(dark: Bool) -> Color {
         var colour = Color(white: dark ? 0.1 : 1)
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
-            if let rgb = Palette.NS.ground.usingColorSpace(.sRGB) { colour = Color(nsColor: rgb) }
+            if let rgb = Palette.NS.ground.usingColorSpace(.sRGB) {
+                colour = Color(nsColor: rgb)
+            }
         }
         return colour
     }
@@ -343,11 +428,16 @@ struct HomeBackground: View {
     /// Whether a theme lies behind a blank tab: a chosen picture that can't
     /// be read shows as Off.
     @MainActor static func behind(_ prefs: Preferences) -> Bool {
-        guard !prefs.homeTheme.retired else { return false }
+        guard !prefs.homeTheme.retired else {
+            return false
+        }
         switch prefs.homeTheme {
-        case .off: return false
-        case .custom: return load(prefs.homeThemeImage) != nil
-        default: return true
+        case .off:
+            return false
+        case .custom:
+            return load(prefs.homeThemeImage) != nil
+        default:
+            return true
         }
     }
 
@@ -404,7 +494,9 @@ struct HomeBackground: View {
     /// can be told apart; Intensity is for the real background.
     private var shown: HomeTuning {
         var t = tuning
-        if thumbnail { t.intensity = 1 }
+        if thumbnail {
+            t.intensity = 1
+        }
         return t
     }
 
@@ -414,8 +506,12 @@ struct HomeBackground: View {
     private static let reference: CGFloat = 480
 
     private func drawn(_ box: CGSize) -> CGSize {
-        guard thumbnail else { return rounded(box) }
-        guard box.width > 0 else { return box }
+        guard thumbnail else {
+            return rounded(box)
+        }
+        guard box.width > 0 else {
+            return box
+        }
         return CGSize(
             width: HomeBackground.reference,
             height: (HomeBackground.reference * box.height / box.width).rounded()
@@ -429,7 +525,9 @@ struct HomeBackground: View {
     /// Up to the next 64 points, so a window being dragged wider makes one
     /// image per step and not one per pixel.
     private func rounded(_ size: CGSize) -> CGSize {
-        guard !thumbnail else { return size }
+        guard !thumbnail else {
+            return size
+        }
         return CGSize(width: (size.width / 64).rounded(.up) * 64, height: (size.height / 64).rounded(.up) * 64)
     }
 
@@ -438,14 +536,19 @@ struct HomeBackground: View {
     /// date too, because a new pick is copied to the same name.
     @MainActor private static var picture: (key: String, image: NSImage)?
     @MainActor static func load(_ path: String?) -> NSImage? {
-        guard
-            let path,
-            !path.isEmpty,
-            let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-        else { return nil }
+        guard let path,
+              !path.isEmpty,
+              let date = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        else {
+            return nil
+        }
         let key = path + "@\(date.timeIntervalSince1970)"
-        if let picture, picture.key == key { return picture.image }
-        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        if let picture, picture.key == key {
+            return picture.image
+        }
+        guard let image = NSImage(contentsOfFile: path) else {
+            return nil
+        }
         picture = (key, image)
         return image
     }
@@ -454,14 +557,18 @@ struct HomeBackground: View {
 
     static func channels(_ hex: String) -> (Double, Double, Double) {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard digits.count == 6, let n = UInt32(digits, radix: 16) else { return (0.53, 0.53, 0.53) }
+        guard digits.count == 6, let n = UInt32(digits, radix: 16) else {
+            return (0.53, 0.53, 0.53)
+        }
         return (Double((n >> 16) & 255) / 255, Double((n >> 8) & 255) / 255, Double(n & 255) / 255)
     }
 
     /// A fixed number from a name (FNV-1a), so a wall is the same on every render.
     static func seed(_ name: String) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325
-        for byte in name.utf8 { h = (h ^ UInt64(byte)) &* 0x100000001b3 }
+        for byte in name.utf8 {
+            h = (h ^ UInt64(byte)) &* 0x100000001b3
+        }
         return h
     }
 
@@ -473,7 +580,9 @@ struct HomeBackground: View {
         dark: Bool,
         ground: Color
     ) {
-        guard size.width > 1, size.height > 1 else { return }
+        guard size.width > 1, size.height > 1 else {
+            return
+        }
         let m = min(size.width, size.height)
         let whole = CGRect(origin: .zero, size: size)
         let pen = Pen(dark: dark)

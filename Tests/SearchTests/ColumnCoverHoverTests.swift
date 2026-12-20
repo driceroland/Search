@@ -25,7 +25,8 @@ final class ColumnCoverHoverTests: XCTestCase {
         let previous = (prefs.sidebar, prefs.sidePosition, prefs.sideHides)
         defer { (prefs.sidebar, prefs.sidePosition, prefs.sideHides) = previous }
         let browser = Browser(record: WindowRecord())
-        defer { browser.window = nil
+        defer {
+            browser.window = nil
             browser.closeAll()
         }
         browser.prefs.sidebar = true

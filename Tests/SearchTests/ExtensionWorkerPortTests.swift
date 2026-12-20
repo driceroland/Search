@@ -268,7 +268,8 @@ final class ExtensionWorkerPortTests: XCTestCase {
     func testCancellationDoesNotAdvanceNativeGeneration() {
         let recovery = ExtensionWorkerRecovery()
         var value: Int?, replies = 0
-        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) { value = $0
+        recovery.observe("first", generation: 0, token: "closing-page", lifetime: nil) {
+            value = $0
             replies += 1
         }
         recovery.cancel("first", token: "closing-page")
@@ -327,7 +328,9 @@ final class ExtensionWorkerPortTests: XCTestCase {
             recovery.watchRetirement(of: other, id: "first", lifetime: worker)
             recovery.watchRetirement(of: view, id: "first", lifetime: UUID())
         }
-        for _ in 0..<100 where old.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<100 where old.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         XCTAssertNil(gone)
         XCTAssertEqual(old, [0], "Releasing the worker's view disconnects its ports")
         withExtendedLifetime(view) {}
@@ -426,7 +429,9 @@ final class ExtensionWorkerPortTests: XCTestCase {
     }
 
     private func drain(_ js: JSContext) {
-        for _ in 0..<40 { js.evaluateScript("void 0") }
+        for _ in 0..<40 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertNil(js.exception?.toString())
     }
 }

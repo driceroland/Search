@@ -73,7 +73,9 @@ final class OpenedBehindNoticeTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         browser.tabs.last?.restore(url: URL(string: "about:blank#page")!, title: "Page")
-        guard let tab = browser.tabs.last else { return XCTFail("no tab") }
+        guard let tab = browser.tabs.last else {
+            return XCTFail("no tab")
+        }
         browser.select(tab)
         try body(browser, tab)
     }

@@ -76,7 +76,11 @@ final class DefaultsOnTests: XCTestCase {
         let savedLowPower = Motion.testLowPower
         defer {
             for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
+                if let value {
+                    store.set(value, forKey: key)
+                } else {
+                    store.removeObject(forKey: key)
+                }
             }
             Motion.testLowPower = savedLowPower
             _ = Preferences()
@@ -161,7 +165,11 @@ final class DefaultsOnTests: XCTestCase {
         defer {
             Retired.honoured = true
             for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
+                if let value {
+                    store.set(value, forKey: key)
+                } else {
+                    store.removeObject(forKey: key)
+                }
             }
             Motion.testLowPower = savedLowPower
             _ = Preferences()
@@ -215,10 +223,16 @@ final class DefaultsOnTests: XCTestCase {
         let saved = store.object(forKey: "inlinePredictions")
         let kept = UserDefaults.standard.object(forKey: Preferences.inlinePredictionsKey)
         defer {
-            if let saved { store.set(saved, forKey: "inlinePredictions") }
-            else { store.removeObject(forKey: "inlinePredictions") }
-            if let kept { UserDefaults.standard.set(kept, forKey: Preferences.inlinePredictionsKey) }
-            else { UserDefaults.standard.removeObject(forKey: Preferences.inlinePredictionsKey) }
+            if let saved {
+                store.set(saved, forKey: "inlinePredictions")
+            } else {
+                store.removeObject(forKey: "inlinePredictions")
+            }
+            if let kept {
+                UserDefaults.standard.set(kept, forKey: Preferences.inlinePredictionsKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Preferences.inlinePredictionsKey)
+            }
         }
         store.removeObject(forKey: "inlinePredictions")
         // An earlier build's false, written with no choice made, goes.
@@ -266,7 +280,11 @@ final class DefaultsOnTests: XCTestCase {
         defer {
             Retired.honoured = true
             for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
+                if let value {
+                    store.set(value, forKey: key)
+                } else {
+                    store.removeObject(forKey: key)
+                }
             }
             Motion.testLowPower = savedLowPower
             _ = Preferences()
@@ -349,7 +367,11 @@ final class DefaultsOnTests: XCTestCase {
         defer {
             Retired.synced = Store.testing
             for (key, value) in saved {
-                if let value { store.set(value, forKey: key) } else { store.removeObject(forKey: key) }
+                if let value {
+                    store.set(value, forKey: key)
+                } else {
+                    store.removeObject(forKey: key)
+                }
             }
             _ = Preferences()
         }
@@ -402,19 +424,25 @@ final class DefaultsOnTests: XCTestCase {
         // Chaining notches mid-glide conserves total distance; reversing direction drops leftover momentum.
         var chained = WheelGlide.Spring()
         chained.add(CGVector(dx: 0, dy: -WheelGlide.line))
-        for _ in 0..<6 { _ = chained.step(dt: 1.0 / 120) }
+        for _ in 0..<6 {
+            _ = chained.step(dt: 1.0 / 120)
+        }
         chained.add(CGVector(dx: 0, dy: -WheelGlide.line))
         var total = chained.done.dy
         for _ in 0..<160 {
             let r = chained.step(dt: 1.0 / 120)
             total += r.delta.dy
-            if r.settled { break }
+            if r.settled {
+                break
+            }
         }
         XCTAssertEqual(total, -WheelGlide.line * 2, "Chained notches conserve full distance")
 
         var reversed = WheelGlide.Spring()
         reversed.add(CGVector(dx: 0, dy: -WheelGlide.line * 2))
-        for _ in 0..<4 { _ = reversed.step(dt: 1.0 / 120) }
+        for _ in 0..<4 {
+            _ = reversed.step(dt: 1.0 / 120)
+        }
         let atTurn = reversed.moved.dy
         reversed.add(CGVector(dx: 0, dy: WheelGlide.line))
         XCTAssertEqual(reversed.velocity.dy, 0, "Reversing scroll direction resets momentum immediately")

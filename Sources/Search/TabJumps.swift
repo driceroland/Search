@@ -16,9 +16,13 @@ struct TabJumps {
     /// A tab gone to. One reached by `step` is already where the trail is,
     /// and changes nothing.
     mutating func visit(_ id: UUID) {
-        if trail.indices.contains(index), trail[index] == id { return }
+        if trail.indices.contains(index), trail[index] == id {
+            return
+        }
         trail = Array(trail.prefix(index + 1).filter { $0 != id }) + [id]
-        if trail.count > Self.limit { trail.removeFirst(trail.count - Self.limit) }
+        if trail.count > Self.limit {
+            trail.removeFirst(trail.count - Self.limit)
+        }
         index = trail.count - 1
     }
 
@@ -30,7 +34,9 @@ struct TabJumps {
     mutating func step(back: Bool, usable: (UUID) -> Bool) -> UUID? {
         let ahead = back ? Array(trail.indices.prefix(max(index, 0)).reversed()) :
             Array(trail.indices.dropFirst(index + 1))
-        guard let at = ahead.first(where: { usable(trail[$0]) }) else { return nil }
+        guard let at = ahead.first(where: { usable(trail[$0]) }) else {
+            return nil
+        }
         index = at
         return trail[at]
     }

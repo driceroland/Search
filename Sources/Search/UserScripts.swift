@@ -25,7 +25,9 @@ struct UserScriptPattern: Equatable, Sendable {
     private let regex: NSRegularExpression
 
     init?(raw: String, regexPattern: String) {
-        guard let compiled = try? NSRegularExpression(pattern: regexPattern, options: []) else { return nil }
+        guard let compiled = try? NSRegularExpression(pattern: regexPattern, options: []) else {
+            return nil
+        }
         self.raw = raw
         self.regexPattern = regexPattern
         self.regex = compiled
@@ -45,8 +47,12 @@ struct UserScriptPattern: Equatable, Sendable {
     /// host, port omitted, empty path normalized to `/`). Returns nil for
     /// non-http(s) URLs so user scripts never match search://, file://, or data:.
     static func normalized(_ url: URL) -> String? {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        guard let host = url.host?.lowercased(), !host.isEmpty else {
+            return nil
+        }
         // The path as the page has it (trailing slash and %-escapes kept), as Chrome matches.
         let rawPath = unescapingUnreserved(url.path(percentEncoded: true))
         let path = rawPath.isEmpty ? "/" : rawPath
@@ -58,26 +64,30 @@ struct UserScriptPattern: Equatable, Sendable {
     /// Chrome's URL canonicalization does, so `/%61dmin/` meets an `@exclude`
     /// written for `/admin/`. The page-world guard in `wrap` does the same.
     static func unescapingUnreserved(_ path: String) -> String {
-        guard path.contains("%") else { return path }
+        guard path.contains("%") else {
+            return path
+        }
         let bytes = Array(path.utf8)
         var out: [UInt8] = []
         out.reserveCapacity(bytes.count)
         var i = 0
         func hex(_ b: UInt8) -> UInt8? {
             switch b {
-            case 0x30...0x39: return b - 0x30
-            case 0x41...0x46: return b - 0x37
-            case 0x61...0x66: return b - 0x57
-            default: return nil
+            case 0x30...0x39:
+                return b - 0x30
+            case 0x41...0x46:
+                return b - 0x37
+            case 0x61...0x66:
+                return b - 0x57
+            default:
+                return nil
             }
         }
         while i < bytes.count {
             if bytes[i] == 0x25, i + 2 < bytes.count, let hi = hex(bytes[i + 1]), let lo = hex(bytes[i + 2]) {
                 let c = hi << 4 | lo
-                if
-                    (0x30...0x39).contains(c) || (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c)
-                    || c == 0x2D || c == 0x5F || c == 0x7E
-                {
+                if (0x30...0x39).contains(c) || (0x41...0x5A).contains(c) || (0x61...0x7A).contains(c)
+                    || c == 0x2D || c == 0x5F || c == 0x7E {
                     out.append(c)
                     i += 3
                     continue
@@ -93,37 +103,50 @@ struct UserScriptPattern: Equatable, Sendable {
     /// Only `http`, `https`, and `*` (meaning `http` or `https`) schemes are allowed.
     static func match(_ raw: String) -> UserScriptPattern? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            !trimmed.isEmpty,
-            !trimmed.contains("\r"),
-            !trimmed.contains("\n"),
-            let schemeEnd = trimmed.range(of: "://")
-        else { return nil }
+        guard !trimmed.isEmpty,
+              !trimmed.contains("\r"),
+              !trimmed.contains("\n"),
+              let schemeEnd = trimmed.range(of: "://")
+        else {
+            return nil
+        }
 
         let schemePart = trimmed[..<schemeEnd.lowerBound].lowercased()
         let schemeRegex: String
         switch schemePart {
-        case "http": schemeRegex = "http"
-        case "https": schemeRegex = "https"
-        case "*": schemeRegex = "https?"
-        default: return nil
+        case "http":
+            schemeRegex = "http"
+        case "https":
+            schemeRegex = "https"
+        case "*":
+            schemeRegex = "https?"
+        default:
+            return nil
         }
 
         let remainder = trimmed[schemeEnd.upperBound...]
-        guard let slash = remainder.firstIndex(of: "/") else { return nil }
+        guard let slash = remainder.firstIndex(of: "/") else {
+            return nil
+        }
         let hostPart = remainder[..<slash].lowercased()
         let pathPart = String(remainder[slash...])
-        guard !hostPart.isEmpty, !pathPart.isEmpty else { return nil }
+        guard !hostPart.isEmpty, !pathPart.isEmpty else {
+            return nil
+        }
 
         let hostRegex: String
         if hostPart == "*" {
             hostRegex = "[^/]+"
         } else if hostPart.hasPrefix("*.") {
             let base = String(hostPart.dropFirst(2))
-            guard validHost(base) else { return nil }
+            guard validHost(base) else {
+                return nil
+            }
             hostRegex = "(?:[^/]+\\.)?" + escapeRegex(base)
         } else {
-            guard validHost(hostPart) else { return nil }
+            guard validHost(hostPart) else {
+                return nil
+            }
             hostRegex = escapeRegex(hostPart)
         }
 
@@ -135,8 +158,12 @@ struct UserScriptPattern: Equatable, Sendable {
     /// valid, otherwise falls back to a standard Greasemonkey `*` URL glob.
     static func exclude(_ raw: String) -> UserScriptPattern? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.contains("\r"), !trimmed.contains("\n") else { return nil }
-        if let standard = match(trimmed) { return standard }
+        guard !trimmed.isEmpty, !trimmed.contains("\r"), !trimmed.contains("\n") else {
+            return nil
+        }
+        if let standard = match(trimmed) {
+            return standard
+        }
 
         // Lowercase any literal scheme/host prefix before converting wildcards so
         // exclusions compare consistently against `normalized(_:)`.
@@ -158,12 +185,13 @@ struct UserScriptPattern: Equatable, Sendable {
     }
 
     private static func validHost(_ host: String) -> Bool {
-        guard
-            !host.isEmpty,
-            !host.hasPrefix("."),
-            !host.hasSuffix("."),
-            !host.contains("..")
-        else { return false }
+        guard !host.isEmpty,
+              !host.hasPrefix("."),
+              !host.hasSuffix("."),
+              !host.contains("..")
+        else {
+            return false
+        }
         return host.unicodeScalars.allSatisfy { scalar in
             (scalar >= "a" && scalar <= "z")
                 || (scalar >= "0" && scalar <= "9")
@@ -269,8 +297,12 @@ final class UserScript: Identifiable {
 
     /// Whether this script should run on `url`.
     func matches(_ url: URL?) -> Bool {
-        guard let url, let target = UserScriptPattern.normalized(url) else { return false }
-        guard matches.contains(where: { $0.matches(target) }) else { return false }
+        guard let url, let target = UserScriptPattern.normalized(url) else {
+            return false
+        }
+        guard matches.contains(where: { $0.matches(target) }) else {
+            return false
+        }
         return !excludes.contains(where: { $0.matches(target) })
     }
 
@@ -281,13 +313,21 @@ final class UserScript: Identifiable {
         for rawLine in source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if !inside {
-                if line == "// ==UserScript==" { inside = true }
+                if line == "// ==UserScript==" {
+                    inside = true
+                }
                 continue
             }
-            if line == "// ==/UserScript==" { break }
-            guard line.hasPrefix("//") else { continue }
+            if line == "// ==/UserScript==" {
+                break
+            }
+            guard line.hasPrefix("//") else {
+                continue
+            }
             let comment = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
-            guard comment.hasPrefix("@") else { continue }
+            guard comment.hasPrefix("@") else {
+                continue
+            }
             let rest = comment.dropFirst()
             let keyEnd = rest.firstIndex(where: { $0 == " " || $0 == "\t" }) ?? rest.endIndex
             let key = rest[..<keyEnd].lowercased()
@@ -295,24 +335,39 @@ final class UserScript: Identifiable {
 
             switch key {
             case "name":
-                if !value.isEmpty { header.name = value }
+                if !value.isEmpty {
+                    header.name = value
+                }
             case "description":
-                if !value.isEmpty { header.description = value }
+                if !value.isEmpty {
+                    header.description = value
+                }
             case "match":
-                if let pattern = UserScriptPattern.match(value) { header.matches.append(pattern) }
+                if let pattern = UserScriptPattern.match(value) {
+                    header.matches.append(pattern)
+                }
             case "exclude-match":
-                if let pattern = UserScriptPattern.match(value) { header.excludes.append(pattern) }
+                if let pattern = UserScriptPattern.match(value) {
+                    header.excludes.append(pattern)
+                }
             case "exclude":
-                if let pattern = UserScriptPattern.exclude(value) { header.excludes.append(pattern) }
+                if let pattern = UserScriptPattern.exclude(value) {
+                    header.excludes.append(pattern)
+                }
             case "run-at":
-                if let timing = RunAt(rawValue: value.lowercased()) { header.runAt = timing }
+                if let timing = RunAt(rawValue: value.lowercased()) {
+                    header.runAt = timing
+                }
             case "noframes":
                 header.noFrames = true
             case "inject-into":
                 switch value.lowercased() {
-                case "page": header.world = .page
-                case "content", "auto": header.world = .content
-                default: break
+                case "page":
+                    header.world = .page
+                case "content", "auto":
+                    header.world = .content
+                default:
+                    break
                 }
             default:
                 break
@@ -379,10 +434,11 @@ final class UserScript: Identifiable {
     }
 
     private nonisolated static func jsonArray(_ items: [String]) -> String {
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: items, options: []),
-            let json = String(data: data, encoding: .utf8)
-        else { return "[]" }
+        guard let data = try? JSONSerialization.data(withJSONObject: items, options: []),
+              let json = String(data: data, encoding: .utf8)
+        else {
+            return "[]"
+        }
         return json
             .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
             .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
@@ -396,7 +452,9 @@ final class UserScripts: ObservableObject {
 
     /// `~/Library/Application Support/Search/Scripts` in normal runs, and an
     /// isolated `Scripts` folder inside the test world under `Store.testing`.
-    static var folder: URL { Store.folder.appendingPathComponent("Scripts", isDirectory: true) }
+    static var folder: URL {
+        Store.folder.appendingPathComponent("Scripts", isDirectory: true)
+    }
 
     /// Dedicated isolated world for user scripts — completely separate from
     /// `Web.world`, so user scripts never see Search's privileged handlers.
@@ -413,7 +471,9 @@ final class UserScripts: ObservableObject {
     /// Settings › Browsing › Pages › Run your own page scripts. Off by default.
     var on = false {
         didSet {
-            guard on != oldValue else { return }
+            guard on != oldValue else {
+                return
+            }
             if on {
                 reload()
             } else {
@@ -469,7 +529,9 @@ final class UserScripts: ObservableObject {
             let (found, skippedNow) = await Task.detached(priority: .utility) {
                 Self.scan(directory)
             }.value
-            guard let self, self.on, self.generation == mine else { return }
+            guard let self, self.on, self.generation == mine else {
+                return
+            }
             self.loaded = found.map { UserScript(id: $0.id, file: $0.file, header: $0.header, source: $0.source) }
             self.skipped = skippedNow
             self.changed.send()
@@ -480,7 +542,9 @@ final class UserScripts: ObservableObject {
     nonisolated static func scan(_ directory: URL) -> ([Found], [Skipped]) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else { return ([], []) }
+        guard fm.fileExists(atPath: directory.path, isDirectory: &isDir), isDir.boolValue else {
+            return ([], [])
+        }
 
         let rootResolved = directory.resolvingSymlinksInPath().standardizedFileURL.path
         let rootPrefix = rootResolved.hasSuffix("/") ? rootResolved : rootResolved + "/"
@@ -508,17 +572,18 @@ final class UserScripts: ObservableObject {
             }
 
             let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            guard values?.isRegularFile == true else { continue }
+            guard values?.isRegularFile == true else {
+                continue
+            }
 
             if let size = values?.fileSize, size > sizeLimit {
                 skipped.append(Skipped(id: name, reason: "Larger than 1 MB"))
                 continue
             }
 
-            guard
-                let data = try? Data(contentsOf: resolved),
-                data.count <= sizeLimit,
-                let source = String(data: data, encoding: .utf8)
+            guard let data = try? Data(contentsOf: resolved),
+                  data.count <= sizeLimit,
+                  let source = String(data: data, encoding: .utf8)
             else {
                 skipped.append(Skipped(id: name, reason: "Couldn't read as UTF-8 text"))
                 continue
@@ -545,7 +610,9 @@ final class UserScripts: ObservableObject {
     /// Matching `WKUserScript`s for a non-private tab loading `url`.
     /// Returns nothing when disabled, for private tabs, or for non-http(s) URLs.
     func scripts(for url: URL?, shy: Bool = false) -> [WKUserScript] {
-        guard on, !shy, let url else { return [] }
+        guard on, !shy, let url else {
+            return []
+        }
         return loaded.filter { $0.matches(url) }.map(\.script)
     }
 
@@ -609,7 +676,9 @@ struct UserScriptsControl: View {
             }
         }
         .onAppear {
-            if prefs.userScripts { scripts.reload() }
+            if prefs.userScripts {
+                scripts.reload()
+            }
         }
     }
 

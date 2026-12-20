@@ -22,13 +22,20 @@ enum Crx {
 
         var errorDescription: String? {
             switch self {
-            case .notAnID: return "That isn't a Chrome Web Store link or extension id"
-            case .download(let code): return "The Chrome Web Store answered \(code)"
-            case .empty: return "The Chrome Web Store has nothing for that id — it may have been taken down, or only exist for old versions of Chrome"
-            case .notCrx: return "What came back isn't a Chrome extension"
-            case .unsignedOrWrong: return "The extension's signature doesn't hold up"
-            case .unpack: return "The extension couldn't be unpacked"
-            case .theme: return "Chrome themes aren't supported in Search. Colour a space from its menu › Colour…, or choose a new tab's picture in Settings › Themes"
+            case .notAnID:
+                return "That isn't a Chrome Web Store link or extension id"
+            case .download(let code):
+                return "The Chrome Web Store answered \(code)"
+            case .empty:
+                return "The Chrome Web Store has nothing for that id — it may have been taken down, or only exist for old versions of Chrome"
+            case .notCrx:
+                return "What came back isn't a Chrome extension"
+            case .unsignedOrWrong:
+                return "The extension's signature doesn't hold up"
+            case .unpack:
+                return "The extension couldn't be unpacked"
+            case .theme:
+                return "Chrome themes aren't supported in Search. Colour a space from its menu › Colour…, or choose a new tab's picture in Settings › Themes"
             }
         }
     }
@@ -38,9 +45,10 @@ enum Crx {
     /// install and change nothing (idea 1326): refused, saying where
     /// Search's own colours are.
     static func isTheme(_ folder: URL) -> Bool {
-        guard
-            let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
-            let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
+              let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return false
+        }
         return manifest["theme"] != nil
     }
 
@@ -63,7 +71,8 @@ enum Crx {
 
     /// Where a folder really is, every link on the way resolved.
     static func realPath(of folder: URL) -> String {
-        realpath(folder.path, nil).map { real in defer { free(real) }
+        realpath(folder.path, nil).map { real in
+            defer { free(real) }
             return String(cString: real)
         } ?? folder.standardizedFileURL.path
     }
@@ -78,10 +87,11 @@ enum Crx {
     /// link, an old chrome.google.com/webstore link.
     static func id(in text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)
-        guard
-            let match = idExpression.firstMatch(in: text.lowercased(), range: range),
-            let found = Range(match.range(at: 1), in: text)
-        else { return nil }
+        guard let match = idExpression.firstMatch(in: text.lowercased(), range: range),
+              let found = Range(match.range(at: 1), in: text)
+        else {
+            return nil
+        }
         return text[found].lowercased()
     }
 
@@ -89,19 +99,25 @@ enum Crx {
     /// and nowhere else — the listing the page shows is that one. Only on
     /// the store itself, over https, with nothing before its host.
     static func storeID(of url: URL) -> String? {
-        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else { return nil }
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil else {
+            return nil
+        }
         let host = url.host()?.lowercased() ?? ""
         let expression: NSRegularExpression
         switch host {
-        case "chromewebstore.google.com": expression = storeDetailExpression
-        case "chrome.google.com": expression = webstoreDetailExpression
-        default: return nil
+        case "chromewebstore.google.com":
+            expression = storeDetailExpression
+        case "chrome.google.com":
+            expression = webstoreDetailExpression
+        default:
+            return nil
         }
         let path = url.path
-        guard
-            let match = expression.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
-            let found = Range(match.range(at: 1), in: path)
-        else { return nil }
+        guard let match = expression.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)),
+              let found = Range(match.range(at: 1), in: path)
+        else {
+            return nil
+        }
         return String(path[found])
     }
 
@@ -128,7 +144,9 @@ enum Crx {
     /// so it asks as one: an update gets what a new install gets. No ping,
     /// brand or language: nothing about the person or their use.
     static func updateCheckRequest(id: String, version: String, base: String = updateBase) -> URLRequest? {
-        guard var parts = URLComponents(string: base) else { return nil }
+        guard var parts = URLComponents(string: base) else {
+            return nil
+        }
         #if arch(arm64)
         let arch = "arm64", nacl = "arm"
         #else
@@ -153,7 +171,9 @@ enum Crx {
         parts.percentEncodedQuery = query.map { name, value in
             name + "=" + (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
         }.joined(separator: "&")
-        guard let url = parts.url else { return nil }
+        guard let url = parts.url else {
+            return nil
+        }
         var request = URLRequest(url: url)
         request.timeoutInterval = 60
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -176,7 +196,9 @@ enum Crx {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw Refused.download(http.statusCode)
         }
-        guard !data.isEmpty else { throw Refused.empty }
+        guard !data.isEmpty else {
+            throw Refused.empty
+        }
         return data
     }
 
@@ -184,22 +206,31 @@ enum Crx {
     /// `id`.
     static func verifiedZip(_ crx: Data, id: String) throws -> Data {
         let bytes = [UInt8](crx)
-        guard bytes.count > 12, Array(bytes[0..<4]) == Array("Cr24".utf8) else { throw Refused.notCrx }
+        guard bytes.count > 12, Array(bytes[0..<4]) == Array("Cr24".utf8) else {
+            throw Refused.notCrx
+        }
         let version = le32(bytes, 4)
-        guard version == 3 else { throw Refused.notCrx }
+        guard version == 3 else {
+            throw Refused.notCrx
+        }
         let headerSize = Int(le32(bytes, 8))
-        guard 12 + headerSize <= bytes.count else { throw Refused.notCrx }
+        guard 12 + headerSize <= bytes.count else {
+            throw Refused.notCrx
+        }
         let header = Array(bytes[12..<(12 + headerSize)])
         let zip = Data(bytes[(12 + headerSize)...])
 
         // CrxFileHeader: 2 = sha256_with_rsa proofs, 3 = sha256_with_ecdsa
         // proofs, 10000 = signed_header_data (SignedData: 1 = crx_id).
         let fields = protobuf(header)
-        guard let signedHeader = fields.first(where: { $0.0 == 10000 })?.1 else { throw Refused.unsignedOrWrong }
-        guard
-            let crxID = protobuf(signedHeader).first(where: { $0.0 == 1 })?.1,
-            letters(crxID) == id
-        else { throw Refused.unsignedOrWrong }
+        guard let signedHeader = fields.first(where: { $0.0 == 10000 })?.1 else {
+            throw Refused.unsignedOrWrong
+        }
+        guard let crxID = protobuf(signedHeader).first(where: { $0.0 == 1 })?.1,
+              letters(crxID) == id
+        else {
+            throw Refused.unsignedOrWrong
+        }
 
         // What is signed: a fixed prefix, the signed header, and the zip.
         var message = Data("CRX3 SignedData".utf8)
@@ -214,14 +245,17 @@ enum Crx {
         // own; that one is fine to hold too but is not the one that counts.
         let proofs = fields.filter { $0.0 == 2 }.map { protobuf($0.1) }
         let owns = proofs.contains { proof in
-            guard
-                let key = proof.first(where: { $0.0 == 1 })?.1,
-                let signature = proof.first(where: { $0.0 == 2 })?.1,
-                letters(Array(SHA256.hash(data: Data(key)).prefix(16))) == id
-            else { return false }
+            guard let key = proof.first(where: { $0.0 == 1 })?.1,
+                  let signature = proof.first(where: { $0.0 == 2 })?.1,
+                  letters(Array(SHA256.hash(data: Data(key)).prefix(16))) == id
+            else {
+                return false
+            }
             return verify(rsaSPKI: Data(key), signature: Data(signature), message: message)
         }
-        guard owns else { throw Refused.unsignedOrWrong }
+        guard owns else {
+            throw Refused.unsignedOrWrong
+        }
         return zip
     }
 
@@ -239,10 +273,11 @@ enum Crx {
         ditto.arguments = ["-x", "-k", archive.path, out.path]
         try ditto.run()
         ditto.waitUntilExit()
-        guard
-            ditto.terminationStatus == 0,
-            files.fileExists(atPath: out.appendingPathComponent("manifest.json").path)
-        else { throw Refused.unpack }
+        guard ditto.terminationStatus == 0,
+              files.fileExists(atPath: out.appendingPathComponent("manifest.json").path)
+        else {
+            throw Refused.unpack
+        }
         // `ditto` keeps a symbolic link as a link, and the shim is installed
         // by rewriting the pages a package ships: a link among them would
         // have that rewrite land wherever it points. Nothing an extension
@@ -250,7 +285,9 @@ enum Crx {
         let carried = files.enumerator(at: out, includingPropertiesForKeys: [.isSymbolicLinkKey])
         while let item = carried?.nextObject() as? URL {
             guard (try? item.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
-            else { throw Refused.unpack }
+            else {
+                throw Refused.unpack
+            }
         }
         try? files.removeItem(at: folder)
         try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -278,27 +315,39 @@ enum Crx {
                 let byte = Int(b[i])
                 i += 1
                 value |= (byte & 0x7f) << shift
-                if byte & 0x80 == 0 { return value }
+                if byte & 0x80 == 0 {
+                    return value
+                }
                 shift += 7
-                if shift > 56 { return nil }
+                if shift > 56 {
+                    return nil
+                }
             }
             return nil
         }
         while i < b.count {
-            guard let key = varint() else { break }
+            guard let key = varint() else {
+                break
+            }
             let field = key >> 3, wire = key & 7
             switch wire {
             case 2:
                 // Compared without adding: a nine-byte length reads
                 // up to 2^63 - 1, and `i + length` trapped rather than
                 // refusing it.
-                guard let length = varint(), length <= b.count - i else { return out }
+                guard let length = varint(), length <= b.count - i else {
+                    return out
+                }
                 out.append((field, Array(b[i..<(i + length)])))
                 i += length
-            case 0: _ = varint()
-            case 1: i += 8
-            case 5: i += 4
-            default: return out
+            case 0:
+                _ = varint()
+            case 1:
+                i += 8
+            case 5:
+                i += 4
+            default:
+                return out
             }
         }
         return out
@@ -310,10 +359,11 @@ enum Crx {
         var format = SecExternalFormat.formatOpenSSL
         var type = SecExternalItemType.itemTypePublicKey
         var items: CFArray?
-        guard
-            SecItemImport(rsaSPKI as CFData, nil, &format, &type, [], nil, nil, &items) == errSecSuccess,
-            let key = (items as? [Any])?.first
-        else { return false }
+        guard SecItemImport(rsaSPKI as CFData, nil, &format, &type, [], nil, nil, &items) == errSecSuccess,
+              let key = (items as? [Any])?.first
+        else {
+            return false
+        }
         return SecKeyVerifySignature(
             key as! SecKey,
             .rsaSignatureMessagePKCS1v15SHA256,

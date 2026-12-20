@@ -218,7 +218,9 @@ final class ProfilesTests: XCTestCase {
         browser.settingsQueries[settingsTab.id] = "dark"
 
         let menu = NSMenu()
-        for entry in ProfileMenu.items(for: browser) { menu.addItem(entry) }
+        for entry in ProfileMenu.items(for: browser) {
+            menu.addItem(entry)
+        }
         let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
         XCTAssertEqual(Array(titles.suffix(2)), ["New Profile…", "Manage Profiles…"])
 

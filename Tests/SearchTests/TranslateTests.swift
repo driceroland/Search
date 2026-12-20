@@ -38,7 +38,9 @@ final class TranslateTests: XCTestCase {
     func testRoundTripThroughAStandIn() {
         let parts = ["Le", "Louvre", "est à", "Paris", "."]
         let gaps = [false, true, true, true, false]
-        guard let line = PageTranslator.joined(parts, gaps: gaps) else { return XCTFail("no line") }
+        guard let line = PageTranslator.joined(parts, gaps: gaps) else {
+            return XCTFail("no line")
+        }
         XCTAssertEqual(
             PageTranslator.split("[fr→en] " + line, count: parts.count),
             ["[fr→en] Le", "Louvre", "est à", "Paris", "."]
@@ -94,7 +96,9 @@ final class TranslateRunTests: XCTestCase {
         let tab = Tab(bench: true)
         tab.web.loadHTMLString(Self.french, baseURL: URL(string: "https://translate-run.invalid/"))
         for _ in 0..<200 {
-            if (try? await tab.web.evaluateJavaScript("window.fixtureReady")) as? Bool == true { return tab }
+            if (try? await tab.web.evaluateJavaScript("window.fixtureReady")) as? Bool == true {
+                return tab
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("Timed out loading the French page")

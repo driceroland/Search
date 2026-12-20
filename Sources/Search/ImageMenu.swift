@@ -132,24 +132,29 @@ final class ImageRelay: NSObject, WKScriptMessageHandler {
             }
             let keep = body["keep"] as? Bool == true
             MainActor.assumeIsolated { [weak self] in
-                guard let self, let tab else { return }
+                guard let self, let tab else {
+                    return
+                }
                 frame = message.frameInfo
                 tab.built?.keepPicture(url, keep: keep)
             }
             return
         }
-        guard
-            let body = message.body as? [String: Any],
-            let src = body["src"] as? String,
-            let url = URL(string: src),
-            // The page names this address and the menu carries it into the
-            // app's own opening, copying and downloading: only the schemes
-            // a picture arrives by are let through. The script above
-            // already checks, but any page can post to this handler.
-            ["http", "https", "data", "blob"].contains(url.scheme?.lowercased() ?? "")
-        else { return }
+        guard let body = message.body as? [String: Any],
+              let src = body["src"] as? String,
+              let url = URL(string: src),
+              // The page names this address and the menu carries it into the
+              // app's own opening, copying and downloading: only the schemes
+              // a picture arrives by are let through. The script above
+              // already checks, but any page can post to this handler.
+              ["http", "https", "data", "blob"].contains(url.scheme?.lowercased() ?? "")
+        else {
+            return
+        }
         MainActor.assumeIsolated { [weak self] in
-            guard let self, let tab else { return }
+            guard let self, let tab else {
+                return
+            }
             frame = message.frameInfo
             // No WebKit menu came for it: the page kept it away.
             tab.built?.keepPicture(nil, keep: false)
@@ -208,11 +213,12 @@ enum PictureMenu {
                 return true
             }
         }
-        guard let url else { return false }
+        guard let url else {
+            return false
+        }
         for item in menu.items
             where ["WKMenuItemIdentifierCopyImage", "WKMenuItemIdentifierDownloadImage"]
-            .contains(item.identifier?.rawValue ?? "")
-        {
+            .contains(item.identifier?.rawValue ?? "") {
             retarget(item)
         }
         if let copy = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyImage" }) {
@@ -263,13 +269,17 @@ extension Browser {
     /// asked for this one happened a moment ago, in JavaScript, with no
     /// native event left to hang an NSMenu off of.
     func showImageMenu(for tab: Tab, at url: URL) {
-        guard let webView = tab.built else { return }
+        guard let webView = tab.built else {
+            return
+        }
         let menu = NSMenu()
         menu.autoenablesItems = false
         pictureItems(for: tab, at: url).forEach(menu.addItem)
 
         let screen = NSEvent.mouseLocation
-        guard let window = webView.window else { return }
+        guard let window = webView.window else {
+            return
+        }
         let atWindow = window.convertPoint(fromScreen: screen)
         let atView = webView.convert(atWindow, from: nil)
         menu.popUp(positioning: nil, at: atView, in: webView)
@@ -278,7 +288,9 @@ extension Browser {
     /// The picture menu's items: in a menu of their own (showImageMenu), or
     /// in place of WebKit's over a picture that is no link (PageView).
     func pictureItems(for tab: Tab, at url: URL) -> [NSMenuItem] {
-        guard let webView = tab.built else { return [] }
+        guard let webView = tab.built else {
+            return []
+        }
         let menu = NSMenu()
         menu.addItem(ImageMenuItem("Open Image in New Tab") { [weak self] in
             self?.open(url, foreground: true, from: tab)
@@ -286,12 +298,10 @@ extension Browser {
         // As a link's menu has it: the picture beside its page (idea 474).
         // Only from a tab in the row, which a pair can be made with, and
         // only an address a tab can show again.
-        if
-            prefs.splitView,
-            !tab.bench,
-            tabs.contains(where: { $0.id == tab.id }),
-            ["http", "https"].contains(url.scheme?.lowercased() ?? "")
-        {
+        if prefs.splitView,
+           !tab.bench,
+           tabs.contains(where: { $0.id == tab.id }),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             menu.addItem(ImageMenuItem("Open Image in Split View") { [weak self] in
                 self?.openLinkBeside(url, from: tab)
             })
@@ -316,10 +326,9 @@ extension Browser {
     /// promise doesn't always give it back on a paste.
     func copyImage(at url: URL, in tab: Tab) {
         Task {
-            guard
-                let data = await imageData(at: url, in: tab),
-                Browser.reasonable(data),
-                let image = NSImage(data: data)
+            guard let data = await imageData(at: url, in: tab),
+                  Browser.reasonable(data),
+                  let image = NSImage(data: data)
             else {
                 announce("Couldn't copy that image")
                 return
@@ -339,7 +348,9 @@ extension Browser {
         guard url.scheme?.lowercased() == "blob" else {
             return await ImageFetch(url, limit: Browser.largestImage).data(over: Browser.fetcher(like: tab.store))
         }
-        guard let web = tab.built else { return nil }
+        guard let web = tab.built else {
+            return nil
+        }
         let read = """
         const found = await fetch(src);
         const blob = await found.blob();
@@ -361,15 +372,16 @@ extension Browser {
     /// A picture this process may decode: one of its frames at most
     /// `mostPixels`, read from its header before anything is unpacked.
     nonisolated static func reasonable(_ data: Data) -> Bool {
-        guard
-            data.count <= largestImage,
-            let source = CGImageSourceCreateWithData(
-                data as CFData,
-                [kCGImageSourceShouldCache: false] as CFDictionary
-            ),
-            CGImageSourceGetCount(source) > 0,
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else { return false }
+        guard data.count <= largestImage,
+              let source = CGImageSourceCreateWithData(
+                  data as CFData,
+                  [kCGImageSourceShouldCache: false] as CFDictionary
+              ),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
+            return false
+        }
         let w = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         let h = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
         return w > 0 && h > 0 && w * h <= mostPixels
@@ -397,9 +409,13 @@ private final class ImageMenuItem: NSMenuItem {
         target = self
     }
 
-    required init(coder: NSCoder) { fatalError() }
+    required init(coder: NSCoder) {
+        fatalError()
+    }
 
-    @objc private func run() { act() }
+    @objc private func run() {
+        act()
+    }
 }
 
 /// One picture's bytes, read as they come in and let go of past the limit.

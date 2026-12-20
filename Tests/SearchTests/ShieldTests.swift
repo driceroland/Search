@@ -75,7 +75,9 @@ final class ShieldTests: XCTestCase {
 
         for _ in 0..<100 {
             let names = await store.availableIdentifiers() ?? []
-            if !names.contains("office-shield") && !names.contains("office-shield-old") { break }
+            if !names.contains("office-shield") && !names.contains("office-shield-old") {
+                break
+            }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         let names = await store.availableIdentifiers() ?? []
@@ -195,12 +197,10 @@ final class ShieldTests: XCTestCase {
             baseURL: URL(string: "https://example.invalid/")
         )
         for _ in 0..<500 {
-            if
-                let display = try? await web
-                    .evaluateJavaScript(
-                        "document.body?.dataset.token === '\(token)' && getComputedStyle(document.getElementById('\(markerID)')).display"
-                    ) as? String
-            {
+            if let display = try? await web
+                .evaluateJavaScript(
+                    "document.body?.dataset.token === '\(token)' && getComputedStyle(document.getElementById('\(markerID)')).display"
+                ) as? String {
                 return display
             }
             try await Task.sleep(nanoseconds: 10_000_000)

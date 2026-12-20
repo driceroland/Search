@@ -36,12 +36,13 @@ final class SitePanelStylesTests: XCTestCase {
 
         func check(_ address: URL, _ expected: String, in web: WKWebView) async throws {
             for _ in 0..<200 {
-                if
-                    web.url == address,
-                    !web.isLoading,
-                    let result = try? await web
-                        .evaluateJavaScript("getComputedStyle(document.querySelector('p')).display"),
-                    result as? String == expected { return }
+                if web.url == address,
+                   !web.isLoading,
+                   let result = try? await web
+                       .evaluateJavaScript("getComputedStyle(document.querySelector('p')).display"),
+                   result as? String == expected {
+                    return
+                }
                 try await Task.sleep(for: .milliseconds(25))
             }
             XCTFail("Expected \(expected) at \(address)")

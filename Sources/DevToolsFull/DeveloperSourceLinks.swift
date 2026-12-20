@@ -13,16 +13,24 @@ enum DeveloperIgnoredFrames {
     ) -> (frames: [Frame], hidden: Int) {
         let calls = frames.filter { !isBoundary($0) }
         let hidden = calls.filter(isIgnored).count
-        guard hidden > 0, hidden < calls.count else { return (frames, 0) }
+        guard hidden > 0, hidden < calls.count else {
+            return (frames, 0)
+        }
         var shown: [Frame] = []
         var boundary: Frame?
         for frame in frames {
             if isBoundary(frame) {
-                if !shown.isEmpty { boundary = frame }
+                if !shown.isEmpty {
+                    boundary = frame
+                }
                 continue
             }
-            guard !isIgnored(frame) else { continue }
-            if let pending = boundary { shown.append(pending) }
+            guard !isIgnored(frame) else {
+                continue
+            }
+            if let pending = boundary {
+                shown.append(pending)
+            }
             boundary = nil
             shown.append(frame)
         }
@@ -56,13 +64,22 @@ struct DeveloperSourceLocationLink: View {
         }
         .buttonStyle(.plain)
         .help("Open \(link.url)\(lineSuffix) in Sources")
-        .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+        .onHover {
+            inside in
+            if inside {
+                NSCursor.pointingHand.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
     }
 }
 
 extension ConsoleCallFrame {
     /// A frame with a file to link to, not a built-in's ("[native code]").
-    var hasSource: Bool { !url.isEmpty && url != "[native code]" && url != "undefined" }
+    var hasSource: Bool {
+        !url.isEmpty && url != "[native code]" && url != "undefined"
+    }
 }
 
 extension DeveloperPerformanceEvent {
@@ -83,7 +100,9 @@ extension DeveloperPerformanceEvent {
         default:
             return nil
         }
-        guard let url, !url.isEmpty else { return nil }
+        guard let url, !url.isEmpty else {
+            return nil
+        }
         return (
             url,
             line.flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },

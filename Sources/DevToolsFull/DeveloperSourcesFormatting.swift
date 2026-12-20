@@ -21,10 +21,14 @@ enum SourceFormatter {
         return units.withUnsafeBufferPointer { u in
             var writer = Writer()
             switch language {
-            case .javascript, .plain: formatJavaScript(u, 0, u.count, into: &writer)
-            case .json: formatJSON(u, 0, u.count, into: &writer)
-            case .css: formatCSS(u, 0, u.count, into: &writer)
-            case .html: formatHTML(u, into: &writer)
+            case .javascript, .plain:
+                formatJavaScript(u, 0, u.count, into: &writer)
+            case .json:
+                formatJSON(u, 0, u.count, into: &writer)
+            case .css:
+                formatCSS(u, 0, u.count, into: &writer)
+            case .html:
+                formatHTML(u, into: &writer)
             }
             return writer.finish()
         }
@@ -42,13 +46,18 @@ enum SourceFormatter {
         var inline = 0
         private var blankLines = 0
 
-        init() { out.reserveCapacity(1 << 16) }
+        init() {
+            out.reserveCapacity(1 << 16)
+        }
 
         mutating func newline() {
-            if inline > 0 { pendingSpace = true
+            if inline > 0 {
+                pendingSpace = true
                 return
             }
-            guard !atLineStart else { return }
+            guard !atLineStart else {
+                return
+            }
             out.append(10)
             origins.append(nil)
             atLineStart = true
@@ -58,23 +67,36 @@ enum SourceFormatter {
 
         /// One empty line, never more, and none at the very top.
         mutating func blankLine() {
-            if inline > 0 { pendingSpace = true
+            if inline > 0 {
+                pendingSpace = true
                 return
             }
             newline()
-            guard blankLines == 0, !out.isEmpty else { return }
+            guard blankLines == 0, !out.isEmpty else {
+                return
+            }
             out.append(10)
             origins.append(nil)
             blankLines = 1
         }
 
-        mutating func space() { if !atLineStart { pendingSpace = true } }
+        mutating func space() {
+            if !atLineStart {
+                pendingSpace = true
+            }
+        }
 
         mutating func write(_ u: UnsafeBufferPointer<UInt16>, _ start: Int, _ end: Int, indentBy extra: Int = 0) {
-            guard start < end else { return }
+            guard start < end else {
+                return
+            }
             if atLineStart {
-                for _ in 0..<max(0, indent + extra) { out.append(contentsOf: [32, 32, 32, 32]) }
-                if origins[origins.count - 1] == nil { origins[origins.count - 1] = start }
+                for _ in 0..<max(0, indent + extra) {
+                    out.append(contentsOf: [32, 32, 32, 32])
+                }
+                if origins[origins.count - 1] == nil {
+                    origins[origins.count - 1] = start
+                }
                 atLineStart = false
             } else if pendingSpace {
                 out.append(32)
@@ -86,11 +108,15 @@ enum SourceFormatter {
                 // A token across lines (a comment, a template): its lines too.
                 if c == 13 {
                     out.append(10)
-                    if k + 1 < end, u[k + 1] == 10 { k += 1 }
+                    if k + 1 < end, u[k + 1] == 10 {
+                        k += 1
+                    }
                     origins.append(k + 1)
                 } else {
                     out.append(c)
-                    if c == 10 { origins.append(k + 1) }
+                    if c == 10 {
+                        origins.append(k + 1)
+                    }
                 }
                 k += 1
             }
@@ -99,8 +125,12 @@ enum SourceFormatter {
 
         mutating func write(_ literal: String, origin: Int?) {
             if atLineStart {
-                for _ in 0..<max(0, indent) { out.append(contentsOf: [32, 32, 32, 32]) }
-                if origins[origins.count - 1] == nil { origins[origins.count - 1] = origin }
+                for _ in 0..<max(0, indent) {
+                    out.append(contentsOf: [32, 32, 32, 32])
+                }
+                if origins[origins.count - 1] == nil {
+                    origins[origins.count - 1] = origin
+                }
                 atLineStart = false
             } else if pendingSpace {
                 out.append(32)
@@ -114,7 +144,9 @@ enum SourceFormatter {
             var out = out
             var origins = origins
             while out.last == 10 || out.last == 32 {
-                if out.removeLast() == 10 { origins.removeLast() }
+                if out.removeLast() == 10 {
+                    origins.removeLast()
+                }
             }
             return FormattedSource(text: String(decoding: out, as: UTF16.self), origins: origins)
         }
@@ -161,22 +193,33 @@ enum SourceFormatter {
             var level = baseIndent
             for (n, context) in stack.enumerated() where n > 0 {
                 switch context.kind {
-                case .brace: level += 1
-                case .paren, .bracket: if context.multiline { level += 1 }
-                case .template: break
+                case .brace:
+                    level += 1
+                case .paren, .bracket:
+                    if context.multiline {
+                        level += 1
+                    }
+                case .template:
+                    break
                 }
             }
-            if stack[stack.count - 1].inCase { level += 1 }
+            if stack[stack.count - 1].inCase {
+                level += 1
+            }
             return level
         }
 
         func punct(_ lexeme: JSLexeme) -> String? {
-            guard lexeme.kind == .punctuator else { return nil }
+            guard lexeme.kind == .punctuator else {
+                return nil
+            }
             return String(decoding: UnsafeBufferPointer(rebasing: u[lexeme.start..<lexeme.end]), as: UTF16.self)
         }
 
         func key(_ lexeme: JSLexeme?) -> UInt64 {
-            guard let lexeme, lexeme.kind == .keyword else { return 0 }
+            guard let lexeme, lexeme.kind == .keyword else {
+                return 0
+            }
             return JSKeyword.pack(u, lexeme.start, lexeme.end) ?? 0
         }
 
@@ -193,31 +236,45 @@ enum SourceFormatter {
         func next(after index: Int) -> JSLexeme? {
             var n = index + 1
             while n < lexemes.count {
-                if !lexemes[n].isComment { return lexemes[n] }
+                if !lexemes[n].isComment {
+                    return lexemes[n]
+                }
                 n += 1
             }
             return nil
         }
 
-        func spaceIf(_ condition: Bool) { if condition { w.space() } }
+        func spaceIf(_ condition: Bool) {
+            if condition {
+                w.space()
+            }
+        }
 
         /// After a `}`: `} else`, `} while`, `})` and the like stay on its
         /// line; anything else starts a new one.
         func afterClosingBrace(_ following: JSLexeme?, isDo: Bool) {
-            guard let following else { return }
+            guard let following else {
+                return
+            }
             let word = key(following)
             if word == keyElse || word == keyCatch || word == keyFinally || (word == keyWhile && isDo) {
                 w.space()
                 return
             }
-            if following.kind == .template, u[following.start] == UInt16(ascii: "}") { return }
+            if following.kind == .template, u[following.start] == UInt16(ascii: "}") {
+                return
+            }
             if let text = punct(following) {
                 switch text {
                 case ")", "]", ",", ";", ".", "?.", "(", ":", "?", "=>", "[":
-                    if text == "[" { break }
+                    if text == "[" {
+                        break
+                    }
                     return
-                case "{", "}", "!", "~", "++", "--", "...", "@", "#": break
-                default: return // an operator: the expression goes on
+                case "{", "}", "!", "~", "++", "--", "...", "@", "#":
+                    break
+                default:
+                    return // an operator: the expression goes on
                 }
             }
             lineBreak()
@@ -233,8 +290,14 @@ enum SourceFormatter {
             // A line break in the original is kept: that is where a statement
             // without its semicolon ended, or where its author wanted one.
             if lexeme.breaks > 0, w.inline == 0, !w.atLineStart {
-                if top.kind == .paren || top.kind == .bracket { stack[stack.count - 1].multiline = true }
-                if lexeme.breaks > 1 { w.blankLine() } else { lineBreak() }
+                if top.kind == .paren || top.kind == .bracket {
+                    stack[stack.count - 1].multiline = true
+                }
+                if lexeme.breaks > 1 {
+                    w.blankLine()
+                } else {
+                    lineBreak()
+                }
                 role = .start
             }
 
@@ -262,8 +325,12 @@ enum SourceFormatter {
                     UInt16(ascii: "$")
                 if first == UInt16(ascii: "}") {
                     // The end of `${…}`.
-                    while stack.count > 1, stack[stack.count - 1].kind != .template { stack.removeLast() }
-                    if stack.count > 1 { stack.removeLast() }
+                    while stack.count > 1, stack[stack.count - 1].kind != .template {
+                        stack.removeLast()
+                    }
+                    if stack.count > 1 {
+                        stack.removeLast()
+                    }
                     w.inline = max(0, w.inline - 1)
                     w.pendingSpace = false
                 } else {
@@ -279,14 +346,17 @@ enum SourceFormatter {
                 }
                 previous = lexeme
                 continue
-            default: break
+            default:
+                break
             }
 
             let text = punct(lexeme)
             switch text {
             case "{"?:
                 var context = Context(kind: .brace)
-                if let previous, punct(previous) == ")" { context.isSwitch = lastClosedOwner == keySwitch }
+                if let previous, punct(previous) == ")" {
+                    context.isSwitch = lastClosedOwner == keySwitch
+                }
                 context.isDo = key(previous) == keyDo
                 if index + 1 < lexemes.count, punct(lexemes[index + 1]) == "}" {
                     spaceIf(role == .word || role == .binary)
@@ -305,7 +375,9 @@ enum SourceFormatter {
                 lineBreak()
                 role = .start
             case "}"?:
-                while stack.count > 1, stack[stack.count - 1].kind != .brace { stack.removeLast() }
+                while stack.count > 1, stack[stack.count - 1].kind != .brace {
+                    stack.removeLast()
+                }
                 let closed = stack.count > 1 ? stack.removeLast() : stack[0]
                 lineBreak()
                 emit(lexeme)
@@ -329,22 +401,18 @@ enum SourceFormatter {
             case ")"?, "]"?:
                 w.pendingSpace = false
                 let kind: Context.Kind = text == ")" ? .paren : .bracket
-                if
-                    let position = stack.lastIndex(where: { $0.kind == kind }),
-                    position > 0,
-                    !stack[position...].contains(where: { $0.kind == .brace || $0.kind == .template })
-                {
+                if let position = stack.lastIndex(where: { $0.kind == kind }),
+                   position > 0,
+                   !stack[position...].contains(where: { $0.kind == .brace || $0.kind == .template }) {
                     lastClosedOwner = stack[position].owner
                     stack.removeSubrange(position...)
                 }
                 emit(lexeme)
                 role = .word
             case "["?:
-                if
-                    let previous,
-                    previous.kind == .keyword,
-                    !JSKeyword.lookup(u, previous.start, previous.end).contains(.atom)
-                {
+                if let previous,
+                   previous.kind == .keyword,
+                   !JSKeyword.lookup(u, previous.start, previous.end).contains(.atom) {
                     spaceIf(key(previous) != JSKeyword.pack("this") && key(previous) != JSKeyword.pack("super"))
                 } else {
                     spaceIf(role == .binary)
@@ -445,10 +513,8 @@ enum SourceFormatter {
             case nil:
                 // A word: an identifier, keyword, number, string or regex.
                 let word = key(lexeme)
-                if
-                    (word == keyCase || word == keyDefault) && top.isSwitch && top.kind == .brace
-                    && !(previous.flatMap(punct) == ".") && top.ternaries == 0
-                {
+                if (word == keyCase || word == keyDefault) && top.isSwitch && top.kind == .brace
+                    && !(previous.flatMap(punct) == ".") && top.ternaries == 0 {
                     stack[stack.count - 1].inCase = false
                     lineBreak()
                     pendingCase = true
@@ -520,8 +586,10 @@ enum SourceFormatter {
     /// `,`, quotes and parentheses.
     private static func endsCSSRun(_ d: UInt16) -> Bool {
         switch d {
-        case 0x7B, 0x7D, 0x3B, 0x3A, 0x2C, 0x22, 0x27, 0x28, 0x29: return true // { } ; : , " ' ( )
-        default: return false
+        case 0x7B, 0x7D, 0x3B, 0x3A, 0x2C, 0x22, 0x27, 0x28, 0x29:
+            return true // { } ; : , " ' ( )
+        default:
+            return false
         }
     }
 
@@ -529,22 +597,29 @@ enum SourceFormatter {
         let base = w.indent
         var depth = 0
         var k = start
-        @inline(__always) func at(_ n: Int) -> UInt16 { n < end ? u[n] : 0 }
+        @inline(__always) func at(_ n: Int) -> UInt16 {
+            n < end ? u[n] : 0
+        }
 
         // One statement's pieces: runs of the original, and spaces between.
         var pieces: [(Int, Int)] = []
         var firstColon = -1
 
         func flush(selector: Bool) {
-            defer { pieces.removeAll(keepingCapacity: true)
+            defer {
+                pieces.removeAll(keepingCapacity: true)
                 firstColon = -1
             }
-            guard !pieces.isEmpty else { return }
+            guard !pieces.isEmpty else {
+                return
+            }
             w.indent = base + depth
             for (n, piece) in pieces.enumerated() {
                 if piece.0 == -1 {
                     // `a: b`, not `a : b` or `a:  b`, in a declaration.
-                    if !selector && (n + 1 == firstColon || n - 1 == firstColon) { continue }
+                    if !selector && (n + 1 == firstColon || n - 1 == firstColon) {
+                        continue
+                    }
                     w.space()
                     continue
                 }
@@ -552,7 +627,9 @@ enum SourceFormatter {
                 let single: UInt16 = piece.1 - piece.0 == 1 ? u[piece.0] : 0
                 let isColon: Bool = single == UInt16(ascii: ":")
                 let isComma: Bool = single == UInt16(ascii: ",")
-                if (!selector && n == firstColon && isColon) || (selector && isComma) { w.space() }
+                if (!selector && n == firstColon && isColon) || (selector && isComma) {
+                    w.space()
+                }
             }
         }
 
@@ -561,17 +638,25 @@ enum SourceFormatter {
         }
 
         func addSpace() {
-            if let last = pieces.last, last.0 != -1 { pieces.append((-1, -1)) }
+            if let last = pieces.last, last.0 != -1 {
+                pieces.append((-1, -1))
+            }
         }
 
-        func trimSpaces() { while pieces.last?.0 == -1 { pieces.removeLast() } }
+        func trimSpaces() {
+            while pieces.last?.0 == -1 {
+                pieces.removeLast()
+            }
+        }
 
         var parens = 0
         while k < end {
             let c = u[k]
             if c == UInt16(ascii: "/") && at(k + 1) == UInt16(ascii: "*") {
                 var j = k + 2
-                while j < end, !(u[j] == UInt16(ascii: "*") && at(j + 1) == UInt16(ascii: "/")) { j += 1 }
+                while j < end, !(u[j] == UInt16(ascii: "*") && at(j + 1) == UInt16(ascii: "/")) {
+                    j += 1
+                }
                 j = min(j + 2, end)
                 if pieces.isEmpty {
                     w.indent = base + depth
@@ -590,12 +675,18 @@ enum SourceFormatter {
                 continue
             }
             if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) {
-                if !pieces.isEmpty { addSpace() }
+                if !pieces.isEmpty {
+                    addSpace()
+                }
                 k += 1
                 continue
             }
-            if c == UInt16(ascii: "(") { parens += 1 }
-            if c == UInt16(ascii: ")") { parens = max(0, parens - 1) }
+            if c == UInt16(ascii: "(") {
+                parens += 1
+            }
+            if c == UInt16(ascii: ")") {
+                parens = max(0, parens - 1)
+            }
             if parens == 0 && c == UInt16(ascii: "{") {
                 trimSpaces()
                 flush(selector: true)
@@ -636,15 +727,18 @@ enum SourceFormatter {
                 trimSpaces()
                 add(k, k + 1)
                 k += 1
-                while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) { k += 1 }
+                while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) {
+                    k += 1
+                }
                 continue
             }
             var j = k + 1
             while j < end {
                 let d = u[j]
-                if
-                    SourceLexing.isSpace(d) || SourceLexing.isNewline(d) || endsCSSRun(d)
-                    || (d == UInt16(ascii: "/") && at(j + 1) == UInt16(ascii: "*")) { break }
+                if SourceLexing.isSpace(d) || SourceLexing.isNewline(d) || endsCSSRun(d)
+                    || (d == UInt16(ascii: "/") && at(j + 1) == UInt16(ascii: "*")) {
+                    break
+                }
                 j += 1
             }
             add(k, j)
@@ -682,29 +776,43 @@ enum SourceFormatter {
         let end = u.count
         var k = 0
         var open: [String] = []
-        @inline(__always) func at(_ n: Int) -> UInt16 { n < end ? u[n] : 0 }
+        @inline(__always) func at(_ n: Int) -> UInt16 {
+            n < end ? u[n] : 0
+        }
 
         func text(_ s: Int, _ e: Int) {
             // Words, with runs of space between them made one.
             var j = s
             var wrote = false
             while j < e {
-                while j < e, SourceLexing.isSpace(u[j]) || SourceLexing.isNewline(u[j]) { j += 1 }
-                guard j < e else { break }
+                while j < e, SourceLexing.isSpace(u[j]) || SourceLexing.isNewline(u[j]) {
+                    j += 1
+                }
+                guard j < e else {
+                    break
+                }
                 let wordStart = j
-                while j < e, !SourceLexing.isSpace(u[j]), !SourceLexing.isNewline(u[j]) { j += 1 }
-                if !wrote { w.indent = open.count
+                while j < e, !SourceLexing.isSpace(u[j]), !SourceLexing.isNewline(u[j]) {
+                    j += 1
+                }
+                if !wrote {
+                    w.indent = open.count
                     w.newline()
                     wrote = true
-                } else { w.space() }
+                } else {
+                    w.space()
+                }
                 w.write(u, wordStart, j)
             }
-            if wrote { w.newline() }
+            if wrote {
+                w.newline()
+            }
         }
 
         var textStart = 0
         while k < end {
-            guard u[k] == UInt16(ascii: "<") else { k += 1
+            guard u[k] == UInt16(ascii: "<") else {
+                k += 1
                 continue
             }
             let s = k
@@ -713,20 +821,24 @@ enum SourceFormatter {
             let isDeclaration = at(k + 1) == UInt16(ascii: "!") || at(k + 1) == UInt16(ascii: "?")
             let closing = at(k + 1) == UInt16(ascii: "/")
             let nameStart = closing ? k + 2 : k + 1
-            guard isComment || isDeclaration || SourceLexing.isIDStart(at(nameStart)) else { k += 1
+            guard isComment || isDeclaration || SourceLexing.isIDStart(at(nameStart)) else {
+                k += 1
                 continue
             }
             text(textStart, s)
             if isComment || isDeclaration {
                 if isComment {
                     k += 4
-                    while
-                        k < end,
-                        !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) ==
-                            UInt16(ascii: ">")) { k += 1 }
+                    while k < end,
+                          !(u[k] == UInt16(ascii: "-") && at(k + 1) == UInt16(ascii: "-") && at(k + 2) ==
+                              UInt16(ascii: ">")) {
+                        k += 1
+                    }
                     k = min(k + 3, end)
                 } else {
-                    while k < end, u[k] != UInt16(ascii: ">") { k += 1 }
+                    while k < end, u[k] != UInt16(ascii: ">") {
+                        k += 1
+                    }
                     k = min(k + 1, end)
                 }
                 w.newline()
@@ -737,9 +849,10 @@ enum SourceFormatter {
                 continue
             }
             var n = nameStart
-            while
-                n < end,
-                SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") { n += 1 }
+            while n < end,
+                  SourceLexing.isIDPart(u[n]) || u[n] == UInt16(ascii: "-") || u[n] == UInt16(ascii: ":") {
+                n += 1
+            }
             let name = String(decoding: UnsafeBufferPointer(rebasing: u[nameStart..<n]), as: UTF16.self).lowercased()
             // The tag's end, past quoted values that may hold a `>`.
             var j = n
@@ -748,7 +861,9 @@ enum SourceFormatter {
             while j < end {
                 let c = u[j]
                 if quote != 0 {
-                    if c == quote { quote = 0 }
+                    if c == quote {
+                        quote = 0
+                    }
                 } else if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") {
                     quote = c
                 } else if c == UInt16(ascii: ">") {
@@ -769,7 +884,9 @@ enum SourceFormatter {
                 }
             }
             if closing {
-                if let position = open.lastIndex(of: name) { open.removeSubrange(position...) }
+                if let position = open.lastIndex(of: name) {
+                    open.removeSubrange(position...)
+                }
                 w.newline()
                 w.indent = open.count
                 writeTag(u, s, tagEnd, into: &w)
@@ -778,13 +895,16 @@ enum SourceFormatter {
                 textStart = k
                 continue
             }
-            if closedBySibling.contains(name), open.last == name { open.removeLast() }
+            if closedBySibling.contains(name), open.last == name {
+                open.removeLast()
+            }
             w.newline()
             w.indent = open.count
             writeTag(u, s, tagEnd, into: &w)
             k = tagEnd
             textStart = k
-            if voidElements.contains(name) || selfClosing { w.newline()
+            if voidElements.contains(name) || selfClosing {
+                w.newline()
                 continue
             }
 
@@ -799,18 +919,25 @@ enum SourceFormatter {
                         formatCSS(u, k, bodyEnd, into: &w)
                     } else {
                         switch HTMLScriptKind(type: typeValue) {
-                        case .javascript?: formatJavaScript(u, k, bodyEnd, into: &w)
-                        case .json?: formatJSON(u, k, bodyEnd, into: &w)
-                        case nil: w.write(u, k, bodyEnd)
+                        case .javascript?:
+                            formatJavaScript(u, k, bodyEnd, into: &w)
+                        case .json?:
+                            formatJSON(u, k, bodyEnd, into: &w)
+                        case nil:
+                            w.write(u, k, bodyEnd)
                         }
                     }
                     w.newline()
                 }
                 // The closing tag, on the opening's level.
                 var close = bodyEnd
-                while close < end, u[close] != UInt16(ascii: ">") { close += 1 }
+                while close < end, u[close] != UInt16(ascii: ">") {
+                    close += 1
+                }
                 close = min(close + 1, end)
-                if !preserved.contains(name) { w.newline() }
+                if !preserved.contains(name) {
+                    w.newline()
+                }
                 w.indent = open.count
                 w.write(u, bodyEnd, close)
                 w.newline()
@@ -832,21 +959,27 @@ enum SourceFormatter {
         while k < e {
             let c = u[k]
             if quote != 0 {
-                if c == quote { quote = 0 }
+                if c == quote {
+                    quote = 0
+                }
                 k += 1
                 continue
             }
-            if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") { quote = c
+            if c == UInt16(ascii: "\"") || c == UInt16(ascii: "'") {
+                quote = c
                 k += 1
                 continue
             }
             if SourceLexing.isSpace(c) || SourceLexing.isNewline(c) {
                 w.write(u, runStart, k)
-                while k < e, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) { k += 1 }
-                if
-                    k < e,
-                    u[k] != UInt16(ascii: ">"),
-                    !(u[k] == UInt16(ascii: "/") && k + 1 < e && u[k + 1] == UInt16(ascii: ">")) { w.space() }
+                while k < e, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) {
+                    k += 1
+                }
+                if k < e,
+                   u[k] != UInt16(ascii: ">"),
+                   !(u[k] == UInt16(ascii: "/") && k + 1 < e && u[k + 1] == UInt16(ascii: ">")) {
+                    w.space()
+                }
                 runStart = k
                 continue
             }
@@ -857,12 +990,16 @@ enum SourceFormatter {
 
     private static func firstSignificant(_ u: UnsafeBufferPointer<UInt16>, _ start: Int, _ end: Int) -> Int {
         var k = start
-        while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) { k += 1 }
+        while k < end, SourceLexing.isSpace(u[k]) || SourceLexing.isNewline(u[k]) {
+            k += 1
+        }
         return k
     }
 }
 
 fileprivate extension UInt16 {
     /// A code unit for an ASCII character, as UInt8(ascii:) is for bytes.
-    @inline(__always) init(ascii scalar: Unicode.Scalar) { self = UInt16(truncatingIfNeeded: scalar.value) }
+    @inline(__always) init(ascii scalar: Unicode.Scalar) {
+        self = UInt16(truncatingIfNeeded: scalar.value)
+    }
 }

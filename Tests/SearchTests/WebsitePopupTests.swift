@@ -117,9 +117,13 @@ private func waitForQuestion(_ popup: Browser) async throws {
 private final class CaptureRelay: NSObject, WKScriptMessageHandler {
     weak var browser: Browser?
     var decisions: [WKPermissionDecision] = []
-    init(browser: Browser) { self.browser = browser }
+    init(browser: Browser) {
+        self.browser = browser
+    }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let web = message.webView else { return }
+        guard let web = message.webView else {
+            return
+        }
         let origin = message.frameInfo.securityOrigin
         if message.body as? String == "location" {
             browser?

@@ -9,9 +9,15 @@ enum DeveloperScriptProfile {
         init(_ raw: [String: Any]) {
             let name = raw["name"] as? String ?? ""
             var data = ["name": name.isEmpty ? "(anonymous)" : name]
-            if let url = raw["url"] as? String, !url.isEmpty { data["url"] = url }
-            if let line = raw["line"] as? Int, line > 0 { data["lineNumber"] = String(line) }
-            if let column = raw["column"] as? Int, column > 0 { data["columnNumber"] = String(column) }
+            if let url = raw["url"] as? String, !url.isEmpty {
+                data["url"] = url
+            }
+            if let line = raw["line"] as? Int, line > 0 {
+                data["lineNumber"] = String(line)
+            }
+            if let column = raw["column"] as? Int, column > 0 {
+                data["columnNumber"] = String(column)
+            }
             self.data = data
         }
     }
@@ -35,11 +41,12 @@ enum DeveloperScriptProfile {
         within timeline: [DeveloperToolsSession.Timing]
     ) -> [DeveloperToolsSession.Timing] {
         let samples = traces.compactMap { trace -> Sample? in
-            guard
-                let time = trace["timestamp"] as? Double,
-                time.isFinite,
-                let frames = trace["stackFrames"] as? [[String: Any]],
-                !frames.isEmpty else { return nil }
+            guard let time = trace["timestamp"] as? Double,
+                  time.isFinite,
+                  let frames = trace["stackFrames"] as? [[String: Any]],
+                  !frames.isEmpty else {
+                return nil
+            }
             // WebKit supplies the currently executing frame first.
             return Sample(time: time, frames: frames.reversed().map(Frame.init))
         }.sorted { $0.time < $1.time }
@@ -66,15 +73,18 @@ enum DeveloperScriptProfile {
             let after = index + 1 == samples.count ? 0.001 : samples[index + 1].time - sample.time
             let start = max(parent?.start ?? 0, sample.time - min(0.010, before / 2))
             let end = min(parent?.end ?? .infinity, sample.time + min(0.010, after / 2))
-            guard end > start else { continue }
+            guard end > start else {
+                continue
+            }
 
             var common = 0
             if previousScript == parent?.id {
                 while common < min(openRanges.count, sample.frames.count) {
                     let open = openRanges[common]
-                    guard
-                        ranges[open].frame == sample.frames[common],
-                        ranges[open].end >= start - 0.000_001 else { break }
+                    guard ranges[open].frame == sample.frames[common],
+                          ranges[open].end >= start - 0.000_001 else {
+                        break
+                    }
                     ranges[open].end = end
                     common += 1
                 }
@@ -106,7 +116,9 @@ struct DeveloperLineProfile: Equatable {
     /// Milliseconds by script url, then by place (1-based line, 0-based column).
     private(set) var times: [String: [SourceBreakpoint: Double]] = [:]
 
-    var isEmpty: Bool { times.isEmpty }
+    var isEmpty: Bool {
+        times.isEmpty
+    }
 
     init() {}
 
@@ -118,21 +130,26 @@ struct DeveloperLineProfile: Equatable {
         let start = recording?.start ?? 0
         let end = recording?.end ?? .infinity
         let samples = traces.compactMap { trace -> (time: Double, top: [String: Any])? in
-            guard
-                let time = trace["timestamp"] as? Double,
-                time.isFinite,
-                let top = (trace["stackFrames"] as? [[String: Any]])?.first(where: {
-                    !(($0["url"] as? String) ?? "").isEmpty && (($0["line"] as? Int) ?? 0) > 0
-                }) else { return nil }
+            guard let time = trace["timestamp"] as? Double,
+                  time.isFinite,
+                  let top = (trace["stackFrames"] as? [[String: Any]])?.first(where: {
+                      !(($0["url"] as? String) ?? "").isEmpty && (($0["line"] as? Int) ?? 0) > 0
+                  }) else {
+                return nil
+            }
             return (time, top)
         }.sorted { $0.time < $1.time }
         for (index, sample) in samples.enumerated() {
-            guard let url = sample.top["url"] as? String, let line = sample.top["line"] as? Int else { continue }
+            guard let url = sample.top["url"] as? String, let line = sample.top["line"] as? Int else {
+                continue
+            }
             let before = index == 0 ? 0.001 : sample.time - samples[index - 1].time
             let after = index + 1 == samples.count ? 0.001 : samples[index + 1].time - sample.time
             let lower = max(start, sample.time - min(0.010, before / 2))
             let upper = min(end, sample.time + min(0.010, after / 2))
-            guard sample.time >= start, sample.time <= end, upper > lower else { continue }
+            guard sample.time >= start, sample.time <= end, upper > lower else {
+                continue
+            }
             let place = SourceBreakpoint(line: line, column: max(0, ((sample.top["column"] as? Int) ?? 1) - 1))
             times[url, default: [:]][place, default: 0] += (upper - lower) * 1000
         }
@@ -151,13 +168,16 @@ struct DeveloperLineProfile: Equatable {
         var lines: [Int: Double] = [:]
         for (script, places) in times {
             let own = DeveloperSourceMaps.key(script) == DeveloperSourceMaps.key(url)
-            guard own || original != nil else { continue }
+            guard own || original != nil else {
+                continue
+            }
             for (place, ms) in places {
                 var at = place
                 if !own {
-                    guard
-                        let mapped = original?(script, place.line - 1, place.column),
-                        mapped.url == url else { continue }
+                    guard let mapped = original?(script, place.line - 1, place.column),
+                          mapped.url == url else {
+                        continue
+                    }
                     at = SourceBreakpoint(line: mapped.line + 1, column: mapped.column)
                 }
                 lines[shown(at.line, at.column), default: 0] += ms
@@ -167,5 +187,7 @@ struct DeveloperLineProfile: Equatable {
     }
 
     /// A line's timing as Chrome's gutter reads it.
-    static func label(_ ms: Double) -> String { String(format: "%.1f ms", ms) }
+    static func label(_ ms: Double) -> String {
+        String(format: "%.1f ms", ms)
+    }
 }

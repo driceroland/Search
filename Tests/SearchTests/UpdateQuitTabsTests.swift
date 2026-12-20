@@ -31,7 +31,9 @@ final class UpdateQuitTabsTests: XCTestCase {
     }
 
     override func tearDown() {
-        for browser in made { browser.closeAll() }
+        for browser in made {
+            browser.closeAll()
+        }
         made = []
         restorePrefs?()
         super.tearDown()
@@ -53,7 +55,9 @@ final class UpdateQuitTabsTests: XCTestCase {
 
     private func open(_ urls: [String], in browser: Browser) {
         for url in urls {
-            if browser.tabs.last?.isBlank == false || browser.tabs.last?.pin != nil { browser.newTab() }
+            if browser.tabs.last?.isBlank == false || browser.tabs.last?.pin != nil {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: url)!, title: url)
         }
         browser.writeSession(now: true)
@@ -123,7 +127,9 @@ final class UpdateQuitTabsTests: XCTestCase {
         }
         let third = launch()
         third.preloadSpaces()
-        for space in spaces.keys where space != home { third.switchSpace(to: space) }
+        for space in spaces.keys where space != home {
+            third.switchSpace(to: space)
+        }
         third.switchSpace(to: home)
         quit(third)
         for (space, urls) in spaces {

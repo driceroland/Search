@@ -27,23 +27,28 @@ enum DeveloperPerformanceCPU {
         var other: Double?
         var workerCount = 0
 
-        var hasThreads: Bool { main != nil }
+        var hasThreads: Bool {
+            main != nil
+        }
     }
 
     /// A CPUProfiler.trackingUpdate's `event` as a record, or nil for one
     /// from before the recording began or without a reading.
     static func timing(_ event: [String: Any], since start: Double = -.infinity) -> Timing? {
-        guard
-            let time = DeveloperMeasure.finite(event["timestamp"]),
-            time >= start,
-            let usage = DeveloperMeasure.finite(event["usage"]),
-            usage >= 0 else { return nil }
+        guard let time = DeveloperMeasure.finite(event["timestamp"]),
+              time >= start,
+              let usage = DeveloperMeasure.finite(event["usage"]),
+              usage >= 0 else {
+            return nil
+        }
         var data = ["usage": String(usage)]
         if let threads = event["threads"] as? [[String: Any]], !threads.isEmpty {
             var main = 0.0, workers = 0.0, webkit = 0.0, other = 0.0
             var workerCount = 0
             for thread in threads {
-                guard let value = DeveloperMeasure.finite(thread["usage"]), value >= 0 else { continue }
+                guard let value = DeveloperMeasure.finite(thread["usage"]), value >= 0 else {
+                    continue
+                }
                 switch thread["type"] as? String {
                 case "main":
                     main += value
@@ -69,9 +74,13 @@ enum DeveloperPerformanceCPU {
 
     /// A record read back as a sample, at `time` ms into the recording.
     static func sample(_ data: [String: String], at time: Double) -> Sample? {
-        guard let usage = data["usage"].flatMap({ Double($0) }), usage.isFinite, usage >= 0 else { return nil }
+        guard let usage = data["usage"].flatMap({ Double($0) }), usage.isFinite, usage >= 0 else {
+            return nil
+        }
         func share(_ key: String) -> Double? {
-            guard let value = data[key].flatMap({ Double($0) }), value.isFinite else { return nil }
+            guard let value = data[key].flatMap({ Double($0) }), value.isFinite else {
+                return nil
+            }
             return max(0, value)
         }
         return Sample(
@@ -88,8 +97,12 @@ enum DeveloperPerformanceCPU {
     /// At most `limit` samples, thinned evenly across the recording, so a
     /// long one keeps its whole span rather than only its start.
     static func budgeted(_ samples: [Sample], limit: Int = Self.limit) -> [Sample] {
-        guard limit > 0 else { return [] }
-        guard samples.count > limit else { return samples }
+        guard limit > 0 else {
+            return []
+        }
+        guard samples.count > limit else {
+            return samples
+        }
         let step = Double(samples.count) / Double(limit)
         return (0..<limit).map { samples[min(samples.count - 1, Int(Double($0) * step))] }
     }
@@ -97,7 +110,9 @@ enum DeveloperPerformanceCPU {
     /// The sample covering `time`: WebKit's reading covers the half second
     /// before it, so the first one at or after `time`.
     static func sample(at time: Double, in samples: [Sample]) -> Sample? {
-        guard let last = samples.last, time <= last.time else { return nil }
+        guard let last = samples.last, time <= last.time else {
+            return nil
+        }
         return samples.first { $0.time >= time }
     }
 

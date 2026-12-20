@@ -7,7 +7,8 @@ import XCTest
 /// each view on as it was, and back at their own once out of full screen.
 @MainActor
 final class OneWindowFitTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 
@@ -20,7 +21,8 @@ final class OneWindowFitTests: XCTestCase {
         b.mergeID = group
         a.tucked = false
         // Apart again before they are closed, as windows of their own.
-        addTeardownBlock { a.mergeID = nil
+        addTeardownBlock {
+            a.mergeID = nil
             b.mergeID = nil
             a.tucked = true
             b.tucked = true

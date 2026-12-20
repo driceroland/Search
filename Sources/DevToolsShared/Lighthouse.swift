@@ -20,33 +20,51 @@ enum LighthouseCategory: String, CaseIterable, Identifiable {
     case bestPractices = "best-practices"
     case seo
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var title: String {
         switch self {
-        case .performance: "Performance"
-        case .accessibility: "Accessibility"
-        case .bestPractices: "Best Practices"
-        case .seo: "SEO"
+        case .performance:
+            "Performance"
+        case .accessibility:
+            "Accessibility"
+        case .bestPractices:
+            "Best Practices"
+        case .seo:
+            "SEO"
         }
     }
 }
 
 enum LighthouseMode: String, CaseIterable, Identifiable {
     case navigation, snapshot
-    var id: Self { self }
-    var title: String { self == .navigation ? "Navigation" : "Snapshot" }
+    var id: Self {
+        self
+    }
+    var title: String {
+        self == .navigation ? "Navigation" : "Snapshot"
+    }
 }
 
 enum LighthouseFormFactor: String, CaseIterable, Identifiable {
     case mobile, desktop
-    var id: Self { self }
-    var title: String { self == .mobile ? "Mobile" : "Desktop" }
+    var id: Self {
+        self
+    }
+    var title: String {
+        self == .mobile ? "Mobile" : "Desktop"
+    }
     /// Lighthouse's screen for the form factor (core/config/constants.js).
-    var size: CGSize { self == .mobile ? CGSize(width: 412, height: 823) : CGSize(width: 1350, height: 940) }
+    var size: CGSize {
+        self == .mobile ? CGSize(width: 412, height: 823) : CGSize(width: 1350, height: 940)
+    }
     /// Lighthouse's throttled throughput, kilobits a second, that byte
     /// savings are turned into milliseconds at.
-    var throughputKbps: Double { self == .mobile ? 1_638.4 : 10_240 }
+    var throughputKbps: Double {
+        self == .mobile ? 1_638.4 : 10_240
+    }
 }
 
 enum LighthouseMetric: String, CaseIterable {
@@ -60,19 +78,27 @@ enum LighthouseMetric: String, CaseIterable {
     func curve(_ form: LighthouseFormFactor) -> (p10: Double, median: Double) {
         let mobile = form == .mobile
         switch self {
-        case .fcp: return mobile ? (1_800, 3_000) : (934, 1_600)
-        case .si: return mobile ? (3_387, 5_800) : (1_311, 2_300)
-        case .lcp: return mobile ? (2_500, 4_000) : (1_200, 2_400)
-        case .tbt: return mobile ? (200, 600) : (150, 350)
-        case .cls: return (0.1, 0.25)
+        case .fcp:
+            return mobile ? (1_800, 3_000) : (934, 1_600)
+        case .si:
+            return mobile ? (3_387, 5_800) : (1_311, 2_300)
+        case .lcp:
+            return mobile ? (2_500, 4_000) : (1_200, 2_400)
+        case .tbt:
+            return mobile ? (200, 600) : (150, 350)
+        case .cls:
+            return (0.1, 0.25)
         }
     }
 
     func display(_ value: Double) -> String {
         switch self {
-        case .cls: return String(format: "%.3f", value)
-        case .tbt: return "\(Int(value.rounded())) ms"
-        default: return String(format: "%.1f s", value / 1000)
+        case .cls:
+            return String(format: "%.3f", value)
+        case .tbt:
+            return "\(Int(value.rounded())) ms"
+        default:
+            return String(format: "%.1f s", value / 1000)
         }
     }
 }
@@ -90,11 +116,17 @@ enum LighthouseScoring {
     /// The share of a log-normal distribution above `value`: 0.9 at p10,
     /// 0.5 at the median; above 0.9 nudged up, then floored to two places.
     static func score(_ value: Double, p10: Double, median: Double) -> Double {
-        guard median > 0, p10 > 0, p10 < median else { return 0 }
-        guard value > 0 else { return 1 }
+        guard median > 0, p10 > 0, p10 < median else {
+            return 0
+        }
+        guard value > 0 else {
+            return 1
+        }
         let standardized = log(value / median) * 0.9061938024368232 / -log(p10 / median)
         var percentile = min(1, max(0, (1 - erf(standardized)) / 2))
-        if percentile > 0.9 { percentile += 0.05 * (percentile - 0.9) }
+        if percentile > 0.9 {
+            percentile += 0.05 * (percentile - 0.9)
+        }
         return (percentile * 100).rounded(.down) / 100
     }
 
@@ -106,7 +138,9 @@ enum LighthouseScoring {
     static func weighted(_ entries: [(Double?, Double)]) -> Double? {
         var total = 0.0, weights = 0.0
         for (score, weight) in entries where weight > 0 {
-            guard let score else { continue }
+            guard let score else {
+                continue
+            }
             total += score * weight
             weights += weight
         }
@@ -128,7 +162,9 @@ struct LighthouseNode: Equatable, Hashable {
     }
 
     init?(_ raw: Any?) {
-        guard let parts = raw as? [Any], let snippet = parts.first as? String else { return nil }
+        guard let parts = raw as? [Any], let snippet = parts.first as? String else {
+            return nil
+        }
         self.init(
             snippet: snippet,
             selector: parts.count > 1 ? parts[1] as? String ?? "" : "",
@@ -163,10 +199,18 @@ struct LighthouseAudit: Equatable, Identifiable {
     var savingsMs: Double?
     var savingsBytes: Double?
 
-    var entry: LighthouseCatalog.Entry? { LighthouseCatalog.byID[id] }
-    var title: String { passed || display == .notApplicable ? entry?.title ?? id : entry?.failureTitle ?? id }
-    var passed: Bool { (score ?? 0) >= 0.9 }
-    var scored: Bool { (display == .numeric || display == .binary) && score != nil }
+    var entry: LighthouseCatalog.Entry? {
+        LighthouseCatalog.byID[id]
+    }
+    var title: String {
+        passed || display == .notApplicable ? entry?.title ?? id : entry?.failureTitle ?? id
+    }
+    var passed: Bool {
+        (score ?? 0) >= 0.9
+    }
+    var scored: Bool {
+        (display == .numeric || display == .binary) && score != nil
+    }
 }
 
 struct LighthouseReport: Equatable, Identifiable {
@@ -186,7 +230,9 @@ struct LighthouseReport: Equatable, Identifiable {
     func score(_ category: LighthouseCategory) -> Double? {
         // Snapshot mode has no load, so no Performance score: Lighthouse
         // shows how many of its audits passed instead.
-        if category == .performance, mode != .navigation { return nil }
+        if category == .performance, mode != .navigation {
+            return nil
+        }
         return LighthouseScoring.weighted(LighthouseCatalog.refs(category).map { ref in
             let audit = audits[ref.id]
             return (audit?.scored == true ? audit?.score : nil, ref.weight)
@@ -659,7 +705,9 @@ enum LighthouseJSON {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var audits: [String: Any] = [:]
-        for (id, audit) in report.audits { audits[id] = object(audit) }
+        for (id, audit) in report.audits {
+            audits[id] = object(audit)
+        }
         var categories: [String: Any] = [:]
         for category in report.categories {
             categories[category.rawValue] = [
@@ -719,18 +767,36 @@ enum LighthouseJSON {
             "score": audit.score.map { $0 as Any } ?? NSNull(),
             "scoreDisplayMode": audit.display.rawValue,
         ]
-        if let value = audit.value { out["numericValue"] = value }
-        if let unit = audit.unit { out["numericUnit"] = unit }
-        if let shown = audit.displayValue { out["displayValue"] = shown }
-        if let explanation = audit.explanation { out["explanation"] = explanation }
+        if let value = audit.value {
+            out["numericValue"] = value
+        }
+        if let unit = audit.unit {
+            out["numericUnit"] = unit
+        }
+        if let shown = audit.displayValue {
+            out["displayValue"] = shown
+        }
+        if let explanation = audit.explanation {
+            out["explanation"] = explanation
+        }
         if !audit.items.isEmpty {
             var headings: [[String: String]] = []
             let first = audit.items[0]
-            if first.node != nil { headings.append(["key": "node", "valueType": "node", "label": "Element"]) }
-            if first.url != nil { headings.append(["key": "url", "valueType": "url", "label": "URL"]) }
-            if first.text != nil { headings.append(["key": "text", "valueType": "text", "label": ""]) }
-            if first.bytes != nil { headings.append(["key": "wastedBytes", "valueType": "bytes", "label": "Size"]) }
-            if first.ms != nil { headings.append(["key": "wastedMs", "valueType": "ms", "label": "Time"]) }
+            if first.node != nil {
+                headings.append(["key": "node", "valueType": "node", "label": "Element"])
+            }
+            if first.url != nil {
+                headings.append(["key": "url", "valueType": "url", "label": "URL"])
+            }
+            if first.text != nil {
+                headings.append(["key": "text", "valueType": "text", "label": ""])
+            }
+            if first.bytes != nil {
+                headings.append(["key": "wastedBytes", "valueType": "bytes", "label": "Size"])
+            }
+            if first.ms != nil {
+                headings.append(["key": "wastedMs", "valueType": "ms", "label": "Time"])
+            }
             let items: [[String: Any]] = audit.items.map { item in
                 var row: [String: Any] = [:]
                 if let node = item.node {
@@ -741,10 +807,18 @@ enum LighthouseJSON {
                         "nodeLabel": node.label,
                     ]
                 }
-                if let url = item.url { row["url"] = url }
-                if let text = item.text { row["text"] = text }
-                if let bytes = item.bytes { row["wastedBytes"] = bytes }
-                if let ms = item.ms { row["wastedMs"] = ms }
+                if let url = item.url {
+                    row["url"] = url
+                }
+                if let text = item.text {
+                    row["text"] = text
+                }
+                if let bytes = item.bytes {
+                    row["wastedBytes"] = bytes
+                }
+                if let ms = item.ms {
+                    row["wastedMs"] = ms
+                }
                 return row
             }
             var details: [String: Any] = [
@@ -752,7 +826,8 @@ enum LighthouseJSON {
                 "headings": headings,
                 "items": items,
             ]
-            if let bytes = audit.savingsBytes { details["overallSavingsBytes"] = bytes
+            if let bytes = audit.savingsBytes {
+                details["overallSavingsBytes"] = bytes
                 details["overallSavingsMs"] = audit.savingsMs ?? 0
             }
             out["details"] = details

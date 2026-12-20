@@ -24,14 +24,18 @@ final class FoldedColumnDragTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.window = nil
+        for browser in browsers {
+            browser.window = nil
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -64,12 +68,10 @@ final class FoldedColumnDragTests: XCTestCase {
         func columnMarkers() -> [NSRect] {
             var found: [NSRect] = []
             func walk(_ view: NSView) {
-                if
-                    let marker = view as? SplitDropZone.Marker,
-                    marker.kind == .strip,
-                    marker.tab == nil,
-                    !marker.isHiddenOrHasHiddenAncestor
-                {
+                if let marker = view as? SplitDropZone.Marker,
+                   marker.kind == .strip,
+                   marker.tab == nil,
+                   !marker.isHiddenOrHasHiddenAncestor {
                     found.append(marker.convert(marker.bounds, to: nil))
                 }
                 view.subviews.forEach(walk)
@@ -123,7 +125,9 @@ final class FoldedColumnDragTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.roomyTabs = false
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         let t = browser.tabs

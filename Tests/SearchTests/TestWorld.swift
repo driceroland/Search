@@ -32,7 +32,9 @@ enum TestWorld {
         // Never a window on the person's screen (Tests/NoWindows). Already
         // in place since the bundle loaded; named here so it stays linked.
         NoWindowsInstall()
-        guard !entered else { return }
+        guard !entered else {
+            return
+        }
         entered = true
         // Before anything reads Store: its folder is under this home, never
         // the person's own Library.
@@ -93,7 +95,9 @@ enum TestWorld {
 
     /// The real ~/Library/Preferences, whatever CFFIXED_USER_HOME says.
     private static var preferences: URL? {
-        guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else { return nil }
+        guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else {
+            return nil
+        }
         return URL(fileURLWithPath: String(cString: dir)).appendingPathComponent(
             "Library/Preferences",
             isDirectory: true
@@ -104,14 +108,19 @@ enum TestWorld {
     /// crash, a run stopped by hand): com.officecommun.search.test.unit-<pid>
     /// whose process is gone. A run still going keeps its own.
     private static func sweepEarlierRuns() {
-        guard
-            let preferences,
-            let names = try? FileManager.default.contentsOfDirectory(atPath: preferences.path) else { return }
+        guard let preferences,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: preferences.path) else {
+            return
+        }
         let prefix = "com.officecommun.search.test.unit-", suffix = ".plist"
         for name in names where name.hasPrefix(prefix) && name.hasSuffix(suffix) {
             let digits = name.dropFirst(prefix.count).dropLast(suffix.count)
-            guard let pid = pid_t(digits), String(pid) == digits, pid != getpid() else { continue }
-            guard kill(pid, 0) != 0, errno == ESRCH else { continue }
+            guard let pid = pid_t(digits), String(pid) == digits, pid != getpid() else {
+                continue
+            }
+            guard kill(pid, 0) != 0, errno == ESRCH else {
+                continue
+            }
             try? FileManager.default.removeItem(at: preferences.appendingPathComponent(name))
         }
     }

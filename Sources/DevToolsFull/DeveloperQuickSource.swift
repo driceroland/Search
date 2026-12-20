@@ -24,11 +24,15 @@ final class DeveloperQuickSource {
         if let index = documents.firstIndex(where: { $0.url == resource.url && (text == nil || $0.text == text) }) {
             return documents[index].document
         }
-        guard let text else { return nil }
+        guard let text else {
+            return nil
+        }
         let document = SourceDocument(text: text, url: resource.url, type: resource.type)
         documents.removeAll { $0.url == resource.url }
         documents.append((resource.url, text, document))
-        if documents.count > Self.kept { documents.removeFirst(documents.count - Self.kept) }
+        if documents.count > Self.kept {
+            documents.removeFirst(documents.count - Self.kept)
+        }
         return document
     }
 }
@@ -82,13 +86,11 @@ struct DeveloperQuickSourceView: View {
     }
 
     @ViewBuilder private var code: some View {
-        if
-            let resource = session.sourceResource,
-            let document = DeveloperQuickSource.of(session).document(
-                for: resource,
-                text: overrides.activeContent(for: resource.url) ?? session.source
-            )
-        {
+        if let resource = session.sourceResource,
+           let document = DeveloperQuickSource.of(session).document(
+               for: resource,
+               text: overrides.activeContent(for: resource.url) ?? session.source
+           ) {
             SourceCodeView(
                 document: document,
                 markers: [:],
@@ -114,10 +116,11 @@ struct DeveloperQuickSourceView: View {
     /// A line asked for (⌃G, a ⌘P `file:line`, a link) in this file. The
     /// Sources panel marks it seen when it shows it; here it's only followed.
     private func reveal(_ document: SourceDocument) -> SourceCodeView.Reveal? {
-        guard
-            let asked = session.sourceReveal,
-            DeveloperDebugger.sameScript(asked.url, document.url),
-            !document.formatting else { return nil }
+        guard let asked = session.sourceReveal,
+              DeveloperDebugger.sameScript(asked.url, document.url),
+              !document.formatting else {
+            return nil
+        }
         return .init(
             line: document.shownLine(forOriginal: asked.line),
             column: document.pretty ? nil : asked.column,
@@ -145,11 +148,13 @@ struct DeveloperQuickSourceView: View {
             }
             return QuickOpenFile(id: "r:" + resource.id, name: name, detail: detail)
         }
-        files += DeveloperSnippets.shared.snippets.map { QuickOpenFile(
-            id: "s:" + $0.name,
-            name: $0.name,
-            detail: "Snippets"
-        ) }
+        files += DeveloperSnippets.shared.snippets.map {
+            QuickOpenFile(
+                id: "s:" + $0.name,
+                name: $0.name,
+                detail: "Snippets"
+            )
+        }
         return files
     }
 
@@ -161,18 +166,22 @@ struct DeveloperQuickSourceView: View {
             session.openSnippet(snippet.name, text: snippet.text)
             url = "snippet:///" + snippet.name
         } else if let resource = openable.first(where: { "r:" + $0.id == id }) {
-            if session.sourceResource != resource { session.openSource(resource) }
+            if session.sourceResource != resource {
+                session.openSource(resource)
+            }
             DeveloperSourceTabs.of(session).note(resource)
             url = resource.url
         } else {
             return
         }
-        if let line { session.revealSource(
-            url: url,
-            line: max(1, line),
-            column: column.map { max(1, $0) },
-            showPanel: false
-        ) }
+        if let line {
+            session.revealSource(
+                url: url,
+                line: max(1, line),
+                column: column.map { max(1, $0) },
+                showPanel: false
+            )
+        }
     }
 
     private func actions(_ document: SourceDocument) -> SourceEditorActions {

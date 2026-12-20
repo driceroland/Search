@@ -16,7 +16,9 @@ final class DeveloperSourceTabs: ObservableObject {
 
     static func of(_ session: DeveloperToolsSession) -> DeveloperSourceTabs {
         let key = ObjectIdentifier(session)
-        if let store = stores[key], store.session === session { return store }
+        if let store = stores[key], store.session === session {
+            return store
+        }
         stores = stores.filter { $0.value.session != nil }
         let store = DeveloperSourceTabs(session: session)
         stores[key] = store
@@ -40,7 +42,9 @@ final class DeveloperSourceTabs: ObservableObject {
     /// A file opened anywhere (the navigator, ⌘P, a link) gets a tab; the
     /// same address loaded again takes its old tab.
     func note(_ resource: SourceResource?) {
-        guard let resource, !tabs.contains(resource) else { return }
+        guard let resource, !tabs.contains(resource) else {
+            return
+        }
         if let index = tabs.firstIndex(where: { $0.url == resource.url }) {
             tabs[index] = resource
         } else {
@@ -49,10 +53,13 @@ final class DeveloperSourceTabs: ObservableObject {
     }
 
     func select(_ resource: SourceResource) {
-        guard let session, session.sourceResource != resource else { return }
+        guard let session, session.sourceResource != resource else {
+            return
+        }
         if resource.type == "Snippet" {
             let name = String(resource.url.dropFirst("snippet:///".count))
-            guard let snippet = DeveloperSnippets.shared.snippet(named: name) else { close(resource)
+            guard let snippet = DeveloperSnippets.shared.snippet(named: name) else {
+                close(resource)
                 return
             }
             session.openSnippet(snippet.name, text: snippet.text)
@@ -65,44 +72,62 @@ final class DeveloperSourceTabs: ObservableObject {
 
     /// Closes a tab; closing the one in front shows its neighbour, as in Chrome.
     func close(_ resource: SourceResource) {
-        guard let index = tabs.firstIndex(of: resource) else { return }
+        guard let index = tabs.firstIndex(of: resource) else {
+            return
+        }
         tabs.remove(at: index)
         documents[resource.url] = nil
         unsaved.remove(resource.url)
-        guard let session, session.sourceResource == resource else { return }
-        if tabs.isEmpty { session.closeSource() } else { select(tabs[min(index, tabs.count - 1)]) }
+        guard let session, session.sourceResource == resource else {
+            return
+        }
+        if tabs.isEmpty {
+            session.closeSource()
+        } else {
+            select(tabs[min(index, tabs.count - 1)])
+        }
     }
 
     /// ⌥W.
     func closeCurrent() {
-        guard let current = session?.sourceResource, tabs.contains(current) else { return }
+        guard let current = session?.sourceResource, tabs.contains(current) else {
+            return
+        }
         close(current)
     }
 
     func closeOthers(_ resource: SourceResource) {
-        for tab in tabs where tab != resource { close(tab) }
+        for tab in tabs where tab != resource {
+            close(tab)
+        }
         select(resource)
     }
 
     func closeToRight(of resource: SourceResource) {
-        guard let index = tabs.firstIndex(of: resource) else { return }
-        for tab in tabs[(index + 1)...] { close(tab) }
+        guard let index = tabs.firstIndex(of: resource) else {
+            return
+        }
+        for tab in tabs[(index + 1)...] {
+            close(tab)
+        }
     }
 
     func closeAll() {
-        for tab in tabs { close(tab) }
+        for tab in tabs {
+            close(tab)
+        }
     }
 
     /// The file's document: the one kept for it when its text is the same
     /// (or still loading), else a new one.
     func document(for resource: SourceResource, text: String?) -> SourceDocument? {
-        if
-            let cached = documents[resource.url],
-            text == nil || cached.originalText == text || cached.editedText != nil
-        {
+        if let cached = documents[resource.url],
+           text == nil || cached.originalText == text || cached.editedText != nil {
             return cached
         }
-        guard let text else { return nil }
+        guard let text else {
+            return nil
+        }
         let document = SourceDocument(text: text, url: resource.url, type: resource.type)
         documents[resource.url] = document
         return document
@@ -124,14 +149,18 @@ final class DeveloperSourceTabs: ObservableObject {
     /// ⌘Page Down and ⌘Page Up: the tab after or before the one in front,
     /// round the ends.
     func selectTab(by offset: Int) {
-        guard let session, let next = Self.adjacent(tabs, from: session.sourceResource, by: offset) else { return }
+        guard let session, let next = Self.adjacent(tabs, from: session.sourceResource, by: offset) else {
+            return
+        }
         select(next)
     }
 
     /// The tab `offset` places from `current`, wrapping; the first (or last)
     /// when none is in front.
     static func adjacent<Item: Equatable>(_ items: [Item], from current: Item?, by offset: Int) -> Item? {
-        guard !items.isEmpty else { return nil }
+        guard !items.isEmpty else {
+            return nil
+        }
         guard let current, let index = items.firstIndex(of: current) else {
             return offset >= 0 ? items.first : items.last
         }
@@ -146,7 +175,9 @@ final class DeveloperSourceTabs: ObservableObject {
         let workspace = DeveloperWorkspace.shared
         let page = session?.address?.absoluteString
         for url in unsaved.sorted() {
-            guard let document = documents[url] else { continue }
+            guard let document = documents[url] else {
+                continue
+            }
             do {
                 let text = document.editedText ?? document.originalText
                 let css = document.language == .css
@@ -156,7 +187,9 @@ final class DeveloperSourceTabs: ObservableObject {
                     try overrides.save(url: url, content: text)
                 }
                 unsaved.remove(url)
-                if css, let session { DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session) }
+                if css, let session {
+                    DeveloperWorkspace.applyStyleSheet(url: url, text: text, session: session)
+                }
             } catch {
                 session?.message = error.localizedDescription
             }
@@ -201,7 +234,9 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
 
     private var editor: some View {
         VStack(spacing: 0) {
-            if !tabs.tabs.isEmpty { strip }
+            if !tabs.tabs.isEmpty {
+                strip
+            }
             code
         }
     }
@@ -209,28 +244,29 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
     @ViewBuilder private var code: some View {
         // A file served from Local Overrides shows as saved there; one
         // mapped to a workspace folder, as the file on disk has it.
-        if
-            let resource = session.sourceResource,
-            let document = tabs.document(
-                for: resource,
-                text: overrides.activeContent(for: resource.url)
-                    ?? workspaceContent(resource) ?? session.source
-            )
-        {
+        if let resource = session.sourceResource,
+           let document = tabs.document(
+               for: resource,
+               text: overrides.activeContent(for: resource.url)
+                   ?? workspaceContent(resource) ?? session.source
+           ) {
             // A view per document: switching tabs brings back that file's place.
             DeveloperSourcePane(session: session, document: document)
                 .id(ObjectIdentifier(document))
         } else {
             Group {
-                if session.sourceResource == nil { Self.shortcuts } else { placeholder("Loading source") }
+                if session.sourceResource == nil {
+                    Self.shortcuts
+                } else {
+                    placeholder("Loading source")
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             // A folder dropped here joins the page's workspace, as in Chrome.
             .dropDestination(for: URL.self) { urls, _ in
-                guard
-                    !DevHost.isPrivate(session.web),
-                    let origin = session.address.flatMap({ DeveloperWorkspace.origin(of: $0.absoluteString) })
+                guard !DevHost.isPrivate(session.web),
+                      let origin = session.address.flatMap({ DeveloperWorkspace.origin(of: $0.absoluteString) })
                 else {
                     session.message = "Only http and https pages can have a workspace."
                     return false
@@ -258,7 +294,9 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
     }
 
     private func workspaceContent(_ resource: SourceResource) -> String? {
-        guard resource.type != "Snippet", resource.type != "ContentScript" else { return nil }
+        guard resource.type != "Snippet", resource.type != "ContentScript" else {
+            return nil
+        }
         return workspace.content(for: resource.url, page: session.address?.absoluteString)
     }
 
@@ -285,7 +323,9 @@ struct DeveloperSourceEditor<Placeholder: View>: View {
             }
             .scrollIndicators(.never)
             .onChange(of: session.sourceResource) { _, resource in
-                if let resource { withAnimation(nil) { proxy.scrollTo(resource.id) } }
+                if let resource {
+                    withAnimation(nil) { proxy.scrollTo(resource.id) }
+                }
             }
         }
         .frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -314,12 +354,18 @@ private struct DeveloperSourceTab: View {
 
     private var icon: String {
         switch resource.type {
-        case "Script", "ContentScript": return "curlybraces"
-        case "Stylesheet": return "paintbrush"
-        case "Document": return "doc.richtext"
-        case "Snippet": return "doc.text"
-        case DeveloperSourceMaps.authoredType: return DeveloperSourceMaps.icon(for: resource.url)
-        default: return "doc"
+        case "Script", "ContentScript":
+            return "curlybraces"
+        case "Stylesheet":
+            return "paintbrush"
+        case "Document":
+            return "doc.richtext"
+        case "Snippet":
+            return "doc.text"
+        case DeveloperSourceMaps.authoredType:
+            return DeveloperSourceMaps.icon(for: resource.url)
+        default:
+            return "doc"
         }
     }
 
@@ -365,7 +411,9 @@ private struct DeveloperMiddleClick: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: Catcher, context: Context) { view.action = action }
+    func updateNSView(_ view: Catcher, context: Context) {
+        view.action = action
+    }
 
     final class Catcher: NSView {
         var action: (() -> Void)?
@@ -374,23 +422,32 @@ private struct DeveloperMiddleClick: NSViewRepresentable {
 
         struct Weak { weak var view: Catcher? }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             Self.catchers.removeAll { $0.view == nil || $0.view === self }
-            guard window != nil else { return }
+            guard window != nil else {
+                return
+            }
             Self.catchers.append(Weak(view: self))
-            guard Self.monitor == nil else { return }
+            guard Self.monitor == nil else {
+                return
+            }
             Self.monitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseUp) { event in
-                guard event.buttonNumber == 2 else { return event }
+                guard event.buttonNumber == 2 else {
+                    return event
+                }
                 let hit = MainActor.assumeIsolated { () -> Bool in
                     for item in Self.catchers {
-                        guard
-                            let view = item.view,
-                            view.window === event.window,
-                            !view.isHiddenOrHasHiddenAncestor,
-                            view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else { continue }
+                        guard let view = item.view,
+                              view.window === event.window,
+                              !view.isHiddenOrHasHiddenAncestor,
+                              view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else {
+                            continue
+                        }
                         view.action?()
                         return true
                     }
@@ -416,7 +473,9 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: Anchor, context: Context) { view.tabs = tabs }
+    func updateNSView(_ view: Anchor, context: Context) {
+        view.tabs = tabs
+    }
 
     final class Anchor: NSView {
         weak var tabs: DeveloperSourceTabs?
@@ -424,32 +483,40 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
 
         struct Weak { weak var view: Anchor? }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             Self.anchors.removeAll { $0.view == nil || $0.view === self }
-            if window != nil { Self.anchors.append(Weak(view: self)) }
+            if window != nil {
+                Self.anchors.append(Weak(view: self))
+            }
         }
 
         /// The Sources panel's key, wherever the keyboard is in its window
         /// (but not in the page itself).
         @MainActor static func take(_ event: NSEvent) -> Bool {
-            guard
-                let window = event.window,
-                let anchor = anchors.lazy.compactMap(\.view)
-                    .first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }),
-                let tabs = anchor.tabs else { return false }
+            guard let window = event.window,
+                  let anchor = anchors.lazy.compactMap(\.view)
+                      .first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor }),
+                  let tabs = anchor.tabs else {
+                return false
+            }
             let responder = window.firstResponder as? NSView
             var view = responder
             while let current = view {
-                if current is WKWebView { return false }
+                if current is WKWebView {
+                    return false
+                }
                 view = current.superview
             }
             // Only with the keyboard in DevTools: not the address field's.
-            guard
-                DeveloperToolsKeys.host(of: responder) != nil
-                || DeveloperToolsWindow.shared.host(in: window) != nil else { return false }
+            guard DeveloperToolsKeys.host(of: responder) != nil
+                || DeveloperToolsWindow.shared.host(in: window) != nil else {
+                return false
+            }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
             switch (flags, key) {
@@ -458,7 +525,9 @@ struct DeveloperSourcesKeyAnchor: NSViewRepresentable {
                 return true
             case ([.option], "w"):
                 // Not while typing elsewhere, where ⌥W is a character.
-                if let text = responder as? NSTextView, text.isEditable { return false }
+                if let text = responder as? NSTextView, text.isEditable {
+                    return false
+                }
                 tabs.closeCurrent()
                 return true
             default:

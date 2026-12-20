@@ -51,7 +51,9 @@ struct DeveloperCheckboxStyle: ToggleStyle {
 }
 
 extension ToggleStyle where Self == DeveloperCheckboxStyle {
-    static var developerCheckbox: DeveloperCheckboxStyle { DeveloperCheckboxStyle() }
+    static var developerCheckbox: DeveloperCheckboxStyle {
+        DeveloperCheckboxStyle()
+    }
 }
 
 /// A text field in DevTools' Settings, as the browser's Settings draws its
@@ -95,7 +97,9 @@ struct DeveloperSettingsFieldLine<Field: View>: View {
 /// groups (GroupBlock).
 struct DeveloperSettingsHeading: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    init(_ title: String) {
+        self.title = title
+    }
 
     var body: some View {
         Text(title.uppercased())
@@ -144,7 +148,9 @@ struct DeveloperSettingsFoot<Content: View>: View {
 /// browser's Settings gives its own.
 struct DeveloperSettingsNote: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    init(_ text: String) {
+        self.text = text
+    }
 
     var body: some View {
         Text(text)

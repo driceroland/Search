@@ -27,7 +27,9 @@ enum ConsoleErrorStack {
     static func parse(_ stack: String) -> [ConsoleCallFrame] {
         var frames = [ConsoleCallFrame]()
         for raw in stack.components(separatedBy: "\n").prefix(200) {
-            if let frame = frame(raw) { frames.append(frame) }
+            if let frame = frame(raw) {
+                frames.append(frame)
+            }
         }
         return frames
     }
@@ -38,7 +40,9 @@ enum ConsoleErrorStack {
 
     static func frame(_ raw: String) -> ConsoleCallFrame? {
         let line = raw.trimmingCharacters(in: .whitespaces)
-        guard !line.isEmpty else { return nil }
+        guard !line.isEmpty else {
+            return nil
+        }
         var name = ""
         var place: String
         if line.hasPrefix("at ") {
@@ -63,11 +67,17 @@ enum ConsoleErrorStack {
                 columnNumber: 0
             )
         }
-        guard let location = location(place) else { return nil }
+        guard let location = location(place) else {
+            return nil
+        }
         // JavaScriptCore names top-level code "global code" and module
         // bodies "module code"; Chrome shows both as (anonymous).
-        if name == "global code" || name == "module code" || name == "eval code" { name = "" }
-        if name.hasPrefix("async ") { name = String(name.dropFirst(6)) }
+        if name == "global code" || name == "module code" || name == "eval code" {
+            name = ""
+        }
+        if name.hasPrefix("async ") {
+            name = String(name.dropFirst(6))
+        }
         return ConsoleCallFrame(
             functionName: name,
             url: location.url,
@@ -79,7 +89,9 @@ enum ConsoleErrorStack {
     /// `url:line:column` or `url:line`; anything else is not a frame.
     private static func location(_ place: String) -> (url: String, line: Int, column: Int)? {
         var parts = place.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2 else { return nil }
+        guard parts.count >= 2 else {
+            return nil
+        }
         var column = 0
         if parts.count >= 3, let last = Int(parts[parts.count - 1]), let line = Int(parts[parts.count - 2]) {
             column = last
@@ -87,10 +99,14 @@ enum ConsoleErrorStack {
             let url = parts.joined(separator: ":")
             return url.isEmpty ? nil : (url, line, column)
         }
-        guard let line = Int(parts[parts.count - 1]) else { return nil }
+        guard let line = Int(parts[parts.count - 1]) else {
+            return nil
+        }
         parts.removeLast()
         let url = parts.joined(separator: ":")
-        guard !url.isEmpty, url.contains("/") || url.contains(".") || url.hasPrefix("<") else { return nil }
+        guard !url.isEmpty, url.contains("/") || url.contains(".") || url.hasPrefix("<") else {
+            return nil
+        }
         return (url, line, column)
     }
 }
@@ -113,20 +129,30 @@ enum ConsoleLinks {
     )
 
     static func find(in text: String) -> [ConsoleLink] {
-        guard text.contains("://") else { return [] }
+        guard text.contains("://") else {
+            return []
+        }
         let whole = NSRange(text.startIndex..., in: text)
         var links = [ConsoleLink]()
         for match in pattern.matches(in: text, range: whole).prefix(200) {
-            guard let range = Range(match.range, in: text) else { continue }
+            guard let range = Range(match.range, in: text) else {
+                continue
+            }
             var candidate = String(text[range])
             // Trailing punctuation belongs to the sentence, and a closing
             // bracket only to the URL when it opened one.
             while let last = candidate.last, ".,;:!?'\")]}".contains(last) {
-                if last == ")", candidate.filter({ $0 == "(" }).count >= candidate.filter({ $0 == ")" }).count { break }
-                if last == "]", candidate.filter({ $0 == "[" }).count >= candidate.filter({ $0 == "]" }).count { break }
+                if last == ")", candidate.filter({ $0 == "(" }).count >= candidate.filter({ $0 == ")" }).count {
+                    break
+                }
+                if last == "]", candidate.filter({ $0 == "[" }).count >= candidate.filter({ $0 == "]" }).count {
+                    break
+                }
                 candidate.removeLast()
             }
-            guard candidate.count > 8 else { continue }
+            guard candidate.count > 8 else {
+                continue
+            }
             let end = text.index(range.lowerBound, offsetBy: candidate.count)
             let (url, line, column) = splitLocation(candidate)
             links.append(ConsoleLink(range: range.lowerBound..<end, url: url, line: line, column: column))
@@ -137,12 +163,18 @@ enum ConsoleLinks {
     /// `https://a.com/app.js:12:5` is the file at line 12, column 5; a
     /// port such as `http://localhost:8080` stays part of the address.
     static func splitLocation(_ address: String) -> (url: String, line: Int?, column: Int?) {
-        guard let scheme = address.range(of: "://") else { return (address, nil, nil) }
+        guard let scheme = address.range(of: "://") else {
+            return (address, nil, nil)
+        }
         let afterScheme = address[scheme.upperBound...]
-        guard let pathStart = afterScheme.firstIndex(of: "/") else { return (address, nil, nil) }
+        guard let pathStart = afterScheme.firstIndex(of: "/") else {
+            return (address, nil, nil)
+        }
         let path = address[pathStart...]
         let parts = path.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count >= 2, let last = Int(parts[parts.count - 1]) else { return (address, nil, nil) }
+        guard parts.count >= 2, let last = Int(parts[parts.count - 1]) else {
+            return (address, nil, nil)
+        }
         if parts.count >= 3, let line = Int(parts[parts.count - 2]) {
             let suffix = ":\(parts[parts.count - 2]):\(parts[parts.count - 1])"
             return (String(address.dropLast(suffix.count)), line, last)
@@ -170,12 +202,13 @@ enum ConsoleLinks {
 
     /// The file and line of a `search-console://source` link.
     static func source(_ url: URL) -> (url: String, line: Int)? {
-        guard
-            url.scheme == "search-console",
-            url.host() == "source",
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-            let address = items.first(where: { $0.name == "url" })?.value,
-            let line = items.first(where: { $0.name == "line" })?.value.flatMap({ Int($0) }) else { return nil }
+        guard url.scheme == "search-console",
+              url.host() == "source",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let address = items.first(where: { $0.name == "url" })?.value,
+              let line = items.first(where: { $0.name == "line" })?.value.flatMap({ Int($0) }) else {
+            return nil
+        }
         return (address, line)
     }
 }
@@ -192,15 +225,20 @@ enum ConsoleHistory {
     /// This run's, shared by the sessions of tabs that aren't private.
     private nonisolated(unsafe) static var kept: [String] = []
 
-    static func load() -> [String] { kept }
+    static func load() -> [String] {
+        kept
+    }
 
-    static func save(_ history: [String]) { kept = Array(history.suffix(limit)) }
+    static func save(_ history: [String]) {
+        kept = Array(history.suffix(limit))
+    }
 
     static func appending(_ expression: String, to history: [String]) -> [String] {
         let entry = String(expression.prefix(20_000))
-        guard
-            !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            history.last != entry else { return history }
+        guard !entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              history.last != entry else {
+            return history
+        }
         return Array((history + [entry]).suffix(limit))
     }
 }
@@ -216,7 +254,9 @@ enum ConsoleScrollPin {
         contentHeight - visibleMaxY <= tolerance
     }
 
-    static func shouldFollow(pinned: Bool, ranCommand: Bool) -> Bool { pinned || ranCommand }
+    static func shouldFollow(pinned: Bool, ranCommand: Bool) -> Bool {
+        pinned || ranCommand
+    }
 }
 
 // MARK: - Find
@@ -231,14 +271,14 @@ struct ConsoleFindMatch: Equatable, Hashable {
 /// case, and Return / ⇧Return step through the matches, wrapping.
 enum ConsoleFind {
     static func ranges(of query: String, in text: String) -> [Range<String.Index>] {
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty else {
+            return []
+        }
         var output = [Range<String.Index>]()
         var start = text.startIndex
-        while
-            start < text.endIndex,
-            output.count < 1000,
-            let found = text.range(of: query, options: [.caseInsensitive], range: start..<text.endIndex)
-        {
+        while start < text.endIndex,
+              output.count < 1000,
+              let found = text.range(of: query, options: [.caseInsensitive], range: start..<text.endIndex) {
             output.append(found)
             start = found.isEmpty ? text.index(after: found.lowerBound) : found.upperBound
         }
@@ -246,21 +286,31 @@ enum ConsoleFind {
     }
 
     static func matches(_ rows: [(id: String, text: String)], query: String) -> [ConsoleFindMatch] {
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty else {
+            return []
+        }
         var output = [ConsoleFindMatch]()
         for row in rows {
-            for index in ranges(of: query, in: row.text).indices { output.append(ConsoleFindMatch(
-                row: row.id,
-                occurrence: index
-            )) }
-            if output.count >= 10_000 { break }
+            for index in ranges(of: query, in: row.text).indices {
+                output.append(ConsoleFindMatch(
+                    row: row.id,
+                    occurrence: index
+                ))
+            }
+            if output.count >= 10_000 {
+                break
+            }
         }
         return output
     }
 
     static func step(_ current: Int?, count: Int, backwards: Bool) -> Int? {
-        guard count > 0 else { return nil }
-        guard let current else { return backwards ? count - 1 : 0 }
+        guard count > 0 else {
+            return nil
+        }
+        guard let current else {
+            return backwards ? count - 1 : 0
+        }
         return ((backwards ? current - 1 : current + 1) % count + count) % count
     }
 }
@@ -280,9 +330,11 @@ enum ConsolePropertyPath {
             } else {
                 let data = (try? JSONSerialization.data(withJSONObject: [name], options: [.withoutEscapingSlashes])) ??
                     Data()
-                let quoted = String(data: data, encoding: .utf8).map { String(
-                    $0.dropFirst().dropLast()
-                ) } ?? "\"\(name)\""
+                let quoted = String(data: data, encoding: .utf8).map {
+                    String(
+                        $0.dropFirst().dropLast()
+                    )
+                } ?? "\"\(name)\""
                 output += "[" + quoted + "]"
             }
         }
@@ -290,9 +342,10 @@ enum ConsolePropertyPath {
     }
 
     static func isIdentifier(_ name: String) -> Bool {
-        guard
-            let first = name.unicodeScalars.first,
-            CharacterSet.letters.contains(first) || first == "_" || first == "$" else { return false }
+        guard let first = name.unicodeScalars.first,
+              CharacterSet.letters.contains(first) || first == "_" || first == "$" else {
+            return false
+        }
         return name.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "$" }
     }
 }
@@ -325,7 +378,9 @@ extension ConsoleFormat {
 /// selector lists them: the page, its frames, and extensions' content
 /// scripts (WebKit's "user" worlds).
 struct ConsoleExecutionContext: Identifiable, Equatable, Hashable {
-    var id: String { "\(targetID ?? "")#\(contextID)" }
+    var id: String {
+        "\(targetID ?? "")#\(contextID)"
+    }
     let contextID: Int
     let targetID: String?
     let name: String
@@ -361,7 +416,9 @@ struct ConsoleExecutionContext: Identifiable, Equatable, Hashable {
     }
 
     init?(_ raw: [String: Any]) {
-        guard let id = raw["id"] as? Int else { return nil }
+        guard let id = raw["id"] as? Int else {
+            return nil
+        }
         contextID = id
         targetID = raw["targetId"] as? String
         frameName = raw["frame"] as? String ?? ""
@@ -376,9 +433,15 @@ struct ConsoleExecutionContext: Identifiable, Equatable, Hashable {
     /// Chrome's label: `top`, a frame by its name or address, and an
     /// extension's content script by the extension's name.
     var title: String {
-        if isContentScript { return name.isEmpty ? "Content script" : name }
-        if isWorker { return name.isEmpty ? "worker" : name }
-        if isTop { return "top" }
+        if isContentScript {
+            return name.isEmpty ? "Content script" : name
+        }
+        if isWorker {
+            return name.isEmpty ? "worker" : name
+        }
+        if isTop {
+            return "top"
+        }
         return frameName.isEmpty ? (name.isEmpty ? "iframe" : name) : frameName
     }
 }
@@ -403,7 +466,9 @@ struct ConsoleNodeSummary: Equatable, Hashable {
     }
 
     init?(_ raw: [String: Any]?) {
-        guard let raw, let type = raw["type"] as? Int else { return nil }
+        guard let raw, let type = raw["type"] as? Int else {
+            return nil
+        }
         self.type = type
         name = raw["name"] as? String ?? ""
         attributes = (raw["attributes"] as? [[String]] ?? []).filter { $0.count == 2 }
@@ -411,7 +476,9 @@ struct ConsoleNodeSummary: Equatable, Hashable {
         children = raw["children"] as? Int ?? 0
     }
 
-    var isElement: Bool { type == 1 }
+    var isElement: Bool {
+        type == 1
+    }
 }
 
 struct ConsoleNodeTree: Equatable {
@@ -431,7 +498,9 @@ struct ConsoleNodeTree: Equatable {
     init(_ raw: [String: Any]) {
         summary = ConsoleNodeSummary(raw["summary"] as? [String: Any])
         children = (raw["children"] as? [[String: Any]] ?? []).compactMap { item in
-            guard let summary = ConsoleNodeSummary(item["summary"] as? [String: Any]) else { return nil }
+            guard let summary = ConsoleNodeSummary(item["summary"] as? [String: Any]) else {
+                return nil
+            }
             return Child(summary: summary, object: (item["object"] as? [String: Any]).map(ConsoleRemoteObject.init))
         }
     }
@@ -471,26 +540,38 @@ enum ConsoleNodeMarkup {
                 }
             }
             pieces.append((">", .punctuation))
-            if voidElements.contains(node.name.lowercased()) { return pieces }
+            if voidElements.contains(node.name.lowercased()) {
+                return pieces
+            }
             if node.children == 0 {
-                if let text = node.text { pieces.append((text, .text)) }
+                if let text = node.text {
+                    pieces.append((text, .text))
+                }
                 pieces += closing(node)
             } else if !open {
                 pieces.append(("…", .punctuation))
                 pieces += closing(node)
             }
             return pieces
-        case 3: return [("\"", .punctuation), (node.text ?? "", .text), ("\"", .punctuation)]
-        case 8: return [("<!--" + (node.text ?? "") + "-->", .comment)]
-        case 10: return [("<!DOCTYPE " + node.name + ">", .comment)]
-        default: return [(node.name, .tag)]
+        case 3:
+            return [("\"", .punctuation), (node.text ?? "", .text), ("\"", .punctuation)]
+        case 8:
+            return [("<!--" + (node.text ?? "") + "-->", .comment)]
+        case 10:
+            return [("<!DOCTYPE " + node.name + ">", .comment)]
+        default:
+            return [(node.name, .tag)]
         }
     }
 
     static func closing(_ node: ConsoleNodeSummary) -> [(String, Kind)] {
-        guard node.isElement, !voidElements.contains(node.name.lowercased()) else { return [] }
+        guard node.isElement, !voidElements.contains(node.name.lowercased()) else {
+            return []
+        }
         return [("</", .punctuation), (node.name, .tag), (">", .punctuation)]
     }
 
-    static func text(_ pieces: [(String, Kind)]) -> String { pieces.map(\.0).joined() }
+    static func text(_ pieces: [(String, Kind)]) -> String {
+        pieces.map(\.0).joined()
+    }
 }

@@ -91,7 +91,9 @@ final class PlayerTests: XCTestCase {
         XCTAssertTrue(browser.playerHolds.held(audio.id))
         XCTAssertEqual(browser.players.map(\.id), [music.id], "Only the tab just left waits")
         for _ in 0..<150 {
-            if browser.player === audio { break }
+            if browser.player === audio {
+                break
+            }
             try await Task.sleep(for: .milliseconds(30))
         }
         XCTAssertEqual(browser.players.map(\.id), [audio.id, music.id], "Both heard, newest first")

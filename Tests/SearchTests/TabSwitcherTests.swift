@@ -95,7 +95,9 @@ final class TabSwitcherTests: XCTestCase {
         }
         defer { switcher.reset() }
         let row = tabs.map(\.id)
-        for tab in tabs.prefix(2) { switcher.left(tab, alive: Set(row), current: row.last) }
+        for tab in tabs.prefix(2) {
+            switcher.left(tab, alive: Set(row), current: row.last)
+        }
         switcher.step(row: row, current: row[2], backwards: false)
         XCTAssertEqual(requests, [row[1]])
         switcher.forget(row[0])
@@ -114,7 +116,9 @@ final class TabSwitcherTests: XCTestCase {
             requests.append(tab.id)
             completions.append(done)
         }
-        for tab in tabs.dropLast() { switcher.left(tab, alive: Set(row), current: row.last) }
+        for tab in tabs.dropLast() {
+            switcher.left(tab, alive: Set(row), current: row.last)
+        }
         XCTAssertTrue(requests.isEmpty)
         // Opening the switcher brings the pending picture forward.
         switcher.step(row: row, current: tabs[13].id, backwards: false)
@@ -162,13 +166,19 @@ final class TabSwitcherTests: XCTestCase {
         var completions: [(NSImage?) -> Void] = []
         let switcher = TabSwitcher { _, done in
             completions.append(done)
-            if completions.count == 2 { second.fulfill() }
+            if completions.count == 2 {
+                second.fulfill()
+            }
         }
         defer { switcher.reset() }
-        for tab in tabs.dropLast() { switcher.left(tab, alive: Set(row), current: row.last) }
+        for tab in tabs.dropLast() {
+            switcher.left(tab, alive: Set(row), current: row.last)
+        }
         switcher.step(row: row, current: row[3], backwards: false)
         await fulfillment(of: [second], timeout: 2)
-        guard completions.count == 2 else { return XCTFail("Expected two pending pictures") }
+        guard completions.count == 2 else {
+            return XCTFail("Expected two pending pictures")
+        }
         completions[0](nil)
         XCTAssertEqual(completions.count, 2)
         completions[1](nil)

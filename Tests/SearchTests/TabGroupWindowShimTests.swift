@@ -48,7 +48,9 @@ final class TabGroupWindowShimTests: XCTestCase {
             .evaluateScript(
                 "globalThis.out = undefined; (\(expression)).then((v) => { out = JSON.stringify(v); }, (e) => { out = 'error:' + e; });"
             )
-        for _ in 0..<60 { js.evaluateScript("void 0") }
+        for _ in 0..<60 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertNil(js.exception?.toString())
         return js.evaluateScript("out")?.toString()
     }
@@ -71,7 +73,9 @@ final class TabGroupWindowShimTests: XCTestCase {
     func testCallbackFormGetsItAsWell() throws {
         let js = try page()
         js.evaluateScript("globalThis.cb = undefined; chrome.tabGroups.get(555, (g) => { cb = g.windowId; });")
-        for _ in 0..<60 { js.evaluateScript("void 0") }
+        for _ in 0..<60 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertEqual(js.evaluateScript("cb")?.toInt32(), 42)
     }
 

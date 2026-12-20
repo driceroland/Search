@@ -18,7 +18,8 @@ final class BarFolderIconsTests: XCTestCase {
         let host = "bar-folder-1644.example"
         let done = expectation(description: "adopted")
         let data = icon()
-        Task { await Favicons.shared.adopt(data, for: host)
+        Task {
+            await Favicons.shared.adopt(data, for: host)
             done.fulfill()
         }
         wait(for: [done], timeout: 5)
@@ -48,7 +49,9 @@ final class BarFolderIconsTests: XCTestCase {
 
     func testMacOS27ItemsAskForTheirImage() throws {
         #if compiler(>=6.4)
-        guard #available(macOS 27, *) else { throw XCTSkip("macOS 27 and later only") }
+        guard #available(macOS 27, *) else {
+            throw XCTSkip("macOS 27 and later only")
+        }
         let item = NSMenuItem(title: "x", action: nil, keyEquivalent: "")
         item.image = NSImage(size: NSSize(width: 16, height: 16))
         XCTAssertFalse(item.drawsImage, "AppKit decides by default")

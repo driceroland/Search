@@ -53,8 +53,12 @@ struct DeveloperHeapSnapshot: Sendable {
     let hasElementSubtypes: Bool
 
     /// Every object's size: what Summary's percentages are of.
-    var totalSize: Int { root < retained.count ? retained[root] : 0 }
-    var nodeCount: Int { ids.count }
+    var totalSize: Int {
+        root < retained.count ? retained[root] : 0
+    }
+    var nodeCount: Int {
+        ids.count
+    }
 
     enum ParseError: LocalizedError, Equatable {
         case malformed(String)
@@ -62,7 +66,8 @@ struct DeveloperHeapSnapshot: Sendable {
         case chromeFormat
         var errorDescription: String? {
             switch self {
-            case .malformed(let why): "The heap snapshot couldn’t be read: \(why)."
+            case .malformed(let why):
+                "The heap snapshot couldn’t be read: \(why)."
             case .chromeFormat:
                 "This heap snapshot was saved from Chrome. Search reads snapshots in WebKit’s format, such as ones saved from Search’s Memory panel."
             }
@@ -107,15 +112,22 @@ struct DeveloperHeapSnapshot: Sendable {
 
     init(data: Data, timestamp: Double = 0) throws {
         let raw: Raw
-        do { raw = try JSONDecoder().decode(Raw.self, from: data) }
-        catch {
-            if (try? JSONDecoder().decode(ChromeProbe.self, from: data)) != nil { throw ParseError.chromeFormat }
+        do {
+            raw = try JSONDecoder().decode(Raw.self, from: data)
+        } catch {
+            if (try? JSONDecoder().decode(ChromeProbe.self, from: data)) != nil {
+                throw ParseError.chromeFormat
+            }
             throw ParseError.malformed("it isn’t JSON in JavaScriptCore’s format")
         }
         let stride = raw.type == "GCDebugging" ? 7 : Self.nodeFields
-        guard raw.nodes.count % stride == 0 else { throw ParseError.malformed("its nodes are cut short") }
+        guard raw.nodes.count % stride == 0 else {
+            throw ParseError.malformed("its nodes are cut short")
+        }
         let count = raw.nodes.count / stride
-        guard count > 0 else { throw ParseError.malformed("it has no nodes") }
+        guard count > 0 else {
+            throw ParseError.malformed("it has no nodes")
+        }
         var ids = [Int](repeating: 0, count: count)
         var sizes = [Int](repeating: 0, count: count)
         var classes = [Int](repeating: 0, count: count)
@@ -146,7 +158,9 @@ struct DeveloperHeapSnapshot: Sendable {
         let labelTable = edgeNames + edgeTypes + ["Internal"]
         for edge in 0..<edgeCount {
             let at = edge * Self.edgeFields
-            guard let source = indexByID[raw.edges[at]], let target = indexByID[raw.edges[at + 1]] else { continue }
+            guard let source = indexByID[raw.edges[at]], let target = indexByID[raw.edges[at + 1]] else {
+                continue
+            }
             from.append(source)
             to.append(target)
             let kind = raw.edges[at + 2], name = raw.edges[at + 3]
@@ -206,7 +220,9 @@ struct DeveloperHeapSnapshot: Sendable {
         var retained = sizes
         for node in order where node != root {
             let dominator = dominators[node]
-            if dominator >= 0, dominator != node { retained[dominator] += retained[node] }
+            if dominator >= 0, dominator != node {
+                retained[dominator] += retained[node]
+            }
         }
         return retained
     }
@@ -238,8 +254,12 @@ struct DeveloperHeapSnapshot: Sendable {
         // The dominator tree's children, then a walk down it that knows
         // which classes are already on the path from the root.
         var childCounts = [Int](repeating: 0, count: count + 1)
-        for node in 0..<count where node != root && dominators[node] >= 0 { childCounts[dominators[node] + 1] += 1 }
-        for node in 0..<count { childCounts[node + 1] += childCounts[node] }
+        for node in 0..<count where node != root && dominators[node] >= 0 {
+            childCounts[dominators[node] + 1] += 1
+        }
+        for node in 0..<count {
+            childCounts[node + 1] += childCounts[node]
+        }
         var children = [Int](repeating: 0, count: max(childCounts[count], 0))
         var fill = childCounts
         for node in 0..<count where node != root && dominators[node] >= 0 {
@@ -254,13 +274,17 @@ struct DeveloperHeapSnapshot: Sendable {
                 let child = children[top.next]
                 if including?[child] != false {
                     let name = classIndexes[child]
-                    if onPath[name] == 0 { classRetained[name] += retained[child] }
+                    if onPath[name] == 0 {
+                        classRetained[name] += retained[child]
+                    }
                     onPath[name] += 1
                 }
                 stack.append((child, childCounts[child]))
             } else {
                 stack.removeLast()
-                if top.node != root, including?[top.node] != false { onPath[classIndexes[top.node]] -= 1 }
+                if top.node != root, including?[top.node] != false {
+                    onPath[classIndexes[top.node]] -= 1
+                }
             }
         }
 
@@ -278,21 +302,29 @@ struct DeveloperHeapSnapshot: Sendable {
         return (rows, instances)
     }
 
-    func isInternal(_ node: Int) -> Bool { flags[node] & Self.internalFlag != 0 }
+    func isInternal(_ node: Int) -> Bool {
+        flags[node] & Self.internalFlag != 0
+    }
 
     /// Version 3 distinguishes element wrappers from their prototypes, even
     /// when both have the same constructor name. Older snapshots fall back
     /// to names, with the Runtime subtype checked before revealing a node.
     func suggestsDOMNode(_ node: Int) -> Bool {
-        if flags[node] & Self.elementSubtypeFlag != 0 { return true }
+        if flags[node] & Self.elementSubtypeFlag != 0 {
+            return true
+        }
         let raw = classNames[classIndexes[node]]
         let name = raw.hasPrefix("JS") ? String(raw.dropFirst(2)) : raw
-        if name.hasSuffix("Element") { return !hasElementSubtypes }
+        if name.hasSuffix("Element") {
+            return !hasElementSubtypes
+        }
         switch name {
         case "Node", "Text", "Comment", "CDATASection", "ProcessingInstruction", "Attr",
              "Document", "HTMLDocument", "XMLDocument", "SVGDocument", "DocumentType",
-             "DocumentFragment", "ShadowRoot": return true
-        default: return false
+             "DocumentFragment", "ShadowRoot":
+            return true
+        default:
+            return false
         }
     }
 
@@ -305,7 +337,9 @@ struct DeveloperHeapSnapshot: Sendable {
     /// Direct incoming references, nearest the GC roots first. A node may
     /// have several references from the same object, each with its own label.
     func retainers(of node: Int) -> [DeveloperHeapRetainer] {
-        guard hasRetainers(node) else { return [] }
+        guard hasRetainers(node) else {
+            return []
+        }
         return (retainerOffsets[node]..<retainerOffsets[node + 1]).map { edge in
             let owner = retainerNodes[edge]
             let distance = distances[owner]
@@ -329,7 +363,9 @@ struct DeveloperHeapSnapshot: Sendable {
     /// rows, largest retained size first. Each reference's distance is the
     /// held object's.
     func children(of node: Int) -> [DeveloperHeapRetainer] {
-        guard hasChildren(node) else { return [] }
+        guard hasChildren(node) else {
+            return []
+        }
         return (childOffsets[node]..<childOffsets[node + 1]).map { edge in
             let target = childNodes[edge]
             let distance = distances[target]
@@ -358,17 +394,23 @@ struct DeveloperHeapSnapshot: Sendable {
     /// in `stop` is followed; those nodes are reached themselves.
     func reachableFromRoot(stoppingAt stop: [Bool]) -> [Bool] {
         var seen = [Bool](repeating: false, count: nodeCount)
-        guard seen.indices.contains(root) else { return seen }
+        guard seen.indices.contains(root) else {
+            return seen
+        }
         seen[root] = true
         var queue = [root]
         var next = 0
         while next < queue.count {
             let node = queue[next]
             next += 1
-            if node != root, stop.indices.contains(node), stop[node] { continue }
+            if node != root, stop.indices.contains(node), stop[node] {
+                continue
+            }
             for edge in childOffsets[node]..<childOffsets[node + 1] {
                 let target = childNodes[edge]
-                guard !seen[target] else { continue }
+                guard !seen[target] else {
+                    continue
+                }
                 seen[target] = true
                 queue.append(target)
             }
@@ -380,7 +422,9 @@ struct DeveloperHeapSnapshot: Sendable {
     /// holding and held nodes.
     func references(named name: String) -> [(from: Int, to: Int)] {
         let labels = Set(edgeLabels.indices.filter { edgeLabels[$0] == name })
-        guard !labels.isEmpty else { return [] }
+        guard !labels.isEmpty else {
+            return []
+        }
         var found: [(from: Int, to: Int)] = []
         for node in 0..<nodeCount {
             for edge in childOffsets[node]..<childOffsets[node + 1] where labels.contains(childLabels[edge]) {
@@ -535,11 +579,15 @@ struct DeveloperHeapSnapshot: Sendable {
         in groups: [[Int]]? = nil
     ) -> [Int] {
         let instances = groups ?? instances
-        guard instances.indices.contains(classIndex) else { return [] }
+        guard instances.indices.contains(classIndex) else {
+            return []
+        }
         let nodes = instances[classIndex]
         switch sort.column {
-        case .retained where !sort.ascending: return nodes
-        case .retained: return Array(nodes.reversed())
+        case .retained where !sort.ascending:
+            return nodes
+        case .retained:
+            return Array(nodes.reversed())
         case .shallow:
             return nodes
                 .sorted {
@@ -621,7 +669,9 @@ struct DeveloperHeapAllocationProfile: Sendable {
     /// them doesn't line up with the snapshots' timestamps (or those don't
     /// advance); evenly in arrival order when they have no span either.
     func marks(end: Double) -> [Mark] {
-        guard !collections.isEmpty else { return [] }
+        guard !collections.isEmpty else {
+            return []
+        }
         let begin = start.timestamp, duration = end - begin
         let slack = max(0, duration) * 0.01
         let inRange = duration > 0 && collections.allSatisfy { $0.start >= begin - slack && $0.end <= end + slack }
@@ -711,7 +761,9 @@ struct DeveloperHeapClass: Identifiable, Equatable, Sendable {
     let count: Int
     let shallowSize: Int
     let retainedSize: Int
-    var id: Int { index }
+    var id: Int {
+        index
+    }
 }
 
 /// One Comparison row.
@@ -721,9 +773,15 @@ struct DeveloperHeapDelta: Identifiable, Equatable, Sendable {
     var deleted = 0
     var allocatedSize = 0
     var freedSize = 0
-    var id: String { name }
-    var delta: Int { added - deleted }
-    var sizeDelta: Int { allocatedSize - freedSize }
+    var id: String {
+        name
+    }
+    var delta: Int {
+        added - deleted
+    }
+    var sizeDelta: Int {
+        allocatedSize - freedSize
+    }
 }
 
 /// The column a Memory table is sorted by. Sizes sort largest first by
@@ -736,8 +794,10 @@ struct DeveloperHeapSort: Equatable, Sendable {
     /// Clicking a header: the same column turns the order around, another
     /// starts from its usual order.
     mutating func toggle(_ column: Column) {
-        if self.column == column { ascending.toggle() }
-        else { self.column = column
+        if self.column == column {
+            ascending.toggle()
+        } else {
+            self.column = column
             ascending = column == .name
         }
     }
@@ -747,13 +807,20 @@ struct DeveloperHeapSort: Equatable, Sendable {
         switch column {
         case .name:
             let order = a.name.localizedStandardCompare(b.name)
-            if order != .orderedSame { return ascending ? order == .orderedAscending : order == .orderedDescending }
+            if order != .orderedSame {
+                return ascending ? order == .orderedAscending : order == .orderedDescending
+            }
             return a.index < b.index
-        case .count: (x, y) = (a.count, b.count)
-        case .shallow: (x, y) = (a.shallowSize, b.shallowSize)
-        case .retained: (x, y) = (a.retainedSize, b.retainedSize)
+        case .count:
+            (x, y) = (a.count, b.count)
+        case .shallow:
+            (x, y) = (a.shallowSize, b.shallowSize)
+        case .retained:
+            (x, y) = (a.retainedSize, b.retainedSize)
         }
-        if x != y { return ascending ? x < y : x > y }
+        if x != y {
+            return ascending ? x < y : x > y
+        }
         return a.name.localizedStandardCompare(b.name) == .orderedAscending
     }
 }
@@ -765,8 +832,10 @@ struct DeveloperHeapDeltaSort: Equatable, Sendable {
     var ascending = false
 
     mutating func toggle(_ column: Column) {
-        if self.column == column { ascending.toggle() }
-        else { self.column = column
+        if self.column == column {
+            ascending.toggle()
+        } else {
+            self.column = column
             ascending = column == .name
         }
     }
@@ -780,14 +849,22 @@ struct DeveloperHeapDeltaSort: Equatable, Sendable {
             case .name:
                 let order = a.name.localizedStandardCompare(b.name)
                 return ascending ? order == .orderedAscending : order == .orderedDescending
-            case .added: (x, y) = (a.added, b.added)
-            case .deleted: (x, y) = (a.deleted, b.deleted)
-            case .delta: (x, y) = (a.delta, b.delta)
-            case .allocated: (x, y) = (a.allocatedSize, b.allocatedSize)
-            case .freed: (x, y) = (a.freedSize, b.freedSize)
-            case .sizeDelta: (x, y) = (a.sizeDelta, b.sizeDelta)
+            case .added:
+                (x, y) = (a.added, b.added)
+            case .deleted:
+                (x, y) = (a.deleted, b.deleted)
+            case .delta:
+                (x, y) = (a.delta, b.delta)
+            case .allocated:
+                (x, y) = (a.allocatedSize, b.allocatedSize)
+            case .freed:
+                (x, y) = (a.freedSize, b.freedSize)
+            case .sizeDelta:
+                (x, y) = (a.sizeDelta, b.sizeDelta)
             }
-            if x != y { return ascending ? x < y : x > y }
+            if x != y {
+                return ascending ? x < y : x > y
+            }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
     }
@@ -816,8 +893,12 @@ struct DeveloperHeapGraph {
 
     private static func rows(count: Int, keys: [Int], values: [Int]) -> ([Int], [Int]) {
         var offsets = [Int](repeating: 0, count: count + 1)
-        for key in keys { offsets[key + 1] += 1 }
-        for node in 0..<count { offsets[node + 1] += offsets[node] }
+        for key in keys {
+            offsets[key + 1] += 1
+        }
+        for node in 0..<count {
+            offsets[node + 1] += offsets[node]
+        }
         return (offsets, order(offsets: offsets, keys: keys, values: values))
     }
 
@@ -842,7 +923,9 @@ struct DeveloperHeapGraph {
 
     func distances(from root: Int) -> [Int] {
         var distances = [Int](repeating: -1, count: count)
-        guard distances.indices.contains(root) else { return distances }
+        guard distances.indices.contains(root) else {
+            return distances
+        }
         distances[root] = 0
         var queue = [root]
         var next = 0
@@ -851,7 +934,9 @@ struct DeveloperHeapGraph {
             next += 1
             for edge in successorOffsets[node]..<successorOffsets[node + 1] {
                 let target = successors[edge]
-                guard distances[target] < 0 else { continue }
+                guard distances[target] < 0 else {
+                    continue
+                }
                 distances[target] = distances[node] + 1
                 queue.append(target)
             }
@@ -865,7 +950,9 @@ struct DeveloperHeapGraph {
     /// postorder walked, root last, in which a node always comes before
     /// its dominator.
     func dominators(root: Int) -> (dominators: [Int], postorder: [Int]) {
-        guard count > 0 else { return ([], []) }
+        guard count > 0 else {
+            return ([], [])
+        }
         let successorOffsets = successorOffsets, successors = successors
         let predecessorOffsets = predecessorOffsets, predecessors = predecessors
         // Depth-first from the root, then from each node still unvisited
@@ -888,7 +975,9 @@ struct DeveloperHeapGraph {
                     }
                 } else {
                     stack.removeLast()
-                    if top.node != root { order.append(top.node) }
+                    if top.node != root {
+                        order.append(top.node)
+                    }
                 }
             }
         }
@@ -901,17 +990,25 @@ struct DeveloperHeapGraph {
         order.append(root)
 
         var number = [Int](repeating: -1, count: count)
-        for (index, node) in order.enumerated() { number[node] = index }
+        for (index, node) in order.enumerated() {
+            number[node] = index
+        }
         var extra = [Bool](repeating: false, count: count)
-        for node in extraRoots { extra[node] = true }
+        for node in extraRoots {
+            extra[node] = true
+        }
 
         var dominators = [Int](repeating: -1, count: count)
         dominators[root] = root
         func intersect(_ a: Int, _ b: Int) -> Int {
             var a = a, b = b
             while a != b {
-                while number[a] < number[b] { a = dominators[a] }
-                while number[b] < number[a] { b = dominators[b] }
+                while number[a] < number[b] {
+                    a = dominators[a]
+                }
+                while number[b] < number[a] {
+                    b = dominators[b]
+                }
             }
             return a
         }
@@ -924,7 +1021,9 @@ struct DeveloperHeapGraph {
                 var chosen = extra[node] ? root : -1
                 for at in predecessorOffsets[node]..<predecessorOffsets[node + 1] {
                     let predecessor = predecessors[at]
-                    guard dominators[predecessor] != -1 else { continue }
+                    guard dominators[predecessor] != -1 else {
+                        continue
+                    }
                     chosen = chosen == -1 ? predecessor : intersect(predecessor, chosen)
                 }
                 if chosen != -1, dominators[node] != chosen {
@@ -945,8 +1044,12 @@ final class DeveloperMemory: ObservableObject {
     struct Entry: Identifiable {
         let id: Int
         var title: String {
-            if let fileName { return fileName }
-            if detached != nil { return "Detached elements \(id)" }
+            if let fileName {
+                return fileName
+            }
+            if detached != nil {
+                return "Detached elements \(id)"
+            }
             return allocations == nil ? "Snapshot \(id)" : "Allocations \(id)"
         }
         let snapshot: DeveloperHeapSnapshot
@@ -961,8 +1064,12 @@ final class DeveloperMemory: ObservableObject {
         var detached: DeveloperHeapDetachedReport? = nil
 
         /// Loaded from a file: its heap ids aren't the inspected page's.
-        var loaded: Bool { fileName != nil }
-        var canSave: Bool { json != nil && allocations == nil }
+        var loaded: Bool {
+            fileName != nil
+        }
+        var canSave: Bool {
+            json != nil && allocations == nil
+        }
     }
 
     /// A loaded snapshot's generation, which never matches the page's, so
@@ -974,9 +1081,10 @@ final class DeveloperMemory: ObservableObject {
         let json: String
 
         init?(_ params: [String: Any]) {
-            guard
-                let timestamp = params["timestamp"] as? Double,
-                let json = params["snapshotData"] as? String else { return nil }
+            guard let timestamp = params["timestamp"] as? Double,
+                  let json = params["snapshotData"] as? String else {
+                return nil
+            }
             self.timestamp = timestamp
             self.json = json
         }
@@ -1014,14 +1122,20 @@ final class DeveloperMemory: ObservableObject {
     private var recording: Recording? {
         didSet {
             // Heap's events reach the app only while a recording reads them.
-            guard (oldValue == nil) != (recording == nil), let session else { return }
-            Task { try? await session.updateEventDomains() }
+            guard (oldValue == nil) != (recording == nil), let session else {
+                return
+            }
+            Task {
+                try? await session.updateEventDomains()
+            }
         }
     }
     private var recordingSerial = 0
 
     /// An allocation recording is starting, running or finishing.
-    var tracking: Bool { recording != nil }
+    var tracking: Bool {
+        recording != nil
+    }
     private var trackingCommand: Task<Void, Never>?
 
     /// The store for this session; a new session starts with none.
@@ -1029,14 +1143,20 @@ final class DeveloperMemory: ObservableObject {
         session.memory
     }
 
-    init(session: DeveloperToolsSession) { self.session = session }
+    init(session: DeveloperToolsSession) {
+        self.session = session
+    }
 
-    var selectedEntry: Entry? { snapshots.first { $0.id == selected } }
+    var selectedEntry: Entry? {
+        snapshots.first { $0.id == selected }
+    }
 
     /// Heap.snapshot runs a full collection first, then hands over the
     /// whole heap as one JSON string; reading it happens off the main thread.
     func takeSnapshot() {
-        guard progress == nil, recording == nil, let session, session.ready else { return }
+        guard progress == nil, recording == nil, let session, session.ready else {
+            return
+        }
         progress = "Snapshotting…"
         message = nil
         let generation = objectGeneration
@@ -1092,7 +1212,9 @@ final class DeveloperMemory: ObservableObject {
     /// resolved on the page and asked whether it's connected. The ones
     /// that aren't are listed by description, each with its retainers.
     func findDetachedElements() {
-        guard progress == nil, recording == nil, let session, session.ready else { return }
+        guard progress == nil, recording == nil, let session, session.ready else {
+            return
+        }
         progress = "Snapshotting…"
         message = nil
         let generation = objectGeneration
@@ -1112,7 +1234,9 @@ final class DeveloperMemory: ObservableObject {
                 }.value
                 progress = "Checking \(candidates.nodes.count.formatted()) DOM nodes…"
                 let probes = await probeDOMNodes(candidates.nodes, of: snapshot, session: session)
-                guard generation == objectGeneration else { throw ObjectActionError.stale }
+                guard generation == objectGeneration else {
+                    throw ObjectActionError.stale
+                }
                 let report = snapshot.detachedReport(
                     probes: probes,
                     checked: candidates.nodes.count,
@@ -1132,7 +1256,9 @@ final class DeveloperMemory: ObservableObject {
         of snapshot: DeveloperHeapSnapshot,
         session: DeveloperToolsSession
     ) async -> [Int: DeveloperHeapDOMProbe] {
-        guard !nodes.isEmpty else { return [:] }
+        guard !nodes.isEmpty else {
+            return [:]
+        }
         let target = session.runtimeTargetID
         let group = "search-heap-detached-" + UUID().uuidString
         let queue = ProbeQueue<DeveloperHeapDOMProbe>(nodes: nodes)
@@ -1140,7 +1266,9 @@ final class DeveloperMemory: ObservableObject {
         let workers = (0..<min(Self.detachedProbeConcurrency, nodes.count)).map { _ in
             Task { @MainActor in
                 while let node = queue.take() {
-                    guard session.ready else { return }
+                    guard session.ready else {
+                        return
+                    }
                     if let probe = await Self.probeDOMNode(
                         heapID: ids[node],
                         session: session,
@@ -1152,7 +1280,9 @@ final class DeveloperMemory: ObservableObject {
                 }
             }
         }
-        for worker in workers { await worker.value }
+        for worker in workers {
+            await worker.value
+        }
         _ = try? await session.command("Runtime.releaseObjectGroup", ["objectGroup": group], targetID: target)
         return queue.found
     }
@@ -1165,10 +1295,14 @@ final class DeveloperMemory: ObservableObject {
         private var next = 0
         var found: [Int: Value] = [:]
 
-        init(nodes: [Int]) { self.nodes = nodes }
+        init(nodes: [Int]) {
+            self.nodes = nodes
+        }
 
         func take() -> Int? {
-            guard next < nodes.count else { return nil }
+            guard next < nodes.count else {
+                return nil
+            }
             defer { next += 1 }
             return nodes[next]
         }
@@ -1181,21 +1315,22 @@ final class DeveloperMemory: ObservableObject {
         group: String,
         target: String?
     ) async -> DeveloperHeapDOMProbe? {
-        guard
-            let reply = try? await session.command("Heap.getRemoteObject", [
-                "heapObjectId": heapID,
-                "objectGroup": group,
-            ], targetID: target),
-            let object = reply["result"] as? [String: Any],
-            let objectID = object["objectId"] as? String,
-            let called = try? await session.command("Runtime.callFunctionOn", [
-                "objectId": objectID,
-                "functionDeclaration": DeveloperHeapDOMProbe.function,
-                "returnByValue": true,
-                "objectGroup": group,
-            ], targetID: target),
-            called["wasThrown"] as? Bool != true
-        else { return nil }
+        guard let reply = try? await session.command("Heap.getRemoteObject", [
+            "heapObjectId": heapID,
+            "objectGroup": group,
+        ], targetID: target),
+        let object = reply["result"] as? [String: Any],
+        let objectID = object["objectId"] as? String,
+        let called = try? await session.command("Runtime.callFunctionOn", [
+            "objectId": objectID,
+            "functionDeclaration": DeveloperHeapDOMProbe.function,
+            "returnByValue": true,
+            "objectGroup": group,
+        ], targetID: target),
+        called["wasThrown"] as? Bool != true
+        else {
+            return nil
+        }
         return DeveloperHeapDOMProbe((called["result"] as? [String: Any])?["value"])
     }
 
@@ -1210,13 +1345,19 @@ final class DeveloperMemory: ObservableObject {
     /// DOM nodes are out of the document, asked of the page as Detached
     /// elements asks, once per snapshot. `status` says what it's doing.
     func detachedNodes(in entry: Entry, status: (String) -> Void) async throws -> Set<Int> {
-        if let known = detachedNodesByEntry[entry.id] { return known }
+        if let known = detachedNodesByEntry[entry.id] {
+            return known
+        }
         let session = try pageSession(for: entry)
         let snapshot = entry.snapshot
-        let candidates = await Task.detached(priority: .userInitiated) { snapshot.detachedCandidates() }.value
+        let candidates = await Task.detached(priority: .userInitiated) {
+            snapshot.detachedCandidates()
+        }.value
         status("Checking \(candidates.nodes.count.formatted()) DOM nodes…")
         let probes = await probeDOMNodes(candidates.nodes, of: snapshot, session: session)
-        guard entry.objectGeneration == objectGeneration else { throw ObjectActionError.stale }
+        guard entry.objectGeneration == objectGeneration else {
+            throw ObjectActionError.stale
+        }
         let detached = Set(probes.filter { !$0.value.connected }.map(\.key))
         detachedNodesByEntry[entry.id] = detached
         return detached
@@ -1226,13 +1367,19 @@ final class DeveloperMemory: ObservableObject {
     /// page (`Heap.getPreview`), the largest first and at most
     /// DeveloperHeapSnapshot.stringProbeLimit of them, once per snapshot.
     func stringValues(in entry: Entry, status: (String) -> Void) async throws -> DeveloperHeapStringScan {
-        if let known = stringsByEntry[entry.id] { return known }
+        if let known = stringsByEntry[entry.id] {
+            return known
+        }
         let session = try pageSession(for: entry)
         let snapshot = entry.snapshot
-        let candidates = await Task.detached(priority: .userInitiated) { snapshot.stringCandidates() }.value
+        let candidates = await Task.detached(priority: .userInitiated) {
+            snapshot.stringCandidates()
+        }.value
         status("Reading \(candidates.nodes.count.formatted()) strings…")
         let values = await probeStrings(candidates.nodes, of: snapshot, session: session)
-        guard entry.objectGeneration == objectGeneration else { throw ObjectActionError.stale }
+        guard entry.objectGeneration == objectGeneration else {
+            throw ObjectActionError.stale
+        }
         let scan = DeveloperHeapStringScan(values: values, checked: candidates.nodes.count, total: candidates.total)
         stringsByEntry[entry.id] = scan
         return scan
@@ -1240,9 +1387,15 @@ final class DeveloperMemory: ObservableObject {
 
     /// The session to ask about `entry`'s objects, when they are still the page's.
     private func pageSession(for entry: Entry) throws -> DeveloperToolsSession {
-        guard !entry.loaded else { throw ObjectActionError.loaded }
-        guard entry.objectGeneration == objectGeneration else { throw ObjectActionError.stale }
-        guard let session, session.ready else { throw ObjectActionError.unavailable }
+        guard !entry.loaded else {
+            throw ObjectActionError.loaded
+        }
+        guard entry.objectGeneration == objectGeneration else {
+            throw ObjectActionError.stale
+        }
+        guard let session, session.ready else {
+            throw ObjectActionError.unavailable
+        }
         return session
     }
 
@@ -1253,23 +1406,27 @@ final class DeveloperMemory: ObservableObject {
         of snapshot: DeveloperHeapSnapshot,
         session: DeveloperToolsSession
     ) async -> [Int: String] {
-        guard !nodes.isEmpty else { return [:] }
+        guard !nodes.isEmpty else {
+            return [:]
+        }
         let queue = ProbeQueue<String>(nodes: nodes)
         let ids = snapshot.ids
         let workers = (0..<min(Self.detachedProbeConcurrency, nodes.count)).map { _ in
             Task { @MainActor in
                 while let node = queue.take() {
-                    guard session.ready else { return }
-                    if
-                        let reply = try? await session.command("Heap.getPreview", ["heapObjectId": ids[node]]),
-                        let value = reply["string"] as? String
-                    {
+                    guard session.ready else {
+                        return
+                    }
+                    if let reply = try? await session.command("Heap.getPreview", ["heapObjectId": ids[node]]),
+                       let value = reply["string"] as? String {
                         queue.found[node] = value
                     }
                 }
             }
         }
-        for worker in workers { await worker.value }
+        for worker in workers {
+            await worker.value
+        }
         return queue.found
     }
 
@@ -1280,16 +1437,23 @@ final class DeveloperMemory: ObservableObject {
         let title: String
         /// Nil for all objects.
         let range: DeveloperHeapIDRange?
-        var id: DeveloperHeapAllocationFilter { filter }
+        var id: DeveloperHeapAllocationFilter {
+            filter
+        }
 
         /// What Summary lists for this choice; nil for all objects.
         var scope: DeveloperHeapSummaryScope? {
             switch filter {
-            case .all: return nil
-            case .before, .between: return range.map { .range($0) }
-            case .duplicatedStrings: return .duplicatedStrings
-            case .retainedByDetachedNodes: return .retainedByDetachedNodes
-            case .retainedByConsole: return .retainedByConsole
+            case .all:
+                return nil
+            case .before, .between:
+                return range.map { .range($0) }
+            case .duplicatedStrings:
+                return .duplicatedStrings
+            case .retainedByDetachedNodes:
+                return .retainedByDetachedNodes
+            case .retainedByConsole:
+                return .retainedByConsole
             }
         }
     }
@@ -1298,13 +1462,17 @@ final class DeveloperMemory: ObservableObject {
     /// loaded snapshot's strings and nodes aren't on the page to read, so
     /// it has only the console's; an allocation recording has none.
     nonisolated static func retentionFilters(for entry: Entry) -> [AllocationFilterOption] {
-        guard entry.allocations == nil, entry.detached == nil else { return [] }
+        guard entry.allocations == nil, entry.detached == nil else {
+            return []
+        }
         let console = AllocationFilterOption(
             filter: .retainedByConsole,
             title: "Objects retained by the DevTools console",
             range: nil
         )
-        guard !entry.loaded else { return [console] }
+        guard !entry.loaded else {
+            return [console]
+        }
         return [
             AllocationFilterOption(filter: .duplicatedStrings, title: "Duplicated strings", range: nil),
             AllocationFilterOption(
@@ -1323,7 +1491,9 @@ final class DeveloperMemory: ObservableObject {
     /// All objects.
     nonisolated static func allocationFilters(for entry: Entry, in entries: [Entry]) -> [AllocationFilterOption] {
         var options = [AllocationFilterOption(filter: .all, title: "All objects", range: nil)]
-        guard entry.allocations == nil, !entry.loaded else { return options }
+        guard entry.allocations == nil, !entry.loaded else {
+            return options
+        }
         let taken = entries.filter { $0.allocations == nil && !$0.loaded && $0.id <= entry.id }
         for (index, current) in taken.enumerated() {
             if index == 0 {
@@ -1351,15 +1521,22 @@ final class DeveloperMemory: ObservableObject {
 
     /// Save profile: the snapshot's JSON exactly as WebKit returned it.
     func save(_ entry: Entry, to url: URL) {
-        guard let json = entry.json else { return }
-        do { try Data(json.utf8).write(to: url, options: .atomic) }
-        catch { message = error.localizedDescription }
+        guard let json = entry.json else {
+            return
+        }
+        do {
+            try Data(json.utf8).write(to: url, options: .atomic)
+        } catch {
+            message = error.localizedDescription
+        }
     }
 
     /// Load profile: read and parse off the main thread, as a snapshot
     /// taken here is, then list it under its file's name.
     func load(from url: URL) {
-        guard progress == nil else { return }
+        guard progress == nil else {
+            return
+        }
         progress = "Loading profile…"
         message = nil
         let name = url.deletingPathExtension().lastPathComponent
@@ -1393,7 +1570,9 @@ final class DeveloperMemory: ObservableObject {
     // MARK: Allocation tracking
 
     func startAllocations() {
-        guard progress == nil, recording == nil, let session, session.ready else { return }
+        guard progress == nil, recording == nil, let session, session.ready else {
+            return
+        }
         message = nil
         progress = "Starting allocation recording…"
         recordingSerial += 1
@@ -1403,7 +1582,9 @@ final class DeveloperMemory: ObservableObject {
     }
 
     func stopAllocations() {
-        guard progress == nil, var capture = recording, capture.start != nil else { return }
+        guard progress == nil, var capture = recording, capture.start != nil else {
+            return
+        }
         capture.stopping = true
         recording = capture
         progress = "Stopping allocation recording…"
@@ -1414,7 +1595,9 @@ final class DeveloperMemory: ObservableObject {
         trackingCommand?.cancel()
         let serial = capture.serial, target = capture.targetID
         trackingCommand = Task { [weak self] in
-            guard let self, let session else { return }
+            guard let self, let session else {
+                return
+            }
             do {
                 await enable(session)
                 try Task.checkCancellation()
@@ -1427,17 +1610,25 @@ final class DeveloperMemory: ObservableObject {
                 }
             } catch is CancellationError {
             } catch {
-                if recording?.serial == serial { failTracking(error.localizedDescription) }
+                if recording?.serial == serial {
+                    failTracking(error.localizedDescription)
+                }
             }
         }
     }
 
     func handle(_ method: String, params: [String: Any], targetID: String?) {
-        guard recording != nil else { return }
-        if let target = recording?.targetID, let targetID, target != targetID { return }
+        guard recording != nil else {
+            return
+        }
+        if let target = recording?.targetID, let targetID, target != targetID {
+            return
+        }
         switch method {
         case "Heap.trackingStart":
-            guard recording?.start == nil else { return }
+            guard recording?.start == nil else {
+                return
+            }
             guard let start = Boundary(params) else {
                 failTracking("WebKit didn’t send the starting heap snapshot.")
                 return
@@ -1448,15 +1639,18 @@ final class DeveloperMemory: ObservableObject {
             progress = nil
             recordingAllocations = true
         case "Heap.garbageCollected":
-            guard
-                recording?.start != nil,
-                (recording?.collections.count ?? 0) < 10_000,
-                let data = params["collection"] as? [String: Any],
-                let start = data["startTime"] as? Double,
-                let end = data["endTime"] as? Double else { return }
+            guard recording?.start != nil,
+                  (recording?.collections.count ?? 0) < 10_000,
+                  let data = params["collection"] as? [String: Any],
+                  let start = data["startTime"] as? Double,
+                  let end = data["endTime"] as? Double else {
+                return
+            }
             recording?.collections.append(.init(start: start, end: end, full: data["type"] as? String == "full"))
         case "Heap.trackingComplete":
-            guard let capture = recording, capture.stopping, let start = capture.start else { return }
+            guard let capture = recording, capture.stopping, let start = capture.start else {
+                return
+            }
             guard let end = Boundary(params) else {
                 failTracking("WebKit didn’t send the ending heap snapshot.")
                 return
@@ -1478,9 +1672,12 @@ final class DeveloperMemory: ObservableObject {
                         )
                     }.value
                     append(snapshot, allocations: profile, generation: generation)
-                } catch { message = error.localizedDescription }
+                } catch {
+                    message = error.localizedDescription
+                }
             }
-        default: break
+        default:
+            break
         }
     }
 
@@ -1491,7 +1688,9 @@ final class DeveloperMemory: ObservableObject {
         recordingAllocations = false
         progress = nil
         message = description
-        guard resetBackend, let session, session.ready else { return }
+        guard resetBackend, let session, session.ready else {
+            return
+        }
         progress = "Stopping allocation recording…"
         trackingCommand = Task { [weak self] in
             _ = try? await session.command("Heap.stopTracking", targetID: target)
@@ -1502,21 +1701,29 @@ final class DeveloperMemory: ObservableObject {
     func targetChanged() {
         invalidateObjectIDs()
         enabled = false
-        if recording != nil { failTracking(
-            "The inspected page changed before the recording finished.",
-            resetBackend: false
-        ) }
+        if recording != nil {
+            failTracking(
+                "The inspected page changed before the recording finished.",
+                resetBackend: false
+            )
+        }
     }
 
-    func invalidateObjectIDs() { objectGeneration += 1 }
+    func invalidateObjectIDs() {
+        objectGeneration += 1
+    }
 
     func collectGarbage() {
-        guard let session, session.ready else { return }
+        guard let session, session.ready else {
+            return
+        }
         Task {
             do {
                 await enable(session)
                 _ = try await session.command("Heap.gc")
-            } catch { message = error.localizedDescription }
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 
@@ -1526,7 +1733,9 @@ final class DeveloperMemory: ObservableObject {
         childrenCache[id] = nil
         detachedNodesByEntry[id] = nil
         stringsByEntry[id] = nil
-        if selected == id { selected = snapshots.last?.id }
+        if selected == id {
+            selected = snapshots.last?.id
+        }
     }
 
     func clear() {
@@ -1540,14 +1749,18 @@ final class DeveloperMemory: ObservableObject {
     }
 
     func retainers(of node: Int, in entry: Entry) -> [DeveloperHeapRetainer] {
-        if let cached = retainerCache[entry.id]?[node] { return cached }
+        if let cached = retainerCache[entry.id]?[node] {
+            return cached
+        }
         let references = entry.snapshot.retainers(of: node)
         retainerCache[entry.id, default: [:]][node] = references
         return references
     }
 
     func children(of node: Int, in entry: Entry) -> [DeveloperHeapRetainer] {
-        if let cached = childrenCache[entry.id]?[node] { return cached }
+        if let cached = childrenCache[entry.id]?[node] {
+            return cached
+        }
         let references = entry.snapshot.children(of: node)
         childrenCache[entry.id, default: [:]][node] = references
         return references
@@ -1559,12 +1772,16 @@ final class DeveloperMemory: ObservableObject {
         await withRemoteObject(node, in: entry) { session, object, target in
             // As the console's Store as global variable, but with WebKit's
             // reason when it fails.
-            guard let id = object.objectId else { throw ObjectActionError.unavailable }
+            guard let id = object.objectId else {
+                throw ObjectActionError.unavailable
+            }
             let stored = try await session.bridge("return await searchConsole.storeAsGlobal(objectId, target);", [
                 "objectId": id,
                 "target": target as Any? ?? NSNull(),
             ])
-            guard let name = stored as? String else { throw ObjectActionError.unavailable }
+            guard let name = stored as? String else {
+                throw ObjectActionError.unavailable
+            }
             session.evaluateInConsole(name)
             return name
         }
@@ -1573,14 +1790,22 @@ final class DeveloperMemory: ObservableObject {
     @discardableResult
     func revealInElements(_ node: Int, in entry: Entry) async -> Bool {
         await withRemoteObject(node, in: entry) { session, object, target in
-            guard object.isNode else { throw ObjectActionError.notNode }
+            guard object.isNode else {
+                throw ObjectActionError.notNode
+            }
             guard let id = object.objectId, let revealed = session.revealConsoleNode(object, targetID: target)
-            else { throw ObjectActionError.unavailable }
-            if await revealed.value { return true }
+            else {
+                throw ObjectActionError.unavailable
+            }
+            if await revealed.value {
+                return true
+            }
             // The reveal doesn't say why it failed; asking again does, and
             // selects the node if it can be found now that Elements is open.
             let found = try await session.bridge("return await searchConsole.nodeId(objectId, null);", ["objectId": id])
-            guard let nodeID = found as? Int, nodeID > 0 else { throw ObjectActionError.unavailable }
+            guard let nodeID = found as? Int, nodeID > 0 else {
+                throw ObjectActionError.unavailable
+            }
             session.selectNode(nodeID)
             return true
         } ?? false
@@ -1591,10 +1816,14 @@ final class DeveloperMemory: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .loaded: "This snapshot was loaded from a file, so its objects aren’t on the inspected page."
-            case .unavailable: "This object is no longer available on the inspected page."
-            case .notNode: "This object is not a DOM node."
-            case .stale: "The inspected page has changed since this snapshot was taken."
+            case .loaded:
+                "This snapshot was loaded from a file, so its objects aren’t on the inspected page."
+            case .unavailable:
+                "This object is no longer available on the inspected page."
+            case .notNode:
+                "This object is not a DOM node."
+            case .stale:
+                "The inspected page has changed since this snapshot was taken."
             }
         }
     }
@@ -1605,11 +1834,12 @@ final class DeveloperMemory: ObservableObject {
         action: (DeveloperToolsSession, ConsoleRemoteObject, String?) async throws
             -> T
     ) async -> T? {
-        guard
-            let session,
-            session.ready,
-            entry.snapshot.ids.indices.contains(node),
-            node != entry.snapshot.root else { return nil }
+        guard let session,
+              session.ready,
+              entry.snapshot.ids.indices.contains(node),
+              node != entry.snapshot.root else {
+            return nil
+        }
         guard !entry.loaded else {
             message = ObjectActionError.loaded.localizedDescription
             return nil
@@ -1621,20 +1851,27 @@ final class DeveloperMemory: ObservableObject {
         message = nil
         let target = session.runtimeTargetID
         let group = "search-heap-action-" + UUID().uuidString
-        defer { Task { _ = try? await session.command(
-            "Runtime.releaseObjectGroup",
-            ["objectGroup": group],
-            targetID: target
-        ) } }
+        defer {
+            Task {
+                _ = try? await session.command(
+                    "Runtime.releaseObjectGroup",
+                    ["objectGroup": group],
+                    targetID: target
+                )
+            }
+        }
         do {
             let reply = try await session.command("Heap.getRemoteObject", [
                 "heapObjectId": entry.snapshot.ids[node],
                 "objectGroup": group,
             ], targetID: target)
-            guard entry.objectGeneration == objectGeneration else { throw ObjectActionError.stale }
-            guard
-                session.ready,
-                let raw = reply["result"] as? [String: Any] else { throw ObjectActionError.unavailable }
+            guard entry.objectGeneration == objectGeneration else {
+                throw ObjectActionError.stale
+            }
+            guard session.ready,
+                  let raw = reply["result"] as? [String: Any] else {
+                throw ObjectActionError.unavailable
+            }
             return try await action(session, ConsoleRemoteObject(raw), target)
         } catch {
             message = error.localizedDescription
@@ -1645,7 +1882,9 @@ final class DeveloperMemory: ObservableObject {
     /// What `Heap.getPreview` says about an object: a string's text, a
     /// function's name, or an object's description and first properties.
     func preview(_ id: Int) async -> String {
-        guard let session, session.ready else { return "" }
+        guard let session, session.ready else {
+            return ""
+        }
         do {
             let result = try await session.command("Heap.getPreview", ["heapObjectId": id])
             return Self.previewText(result)
@@ -1672,7 +1911,9 @@ final class DeveloperMemory: ObservableObject {
                 let value = property["value"] as? String ?? property["type"] as? String ?? ""
                 return "\(name): \(property["type"] as? String == "string" ? "\"\(value)\"" : value)"
             }
-            if properties.isEmpty { return description }
+            if properties.isEmpty {
+                return description
+            }
             let more = preview["overflow"] as? Bool == true ? ", …" : ""
             return "\(description) {\(properties.joined(separator: ", "))\(more)}"
         }
@@ -1680,7 +1921,9 @@ final class DeveloperMemory: ObservableObject {
     }
 
     private func enable(_ session: DeveloperToolsSession) async {
-        guard !enabled else { return }
+        guard !enabled else {
+            return
+        }
         // WebKit's own frontend may have enabled it already; that's fine.
         _ = try? await session.command("Heap.enable")
         enabled = true

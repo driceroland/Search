@@ -16,25 +16,29 @@ extension MozillaSession {
         // stays open with its last window closed, and its session store then
         // holds that window only among the closed ones (idea 1116).
         var windows = (top["windows"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }.filter { normal($0) }
-        if
-            !windows.contains(where: { !($0["tabs"] as? [Any] ?? []).isEmpty }),
-            let last = (top["_closedWindows"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] })
-                .first(where: { normal($0) })
-        {
+        if !windows.contains(where: { !($0["tabs"] as? [Any] ?? []).isEmpty }),
+           let last = (top["_closedWindows"] as? [Any] ?? []).compactMap({ $0 as? [String: Any] })
+               .first(where: { normal($0) }) {
             windows = [last]
         }
         for (number, window) in windows.enumerated() {
             for case let raw as [String: Any] in (window["spaces"] as? [Any]) ?? [] {
-                guard let id = raw["uuid"] as? String, snapshot.spaceNames[id] == nil else { continue }
+                guard let id = raw["uuid"] as? String, snapshot.spaceNames[id] == nil else {
+                    continue
+                }
                 snapshot.spaceNames[id] = Arc.named(raw["name"] as? String) ?? "Space"
             }
             var groups: [String: SessionImport.Group] = [:]
             for case let raw as [String: Any] in (window["groups"] as? [Any]) ?? [] {
-                guard let id = raw["id"] as? String else { continue }
+                guard let id = raw["id"] as? String else {
+                    continue
+                }
                 // Zen's folders and split views are groups too; a folder's
                 // tabs are pinned, and a split view's are tabs side by side,
                 // not a group anyone named.
-                if raw["splitView"] as? Bool == true { continue }
+                if raw["splitView"] as? Bool == true {
+                    continue
+                }
                 let name = (raw["name"] as? String) ?? ""
                 groups[id] = .init(title: name, collapsed: raw["collapsed"] as? Bool ?? false)
             }
@@ -42,12 +46,20 @@ extension MozillaSession {
             for case let tab as [String: Any] in (window["tabs"] as? [Any]) ?? [] {
                 let pinned = tab["pinned"] as? Bool == true || tab["zenEssential"] as? Bool == true ||
                     tab["zenEssential"] as? String == "true"
-                if leavingPins && pinned { continue }
-                if tab["zenIsGlance"] as? Bool == true || tab["zenIsEmpty"] as? Bool == true { continue }
+                if leavingPins && pinned {
+                    continue
+                }
+                if tab["zenIsGlance"] as? Bool == true || tab["zenIsEmpty"] as? Bool == true {
+                    continue
+                }
                 let entries = (tab["entries"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
-                guard !entries.isEmpty else { continue }
+                guard !entries.isEmpty else {
+                    continue
+                }
                 let index = (tab["index"] as? Int).map { min(max($0, 1), entries.count) - 1 } ?? (entries.count - 1)
-                guard let url = Arc.page(entries[index]["url"] as? String) else { continue }
+                guard let url = Arc.page(entries[index]["url"] as? String) else {
+                    continue
+                }
                 var token: SessionImport.Token?
                 if !pinned, let id = tab["groupId"] as? String, let group = groups[id] {
                     let made = SessionImport.Token(high: fnv("\(salt)/\(number)"), low: fnv(id))
@@ -75,7 +87,9 @@ extension MozillaSession {
                     space: space
                 ))
             }
-            if !tabs.isEmpty { snapshot.windows.append(tabs) }
+            if !tabs.isEmpty {
+                snapshot.windows.append(tabs)
+            }
         }
         snapshot.found = snapshot.tabs
         return snapshot
@@ -100,7 +114,9 @@ extension Mozilla {
             if read.tabs == 0, let top = MozillaSession.store(in: folder) {
                 read = MozillaSession.read(top, leavingPins: source.keepsSpaces, salt: folder.lastPathComponent)
             }
-            if source.keepsSpaces { Zen.nameSpaces(of: &read, inProfile: folder) }
+            if source.keepsSpaces {
+                Zen.nameSpaces(of: &read, inProfile: folder)
+            }
             all.windows += read.windows
             all.found += read.found
             all.groups.merge(read.groups) { first, _ in first }

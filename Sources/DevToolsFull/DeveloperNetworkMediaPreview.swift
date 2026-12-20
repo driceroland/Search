@@ -52,36 +52,56 @@ enum DeveloperResponseMedia {
     /// sent a generic one.
     static func kind(mimeType: String?, url: String) -> Kind? {
         let mime = essence(mimeType)
-        if mime.hasPrefix("font/") || fontTypes.contains(mime) { return .font }
-        if mime.hasPrefix("audio/") { return .audio }
-        if mime.hasPrefix("video/") { return .video }
-        guard mime.isEmpty || mime == "application/octet-stream" || mime == "binary/octet-stream" else { return nil }
+        if mime.hasPrefix("font/") || fontTypes.contains(mime) {
+            return .font
+        }
+        if mime.hasPrefix("audio/") {
+            return .audio
+        }
+        if mime.hasPrefix("video/") {
+            return .video
+        }
+        guard mime.isEmpty || mime == "application/octet-stream" || mime == "binary/octet-stream" else {
+            return nil
+        }
         let ending = pathExtension(url)
-        if fontExtensions.contains(ending) { return .font }
-        if audioExtensions.contains(ending) { return .audio }
-        if videoExtensions.contains(ending) { return .video }
+        if fontExtensions.contains(ending) {
+            return .font
+        }
+        if audioExtensions.contains(ending) {
+            return .audio
+        }
+        if videoExtensions.contains(ending) {
+            return .video
+        }
         return nil
     }
 
     /// The file extension the player needs to recognise the body.
     static func fileExtension(mimeType: String?, url: String) -> String {
         let mime = essence(mimeType)
-        if
-            !mime.isEmpty,
-            mime != "application/octet-stream",
-            let ending = UTType(mimeType: mime)?.preferredFilenameExtension
-        {
+        if !mime.isEmpty,
+           mime != "application/octet-stream",
+           let ending = UTType(mimeType: mime)?.preferredFilenameExtension {
             return ending
         }
         let ending = pathExtension(url)
-        if !ending.isEmpty, ending.count <= 5 { return ending }
+        if !ending.isEmpty, ending.count <= 5 {
+            return ending
+        }
         switch mime {
-        case "audio/mpeg": return "mp3"
-        case "audio/mp4": return "m4a"
-        case "audio/wav", "audio/x-wav", "audio/wave": return "wav"
-        case "video/quicktime": return "mov"
-        case "video/webm", "audio/webm": return "webm"
-        default: return mime.hasPrefix("audio/") ? "m4a" : "mp4"
+        case "audio/mpeg":
+            return "mp3"
+        case "audio/mp4":
+            return "m4a"
+        case "audio/wav", "audio/x-wav", "audio/wave":
+            return "wav"
+        case "video/quicktime":
+            return "mov"
+        case "video/webm", "audio/webm":
+            return "webm"
+        default:
+            return mime.hasPrefix("audio/") ? "m4a" : "mp4"
         }
     }
 
@@ -93,7 +113,9 @@ enum DeveloperResponseMedia {
         .appendingPathComponent("com.officecommun.search.devtools.full", isDirectory: true)
         .appendingPathComponent("Network Preview", isDirectory: true)
 
-    static func clear() { try? FileManager.default.removeItem(at: folder) }
+    static func clear() {
+        try? FileManager.default.removeItem(at: folder)
+    }
 
     /// The body in a temporary file the player can open.
     static func write(_ data: Data, fileExtension: String) -> URL? {
@@ -108,7 +130,9 @@ enum DeveloperResponseMedia {
     }
 
     static func remove(_ file: URL?) {
-        guard let file, file.isFileURL, file.path.hasPrefix(folder.path) else { return }
+        guard let file, file.isFileURL, file.path.hasPrefix(folder.path) else {
+            return
+        }
         try? FileManager.default.removeItem(at: file)
     }
 }
@@ -117,19 +141,25 @@ enum DeveloperResponseMedia {
 /// few sizes.
 enum DeveloperFontSample {
     static let lines = ["ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz", "1234567890"]
-    static var text: String { lines.joined(separator: "\n") }
+    static var text: String {
+        lines.joined(separator: "\n")
+    }
     static let sizes: [CGFloat] = [12, 18, 24, 36, 48]
 
     /// The faces in a font file (several for a collection), without
     /// registering them with the system.
     static func descriptors(_ data: Data) -> [CTFontDescriptor] {
-        guard !data.isEmpty else { return [] }
+        guard !data.isEmpty else {
+            return []
+        }
         return (CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor]) ?? []
     }
 
     /// The file's first face at each sample size.
     static func fonts(_ data: Data) -> [CTFont] {
-        guard let first = descriptors(data).first else { return [] }
+        guard let first = descriptors(data).first else {
+            return []
+        }
         return sizes.map { CTFontCreateWithFontDescriptor(first, $0, nil) }
     }
 

@@ -90,8 +90,12 @@ final class SettingsTransferTurnsOffTests: XCTestCase {
         // Read against what is on in this test world, changing nothing.
         let prefs = Preferences()
         var expected: [String] = []
-        if prefs.shielded { expected.append("Block ads and trackers") }
-        if prefs.sendsPrivacySignal { expected.append("Tell sites not to sell or share your data") }
+        if prefs.shielded {
+            expected.append("Block ads and trackers")
+        }
+        if prefs.sendsPrivacySignal {
+            expected.append("Tell sites not to sell or share your data")
+        }
         let off = SettingsTransfer(blocksAdsAndTrackers: false, sendsPrivacySignal: false)
             .turnsOff(prefs, filters: .shared)
         XCTAssertEqual(off, expected)

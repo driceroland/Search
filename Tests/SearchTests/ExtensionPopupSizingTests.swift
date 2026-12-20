@@ -163,7 +163,9 @@ final class ExtensionPopupSizingTests: XCTestCase {
             baseURL: nil
         )
         for _ in 0..<200 {
-            if (try? await web.evaluateJavaScript("window.ready")) as? Bool == true { return (web, window) }
+            if (try? await web.evaluateJavaScript("window.ready")) as? Bool == true {
+                return (web, window)
+            }
             try await Task.sleep(nanoseconds: 25_000_000)
         }
         window.close()
@@ -184,7 +186,9 @@ final class ExtensionPopupSizingTests: XCTestCase {
 private enum ScrollerStyleOverride {
     private final class Forced: NSObject {
         nonisolated(unsafe) static var style: NSScroller.Style = .overlay
-        @objc class func forcedPreferredScrollerStyle() -> NSScroller.Style { style }
+        @objc class func forcedPreferredScrollerStyle() -> NSScroller.Style {
+            style
+        }
     }
     private static var original: IMP?
 
@@ -193,12 +197,16 @@ private enum ScrollerStyleOverride {
         let method = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!
         let forced = class_getClassMethod(Forced.self, #selector(Forced.forcedPreferredScrollerStyle))!
         let previous = method_setImplementation(method, method_getImplementation(forced))
-        if original == nil { original = previous }
+        if original == nil {
+            original = previous
+        }
         NotificationCenter.default.post(name: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil)
     }
 
     static func restore() {
-        guard let original else { return }
+        guard let original else {
+            return
+        }
         method_setImplementation(
             class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle))!,
             original

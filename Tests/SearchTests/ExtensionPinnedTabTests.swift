@@ -38,12 +38,16 @@ final class ExtensionPinnedTabTests: XCTestCase {
         let groups = prefs.usesTabGroups
         prefs.usesTabGroups = false
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
             prefs.usesTabGroups = groups
         }
         for count in 1...4 {
-            if count > 1 { browser.newTab() }
+            if count > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(count)")!, title: "Tab \(count)")
         }
         let yours = browser.tabs[0]

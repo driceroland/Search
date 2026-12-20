@@ -291,7 +291,8 @@ final class CloseTabsBelowTests: XCTestCase {
             let method = try XCTUnwrap(class_getInstanceMethod(NSAlert.self, #selector(NSAlert.runModal)))
             let reply = imp_implementationWithBlock(cancel)
             let original = method_setImplementation(method, reply)
-            defer { method_setImplementation(method, original)
+            defer {
+                method_setImplementation(method, original)
                 imp_removeBlock(reply)
             }
 
@@ -419,7 +420,9 @@ final class CloseTabsBelowTests: XCTestCase {
         prefs.splitView = false
         prefs.clearKeepsFront = false
         for number in 1...count {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

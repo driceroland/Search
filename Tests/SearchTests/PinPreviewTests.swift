@@ -35,8 +35,11 @@ final class PinPreviewTests: XCTestCase {
         let store = Store.settings
         let saved = store.object(forKey: "pins.preview")
         defer {
-            if let saved { store.set(saved, forKey: "pins.preview") }
-            else { store.removeObject(forKey: "pins.preview") }
+            if let saved {
+                store.set(saved, forKey: "pins.preview")
+            } else {
+                store.removeObject(forKey: "pins.preview")
+            }
         }
         store.removeObject(forKey: "pins.preview")
         XCTAssertTrue(Preferences().pinPreviews)
@@ -47,8 +50,11 @@ final class PinPreviewTests: XCTestCase {
         // unless turned on (#2057).
         let saved2 = store.object(forKey: "tabs.preview")
         defer {
-            if let saved2 { store.set(saved2, forKey: "tabs.preview") }
-            else { store.removeObject(forKey: "tabs.preview") }
+            if let saved2 {
+                store.set(saved2, forKey: "tabs.preview")
+            } else {
+                store.removeObject(forKey: "tabs.preview")
+            }
         }
         store.removeObject(forKey: "tabs.preview")
         XCTAssertFalse(Preferences().tabPreviews)

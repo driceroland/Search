@@ -12,7 +12,9 @@ enum DeveloperHeapCategory: String, CaseIterable, Identifiable, Sendable {
     case dom = "DOM nodes"
     case other = "Other JS objects"
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     private static let typedArrayNames: Set<String> = [
         "Int8Array",
@@ -62,14 +64,25 @@ enum DeveloperHeapCategory: String, CaseIterable, Identifiable, Sendable {
     /// JavaScriptCore's internal flag and `domNode` whether it's a DOM node.
     static func of(className: String, isInternal: Bool, domNode: Bool) -> DeveloperHeapCategory {
         let name = className.hasPrefix("JS") && className.count > 2 ? String(className.dropFirst(2)) : className
-        if
-            name == "Function" || name.hasSuffix("Function") || name.hasSuffix("Executable")
-            || name.contains("CodeBlock") { return .code }
-        if name == "string" || name == "String" || name == "RopeString" { return .strings }
-        if typedArrayNames.contains(name) { return .typedArrays }
-        if name == "Array" || name == "ArrayStorage" { return .arrays }
-        if domNode { return .dom }
-        if isInternal || systemNames.contains(className) || systemNames.contains(name) { return .system }
+        if name == "Function" || name.hasSuffix("Function") || name.hasSuffix("Executable")
+            || name.contains("CodeBlock") {
+            return .code
+        }
+        if name == "string" || name == "String" || name == "RopeString" {
+            return .strings
+        }
+        if typedArrayNames.contains(name) {
+            return .typedArrays
+        }
+        if name == "Array" || name == "ArrayStorage" {
+            return .arrays
+        }
+        if domNode {
+            return .dom
+        }
+        if isInternal || systemNames.contains(className) || systemNames.contains(name) {
+            return .system
+        }
         return .other
     }
 }
@@ -80,7 +93,9 @@ struct DeveloperHeapStatistics: Equatable, Sendable {
         let category: DeveloperHeapCategory
         var count = 0
         var size = 0
-        var id: DeveloperHeapCategory { category }
+        var id: DeveloperHeapCategory {
+            category
+        }
     }
 
     /// Every category, in Chrome's order, empty ones included.

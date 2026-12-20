@@ -17,9 +17,17 @@ enum DeveloperElementsSettings {
 
     /// The browser's own shadow roots (an <input type=range>'s track and
     /// thumb), off by default as in Chrome.
-    static var showUserAgentShadowDOM: Bool { flag(userAgentShadowDOMKey, default: false) }
-    static var showHTMLComments: Bool { flag(commentsKey, default: true) }
-    static var showRulersOnHover: Bool { flag(rulersKey, default: true) }
+    static var showUserAgentShadowDOM: Bool {
+        flag(userAgentShadowDOMKey, default: false)
+    }
+    static var showHTMLComments: Bool {
+        flag(commentsKey, default: true)
+    }
+    static var showRulersOnHover: Bool {
+        flag(rulersKey, default: true)
+    }
     /// The tag, size and colour label beside a highlighted element.
-    static var detailedInspectTooltip: Bool { flag(detailedTooltipKey, default: true) }
+    static var detailedInspectTooltip: Bool {
+        flag(detailedTooltipKey, default: true)
+    }
 }

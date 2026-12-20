@@ -57,7 +57,9 @@ final class DevToolsTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let tab { browser.close(tab) }
+        if let tab {
+            browser.close(tab)
+        }
         server.stop()
         window.orderOut(nil)
         window.close()
@@ -66,7 +68,9 @@ final class DevToolsTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages {
+        .shared
+    }
 
     // MARK: - 1. nothing installed
 
@@ -260,7 +264,9 @@ final class DevToolsTests: XCTestCase {
         let good = try await audit("/good", on: fine)
         for (id, audit) in try XCTUnwrap(good["audits"] as? [String: [String: Any]]) {
             let mode = audit["scoreDisplayMode"] as? String
-            guard mode == "binary" || mode == "numeric" else { continue }
+            guard mode == "binary" || mode == "numeric" else {
+                continue
+            }
             XCTAssertEqual(audit["score"] as? Double, 1, "\(id) passes on the good page")
         }
         XCTAssertEqual(score(good, "accessibility"), 1)
@@ -569,7 +575,9 @@ final class DevToolsTests: XCTestCase {
         let base = entry
         return (zip, { changes in
             var json = base
-            for (key, value) in changes { json[key] = value }
+            for (key, value) in changes {
+                json[key] = value
+            }
             return DevToolsOffer(json: json, link: { ($0 as? String).flatMap(URL.init(string:)) })
         })
     }
@@ -584,10 +592,14 @@ final class DevToolsTests: XCTestCase {
         packages.offered = [offer]
         packages.install(offer.id)
         try await waitUntil(file: file, line: line) {
-            if case .failed = self.packages.states[offer.id] { return true }
+            if case .failed = self.packages.states[offer.id] {
+                return true
+            }
             return false
         }
-        guard case .failed(let message) = packages.states[offer.id] else { return }
+        guard case .failed(let message) = packages.states[offer.id] else {
+            return
+        }
         XCTAssertTrue(message.contains(why), "\(message)", file: file, line: line)
         XCTAssertNil(packages.installed[offer.id], "nothing installed", file: file, line: line)
         let left = (try? FileManager.default.contentsOfDirectory(atPath: DevToolsPackages.folder.path)) ?? []
@@ -634,7 +646,9 @@ final class DevToolsTests: XCTestCase {
     }
 
     private func open(_ path: String, on origin: LocalPageServer? = nil) async throws -> PageTab {
-        if let tab = self.tab { browser.close(tab) }
+        if let tab = self.tab {
+            browser.close(tab)
+        }
         let server = origin ?? self.server!
         let tab = browser.open(URL(string: "about:blank")!, foreground: true)
         self.tab = tab
@@ -707,7 +721,9 @@ final class DevToolsTests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "no window was shown", file: file, line: line)
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTFail("timed out", file: file, line: line)

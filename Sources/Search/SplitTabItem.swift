@@ -41,14 +41,22 @@ struct SplitTabItem: View {
     /// Carried and about to come apart: the half that stays dims.
     @ObservedObject private var separation = PairSeparation.shared
 
-    private var stacked: Bool { width == nil }
+    private var stacked: Bool {
+        width == nil
+    }
     /// In the column, its pages side by side on one line rather than a line
     /// each (Preferences.splitsInOneLine).
-    private var oneLine: Bool { stacked && prefs.splitsInOneLine }
+    private var oneLine: Bool {
+        stacked && prefs.splitsInOneLine
+    }
     /// Across the top, the outline is as tall as a tab's pill (28 points)
     /// rather than the strip, so a pair stands as high as the tabs beside it.
-    private var inset: CGFloat { stacked ? 0 : max(0, (height - SplitTabHalf.pillHeight) / 2) }
-    private var focused: Tab.ID? { live ? (focusedID ?? browser.activeID) : nil }
+    private var inset: CGFloat {
+        stacked ? 0 : max(0, (height - SplitTabHalf.pillHeight) / 2)
+    }
+    private var focused: Tab.ID? {
+        live ? (focusedID ?? browser.activeID) : nil
+    }
 
     var body: some View {
         Group {
@@ -104,7 +112,11 @@ struct SplitTabItem: View {
                 // Only leaving the whole item clears the half: the line
                 // between two halves is no half's, and must not blink the
                 // cross away on the way from one to the other.
-                .onHover { if !$0 { hovered = nil } }
+                .onHover {
+                    if !$0 {
+                        hovered = nil
+                    }
+                }
             }
         }
         .background {
@@ -135,12 +147,13 @@ struct SplitTabItem: View {
     /// side: each line then shows where its page is (SplitMap). Pages side
     /// by side read in the column's order, as they always did.
     private var layout: TabSplit? {
-        guard
-            stacked,
-            !oneLine,
-            let pair = pages.first.flatMap(browser.split(for:)),
-            !pair.isRow,
-            pair.tabs == pages.map(\.id) else { return nil }
+        guard stacked,
+              !oneLine,
+              let pair = pages.first.flatMap(browser.split(for:)),
+              !pair.isRow,
+              pair.tabs == pages.map(\.id) else {
+            return nil
+        }
         return pair
     }
 
@@ -172,7 +185,9 @@ struct SplitTabItem: View {
 
     /// The other pages of the one a carried split is letting go of.
     private func staying(_ tab: Tab) -> Bool {
-        guard let leaving = separation.leaving, leaving != tab.id else { return false }
+        guard let leaving = separation.leaving, leaving != tab.id else {
+            return false
+        }
         return pages.contains { $0.id == leaving }
     }
 }
@@ -203,13 +218,17 @@ private struct SplitTabHalf: View {
     let joinedBefore: Bool
     /// The half after it is lit too.
     let joinedAfter: Bool
-    private var joined: Bool { joinedBefore || joinedAfter }
+    private var joined: Bool {
+        joinedBefore || joinedAfter
+    }
     let height: CGFloat
     /// Across the top, what the title gets; nil in the column.
     let titleRoom: CGFloat?
     /// Too narrow for three letters or so of a title (Metrics.tabTitleRoom):
     /// the mark alone, as a narrow tab has, never the mark and a lone "…".
-    private var narrow: Bool { titleRoom.map { $0 < Metrics.tabTitleRoom } ?? false }
+    private var narrow: Bool {
+        titleRoom.map { $0 < Metrics.tabTitleRoom } ?? false
+    }
     let interactive: Bool
     let pill: Namespace.ID
     @Binding var hovered: Tab.ID?
@@ -220,25 +239,40 @@ private struct SplitTabHalf: View {
     /// rested here (Settings › Tabs › Memory).
     @State private var memory: String?
 
-    private var hovering: Bool { hovered == tab.id }
-    private var title: String { tab.label.isEmpty ? "New Tab" : tab.label }
-    private var playing: Bool { !nav.loading && (tab.noisy || tab.muted) }
+    private var hovering: Bool {
+        hovered == tab.id
+    }
+    private var title: String {
+        tab.label.isEmpty ? "New Tab" : tab.label
+    }
+    private var playing: Bool {
+        !nav.loading && (tab.noisy || tab.muted)
+    }
     /// Never in a copy that takes no clicks (the map of every space's rows):
     /// a second field there takes the keys and ends the edit (see SideRow).
-    private var editing: Bool { interactive && browser.editingTab == tab.id }
+    private var editing: Bool {
+        interactive && browser.editingTab == tab.id
+    }
     /// Where the page is, said on the half you're on (Settings › Tabs › Show
     /// the address on the tab you're on).
     /// With room for the site's name beside its lock and port; else the
     /// title stands in for it. A warning is said however little room.
     private var rest: AtRest? {
-        guard
-            focused && !editing && !narrow,
-            let said = AtRest.said(tab.restAddress, always: prefs.showsAddress) else { return nil }
-        guard let titleRoom, !said.warns else { return said }
+        guard focused && !editing && !narrow,
+              let said = AtRest.said(tab.restAddress, always: prefs.showsAddress) else {
+            return nil
+        }
+        guard let titleRoom, !said.warns else {
+            return said
+        }
         return titleRoom - AtRestLine.besideName(said, size: 12) >= Metrics.tabTitleRoom ? said : nil
     }
-    private var atRest: Bool { rest != nil }
-    private var dim: Bool { prefs.dimsSleepingTabs && tab.looksAsleep && !focused && !hovering }
+    private var atRest: Bool {
+        rest != nil
+    }
+    private var dim: Bool {
+        prefs.dimsSleepingTabs && tab.looksAsleep && !focused && !hovering
+    }
 
     private var laidOut: some View {
         row
@@ -246,10 +280,12 @@ private struct SplitTabHalf: View {
             .padding(.trailing, stacked ? 7 : 4)
             .frame(height: stacked ? height : Self.pillHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background { ground.animation(Motion.quick, value: stacked && focused).animation(
-                Motion.quick,
-                value: joined
-            ) }
+            .background {
+                ground.animation(Motion.quick, value: stacked && focused).animation(
+                    Motion.quick,
+                    value: joined
+                )
+            }
             .frame(height: height)
             .contentShape(Rectangle())
     }
@@ -257,13 +293,17 @@ private struct SplitTabHalf: View {
     private var handled: some View {
         laidOut
             .modifier(OneClick(double: false) {
-                guard
-                    interactive,
-                    !stacked || !selectedOnPress,
-                    TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
+                guard interactive,
+                      !stacked || !selectedOnPress,
+                      TabClick.flags.intersection([.command, .shift, .option]).isEmpty else {
+                    return
+                }
                 browser.clearTabSelection()
-                if focused { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) }
-                else { browser.focusPane(tab) }
+                if focused {
+                    browser.clickedTabOnScreen(tab, clicks: TabClick.clicks)
+                } else {
+                    browser.focusPane(tab)
+                }
             })
             .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive && !editing))
             .overlay {
@@ -274,16 +314,24 @@ private struct SplitTabHalf: View {
                 }
             }
             .overlay {
-                if interactive { MiddleClick { browser.close(tab) } }
+                if interactive {
+                    MiddleClick { browser.close(tab) }
+                }
             }
             .onHover { over in
-                if over { hovered = tab.id }
+                if over {
+                    hovered = tab.id
+                }
                 // In the column each line is on its own; across the top the
                 // item clears it, so a half keeps its cross till another takes it.
-                else if stacked, hovered == tab.id { hovered = nil }
+                else if stacked, hovered == tab.id {
+                    hovered = nil
+                }
             }
             .contextMenu {
-                if interactive { TabMenu(browser: browser, tab: tab, close: { browser.close(tab) }) }
+                if interactive {
+                    TabMenu(browser: browser, tab: tab, close: { browser.close(tab) })
+                }
             }
             .background {
                 if interactive && browser.prefs.splitView {
@@ -291,7 +339,9 @@ private struct SplitTabHalf: View {
                 }
             }
             .overlay {
-                if interactive && stacked && browser.prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) }
+                if interactive && stacked && browser.prefs.dropsOntoTabs {
+                    MergeHint(browser: browser, tab: tab)
+                }
             }
     }
 
@@ -305,7 +355,11 @@ private struct SplitTabHalf: View {
             )
             .accessibilityHint(interactive ? "Click to focus this page; right-click for tab actions" : "")
             .accessibilityAction(named: "Focus page") { browser.focusPane(tab) }
-            .accessibilityAction(named: "Close tab") { if interactive { browser.close(tab) } }
+            .accessibilityAction(named: "Close tab") {
+                if interactive {
+                    browser.close(tab)
+                }
+            }
             .help(title)
             .tabMemoryTitle(
                 tab,
@@ -378,8 +432,9 @@ private struct SplitTabHalf: View {
                 // one under the other. Across the top the half under the
                 // pointer has its own, taking its place from the title, as a
                 // tab's does (#2108).
-                if interactive && stacked { closeButton }
-                else if interactive && hovering && browser.editingTab == nil {
+                if interactive && stacked {
+                    closeButton
+                } else if interactive && hovering && browser.editingTab == nil {
                     closeButton
                         .help(first ? "Close the left page" : last ? "Close the right page" : "Close this page")
                         .transition(.opacity)

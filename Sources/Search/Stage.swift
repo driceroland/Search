@@ -338,15 +338,18 @@ struct WebStage: NSViewRepresentable {
     // The hosted page's previous bounds are not an ideal size for this layout.
     // Accept the offered room so a window can shrink around its browser chrome.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: StageView, context: Context) -> CGSize? {
-        guard
-            let width = proposal.width,
-            let height = proposal.height,
-            width.isFinite,
-            height.isFinite else { return nil }
+        guard let width = proposal.width,
+              let height = proposal.height,
+              width.isFinite,
+              height.isFinite else {
+            return nil
+        }
         return CGSize(width: width, height: height)
     }
 
-    func makeNSView(context: Context) -> StageView { StageView() }
+    func makeNSView(context: Context) -> StageView {
+        StageView()
+    }
 
     func updateNSView(_ view: StageView, context: Context) {
         view.corner = corner
@@ -362,7 +365,9 @@ final class StageView: NSView {
     /// the page and a docked Web Inspector do: nothing above them is chrome
     /// to keep clear of. Left to AppKit, a side-docked inspector inherited
     /// the title bar's safe area and lost the top of its tab row to it.
-    override var safeAreaInsets: NSEdgeInsets { NSEdgeInsetsZero }
+    override var safeAreaInsets: NSEdgeInsets {
+        NSEdgeInsetsZero
+    }
 
     /// What this stage has been told to show, and the only thing it keeps.
     ///
@@ -446,9 +451,15 @@ final class StageView: NSView {
     /// Muted counts: a camera turned off from the call's own button is a
     /// call still going.
     static func onCall(_ view: NSView) -> Bool {
-        guard let web = view as? WKWebView else { return false }
-        if web.cameraCaptureState != .none || web.microphoneCaptureState != .none { return true }
-        if #available(macOS 15.4, *) { return ExtensionCapture.screen(web) }
+        guard let web = view as? WKWebView else {
+            return false
+        }
+        if web.cameraCaptureState != .none || web.microphoneCaptureState != .none {
+            return true
+        }
+        if #available(macOS 15.4, *) {
+            return ExtensionCapture.screen(web)
+        }
         return false
     }
 
@@ -486,12 +497,16 @@ final class StageView: NSView {
     }
 
     func keep(_ page: NSView) {
-        guard page.superview === self else { return }
+        guard page.superview === self else {
+            return
+        }
         parting = page
     }
 
     func letGo(_ page: NSView) {
-        guard parting === page else { return }
+        guard parting === page else {
+            return
+        }
         parting = nil
         if page.superview === self, page !== wanted {
             if Self.shouldHold(page) {
@@ -517,7 +532,9 @@ final class StageView: NSView {
     /// always carried down to.
     var corner: CGFloat = 0 {
         didSet {
-            guard corner != oldValue, !cardDriven else { return }
+            guard corner != oldValue, !cardDriven else {
+                return
+            }
             wantsLayer = true
             layer?.cornerRadius = corner
             layer?.cornerCurve = .continuous
@@ -574,12 +591,16 @@ final class StageView: NSView {
     }
 
     private func applyCard() {
-        guard cardDriven else { return }
+        guard cardDriven else {
+            return
+        }
         if let card = cardSize?() {
             cardShort = CGSize(width: max(0, bounds.width - card.width), height: max(0, bounds.height - card.height))
         }
         wantsLayer = true
-        guard let layer else { return }
+        guard let layer else {
+            return
+        }
         // The page's bottom is the layer's minimum y unless the view is
         // flipped, and so are its bottom corners.
         let bottom: CACornerMask = isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
@@ -593,7 +614,9 @@ final class StageView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if cardShort.width < 0.25, cardShort.height < 0.25 {
-            if layer.mask != nil { layer.mask = nil }
+            if layer.mask != nil {
+                layer.mask = nil
+            }
             layer.cornerRadius = cardCorner
             layer.cornerCurve = .continuous
             layer.maskedCorners = corners
@@ -613,7 +636,9 @@ final class StageView: NSView {
                 width: size.width,
                 height: size.height
             )
-            if layer.mask !== cardMask { layer.mask = cardMask }
+            if layer.mask !== cardMask {
+                layer.mask = cardMask
+            }
         }
         CATransaction.commit()
     }
@@ -621,27 +646,29 @@ final class StageView: NSView {
     override func layout() {
         super.layout()
         applyCard()
-        if
-            let wanted,
-            window != nil,
-            wanted.alphaValue >= 1,
-            subviews.count == 1,
-            subviews[0] === wanted,
-            landing == nil,
-            parting == nil,
-            awayFromHere == nil,
-            leftFullScreen == nil,
-            calls.isEmpty,
-            ((wanted as? WKWebView)?.fullscreenState ?? .notInFullscreen) == .notInFullscreen
-        {
-            if wanted.frame != bounds { wanted.frame = bounds }
+        if let wanted,
+           window != nil,
+           wanted.alphaValue >= 1,
+           subviews.count == 1,
+           subviews[0] === wanted,
+           landing == nil,
+           parting == nil,
+           awayFromHere == nil,
+           leftFullScreen == nil,
+           calls.isEmpty,
+           ((wanted as? WKWebView)?.fullscreenState ?? .notInFullscreen) == .notInFullscreen {
+            if wanted.frame != bounds {
+                wanted.frame = bounds
+            }
         } else {
             settle()
             fitInspectors()
         }
         // The glass under the window leaves the page out only while it
         // stands still (GlassPanes).
-        if GlassPanes.hasPanes(in: window) { GlassPanes.unsettle(window) }
+        if GlassPanes.hasPanes(in: window) {
+            GlassPanes.unsettle(window)
+        }
     }
 
     /// WebKit docks an inspector beside the page in this view, but clips it
@@ -653,16 +680,24 @@ final class StageView: NSView {
     /// contentLayoutRect or the page's frame changes, so the frame is
     /// followed rather than only laid out once.
     private func fitInspector(_ view: NSView) {
-        guard view.superview === self, Self.isInspector(view) else { return }
+        guard view.superview === self, Self.isInspector(view) else {
+            return
+        }
         let frame = view.frame
         // A bottom dock spans the whole stage across; a side dock is narrower.
-        guard frame.width < bounds.width - 0.5 else { return }
+        guard frame.width < bounds.width - 0.5 else {
+            return
+        }
         let full = CGRect(x: frame.minX, y: bounds.minY, width: frame.width, height: bounds.height)
-        if frame != full { view.frame = full }
+        if frame != full {
+            view.frame = full
+        }
     }
 
     private func fitInspectors() {
-        for view in subviews where Self.isInspector(view) { fitInspector(view) }
+        for view in subviews where Self.isInspector(view) {
+            fitInspector(view)
+        }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -671,13 +706,17 @@ final class StageView: NSView {
     }
 
     @objc private func inspectorMoved(_ note: Notification) {
-        guard let view = note.object as? NSView else { return }
+        guard let view = note.object as? NSView else {
+            return
+        }
         fitInspector(view)
     }
 
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        guard Self.isInspector(subview) else { return }
+        guard Self.isInspector(subview) else {
+            return
+        }
         subview.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(
             self,
@@ -700,7 +739,9 @@ final class StageView: NSView {
     /// press (#402); Safari keeps them quiet. The stage is the page's frame,
     /// and the first thing of ours the key meets, so it stops here.
     override func keyDown(with event: NSEvent) {
-        guard wanted != nil else { return super.keyDown(with: event) }
+        guard wanted != nil else {
+            return super.keyDown(with: event)
+        }
     }
 
     func show(_ page: NSView?) {
@@ -718,19 +759,23 @@ final class StageView: NSView {
             dock.removeFromSuperview()
         }
         let chosen = page !== wanted
-        if chosen, let leaving = wanted as? PageView { InWindowFullScreen.leave(leaving) }
-        if
-            chosen,
-            let leaving = wanted as? WKWebView,
-            leaving.fullscreenState != .notInFullscreen,
-            subviews.contains(where: Self.isPlaceholder)
-        {
+        if chosen, let leaving = wanted as? PageView {
+            InWindowFullScreen.leave(leaving)
+        }
+        if chosen,
+           let leaving = wanted as? WKWebView,
+           leaving.fullscreenState != .notInFullscreen,
+           subviews.contains(where: Self.isPlaceholder) {
             leftFullScreen = leaving
             awayFromHere = leaving
         }
-        if leftFullScreen?.fullscreenState == .notInFullscreen { leftFullScreen = nil }
+        if leftFullScreen?.fullscreenState == .notInFullscreen {
+            leftFullScreen = nil
+        }
         wanted = page
-        if chosen { bringHome() }
+        if chosen {
+            bringHome()
+        }
         settle()
     }
 
@@ -738,12 +783,15 @@ final class StageView: NSView {
     /// another tab was shown here in the meantime: its placeholder, kept
     /// under that tab, is all there is of it here. Or none is left at all.
     private var stranded: WKWebView? {
-        guard
-            let web = wanted as? WKWebView,
-            web.fullscreenState != .notInFullscreen,
-            (web as? PageView)?.usesInWindowFullScreen != true,
-            web.superview !== self else { return nil }
-        guard web === leftFullScreen || !subviews.contains(where: Self.isPlaceholder) else { return nil }
+        guard let web = wanted as? WKWebView,
+              web.fullscreenState != .notInFullscreen,
+              (web as? PageView)?.usesInWindowFullScreen != true,
+              web.superview !== self else {
+            return nil
+        }
+        guard web === leftFullScreen || !subviews.contains(where: Self.isPlaceholder) else {
+            return nil
+        }
         return web
     }
 
@@ -758,14 +806,20 @@ final class StageView: NSView {
     /// here whenever WebKit lets go of it.
     private func bringHome() {
         homecoming = nil
-        guard let web = stranded else { return }
+        guard let web = stranded else {
+            return
+        }
         homecoming = web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 switch web.fullscreenState {
                 case .notInFullscreen:
                     self.homecoming = nil
-                    if self.leftFullScreen === web { self.leftFullScreen = nil }
+                    if self.leftFullScreen === web {
+                        self.leftFullScreen = nil
+                    }
                     self.settle()
                     // WebKit gave the keys back to a page in no window.
                     if let window = self.window, web.superview === self, window.firstResponder === window {
@@ -791,15 +845,23 @@ final class StageView: NSView {
     /// macOS to its Space while the video stays full screen.
     private func release(_ web: WKWebView) {
         let keepsWindow = self.keepsWindow()
-        guard !keepsWindow || web.fullscreenState == .inFullscreen else { return }
+        guard !keepsWindow || web.fullscreenState == .inFullscreen else {
+            return
+        }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.stranded === web else { return }
+            guard let self, self.stranded === web else {
+                return
+            }
             if keepsWindow {
-                if web.fullscreenState == .inFullscreen { self.bringFront(web) }
+                if web.fullscreenState == .inFullscreen {
+                    self.bringFront(web)
+                }
                 return
             }
             self.chromeBack(web)
-            if self.window?.isKeyWindow == true { self.endFullScreen(web) }
+            if self.window?.isKeyWindow == true {
+                self.endFullScreen(web)
+            }
         }
     }
 
@@ -812,11 +874,9 @@ final class StageView: NSView {
         // placeholder's frame: kept at this stage's size, the chrome having
         // come back before that (see Tab.immersed), the page comes home at
         // its own size and is laid out once.
-        if
-            let web = wanted as? WKWebView,
-            web.fullscreenState != .notInFullscreen,
-            (web as? PageView)?.usesInWindowFullScreen != true
-        {
+        if let web = wanted as? WKWebView,
+           web.fullscreenState != .notInFullscreen,
+           (web as? PageView)?.usesInWindowFullScreen != true {
             for view in subviews where view !== web && Self.isPlaceholder(view) && view.frame != bounds {
                 view.frame = bounds
             }
@@ -824,7 +884,9 @@ final class StageView: NSView {
             // stood at its old size in a stage grown to the whole window,
             // with an empty band beside it where the column had been. Nor
             // the tab shown in front of it while it filled the screen.
-            if homecoming != nil || Shared.prefs.keepsWindow { clearUnwanted() }
+            if homecoming != nil || Shared.prefs.keepsWindow {
+                clearUnwanted()
+            }
             return
         }
 
@@ -860,11 +922,15 @@ final class StageView: NSView {
             // and the tab came back white, the video out of it (idea 936).
             // Once home it is put away as any tab behind is (see the
             // fullscreenState watch in Tab.build).
-            if Self.isPlaceholder(view) { continue }
+            if Self.isPlaceholder(view) {
+                continue
+            }
             if let page = view as? WKWebView, page.fullscreenState != .notInFullscreen {
                 // A tab switched away from while entering still needs a
                 // frame to finish entry before WebKit can take it out again.
-                if (page as? PageView)?.usesInWindowFullScreen == true { hold(page) }
+                if (page as? PageView)?.usesInWindowFullScreen == true {
+                    hold(page)
+                }
                 continue
             }
             // Unseen, and still drawn: WebKit asks whether its view is in a
@@ -881,20 +947,21 @@ final class StageView: NSView {
             }
             // Home from full screen behind the tab on show, its placeholder
             // still here: left in the window, unseen, to paint (see landing).
-            if
-                let page = view as? WKWebView,
-                page === awayFromHere,
-                subviews.contains(where: Self.isPlaceholder),
-                !overdue
-            {
+            if let page = view as? WKWebView,
+               page === awayFromHere,
+               subviews.contains(where: Self.isPlaceholder),
+               !overdue {
                 land(page)
                 continue
             }
-            if view === landing { landed = true
+            if view === landing {
+                landed = true
                 landing = nil
                 landingSince = nil
             }
-            if view === awayFromHere { awayFromHere = nil }
+            if view === awayFromHere {
+                awayFromHere = nil
+            }
             SecureInput.resign(view)
             view.removeFromSuperview()
             SecureInput.scheduleRelease()
@@ -915,23 +982,29 @@ final class StageView: NSView {
     }
 
     private func placeWanted() {
-        guard let wanted, window != nil else { return }
+        guard let wanted, window != nil else {
+            return
+        }
         let docked = inspecting
-        if
-            wanted.superview === self,
-            wanted.alphaValue == 0,
-            wanted !== parting,
-            (wanted as? PageView)?.unpainted != true
-        {
+        if wanted.superview === self,
+           wanted.alphaValue == 0,
+           wanted !== parting,
+           (wanted as? PageView)?.unpainted != true {
             // Back from being kept for its call: seen again, and over the
             // others — the order of a view's subviews, changed without
             // taking anything out of the window.
             wanted.alphaValue = 1
             sortSubviews({ a, b, context in
-                guard let context else { return .orderedSame }
+                guard let context else {
+                    return .orderedSame
+                }
                 let front = Unmanaged<NSView>.fromOpaque(context).takeUnretainedValue()
-                if a === front { return .orderedDescending }
-                if b === front { return .orderedAscending }
+                if a === front {
+                    return .orderedDescending
+                }
+                if b === front {
+                    return .orderedAscending
+                }
                 return .orderedSame
             }, context: Unmanaged.passUnretained(wanted).toOpaque())
         }
@@ -970,12 +1043,18 @@ final class StageView: NSView {
     /// go on taking what you type in the tab in front.
     private func hold(_ view: NSView) {
         view.alphaValue = 0
-        if !(inspecting && subviews.contains(where: Self.isInspector)) { view.frame = bounds }
+        if !(inspecting && subviews.contains(where: Self.isInspector)) {
+            view.frame = bounds
+        }
         SecureInput.resign(view)
         SecureInput.scheduleRelease()
-        guard Self.onCall(view) else { return }
+        guard Self.onCall(view) else {
+            return
+        }
         let key = ObjectIdentifier(view)
-        guard calls[key]?.web !== view, let web = view as? WKWebView else { return }
+        guard calls[key]?.web !== view, let web = view as? WKWebView else {
+            return
+        }
         calls[key]?.stop()
         calls[key] = CallWatch(web) { [weak self] in self?.settle() }
     }
@@ -984,16 +1063,19 @@ final class StageView: NSView {
     /// the keys or a click go to. Looked at again once its time is up.
     private func land(_ page: WKWebView) {
         page.alphaValue = 0
-        if
-            let window,
-            let responder = window.firstResponder as? NSView,
-            responder === page || responder.isDescendant(of: page)
-        {
-            if
-                let wanted,
-                wanted.superview === self { window.makeFirstResponder(wanted) } else { window.makeFirstResponder(nil) }
+        if let window,
+           let responder = window.firstResponder as? NSView,
+           responder === page || responder.isDescendant(of: page) {
+            if let wanted,
+               wanted.superview === self {
+                window.makeFirstResponder(wanted)
+            } else {
+                window.makeFirstResponder(nil)
+            }
         }
-        guard landing !== page else { return }
+        guard landing !== page else {
+            return
+        }
         landing = page
         landingSince = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.landingLimit + 0.05) { [weak self] in
@@ -1008,7 +1090,9 @@ final class StageView: NSView {
     var anyPageAway: () -> Bool = {
         Browsers.all.contains {
             $0.tabs.contains { tab in
-                guard let web = tab.built else { return false }
+                guard let web = tab.built else {
+                    return false
+                }
                 return !web.usesInWindowFullScreen && web.fullscreenState != .notInFullscreen
             }
         }
@@ -1016,7 +1100,9 @@ final class StageView: NSView {
 
     /// Whether the page come home has waited too long for WebKit.
     private var landingOverdue: Bool {
-        guard let landingSince else { return false }
+        guard let landingSince else {
+            return false
+        }
         return Date().timeIntervalSince(landingSince) >= Self.landingLimit
     }
 
@@ -1028,7 +1114,9 @@ final class StageView: NSView {
         }
         // Not while this stage itself goes: a view being let go of takes its
         // subviews out, and can't be referred to, even weakly, any more.
-        guard window != nil, Self.isPlaceholder(subview) else { return }
+        guard window != nil, Self.isPlaceholder(subview) else {
+            return
+        }
         DispatchQueue.main.async { [weak self] in self?.needsLayout = true }
     }
 
@@ -1036,21 +1124,27 @@ final class StageView: NSView {
     /// there goes to the page on show.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        if let parting, let hit, hit === parting || hit.isDescendant(of: parting) { return nil }
+        if let parting, let hit, hit === parting || hit.isDescendant(of: parting) {
+            return nil
+        }
         if let landing, landing !== wanted, let hit, hit === landing || hit.isDescendant(of: landing) {
-            guard let wanted, wanted.superview === self else { return nil }
+            guard let wanted, wanted.superview === self else {
+                return nil
+            }
             return wanted.hitTest(convert(point, from: superview))
         }
-        if
-            let hit,
-            let held = subviews
-                .first(where: { (holdsCall($0) || holdsPictureInPicture($0)) && (hit === $0 || hit.isDescendant(of: $0)) }),
-            held !== wanted
-        {
-            guard let wanted, wanted.superview === self else { return nil }
+        if let hit,
+           let held = subviews
+               .first(where: { (holdsCall($0) || holdsPictureInPicture($0)) && (hit === $0 || hit.isDescendant(of: $0)) }),
+           held !== wanted {
+            guard let wanted, wanted.superview === self else {
+                return nil
+            }
             return wanted.hitTest(convert(point, from: superview))
         }
-        if hit === self, wanted == nil, hasHeldPictureInPicture { return nil }
+        if hit === self, wanted == nil, hasHeldPictureInPicture {
+            return nil
+        }
         return hit
     }
 
@@ -1058,13 +1152,18 @@ final class StageView: NSView {
     /// through names outside its public framework, asked for before use (see
     /// Inspector.swift).
     private var inspecting: Bool {
-        guard let web = wanted as? WKWebView else { return false }
+        guard let web = wanted as? WKWebView else {
+            return false
+        }
         let get = NSSelectorFromString("_inspector")
-        guard
-            web.responds(to: get),
-            let inspector = web.perform(get)?.takeUnretainedValue() as? NSObject else { return false }
+        guard web.responds(to: get),
+              let inspector = web.perform(get)?.takeUnretainedValue() as? NSObject else {
+            return false
+        }
         let visible = NSSelectorFromString("isVisible")
-        guard inspector.responds(to: visible) else { return false }
+        guard inspector.responds(to: visible) else {
+            return false
+        }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(inspector.method(for: visible), to: Getter.self)(inspector, visible)
     }
@@ -1100,7 +1199,11 @@ final class CallWatch: NSObject {
     }
 
     func stop() {
-        if let web { for key in watching { web.removeObserver(self, forKeyPath: key) } }
+        if let web {
+            for key in watching {
+                web.removeObserver(self, forKeyPath: key)
+            }
+        }
         watching = []
     }
 
@@ -1121,7 +1224,9 @@ final class CallWatch: NSObject {
 struct WindowSetup: NSViewRepresentable {
     let ready: (NSWindow) -> Void
 
-    func makeNSView(context: Context) -> NSView { Probe(ready: ready) }
+    func makeNSView(context: Context) -> NSView {
+        Probe(ready: ready)
+    }
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Probe: NSView {
@@ -1133,22 +1238,32 @@ struct WindowSetup: NSViewRepresentable {
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
+        required init?(coder: NSCoder) {
+            fatalError()
+        }
 
         /// Here only to learn the window, never to be clicked: set behind or
         /// over something that spans the whole window — Fold's layer does,
         /// since its band runs along the top — a view that answered would
         /// take every click meant for the page and the tabs.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             // The window is still being put together at this point; anything
             // set now gets overwritten a moment later. Only if the view is
             // still in it then: a window traded away again in the meantime
             // (Browsers.rehost) belongs to another browser's view by now.
-            DispatchQueue.main.async { if self.window === window { self.ready(window) } }
+            DispatchQueue.main.async {
+                if self.window === window {
+                    self.ready(window)
+                }
+            }
         }
     }
 }
@@ -1201,20 +1316,34 @@ struct DragStrip: NSViewRepresentable {
     /// moves the window itself, nor the title bar's own (the lights).
     /// Below the title bar macOS never drags the window, so nothing there.
     @MainActor static func holdsWindow(at point: NSPoint, in window: NSWindow) -> Bool {
-        guard !window.styleMask.contains(.fullScreen), let frame = window.contentView?.superview else { return false }
+        guard !window.styleMask.contains(.fullScreen), let frame = window.contentView?.superview else {
+            return false
+        }
         let bar = window.standardWindowButton(.closeButton)?.superview?.superview
         let band = bar.map(\.frame.height) ?? (window.frame.height - window.contentLayoutRect.height)
-        guard point.y >= window.frame.height - band else { return false }
-        guard let hit = frame.hitTest(frame.convert(point, from: nil)) else { return false }
-        if hit is Strip { return false }
-        if let bar, hit.isDescendant(of: bar) { return false }
+        guard point.y >= window.frame.height - band else {
+            return false
+        }
+        guard let hit = frame.hitTest(frame.convert(point, from: nil)) else {
+            return false
+        }
+        if hit is Strip {
+            return false
+        }
+        if let bar, hit.isDescendant(of: bar) {
+            return false
+        }
         return true
     }
 
     /// See Strip.hover: for the bench.
-    @MainActor static func hover(_ window: NSWindow, at point: NSPoint) -> Bool { Strip.hover(window, at: point) }
+    @MainActor static func hover(_ window: NSWindow, at point: NSPoint) -> Bool {
+        Strip.hover(window, at: point)
+    }
 
-    func makeNSView(context: Context) -> Strip { Strip() }
+    func makeNSView(context: Context) -> Strip {
+        Strip()
+    }
 
     func updateNSView(_ view: Strip, context: Context) {
         view.reserved = reserved
@@ -1228,21 +1357,55 @@ struct DragStrip: NSViewRepresentable {
     }
 
     final class Strip: NSView {
-        var reserved: CGFloat = 0 { didSet { if reserved != oldValue { aimCursor() } } }
-        var below: CGFloat = 0 { didSet { if below != oldValue { aimCursor() } } }
-        var trailing: CGFloat = 0 { didSet { if trailing != oldValue { aimCursor() } } }
-        var band: CGFloat? { didSet { if band != oldValue { aimCursor() } } }
+        var reserved: CGFloat = 0 {
+            didSet {
+                if reserved != oldValue {
+                    aimCursor()
+                }
+            }
+        }
+        var below: CGFloat = 0 {
+            didSet {
+                if below != oldValue {
+                    aimCursor()
+                }
+            }
+        }
+        var trailing: CGFloat = 0 {
+            didSet {
+                if trailing != oldValue {
+                    aimCursor()
+                }
+            }
+        }
+        var band: CGFloat? {
+            didSet {
+                if band != oldValue {
+                    aimCursor()
+                }
+            }
+        }
 
         /// Whether `inside` (the strip's own, from the bottom) is in a
         /// reserved run's band: theirs, not the strip's.
         private func reservedAt(_ inside: NSPoint) -> Bool {
-            guard inside.x < reserved || inside.x > bounds.width - trailing else { return false }
-            guard let band else { return true }
+            guard inside.x < reserved || inside.x > bounds.width - trailing else {
+                return false
+            }
+            guard let band else {
+                return true
+            }
             return abs(inside.y - bounds.height / 2) <= band / 2
         }
         var onDoubleClick: (() -> Void)?
         var rightMenu: (() -> NSMenu?)?
-        var overPage = false { didSet { if !overPage { passing = [] } } }
+        var overPage = false {
+            didSet {
+                if !overPage {
+                    passing = []
+                }
+            }
+        }
         var moves = true
 
         /// Where, in the window's coordinates, the page under the band has
@@ -1251,7 +1414,13 @@ struct DragStrip: NSViewRepresentable {
         /// strip leaves those to the page. Amazon's search box lies flush
         /// with the top of its page, and a press-drag to select its text
         /// moved the window instead (idea 928); Arc selects the text.
-        var passing: [NSRect] = [] { didSet { if passing != oldValue { aimCursor() } } }
+        var passing: [NSRect] = [] {
+            didSet {
+                if passing != oldValue {
+                    aimCursor()
+                }
+            }
+        }
         /// The point a question to the page is out for, and the one asked
         /// for while it was, to ask next: one at a time, however fast the
         /// pointer moves.
@@ -1275,7 +1444,9 @@ struct DragStrip: NSViewRepresentable {
         /// fired alongside mouseUp, zooming twice (back to where it started)
         /// or zooming the window when double-clicking empty tab space for a
         /// new tab.
-        override var mouseDownCanMoveWindow: Bool { false }
+        override var mouseDownCanMoveWindow: Bool {
+            false
+        }
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -1296,26 +1467,30 @@ struct DragStrip: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? {
             let inside = convert(point, from: superview)
-            guard !reservedAt(inside) else { return nil }
-            if
-                !passing.isEmpty,
-                let page,
-                let holder = page.superview,
-                page.window === window,
-                !page.isHiddenOrHasHiddenAncestor
-            {
+            guard !reservedAt(inside) else {
+                return nil
+            }
+            if !passing.isEmpty,
+               let page,
+               let holder = page.superview,
+               page.window === window,
+               !page.isHiddenOrHasHiddenAncestor {
                 let at = convert(inside, to: nil)
                 // Handed to the page itself: let through, SwiftUI's window
                 // answers for itself rather than for the page lying lower
                 // than the band.
-                if passing.contains(where: { $0.contains(at) }) { return page.hitTest(holder.convert(at, from: nil)) }
+                if passing.contains(where: { $0.contains(at) }) {
+                    return page.hitTest(holder.convert(at, from: nil))
+                }
             }
             // A right-click over the rows, with a menu to give: the strip
             // lies behind them, so it is asked only where no row, heading
             // or button took it first — the gaps between them.
             let right = NSApp.currentEvent?.type == .rightMouseDown || DragStrip.probingRightClick
             // AppKit measures up from the bottom; the reservation is from the top.
-            guard bounds.height - inside.y >= below || (right && rightMenu != nil) else { return nil }
+            guard bounds.height - inside.y >= below || (right && rightMenu != nil) else {
+                return nil
+            }
             return super.hitTest(point)
         }
 
@@ -1336,7 +1511,9 @@ struct DragStrip: NSViewRepresentable {
         /// a window that said it couldn't be moved (idea 744).
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            for area in trackingAreas { removeTrackingArea(area) }
+            for area in trackingAreas {
+                removeTrackingArea(area)
+            }
             addTrackingArea(NSTrackingArea(
                 rect: .zero,
                 options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
@@ -1344,9 +1521,14 @@ struct DragStrip: NSViewRepresentable {
             ))
         }
 
-        override func mouseEntered(with event: NSEvent) { aim(event.locationInWindow) }
-        override func mouseMoved(with event: NSEvent) { aim(event.locationInWindow) }
-        override func mouseExited(with event: NSEvent) { hold(false)
+        override func mouseEntered(with event: NSEvent) {
+            aim(event.locationInWindow)
+        }
+        override func mouseMoved(with event: NSEvent) {
+            aim(event.locationInWindow)
+        }
+        override func mouseExited(with event: NSEvent) {
+            hold(false)
             passing = []
             aimed = nil
         }
@@ -1357,8 +1539,12 @@ struct DragStrip: NSViewRepresentable {
         }
 
         private func aim(_ point: NSPoint) {
-            guard let window else { return }
-            if overPage { ask(point) }
+            guard let window else {
+                return
+            }
+            if overPage {
+                ask(point)
+            }
             aimed = point
             hold(DragStrip.holdsWindow(at: point, in: window))
         }
@@ -1374,16 +1560,20 @@ struct DragStrip: NSViewRepresentable {
         /// before the press; a page that has nothing there, or no page, and
         /// the band is title bar.
         private func ask(_ point: NSPoint) {
-            guard !asking else { askNext = point
+            guard !asking else {
+                askNext = point
                 return
             }
-            guard let window, PageUnder.web(in: window, at: point) != nil else { passing = []
+            guard let window, PageUnder.web(in: window, at: point) != nil else {
+                passing = []
                 page = nil
                 return
             }
             asking = true
             PageUnder.ask(in: window, at: point) { [weak self] web, rect in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 self.asking = false
                 if let web, let rect {
                     self.page = web
@@ -1402,7 +1592,9 @@ struct DragStrip: NSViewRepresentable {
         }
 
         private func hold(_ on: Bool) {
-            guard let window, on != over else { return }
+            guard let window, on != over else {
+                return
+            }
             over = on
             let id = ObjectIdentifier(window)
             let count = max(0, (Strip.hovered[id] ?? 0) + (on ? 1 : -1))
@@ -1419,20 +1611,21 @@ struct DragStrip: NSViewRepresentable {
         /// only).
         static func appKitDrags(_ window: NSWindow, at point: NSPoint) -> Bool? {
             let sel = NSSelectorFromString("_shouldStartWindowDragForEvent:")
-            guard
-                window.responds(to: sel),
-                let press = NSEvent.mouseEvent(
-                    with: .leftMouseDown,
-                    location: point,
-                    modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber,
-                    context: nil,
-                    eventNumber: 0,
-                    clickCount: 1,
-                    pressure: 1
-                )
-            else { return nil }
+            guard window.responds(to: sel),
+                  let press = NSEvent.mouseEvent(
+                      with: .leftMouseDown,
+                      location: point,
+                      modifierFlags: [],
+                      timestamp: ProcessInfo.processInfo.systemUptime,
+                      windowNumber: window.windowNumber,
+                      context: nil,
+                      eventNumber: 0,
+                      clickCount: 1,
+                      pressure: 1
+                  )
+            else {
+                return nil
+            }
             typealias Ask = @convention(c) (AnyObject, Selector, NSEvent) -> Bool
             return unsafeBitCast(window.method(for: sel), to: Ask.self)(window, sel, press)
         }
@@ -1466,8 +1659,14 @@ struct DragStrip: NSViewRepresentable {
 
         private static func setHeld(_ on: Bool, _ window: NSWindow) {
             let id = ObjectIdentifier(window)
-            guard on != pageHeld.contains(id) else { return }
-            if on { pageHeld.insert(id) } else { pageHeld.remove(id) }
+            guard on != pageHeld.contains(id) else {
+                return
+            }
+            if on {
+                pageHeld.insert(id)
+            } else {
+                pageHeld.remove(id)
+            }
             window.isMovable = movable(window)
         }
 
@@ -1497,20 +1696,21 @@ struct DragStrip: NSViewRepresentable {
         /// once the page has said so, the window is movable, for window
         /// managers (idea 744), as over the band.
         static func holdForPage(_ page: NSView, at point: NSPoint) {
-            guard let window = page.window else { return }
+            guard let window = page.window else {
+                return
+            }
             let id = ObjectIdentifier(window)
             var inside = false
-            if
-                point.y >= window.contentLayoutRect.maxY,
-                !window.styleMask.contains(.fullScreen),
-                let frame = window.contentView?.superview,
-                let hit = frame.hitTest(frame.convert(point, from: nil))
-            {
+            if point.y >= window.contentLayoutRect.maxY,
+               !window.styleMask.contains(.fullScreen),
+               let frame = window.contentView?.superview,
+               let hit = frame.hitTest(frame.convert(point, from: nil)) {
                 inside = hit === page || hit.isDescendant(of: page)
             }
             var zone = zones[id] ?? Zone()
             guard inside else {
-                if zone.at != nil { zone.at = nil
+                if zone.at != nil {
+                    zone.at = nil
                     zones[id] = zone
                 }
                 setHeld(false, window)
@@ -1526,28 +1726,39 @@ struct DragStrip: NSViewRepresentable {
         /// question at a time, and holds or lets go the window by the answer.
         private static func askZone(_ window: NSWindow) {
             let id = ObjectIdentifier(window)
-            guard var zone = zones[id], !zone.asking, let at = zone.at else { return }
+            guard var zone = zones[id], !zone.asking, let at = zone.at else {
+                return
+            }
             zone.asking = true
             zone.asked = at
             zones[id] = zone
             PageUnder.ask(in: window, at: at) { [weak window] _, box in
-                guard var zone = zones[id] else { return }
+                guard var zone = zones[id] else {
+                    return
+                }
                 zone.asking = false
                 zone.box = box
                 zone.answered = zone.asked
                 zones[id] = zone
-                guard let window else { zones[id] = nil
+                guard let window else {
+                    zones[id] = nil
                     return
                 }
-                guard let now = zone.at else { return }
+                guard let now = zone.at else {
+                    return
+                }
                 setHeld(zone.holds(now), window)
-                if now != zone.asked { askZone(window) }
+                if now != zone.asked {
+                    askZone(window)
+                }
             }
         }
 
         /// The pointer has left the page: nothing of it holds the window.
         static func releaseForPage(_ window: NSWindow?) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             let id = ObjectIdentifier(window)
             zones[id]?.at = nil
             setHeld(false, window)
@@ -1559,28 +1770,40 @@ struct DragStrip: NSViewRepresentable {
         static func hover(_ window: NSWindow, at point: NSPoint) -> Bool {
             var under: [Strip] = []
             func walk(_ view: NSView) {
-                if
-                    let strip = view as? Strip,
-                    !strip.isHiddenOrHasHiddenAncestor,
-                    strip.bounds.contains(strip.convert(point, from: nil)) { under.append(strip) }
-                for sub in view.subviews { walk(sub) }
+                if let strip = view as? Strip,
+                   !strip.isHiddenOrHasHiddenAncestor,
+                   strip.bounds.contains(strip.convert(point, from: nil)) {
+                    under.append(strip)
+                }
+                for sub in view.subviews {
+                    walk(sub)
+                }
             }
             var pages: [NSView] = []
             func pagesUnder(_ view: NSView) {
-                if
-                    view is PageView,
-                    !view.isHiddenOrHasHiddenAncestor,
-                    view.bounds.contains(view.convert(point, from: nil)) { pages.append(view) }
-                for sub in view.subviews { pagesUnder(sub) }
+                if view is PageView,
+                   !view.isHiddenOrHasHiddenAncestor,
+                   view.bounds.contains(view.convert(point, from: nil)) {
+                    pages.append(view)
+                }
+                for sub in view.subviews {
+                    pagesUnder(sub)
+                }
             }
-            if let frame = window.contentView?.superview { walk(frame)
+            if let frame = window.contentView?.superview {
+                walk(frame)
                 pagesUnder(frame)
             }
-            for strip in under { strip.aim(point) }
-            for page in pages { holdForPage(page, at: point) }
+            for strip in under {
+                strip.aim(point)
+            }
+            for page in pages {
+                holdForPage(page, at: point)
+            }
             let movable = window.isMovable
             titleDrag = appKitDrags(window, at: point)
-            for strip in under { strip.hold(false)
+            for strip in under {
+                strip.hold(false)
                 strip.aimed = nil
             }
             releaseForPage(window)
@@ -1602,23 +1825,33 @@ struct DragStrip: NSViewRepresentable {
             var runs = [room]
             for pass in passing.map({ convert($0, from: nil) }) {
                 runs = runs.flatMap { run -> [NSRect] in
-                    guard run.intersects(pass) else { return [run] }
+                    guard run.intersects(pass) else {
+                        return [run]
+                    }
                     return [
                         NSRect(x: run.minX, y: run.minY, width: max(0, pass.minX - run.minX), height: run.height),
                         NSRect(x: pass.maxX, y: run.minY, width: max(0, run.maxX - pass.maxX), height: run.height),
                     ]
                 }
             }
-            for run in runs where run.width > 0 && run.height > 0 { addCursorRect(run, cursor: .arrow) }
+            for run in runs where run.width > 0 && run.height > 0 {
+                addCursorRect(run, cursor: .arrow)
+            }
             // Above and below the reserved runs' band, the whole width.
-            guard let band, below == 0 else { return }
+            guard let band, below == 0 else {
+                return
+            }
             let edge = max(0, (bounds.height - band) / 2)
-            guard edge > 0 else { return }
+            guard edge > 0 else {
+                return
+            }
             addCursorRect(NSRect(x: 0, y: 0, width: bounds.width, height: edge), cursor: .arrow)
             addCursorRect(NSRect(x: 0, y: bounds.height - edge, width: bounds.width, height: edge), cursor: .arrow)
         }
 
-        private func aimCursor() { window?.invalidateCursorRects(for: self) }
+        private func aimCursor() {
+            window?.invalidateCursorRects(for: self)
+        }
 
         override func mouseDown(with event: NSEvent) {
             pressed = event
@@ -1629,11 +1862,15 @@ struct DragStrip: NSViewRepresentable {
         /// Here the window is let go for the one drag, handed to the system's
         /// own window drag so it snaps and tiles as any window does.
         override func mouseDragged(with event: NSEvent) {
-            guard moves, let window, let pressed, !moved else { return }
+            guard moves, let window, let pressed, !moved else {
+                return
+            }
             let dx = event.locationInWindow.x - pressed.locationInWindow.x
             let dy = event.locationInWindow.y - pressed.locationInWindow.y
             // A little slack, so a shaky click is still a click.
-            if abs(dx) < 3 && abs(dy) < 3 { return }
+            if abs(dx) < 3 && abs(dy) < 3 {
+                return
+            }
             moved = true
             window.isMovable = true
             window.performDrag(with: pressed)
@@ -1647,14 +1884,18 @@ struct DragStrip: NSViewRepresentable {
         /// NSThemeFrame title bar recognizer does not fire on the same click
         /// while the window stays movable for window managers (idea 744).
         @objc private func handleDoubleClick(_ recognizer: NSClickGestureRecognizer) {
-            guard !moved else { return }
+            guard !moved else {
+                return
+            }
             performDoubleClick(at: recognizer.location(in: self))
         }
 
         /// Runs the strip's double-click action at a point in the strip's own
         /// coordinates. Also called by `bench hit … double` on a hidden probe.
         func performDoubleClick(at inside: NSPoint) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             // Above or below the tabs is title bar, not empty tab row.
             let onTabRow = onDoubleClick != nil && inside.x >= reserved && inside.x <= bounds.width - trailing
             switch DoubleClick.decide(
@@ -1662,10 +1903,14 @@ struct DragStrip: NSViewRepresentable {
                 likeTitleBar: Shared.prefs.tabRowDoubleClickLikeTitleBar,
                 system: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
             ) {
-            case .newTab: onDoubleClick?()
-            case .zoom: window.zoom(nil)
-            case .minimize: window.miniaturize(nil)
-            case .nothing: break
+            case .newTab:
+                onDoubleClick?()
+            case .zoom:
+                window.zoom(nil)
+            case .minimize:
+                window.miniaturize(nil)
+            case .nothing:
+                break
             }
         }
     }
@@ -1680,11 +1925,16 @@ struct DragStrip: NSViewRepresentable {
         /// Dock says for a title bar (`AppleActionOnDoubleClick`). Unset or
         /// "Maximize" fills the screen.
         static func decide(onTabRow: Bool, likeTitleBar: Bool, system: String?) -> DoubleClick {
-            if onTabRow && !likeTitleBar { return .newTab }
+            if onTabRow && !likeTitleBar {
+                return .newTab
+            }
             switch system {
-            case "Minimize": return .minimize
-            case "None": return .nothing
-            default: return .zoom
+            case "Minimize":
+                return .minimize
+            case "None":
+                return .nothing
+            default:
+                return .zoom
             }
         }
     }
@@ -1698,15 +1948,23 @@ enum PageUnder {
     /// hit test through the band ends at SwiftUI's own view, which answers
     /// for everything drawn in it rather than for a page lying lower.
     @MainActor static func web(in window: NSWindow, at point: NSPoint) -> WKWebView? {
-        guard let root = window.contentView?.superview ?? window.contentView else { return nil }
+        guard let root = window.contentView?.superview ?? window.contentView else {
+            return nil
+        }
         var found: WKWebView?
         func walk(_ view: NSView) {
-            guard !view.isHidden, view.alphaValue > 0.01 else { return }
-            if let web = view as? WKWebView {
-                if web.convert(web.bounds, to: nil).contains(point) { found = web }
+            guard !view.isHidden, view.alphaValue > 0.01 else {
                 return
             }
-            for sub in view.subviews { walk(sub) }
+            if let web = view as? WKWebView {
+                if web.convert(web.bounds, to: nil).contains(point) {
+                    found = web
+                }
+                return
+            }
+            for sub in view.subviews {
+                walk(sub)
+            }
         }
         walk(root)
         return found
@@ -1720,14 +1978,16 @@ enum PageUnder {
         at point: NSPoint,
         _ done: @escaping @MainActor (WKWebView?, NSRect?) -> Void
     ) {
-        guard let web = web(in: window, at: point) else { done(nil, nil)
+        guard let web = web(in: window, at: point) else {
+            done(nil, nil)
             return
         }
         let scale = max(0.01, web.magnification * web.pageZoom)
         let at = web.convert(point, from: nil)
         web.evaluateJavaScript(script(x: at.x / scale, y: at.y / scale), in: nil, in: Web.world) { [weak web] result in
             MainActor.assumeIsolated {
-                guard let web, let box = try? result.get() as? [Double], box.count == 4 else { done(nil, nil)
+                guard let web, let box = try? result.get() as? [Double], box.count == 4 else {
+                    done(nil, nil)
                     return
                 }
                 let rect = NSRect(
@@ -1806,7 +2066,9 @@ final class RestingLights: NSView {
     /// screen, key window or size — and redrawn only when they moved.
     var spots: [CGRect] = [] {
         didSet {
-            guard spots != oldValue else { return }
+            guard spots != oldValue else {
+                return
+            }
             needsDisplay = true
             updateTrackingAreas()
         }
@@ -1826,26 +2088,36 @@ final class RestingLights: NSView {
     /// and the circles stayed over the lit buttons on Sequoia (#2484).
     override func draw(_ dirty: NSRect) {
         let pointer = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
-        guard !over, RestingLights.drawn(spots: spots, pointer: pointer) else { return }
+        guard !over, RestingLights.drawn(spots: spots, pointer: pointer) else {
+            return
+        }
         Palette.NS.resting.setFill()
-        for spot in spots { NSBezierPath(ovalIn: spot).fill() }
+        for spot in spots {
+            NSBezierPath(ovalIn: spot).fill()
+        }
     }
 
     /// Whether the circles are drawn with the pointer at `pointer`: not
     /// while it is over the buttons, the gaps between them included, as
     /// macOS lights all three at once.
     static func drawn(spots: [CGRect], pointer: NSPoint?) -> Bool {
-        guard let pointer, let group = Lights.hoverRect(spots) else { return true }
+        guard let pointer, let group = Lights.hoverRect(spots) else {
+            return true
+        }
         return !group.contains(pointer)
     }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
         tracking = nil
         // A new area hands over its own enter; until then, the screen's reading.
         over = false
-        guard let group = Lights.hoverRect(spots) else { return }
+        guard let group = Lights.hoverRect(spots) else {
+            return
+        }
         let area = NSTrackingArea(rect: group, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(area)
         tracking = area
@@ -1853,7 +2125,11 @@ final class RestingLights: NSView {
 
     /// The pointer inside the buttons' group, as the tracking area said.
     private(set) var over = false {
-        didSet { if over != oldValue { needsDisplay = true } }
+        didSet {
+            if over != oldValue {
+                needsDisplay = true
+            }
+        }
     }
     /// Back with the app behind again: an exit missed while hidden is no
     /// reason to leave the buttons bare.
@@ -1861,14 +2137,18 @@ final class RestingLights: NSView {
         super.viewDidUnhide()
         over = false
     }
-    override func mouseEntered(with event: NSEvent) { over = true
+    override func mouseEntered(with event: NSEvent) {
+        over = true
         needsDisplay = true
     }
-    override func mouseExited(with event: NSEvent) { over = false
+    override func mouseExited(with event: NSEvent) {
+        over = false
         needsDisplay = true
     }
 
     /// Never in the way of a click: the real buttons are underneath, and they
     /// come back the moment the app does.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 }

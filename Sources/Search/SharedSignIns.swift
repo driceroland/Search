@@ -53,13 +53,16 @@ final class SharedSignIns {
 
         init?(_ cookie: HTTPCookie, at now: Date = Date()) {
             let properties = cookie.properties
-            guard
-                !cookie.name.isEmpty,
-                properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
-                properties?[HTTPCookiePropertyKey("Partitioned")] == nil
-            else { return nil }
+            guard !cookie.name.isEmpty,
+                  properties?[HTTPCookiePropertyKey("StoragePartition")] == nil,
+                  properties?[HTTPCookiePropertyKey("Partitioned")] == nil
+            else {
+                return nil
+            }
             // A cookie past its expiry is not one a page would be sent.
-            if let expires = cookie.expiresDate, expires <= now { return nil }
+            if let expires = cookie.expiresDate, expires <= now {
+                return nil
+            }
             self.cookie = cookie
             id = ID(
                 name: cookie.name,
@@ -154,11 +157,19 @@ final class SharedSignIns {
     /// Turning sharing off also forgets what was last compared, so a copy
     /// still on its way can't put the site back.
     static func setShared(_ shared: Bool, site: String, profile: UUID) {
-        guard let site = normalized(site) else { return }
+        guard let site = normalized(site) else {
+            return
+        }
         var list = Set(sites(of: profile))
-        if shared { list.insert(site) } else { list.remove(site) }
+        if shared {
+            list.insert(site)
+        } else {
+            list.remove(site)
+        }
         Store.settings.set(list.sorted(), forKey: prefix + profile.uuidString.lowercased())
-        if !shared { Self.shared.forget(site: site, of: profile) }
+        if !shared {
+            Self.shared.forget(site: site, of: profile)
+        }
         NotificationCenter.default.post(name: changed, object: profile)
     }
 
@@ -177,7 +188,9 @@ final class SharedSignIns {
 
     private static func normalized(_ site: String) -> String? {
         let text = site.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !text.isEmpty, !text.contains("/"), !text.contains(" ") else { return nil }
+        guard !text.isEmpty, !text.contains("/"), !text.contains(" ") else {
+            return nil
+        }
         return text
     }
 
@@ -189,17 +202,25 @@ final class SharedSignIns {
     /// one, open or not. With no sign-in anywhere, the site is only marked
     /// shared, and the first one made later is the one that follows.
     static func share(_ site: String, from store: WKWebsiteDataStore, profile: UUID) {
-        guard let site = normalized(site) else { return }
+        guard let site = normalized(site) else {
+            return
+        }
         let already = isShared(site, of: profile)
         setShared(true, site: site, profile: profile)
-        guard !already else { return }
-        Task { @MainActor in await shared.copySite(site, from: store, profile: profile) }
+        guard !already else {
+            return
+        }
+        Task { @MainActor in
+            await shared.copySite(site, from: store, profile: profile)
+        }
     }
 
     /// Stops sharing SITE. Its cookies stay where they are, in every space:
     /// unsharing doesn't sign anyone out, it only stops them following.
     static func unshare(_ site: String, profile: UUID) {
-        guard let site = normalized(site) else { return }
+        guard let site = normalized(site) else {
+            return
+        }
         setShared(false, site: site, profile: profile)
     }
 
@@ -229,13 +250,17 @@ final class SharedSignIns {
         var left = 2
         var went = false
         let once: @MainActor () -> Void = {
-            guard !went else { return }
+            guard !went else {
+                return
+            }
             went = true
             go()
         }
         let ready: @MainActor () -> Void = {
             left -= 1
-            guard left == 0 else { return }
+            guard left == 0 else {
+                return
+            }
             // The copy is a few cookie calls; a network process that doesn't
             // answer can't hold the page past a second. The seed still ends.
             DispatchQueue.main.asyncAfter(deadline: .now() + SessionCookies.restoreWait) {
@@ -271,14 +296,20 @@ final class SharedSignIns {
     }
 
     private func consider(_ all: [HTTPCookie], in store: WKWebsiteDataStore) {
-        guard let key = Self.storeKey(store) else { return }
+        guard let key = Self.storeKey(store) else {
+            return
+        }
         let profile = Self.profile(of: key)
         let sharedSites = Self.sites(of: profile)
-        guard !sharedSites.isEmpty else { return }
+        guard !sharedSites.isEmpty else {
+            return
+        }
         let isProfileStore: Bool
         switch key {
-        case .profile: isProfileStore = true
-        case .space: isProfileStore = false
+        case .profile:
+            isProfileStore = true
+        case .space:
+            isProfileStore = false
         }
         let now = Date()
         let parsed = all.compactMap { Cookie($0, at: now) }
@@ -286,7 +317,9 @@ final class SharedSignIns {
             let slot = Slot(store: key, site: site)
             let current = Self.matching(parsed, site)
             var state = slots[slot] ?? State(seeded: isProfileStore, known: [])
-            guard !state.syncing, !copying.contains(Self.copyKey(site, profile)) else { continue }
+            guard !state.syncing, !copying.contains(Self.copyKey(site, profile)) else {
+                continue
+            }
             // A space's store not seeded yet (its first read came before a
             // page load could seed it): fill it from the profile's store, and
             // don't take what it held before as a change to share.
@@ -294,7 +327,9 @@ final class SharedSignIns {
                 seed(store, key: key, profile: profile, site: site)
                 continue
             }
-            guard current != state.known else { continue }
+            guard current != state.known else {
+                continue
+            }
             state.known = current
             slots[slot] = state
             publish(current, from: key, site: site, profile: profile)
@@ -308,7 +343,9 @@ final class SharedSignIns {
     /// has. The store that changed is the one that wins; two spaces signing
     /// into the same shared site at once are the last one's.
     private func publish(_ current: [Cookie], from source: StoreKey, site: String, profile: UUID) {
-        guard Self.isShared(site, of: profile) else { return }
+        guard Self.isShared(site, of: profile) else {
+            return
+        }
         var targets: [(StoreKey, WKWebsiteDataStore)] = []
         let canonical = Profiles.store(profile)
         if let key = Self.storeKey(canonical), key != source {
@@ -316,11 +353,15 @@ final class SharedSignIns {
         }
         for other in Spaces.ownStores(of: profile) {
             let key = StoreKey.space(other.id)
-            if key != source { targets.append((key, other.store)) }
+            if key != source {
+                targets.append((key, other.store))
+            }
         }
         var seen = Set<StoreKey>()
         targets = targets.filter { seen.insert($0.0).inserted }
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else {
+            return
+        }
 
         for (key, _) in targets {
             var state = slots[Slot(store: key, site: site)] ?? State(seeded: true, known: [])
@@ -334,14 +375,22 @@ final class SharedSignIns {
 
         Task { @MainActor in
             let still: @MainActor () -> Bool = { Self.isShared(site, of: profile) }
-            guard still() else { return }
+            guard still() else {
+                return
+            }
             for (key, target) in targets {
-                guard still() else { return }
+                guard still() else {
+                    return
+                }
                 await Self.copy(current, of: site, into: target)
-                guard still() else { return }
+                guard still() else {
+                    return
+                }
                 self.slots[Slot(store: key, site: site)] = State(seeded: true, known: current)
             }
-            guard still() else { return }
+            guard still() else {
+                return
+            }
             self.slots[Slot(store: source, site: site)] = State(seeded: true, known: current)
         }
     }
@@ -363,14 +412,18 @@ final class SharedSignIns {
             // The cookie itself is set again only when its value or an
             // attribute a site can see changed; the same one set back would
             // wake every store's read for nothing.
-            if let old = there[id], old == cookie { continue }
+            if let old = there[id], old == cookie {
+                continue
+            }
             await jar.setCookie(cookie.cookie)
             changed = true
         }
         // A store made by identifier tells WebKit's observer nothing, and
         // its session cookies of the last run are written only after a read:
         // the copy is one, as a page's own change would be.
-        if changed { SessionCookies.copied(into: target) }
+        if changed {
+            SessionCookies.copied(into: target)
+        }
     }
 
     /// The cookies of SITE in ALL, in a stable order, leaving out the ones
@@ -410,7 +463,9 @@ final class SharedSignIns {
         await Self.restored(canonical)
         let all = await canonical.httpCookieStore.allCookies()
         for site in sites {
-            guard Self.isShared(site, of: profile) else { continue }
+            guard Self.isShared(site, of: profile) else {
+                continue
+            }
             let wanted = Self.cookies(all, in: site)
             // Being turned on: the profile's store may not have the sign-in
             // yet. Leave the space's own cookies; copySite writes them.
@@ -420,7 +475,9 @@ final class SharedSignIns {
                 continue
             }
             await Self.copy(wanted, of: site, into: store)
-            guard Self.isShared(site, of: profile) else { continue }
+            guard Self.isShared(site, of: profile) else {
+                continue
+            }
             slots[Slot(store: key, site: site)] = State(seeded: true, known: wanted)
         }
     }
@@ -428,7 +485,9 @@ final class SharedSignIns {
     private func seed(_ store: WKWebsiteDataStore, key: StoreKey, profile: UUID, site: String) {
         let slot = Slot(store: key, site: site)
         var state = slots[slot] ?? State(seeded: false, known: [])
-        guard !state.syncing else { return }
+        guard !state.syncing else {
+            return
+        }
         state.syncing = true
         slots[slot] = state
         Task { @MainActor in
@@ -446,7 +505,9 @@ final class SharedSignIns {
         sites: [String]
     ) async {
         let needed = sites.filter { slots[Slot(store: key, site: $0)]?.seeded != true }
-        guard !needed.isEmpty else { return }
+        guard !needed.isEmpty else {
+            return
+        }
         for site in needed {
             var state = slots[Slot(store: key, site: site)] ?? State(seeded: false, known: [])
             state.syncing = true
@@ -468,20 +529,28 @@ final class SharedSignIns {
         let canonical = Profiles.store(profile)
         await Self.restored(store)
         let inFront = Self.cookies(await store.httpCookieStore.allCookies(), in: site)
-        if !inFront.isEmpty { return (store, inFront) }
+        if !inFront.isEmpty {
+            return (store, inFront)
+        }
         if store !== canonical {
             await Self.restored(canonical)
             let shared = Self.cookies(await canonical.httpCookieStore.allCookies(), in: site)
-            if !shared.isEmpty { return (canonical, shared) }
+            if !shared.isEmpty {
+                return (canonical, shared)
+            }
         }
         // The spaces not opened this run have no store to read: make them,
         // wait for their session cookies of the last run, and take the first
         // in the saved order with a sign-in.
         let others = await Self.allStores(of: profile)
         for info in others {
-            guard info.store !== store, info.store !== canonical else { continue }
+            guard info.store !== store, info.store !== canonical else {
+                continue
+            }
             let held = Self.cookies(info.cookies, in: site)
-            if !held.isEmpty { return (info.store, held) }
+            if !held.isEmpty {
+                return (info.store, held)
+            }
         }
         return nil
     }
@@ -492,25 +561,33 @@ final class SharedSignIns {
     /// page loads, and was searched for a sign-in above.
     private func copySite(_ site: String, from store: WKWebsiteDataStore, profile: UUID) async {
         let canonical = Profiles.store(profile)
-        guard Self.isShared(site, of: profile) else { return }
+        guard Self.isShared(site, of: profile) else {
+            return
+        }
         let marker = Self.copyKey(site, profile)
         copying.insert(marker)
         defer { copying.remove(marker) }
         guard let (source, cookies) = await source(for: site, in: store, profile: profile) else {
             // Nobody is signed in anywhere. The site is marked shared; the
             // next sign-in in any space is the one that follows.
-            guard Self.isShared(site, of: profile) else { return }
+            guard Self.isShared(site, of: profile) else {
+                return
+            }
             if let key = Self.storeKey(canonical) {
                 slots[Slot(store: key, site: site)] = State(seeded: true, known: [])
             }
             return
         }
-        guard Self.isShared(site, of: profile) else { return }
+        guard Self.isShared(site, of: profile) else {
+            return
+        }
         var targets = [canonical] + Spaces.ownStores(of: profile).map(\.store)
         var seen = Set<ObjectIdentifier>()
         targets = targets.filter { seen.insert(ObjectIdentifier($0)).inserted }
         var keys = targets.compactMap { Self.storeKey($0) }
-        if let key = Self.storeKey(source), !keys.contains(key) { keys.append(key) }
+        if let key = Self.storeKey(source), !keys.contains(key) {
+            keys.append(key)
+        }
         for key in keys {
             var state = slots[Slot(store: key, site: site)] ?? State(seeded: true, known: [])
             state.seeded = true
@@ -519,11 +596,17 @@ final class SharedSignIns {
         }
         let still: @MainActor () -> Bool = { Self.isShared(site, of: profile) }
         for target in targets where target !== source {
-            guard still() else { return }
+            guard still() else {
+                return
+            }
             await Self.copy(cookies, of: site, into: target)
-            guard still() else { return }
+            guard still() else {
+                return
+            }
         }
-        guard still() else { return }
+        guard still() else {
+            return
+        }
         for key in keys {
             slots[Slot(store: key, site: site)] = State(seeded: true, known: cookies)
         }
@@ -555,7 +638,9 @@ final class SharedSignIns {
         Task { @MainActor in
             let keeper = await keeperName(for: site, of: profile, preferring: space)
             var options = ["Stop Sharing"]
-            if keeper != nil { options.append("Separate Spaces") }
+            if keeper != nil {
+                options.append("Separate Spaces")
+            }
             options.append("Cancel")
             Ask.choose(
                 "Stop sharing \(site)?",
@@ -563,7 +648,8 @@ final class SharedSignIns {
                 options: options,
                 destructive: keeper != nil ? 1 : nil
             ) { choice in
-                guard let choice else { cancelled?()
+                guard let choice else {
+                    cancelled?()
                     return
                 }
                 switch choice {
@@ -601,7 +687,9 @@ final class SharedSignIns {
     /// another signs in. Stopping the share alone does not separate anything:
     /// the copies remain one session.
     static func separate(_ site: String, of profile: UUID, preferring space: UUID?) async {
-        guard let site = normalized(site) else { return }
+        guard let site = normalized(site) else {
+            return
+        }
         // Stop following before clearing, so a page still open in another
         // space cannot write the cookies back through a read.
         setShared(false, site: site, profile: profile)
@@ -655,16 +743,22 @@ final class SharedSignIns {
     ) -> (info: StoreInfo, cookies: [Cookie])? {
         if let space, let preferred = stores.first(where: { $0.key == .space(space) }) {
             let held = cookies(preferred.cookies, in: site)
-            if !held.isEmpty { return (preferred, held) }
+            if !held.isEmpty {
+                return (preferred, held)
+            }
         }
         // The profile's signed-in store is always first in `allStores`.
         if let canonical = stores.first {
             let held = cookies(canonical.cookies, in: site)
-            if !held.isEmpty { return (canonical, held) }
+            if !held.isEmpty {
+                return (canonical, held)
+            }
         }
         for info in stores {
             let held = cookies(info.cookies, in: site)
-            if !held.isEmpty { return (info, held) }
+            if !held.isEmpty {
+                return (info, held)
+            }
         }
         return nil
     }
@@ -678,8 +772,10 @@ final class SharedSignIns {
     static func forget(identifier: UUID) {
         shared.slots = shared.slots.filter { slot in
             switch slot.key.store {
-            case .profile(let id): return id != identifier
-            case .space(let id): return id != identifier
+            case .profile(let id):
+                return id != identifier
+            case .space(let id):
+                return id != identifier
             }
         }
     }
@@ -695,15 +791,21 @@ final class SharedSignIns {
     }
 
     private static func storeKey(_ store: WKWebsiteDataStore) -> StoreKey? {
-        if let profile = Profiles.profile(of: store) { return .profile(profile) }
-        if let space = Spaces.owner(of: store) { return .space(space) }
+        if let profile = Profiles.profile(of: store) {
+            return .profile(profile)
+        }
+        if let space = Spaces.owner(of: store) {
+            return .space(space)
+        }
         return nil
     }
 
     private static func profile(of key: StoreKey) -> UUID {
         switch key {
-        case .profile(let id): return id
-        case .space(let id): return Spaces.profile(of: id)
+        case .profile(let id):
+            return id
+        case .space(let id):
+            return Spaces.profile(of: id)
         }
     }
 }

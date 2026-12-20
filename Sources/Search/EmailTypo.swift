@@ -63,10 +63,16 @@ enum EmailTypo {
     /// Damerau-Levenshtein distance (optimal string alignment).
     static func distance(_ a: String, _ b: String) -> Int {
         let a = Array(a), b = Array(b)
-        if a.isEmpty || b.isEmpty { return max(a.count, b.count) }
+        if a.isEmpty || b.isEmpty {
+            return max(a.count, b.count)
+        }
         var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
+        for i in 0...a.count {
+            d[i][0] = i
+        }
+        for j in 0...b.count {
+            d[0][j] = j
+        }
         for i in 1...a.count {
             for j in 1...b.count {
                 let cost = a[i - 1] == b[j - 1] ? 0 : 1
@@ -86,8 +92,12 @@ enum EmailTypo {
     }
 
     private static func fix(_ domain: String) -> String? {
-        if providers.contains(domain) || alsoReal.contains(domain) { return nil }
-        if let slip = slips[domain] { return slip }
+        if providers.contains(domain) || alsoReal.contains(domain) {
+            return nil
+        }
+        if let slip = slips[domain] {
+            return slip
+        }
         var best: String?
         var bestDistance = Int.max
         for provider in providers {
@@ -97,27 +107,45 @@ enum EmailTypo {
                 bestDistance = n
             }
         }
-        if let best { return best }
+        if let best {
+            return best
+        }
         // Not a provider: only the ending. Two-letter endings are left
         // alone, every country has one and they're all a letter apart.
-        guard let dot = domain.lastIndex(of: ".") else { return nil }
+        guard let dot = domain.lastIndex(of: ".") else {
+            return nil
+        }
         let name = String(domain[..<dot])
         let tld = String(domain[domain.index(after: dot)...])
-        if name.isEmpty || tlds.contains(tld) { return nil }
-        if let slip = tldSlips[tld] { return "\(name).\(slip)" }
-        if tld.count < 3 { return nil }
-        guard let near = tlds.first(where: { $0.count >= 3 && distance(tld, $0) == 1 }) else { return nil }
+        if name.isEmpty || tlds.contains(tld) {
+            return nil
+        }
+        if let slip = tldSlips[tld] {
+            return "\(name).\(slip)"
+        }
+        if tld.count < 3 {
+            return nil
+        }
+        guard let near = tlds.first(where: { $0.count >= 3 && distance(tld, $0) == 1 }) else {
+            return nil
+        }
         return "\(name).\(near)"
     }
 
     /// The address it was likely meant to be, or nil.
     static func suggestion(for email: String) -> String? {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let at = email.lastIndex(of: "@"), at > email.startIndex else { return nil }
+        guard let at = email.lastIndex(of: "@"), at > email.startIndex else {
+            return nil
+        }
         let local = String(email[..<at])
         let domain = String(email[email.index(after: at)...]).lowercased()
-        guard domain.contains("."), !domain.hasPrefix("."), !domain.hasSuffix(".") else { return nil }
-        guard let fixed = fix(domain), fixed != domain else { return nil }
+        guard domain.contains("."), !domain.hasPrefix("."), !domain.hasSuffix(".") else {
+            return nil
+        }
+        guard let fixed = fix(domain), fixed != domain else {
+            return nil
+        }
         return "\(local)@\(fixed)"
     }
 
@@ -126,7 +154,9 @@ enum EmailTypo {
     /// the same address sends it.
     static func hold(_ typed: String, shownFor: String?) -> String? {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard typed != shownFor else { return nil }
+        guard typed != shownFor else {
+            return nil
+        }
         return suggestion(for: typed)
     }
 }

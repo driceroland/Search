@@ -34,7 +34,9 @@ final class LocalPageServer {
     init(_ pages: [String: Page]) throws {
         self.pages = pages
         let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard server >= 0 else { throw Self.failure("socket") }
+        guard server >= 0 else {
+            throw Self.failure("socket")
+        }
         socket = server
 
         var reuse: Int32 = 1
@@ -104,7 +106,9 @@ final class LocalPageServer {
         let first = !stopped
         stopped = true
         lock.unlock()
-        guard first else { return }
+        guard first else {
+            return
+        }
         source.cancel()
         shutdown(socket, SHUT_RDWR)
         Darwin.close(socket)
@@ -112,7 +116,9 @@ final class LocalPageServer {
 
     private func acceptOne() {
         let client = Darwin.accept(socket, nil, nil)
-        guard client >= 0 else { return }
+        guard client >= 0 else {
+            return
+        }
         var noSignal: Int32 = 1
         _ = withUnsafePointer(to: &noSignal) {
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, $0, socklen_t(MemoryLayout<Int32>.size))
@@ -130,13 +136,16 @@ final class LocalPageServer {
         var buffer = [UInt8](repeating: 0, count: 4096)
         while data.count < 64 * 1024, data.range(of: Data("\r\n\r\n".utf8)) == nil {
             let count = recv(client, &buffer, buffer.count, 0)
-            guard count > 0 else { return }
+            guard count > 0 else {
+                return
+            }
             data.append(contentsOf: buffer.prefix(count))
         }
-        guard
-            let header = String(data: data, encoding: .utf8),
-            let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
-        else { return }
+        guard let header = String(data: data, encoding: .utf8),
+              let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
+        else {
+            return
+        }
         let path = URLComponents(string: "http://fixture\(target)")?.path ?? String(target)
         lock.lock()
         asked.append(path)
@@ -148,14 +157,12 @@ final class LocalPageServer {
             type: "text/html",
             body: "<!doctype html><title>Not found</title><p>Nothing here</p>"
         )
-        if
-            let required = page.authorization,
-            !header.components(separatedBy: "\r\n").contains(where: {
-                let parts = $0.split(separator: ":", maxSplits: 1)
-                return parts.count == 2 && parts[0].lowercased() == "authorization"
-                    && parts[1].trimmingCharacters(in: .whitespaces) == required
-            })
-        {
+        if let required = page.authorization,
+           !header.components(separatedBy: "\r\n").contains(where: {
+               let parts = $0.split(separator: ":", maxSplits: 1)
+               return parts.count == 2 && parts[0].lowercased() == "authorization"
+                   && parts[1].trimmingCharacters(in: .whitespaces) == required
+           }) {
             _ = send(
                 client,
                 Data(
@@ -172,14 +179,18 @@ final class LocalPageServer {
             + page.headers.map { "\($0.key): \($0.value)\r\n" }.joined()
             + (page.withoutLength ? "" : "Content-Length: \(body.count)\r\n")
             + "Connection: close\r\n\r\n"
-        guard send(client, Data(head.utf8)) else { return }
+        guard send(client, Data(head.utf8)) else {
+            return
+        }
         if !page.slowly {
             _ = send(client, body)
             return
         }
         for start in stride(from: 0, to: body.count, by: 16 * 1024) {
             let end = min(start + 16 * 1024, body.count)
-            guard send(client, body.subdata(in: start..<end)) else { return }
+            guard send(client, body.subdata(in: start..<end)) else {
+                return
+            }
             lock.lock()
             sentBodies[path] = end
             lock.unlock()
@@ -189,11 +200,15 @@ final class LocalPageServer {
 
     private func send(_ client: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return true }
+            guard let base = raw.baseAddress else {
+                return true
+            }
             var sent = 0
             while sent < raw.count {
                 let count = Darwin.send(client, base.advanced(by: sent), raw.count - sent, 0)
-                guard count > 0 else { return false }
+                guard count > 0 else {
+                    return false
+                }
                 sent += count
             }
             return true

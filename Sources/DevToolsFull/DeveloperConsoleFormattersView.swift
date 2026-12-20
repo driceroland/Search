@@ -20,7 +20,9 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
 
     private var candidates: [ConsoleRemoteObject] {
         segments.compactMap {
-            if case .object(let object, _) = $0, object.objectId != nil { return object }
+            if case .object(let object, _) = $0, object.objectId != nil {
+                return object
+            }
             return nil
         }
     }
@@ -30,7 +32,8 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
         var run: [ConsoleSegment] = []
         for segment in segments {
             if case .object(let object, _) = segment, let preview = store.customHeader(object) {
-                if !run.isEmpty { output.append(.text(run))
+                if !run.isEmpty {
+                    output.append(.text(run))
                     run = []
                 }
                 output.append(.custom(preview))
@@ -38,7 +41,9 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
                 run.append(segment)
             }
         }
-        if !run.isEmpty { output.append(.text(run)) }
+        if !run.isEmpty {
+            output.append(.text(run))
+        }
         return output
     }
 
@@ -67,7 +72,9 @@ struct ConsoleCustomFormattedMessage<Fallback: View>: View {
             }
         }
         .onAppear {
-            for object in candidates { session.loadConsoleCustomHeader(object, targetID: targetID) }
+            for object in candidates {
+                session.loadConsoleCustomHeader(object, targetID: targetID)
+            }
         }
     }
 }
@@ -82,7 +89,9 @@ struct ConsoleCustomHeaderView: View {
     let key: String
     let depth: Int
 
-    private var open: Bool { store.expanded.contains(key) }
+    private var open: Bool {
+        store.expanded.contains(key)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -99,7 +108,11 @@ struct ConsoleCustomHeaderView: View {
                     key: key + "/h",
                     depth: depth
                 )
-                .simultaneousGesture(TapGesture().onEnded { if preview.hasBody, depth < 20 { toggle() } })
+                .simultaneousGesture(TapGesture().onEnded {
+                    if preview.hasBody, depth < 20 {
+                        toggle()
+                    }
+                })
             }
             if open, preview.hasBody {
                 ConsoleCustomBodyView(
@@ -115,7 +128,8 @@ struct ConsoleCustomHeaderView: View {
         }
         .contextMenu {
             Button("Copy object") { session.copyConsoleObject(preview.object, targetID: targetID) }
-            Button("Store as global variable") { session.storeConsoleObjectAsGlobal(preview.object, targetID: targetID)
+            Button("Store as global variable") {
+                session.storeConsoleObjectAsGlobal(preview.object, targetID: targetID)
             }
         }
     }
@@ -186,14 +200,19 @@ private struct ConsoleJsonMLRunsView: View {
             case .text(let text, let style):
                 run.append(.text(text, style))
             case .object(let ref, let config):
-                guard let object = objects[ref] else { continue }
-                if !run.isEmpty { output.append(.text(run))
+                guard let object = objects[ref] else {
+                    continue
+                }
+                if !run.isEmpty {
+                    output.append(.text(run))
                     run = []
                 }
                 output.append(.object(object, config: config.flatMap { objects[$0] }))
             }
         }
-        if !run.isEmpty { output.append(.text(run)) }
+        if !run.isEmpty {
+            output.append(.text(run))
+        }
         return output
     }
 

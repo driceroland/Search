@@ -21,7 +21,9 @@ enum Store {
     /// which is a fresh dictionary of every variable at each call (13 MB
     /// allocated and freed again in ten seconds at 400 tabs), and still
     /// read each time, as a unit test sets SEARCH_PROBE before its world.
-    static var testing: Bool { getenv("SEARCH_PROBE") != nil || fromBuildFolder }
+    static var testing: Bool {
+        getenv("SEARCH_PROBE") != nil || fromBuildFolder
+    }
     private static let fromBuildFolder = Bundle.main.executablePath?.contains("/.build/") == true
 
     /// Which test world a test run lives in. SEARCH_PROBE=1, or a run from
@@ -31,7 +33,9 @@ enum Store {
     /// measurement that needs a browser nobody has installed anything in,
     /// never borrow each other's. Nil for the browser somebody is using.
     static let world: String? = {
-        guard testing else { return nil }
+        guard testing else {
+            return nil
+        }
         let asked = (ProcessInfo.processInfo.environment["SEARCH_PROBE"] ?? "").lowercased()
             .filter { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "-" }
         return asked.isEmpty || asked == "1" || asked == "test" ? "test" : asked
@@ -53,7 +57,9 @@ enum Store {
     /// between probes the way the real one does. Wiping the test store is
     /// then as safe as wiping its folder.
     static var websites: WKWebsiteDataStore {
-        guard testing, !ownContainer else { return .default() }
+        guard testing, !ownContainer else {
+            return .default()
+        }
         return WKWebsiteDataStore(forIdentifier: probeStore(1))
     }
 
@@ -68,7 +74,9 @@ enum Store {
     /// touched.
     @MainActor static var keepsSignIns = false {
         didSet {
-            guard keepsSignIns != oldValue else { return }
+            guard keepsSignIns != oldValue else {
+                return
+            }
             Spaces.everyStore.forEach(followSignIns)
         }
     }
@@ -76,12 +84,15 @@ enum Store {
     /// The switch through a name outside the public framework — Safari's
     /// "Prevent cross-site tracking" is the same one.
     @MainActor static func followSignIns(_ store: WKWebsiteDataStore) {
-        guard networking else { owedSignIns.add(store)
+        guard networking else {
+            owedSignIns.add(store)
             return
         }
         followCookies(store)
         let set = NSSelectorFromString("_setResourceLoadStatisticsEnabled:")
-        guard store.responds(to: set) else { return }
+        guard store.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(store.method(for: set), to: Setter.self)(store, set, !keepsSignIns)
     }
@@ -98,16 +109,19 @@ enum Store {
     /// framework, the one Safari's own testing uses. Only for a site's own
     /// http(s) page, and only while tracking prevention is on.
     @MainActor static func interacted(with web: WKWebView) {
-        guard !keepsSignIns, let url = web.url else { return }
+        guard !keepsSignIns, let url = web.url else {
+            return
+        }
         interacted(with: url, in: web.configuration.websiteDataStore)
     }
 
     @MainActor static func interacted(with url: URL, in store: WKWebsiteDataStore, done: @escaping () -> Void = {}) {
         let log = NSSelectorFromString("_logUserInteraction:completionHandler:")
-        guard
-            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-            url.host() != nil,
-            store.responds(to: log) else { return done() }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host() != nil,
+              store.responds(to: log) else {
+            return done()
+        }
         typealias Log = @convention(c) (AnyObject, Selector, NSURL, @escaping @convention(block) () -> Void) -> Void
         unsafeBitCast(store.method(for: log), to: Log.self)(store, log, url as NSURL, done)
     }
@@ -120,7 +134,9 @@ enum Store {
     /// never races ahead of `followCookies` settling in the network process.
     @MainActor static func whenCookiesReady(in store: WKWebsiteDataStore, _ go: @escaping @MainActor () -> Void) {
         let id = ObjectIdentifier(store)
-        guard (policyPending[id] ?? 0) > 0 else { return go() }
+        guard (policyPending[id] ?? 0) > 0 else {
+            return go()
+        }
         afterPolicy[id, default: []].append(go)
     }
 
@@ -130,7 +146,8 @@ enum Store {
     /// the policy with the store, so it is set back when the switch is on, and
     /// at launch for every store, which an earlier run may have left at Always.
     @MainActor static func followCookies(_ store: WKWebsiteDataStore) {
-        guard networking else { owedCookies.add(store)
+        guard networking else {
+            owedCookies.add(store)
             return
         }
         // Its session cookies from the last run, before the first page is
@@ -138,14 +155,18 @@ enum Store {
         SessionCookies.keep(store)
         let jar = store.httpCookieStore
         let policy = NSSelectorFromString("_setCookieAcceptPolicy:completionHandler:")
-        guard jar.responds(to: policy) else { return }
+        guard jar.responds(to: policy) else {
+            return
+        }
         typealias Policy = @convention(c) (AnyObject, Selector, UInt, @escaping @convention(block) () -> Void) -> Void
         let accept: HTTPCookie.AcceptPolicy = keepsSignIns ? .always : .onlyFromMainDocumentDomain
         let id = ObjectIdentifier(store)
         policyPending[id, default: 0] += 1
         var settled = false
         let finish: @MainActor () -> Void = {
-            guard !settled else { return }
+            guard !settled else {
+                return
+            }
             settled = true
             let left = (policyPending[id] ?? 1) - 1
             if left <= 0 {
@@ -179,9 +200,13 @@ enum Store {
     /// Called before anything is loaded into a website store: from then on
     /// stores are told at once, and those that waited are told now.
     @MainActor static func network() {
-        guard !networking else { return }
+        guard !networking else {
+            return
+        }
         networking = true
-        if let monitor = firstInput { NSEvent.removeMonitor(monitor) }
+        if let monitor = firstInput {
+            NSEvent.removeMonitor(monitor)
+        }
         firstInput = nil
         let signIns = owedSignIns.allObjects
         let cookies = owedCookies.allObjects.filter { !owedSignIns.contains($0) }
@@ -205,7 +230,9 @@ enum Store {
     @MainActor private static var firstInput: Any?
 
     @MainActor static func networkOnFirstInput() {
-        guard !networking, firstInput == nil else { return }
+        guard !networking, firstInput == nil else {
+            return
+        }
         firstInput = NSEvent.addLocalMonitorForEvents(matching: [
             .leftMouseDown,
             .rightMouseDown,
@@ -235,7 +262,9 @@ enum Store {
         var hash: UInt32 = 0
         if let world, world != "test" {
             hash = 2_166_136_261
-            for byte in world.utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
+            for byte in world.utf8 {
+                hash = (hash ^ UInt32(byte)) &* 16_777_619
+            }
         }
         let text = String(format: "5E4C%04X-%04X-4000-8000-%012X", hash >> 16, hash & 0xFFFF, kind)
         return UUID(uuidString: text)!
@@ -270,7 +299,9 @@ enum Store {
     /// already came back empty either way, and there's nothing further to
     /// do about a folder that won't take a rename.
     static func quarantine(_ file: URL) {
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            return
+        }
         let stamp = Int(Date().timeIntervalSince1970)
         let aside = file.deletingLastPathComponent()
             .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent).unreadable-\(stamp).json")
@@ -285,12 +316,16 @@ enum Store {
     static func recover(_ file: URL, reads: (Data) -> Bool) -> Data? {
         quarantine(file)
         for copy in Backups.copies(of: file.lastPathComponent) {
-            guard let data = try? Data(contentsOf: copy), reads(data) else { continue }
+            guard let data = try? Data(contentsOf: copy), reads(data) else {
+                continue
+            }
             try? FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            guard (try? data.write(to: file, options: .atomic)) != nil else { return data }
+            guard (try? data.write(to: file, options: .atomic)) != nil else {
+                return data
+            }
             return data
         }
         return nil
@@ -349,7 +384,9 @@ enum Backups {
         case forGood
     }
 
-    static var folder: URL { Store.folder.appendingPathComponent("Backups", isDirectory: true) }
+    static var folder: URL {
+        Store.folder.appendingPathComponent("Backups", isDirectory: true)
+    }
 
     private static let lock = NSLock()
 
@@ -357,11 +394,12 @@ enum Backups {
     /// made. Only for a file of the store's folder that Backups keeps.
     static func before(replacing file: URL, with size: Int) {
         let name = file.lastPathComponent
-        guard
-            keeps(name),
-            file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL,
-            let old = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int
-        else { return }
+        guard keeps(name),
+              file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL,
+              let old = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int
+        else {
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         let files = FileManager.default
@@ -371,7 +409,9 @@ enum Backups {
             let fresh = !files.fileExists(atPath: day.path)
             try? files.createDirectory(at: day, withIntermediateDirectories: true)
             keep(file, as: copy)
-            if fresh { prune() }
+            if fresh {
+                prune()
+            }
         }
         if old > 1024, size * 4 < old {
             let shrunk = folder.appendingPathComponent("shrunk", isDirectory: true)
@@ -387,9 +427,10 @@ enum Backups {
     /// otherwise has no copy of what it holds anywhere but itself.
     static func wrote(_ file: URL, _ data: Data) {
         let name = file.lastPathComponent
-        guard
-            keeps(name),
-            file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL else { return }
+        guard keeps(name),
+              file.deletingLastPathComponent().standardizedFileURL == Store.folder.standardizedFileURL else {
+            return
+        }
         let latest = folder.appendingPathComponent("latest", isDirectory: true)
         lock.lock()
         defer { lock.unlock() }
@@ -399,21 +440,27 @@ enum Backups {
 
     /// A space's session file, its space deleted: moved here, or for good.
     static func setAside(_ file: URL, _ going: Going) {
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            return
+        }
         lock.lock()
         defer { lock.unlock() }
         let files = FileManager.default
         let into: URL
         switch going {
-        case .bySync: into = folder.appendingPathComponent("removed", isDirectory: true)
-        case .byYou: into = folder.appendingPathComponent("deleted", isDirectory: true)
+        case .bySync:
+            into = folder.appendingPathComponent("removed", isDirectory: true)
+        case .byYou:
+            into = folder.appendingPathComponent("deleted", isDirectory: true)
         case .forGood:
             try? files.removeItem(at: file)
             return
         }
         try? files.createDirectory(at: into, withIntermediateDirectories: true)
         let to = into.appendingPathComponent("\(stem(file.lastPathComponent)).\(stamp()).json")
-        if (try? files.moveItem(at: file, to: to)) == nil { try? files.removeItem(at: file) }
+        if (try? files.moveItem(at: file, to: to)) == nil {
+            try? files.removeItem(at: file)
+        }
         trim(into)
         expire()
     }
@@ -427,8 +474,7 @@ enum Backups {
         // And the files set aside for not reading (Store.quarantine): they
         // hold the same rows.
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-            where unreadable(name) != nil || stray(name)
-        {
+            where unreadable(name) != nil || stray(name) {
             try? FileManager.default.removeItem(at: Store.file(name))
         }
     }
@@ -439,11 +485,12 @@ enum Backups {
     // write of this one fills its own in well under that, and losing it
     // would lose the write.
     private static func stray(_ name: String) -> Bool {
-        guard
-            name.hasSuffix(".writing"),
-            let changed = (try? FileManager.default
-                .attributesOfItem(atPath: Store.file(name).path))?[.modificationDate] as? Date
-        else { return false }
+        guard name.hasSuffix(".writing"),
+              let changed = (try? FileManager.default
+                  .attributesOfItem(atPath: Store.file(name).path))?[.modificationDate] as? Date
+        else {
+            return false
+        }
         return changed < Date().addingTimeInterval(-60)
     }
 
@@ -477,8 +524,12 @@ enum Backups {
         try? files.createDirectory(at: folder, withIntermediateDirectories: true)
         let prefix = stem(fileName) + "."
         let copy = folder.appendingPathComponent(prefix + stamp() + ".json")
-        guard (try? data.write(to: copy, options: .atomic)) != nil else { return nil }
-        for old in bookmarkCopies(prefix).dropFirst(bookmarkCopies) { try? files.removeItem(at: old) }
+        guard (try? data.write(to: copy, options: .atomic)) != nil else {
+            return nil
+        }
+        for old in bookmarkCopies(prefix).dropFirst(bookmarkCopies) {
+            try? files.removeItem(at: old)
+        }
         return copy
     }
 
@@ -493,7 +544,9 @@ enum Backups {
     static func forgetBookmarks(of fileName: String) {
         lock.lock()
         defer { lock.unlock() }
-        for copy in bookmarkCopies(stem(fileName) + ".") { try? FileManager.default.removeItem(at: copy) }
+        for copy in bookmarkCopies(stem(fileName) + ".") {
+            try? FileManager.default.removeItem(at: copy)
+        }
     }
 
     private static func bookmarkCopies(_ prefix: String) -> [URL] {
@@ -504,7 +557,9 @@ enum Backups {
 
     /// The kept file's name a file set aside for not reading was, or nil.
     private static func unreadable(_ name: String) -> String? {
-        guard let range = name.range(of: ".unreadable-") else { return nil }
+        guard let range = name.range(of: ".unreadable-") else {
+            return nil
+        }
         let was = String(name[..<range.lowerBound]) + ".json"
         return keeps(was) ? was : nil
     }
@@ -518,17 +573,24 @@ enum Backups {
         let ids = spaces.map(\.uuidString)
         let shared = ["spaces", "pins", "pin-folders", "windows", "profiles"]
         let files = FileManager.default
-        guard let walk = files.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else { return }
+        guard let walk = files.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else {
+            return
+        }
         for case let url as URL in walk {
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else { continue }
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true else {
+                continue
+            }
             let name = url.lastPathComponent
             let base = name.split(separator: ".").first.map(String.init) ?? name
-            if ids.contains(where: name.contains) || shared.contains(base) { try? files.removeItem(at: url) }
+            if ids.contains(where: name.contains) || shared.contains(base) {
+                try? files.removeItem(at: url)
+            }
         }
         for name in (try? files.contentsOfDirectory(atPath: Store.folder.path)) ?? [] {
-            guard
-                let was = unreadable(name),
-                ids.contains(where: was.contains) || shared.contains(stem(was)) else { continue }
+            guard let was = unreadable(name),
+                  ids.contains(where: was.contains) || shared.contains(stem(was)) else {
+                continue
+            }
             try? files.removeItem(at: Store.file(name))
         }
     }
@@ -537,8 +599,7 @@ enum Backups {
     static func expire(now: Date = Date()) {
         let deleted = folder.appendingPathComponent("deleted", isDirectory: true)
         for url in (try? FileManager.default.contentsOfDirectory(at: deleted, includingPropertiesForKeys: nil)) ?? []
-            where now.timeIntervalSince(modified(url)) > deletedFor
-        {
+            where now.timeIntervalSince(modified(url)) > deletedFor {
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -578,14 +639,18 @@ enum Backups {
 
     private static func prune() {
         let all = dayFolders()
-        for old in all.dropLast(days) { try? FileManager.default.removeItem(at: old) }
+        for old in all.dropLast(days) {
+            try? FileManager.default.removeItem(at: old)
+        }
         expire()
     }
 
     private static func trim(_ folder: URL) {
         let all = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
             .sorted { modified($0) > modified($1) }
-        for old in all.dropFirst(most) { try? FileManager.default.removeItem(at: old) }
+        for old in all.dropFirst(most) {
+            try? FileManager.default.removeItem(at: old)
+        }
     }
 
     private static func modified(_ url: URL) -> Date {
@@ -593,10 +658,8 @@ enum Backups {
         // stamp, and a day's by the start of its day, as it holds what the
         // file was before that day's first write.
         let name = url.lastPathComponent
-        if
-            let dot = name.dropLast(5).lastIndex(of: "."),
-            let stamp = Double(name[name.index(after: dot)...].dropLast(5))
-        {
+        if let dot = name.dropLast(5).lastIndex(of: "."),
+           let stamp = Double(name[name.index(after: dot)...].dropLast(5)) {
             return Date(timeIntervalSince1970: stamp / 1000)
         }
         let day = url.deletingLastPathComponent().lastPathComponent
@@ -621,9 +684,13 @@ enum Backups {
     }
 
     /// Milliseconds: two copies of one file in a second each keep a name.
-    private static func stamp() -> String { String(Int(Date().timeIntervalSince1970 * 1000)) }
+    private static func stamp() -> String {
+        String(Int(Date().timeIntervalSince1970 * 1000))
+    }
 
-    private static func today() -> String { day(of: Date()) }
+    private static func today() -> String {
+        day(of: Date())
+    }
 
     /// A day folder's name: 2026-11-30.
     static func day(of date: Date, calendar: Calendar = .current) -> String {
@@ -646,13 +713,13 @@ extension Store {
 
     /// The old bundle's defaults, read once and written under the new one.
     private static func carryOver(into fresh: UserDefaults) {
-        guard
-            !fresh.bool(forKey: "carried"),
-            let old = UserDefaults(suiteName: "com.driceroland.officebrowser")
-        else { return }
+        guard !fresh.bool(forKey: "carried"),
+              let old = UserDefaults(suiteName: "com.driceroland.officebrowser")
+        else {
+            return
+        }
         for (key, value) in old.dictionaryRepresentation()
-            where fresh.object(forKey: key) == nil && !key.hasPrefix("NS") && !key.hasPrefix("Apple")
-        {
+            where fresh.object(forKey: key) == nil && !key.hasPrefix("NS") && !key.hasPrefix("Apple") {
             fresh.set(value, forKey: key)
         }
         // The window comes back where it was, under its new name.
@@ -694,7 +761,9 @@ enum Disk {
             return newest[file] == turn
         }
         let put: @Sendable () -> Void = {
-            guard current(), let data = encode() else { return }
+            guard current(), let data = encode() else {
+                return
+            }
             // Written beside it with no lock held, and only put in its place
             // under the lock: held for the whole write, a write at once on the
             // main thread waited for whatever was being written in the
@@ -702,7 +771,9 @@ enum Disk {
             let folder = file.deletingLastPathComponent()
             let aside = folder.appendingPathComponent(".\(file.lastPathComponent).\(turn).writing")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard (try? data.write(to: aside)) != nil else { return }
+            guard (try? data.write(to: aside)) != nil else {
+                return
+            }
             // What it replaces, kept first (idea 1458).
             Backups.before(replacing: file, with: data.count)
             lock.lock()
@@ -715,7 +786,11 @@ enum Disk {
             }
             try? FileManager.default.removeItem(at: aside)
         }
-        if now { put() } else { queue.async(execute: put) }
+        if now {
+            put()
+        } else {
+            queue.async(execute: put)
+        }
     }
 
     /// The file gone, after any write of it already asked for — and none
@@ -729,7 +804,9 @@ enum Disk {
         queue.async {
             lock.lock()
             defer { lock.unlock() }
-            guard newest[file] == turn else { return }
+            guard newest[file] == turn else {
+                return
+            }
             try? FileManager.default.removeItem(at: file)
         }
     }

@@ -273,7 +273,9 @@ final class SplitManyTests: XCTestCase {
     func testFourPickedGoSideBySide() throws {
         try withBrowser { browser, t in
             browser.select(t[0])
-            for tab in t[1...3] { browser.extendTabSelection(to: tab, modifiers: .command) }
+            for tab in t[1...3] {
+                browser.extendTabSelection(to: tab, modifiers: .command)
+            }
             XCTAssertEqual(browser.pickedSplit?.count, 4)
             XCTAssertNil(browser.pickedPair, "more than a pair")
             browser.pairPickedTabs()
@@ -306,7 +308,9 @@ final class SplitManyTests: XCTestCase {
         prefs.usesTabGroups = false
         prefs.splitView = true
         for number in 1...5 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "http://127.0.0.1:9/\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

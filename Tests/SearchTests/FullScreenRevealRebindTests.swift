@@ -6,7 +6,8 @@ import XCTest
 /// whichever browser a trade puts in it.
 @MainActor
 final class FullScreenRevealRebindTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 

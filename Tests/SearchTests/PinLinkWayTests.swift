@@ -68,7 +68,9 @@ final class PinLinkWayTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let savedPeek = browser.prefs.pinsPeek, savedTabs = browser.prefs.pinLinksOpenTabs
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.prefs.pinsPeek = savedPeek
             browser.prefs.pinLinksOpenTabs = savedTabs
             browser.closeAll()

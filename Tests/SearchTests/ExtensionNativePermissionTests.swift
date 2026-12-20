@@ -32,8 +32,12 @@ final class ExtensionNativePermissionTests: XCTestCase {
             "version": "1",
             "background": ["service_worker": "bg.js"],
         ]
-        if !permissions.isEmpty { manifest["permissions"] = permissions }
-        if !optional.isEmpty { manifest["optional_permissions"] = optional }
+        if !permissions.isEmpty {
+            manifest["permissions"] = permissions
+        }
+        if !optional.isEmpty {
+            manifest["optional_permissions"] = optional
+        }
         try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appendingPathComponent("manifest.json"))
         try Data("// nothing\n".utf8).write(to: folder.appendingPathComponent("bg.js"))
 

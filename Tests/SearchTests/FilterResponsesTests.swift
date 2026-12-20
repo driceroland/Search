@@ -95,7 +95,9 @@ final class FilterResponsesTests: XCTestCase {
         }
         let web = WKWebView(frame: .zero, configuration: config)
         web.loadHTMLString("<title>Local</title>", baseURL: URL(string: "https://sub.alpha.example/"))
-        for _ in 0..<250 where web.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<250 where web.isLoading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         let values = try await web.callAsyncJavaScript("""
         const results = [];
         for (const method of ['GET', 'POST', 'HEAD', 'PUT', 'DELETE']) {
@@ -245,7 +247,9 @@ final class FilterResponsesTests: XCTestCase {
         XCTAssertEqual(preparations, 0, "Expected the cached list")
         XCTAssertNotNil(restoredShield.responseScript(for: site, in: web))
         restored.save("||alpha.example/events/")
-        for _ in 0..<500 where restored.ruleCount != 1 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where restored.ruleCount != 1 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertEqual(preparations, 1)
         XCTAssertNil(restoredShield.responseScript(for: site, in: web))
         restored.setEnabled(false)

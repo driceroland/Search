@@ -26,7 +26,9 @@ final class LinkChooserTests: XCTestCase {
             }
     }
 
-    private func url(_ text: String) -> URL { URL(string: text)! }
+    private func url(_ text: String) -> URL {
+        URL(string: text)!
+    }
 
     func testRowsFollowProfileOrderAndNumberTen() {
         let byProfile = [
@@ -98,7 +100,9 @@ final class LinkChooserTests: XCTestCase {
         )
 
         var many: [LinkChooser.Choice] = []
-        for index in 0...200 { many = LinkChooser.remembered(many, site: "site\(index).com", space: first) }
+        for index in 0...200 {
+            many = LinkChooser.remembered(many, site: "site\(index).com", space: first)
+        }
         XCTAssertEqual(many.count, 200)
         XCTAssertEqual(many.first?.site, "site200.com")
         XCTAssertEqual(many.last?.site, "site1.com")

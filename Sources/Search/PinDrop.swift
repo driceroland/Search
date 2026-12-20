@@ -45,10 +45,16 @@ enum PinDrop {
     /// then the pinned rows, then the tabs. Beside the column, none.
     /// `gridBottom` nil: no grid drawn, and its block is above the page.
     static func zone(_ point: CGPoint, width: CGFloat, gridBottom: CGFloat?, listed: CGRect?) -> Zone {
-        guard point.x >= -sideSlack, point.x <= width + sideSlack else { return .none }
+        guard point.x >= -sideSlack, point.x <= width + sideSlack else {
+            return .none
+        }
         let edge = gridBottom.map { $0 + gridSlack } ?? 0
-        if point.y < edge { return .squares }
-        if let listed, listed.height > 0, point.y < listed.maxY + 1 { return .listed }
+        if point.y < edge {
+            return .squares
+        }
+        if let listed, listed.height > 0, point.y < listed.maxY + 1 {
+            return .listed
+        }
         return .loose
     }
 
@@ -56,7 +62,9 @@ enum PinDrop {
     /// room for one more: the nearest of `cells`, laid out for that many.
     /// The place opened is one of them, so the hand over it keeps it.
     static func gridSlot(_ point: CGPoint, cells: [CGRect]) -> Int {
-        func distance(_ cell: CGRect) -> CGFloat { hypot(cell.midX - point.x, cell.midY - point.y) }
+        func distance(_ cell: CGRect) -> CGFloat {
+            hypot(cell.midX - point.x, cell.midY - point.y)
+        }
         return cells.indices.min { distance(cells[$0]) < distance(cells[$1]) } ?? 0
     }
 
@@ -84,10 +92,14 @@ enum PinDrop {
         var top: CGFloat = 0
         for (index, height) in heights.enumerated() {
             if let ghost, ghost.at == index {
-                if y < top + ghost.height { return index }
+                if y < top + ghost.height {
+                    return index
+                }
                 top += ghost.height + gap
             }
-            if y < top + height / 2 { return index }
+            if y < top + height / 2 {
+                return index
+            }
             top += height + gap
         }
         return heights.count
@@ -112,7 +124,9 @@ struct PinGhost: View {
     let width: CGFloat
     let height: CGFloat
 
-    private var scale: CGFloat { min(width, height) }
+    private var scale: CGFloat {
+        min(width, height)
+    }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: scale * corner, style: .continuous)

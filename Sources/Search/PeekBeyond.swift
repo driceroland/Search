@@ -39,7 +39,9 @@ extension Browser {
     /// The page `step`'s way past this window's spaces (-1 before the
     /// first, 1 after the last), when another profile's space is there.
     func beyondPage(_ step: Int) -> BeyondPage? {
-        guard let page = beyond[step], page.space.id == spaceBeyond(step) else { return nil }
+        guard let page = beyond[step], page.space.id == spaceBeyond(step) else {
+            return nil
+        }
         return page
     }
 
@@ -51,20 +53,22 @@ extension Browser {
     /// were smooth. Nothing is made for a stroke from a space in the middle.
     /// OneWindowSwipeTests holds this.
     func makeBeyond() {
-        guard
-            merges,
-            showsSpaces,
-            !retired,
-            let at = spaces.firstIndex(where: { $0.id == spaceID }) else { return }
+        guard merges,
+              showsSpaces,
+              !retired,
+              let at = spaces.firstIndex(where: { $0.id == spaceID }) else {
+            return
+        }
         for step in [-1, 1] where step < 0 ? at == 0 : at == spaces.count - 1 {
             // A window of that profile already, merged or standing on its
             // own: nothing made, and one on its own joins only on a switch
             // (Browsers.sibling), never for a stroke that may not get there.
-            guard
-                let profile = profileBeyond(step),
-                !Browsers.all
-                    .contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
-                let space = spaceBeyond(step) else { continue }
+            guard let profile = profileBeyond(step),
+                  !Browsers.all
+                      .contains(where: { $0.profileID == profile && $0.regularWindow && ($0.isOpen || $0.tucked) }),
+                  let space = spaceBeyond(step) else {
+                continue
+            }
             // Made at this window's frame (Browsers.sibling); its first
             // layout now too, at the size it will come in at.
             Browsers.sibling(of: self, in: profile, at: space).window?.contentView?.layoutSubtreeIfNeeded()
@@ -79,12 +83,18 @@ extension Browser {
         // Not drawn (drawsBeyond): past the last space the stroke shows
         // nothing, as before #2171, and letting go slides the column out and
         // glides that profile's tabs in (#2026).
-        guard Browser.drawsBeyond else { return }
+        guard Browser.drawsBeyond else {
+            return
+        }
         var found: [Int: BeyondPage] = [:]
         for step in [-1, 1] {
-            guard let profile = profileBeyond(step) else { continue }
+            guard let profile = profileBeyond(step) else {
+                continue
+            }
             let theirs = Spaces.read(profile: profile)
-            guard let space = step > 0 ? theirs.first : theirs.last else { continue }
+            guard let space = step > 0 ? theirs.first : theirs.last else {
+                continue
+            }
             if let window = OneWindow.siblings(of: self).first(where: { $0.profileID == profile }) {
                 let row = window.spaceID == space.id
                     ? Parked(
@@ -112,7 +122,9 @@ extension Browser {
         }
         let changed = [-1, 1].contains { (beyond[$0]?.drawn ?? []) != (found[$0]?.drawn ?? []) }
         beyond = found
-        if changed { mapDrawn.value += 1 }
+        if changed {
+            mapDrawn.value += 1
+        }
     }
 
     /// A space's row as its file left it, for drawing alone: its pins as
@@ -131,23 +143,31 @@ extension Browser {
             let entry = at.map { saved.tabs[$0] }
             let home = URL(string: def.home)
             let url = prefs.pinsGoHome ? home : entry.flatMap { URL(string: $0.url) } ?? home
-            guard let url else { continue }
+            guard let url else {
+                continue
+            }
             let tab = Tab(drawing: ())
             tab.restore(url: url, title: entry?.title ?? def.title, name: def.name)
             tab.pinID = def.id
             tab.everywhere = sharedIDs.contains(def.id)
             tab.pin = def.letter
-            if def.titled == true { tab.pinTitle = def.title }
+            if def.titled == true {
+                tab.pinTitle = def.title
+            }
             tab.listed = def.listed == true
             tab.pinFolder = def.folder
             tab.home = home
-            if let at { bySaved[at] = tab }
+            if let at {
+                bySaved[at] = tab
+            }
             pins.append(tab)
         }
         let groups = saved.groups ?? []
         var loose: [Tab] = []
         for (at, entry) in saved.tabs.enumerated() where entry.pin == nil {
-            guard let url = URL(string: entry.url), entry.url != "about:blank" else { continue }
+            guard let url = URL(string: entry.url), entry.url != "about:blank" else {
+                continue
+            }
             let tab = Tab(drawing: ())
             tab.restore(url: url, title: entry.title, name: entry.name)
             tab.groupID = groups.contains { $0.id == entry.groupID } ? entry.groupID : nil
@@ -160,17 +180,20 @@ extension Browser {
         var taken = Set<Tab.ID>()
         for pair in saved.splits {
             let members = pair.tabs.compactMap { bySaved[$0] }
-            guard
-                members.count == pair.tabs.count,
-                members.count <= TabSplit.most,
-                !members.contains(where: { taken.contains($0.id) }) else { continue }
+            guard members.count == pair.tabs.count,
+                  members.count <= TabSplit.most,
+                  !members.contains(where: { taken.contains($0.id) }) else {
+                continue
+            }
             let split = TabSplit(
                 tabs: members.map(\.id),
                 axis: pair.axis,
                 sizes: pair.sizes,
                 focused: pair.focused.flatMap { bySaved[$0]?.id }
             )
-            guard Browser.holds(split, in: row) else { continue }
+            guard Browser.holds(split, in: row) else {
+                continue
+            }
             splits.append(split)
             taken.formUnion(split.tabs)
         }

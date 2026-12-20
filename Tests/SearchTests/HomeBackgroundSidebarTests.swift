@@ -23,7 +23,9 @@ final class HomeBackgroundSidebarTests: XCTestCase {
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
         restorePrefs?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         browsers.removeAll()
         try await super.tearDown()
     }
@@ -122,8 +124,11 @@ final class HomeBackgroundSidebarTests: XCTestCase {
                 prefs.splitView
             ) = previous
             for (key, value) in savedObjects {
-                if let value { Store.settings.set(value, forKey: key) }
-                else { Store.settings.removeObject(forKey: key) }
+                if let value {
+                    Store.settings.set(value, forKey: key)
+                } else {
+                    Store.settings.removeObject(forKey: key)
+                }
             }
         }
         prefs.homeTheme = .off

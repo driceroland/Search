@@ -215,8 +215,7 @@ final class ShortcutTests: XCTestCase {
             browser.closeAll()
         }
         for _ in 0..<100
-            where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading
-        {
+            where ContentView.keyHooks[ObjectIdentifier(browser)] == nil || web.title != "Key test" || web.isLoading {
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(ContentView.keyHooks[ObjectIdentifier(browser)])
@@ -263,7 +262,9 @@ final class ShortcutTests: XCTestCase {
         """)
         web.keyDown(with: try closeKey())
         for _ in 0..<100 {
-            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
+            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true {
+                break
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         try await Task.sleep(for: .milliseconds(50))
@@ -286,7 +287,9 @@ final class ShortcutTests: XCTestCase {
         web.keyDown(with: focus)
         web.keyDown(with: try closeKey())
         for _ in 0..<100 {
-            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true { break }
+            if try await web.evaluateJavaScript("window.seen.includes('d')") as? Bool == true {
+                break
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         let fieldKeys = try await web.evaluateJavaScript("window.seen") as? [String]
@@ -299,7 +302,9 @@ final class ShortcutTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertTrue(browser.active === tab)
         web.keyDown(with: try closeKey())
-        for _ in 0..<100 where browser.active === tab { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<100 where browser.active === tab {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertFalse(browser.tabs.contains { $0 === tab })
     }
 
@@ -548,7 +553,9 @@ final class ShortcutTests: XCTestCase {
         var hook: ((NSEvent) -> NSEvent?)?
         for _ in 0..<50 {
             hook = ContentView.keyHooks[ObjectIdentifier(browser)]
-            if hook != nil { break }
+            if hook != nil {
+                break
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(hook)
@@ -615,7 +622,9 @@ final class ShortcutTests: XCTestCase {
         var hook: ((NSEvent) -> NSEvent?)?
         for _ in 0..<50 {
             hook = ContentView.keyHooks[ObjectIdentifier(browser)]
-            if hook != nil { break }
+            if hook != nil {
+                break
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         let take = try XCTUnwrap(hook)
@@ -641,7 +650,9 @@ final class ShortcutTests: XCTestCase {
         var start: Int?
         for _ in 0..<50 {
             start = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
-            if start == 0 { break }
+            if start == 0 {
+                break
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(start, 0)
@@ -650,7 +661,9 @@ final class ShortcutTests: XCTestCase {
         var end: Int?
         for _ in 0..<50 {
             end = try await web.evaluateJavaScript("document.getElementById('i').selectionStart") as? Int
-            if end == 11 { break }
+            if end == 11 {
+                break
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(end, 11)
@@ -722,17 +735,26 @@ final class ShortcutTests: XCTestCase {
         var pastes = 0
         var plainPastes = 0
 
-        override func paste(_ sender: Any?) { pastes += 1 }
-        override func pasteAsPlainText(_ sender: Any?) { plainPastes += 1 }
+        override func paste(_ sender: Any?) {
+            pastes += 1
+        }
+        override func pasteAsPlainText(_ sender: Any?) {
+            plainPastes += 1
+        }
     }
 
     private func arrow(_ code: UInt16, in window: NSWindow) throws -> NSEvent {
         let scalar: Int = switch code {
-        case 123: NSLeftArrowFunctionKey
-        case 124: NSRightArrowFunctionKey
-        case 125: NSDownArrowFunctionKey
-        case 126: NSUpArrowFunctionKey
-        default: NSLeftArrowFunctionKey
+        case 123:
+            NSLeftArrowFunctionKey
+        case 124:
+            NSRightArrowFunctionKey
+        case 125:
+            NSDownArrowFunctionKey
+        case 126:
+            NSUpArrowFunctionKey
+        default:
+            NSLeftArrowFunctionKey
         }
         let ch = String(UnicodeScalar(scalar)!)
         return try XCTUnwrap(NSEvent.keyEvent(
@@ -877,10 +899,22 @@ private final class LinkAction: WKNavigationAction {
         super.init()
     }
 
-    override var request: URLRequest { URLRequest(url: url) }
-    override var navigationType: WKNavigationType { kind }
-    override var modifierFlags: NSEvent.ModifierFlags { flags }
-    override var buttonNumber: Int { 1 }
-    override var targetFrame: WKFrameInfo? { nil }
-    override var shouldPerformDownload: Bool { download }
+    override var request: URLRequest {
+        URLRequest(url: url)
+    }
+    override var navigationType: WKNavigationType {
+        kind
+    }
+    override var modifierFlags: NSEvent.ModifierFlags {
+        flags
+    }
+    override var buttonNumber: Int {
+        1
+    }
+    override var targetFrame: WKFrameInfo? {
+        nil
+    }
+    override var shouldPerformDownload: Bool {
+        download
+    }
 }

@@ -24,7 +24,11 @@ final class SettingsFindTimingTests: XCTestCase {
         let keys = typing.flatMap { word in (1...word.count).map { String(word.prefix($0)) } }
         _ = SettingsIndex.find("warm")
         let start = CFAbsoluteTimeGetCurrent()
-        for _ in 0..<5 { for typed in keys { _ = SettingsIndex.find(typed) } }
+        for _ in 0..<5 {
+            for typed in keys {
+                _ = SettingsIndex.find(typed)
+            }
+        }
         let each = (CFAbsoluteTimeGetCurrent() - start) * 1000 / Double(keys.count * 5)
         // Building every row's words again took ~4 ms a key; a frame is 8–16.
         XCTAssertLessThan(each, 1, "ms per key")

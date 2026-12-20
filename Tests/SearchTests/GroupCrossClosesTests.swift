@@ -17,12 +17,15 @@ final class GroupCrossClosesTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.usesTabGroups = saved
         }
         browser.prefs.usesTabGroups = true
         for number in 1...3 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(number)")!, title: "Tab \(number)")
         }
         let group = TabGroup(id: UUID(), name: "Work", collapsed: false)

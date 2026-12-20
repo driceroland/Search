@@ -18,17 +18,23 @@ enum ClosedWindows {
         var record: WindowRecord
     }
 
-    private static var file: URL { Store.file("closed-windows.json") }
+    private static var file: URL {
+        Store.file("closed-windows.json")
+    }
     /// Old entries fall off the end rather than growing the file forever.
     private static let cap = 25
 
     /// Called where a window actually goes for good (see Browsers.retire).
     static func remember(_ record: WindowRecord, profileID: UUID) {
         let tabCount = record.rows.values.reduce(0) { $0 + $1.tabs.count }
-        guard tabCount > 0 else { return }
+        guard tabCount > 0 else {
+            return
+        }
         var entries = all()
         entries.append(Entry(id: record.id, profileID: profileID, closedAt: Date(), tabCount: tabCount, record: record))
-        if entries.count > cap { entries.removeFirst(entries.count - cap) }
+        if entries.count > cap {
+            entries.removeFirst(entries.count - cap)
+        }
         write(entries)
     }
 
@@ -42,7 +48,9 @@ enum ClosedWindows {
     /// otherwise both offer the same window back.
     @MainActor
     static func restore(_ id: UUID) {
-        guard let entry = take(id) else { return }
+        guard let entry = take(id) else {
+            return
+        }
         let browser = Browser(record: entry.record)
         Browsers.open(browser, frame: entry.record.rect)
     }
@@ -53,7 +61,9 @@ enum ClosedWindows {
     @discardableResult
     static func take(_ id: UUID) -> Entry? {
         var entries = all()
-        guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+        guard let index = entries.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
         let entry = entries.remove(at: index)
         write(entries)
         return entry
@@ -78,15 +88,21 @@ enum ClosedWindows {
     private static var cache: (file: URL, entries: [Entry])?
 
     private static func all() -> [Entry] {
-        if let cache, cache.file == file { return cache.entries }
+        if let cache, cache.file == file {
+            return cache.entries
+        }
         let entries = read()
         cache = (file, entries)
         return entries
     }
 
     private static func read() -> [Entry] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
-        if let entries = try? JSONDecoder().decode([Entry].self, from: data) { return entries }
+        guard let data = try? Data(contentsOf: file) else {
+            return []
+        }
+        if let entries = try? JSONDecoder().decode([Entry].self, from: data) {
+            return entries
+        }
         // A file that's there but won't decode isn't the same as no file:
         // set aside, and the newest readable copy brought back in its place
         // (see Session.readIfPresent, the same reasoning).

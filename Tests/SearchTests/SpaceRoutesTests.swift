@@ -13,9 +13,13 @@ final class SpaceRoutesTests: XCTestCase {
 
     private let work = Space(id: UUID(), name: "Work", colour: 0)
     private let home = Space(id: UUID(), name: "Home", colour: 0)
-    private var spaces: [UUID: Space] { [work.id: work, home.id: home] }
+    private var spaces: [UUID: Space] {
+        [work.id: work, home.id: home]
+    }
 
-    private func url(_ text: String) -> URL { URL(string: text)! }
+    private func url(_ text: String) -> URL {
+        URL(string: text)!
+    }
 
     func testSitesAsTyped() {
         XCTAssertEqual(SpaceRoutes.site("notion.so"), "notion.so")
@@ -99,7 +103,11 @@ final class SpaceRoutesTests: XCTestCase {
     func testOffByDefaultFindableAndKeptBetweenRuns() {
         let keys = [SpaceRoutes.key, SpaceRoutes.rulesKey, SpaceRoutes.otherKey]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
+        }
         keys.forEach(Store.settings.removeObject(forKey:))
         let prefs = Preferences()
         XCTAssertFalse(prefs.sendsLinksToSpaces)

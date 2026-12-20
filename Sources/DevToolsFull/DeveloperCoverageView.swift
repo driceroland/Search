@@ -96,7 +96,9 @@ struct DeveloperCoverageView: View {
                 .developerToolsField()
                 .frame(maxWidth: 260)
             Spacer(minLength: 0)
-            if coverage.starting { ProgressView().controlSize(.mini) }
+            if coverage.starting {
+                ProgressView().controlSize(.mini)
+            }
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
         .frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -199,10 +201,8 @@ struct DeveloperCoverageView: View {
     /// Double-click: the file in Sources, as Chrome opens it.
     private func open(_ entry: DeveloperCoverageMath.Entry) {
         session.select(.sources)
-        if
-            let resource = (session.resources + session.contentScripts)
-                .first(where: { DeveloperDebugger.sameScript($0.url, entry.url) })
-        {
+        if let resource = (session.resources + session.contentScripts)
+            .first(where: { DeveloperDebugger.sameScript($0.url, entry.url) }) {
             session.openSource(resource)
         }
     }

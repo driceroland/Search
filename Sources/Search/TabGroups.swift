@@ -34,7 +34,9 @@ struct GroupDropFrames: PreferenceKey {
             let members = frames.values.filter { $0.group == group.id && $0.tab != nil && $0.tab != source }
                 .sorted { vertical ? $0.rect.minY < $1.rect.minY : $0.rect.minX < $1.rect.minX }
             let extent = members.reduce(heading ?? .null) { $0.union($1.rect) }
-            guard extent.contains(point) else { continue }
+            guard extent.contains(point) else {
+                continue
+            }
             if heading?.contains(point) == true || group.collapsed || members.isEmpty {
                 return GroupDropTarget(group: group.id)
             }
@@ -76,17 +78,22 @@ extension GroupDropFrames {
         source: UUID,
         vertical: Bool
     ) -> LooseDrop? {
-        guard frames[source]?.tab == source else { return nil }
+        guard frames[source]?.tab == source else {
+            return nil
+        }
         let drawn = frames.values.map(\.rect) + Array(loose.values)
         let row = drawn.reduce(CGRect.null) { $0.union($1) }
-        guard
-            !row.isNull,
-            vertical ? (row.minX...row.maxX).contains(point.x) : (row.minY...row.maxY).contains(point.y)
-        else { return nil }
+        guard !row.isNull,
+              vertical ? (row.minX...row.maxX).contains(point.x) : (row.minY...row.maxY).contains(point.y)
+        else {
+            return nil
+        }
         let position = vertical ? point.y : point.x
         for group in groups {
             let run = frames.values.filter { $0.group == group.id }.reduce(CGRect.null) { $0.union($1.rect) }
-            if !run.isNull, (vertical ? run.minY...run.maxY : run.minX...run.maxX).contains(position) { return nil }
+            if !run.isNull, (vertical ? run.minY...run.maxY : run.minX...run.maxX).contains(position) {
+                return nil
+            }
         }
         let next = loose.filter { position < (vertical ? $0.value.midY : $0.value.midX) }
             .min { vertical ? $0.value.minY < $1.value.minY : $0.value.minX < $1.value.minX }
@@ -114,17 +121,25 @@ struct GroupHeading: View {
     /// in the column, or a second field takes the keys (see SideRow's editing).
     @Environment(\.inSpaceMap) private var inMap
 
-    private var editing: Bool { !inMap && browser.editingGroupID == group.id }
+    private var editing: Bool {
+        !inMap && browser.editingGroupID == group.id
+    }
 
     /// A look inside, folded, when it is asked for (FolderPeek.swift); not in the map.
-    private var measured: Bool { !inMap && browser.prefs.pinFolderPeek }
-    private var peeks: Bool { measured && !FolderPeek.listed(group.id, in: browser).isEmpty }
+    private var measured: Bool {
+        !inMap && browser.prefs.pinFolderPeek
+    }
+    private var peeks: Bool {
+        measured && !FolderPeek.listed(group.id, in: browser).isEmpty
+    }
     @State private var spot = FolderPeek.Spot()
 
     /// Soft grey by default; full ink with Settings › Appearance › Tabs ›
     /// High contrast text, as a tab's title is.
     private func titleColour(hovering: Bool) -> Color {
-        if browser.prefs.highContrastText { return Palette.ink }
+        if browser.prefs.highContrastText {
+            return Palette.ink
+        }
         return hovering ? Palette.ink.opacity(0.7) : Palette.muted
     }
 
@@ -146,14 +161,20 @@ struct GroupHeading: View {
             text = known
         } else {
             text = ceil((name as NSString).size(withAttributes: [.font: font]).width)
-            if measured.count > 500 { measured.removeAll() }
+            if measured.count > 500 {
+                measured.removeAll()
+            }
             measured[name] = text
         }
         return text + 20 + (numbered ? 23 : 0) - testShortfall
     }
 
     var body: some View {
-        if compact { short } else { long }
+        if compact {
+            short
+        } else {
+            long
+        }
     }
 
     /// The column of icons' heading: the letter, a fold mark beside it.
@@ -177,15 +198,29 @@ struct GroupHeading: View {
         .modifier(GroupHeadingShared(browser: browser, group: group, dragSpace: dragSpace, dropping: $dropping))
         .onHover {
             hovering = $0
-            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+            if measured {
+                FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser)
+            }
         }
-        .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
+        .background {
+            if measured {
+                FolderPeek.Holder(spot: spot)
+            }
+        }
+        .onDisappear {
+            if measured {
+                FolderPeek.gone(group.id, from: browser)
+            }
+        }
         .help(peeks ? "" : group.collapsed ? "\(group.name) — folded" : group.name)
         .accessibilityLabel(group.name)
         // Rename Group: no room for the name here, so it is typed beside.
         .popover(
-            isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingGroupID = nil } }),
+            isPresented: Binding(get: { editing }, set: {
+                if !$0 {
+                    browser.editingGroupID = nil
+                }
+            }),
             hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing
         ) {
             TextField("Group name", text: $draft)
@@ -219,7 +254,9 @@ struct GroupHeading: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            if !horizontal { Spacer(minLength: 0) }
+            if !horizontal {
+                Spacer(minLength: 0)
+            }
             if !editing, group.collapsed {
                 if let number = shortcutNumbers[group.id] {
                     TabShortcutNumber(number: number)
@@ -244,7 +281,11 @@ struct GroupHeading: View {
                 .fill(dropping ? greys.wash : (hovering ? greys.hover : .clear))
         )
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .onTapGesture { if !editing { browser.toggleTabGroup(group.id) } }
+        .onTapGesture {
+            if !editing {
+                browser.toggleTabGroup(group.id)
+            }
+        }
         .modifier(
             GroupHeadingShared(
                 browser: browser,
@@ -256,10 +297,20 @@ struct GroupHeading: View {
         )
         .onHover {
             hovering = $0
-            if measured { FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser) }
+            if measured {
+                FolderPeek.hover($0, folder: group.id, view: spot.view, in: browser)
+            }
         }
-        .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(group.id, from: browser) } }
+        .background {
+            if measured {
+                FolderPeek.Holder(spot: spot)
+            }
+        }
+        .onDisappear {
+            if measured {
+                FolderPeek.gone(group.id, from: browser)
+            }
+        }
         .onChange(of: editing) { _, now in
             if now {
                 draft = group.name
@@ -309,15 +360,17 @@ private struct GroupHeadingShared: ViewModifier {
             }
             .onDrop(of: [.text], isTargeted: $dropping) { providers in
                 guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) })
-                else { return false }
+                else {
+                    return false
+                }
                 _ = provider.loadObject(ofClass: String.self) { value, _ in
-                    guard let value else { return }
+                    guard let value else {
+                        return
+                    }
                     DispatchQueue.main.async {
-                        if
-                            value.hasPrefix("search-group:"),
-                            let id = UUID(uuidString: String(value.dropFirst("search-group:".count))),
-                            let index = browser.tabGroups.firstIndex(where: { $0.id == group.id })
-                        {
+                        if value.hasPrefix("search-group:"),
+                           let id = UUID(uuidString: String(value.dropFirst("search-group:".count))),
+                           let index = browser.tabGroups.firstIndex(where: { $0.id == group.id }) {
                             browser.moveTabGroup(id, to: index)
                         }
                     }

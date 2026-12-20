@@ -17,15 +17,21 @@ struct Keyword: Codable, Identifiable, Equatable {
 
     /// What a row calls this: the site's own name, stood in for by its host,
     /// the same way Engine.name(custom:) does for the one default engine.
-    var name: String { Engine.bareHost(of: template) ?? template }
+    var name: String {
+        Engine.bareHost(of: template) ?? template
+    }
 
     /// `typed` starts with this keyword, a space, and something after it —
     /// the words to search with. Nil if the keyword is unset, there's no
     /// space, the word before it doesn't match, or nothing follows.
     private func matches(_ typed: String) -> String? {
         let word = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !word.isEmpty, let space = typed.firstIndex(of: " ") else { return nil }
-        guard typed[..<space].caseInsensitiveCompare(word) == .orderedSame else { return nil }
+        guard !word.isEmpty, let space = typed.firstIndex(of: " ") else {
+            return nil
+        }
+        guard typed[..<space].caseInsensitiveCompare(word) == .orderedSame else {
+            return nil
+        }
         let rest = typed[typed.index(after: space)...].trimmingCharacters(in: .whitespacesAndNewlines)
         return rest.isEmpty ? nil : rest
     }
@@ -35,7 +41,9 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// address wouldn't be saved today is passed over rather than followed.
     static func match(_ typed: String, in keywords: [Keyword]) -> (Keyword, String)? {
         for keyword in keywords where accepts(keyword.template) {
-            if let rest = keyword.matches(typed) { return (keyword, rest) }
+            if let rest = keyword.matches(typed) {
+                return (keyword, rest)
+            }
         }
         return nil
     }
@@ -46,11 +54,12 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// decide where you end up rather than what you look for there.
     static func accepts(_ template: String) -> Bool {
         let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            Engine.accepts(trimmed),
-            trimmed.components(separatedBy: "%s").count == 2,
-            let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: mark))
-        else { return false }
+        guard Engine.accepts(trimmed),
+              trimmed.components(separatedBy: "%s").count == 2,
+              let parts = URLComponents(string: trimmed.replacingOccurrences(of: "%s", with: mark))
+        else {
+            return false
+        }
         return [parts.percentEncodedPath, parts.percentEncodedQuery, parts.percentEncodedFragment]
             .contains { $0?.contains(mark) == true }
     }
@@ -62,11 +71,12 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// https, as the address field takes a site typed without one (#1654).
     static func address(_ typed: String) -> String {
         let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            !trimmed.isEmpty,
-            !trimmed.contains("://"),
-            let first = trimmed.first,
-            first.isLetter || first.isNumber else { return trimmed }
+        guard !trimmed.isEmpty,
+              !trimmed.contains("://"),
+              let first = trimmed.first,
+              first.isLetter || first.isNumber else {
+            return trimmed
+        }
         return "https://" + trimmed
     }
 
@@ -74,8 +84,12 @@ struct Keyword: Codable, Identifiable, Equatable {
     /// a line Settings can show — or nil when they can.
     static func problem(word: String, template: String, among keywords: [Keyword]) -> String? {
         let word = word.trimmingCharacters(in: .whitespacesAndNewlines)
-        if word.isEmpty { return "A word to type first, like yt" }
-        if word.contains(where: \.isWhitespace) { return "One word, with no spaces in it" }
+        if word.isEmpty {
+            return "A word to type first, like yt"
+        }
+        if word.contains(where: \.isWhitespace) {
+            return "One word, with no spaces in it"
+        }
         if let taken = keywords.first(where: { $0.keyword.caseInsensitiveCompare(word) == .orderedSame }) {
             return "\(taken.keyword) already goes to \(taken.name)"
         }

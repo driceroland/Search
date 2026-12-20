@@ -20,12 +20,18 @@ enum DeveloperNetworkTypeColors {
             let second = chroma * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
             let parts: [Double]
             switch Int(sector) {
-            case 0: parts = [chroma, second, 0]
-            case 1: parts = [second, chroma, 0]
-            case 2: parts = [0, chroma, second]
-            case 3: parts = [0, second, chroma]
-            case 4: parts = [second, 0, chroma]
-            default: parts = [chroma, 0, second]
+            case 0:
+                parts = [chroma, second, 0]
+            case 1:
+                parts = [second, chroma, 0]
+            case 2:
+                parts = [0, chroma, second]
+            case 3:
+                parts = [0, second, chroma]
+            case 4:
+                parts = [second, 0, chroma]
+            default:
+                parts = [chroma, 0, second]
             }
             let match = lightness - chroma / 2
             return (parts[0] + match, parts[1] + match, parts[2] + match)
@@ -39,14 +45,22 @@ enum DeveloperNetworkTypeColors {
     /// white list.
     static func hsl(for kind: DeveloperRequestKind) -> HSL {
         switch kind {
-        case .document: HSL(hue: 215, saturation: 1, lightness: 0.8)
-        case .stylesheet: HSL(hue: 272, saturation: 0.64, lightness: 0.8)
-        case .script: HSL(hue: 31, saturation: 1, lightness: 0.8)
-        case .fetch: HSL(hue: 53, saturation: 1, lightness: 0.8)
-        case .image, .media: HSL(hue: 90, saturation: 0.5, lightness: 0.8)
-        case .font: HSL(hue: 8, saturation: 1, lightness: 0.8)
-        case .wasm: HSL(hue: 175, saturation: 0.5, lightness: 0.7)
-        case .manifest, .socket, .other: HSL(hue: 0, saturation: 0, lightness: 0.7)
+        case .document:
+            HSL(hue: 215, saturation: 1, lightness: 0.8)
+        case .stylesheet:
+            HSL(hue: 272, saturation: 0.64, lightness: 0.8)
+        case .script:
+            HSL(hue: 31, saturation: 1, lightness: 0.8)
+        case .fetch:
+            HSL(hue: 53, saturation: 1, lightness: 0.8)
+        case .image, .media:
+            HSL(hue: 90, saturation: 0.5, lightness: 0.8)
+        case .font:
+            HSL(hue: 8, saturation: 1, lightness: 0.8)
+        case .wasm:
+            HSL(hue: 175, saturation: 0.5, lightness: 0.7)
+        case .manifest, .socket, .other:
+            HSL(hue: 0, saturation: 0, lightness: 0.7)
         }
     }
 

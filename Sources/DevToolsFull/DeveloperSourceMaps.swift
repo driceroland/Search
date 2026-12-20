@@ -45,9 +45,12 @@ struct DeveloperSourceMap: Equatable {
 
         var errorDescription: String? {
             switch self {
-            case .notJSON: return "The source map isn’t JSON."
-            case .unsupportedVersion: return "Only version 3 source maps are supported."
-            case .badMappings: return "The source map’s mappings couldn’t be read."
+            case .notJSON:
+                return "The source map isn’t JSON."
+            case .unsupportedVersion:
+                return "Only version 3 source maps are supported."
+            case .badMappings:
+                return "The source map’s mappings couldn’t be read."
             }
         }
     }
@@ -67,14 +70,20 @@ struct DeveloperSourceMap: Equatable {
     /// its relative `sources` resolve against; else the compiled file's.
     init(text: String, mapURL: String?, scriptURL: String?) throws {
         // A map may start with Chrome's XSSI guard, )]}' on its own line.
-        guard let json = Self.json(text) else { throw ParseError.notJSON }
+        guard let json = Self.json(text) else {
+            throw ParseError.notJSON
+        }
         try self.init(json: json, base: mapURL ?? scriptURL)
     }
 
     static func json(_ text: String) -> [String: Any]? {
         var body = Substring(text)
-        if body.hasPrefix(")]}") { body = body.drop { $0 != "\n" } }
-        guard let data = body.data(using: .utf8) else { return nil }
+        if body.hasPrefix(")]}") {
+            body = body.drop { $0 != "\n" }
+        }
+        guard let data = body.data(using: .utf8) else {
+            return nil
+        }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
@@ -105,19 +114,27 @@ struct DeveloperSourceMap: Equatable {
         depth: Int,
         known: inout [String: Int]
     ) throws {
-        if let version = json["version"] as? Int, version != 3 { throw ParseError.unsupportedVersion }
+        if let version = json["version"] as? Int, version != 3 {
+            throw ParseError.unsupportedVersion
+        }
         if let sections = json["sections"] as? [[String: Any]] {
             // An index map: each section a map of its own, placed at an
             // offset in the compiled file. Sections by url are not fetched
             // (Chrome doesn't either).
-            guard depth < 4 else { return }
+            guard depth < 4 else {
+                return
+            }
             for section in sections {
-                guard let map = section["map"] as? [String: Any] else { continue }
+                guard let map = section["map"] as? [String: Any] else {
+                    continue
+                }
                 let offset = section["offset"] as? [String: Any] ?? [:]
                 let offsetLine = offset["line"] as? Int ?? 0, offsetColumn = offset["column"] as? Int ?? 0
                 // A position past 32 bits is no real file's, and adding one
                 // up could stop the app: the map is refused.
-                guard Self.fits(offsetLine), Self.fits(offsetColumn) else { throw ParseError.badMappings }
+                guard Self.fits(offsetLine), Self.fits(offsetColumn) else {
+                    throw ParseError.badMappings
+                }
                 try add(
                     map,
                     base: base,
@@ -138,7 +155,9 @@ struct DeveloperSourceMap: Equatable {
             let url = DeveloperSourceMapURL.source(item as? String ?? "", root: root, base: base)
             let text = content.indices.contains(index) ? content[index] as? String : nil
             if let existing = known[url] {
-                if sourcesContent[existing] == nil { sourcesContent[existing] = text }
+                if sourcesContent[existing] == nil {
+                    sourcesContent[existing] = text
+                }
                 indices.append(existing)
             } else {
                 known[url] = sources.count
@@ -151,22 +170,32 @@ struct DeveloperSourceMap: Equatable {
         // Chrome's older `x_google_ignoreList`), by index into `sources`.
         let ignoreList = (json["ignoreList"] ?? json["x_google_ignoreList"]) as? [Any] ?? []
         for item in ignoreList {
-            guard let index = (item as? NSNumber)?.intValue, indices.indices.contains(index) else { continue }
+            guard let index = (item as? NSNumber)?.intValue, indices.indices.contains(index) else {
+                continue
+            }
             ignoredSources.insert(indices[index])
         }
         let nameOffset = names.count
         names += (json["names"] as? [Any] ?? []).map { $0 as? String ?? "" }
-        guard let text = json["mappings"] as? String else { return }
-        guard let decoded = Self.decodeMappings(text) else { throw ParseError.badMappings }
+        guard let text = json["mappings"] as? String else {
+            return
+        }
+        guard let decoded = Self.decodeMappings(text) else {
+            throw ParseError.badMappings
+        }
         for var mapping in decoded {
             if let source = mapping.source {
-                guard indices.indices.contains(source) else { continue }
+                guard indices.indices.contains(source) else {
+                    continue
+                }
                 mapping.source = indices[source]
             }
             if let name = mapping.name {
                 mapping.name = name >= 0 && nameOffset + name < names.count ? nameOffset + name : nil
             }
-            if mapping.generatedLine == 0 { mapping.generatedColumn += column }
+            if mapping.generatedLine == 0 {
+                mapping.generatedColumn += column
+            }
             mapping.generatedLine += line
             mappings.append(mapping)
         }
@@ -177,7 +206,9 @@ struct DeveloperSourceMap: Equatable {
     /// Whether a position is one a real file could have: 0 to 2^31 − 1, as
     /// the spec's 32-bit fields and every browser allow. With each field
     /// held to that, no sum of them can overflow, however many there are.
-    static func fits(_ value: Int) -> Bool { (0...Int(Int32.max)).contains(value) }
+    static func fits(_ value: Int) -> Bool {
+        (0...Int(Int32.max)).contains(value)
+    }
 
     /// The largest VLQ field: 31 bits and its sign bit, at most seven digits.
     private static let largestField = Int(UInt32.max)
@@ -197,13 +228,17 @@ struct DeveloperSourceMap: Equatable {
         var shift = 0
         for byte in text.utf8 {
             let digit = Int(digits[Int(byte)])
-            guard digit >= 0, shift <= 30 else { return nil }
+            guard digit >= 0, shift <= 30 else {
+                return nil
+            }
             value += (digit & 31) << shift
             if digit & 32 != 0 {
                 shift += 5
                 continue
             }
-            guard value <= largestField else { return nil }
+            guard value <= largestField else {
+                return nil
+            }
             values.append(value & 1 == 1 ? -(value >> 1) : value >> 1)
             value = 0
             shift = 0
@@ -222,9 +257,12 @@ struct DeveloperSourceMap: Equatable {
         var shift = 0
 
         func flush() -> Bool {
-            guard shift == 0 else { return false }
+            guard shift == 0 else {
+                return false
+            }
             switch fields.count {
-            case 0: return true
+            case 0:
+                return true
             case 1:
                 column += fields[0]
                 result.append(Mapping(generatedLine: line, generatedColumn: column))
@@ -244,7 +282,9 @@ struct DeveloperSourceMap: Equatable {
                     name += fields[4]
                     mapping.name = name
                 }
-                if source >= 0, originalLine >= 0, originalColumn >= 0, column >= 0 { result.append(mapping) }
+                if source >= 0, originalLine >= 0, originalColumn >= 0, column >= 0 {
+                    result.append(mapping)
+                }
             default:
                 // Two or three fields: not a segment the spec has; skipped,
                 // as Chrome skips it, rather than losing the whole map.
@@ -257,19 +297,27 @@ struct DeveloperSourceMap: Equatable {
         for byte in text.utf8 {
             switch byte {
             case UInt8(ascii: ","):
-                guard flush() else { return nil }
+                guard flush() else {
+                    return nil
+                }
             case UInt8(ascii: ";"):
-                guard flush() else { return nil }
+                guard flush() else {
+                    return nil
+                }
                 line += 1
                 column = 0
             default:
                 let digit = Int(digits[Int(byte)])
-                guard digit >= 0, shift <= 30 else { return nil }
+                guard digit >= 0, shift <= 30 else {
+                    return nil
+                }
                 value += (digit & 31) << shift
                 if digit & 32 != 0 {
                     shift += 5
                 } else {
-                    guard value <= largestField else { return nil }
+                    guard value <= largestField else {
+                        return nil
+                    }
                     fields.append(value & 1 == 1 ? -(value >> 1) : value >> 1)
                     value = 0
                     shift = 0
@@ -289,15 +337,23 @@ struct DeveloperSourceMap: Equatable {
         while low < high {
             let middle = (low + high) / 2
             let item = mappings[middle]
-            if (item.generatedLine, item.generatedColumn) <= (line, column) { low = middle + 1 } else { high = middle }
+            if (item.generatedLine, item.generatedColumn) <= (line, column) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
         }
         var index = low - 1
         if index < 0 || mappings[index].generatedLine != line {
-            guard low < mappings.count, mappings[low].generatedLine == line else { return nil }
+            guard low < mappings.count, mappings[low].generatedLine == line else {
+                return nil
+            }
             index = low
         }
         let item = mappings[index]
-        guard let source = item.source, sources.indices.contains(source) else { return nil }
+        guard let source = item.source, sources.indices.contains(source) else {
+            return nil
+        }
         return Original(
             url: sources[source],
             line: item.originalLine,
@@ -311,28 +367,41 @@ struct DeveloperSourceMap: Equatable {
     /// line with no code moves on to the next one that has some, as
     /// Chrome's breakpoints do. A `column` keeps segments at or after it.
     func generated(source url: String, line: Int, column: Int? = nil) -> [Generated] {
-        guard let source = sources.firstIndex(of: url) else { return [] }
+        guard let source = sources.firstIndex(of: url) else {
+            return []
+        }
         // The first segment of this source at or after the line.
         var low = 0, high = reverse.count
         while low < high {
             let middle = (low + high) / 2
             let item = mappings[reverse[middle]]
-            if (item.source!, item.originalLine) < (source, line) { low = middle + 1 } else { high = middle }
+            if (item.source!, item.originalLine) < (source, line) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
         }
-        guard low < reverse.count, mappings[reverse[low]].source == source else { return [] }
+        guard low < reverse.count, mappings[reverse[low]].source == source else {
+            return []
+        }
         let found = mappings[reverse[low]].originalLine
         var segments: [Mapping] = []
         for index in reverse[low...] {
             let item = mappings[index]
-            guard item.source == source, item.originalLine == found else { break }
+            guard item.source == source, item.originalLine == found else {
+                break
+            }
             segments.append(item)
         }
         if let column, found == line {
             let after = segments.filter { $0.originalColumn >= column }
-            if !after.isEmpty { segments = after }
+            if !after.isEmpty {
+                segments = after
+            }
         }
         var first: [Int: Int] = [:]
-        for item in segments { first[item.generatedLine] = min(first[item.generatedLine] ?? .max, item.generatedColumn)
+        for item in segments {
+            first[item.generatedLine] = min(first[item.generatedLine] ?? .max, item.generatedColumn)
         }
         return first.keys.sorted().map { Generated(line: $0, column: first[$0]!) }
     }
@@ -343,7 +412,9 @@ struct DeveloperSourceMap: Equatable {
     }
 
     /// The addresses of the map's ignore list.
-    var ignoredSourceURLs: [String] { ignoredSources.sorted().map { sources[$0] } }
+    var ignoredSourceURLs: [String] {
+        ignoredSources.sorted().map { sources[$0] }
+    }
 
     /// The stretches of the compiled file that came from the given sources,
     /// as WebKit's Debugger.setShouldBlackboxURL takes them: each
@@ -358,19 +429,25 @@ struct DeveloperSourceMap: Equatable {
         }
         for item in mappings {
             if item.source.map(ignored.contains) == true {
-                if start == nil { start = place(item) }
+                if start == nil {
+                    start = place(item)
+                }
             } else if let from = start {
                 let to = place(item)
-                if (to.line, to.column) > (from.line, from.column) { ranges.append([
-                    from.line,
-                    from.column,
-                    to.line,
-                    to.column,
-                ]) }
+                if (to.line, to.column) > (from.line, from.column) {
+                    ranges.append([
+                        from.line,
+                        from.column,
+                        to.line,
+                        to.column,
+                    ])
+                }
                 start = nil
             }
         }
-        if let from = start { ranges.append([from.line, from.column, Int(Int32.max), Int(Int32.max)]) }
+        if let from = start {
+            ranges.append([from.line, from.column, Int(Int32.max), Int(Int32.max)])
+        }
         return ranges
     }
 }
@@ -391,11 +468,14 @@ enum DeveloperSourceMapURL {
             while cursor > text.startIndex, [" ", "\t"].contains(text[text.index(before: cursor)]) {
                 cursor = text.index(before: cursor)
             }
-            guard
-                let start = text.index(cursor, offsetBy: -3, limitedBy: text.startIndex),
-                ["//#", "//@", "/*#", "/*@"].contains(String(text[start..<cursor])) else { continue }
+            guard let start = text.index(cursor, offsetBy: -3, limitedBy: text.startIndex),
+                  ["//#", "//@", "/*#", "/*@"].contains(String(text[start..<cursor])) else {
+                continue
+            }
             var value = text[found.upperBound...].prefix { !$0.isWhitespace && !$0.isNewline }
-            if let close = value.range(of: "*/") { value = value[..<close.lowerBound] }
+            if let close = value.range(of: "*/") {
+                value = value[..<close.lowerBound]
+            }
             let address = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
             return address.isEmpty ? nil : address
         }
@@ -405,13 +485,17 @@ enum DeveloperSourceMapURL {
     /// A data: URL's text: base64 or percent-encoded.
     static func decodeData(_ url: String) -> String? {
         // Only the scheme lowercased, not a copy of the whole map.
-        guard url.prefix(5).lowercased() == "data:", let comma = url.firstIndex(of: ",") else { return nil }
+        guard url.prefix(5).lowercased() == "data:", let comma = url.firstIndex(of: ",") else {
+            return nil
+        }
         let header = url[url.index(url.startIndex, offsetBy: 5)..<comma].lowercased()
         let payload = String(url[url.index(after: comma)...])
         if header.split(separator: ";").contains("base64") {
             var encoded = (payload.removingPercentEncoding ?? payload).filter { !$0.isWhitespace }
             encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
-            guard let data = Data(base64Encoded: encoded) else { return nil }
+            guard let data = Data(base64Encoded: encoded) else {
+                return nil
+            }
             return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
         }
         return payload.removingPercentEncoding ?? payload
@@ -419,15 +503,21 @@ enum DeveloperSourceMapURL {
 
     /// Whether an address names its scheme (https:, webpack:, data:).
     static func hasScheme(_ address: String) -> Bool {
-        guard let colon = address.firstIndex(of: ":"), colon != address.startIndex else { return false }
+        guard let colon = address.firstIndex(of: ":"), colon != address.startIndex else {
+            return false
+        }
         let scheme = address[..<colon]
         return scheme.first!.isLetter && scheme.allSatisfy { $0.isLetter || $0.isNumber || "+.-".contains($0) }
     }
 
     /// `reference` resolved against `base`, as a browser resolves a link.
     static func resolve(_ reference: String, against base: String?) -> String {
-        if hasScheme(reference) { return normalize(reference) }
-        guard let base, let baseURL = URL(string: base) else { return normalize(reference) }
+        if hasScheme(reference) {
+            return normalize(reference)
+        }
+        guard let base, let baseURL = URL(string: base) else {
+            return normalize(reference)
+        }
         let allowed = CharacterSet.urlFragmentAllowed.union(CharacterSet(charactersIn: "#%"))
         let escaped = reference.addingPercentEncoding(withAllowedCharacters: allowed) ?? reference
         guard let url = URL(string: URL(string: reference) == nil ? escaped : reference, relativeTo: baseURL) else {
@@ -441,7 +531,9 @@ enum DeveloperSourceMapURL {
     static func source(_ source: String, root: String?, base: String?) -> String {
         var path = source
         if let root, !root.isEmpty, !hasScheme(source) {
-            if root.hasSuffix("/") && path.hasPrefix("/") { path.removeFirst() }
+            if root.hasSuffix("/") && path.hasPrefix("/") {
+                path.removeFirst()
+            }
             path = root + (root.hasSuffix("/") || path.hasPrefix("/") ? "" : "/") + path
         }
         return resolve(path, against: base)
@@ -463,7 +555,9 @@ enum DeveloperSourceMapURL {
         let queryStart = rest.firstIndex { $0 == "?" || $0 == "#" } ?? rest.endIndex
         let path = rest[..<queryStart]
         let tail = rest[queryStart...]
-        guard path.contains(".") else { return address }
+        guard path.contains(".") else {
+            return address
+        }
         let absolute = path.hasPrefix("/")
         var output: [Substring] = []
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
@@ -471,12 +565,19 @@ enum DeveloperSourceMapURL {
             let last = index == parts.count - 1
             switch part {
             case ".":
-                if last { output.append("") }
+                if last {
+                    output.append("")
+                }
             case "..":
                 // An absolute path keeps its leading "" and can't climb above it.
-                if output.count > (absolute ? 1 : 0), output.last != ".." { output.removeLast() }
-                else if !absolute { output.append(part) }
-                if last { output.append("") }
+                if output.count > (absolute ? 1 : 0), output.last != ".." {
+                    output.removeLast()
+                } else if !absolute {
+                    output.append(part)
+                }
+                if last {
+                    output.append("")
+                }
             default:
                 output.append(part)
             }
@@ -487,11 +588,15 @@ enum DeveloperSourceMapURL {
     /// The navigator's group for an authored file: "webpack://app" for a
     /// bundler's scheme, the host for one on the web.
     static func origin(of address: String) -> String {
-        guard let scheme = address.range(of: "://") else { return "(no domain)" }
+        guard let scheme = address.range(of: "://") else {
+            return "(no domain)"
+        }
         let name = address[..<scheme.lowerBound].lowercased()
         let afterScheme = address[scheme.upperBound...]
         let host = afterScheme.prefix { $0 != "/" }
-        if name == "http" || name == "https" { return host.isEmpty ? "(no domain)" : String(host) }
+        if name == "http" || name == "https" {
+            return host.isEmpty ? "(no domain)" : String(host)
+        }
         return name + "://" + host
     }
 
@@ -515,7 +620,9 @@ enum DeveloperSourceMapURL {
 actor DeveloperSourceMapQueue {
     static let shared = DeveloperSourceMapQueue()
 
-    func run<T: Sendable>(_ work: @Sendable () throws -> T) rethrows -> T { try work() }
+    func run<T: Sendable>(_ work: @Sendable () throws -> T) rethrows -> T {
+        try work()
+    }
 }
 
 /// The maps of the page's scripts and stylesheets, for one DevTools
@@ -529,8 +636,12 @@ final class DeveloperSourceMaps {
     /// Settings › Preferences › Sources, both on by default as in Chrome.
     nonisolated static let javaScriptKey = "DeveloperJavaScriptSourceMaps"
     nonisolated static let cssKey = "DeveloperCSSSourceMaps"
-    static var javaScriptEnabled: Bool { DevDefaults.store.object(forKey: javaScriptKey) as? Bool ?? true }
-    static var cssEnabled: Bool { DevDefaults.store.object(forKey: cssKey) as? Bool ?? true }
+    static var javaScriptEnabled: Bool {
+        DevDefaults.store.object(forKey: javaScriptKey) as? Bool ?? true
+    }
+    static var cssEnabled: Bool {
+        DevDefaults.store.object(forKey: cssKey) as? Bool ?? true
+    }
 
     /// The editor and navigator's type for an authored file.
     nonisolated static let authoredType = "Authored"
@@ -603,19 +714,22 @@ final class DeveloperSourceMaps {
         String(url.prefix { $0 != "?" && $0 != "#" })
     }
 
-    private func enabled(_ entry: Attached) -> Bool { entry.css ? Self.cssEnabled : Self.javaScriptEnabled }
+    private func enabled(_ entry: Attached) -> Bool {
+        entry.css ? Self.cssEnabled : Self.javaScriptEnabled
+    }
 
     // MARK: Events
 
     func handle(_ method: String, params: [String: Any], targetID: String?) {
         switch method {
         case "Debugger.scriptParsed":
-            guard
-                let id = params["scriptId"] as? String,
-                let url = [params["url"], params["sourceURL"]].compactMap({ $0 as? String })
-                    .first(where: { !$0.isEmpty }),
-                let map = params["sourceMapURL"] as? String,
-                !map.isEmpty else { return }
+            guard let id = params["scriptId"] as? String,
+                  let url = [params["url"], params["sourceURL"]].compactMap({ $0 as? String })
+                      .first(where: { !$0.isEmpty }),
+                  let map = params["sourceMapURL"] as? String,
+                  !map.isEmpty else {
+                return
+            }
             let script = Script(
                 id: id,
                 url: url,
@@ -625,11 +739,14 @@ final class DeveloperSourceMaps {
                 startColumn: params["startColumn"] as? Int ?? 0
             )
             scripts[(targetID ?? "") + "\n" + id] = script
-            if Self.javaScriptEnabled { load(script) }
+            if Self.javaScriptEnabled {
+                load(script)
+            }
         case "Page.frameNavigated":
-            guard
-                let frame = params["frame"] as? [String: Any],
-                (frame["parentId"] as? String)?.isEmpty != false else { return }
+            guard let frame = params["frame"] as? [String: Any],
+                  (frame["parentId"] as? String)?.isEmpty != false else {
+                return
+            }
             // A new document: its scripts parse again and bring their maps.
             stop()
             attached = [:]
@@ -647,16 +764,24 @@ final class DeveloperSourceMaps {
 
     /// A setting turned on: the maps already named load now.
     func settingsChanged() {
-        if Self.javaScriptEnabled { for script in scripts.values { load(script) } }
+        if Self.javaScriptEnabled {
+            for script in scripts.values {
+                load(script)
+            }
+        }
         changed()
     }
 
     /// Scripts that parsed before DevTools listened: the hidden frontend
     /// keeps each one's sourceMapURL.
     func noteResources(_ resources: [SourceResource]) {
-        guard Self.javaScriptEnabled, let session else { return }
+        guard Self.javaScriptEnabled, let session else {
+            return
+        }
         let urls = resources.filter { $0.type == "Script" && seeded.insert($0.url).inserted }.map(\.url).prefix(300)
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty else {
+            return
+        }
         let generation = generation
         Task { [weak self] in
             let found = try? await session.evaluateInFrontend("""
@@ -674,12 +799,15 @@ final class DeveloperSourceMaps {
             }
             return out;
             """, ["urls": Array(urls)]) as? [[String: Any]]
-            guard let self, self.generation == generation else { return }
+            guard let self, self.generation == generation else {
+                return
+            }
             for item in found ?? [] {
-                guard
-                    let id = item["scriptId"] as? String,
-                    let url = item["url"] as? String,
-                    let map = item["sourceMapURL"] as? String else { continue }
+                guard let id = item["scriptId"] as? String,
+                      let url = item["url"] as? String,
+                      let map = item["sourceMapURL"] as? String else {
+                    continue
+                }
                 let script = Script(
                     id: id,
                     url: url,
@@ -688,7 +816,9 @@ final class DeveloperSourceMaps {
                     startLine: item["startLine"] as? Int ?? 0,
                     startColumn: item["startColumn"] as? Int ?? 0
                 )
-                if self.scripts.values.contains(where: { $0.url == url }) { continue }
+                if self.scripts.values.contains(where: { $0.url == url }) {
+                    continue
+                }
                 self.scripts["\n" + id] = script
                 self.load(script)
             }
@@ -699,16 +829,19 @@ final class DeveloperSourceMaps {
     /// names, for one the debugger didn't report (a stylesheet).
     func noteSource(_ resource: SourceResource, text: String) {
         let css = resource.type == "Stylesheet"
-        guard
-            css ? Self.cssEnabled : (resource.type == "Script" && Self.javaScriptEnabled),
-            attached[Self.key(resource.url)] == nil,
-            !loading.contains(Self.key(resource.url)) else { return }
+        guard css ? Self.cssEnabled : (resource.type == "Script" && Self.javaScriptEnabled),
+              attached[Self.key(resource.url)] == nil,
+              !loading.contains(Self.key(resource.url)) else {
+            return
+        }
         let generation = generation
         reads.append(Task { [weak self] in
             // Off the main thread, but not behind the page's maps on their queue.
             guard let reference = await Task.detached(priority: .userInitiated, operation: {
                 DeveloperSourceMapURL.comment(in: String(text.suffix(4_000_000)))
-            }).value, let self, self.generation == generation else { return }
+            }).value, let self, self.generation == generation else {
+                return
+            }
             self.load(url: resource.url, reference: reference, css: css, startLine: 0, startColumn: 0)
         })
     }
@@ -719,10 +852,14 @@ final class DeveloperSourceMaps {
     /// file names itself.
     func addSourceMap(_ reference: String, to url: String, css: Bool) {
         let reference = reference.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reference.isEmpty, !url.isEmpty else { return }
+        guard !reference.isEmpty, !url.isEmpty else {
+            return
+        }
         let key = Self.key(url)
         let script = scripts.values.first { Self.key($0.url) == key }
-        if attached.removeValue(forKey: key) != nil { changed() }
+        if attached.removeValue(forKey: key) != nil {
+            changed()
+        }
         loading.remove(key)
         load(
             url: url,
@@ -739,7 +876,9 @@ final class DeveloperSourceMaps {
             // The event stream keeps no data: URL's body; the script's own
             // last comment has it.
             let key = Self.key(script.url)
-            guard attached[key] == nil, !loading.contains(key), let session else { return }
+            guard attached[key] == nil, !loading.contains(key), let session else {
+                return
+            }
             let generation = generation
             reads.append(Task { [weak self] in
                 let reply = try? await session.command(
@@ -747,14 +886,17 @@ final class DeveloperSourceMaps {
                     ["scriptId": script.id],
                     targetID: script.targetID
                 )
-                guard
-                    let self,
-                    self.generation == generation,
-                    let text = reply?["scriptSource"] as? String else { return }
+                guard let self,
+                      self.generation == generation,
+                      let text = reply?["scriptSource"] as? String else {
+                    return
+                }
                 // The script is as large as the map it carries, so it's read off the main thread.
                 guard let reference = await DeveloperSourceMapQueue.shared.run({
                     Task.isCancelled ? nil : DeveloperSourceMapURL.comment(in: String(text.suffix(64 << 20)))
-                }), self.generation == generation else { return }
+                }), self.generation == generation else {
+                    return
+                }
                 self.load(
                     url: script.url,
                     reference: reference,
@@ -776,7 +918,9 @@ final class DeveloperSourceMaps {
 
     private func load(url: String, reference: String, css: Bool, startLine: Int, startColumn: Int) {
         let key = Self.key(url)
-        guard attached[key] == nil, loading.insert(key).inserted else { return }
+        guard attached[key] == nil, loading.insert(key).inserted else {
+            return
+        }
         let generation = generation
         // An inline map's address is the whole map, so only its scheme is lowercased.
         let isData = reference.prefix(5).lowercased() == "data:"
@@ -786,8 +930,14 @@ final class DeveloperSourceMaps {
             kind: .sourceMap
         )
         reads.append(Task { [weak self] in
-            guard let self else { return }
-            defer { if self.generation == generation { self.loading.remove(key) } }
+            guard let self else {
+                return
+            }
+            defer {
+                if self.generation == generation {
+                    self.loading.remove(key)
+                }
+            }
             var read: Int?
             do {
                 var fetched: String?
@@ -796,7 +946,9 @@ final class DeveloperSourceMaps {
                     let address = DeveloperSourceMapURL.resolve(reference, against: url)
                     fetched = try await self.fetch(address)
                     mapURL = address
-                    guard self.generation == generation else { return }
+                    guard self.generation == generation else {
+                        return
+                    }
                 }
                 // Decoded and parsed off the main thread, one map at a time.
                 let decoded = await DeveloperSourceMapQueue.shared.run { [fetched, mapURL] () -> (
@@ -804,14 +956,17 @@ final class DeveloperSourceMaps {
                     Result<DeveloperSourceMap, Error>
                 )? in
                     // A page that navigated cancelled this read: its map isn't wanted.
-                    guard
-                        !Task.isCancelled,
-                        let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
-                        !Task.isCancelled else { return nil }
+                    guard !Task.isCancelled,
+                          let text = fetched ?? DeveloperSourceMapURL.decodeData(reference),
+                          !Task.isCancelled else {
+                        return nil
+                    }
                     return (text, Result { try DeveloperSourceMap(text: text, mapURL: mapURL, scriptURL: url) })
                 }
                 // The page may have navigated while it parsed.
-                guard self.generation == generation else { return }
+                guard self.generation == generation else {
+                    return
+                }
                 guard let (text, parsed) = decoded else {
                     self.resourceLog.fail(record, error: "The data: URL couldn’t be decoded.")
                     return
@@ -819,13 +974,17 @@ final class DeveloperSourceMaps {
                 read = text.utf8.count
                 let map = try parsed.get()
                 self.resourceLog.finish(record, bytes: text.utf8.count)
-                guard !map.sources.isEmpty else { return }
+                guard !map.sources.isEmpty else {
+                    return
+                }
                 // Keep the original JSON for an explicit trace export. Bound
                 // the additional storage separately from the source-map loader.
                 let bytes = text.utf8.count
                 let keep = !css && self.retainedExportBytes + bytes <= DeveloperPerformanceScript.byteLimit
                 let exportText = keep ? text : nil
-                if keep { self.retainedExportBytes += bytes }
+                if keep {
+                    self.retainedExportBytes += bytes
+                }
                 self.attached[key] = Attached(
                     url: url,
                     css: css,
@@ -838,12 +997,14 @@ final class DeveloperSourceMaps {
                 self.changed()
                 self.session?.debugger.sourceMapLoaded(Set(map.sources))
                 // Its third-party and ignore-listed sources are stepped over.
-                if !css { self.session?.debugger.scriptMapLoaded(
-                    url: url,
-                    map: map,
-                    startLine: startLine,
-                    startColumn: startColumn
-                ) }
+                if !css {
+                    self.session?.debugger.scriptMapLoaded(
+                        url: url,
+                        map: map,
+                        startLine: startLine,
+                        startColumn: startColumn
+                    )
+                }
             } catch {
                 self.resourceLog.fail(record, error: error.localizedDescription, bytes: read)
                 // A map that won't load leaves the compiled file as it is;
@@ -855,7 +1016,9 @@ final class DeveloperSourceMaps {
         })
     }
 
-    private func changed() { session?.objectWillChange.send() }
+    private func changed() {
+        session?.objectWillChange.send()
+    }
 
     // MARK: Fetching
 
@@ -863,11 +1026,10 @@ final class DeveloperSourceMaps {
     /// (DeveloperResourceRequest): never through the page, never with its
     /// cookies.
     private func fetch(_ address: String) async throws -> String {
-        guard
-            let url = URL(string: address),
-            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-            url.user == nil,
-            url.password == nil
+        guard let url = URL(string: address),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.user == nil,
+              url.password == nil
         else {
             throw DeveloperDebugger.DebuggerError("\(address) can’t be loaded.")
         }
@@ -877,7 +1039,9 @@ final class DeveloperSourceMaps {
         if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
             throw DeveloperDebugger.DebuggerError("The server answered \(status).")
         }
-        guard data.count <= Self.byteLimit else { throw DeveloperDebugger.DebuggerError("The file is too large.") }
+        guard data.count <= Self.byteLimit else {
+            throw DeveloperDebugger.DebuggerError("The file is too large.")
+        }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -893,12 +1057,16 @@ final class DeveloperSourceMaps {
     }
 
     private func entry(forGenerated url: String) -> Attached? {
-        guard !url.isEmpty, let entry = attached[Self.key(url)], enabled(entry) else { return nil }
+        guard !url.isEmpty, let entry = attached[Self.key(url)], enabled(entry) else {
+            return nil
+        }
         return entry
     }
 
     func recordedScriptMap(for url: String) -> Attached? {
-        guard let entry = entry(forGenerated: url), entry.url == url, !entry.css else { return nil }
+        guard let entry = entry(forGenerated: url), entry.url == url, !entry.css else {
+            return nil
+        }
         return entry
     }
 
@@ -907,17 +1075,25 @@ final class DeveloperSourceMaps {
         attached.values.filter { enabled($0) && $0.map.sources.contains(url) }.sorted { $0.url < $1.url }
     }
 
-    func isAuthored(_ url: String) -> Bool { !entries(forOriginal: url).isEmpty }
+    func isAuthored(_ url: String) -> Bool {
+        !entries(forOriginal: url).isEmpty
+    }
 
     /// Whether an authored file is a script's, so breakpoints can go in it.
-    func isAuthoredScript(_ url: String) -> Bool { entries(forOriginal: url).contains { !$0.css } }
+    func isAuthoredScript(_ url: String) -> Bool {
+        entries(forOriginal: url).contains { !$0.css }
+    }
 
     /// A compiled position (0-based, in the document's lines) where the
     /// authored file has it.
     func original(url: String, line: Int, column: Int) -> DeveloperSourceMap.Original? {
-        guard let entry = entry(forGenerated: url) else { return nil }
+        guard let entry = entry(forGenerated: url) else {
+            return nil
+        }
         let inLine = line - entry.startLine
-        guard inLine >= 0 else { return nil }
+        guard inLine >= 0 else {
+            return nil
+        }
         return entry.map.original(line: inLine, column: inLine == 0 ? max(0, column - entry.startColumn) : column)
     }
 
@@ -925,14 +1101,15 @@ final class DeveloperSourceMaps {
     /// stack traces give them) moved to its authored file, as Chrome's
     /// links read; unchanged when the script has no map.
     func linked(url: String, line: Int?, column: Int?) -> (url: String, line: Int?) {
-        guard
-            let line,
-            line > 0,
-            let original = original(url: url, line: line - 1, column: max(0, (column ?? 1) - 1))
-        else { return (
-            url,
-            line
-        ) }
+        guard let line,
+              line > 0,
+              let original = original(url: url, line: line - 1, column: max(0, (column ?? 1) - 1))
+        else {
+            return (
+                url,
+                line
+            )
+        }
         return (original.url, original.line + 1)
     }
 
@@ -940,7 +1117,9 @@ final class DeveloperSourceMaps {
     /// first place it landed. Nil when no script's map has it.
     func generated(url: String, line: Int, column: Int? = nil) -> (url: String, line: Int, column: Int)? {
         for entry in entries(forOriginal: url) where !entry.css {
-            guard let first = entry.map.generated(source: url, line: line, column: column).first else { continue }
+            guard let first = entry.map.generated(source: url, line: line, column: column).first else {
+                continue
+            }
             return (
                 entry.url,
                 first.line + entry.startLine,
@@ -952,29 +1131,36 @@ final class DeveloperSourceMaps {
 
     /// The compiled file an authored one came from, for the editor's
     /// "From bundle.js" link back to it.
-    func compiledFile(for url: String) -> String? { entries(forOriginal: url).first?.url }
+    func compiledFile(for url: String) -> String? {
+        entries(forOriginal: url).first?.url
+    }
 
     /// The map a script file names, for Performance's Duplicated and Legacy
     /// JavaScript insights: none for a stylesheet's, or an inline script's,
     /// whose lines aren't the file's.
     func scriptMap(for url: String) -> DeveloperSourceMap? {
-        guard
-            let entry = entry(forGenerated: url),
-            !entry.css,
-            entry.startLine == 0,
-            entry.startColumn == 0 else { return nil }
+        guard let entry = entry(forGenerated: url),
+              !entry.css,
+              entry.startLine == 0,
+              entry.startColumn == 0 else {
+            return nil
+        }
         return entry.map
     }
 
     /// How many authored files a compiled one has, for its status line.
-    func authoredCount(for url: String) -> Int { entry(forGenerated: url)?.map.sources.count ?? 0 }
+    func authoredCount(for url: String) -> Int {
+        entry(forGenerated: url)?.map.sources.count ?? 0
+    }
 
     /// An authored file's text: from the map's sourcesContent, else read
     /// from its address when that is on the web.
     func content(of url: String) async -> String {
         switch await text(of: url) {
-        case let .success(text): return text
-        case let .failure(missing): return missing.note
+        case let .success(text):
+            return text
+        case let .failure(missing):
+            return missing.note
         }
     }
 
@@ -990,9 +1176,13 @@ final class DeveloperSourceMaps {
 
     private func text(of url: String) async -> Result<String, Missing> {
         for entry in entries(forOriginal: url) {
-            if let text = entry.map.content(of: url) { return .success(text) }
+            if let text = entry.map.content(of: url) {
+                return .success(text)
+            }
         }
-        if let text = fetched[url] { return .success(text) }
+        if let text = fetched[url] {
+            return .success(text)
+        }
         guard url.lowercased().hasPrefix("http") || url.lowercased().hasPrefix("file:") else {
             return .failure(Missing(note: "// The source map has no content for \(url)."))
         }
@@ -1001,7 +1191,9 @@ final class DeveloperSourceMaps {
         do {
             let text = try await fetch(url)
             resourceLog.finish(record, bytes: text.utf8.count)
-            if self.generation == generation { fetched[url] = text }
+            if self.generation == generation {
+                fetched[url] = text
+            }
             return .success(text)
         } catch {
             resourceLog.fail(record, error: error.localizedDescription)

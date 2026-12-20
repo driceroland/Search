@@ -87,10 +87,8 @@ final class SiteStylesTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(host.fittingSize.width, 600, accuracy: 1)
         XCTAssertGreaterThan(host.fittingSize.height, 420)
-        if
-            let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-            let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)
-        {
+        if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: picture)
             try picture.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: out).appendingPathComponent("site-style-600x420.png"))

@@ -23,7 +23,9 @@ final class PrintOriginTests: XCTestCase {
         func visit(_ url: URL) async throws {
             tab.go(to: url)
             for _ in 0..<250 {
-                if tab.committed == url { return }
+                if tab.committed == url {
+                    return
+                }
                 try await Task.sleep(for: .milliseconds(20))
             }
             XCTFail("No document committed")

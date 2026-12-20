@@ -8,21 +8,24 @@ import WebKit
 @MainActor
 enum MarkdownProbe {
     static func run(_ request: [String: Any], in browser: Browser, _ answer: @escaping ([String: Any]) -> Void) {
-        guard
-            Store.testing,
-            Store.world?.hasPrefix("markdown-ui-") == true,
-            NSApp.isHidden,
-            let window = browser.window,
-            let root = window.contentView,
-            let tab = browser.active
+        guard Store.testing,
+              Store.world?.hasPrefix("markdown-ui-") == true,
+              NSApp.isHidden,
+              let window = browser.window,
+              let root = window.contentView,
+              let tab = browser.active
         else {
             answer(["error": "local-markdown needs the hidden Markdown test window"])
             return
         }
         root.layoutSubtreeIfNeeded()
         func visible<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
-            guard !view.isHidden, view.alphaValue > 0 else { return [] }
-            if let match = view as? T { return [match] }
+            guard !view.isHidden, view.alphaValue > 0 else {
+                return []
+            }
+            if let match = view as? T {
+                return [match]
+            }
             return view.subviews.flatMap { visible(type, in: $0) }
         }
         let doc = tab.markdown
@@ -32,13 +35,16 @@ enum MarkdownProbe {
             (doc == nil ? $0 === tab.built : $0.navigationDelegate is LocalMarkdownPreview.Coordinator)
         }
         func paneFrame(_ view: NSView?) -> [CGFloat]? {
-            guard let view else { return nil }
+            guard let view else {
+                return nil
+            }
             let rect = view.convert(view.bounds, to: root)
             return [rect.minX, rect.width]
         }
         switch request["action"] as? String {
         case "setting":
-            guard let enabled = request["enabled"] as? Bool else { answer(["error": "setting needs enabled"])
+            guard let enabled = request["enabled"] as? Bool else {
+                answer(["error": "setting needs enabled"])
             return
             }
             Shared.prefs.localMarkdown = enabled
@@ -52,7 +58,8 @@ enum MarkdownProbe {
                 "focused": editor != nil && window.firstResponder === editor,
             ]
             state["failure"] = tab.failure
-            guard let page else { answer(state)
+            guard let page else {
+                answer(state)
             return
             }
             page.evaluateJavaScript("""
@@ -136,10 +143,9 @@ enum MarkdownProbe {
         default:
             let fixtures = Store.folder.appendingPathComponent("markdown-fixtures", isDirectory: true)
                 .resolvingSymlinksInPath()
-            guard
-                let doc,
-                doc.url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path == fixtures
-                .standardizedFileURL.path
+            guard let doc,
+                  doc.url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path == fixtures
+                  .standardizedFileURL.path
             else {
                 answer(["error": "active document is not a probe fixture"])
                 return
@@ -170,15 +176,13 @@ enum MarkdownProbe {
             case "divider":
                 var ancestor = editor?.superview
                 while let view = ancestor {
-                    if
-                        let split = view as? NSSplitView,
-                        split.isVertical,
-                        split.arrangedSubviews.count == 2,
-                        let editor,
-                        editor.isDescendant(of: split.arrangedSubviews[0]),
-                        let page,
-                        page.isDescendant(of: split.arrangedSubviews[1])
-                    {
+                    if let split = view as? NSSplitView,
+                       split.isVertical,
+                       split.arrangedSubviews.count == 2,
+                       let editor,
+                       editor.isDescendant(of: split.arrangedSubviews[0]),
+                       let page,
+                       page.isDescendant(of: split.arrangedSubviews[1]) {
                         let fraction: CGFloat = request["moreSource"] as? Bool == true ? 0.60 : 0.40
                         let position = round(split.bounds.width * fraction)
                         split.setPosition(position, ofDividerAt: 0)
@@ -190,7 +194,8 @@ enum MarkdownProbe {
                 answer(["moved": false])
                 return
             case "focus":
-                guard let editor else { answer(["error": "no mounted source editor"])
+                guard let editor else {
+                    answer(["error": "no mounted source editor"])
                 return
                 }
                 answer(["focused": window.makeFirstResponder(editor)])
@@ -208,21 +213,20 @@ enum MarkdownProbe {
                 } else {
                     let redo = request["action"] as? String == "redo"
                     let flags: NSEvent.ModifierFlags = redo ? [.command, .shift] : .command
-                    guard
-                        let event = NSEvent.keyEvent(
-                            with: .keyDown,
-                            location: .zero,
-                            modifierFlags: flags,
-                            timestamp: ProcessInfo.processInfo.systemUptime,
-                            windowNumber: window.windowNumber,
-                            context: nil,
-                            characters: redo ? "Z" : "z",
-                            charactersIgnoringModifiers: "z",
-                            isARepeat: false,
-                            keyCode: 6
-                        ),
-                        ContentView.keyHooks[ObjectIdentifier(browser)]?(event) != nil,
-                        window.firstResponder?.tryToPerform(Selector(redo ? "redo:" : "undo:"), with: nil) == true
+                    guard let event = NSEvent.keyEvent(
+                        with: .keyDown,
+                        location: .zero,
+                        modifierFlags: flags,
+                        timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber,
+                        context: nil,
+                        characters: redo ? "Z" : "z",
+                        charactersIgnoringModifiers: "z",
+                        isARepeat: false,
+                        keyCode: 6
+                    ),
+                          ContentView.keyHooks[ObjectIdentifier(browser)]?(event) != nil,
+                          window.firstResponder?.tryToPerform(Selector(redo ? "redo:" : "undo:"), with: nil) == true
                     else {
                         answer(["error": "edit action did not reach the source responder"])
                         return
@@ -250,7 +254,8 @@ enum MarkdownProbe {
                     (item.keyEquivalent == "S" && item.keyEquivalentModifierMask == .command)
                 answer(result)
                 return
-            default: answer(["error": "unknown local-markdown action"])
+            default:
+                answer(["error": "unknown local-markdown action"])
             return
             }
             answer(["ok": true])
@@ -266,20 +271,25 @@ enum MarkdownProbe {
         }
         func find(_ element: AXUIElement) -> Bool {
             let actualRole = attribute(element, kAXRoleAttribute) as? String
-            if actualRole == role, [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: { attribute(
-                element,
-                $0
-            ) as? String == label }) {
+            if actualRole == role, [kAXTitleAttribute, kAXDescriptionAttribute].contains(where: {
+attribute(
+    element,
+    $0
+) as? String == label
+}) {
                 return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
             }
-            guard actualRole != "AXWebArea" else { return false }
+            guard actualRole != "AXWebArea" else {
+                return false
+            }
             return (attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).contains(where: find)
         }
         let app = AXUIElementCreateApplication(getpid())
-        guard
-            let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement],
-            let target = windows.first(where: { attribute($0, kAXTitleAttribute) as? String == window.title })
-        else { return false }
+        guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement],
+              let target = windows.first(where: { attribute($0, kAXTitleAttribute) as? String == window.title })
+        else {
+            return false
+        }
         return find(target)
     }
 
@@ -287,20 +297,19 @@ enum MarkdownProbe {
     private static func shortcut(_ action: String, in browser: Browser, window: NSWindow) -> [String: Any] {
         let key = action == "cancel-close" ? "w" : action == "cancel-reload" ? "r" : "s"
         let flags: NSEvent.ModifierFlags = action == "cancel" ? [.command, .shift] : .command
-        guard
-            let take = ContentView.keyHooks[ObjectIdentifier(browser)],
-            let event = NSEvent.keyEvent(
-                with: .keyDown,
-                location: .zero,
-                modifierFlags: flags,
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber,
-                context: nil,
-                characters: key,
-                charactersIgnoringModifiers: key,
-                isARepeat: false,
-                keyCode: Bench.keyCode(for: Character(key))
-            )
+        guard let take = ContentView.keyHooks[ObjectIdentifier(browser)],
+              let event = NSEvent.keyEvent(
+                  with: .keyDown,
+                  location: .zero,
+                  modifierFlags: flags,
+                  timestamp: ProcessInfo.processInfo.systemUptime,
+                  windowNumber: window.windowNumber,
+                  context: nil,
+                  characters: key,
+                  charactersIgnoringModifiers: key,
+                  isARepeat: false,
+                  keyCode: Bench.keyCode(for: Character(key))
+              )
         else {
             return ["error": "window shortcut hook unavailable"]
         }
@@ -312,9 +321,10 @@ enum MarkdownProbe {
 
     /// Supply Cancel before the dialog orders a window in.
     private static func cancelling(_ exemplar: NSObject, selector: Selector, perform: () -> Bool) -> [String: Any] {
-        guard
-            let panelClass = object_getClass(exemplar),
-            let method = class_getInstanceMethod(panelClass, selector) else { return ["error": "no modal dialog"] }
+        guard let panelClass = object_getClass(exemplar),
+              let method = class_getInstanceMethod(panelClass, selector) else {
+                  return ["error": "no modal dialog"]
+              }
         let original = method_getImplementation(method)
         var dialogs = [String]()
         let cancel: @convention(block) (NSObject) -> Int = { dialog in

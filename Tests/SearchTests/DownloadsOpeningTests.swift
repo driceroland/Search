@@ -271,7 +271,8 @@ final class DownloadsOpeningTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("float-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder)
+        defer {
+            try? FileManager.default.removeItem(at: folder)
             browser.loot.forgetAll()
         }
         browser.loot.forgetAll()
@@ -315,8 +316,16 @@ final class DownloadsOpeningTests: XCTestCase {
             host.cacheDisplay(in: host.bounds, to: rep)
             var worst: CGFloat = 0
             let w = rep.pixelsWide, h = rep.pixelsHigh
-            for x in 0..<w { for y in [0, h - 1] { worst = max(worst, rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) } }
-            for y in 0..<h { for x in [0, w - 1] { worst = max(worst, rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) } }
+            for x in 0..<w {
+                for y in [0, h - 1] {
+                    worst = max(worst, rep.colorAt(x: x, y: y)?.alphaComponent ?? 0)
+                }
+            }
+            for y in 0..<h {
+                for x in [0, w - 1] {
+                    worst = max(worst, rep.colorAt(x: x, y: y)?.alphaComponent ?? 0)
+                }
+            }
             XCTAssertLessThan(worst, 0.01, "the shadow reaches the window's edge: \(edge)")
             if let folder = ProcessInfo.processInfo.environment["SEARCH_DOWNLOADS_SHOTS"] {
                 try? rep.representation(using: .png, properties: [:])?

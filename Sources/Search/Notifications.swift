@@ -37,22 +37,27 @@ final class SiteNotifications: NSObject {
 
     // MARK: - choices
 
-    static func key(_ origin: String) -> String { "capture.\(origin)|notifications" }
+    static func key(_ origin: String) -> String {
+        "capture.\(origin)|notifications"
+    }
 
     /// Every origin answered, allowed or not.
     static var choices: [String: Bool] {
         var out: [String: Bool] = [:]
         for (key, value) in Store.settings.dictionaryRepresentation()
-            where key.hasPrefix("capture.") && key.hasSuffix("|notifications")
-        {
-            guard let allowed = value as? Bool else { continue }
+            where key.hasPrefix("capture.") && key.hasSuffix("|notifications") {
+            guard let allowed = value as? Bool else {
+                continue
+            }
             out[String(key.dropFirst("capture.".count).dropLast("|notifications".count))] = allowed
         }
         return out
     }
 
     /// The sites allowed to send notifications, for Settings › Privacy.
-    static var allowed: [String] { choices.filter(\.value).map(\.key).sorted() }
+    static var allowed: [String] {
+        choices.filter(\.value).map(\.key).sorted()
+    }
 
     static func forget(_ origin: String) {
         Store.settings.removeObject(forKey: key(origin))
@@ -64,7 +69,9 @@ final class SiteNotifications: NSObject {
     /// Made the delegate of a store its tabs use (never a private tab's).
     func attach(_ store: WKWebsiteDataStore) {
         let setter = NSSelectorFromString("set_delegate:")
-        guard store.responds(to: setter) else { return }
+        guard store.responds(to: setter) else {
+            return
+        }
         store.perform(setter, with: self)
         if !Store.testing, UNUserNotificationCenter.current().delegate == nil {
             UNUserNotificationCenter.current().delegate = self
@@ -73,7 +80,9 @@ final class SiteNotifications: NSObject {
 
     /// The first site allowed: macOS asks, once, whether Search may notify.
     func authorize() {
-        guard !Store.testing, !authorized else { return }
+        guard !Store.testing, !authorized else {
+            return
+        }
         authorized = true
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
@@ -86,7 +95,9 @@ final class SiteNotifications: NSObject {
         UNUserNotificationCenter.current().setNotificationCategories([site])
     }
 
-    private var on: Bool { Shared.prefs.siteNotifications }
+    private var on: Bool {
+        Shared.prefs.siteNotifications
+    }
 
     /// WebKit asks, as a store opens, what each site was told.
     @objc(notificationPermissionsForWebsiteDataStore:)
@@ -104,7 +115,9 @@ final class SiteNotifications: NSObject {
             }
             let origin = text("origin")
             // Only an origin you allowed, and only while the switch is on.
-            guard on, SiteNotifications.choices[origin] == true else { return }
+            guard on, SiteNotifications.choices[origin] == true else {
+                return
+            }
             let id = (data.responds(to: NSSelectorFromString("identifier")) ? data
                 .value(forKey: "identifier") as? NSObject : nil)
                 .map { "\($0)" } ?? UUID().uuidString
@@ -135,18 +148,23 @@ final class SiteNotifications: NSObject {
         origin: WKSecurityOrigin,
         completionHandler: @escaping ([NSDictionary]) -> Void
     ) {
-        let site = MainActor.assumeIsolated { Store.testing ? nil : Browser.origin(
-            origin.protocol,
-            origin.host,
-            origin.port
-        ) }
-        guard let site else { return completionHandler([]) }
+        let site = MainActor.assumeIsolated {
+            Store.testing ? nil : Browser.origin(
+                origin.protocol,
+                origin.host,
+                origin.port
+            )
+        }
+        guard let site else {
+            return completionHandler([])
+        }
         UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
             let found = delivered.compactMap { note -> NSDictionary? in
                 let info = note.request.content.userInfo
-                guard
-                    info["search.kind"] as? String == "worker",
-                    info["search.origin"] as? String == site else { return nil }
+                guard info["search.kind"] as? String == "worker",
+                      info["search.origin"] as? String == site else {
+                    return nil
+                }
                 return info["search.data"] as? NSDictionary
             }
             completionHandler(found)
@@ -163,16 +181,18 @@ final class SiteNotifications: NSObject {
         completionHandler: @escaping (WKWebView?) -> Void
     ) {
         MainActor.assumeIsolated {
-            guard
-                ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                !Store.testing else { return completionHandler(nil) }
+            guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  !Store.testing else {
+                return completionHandler(nil)
+            }
             // A window whose space signs in with the worker's store: the page
             // it opens must be the same person's, not the front window's.
             let fits = Browsers.all.filter { !$0.isPopup && Spaces.store(for: $0.spaceID) === store }
-            guard
-                let browser = fits.first(where: { $0 === Browsers.front && $0.isOpen }) ?? fits
-                    .last(where: \.isOpen) ?? fits.first
-            else { return completionHandler(nil) }
+            guard let browser = fits.first(where: { $0 === Browsers.front && $0.isOpen }) ?? fits
+                .last(where: \.isOpen) ?? fits.first
+            else {
+                return completionHandler(nil)
+            }
             let tab = browser.open(url, foreground: true)
             Browsers.show(browser)
             completionHandler(tab.web)
@@ -204,12 +224,10 @@ final class SiteNotifications: NSObject {
         content.categoryIdentifier = "site"
         content.sound = .default
         content.userInfo = info
-        if
-            let host = url?.host(),
-            let icon = Favicons.shared.cached(for: url),
-            let file = SiteNotifications.iconFile(icon, host: host),
-            let attachment = try? UNNotificationAttachment(identifier: "icon", url: file)
-        {
+        if let host = url?.host(),
+           let icon = Favicons.shared.cached(for: url),
+           let file = SiteNotifications.iconFile(icon, host: host),
+           let attachment = try? UNNotificationAttachment(identifier: "icon", url: file) {
             content.attachments = [attachment]
         }
         // A tag names a notification its site means to replace.
@@ -227,7 +245,9 @@ final class SiteNotifications: NSObject {
         guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(
             using: .png,
             properties: [:]
-        ) else { return nil }
+        ) else {
+            return nil
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
             "Search notifications",
             isDirectory: true
@@ -247,9 +267,10 @@ final class SiteNotifications: NSObject {
         if info["search.kind"] as? String == "page", let id = (info["search.id"] as? String).flatMap(UInt64.init) {
             return PageNotifications.clicked(id)
         }
-        guard
-            info["search.kind"] as? String == "worker",
-            let data = info["search.data"] as? NSDictionary else { return }
+        guard info["search.kind"] as? String == "worker",
+              let data = info["search.data"] as? NSDictionary else {
+            return
+        }
         SiteNotifications.tell(from ?? Store.websites, "_processPersistentNotificationClick:completionHandler:", data)
     }
 
@@ -259,9 +280,10 @@ final class SiteNotifications: NSObject {
         if info["search.kind"] as? String == "page", let id = (info["search.id"] as? String).flatMap(UInt64.init) {
             return PageNotifications.closed(id)
         }
-        guard
-            info["search.kind"] as? String == "worker",
-            let data = info["search.data"] as? NSDictionary else { return }
+        guard info["search.kind"] as? String == "worker",
+              let data = info["search.data"] as? NSDictionary else {
+            return
+        }
         SiteNotifications.tell(from ?? Store.websites, "_processPersistentNotificationClose:completionHandler:", data)
     }
 
@@ -274,15 +296,18 @@ final class SiteNotifications: NSObject {
 
     private static func tell(_ store: WKWebsiteDataStore, _ name: String, _ data: NSDictionary) {
         let selector = NSSelectorFromString(name)
-        guard
-            store.responds(to: selector),
-            let method = class_getMethodImplementation(type(of: store), selector) else { return }
+        guard store.responds(to: selector),
+              let method = class_getMethodImplementation(type(of: store), selector) else {
+            return
+        }
         unsafeBitCast(method, to: Deliver.self)(store, selector, data) { _ in }
     }
 
     private func bringForward(_ info: [AnyHashable: Any], from store: WKWebsiteDataStore?) {
         guard let (browser, tab) = SiteNotifications.tabToBringForward(info, from: store, among: Browsers.all)
-        else { return }
+        else {
+            return
+        }
         browser.select(tab, taking: true)
         Browsers.show(browser)
         NSApp.activate()
@@ -302,21 +327,24 @@ final class SiteNotifications: NSObject {
         let sender = (info[senderKey] as? String).flatMap(UUID.init(uuidString:))
         let found = browsers.filter { !$0.isPopup }.flatMap { browser in
             browser.tabs.filter { tab in
-                guard
-                    !tab.shy,
-                    tab.store.isPersistent,
-                    let url = tab.address,
-                    let scheme = url.scheme,
-                    let host = url.host() else { return false }
+                guard !tab.shy,
+                      tab.store.isPersistent,
+                      let url = tab.address,
+                      let scheme = url.scheme,
+                      let host = url.host() else {
+                    return false
+                }
                 return Browser.origin(scheme, host, url.port ?? 0) == origin
             }.map { (browser, $0) }
         }
         // Failing the store, a tab of the same profile: never one of another
         // profile, signed in as someone else (see Profiles.swift). The sender
         // answers to this too: moved since, it may be signed in differently.
-        let sameProfile = { (pair: (Browser, Tab)) in store.map { s in
-            Spaces.stores(of: pair.0.profileID).contains { $0 === s }
-        } ?? true }
+        let sameProfile = { (pair: (Browser, Tab)) in
+            store.map { s in
+                Spaces.stores(of: pair.0.profileID).contains { $0 === s }
+            } ?? true
+        }
         return found.first(where: { $0.1.id == sender && ($0.1.store === store || sameProfile($0)) })
             ?? found.first(where: { $0.1.store === store })
             ?? found.first(where: sameProfile)
@@ -342,8 +370,11 @@ extension SiteNotifications: UNUserNotificationCenterDelegate {
         let action = response.actionIdentifier
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if action == UNNotificationDismissActionIdentifier { SiteNotifications.shared.closed(info) }
-                else { SiteNotifications.shared.clicked(info) }
+                if action == UNNotificationDismissActionIdentifier {
+                    SiteNotifications.shared.closed(info)
+                } else {
+                    SiteNotifications.shared.clicked(info)
+                }
             }
             completionHandler()
         }
@@ -395,32 +426,36 @@ private struct WebKitC {
 
     static let loaded: WebKitC? = {
         let webkit = dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)
-        func f<T>(_ name: String) -> T? { dlsym(webkit, name).map { unsafeBitCast($0, to: T.self) } }
-        guard
-            let pageContext: @convention(c) (Ref) -> Ref? = f("WKPageGetContext"),
-            let manager: @convention(c) (Ref) -> Ref? = f("WKContextGetNotificationManager"),
-            let setProvider: @convention(c) (Ref, UnsafeRawPointer) -> Void = f("WKNotificationManagerSetProvider"),
-            let title: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyTitle"),
-            let body: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyBody"),
-            let tag: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyTag"),
-            let id: @convention(c) (Ref) -> UInt64 = f("WKNotificationGetID"),
-            let origin: @convention(c) (Ref) -> Ref? = f("WKNotificationGetSecurityOrigin"),
-            let originString: @convention(c) (Ref) -> Ref? = f("WKSecurityOriginCopyToString"),
-            let cfString: @convention(c) (CFAllocator?, Ref) -> Unmanaged<CFString>? = f("WKStringCopyCFString"),
-            let didShow: @convention(c) (Ref, UInt64) -> Void = f("WKNotificationManagerProviderDidShowNotification"),
-            let didClick: @convention(c) (Ref, UInt64) -> Void = f("WKNotificationManagerProviderDidClickNotification"),
-            let didClose: @convention(c) (Ref, Ref) -> Void = f("WKNotificationManagerProviderDidCloseNotifications"),
-            let uint64: @convention(c) (UInt64) -> Ref? = f("WKUInt64Create"),
-            let uint64Value: @convention(c) (Ref) -> UInt64 = f("WKUInt64GetValue"),
-            let array: @convention(c) (UnsafeMutablePointer<Ref?>, Int) -> Ref? = f("WKArrayCreate"),
-            let arraySize: @convention(c) (Ref) -> Int = f("WKArrayGetSize"),
-            let arrayItem: @convention(c) (Ref, Int) -> Ref? = f("WKArrayGetItemAtIndex"),
-            let dictionary: @convention(c) () -> Ref? = f("WKMutableDictionaryCreate"),
-            let setItem: @convention(c) (Ref, Ref, Ref) -> Bool = f("WKDictionarySetItem"),
-            let boolean: @convention(c) (Bool) -> Ref? = f("WKBooleanCreate"),
-            let string: @convention(c) (CFString) -> Ref? = f("WKStringCreateWithCFString"),
-            let release: @convention(c) (Ref) -> Void = f("WKRelease")
-        else { return nil }
+        func f<T>(_ name: String) -> T? {
+            dlsym(webkit, name).map { unsafeBitCast($0, to: T.self) }
+        }
+        guard let pageContext: @convention(c) (Ref) -> Ref? = f("WKPageGetContext"),
+              let manager: @convention(c) (Ref) -> Ref? = f("WKContextGetNotificationManager"),
+              let setProvider: @convention(c) (Ref, UnsafeRawPointer) -> Void = f("WKNotificationManagerSetProvider"),
+              let title: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyTitle"),
+              let body: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyBody"),
+              let tag: @convention(c) (Ref) -> Ref? = f("WKNotificationCopyTag"),
+              let id: @convention(c) (Ref) -> UInt64 = f("WKNotificationGetID"),
+              let origin: @convention(c) (Ref) -> Ref? = f("WKNotificationGetSecurityOrigin"),
+              let originString: @convention(c) (Ref) -> Ref? = f("WKSecurityOriginCopyToString"),
+              let cfString: @convention(c) (CFAllocator?, Ref) -> Unmanaged<CFString>? = f("WKStringCopyCFString"),
+              let didShow: @convention(c) (Ref, UInt64) -> Void = f("WKNotificationManagerProviderDidShowNotification"),
+              let didClick: @convention(c) (Ref, UInt64)
+              -> Void = f("WKNotificationManagerProviderDidClickNotification"),
+              let didClose: @convention(c) (Ref, Ref) -> Void = f("WKNotificationManagerProviderDidCloseNotifications"),
+              let uint64: @convention(c) (UInt64) -> Ref? = f("WKUInt64Create"),
+              let uint64Value: @convention(c) (Ref) -> UInt64 = f("WKUInt64GetValue"),
+              let array: @convention(c) (UnsafeMutablePointer<Ref?>, Int) -> Ref? = f("WKArrayCreate"),
+              let arraySize: @convention(c) (Ref) -> Int = f("WKArrayGetSize"),
+              let arrayItem: @convention(c) (Ref, Int) -> Ref? = f("WKArrayGetItemAtIndex"),
+              let dictionary: @convention(c) () -> Ref? = f("WKMutableDictionaryCreate"),
+              let setItem: @convention(c) (Ref, Ref, Ref) -> Bool = f("WKDictionarySetItem"),
+              let boolean: @convention(c) (Bool) -> Ref? = f("WKBooleanCreate"),
+              let string: @convention(c) (CFString) -> Ref? = f("WKStringCreateWithCFString"),
+              let release: @convention(c) (Ref) -> Void = f("WKRelease")
+        else {
+            return nil
+        }
         return WebKitC(
             pageContext: pageContext,
             manager: manager,
@@ -451,14 +486,18 @@ private struct WebKitC {
 
     /// A WKString copied out, and the copy let go.
     func text(_ copied: Ref?) -> String {
-        guard let copied else { return "" }
+        guard let copied else {
+            return ""
+        }
         defer { release(copied) }
         return cfString(nil, copied)?.takeRetainedValue() as String? ?? ""
     }
 
     /// A WKArray of one notification id.
     func ids(_ id: UInt64) -> Ref? {
-        guard let one = uint64(id) else { return nil }
+        guard let one = uint64(id) else {
+            return nil
+        }
         defer { release(one) }
         var items: [Ref?] = [one]
         return array(&items, 1)
@@ -474,11 +513,15 @@ enum PageNotifications {
     /// client's pointer, then its seven callbacks in WebKit's order.
     private static let provider: UnsafeMutableRawPointer = {
         let show: @convention(c) (Ref?, Ref?, UnsafeRawPointer?) -> Void = { page, note, _ in
-            guard let page, let note else { return }
+            guard let page, let note else {
+                return
+            }
             MainActor.assumeIsolated { PageNotifications.show(page, note) }
         }
         let cancel: @convention(c) (Ref?, UnsafeRawPointer?) -> Void = { note, _ in
-            guard let note else { return }
+            guard let note else {
+                return
+            }
             MainActor.assumeIsolated { PageNotifications.cancel(note) }
         }
         let ignored: @convention(c) (Ref?, UnsafeRawPointer?) -> Void = { _, _ in }
@@ -490,7 +533,9 @@ enum PageNotifications {
             )
         }
         let clear: @convention(c) (Ref?, UnsafeRawPointer?) -> Void = { ids, _ in
-            guard let ids else { return }
+            guard let ids else {
+                return
+            }
             MainActor.assumeIsolated { PageNotifications.clear(ids) }
         }
         let table = UnsafeMutableRawPointer.allocate(byteCount: 16 + 7 * 8, alignment: 8)
@@ -515,30 +560,33 @@ enum PageNotifications {
 
     private static func page(of web: WKWebView) -> Ref? {
         let selector = NSSelectorFromString("_pageRefForTransitionToWKWebView")
-        guard
-            web.responds(to: selector),
-            let method = class_getMethodImplementation(type(of: web), selector) else { return nil }
+        guard web.responds(to: selector),
+              let method = class_getMethodImplementation(type(of: web), selector) else {
+            return nil
+        }
         return unsafeBitCast(method, to: PageRef.self)(web, selector)
     }
 
     /// Set on the manager of a (not private) tab's page, once.
     static func provide(_ web: WKWebView) {
-        guard
-            let c = WebKitC.loaded,
-            let page = page(of: web),
-            let context = c.pageContext(page),
-            let manager = c.manager(context),
-            !managers.contains(manager) else { return }
+        guard let c = WebKitC.loaded,
+              let page = page(of: web),
+              let context = c.pageContext(page),
+              let manager = c.manager(context),
+              !managers.contains(manager) else {
+            return
+        }
         managers.append(manager)
         c.setProvider(manager, provider)
     }
 
     private static func origin(of note: Ref, _ c: WebKitC) -> String {
-        guard
-            let origin = c.origin(note),
-            let url = URL(string: c.text(c.originString(origin))),
-            let scheme = url.scheme,
-            let host = url.host() else { return "" }
+        guard let origin = c.origin(note),
+              let url = URL(string: c.text(c.originString(origin))),
+              let scheme = url.scheme,
+              let host = url.host() else {
+            return ""
+        }
         return Browser.origin(scheme, host, url.port ?? 0)
     }
 
@@ -555,20 +603,22 @@ enum PageNotifications {
     }
 
     private static func show(_ page: Ref, _ note: Ref) {
-        guard
-            let c = WebKitC.loaded,
-            c.persistent?(note) != true,
-            let context = c.pageContext(page),
-            let manager = c.manager(context) else { return }
+        guard let c = WebKitC.loaded,
+              c.persistent?(note) != true,
+              let context = c.pageContext(page),
+              let manager = c.manager(context) else {
+            return
+        }
         let origin = origin(of: note, c)
         // Only a site you allowed, while the switch is on, and never from a
         // private tab, which shares the process pool but keeps nothing.
         let web = Web.pages.allObjects.first { self.page(of: $0) == page }
-        guard
-            Shared.prefs.siteNotifications,
-            SiteNotifications.choices[origin] == true,
-            let web,
-            web.configuration.websiteDataStore.isPersistent else { return }
+        guard Shared.prefs.siteNotifications,
+              SiteNotifications.choices[origin] == true,
+              let web,
+              web.configuration.websiteDataStore.isPersistent else {
+            return
+        }
         let id = c.id(note)
         SiteNotifications.shared.post(
             id: "page|\(id)",
@@ -588,7 +638,9 @@ enum PageNotifications {
 
     /// notification.close() from the page.
     private static func cancel(_ note: Ref) {
-        guard let c = WebKitC.loaded else { return }
+        guard let c = WebKitC.loaded else {
+            return
+        }
         let id = c.id(note)
         forget(id)
         SiteNotifications.shared.stores["page|\(id)"] = nil
@@ -597,9 +649,13 @@ enum PageNotifications {
 
     /// Notifications WebKit is done with (their page went away).
     private static func clear(_ ids: Ref) {
-        guard let c = WebKitC.loaded else { return }
+        guard let c = WebKitC.loaded else {
+            return
+        }
         for index in 0..<c.arraySize(ids) {
-            guard let item = c.arrayItem(ids, index) else { continue }
+            guard let item = c.arrayItem(ids, index) else {
+                continue
+            }
             let id = c.uint64Value(item)
             forget(id)
             shown[id] = nil
@@ -608,10 +664,13 @@ enum PageNotifications {
     }
 
     private static func forget(_ id: UInt64) {
-        guard !Store.testing else { return }
+        guard !Store.testing else {
+            return
+        }
         UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
-            let gone = delivered.filter { $0.request.content.userInfo["search.id"] as? String == String(id)
-                && $0.request.content.userInfo["search.kind"] as? String == "page"
+            let gone = delivered.filter {
+                $0.request.content.userInfo["search.id"] as? String == String(id)
+                    && $0.request.content.userInfo["search.kind"] as? String == "page"
             }.map(\.request.identifier)
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone)
         }
@@ -619,10 +678,16 @@ enum PageNotifications {
 
     /// What each site was told, as WebKit asks for it (handed over, not kept).
     private static func permissions() -> Ref? {
-        guard let c = WebKitC.loaded, let dictionary = c.dictionary() else { return nil }
-        guard Shared.prefs.siteNotifications else { return dictionary }
+        guard let c = WebKitC.loaded, let dictionary = c.dictionary() else {
+            return nil
+        }
+        guard Shared.prefs.siteNotifications else {
+            return dictionary
+        }
         for (origin, allowed) in SiteNotifications.choices {
-            guard let key = c.string(origin as CFString), let value = c.boolean(allowed) else { continue }
+            guard let key = c.string(origin as CFString), let value = c.boolean(allowed) else {
+                continue
+            }
             _ = c.setItem(dictionary, key, value)
             c.release(key)
             c.release(value)
@@ -631,12 +696,16 @@ enum PageNotifications {
     }
 
     static func clicked(_ id: UInt64) {
-        guard let c = WebKitC.loaded, let manager = shown[id] else { return }
+        guard let c = WebKitC.loaded, let manager = shown[id] else {
+            return
+        }
         c.didClick(manager, id)
     }
 
     static func closed(_ id: UInt64) {
-        guard let c = WebKitC.loaded, let manager = shown.removeValue(forKey: id), let ids = c.ids(id) else { return }
+        guard let c = WebKitC.loaded, let manager = shown.removeValue(forKey: id), let ids = c.ids(id) else {
+            return
+        }
         c.didClose(manager, ids)
         c.release(ids)
     }

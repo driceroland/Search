@@ -57,7 +57,9 @@ final class SleepShutOrderTests: XCTestCase {
         browser.sleepShut(again: false)
         let again = try XCTUnwrap(browser.shutting)
         XCTAssertEqual(Set(again.map(ObjectIdentifier.init)).count, again.count, "a second call queues none twice")
-        for _ in 0..<150 where browser.shutting != nil { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<150 where browser.shutting != nil {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         XCTAssertNil(browser.shutting)
         XCTAssertEqual(pages.filter(\.asleep).count, pages.count, "in the end, every page asleep")
     }

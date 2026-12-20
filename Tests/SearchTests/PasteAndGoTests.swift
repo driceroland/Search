@@ -40,7 +40,8 @@ final class PasteAndGoTests: XCTestCase {
             XCTAssertTrue(board.writeObjects([url as NSURL]))
             var visited: [URL] = []
             var reads = 0
-            field.pasteAndGoPasteboard = { reads += 1
+            field.pasteAndGoPasteboard = {
+                reads += 1
                 return board
             }
             field.pasteAndGo = { visited.append($0) }

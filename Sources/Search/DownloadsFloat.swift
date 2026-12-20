@@ -32,8 +32,12 @@ enum DownloadsFloat {
     /// Beside `button`, in `browser`'s window. `edge`: the side of the button
     /// it stands on — under a button in the row, beside one in the column.
     static func show(_ browser: Browser, from button: NSView, edge: Edge) {
-        guard let window = button.window else { return }
-        if let shown = owner, shown !== browser { shown.downloadsHanging = false }
+        guard let window = button.window else {
+            return
+        }
+        if let shown = owner, shown !== browser {
+            shown.downloadsHanging = false
+        }
         hide()
         owner = browser
         anchor = button
@@ -73,7 +77,13 @@ enum DownloadsFloat {
         // follows. Published before the change, so measured after it.
         let relayout: (Any) -> Void = { _ in
             DispatchQueue.main
-                .async { MainActor.assumeIsolated { if self.presence === presence { place(animated: true) } } }
+                .async {
+                    MainActor.assumeIsolated {
+                        if self.presence === presence {
+                            place(animated: true)
+                        }
+                    }
+                }
         }
         listening = [
             browser.loot.$kept.dropFirst().sink(receiveValue: relayout),
@@ -81,7 +91,9 @@ enum DownloadsFloat {
         ]
         // In, from the next frame: the first one draws it as it starts.
         DispatchQueue.main.async {
-            guard self.presence === presence else { return }
+            guard self.presence === presence else {
+                return
+            }
             withAnimation(Motion.settle) { presence.shown = true }
         }
 
@@ -101,17 +113,24 @@ enum DownloadsFloat {
         // button is left to itself: it closes the card by toggling, and
         // closing here first would only have it open again.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { event in
-            guard let panel = DownloadsFloat.panel else { return event }
+            guard let panel = DownloadsFloat.panel else {
+                return event
+            }
             if event.type == .keyDown {
-                guard event.keyCode == 53 else { return event }
+                guard event.keyCode == 53 else {
+                    return event
+                }
                 owner?.downloadsHanging = false
                 return nil
             }
-            if event.window === panel { return event }
-            if
-                let anchor,
-                event.window === anchor.window,
-                anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) { return event }
+            if event.window === panel {
+                return event
+            }
+            if let anchor,
+               event.window === anchor.window,
+               anchor.convert(anchor.bounds, to: nil).contains(event.locationInWindow) {
+                return event
+            }
             owner?.downloadsHanging = false
             return event
         }
@@ -123,9 +142,13 @@ enum DownloadsFloat {
         watches.forEach(NotificationCenter.default.removeObserver)
         watches = []
         listening = []
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
-        if let leaving { take(leaving) }
+        if let leaving {
+            take(leaving)
+        }
         leaving = nil
         if let panel {
             if animated, let presence, let out = Motion.quick {
@@ -134,7 +157,9 @@ enum DownloadsFloat {
                 leaving = panel
                 withAnimation(out) { presence.shown = false }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                    guard leaving === panel else { return }
+                    guard leaving === panel else {
+                        return
+                    }
                     take(panel)
                     leaving = nil
                 }
@@ -154,7 +179,9 @@ enum DownloadsFloat {
 
     /// Only the one shown for `browser`: another window's card stays.
     static func hide(for browser: Browser, animated: Bool = false) {
-        guard owner === browser else { return }
+        guard owner === browser else {
+            return
+        }
         hide(animated: animated)
     }
 
@@ -162,10 +189,14 @@ enum DownloadsFloat {
     /// beside a button high in the window, its top corner on that side.
     static func corner(_ edge: Edge, hanging: Bool = false) -> UnitPoint {
         switch edge {
-        case .bottom: return .topTrailing
-        case .trailing: return hanging ? .topLeading : .bottomLeading
-        case .leading: return hanging ? .topTrailing : .bottomTrailing
-        case .top: return .bottomTrailing
+        case .bottom:
+            return .topTrailing
+        case .trailing:
+            return hanging ? .topLeading : .bottomLeading
+        case .leading:
+            return hanging ? .topTrailing : .bottomTrailing
+        case .top:
+            return .bottomTrailing
         }
     }
 
@@ -208,11 +239,15 @@ enum DownloadsFloat {
     /// of room on the button's side, it is smaller rather than pushed back
     /// onto it.
     private static func place(animated: Bool = false) {
-        guard let panel, let anchor, let window = anchor.window, let owner else { return }
+        guard let panel, let anchor, let window = anchor.window, let owner else {
+            return
+        }
         let gap = Metrics.cardGap
         let button = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         var room = window.convertToScreen(window.contentLayoutRect).insetBy(dx: gap, dy: gap)
-        if let screen = window.screen?.visibleFrame { room = room.intersection(screen) }
+        if let screen = window.screen?.visibleFrame {
+            room = room.intersection(screen)
+        }
         let windowHeight = window.contentLayoutRect.height
         let widest = layout(
             edge: edge,
@@ -365,13 +400,19 @@ enum DownloadsFloat {
     }
 
     private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+        override var canBecomeKey: Bool {
+            false
+        }
+        override var canBecomeMain: Bool {
+            false
+        }
     }
 
     /// Takes the first click though its window never becomes key.
     private final class FirstClick: NSHostingView<AnyView> {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
     }
 }
 

@@ -34,10 +34,12 @@ final class ExtensionWakeInjectTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext(virtualMachine: machine))
-        for name in ["frames", "sent", "callIn", "state"] { js.setObject(
-            pages.objectForKeyedSubscript(name),
-            forKeyedSubscript: name as NSString
-        ) }
+        for name in ["frames", "sent", "callIn", "state"] {
+            js.setObject(
+                pages.objectForKeyedSubscript(name),
+                forKeyedSubscript: name as NSString
+            )
+        }
         js.evaluateScript("const console = { log() {}, error() {} };\n" + harness)
         js.evaluateScript(#"""
         const fixture = recoveryFixture(false);
@@ -75,12 +77,18 @@ final class ExtensionWakeInjectTests: XCTestCase {
     }
 
     private func drain(_ js: JSContext) {
-        for _ in 0..<40 { js.evaluateScript("void 0") }
+        for _ in 0..<40 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertNil(js.exception?.toString())
     }
 
-    private func sent() -> String { pages.evaluateScript("JSON.stringify(sent)")?.toString() ?? "" }
-    private func clearSent() { pages.evaluateScript("sent.length = 0") }
+    private func sent() -> String {
+        pages.evaluateScript("JSON.stringify(sent)")?.toString() ?? ""
+    }
+    private func clearSent() {
+        pages.evaluateScript("sent.length = 0")
+    }
 
     func testAWorkerStartedAgainDoesNotSendAFrameFilesItsDocumentRan() throws {
         let first = try worker()

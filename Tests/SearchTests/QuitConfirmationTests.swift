@@ -127,14 +127,20 @@ final class QuitConfirmationTests: XCTestCase {
         var answered = false
         let fallback = Timer(timeInterval: 2, repeats: false) { _ in
             MainActor.assumeIsolated {
-                if !answered { NSApp.stopModal(withCode: .abort) }
+                if !answered {
+                    NSApp.stopModal(withCode: .abort)
+                }
             }
         }
         RunLoop.main.add(fallback, forMode: .common)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            guard let window = NSApp.modalWindow else { return XCTFail("No quit confirmation") }
+            guard let window = NSApp.modalWindow else {
+                return XCTFail("No quit confirmation")
+            }
             whileAsking?()
-            guard let title else { return }
+            guard let title else {
+                return
+            }
             if let button = self.buttons(window.contentView).first(where: { $0.title == title }) {
                 button.performClick(nil)
             } else {
@@ -149,12 +155,16 @@ final class QuitConfirmationTests: XCTestCase {
     }
 
     private func buttons(_ view: NSView?) -> [NSButton] {
-        guard let view else { return [] }
+        guard let view else {
+            return []
+        }
         return (view as? NSButton).map { [$0] } ?? view.subviews.flatMap { buttons($0) }
     }
 
     private func labels(_ view: NSView?) -> [String] {
-        guard let view else { return [] }
+        guard let view else {
+            return []
+        }
         let mine = (view as? NSTextField).map { [$0.stringValue] } ?? []
         return mine + view.subviews.flatMap { labels($0) }
     }

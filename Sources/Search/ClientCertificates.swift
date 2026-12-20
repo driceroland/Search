@@ -22,14 +22,20 @@ struct ClientIdentity {
 
     var label: String {
         var text = name
-        if !issuer.isEmpty { text += " — issued by \(issuer)" }
-        if let expires { text += ", expires \(expires.formatted(date: .abbreviated, time: .omitted))" }
+        if !issuer.isEmpty {
+            text += " — issued by \(issuer)"
+        }
+        if let expires {
+            text += ", expires \(expires.formatted(date: .abbreviated, time: .omitted))"
+        }
         return text
     }
 
     func same(as other: SecIdentity) -> Bool {
         var cert: SecCertificate?
-        guard SecIdentityCopyCertificate(other, &cert) == errSecSuccess, let cert else { return false }
+        guard SecIdentityCopyCertificate(other, &cert) == errSecSuccess, let cert else {
+            return false
+        }
         return SecCertificateCopyData(cert) as Data == SecCertificateCopyData(certificate) as Data
     }
 }
@@ -52,7 +58,9 @@ final class CertificateAsk {
         self.replies = [reply]
     }
 
-    var open: Bool { !replies.isEmpty }
+    var open: Bool {
+        !replies.isEmpty
+    }
 
     func join(_ reply: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         replies.append(reply)
@@ -113,20 +121,26 @@ enum ClientCertificates {
             kSecMatchLimit: kSecMatchLimitAll,
             kSecReturnRef: true,
         ]
-        if let issuers, !issuers.isEmpty { query[kSecMatchIssuers] = issuers }
+        if let issuers, !issuers.isEmpty {
+            query[kSecMatchIssuers] = issuers
+        }
         var found: CFTypeRef?
-        guard
-            SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
-            let identities = found as? [SecIdentity] else { return [] }
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+              let identities = found as? [SecIdentity] else {
+            return []
+        }
         var seen = Set<Data>()
         return identities.compactMap { identity -> ClientIdentity? in
             var cert: SecCertificate?
-            guard
-                SecIdentityCopyCertificate(identity, &cert) == errSecSuccess,
-                let cert,
-                seen.insert(SecCertificateCopyData(cert) as Data).inserted else { return nil }
+            guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess,
+                  let cert,
+                  seen.insert(SecCertificateCopyData(cert) as Data).inserted else {
+                return nil
+            }
             let (issuer, expires) = describe(cert)
-            if let expires, expires < Date() { return nil }
+            if let expires, expires < Date() {
+                return nil
+            }
             let name = SecCertificateCopySubjectSummary(cert) as String? ?? "Certificate"
             return ClientIdentity(identity: identity, certificate: cert, name: name, issuer: issuer, expires: expires)
         }
@@ -138,7 +152,9 @@ enum ClientCertificates {
         let port = space.port == 443 || space.port == 0 ? "" : ":\(space.port)"
         let valid = (issuers?.isEmpty == false ? issuers : nil) as CFArray?
         for name in ["https://\(space.host)\(port)/", space.host] {
-            if let identity = SecIdentityCopyPreferred(name as CFString, nil, valid) { return identity }
+            if let identity = SecIdentityCopyPreferred(name as CFString, nil, valid) {
+                return identity
+            }
         }
         return nil
     }
@@ -174,21 +190,19 @@ enum ClientCertificates {
     /// The issuer's common name and the date the certificate stops being valid.
     private static func describe(_ cert: SecCertificate) -> (String, Date?) {
         let keys = [kSecOIDX509V1IssuerName, kSecOIDX509V1ValidityNotAfter] as CFArray
-        guard let values = SecCertificateCopyValues(cert, keys, nil) as? [CFString: Any] else { return ("", nil) }
+        guard let values = SecCertificateCopyValues(cert, keys, nil) as? [CFString: Any] else {
+            return ("", nil)
+        }
         var issuer = ""
-        if
-            let entry = values[kSecOIDX509V1IssuerName] as? [CFString: Any],
-            let parts = entry[kSecPropertyKeyValue] as? [[CFString: Any]]
-        {
+        if let entry = values[kSecOIDX509V1IssuerName] as? [CFString: Any],
+           let parts = entry[kSecPropertyKeyValue] as? [[CFString: Any]] {
             let named = parts.first { ($0[kSecPropertyKeyLabel] as? String) == (kSecOIDCommonName as String) }
                 ?? parts.first { ($0[kSecPropertyKeyLabel] as? String) == (kSecOIDOrganizationName as String) }
             issuer = named?[kSecPropertyKeyValue] as? String ?? ""
         }
         var expires: Date?
-        if
-            let entry = values[kSecOIDX509V1ValidityNotAfter] as? [CFString: Any],
-            let seconds = (entry[kSecPropertyKeyValue] as? NSNumber)?.doubleValue
-        {
+        if let entry = values[kSecOIDX509V1ValidityNotAfter] as? [CFString: Any],
+           let seconds = (entry[kSecPropertyKeyValue] as? NSNumber)?.doubleValue {
             expires = Date(timeIntervalSinceReferenceDate: seconds)
         }
         return (issuer, expires)
@@ -228,7 +242,9 @@ extension Browser {
             return completionHandler(.useCredential, ClientCertificates.credential(preferred))
         }
         let found = ClientCertificates.matching(issuers)
-        guard !found.isEmpty else { return completionHandler(.performDefaultHandling, nil) }
+        guard !found.isEmpty else {
+            return completionHandler(.performDefaultHandling, nil)
+        }
 
         // Chosen for this site earlier this launch — a private tab: in that
         // tab — and still one it takes.
@@ -252,23 +268,34 @@ extension Browser {
         // nil: nothing sent; `refused` when it was you who said no.
         let finish: (ClientIdentity?, Bool) -> Void = { [weak self, weak question] picked, refused in
             let ask = question
-            guard let self, let ask, ask.open else { return }
+            guard let self, let ask, ask.open else {
+                return
+            }
             self.certificateAsks.removeAll { $0 === ask }
             guard let picked else {
-                if refused { self.certificateDeclined.insert(tabID) }
+                if refused {
+                    self.certificateDeclined.insert(tabID)
+                }
                 return ask.answer(.useCredential, nil)
             }
-            if remembers { ClientCertificates.chosen[key] = picked.identity }
-            else { ClientCertificates.chosenInPrivate[tabID, default: [:]][site] = picked.identity }
+            if remembers {
+                ClientCertificates.chosen[key] = picked.identity
+            } else {
+                ClientCertificates.chosenInPrivate[tabID, default: [:]][site] = picked.identity
+            }
             ask.answer(.useCredential, ClientCertificates.credential(picked.identity))
         }
         // Over its own tab only, as a page's questions are (see ask): over
         // the tab in front it would pass for that page's.
         ask(from: webView, show: { [weak self, weak question] in
-            guard let self, let ask = question, ask.open else { return }
+            guard let self, let ask = question, ask.open else {
+                return
+            }
             self.showCertificatePicker(ask, host: space.host, found: found, over: webView, finish: finish)
         }, drop: { [weak self, weak question] in
-            guard let ask = question else { return }
+            guard let ask = question else {
+                return
+            }
             self?.certificateAsks.removeAll { $0 === ask }
             ask.drop()
         })
@@ -327,7 +354,9 @@ extension Browser {
 
     func dropCertificateAsks(for tab: Tab.ID) {
         let dropping = certificateAsks.filter { $0.tab == tab }
-        guard !dropping.isEmpty else { return }
+        guard !dropping.isEmpty else {
+            return
+        }
         certificateAsks.removeAll { $0.tab == tab }
         dropping.forEach { $0.drop() }
     }

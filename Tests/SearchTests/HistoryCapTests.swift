@@ -25,7 +25,9 @@ final class HistoryCapTests: XCTestCase {
     private func held(_ history: History) -> Held {
         func keys(_ name: String) -> Set<String> {
             guard let store = Mirror(reflecting: history).children.first(where: { $0.label == name })?.value
-            else { return [] }
+            else {
+                return []
+            }
             return Set(Mirror(reflecting: store).children.compactMap { child in
                 Mirror(reflecting: child.value).children.first?.value as? String
             })
@@ -40,7 +42,9 @@ final class HistoryCapTests: XCTestCase {
         History(file: "history-cap-\(UUID().uuidString).json")
     }
 
-    private func site(_ i: Int) -> URL { URL(string: "https://site\(i).example/")! }
+    private func site(_ i: Int) -> URL {
+        URL(string: "https://site\(i).example/")!
+    }
 
     func testMemoryHoldsNoMoreThanTheCapAndSlackAndNothingForWhatWentOut() {
         let history = fresh()
@@ -48,9 +52,15 @@ final class HistoryCapTests: XCTestCase {
         // Ten places visited again and again: they outrank every one-off
         // that comes after, however many, so they must still be here.
         let favourites = (0..<10).map(site)
-        for _ in 0..<5 { for url in favourites { history.record(url, title: "Favourite") } }
+        for _ in 0..<5 {
+            for url in favourites {
+                history.record(url, title: "Favourite")
+            }
+        }
         let ones = History.cap + History.slack + 600
-        for i in 10..<(10 + ones) { history.record(site(i), title: "Once \(i)") }
+        for i in 10..<(10 + ones) {
+            history.record(site(i), title: "Once \(i)")
+        }
 
         let now = held(history)
         XCTAssertLessThanOrEqual(
@@ -91,7 +101,9 @@ final class HistoryCapTests: XCTestCase {
         }
         XCTAssertFalse(held(history).prefixes.isEmpty)
 
-        for key in held(history).visits { history.forget(key) }
+        for key in held(history).visits {
+            history.forget(key)
+        }
 
         let left = held(history)
         XCTAssertTrue(left.visits.isEmpty)
@@ -134,9 +146,15 @@ final class HistoryCapTests: XCTestCase {
         defer { history.retire() }
         // A site nobody has left, and one visited twice: past the cap, with
         // pruning going on around them, the first still comes first.
-        for _ in 0..<20 { history.record(URL(string: "https://busy.example/")!, title: "Busy") }
-        for _ in 0..<2 { history.record(URL(string: "https://busyish.example/")!, title: "Busyish") }
-        for i in 100..<(100 + History.cap + History.slack + 300) { history.record(site(i), title: "Once \(i)") }
+        for _ in 0..<20 {
+            history.record(URL(string: "https://busy.example/")!, title: "Busy")
+        }
+        for _ in 0..<2 {
+            history.record(URL(string: "https://busyish.example/")!, title: "Busyish")
+        }
+        for i in 100..<(100 + History.cap + History.slack + 300) {
+            history.record(site(i), title: "Once \(i)")
+        }
 
         XCTAssertEqual(history.suggestions(for: "busy").map(\.title).prefix(2), ["Busy", "Busyish"])
     }

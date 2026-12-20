@@ -23,11 +23,14 @@ final class IncreasedContrastTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restore?()
@@ -88,14 +91,16 @@ final class IncreasedContrastTests: XCTestCase {
             prefs.glass,
             prefs.liquidTabs
         )
-        restore = { (
-            prefs.sidebar,
-            prefs.sideHides,
-            prefs.sidePosition,
-            prefs.sideWidth,
-            prefs.glass,
-            prefs.liquidTabs
-        ) = before }
+        restore = {
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.liquidTabs
+            ) = before
+        }
         prefs.sideHides = false
         prefs.sidePosition = .left
         prefs.glass = false
@@ -184,16 +189,18 @@ final class IncreasedContrastTests: XCTestCase {
             prefs.pinColours,
             prefs.glyph
         )
-        restore = { (
-            prefs.sidebar,
-            prefs.sideHides,
-            prefs.sidePosition,
-            prefs.sideWidth,
-            prefs.glass,
-            prefs.liquidTabs,
-            prefs.pinColours,
-            prefs.glyph
-        ) = before }
+        restore = {
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.liquidTabs,
+                prefs.pinColours,
+                prefs.glyph
+            ) = before
+        }
         prefs.sidebar = true
         prefs.sideHides = false
         prefs.sidePosition = .left
@@ -224,7 +231,9 @@ final class IncreasedContrastTests: XCTestCase {
             // After the pick, which loads the page and clears its icon; its
             // border made first, so the pictures don't race it.
             let worn = icon(dark ? .black : .white)
-            for tab in pins { tab.icon = worn }
+            for tab in pins {
+                tab.icon = worn
+            }
             _ = await IconBackdrop.border(of: worn)
             var column: [Bool: Picture] = [:]
             for increased in [false, true] {
@@ -254,7 +263,9 @@ final class IncreasedContrastTests: XCTestCase {
         // is drawn, gives the live square a red edge it hasn't without the switch.
         set(false)
         let red = icon(.red)
-        for tab in pins { tab.icon = red }
+        for tab in pins {
+            tab.icon = red
+        }
         var plain: [Bool: Picture] = [:]
         for on in [false, true] {
             prefs.pinColours = on
@@ -293,7 +304,9 @@ final class IncreasedContrastTests: XCTestCase {
         let host = try show(view, width: 120, height: 68, dark: false)
         let before = IconBackdrop.bordersMade
         func made(_ icon: NSImage) -> Bool {
-            if case .made = IconBackdrop.entry(for: icon).state { return true }
+            if case .made = IconBackdrop.entry(for: icon).state {
+                return true
+            }
             return false
         }
 
@@ -357,14 +370,16 @@ final class IncreasedContrastTests: XCTestCase {
             prefs.glass,
             prefs.liquidTabs
         )
-        restore = { (
-            prefs.sidebar,
-            prefs.sideHides,
-            prefs.sidePosition,
-            prefs.sideWidth,
-            prefs.glass,
-            prefs.liquidTabs
-        ) = before }
+        restore = {
+            (
+                prefs.sidebar,
+                prefs.sideHides,
+                prefs.sidePosition,
+                prefs.sideWidth,
+                prefs.glass,
+                prefs.liquidTabs
+            ) = before
+        }
         prefs.sidebar = true
         prefs.sideHides = false
         prefs.sidePosition = .left
@@ -481,7 +496,9 @@ final class IncreasedContrastTests: XCTestCase {
     }
 
     private func close(_ host: NSView) {
-        guard let window = host.window else { return }
+        guard let window = host.window else {
+            return
+        }
         window.contentView = nil
         window.close()
         windows.removeAll { $0 === window }
@@ -493,12 +510,16 @@ final class IncreasedContrastTests: XCTestCase {
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         let picture = Picture(rep: rep)
-        if let name { save(picture, name) }
+        if let name {
+            save(picture, name)
+        }
         return picture
     }
 
     private func save(_ picture: Picture, _ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["SEARCH_RENDER_DIR"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["SEARCH_RENDER_DIR"] else {
+            return
+        }
         try? picture.rep.representation(using: .png, properties: [:])?
             .write(to: URL(fileURLWithPath: folder).appendingPathComponent("contrast-\(name).png"))
     }
@@ -513,20 +534,28 @@ final class IncreasedContrastTests: XCTestCase {
 
     /// Pixels that are `so` in one picture and not the other.
     private func count(_ a: Picture, beyond b: Picture, where so: (NSColor) -> Bool) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return 0 }
+        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else {
+            return 0
+        }
         func at(
             _ rep: NSBitmapImageRep,
             _ x: Int,
             _ y: Int
-        ) -> Bool { rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map(so) ?? false }
+        ) -> Bool {
+            rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map(so) ?? false
+        }
         var count = 0
         for y in 0..<a.rep.pixelsHigh {
-            for x in 0..<a.rep.pixelsWide where at(a.rep, x, y) && !at(b.rep, x, y) { count += 1 }
+            for x in 0..<a.rep.pixelsWide where at(a.rep, x, y) && !at(b.rep, x, y) {
+                count += 1
+            }
         }
         return count
     }
 
-    private func redness(_ c: NSColor) -> CGFloat { c.redComponent - max(c.greenComponent, c.blueComponent) }
+    private func redness(_ c: NSColor) -> CGFloat {
+        c.redComponent - max(c.greenComponent, c.blueComponent)
+    }
 
     private func icon(_ colour: NSColor) -> NSImage {
         NSImage(size: NSSize(width: 32, height: 32), flipped: false) { rect in
@@ -537,16 +566,20 @@ final class IncreasedContrastTests: XCTestCase {
     }
 
     private func differs(_ a: Picture, _ b: Picture) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
+        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else {
+            return Int.max
+        }
         var count = 0
         for y in 0..<a.rep.pixelsHigh {
             for x in 0..<a.rep.pixelsWide {
-                guard
-                    let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                    let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if
-                    abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
-                    + abs(p.blueComponent - q.blueComponent) > 0.06 { count += 1 }
+                guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                    continue
+                }
+                if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
+                    + abs(p.blueComponent - q.blueComponent) > 0.06 {
+                    count += 1
+                }
             }
         }
         return count

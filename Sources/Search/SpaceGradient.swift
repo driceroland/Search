@@ -61,14 +61,18 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     }
 
     /// Two colours or more that read; otherwise the space's colour stands.
-    var usable: Bool { drawn.count >= 2 }
+    var usable: Bool {
+        drawn.count >= 2
+    }
 
     /// What the gradient is drawn with: its colours mixed in OKLab at
     /// `count` stops, evenly spaced. SwiftUI blends between neighbours,
     /// which are close enough that how it blends doesn't show.
     func stops(count: Int = 24, strength: SpaceStrength = .subtle, dark: Bool = false) -> [Gradient.Stop] {
         let lab = drawn.map { strength.tone($0, dark: dark) }
-        guard lab.count >= 2 else { return [] }
+        guard lab.count >= 2 else {
+            return []
+        }
         return (0..<count).map { step in
             let t = Double(step) / Double(count - 1)
             let (r, g, b) = OKLab.along(lab, at: t).srgb
@@ -78,7 +82,8 @@ struct SpaceGradient: Codable, Equatable, Hashable {
 
     /// Its first colour as drawn: for the space's dot and its menu.
     var lead: Color? {
-        drawn.first.map { lab in let (r, g, b) = lab.srgb
+        drawn.first.map { lab in
+            let (r, g, b) = lab.srgb
             return Color(.sRGB, red: r, green: g, blue: b)
         }
     }
@@ -134,7 +139,9 @@ struct SpaceGradient: Codable, Equatable, Hashable {
             ]
     }()
 
-    private static func swatch(_ name: String) -> String { swatches.first { $0.name == name }?.hex ?? "#808080" }
+    private static func swatch(_ name: String) -> String {
+        swatches.first { $0.name == name }?.hex ?? "#808080"
+    }
 
     static let presets: [(name: String, gradient: SpaceGradient)] = [
         ("Sunrise", SpaceGradient(colours: [swatch("Amber"), swatch("Pink")])),
@@ -150,7 +157,9 @@ struct SpaceGradient: Codable, Equatable, Hashable {
     static func starting(from colour: Int) -> SpaceGradient {
         let from = ["", "Blue", "Green", "Orange", "Red", "Violet"]
         let to = ["", "Violet", "Teal", "Pink", "Amber", "Pink"]
-        guard from.indices.contains(colour), colour > 0 else { return presets[1].gradient }
+        guard from.indices.contains(colour), colour > 0 else {
+            return presets[1].gradient
+        }
         return SpaceGradient(colours: [swatch(from[colour]), swatch(to[colour])])
     }
 }
@@ -173,10 +182,14 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
 
     var name: String {
         switch self {
-        case .subtle: return "Subtle"
-        case .rich: return "Rich"
-        case .vivid: return "Vivid"
-        case .bold: return "Bold"
+        case .subtle:
+            return "Subtle"
+        case .rich:
+            return "Rich"
+        case .vivid:
+            return "Vivid"
+        case .bold:
+            return "Bold"
         }
     }
 
@@ -191,11 +204,15 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
     /// wash as it always was (Spaces.washLight, washDark).
     func opacity(dark: Bool) -> Double {
         switch self {
-        case .subtle: return dark ? Spaces.washDark : Spaces.washLight
-        case .rich: return dark ? 0.22 : 0.18
-        case .vivid: return dark ? 0.40 : 0.30
+        case .subtle:
+            return dark ? Spaces.washDark : Spaces.washLight
+        case .rich:
+            return dark ? 0.22 : 0.18
+        case .vivid:
+            return dark ? 0.40 : 0.30
         // As Arc paints a space: the colour itself, not a tint of it.
-        case .bold: return dark ? 0.72 : 0.86
+        case .bold:
+            return dark ? 0.72 : 0.86
         }
     }
 
@@ -206,11 +223,15 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
     func tone(_ colour: OKLab, dark: Bool) -> OKLab {
         let (boost, band): (Double, ClosedRange<Double>) = {
             switch self {
-            case .subtle: return (1, 0...1)
-            case .rich: return (1.15, dark ? 0...0.72 : 0...1)
-            case .vivid: return (1.3, dark ? 0.48...0.58 : 0.62...1)
+            case .subtle:
+                return (1, 0...1)
+            case .rich:
+                return (1.15, dark ? 0...0.72 : 0...1)
+            case .vivid:
+                return (1.3, dark ? 0.48...0.58 : 0.62...1)
             // Light enough for black ink in a light window, deep enough for white in a dark one.
-            case .bold: return (1.6, dark ? 0.40...0.52 : 0.66...0.82)
+            case .bold:
+                return (1.6, dark ? 0.40...0.52 : 0.66...0.82)
             }
         }()
         // No more chroma than the band allows a colour, however strong: a
@@ -224,17 +245,23 @@ enum SpaceStrength: String, CaseIterable, Codable, Hashable {
     func grain(dark: Bool) -> Double {
         let base = dark ? Grain.dark : Grain.light
         switch self {
-        case .subtle: return base
-        case .rich: return base * 1.25
-        case .vivid: return base * 1.5
-        case .bold: return base * 1.75
+        case .subtle:
+            return base
+        case .rich:
+            return base * 1.25
+        case .vivid:
+            return base * 1.5
+        case .bold:
+            return base * 1.75
         }
     }
 }
 
 extension Space {
     /// How strongly it washes the chrome: Subtle unless chosen.
-    var washStrength: SpaceStrength { strength ?? .subtle }
+    var washStrength: SpaceStrength {
+        strength ?? .subtle
+    }
 }
 
 /// What a space washes the chrome with: one of Spaces.colours, or its
@@ -246,7 +273,9 @@ enum SpaceLook: Equatable {
 
 extension Space {
     var look: SpaceLook? {
-        if let gradient, gradient.usable { return .gradient(gradient) }
+        if let gradient, gradient.usable {
+            return .gradient(gradient)
+        }
         return colour > 0 && Spaces.colours.indices.contains(colour) ? .colour(colour) : nil
     }
 }
@@ -260,7 +289,8 @@ struct OKLab: Equatable {
     var a: Double
     var b: Double
 
-    init(L: Double, a: Double, b: Double) { self.L = L
+    init(L: Double, a: Double, b: Double) {
+        self.L = L
         self.a = a
         self.b = b
     }
@@ -271,7 +301,9 @@ struct OKLab: Equatable {
     }
 
     init(r: Double, g: Double, b blue: Double) {
-        func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        func linear(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
         let (lr, lg, lb) = (linear(r), linear(g), linear(blue))
         let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
         let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
@@ -284,8 +316,12 @@ struct OKLab: Equatable {
     /// "#RRGGBB" or "RRGGBB"; nil for anything else.
     init?(hex: String) {
         var text = hex.trimmingCharacters(in: .whitespaces)
-        if text.hasPrefix("#") { text.removeFirst() }
-        guard text.count == 6, text.allSatisfy(\.isHexDigit), let value = UInt32(text, radix: 16) else { return nil }
+        if text.hasPrefix("#") {
+            text.removeFirst()
+        }
+        guard text.count == 6, text.allSatisfy(\.isHexDigit), let value = UInt32(text, radix: 16) else {
+            return nil
+        }
         self.init(
             r: Double((value >> 16) & 0xFF) / 255,
             g: Double((value >> 8) & 0xFF) / 255,
@@ -293,7 +329,9 @@ struct OKLab: Equatable {
         )
     }
 
-    var chroma: Double { (a * a + b * b).squareRoot() }
+    var chroma: Double {
+        (a * a + b * b).squareRoot()
+    }
 
     /// Linear sRGB, unclamped: outside 0…1 is outside what sRGB can show.
     var linear: (Double, Double, Double) {
@@ -321,7 +359,11 @@ struct OKLab: Equatable {
             var low = 0.0, high = 1.0
             for _ in 0..<16 {
                 let mid = (low + high) / 2
-                if OKLab(L: L, a: a * mid, b: b * mid).inGamut { low = mid } else { high = mid }
+                if OKLab(L: L, a: a * mid, b: b * mid).inGamut {
+                    low = mid
+                } else {
+                    high = mid
+                }
             }
             colour = OKLab(L: L, a: a * low, b: b * low)
         }
@@ -362,7 +404,8 @@ struct OKLab: Equatable {
         var out = OKLab(L: L + (other.L - L) * t, a: a + (other.a - a) * t, b: b + (other.b - b) * t)
         let wanted = chroma + (other.chroma - chroma) * t
         let has = out.chroma
-        if has > 1e-4 { out.a *= wanted / has
+        if has > 1e-4 {
+            out.a *= wanted / has
             out.b *= wanted / has
         }
         return out
@@ -370,7 +413,9 @@ struct OKLab: Equatable {
 
     /// Along a run of colours, evenly spaced, at t in 0…1.
     static func along(_ colours: [OKLab], at t: Double) -> OKLab {
-        guard colours.count > 1 else { return colours.first ?? OKLab(L: 0.7, a: 0, b: 0) }
+        guard colours.count > 1 else {
+            return colours.first ?? OKLab(L: 0.7, a: 0, b: 0)
+        }
         let spot = min(max(t, 0), 1) * Double(colours.count - 1)
         let at = min(Int(spot), colours.count - 2)
         return colours[at].mix(colours[at + 1], spot - Double(at))
@@ -393,7 +438,9 @@ final class WindowRoom: ObservableObject {
     @Published private(set) var size: CGSize = .zero
 
     func update(_ next: CGSize) {
-        guard abs(next.width - size.width) >= 0.5 || abs(next.height - size.height) >= 0.5 else { return }
+        guard abs(next.width - size.width) >= 0.5 || abs(next.height - size.height) >= 0.5 else {
+            return
+        }
         size = next
     }
 }
@@ -531,7 +578,9 @@ enum Grain {
         }
         // Two pixels a point: one grain to a pixel on a Retina screen.
         let image = NSImage(size: NSSize(width: side / 2, height: side / 2))
-        if let rep { image.addRepresentation(rep) }
+        if let rep {
+            image.addRepresentation(rep)
+        }
         return image
     }()
 }
@@ -559,10 +608,14 @@ extension Space {
     /// What the picker's preview says it is.
     var lookName: String {
         switch lookChoice {
-        case .none: return "No colour"
-        case .colour(let colour): return Spaces.colourNames[colour]
-        case .preset(let at): return SpaceGradient.presets[at].name
-        case .custom: return "Custom gradient"
+        case .none:
+            return "No colour"
+        case .colour(let colour):
+            return Spaces.colourNames[colour]
+        case .preset(let at):
+            return SpaceGradient.presets[at].name
+        case .custom:
+            return "Custom gradient"
         }
     }
 }
@@ -572,13 +625,19 @@ extension Browser {
     /// preview. A colour (or none) takes the gradient away; a ready-made
     /// gradient keeps the direction and grain the space's gradient had.
     func chooseLook(_ id: UUID, _ choice: SpaceLookChoice) {
-        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        guard let space = spaces.first(where: { $0.id == id }) else {
+            return
+        }
         let current = space.gradient.flatMap { $0.usable ? $0 : nil }
         switch choice {
-        case .none: setSpaceColour(id, to: 0)
-        case .colour(let colour): setSpaceColour(id, to: colour)
+        case .none:
+            setSpaceColour(id, to: 0)
+        case .colour(let colour):
+            setSpaceColour(id, to: colour)
         case .preset(let at):
-            guard SpaceGradient.presets.indices.contains(at) else { return }
+            guard SpaceGradient.presets.indices.contains(at) else {
+                return
+            }
             setSpaceGradient(id, to: SpaceGradient(
                 colours: SpaceGradient.presets[at].gradient.colours,
                 angle: current?.angle ?? SpaceGradient.defaultAngle,
@@ -592,7 +651,9 @@ extension Browser {
     /// The space's own gradient changed by `change`: its current one, or a
     /// first one from its colour.
     func editGradient(_ id: UUID, _ change: (inout SpaceGradient) -> Void) {
-        guard let space = spaces.first(where: { $0.id == id }) else { return }
+        guard let space = spaces.first(where: { $0.id == id }) else {
+            return
+        }
         var gradient = space.gradient.flatMap { $0.usable ? $0 : nil } ?? SpaceGradient.starting(from: space.colour)
         change(&gradient)
         setSpaceGradient(id, to: gradient)
@@ -601,7 +662,9 @@ extension Browser {
     /// Back to a look as it was: Escape in the picker.
     func restoreLook(_ id: UUID, colour: Int, gradient: SpaceGradient?, strength: SpaceStrength? = nil) {
         setSpaceColour(id, to: colour)
-        if gradient != nil { setSpaceGradient(id, to: gradient) }
+        if gradient != nil {
+            setSpaceGradient(id, to: gradient)
+        }
         setSpaceStrength(id, to: strength ?? .subtle)
     }
 }
@@ -679,13 +742,20 @@ struct SpaceLookPicker: View {
         _customOpen = State(initialValue: customOpen ?? (space.lookChoice == .custom))
     }
 
-    private var space: Space { browser.spaces.first { $0.id == id } ?? browser.space }
-    private var choice: SpaceLookChoice { space.lookChoice }
+    private var space: Space {
+        browser.spaces.first { $0.id == id } ?? browser.space
+    }
+    private var choice: SpaceLookChoice {
+        space.lookChoice
+    }
     private var solidColour: Int? {
         switch choice {
-        case .none: return 0
-        case .colour(let index): return index
-        default: return nil
+        case .none:
+            return 0
+        case .colour(let index):
+            return index
+        default:
+            return nil
         }
     }
     /// The gradient the custom part shows: the space's, or the one a first
@@ -777,7 +847,9 @@ struct SpaceLookPicker: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if customOpen { custom.transition(.opacity) }
+                if customOpen {
+                    custom.transition(.opacity)
+                }
             }
         }
         .padding(16)
@@ -893,7 +965,11 @@ struct SpaceLookPicker: View {
                     let on = gradient.colours.indices.contains(well) && gradient.colours[well] == pick.hex
                     Button {
                         browser
-                            .editGradient(id) { if $0.colours.indices.contains(well) { $0.colours[well] = pick.hex } }
+                            .editGradient(id) {
+                                if $0.colours.indices.contains(well) {
+                                    $0.colours[well] = pick.hex
+                                }
+                            }
                     } label: {
                         Circle().fill(colour(pick.hex))
                             .frame(width: ColourSwatches.dot, height: ColourSwatches.dot)
@@ -980,7 +1056,9 @@ struct SpaceLookPicker: View {
     }
 
     private func colour(_ hex: String) -> Color {
-        guard let lab = OKLab(hex: hex) else { return .gray }
+        guard let lab = OKLab(hex: hex) else {
+            return .gray
+        }
         let (r, g, b) = lab.srgb
         return Color(.sRGB, red: r, green: g, blue: b)
     }
@@ -1021,7 +1099,9 @@ enum SpaceLookPopover {
     private final class Watch: NSObject, NSPopoverDelegate {
         var keys: Any?
         func popoverDidClose(_ notification: Notification) {
-            if let keys { NSEvent.removeMonitor(keys) }
+            if let keys {
+                NSEvent.removeMonitor(keys)
+            }
             keys = nil
             SpaceLookPopover.shown = nil
         }
@@ -1035,11 +1115,12 @@ enum SpaceLookPopover {
     static func show(for browser: Browser) {
         // A probe's window is never shown (Tests/space_gradient.py chooses
         // through the bench), and a popover is a window.
-        guard
-            ProcessInfo.processInfo.environment["SEARCH_PROBE"] == nil,
-            let window = browser.window,
-            window.isVisible,
-            let content = window.contentView else { return }
+        guard ProcessInfo.processInfo.environment["SEARCH_PROBE"] == nil,
+              let window = browser.window,
+              window.isVisible,
+              let content = window.contentView else {
+            return
+        }
         shown?.close()
         let space = browser.space
         let before = (colour: space.colour, gradient: space.gradient, strength: space.strength)
@@ -1053,10 +1134,11 @@ enum SpaceLookPopover {
         shown = popover
         // Escape puts back what the space had; a click elsewhere keeps it.
         watch.keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak browser, weak popover] event in
-            guard
-                event.keyCode == 53,
-                let popover,
-                event.window === popover.contentViewController?.view.window else { return event }
+            guard event.keyCode == 53,
+                  let popover,
+                  event.window === popover.contentViewController?.view.window else {
+                return event
+            }
             browser?.restoreLook(space.id, colour: before.colour, gradient: before.gradient, strength: before.strength)
             popover.close()
             return nil
@@ -1071,9 +1153,10 @@ enum SpaceLookPopover {
             let bounds = content.bounds
             spot = NSRect(x: bounds.minX + 24, y: flipped ? bounds.maxY - 24 : bounds.minY + 24, width: 1, height: 1)
         }
-        if
-            !content.bounds
-                .contains(spot.origin) { spot.origin = NSPoint(x: content.bounds.midX, y: content.bounds.midY) }
+        if !content.bounds
+            .contains(spot.origin) {
+            spot.origin = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
+        }
         let edge: NSRectEdge = browser.prefs.sidebar
             ? (browser.prefs.sidePosition == .right ? .minX : .maxX)
             : (flipped ? .maxY : .minY)

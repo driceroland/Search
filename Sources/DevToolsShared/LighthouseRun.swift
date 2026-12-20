@@ -19,9 +19,15 @@ import WebKit
 final class LighthouseModel: ObservableObject {
     weak var session: DevToolsSession?
 
-    @Published var mode = LighthouseMode.navigation { didSet { save() } }
-    @Published var form = LighthouseFormFactor.desktop { didSet { save() } }
-    @Published var categories = Set(LighthouseCategory.allCases) { didSet { save() } }
+    @Published var mode = LighthouseMode.navigation {
+        didSet { save() }
+    }
+    @Published var form = LighthouseFormFactor.desktop {
+        didSet { save() }
+    }
+    @Published var categories = Set(LighthouseCategory.allCases) {
+        didSet { save() }
+    }
     @Published private(set) var running = false
     @Published private(set) var stage = ""
     @Published var report: LighthouseReport?
@@ -33,17 +39,23 @@ final class LighthouseModel: ObservableObject {
     private var restoring = false
 
     func restore() {
-        guard let kept = session?.setting(Self.key) as? [String: Any] else { return }
+        guard let kept = session?.setting(Self.key) as? [String: Any] else {
+            return
+        }
         restoring = true
         defer { restoring = false }
         mode = (kept["mode"] as? String).flatMap(LighthouseMode.init) ?? .navigation
         form = (kept["form"] as? String).flatMap(LighthouseFormFactor.init) ?? .desktop
         let chosen = Set(((kept["categories"] as? [String]) ?? []).compactMap(LighthouseCategory.init))
-        if !chosen.isEmpty { categories = chosen }
+        if !chosen.isEmpty {
+            categories = chosen
+        }
     }
 
     private func save() {
-        guard !restoring else { return }
+        guard !restoring else {
+            return
+        }
         session?.keep([
             "mode": mode.rawValue,
             "form": form.rawValue,
@@ -52,7 +64,9 @@ final class LighthouseModel: ObservableObject {
     }
 
     func scripts() -> [WKUserScript] {
-        guard observing, let session else { return [] }
+        guard observing, let session else {
+            return []
+        }
         return [WKUserScript(
             source: PageObserver.source,
             injectionTime: .atDocumentStart,
@@ -62,15 +76,22 @@ final class LighthouseModel: ObservableObject {
     }
 
     func run() {
-        guard let session, !running, !categories.isEmpty else { return }
+        guard let session, !running, !categories.isEmpty else {
+            return
+        }
         running = true
         notice = nil
         task = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let report = await self.audit(in: session)
             self.finish(session)
-            if let report { self.report = report }
-            else if !Task.isCancelled { self.notice = "The page couldn't be audited" }
+            if let report {
+                self.report = report
+            } else if !Task.isCancelled {
+                self.notice = "The page couldn't be audited"
+            }
             self.running = false
             self.stage = ""
         }
@@ -79,7 +100,9 @@ final class LighthouseModel: ObservableObject {
     func cancel() {
         task?.cancel()
         task = nil
-        if let session { finish(session) }
+        if let session {
+            finish(session)
+        }
         running = false
     }
 
@@ -99,7 +122,9 @@ final class LighthouseModel: ObservableObject {
     // MARK: the run
 
     private func audit(in session: DevToolsSession) async -> LighthouseReport? {
-        guard let web = session.web, let url = web.url else { return nil }
+        guard let web = session.web, let url = web.url else {
+            return nil
+        }
         let started = Date()
         let mode = self.mode, form = self.form
         var metrics: [String: Any]?
@@ -117,10 +142,13 @@ final class LighthouseModel: ObservableObject {
             observing = true
             session.rearm()
             session.response = nil
-            let film = Task { await Self.film(web) }
+            let film = Task {
+                await Self.film(web)
+            }
             web.load(URLRequest(url: url))
             await session.settle(timeout: 45, quiet: 1.5)
-            guard !Task.isCancelled else { film.cancel()
+            guard !Task.isCancelled else {
+                film.cancel()
                 return nil
             }
             stage = "Measuring"
@@ -138,23 +166,29 @@ final class LighthouseModel: ObservableObject {
             observing = false
             session.rearm()
         }
-        guard !Task.isCancelled else { return nil }
-        stage = "Auditing"
-        guard let page = await session.call(LighthouseScripts.collect) as? [String: Any] else { return nil }
-        var robots: Robots?
-        if
-            categories.contains(.seo),
-            let address = page["url"] as? String,
-            let here = URL(string: address),
-            ["http", "https"].contains(here.scheme ?? "")
-        {
-            stage = "Reading robots.txt"
-            if let fetcher = session.plugin?.host?.ephemeralSession() { robots = await Robots.fetch(
-                for: here,
-                with: fetcher
-            ) }
+        guard !Task.isCancelled else {
+            return nil
         }
-        guard !Task.isCancelled else { return nil }
+        stage = "Auditing"
+        guard let page = await session.call(LighthouseScripts.collect) as? [String: Any] else {
+            return nil
+        }
+        var robots: Robots?
+        if categories.contains(.seo),
+           let address = page["url"] as? String,
+           let here = URL(string: address),
+           ["http", "https"].contains(here.scheme ?? "") {
+            stage = "Reading robots.txt"
+            if let fetcher = session.plugin?.host?.ephemeralSession() {
+                robots = await Robots.fetch(
+                    for: here,
+                    with: fetcher
+                )
+            }
+        }
+        guard !Task.isCancelled else {
+            return nil
+        }
         let input = LighthouseInput(
             mode: mode,
             form: form,
@@ -180,33 +214,43 @@ final class LighthouseModel: ObservableObject {
         configuration.snapshotWidth = 160
         configuration.afterScreenUpdates = false
         for _ in 0..<3_000 where !Task.isCancelled {
-            if
-                let image = try? await web.takeSnapshot(configuration: configuration),
-                let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-            {
-                guard !Task.isCancelled else { break }
+            if let image = try? await web.takeSnapshot(configuration: configuration),
+               let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                guard !Task.isCancelled else {
+                    break
+                }
                 let time = Date().timeIntervalSince1970 * 1_000
                 let histogram = SpeedIndex.histogram(picture)
-                if frames.last?.histogram != histogram { frames.append((time, histogram)) }
+                if frames.last?.histogram != histogram {
+                    frames.append((time, histogram))
+                }
                 captured += 1
                 end = time
             }
             try? await Task.sleep(for: .milliseconds(16))
         }
-        guard captured >= 2 else { return (frames: [], end: nil) }
+        guard captured >= 2 else {
+            return (frames: [], end: nil)
+        }
         return (frames: frames, end: end)
     }
 
     // MARK: saving
 
     func saveReport() {
-        guard let report, let data = LighthouseJSON.data(report) else { return }
+        guard let report, let data = LighthouseJSON.data(report) else {
+            return
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         let host = URL(string: report.url)?.host() ?? "page"
         panel.nameFieldStringValue = "\(host)-\(report.fetched.formatted(.iso8601.year().month().day())).json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try data.write(to: url, options: .atomic) } catch {
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
             notice = "Couldn't save: \(error.localizedDescription)"
         }
     }
@@ -216,15 +260,20 @@ extension DevToolsSession {
     /// Until the tab has loaded what it was loading and gone quiet: up to
     /// `timeout` seconds, then `quiet` more.
     func settle(timeout: TimeInterval, quiet: TimeInterval = 0.5) async {
-        guard let web else { return }
+        guard let web else {
+            return
+        }
         let start = Date()
         var seen = web.isLoading
         while Date().timeIntervalSince(start) < timeout, !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 50_000_000)
-            if web.isLoading { seen = true
+            if web.isLoading {
+                seen = true
                 continue
             }
-            if seen || Date().timeIntervalSince(start) > 1 { break }
+            if seen || Date().timeIntervalSince(start) > 1 {
+                break
+            }
         }
         try? await Task.sleep(nanoseconds: UInt64(quiet * 1_000_000_000))
     }
@@ -236,25 +285,32 @@ struct Robots: Equatable {
     var body: String
 
     static func fetch(for page: URL, with session: URLSession) async -> Robots? {
-        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return nil }
+        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
         parts.path = "/robots.txt"
         parts.query = nil
         parts.fragment = nil
         parts.user = nil
         parts.password = nil
-        guard let url = parts.url else { return nil }
+        guard let url = parts.url else {
+            return nil
+        }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         // Read up to the first 500 kB only: a server that never stops
         // can't fill memory.
-        guard
-            let (bytes, response) = try? await session.bytes(for: request),
-            let http = response as? HTTPURLResponse else { return nil }
+        guard let (bytes, response) = try? await session.bytes(for: request),
+              let http = response as? HTTPURLResponse else {
+            return nil
+        }
         var data = [UInt8]()
         do {
             for try await byte in bytes {
                 data.append(byte)
-                if data.count >= 500_000 { break }
+                if data.count >= 500_000 {
+                    break
+                }
             }
         } catch {
             return nil
@@ -282,10 +338,11 @@ struct Robots: Equatable {
             let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
                 .map(String.init) ?? ""
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { continue }
-            guard
-                let colon = trimmed.firstIndex(of: ":"),
-                known.contains(trimmed[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
+            guard !trimmed.isEmpty else {
+                continue
+            }
+            guard let colon = trimmed.firstIndex(of: ":"),
+                  known.contains(trimmed[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
             else {
                 out.append((number + 1, String(trimmed.prefix(120))))
                 continue
@@ -304,20 +361,30 @@ struct Robots: Equatable {
             let line = (raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
                 .map(String.init) ?? "")
                 .trimmingCharacters(in: .whitespaces)
-            guard let colon = line.firstIndex(of: ":") else { continue }
+            guard let colon = line.firstIndex(of: ":") else {
+                continue
+            }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             switch name {
             case "user-agent":
-                if !group { applies = false }
+                if !group {
+                    applies = false
+                }
                 group = true
-                if value == "*" { applies = true }
+                if value == "*" {
+                    applies = true
+                }
             case "disallow":
                 group = false
-                if applies, !value.isEmpty { disallowed.append(value) }
+                if applies, !value.isEmpty {
+                    disallowed.append(value)
+                }
             case "allow":
                 group = false
-                if applies, !value.isEmpty { allowed.append(value) }
+                if applies, !value.isEmpty {
+                    allowed.append(value)
+                }
             default:
                 continue
             }
@@ -349,7 +416,9 @@ enum LighthouseAudits {
         var audits: [String: LighthouseAudit] = [:]
         let wanted = Set(categories)
         for entry in LighthouseCatalog.entries where entry.refs.contains(where: { wanted.contains($0.category) }) {
-            if entry.load, input.mode != .navigation { continue }
+            if entry.load, input.mode != .navigation {
+                continue
+            }
             audits[entry.id] = audit(entry.id, input)
         }
         let page = input.page
@@ -374,20 +443,26 @@ enum LighthouseAudits {
         )
     }
 
-    static func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+    static func number(_ value: Any?) -> Double? {
+        (value as? NSNumber)?.doubleValue
+    }
 
     /// The same host, or the same last two labels (a lenient reading of a
     /// registrable domain: enough to tell another site's canonical apart).
     static func sameSite(_ one: String, _ other: String) -> Bool {
         let a = one.lowercased(), b = other.lowercased()
-        if a == b { return true }
+        if a == b {
+            return true
+        }
         let tail = { (host: String) in host.split(separator: ".").suffix(2).joined(separator: ".") }
         return a.contains(".") && tail(a) == tail(b)
     }
 
     static func audit(_ id: String, _ input: LighthouseInput) -> LighthouseAudit {
         let page = input.page
-        if let metric = LighthouseMetric(rawValue: id) { return measured(metric, input) }
+        if let metric = LighthouseMetric(rawValue: id) {
+            return measured(metric, input)
+        }
         switch id {
         case "html-lang-valid":
             guard let lang = page["lang"] as? String, !lang.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -450,16 +525,20 @@ enum LighthouseAudits {
                     explanation: "robots.txt couldn't be read for this page."
                 )
             }
-            if robots.status >= 500 { return binary(
-                id,
-                false,
-                explanation: "robots.txt answered with status \(robots.status)."
-            ) }
-            if robots.status >= 400 { return LighthouseAudit(
-                id: id,
-                display: .notApplicable,
-                explanation: "No robots.txt (status \(robots.status))."
-            ) }
+            if robots.status >= 500 {
+                return binary(
+                    id,
+                    false,
+                    explanation: "robots.txt answered with status \(robots.status)."
+                )
+            }
+            if robots.status >= 400 {
+                return LighthouseAudit(
+                    id: id,
+                    display: .notApplicable,
+                    explanation: "No robots.txt (status \(robots.status))."
+                )
+            }
             let bad = robots.invalidLines
             return binary(id, bad.isEmpty, items: bad.prefix(20).map { LighthouseItem(text: "Line \($0.0): \($0.1)") })
         case "hreflang":
@@ -472,17 +551,20 @@ enum LighthouseAudits {
             return binary(id, bad.isEmpty, items: bad.map { LighthouseItem(text: $0.first as? String ?? "") })
         case "canonical":
             let links = (page["canonicals"] as? [[Any]]) ?? []
-            guard !links.isEmpty else { return LighthouseAudit(id: id, display: .notApplicable) }
+            guard !links.isEmpty else {
+                return LighthouseAudit(id: id, display: .notApplicable)
+            }
             let targets = Set(links.compactMap { $0.count > 1 ? $0[1] as? String : nil })
-            if targets.count > 1 { return binary(
-                id,
-                false,
-                explanation: "Multiple conflicting URLs (\(targets.sorted().joined(separator: ", ")))"
-            ) }
-            guard
-                let target = targets.first,
-                let url = URL(string: target),
-                ["http", "https"].contains(url.scheme ?? "")
+            if targets.count > 1 {
+                return binary(
+                    id,
+                    false,
+                    explanation: "Multiple conflicting URLs (\(targets.sorted().joined(separator: ", ")))"
+                )
+            }
+            guard let target = targets.first,
+                  let url = URL(string: target),
+                  ["http", "https"].contains(url.scheme ?? "")
             else {
                 return binary(id, false, explanation: "Invalid URL (\(links.first?.first as? String ?? ""))")
             }
@@ -511,10 +593,12 @@ enum LighthouseAudits {
              "offscreen-images", "total-byte-weight":
             return network(id, input)
         case "server-response-time":
-            guard let ttfb = number(input.metrics?["ttfb"]) else { return LighthouseAudit(
-                id: id,
-                display: .notApplicable
-            ) }
+            guard let ttfb = number(input.metrics?["ttfb"]) else {
+                return LighthouseAudit(
+                    id: id,
+                    display: .notApplicable
+                )
+            }
             var audit = binary(id, ttfb < 600)
             audit.value = ttfb
             audit.unit = "millisecond"
@@ -523,11 +607,15 @@ enum LighthouseAudits {
         case "redirects":
             let count = Int(number(input.metrics?["redirects"]) ?? 0)
             var audit = binary(id, count < 2)
-            if count > 0 { audit.displayValue = "\(count) redirect\(count == 1 ? "" : "s")" }
+            if count > 0 {
+                audit.displayValue = "\(count) redirect\(count == 1 ? "" : "s")"
+            }
             return audit
         case "lcp-lazy-loaded":
             guard input.metrics?["lcpElement"] is String
-            else { return LighthouseAudit(id: id, display: .notApplicable) }
+            else {
+                return LighthouseAudit(id: id, display: .notApplicable)
+            }
             let lazy = input.metrics?["lcpLazy"] as? Bool == true
             return binary(
                 id,
@@ -547,7 +635,9 @@ enum LighthouseAudits {
         let checked = Int(number(finding["checked"]) ?? 0)
         let failing = (finding["failing"] as? [Any] ?? []).compactMap(LighthouseNode.init)
         let values = finding["values"] as? [String] ?? []
-        guard checked > 0 || !failing.isEmpty else { return LighthouseAudit(id: id, display: .notApplicable) }
+        guard checked > 0 || !failing.isEmpty else {
+            return LighthouseAudit(id: id, display: .notApplicable)
+        }
         let items = failing.enumerated().map { index, node in
             LighthouseItem(node: node, text: index < values.count ? values[index] : nil)
         }
@@ -572,10 +662,11 @@ enum LighthouseAudits {
     /// A BCP 47 tag, as far as its shape goes.
     static func validLanguage(_ tag: String) -> Bool {
         let parts = tag.split(separator: "-", omittingEmptySubsequences: false)
-        guard
-            let first = parts.first,
-            (2...3).contains(first.count) || first.count == 8,
-            first.allSatisfy({ $0.isASCII && $0.isLetter }) else { return false }
+        guard let first = parts.first,
+              (2...3).contains(first.count) || first.count == 8,
+              first.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+            return false
+        }
         return parts.dropFirst()
             .allSatisfy { (1...8).contains($0.count) && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }
             && Locale.LanguageCode(String(first)).isISOLanguage
@@ -593,12 +684,10 @@ enum LighthouseAudits {
         if let header = input.response?.value(forHTTPHeaderField: "X-Robots-Tag"), blocked(header) {
             items.append(LighthouseItem(text: "X-Robots-Tag: \(header)"))
         }
-        if
-            let robots = input.robots,
-            robots.status < 400,
-            let url = URL(string: input.page["url"] as? String ?? ""),
-            robots.blocks(url.path.isEmpty ? "/" : url.path)
-        {
+        if let robots = input.robots,
+           robots.status < 400,
+           let url = URL(string: input.page["url"] as? String ?? ""),
+           robots.blocks(url.path.isEmpty ? "/" : url.path) {
             items.append(LighthouseItem(text: "robots.txt blocks this page"))
         }
         return binary("is-crawlable", items.isEmpty, items: items)
@@ -620,15 +709,20 @@ enum LighthouseAudits {
         case .cls:
             value = number(metrics["cls"])
         case .tbt:
-            guard let fcp else { why = "Needs First Contentful Paint."
+            guard let fcp else {
+                why = "Needs First Contentful Paint."
                 break
             }
             let end = number(metrics["load"]).map { max($0, fcp) + 5_000 } ?? number(metrics["now"]) ?? .infinity
             var total = 0.0
             for task in (metrics["tasks"] as? [[Any]]) ?? [] {
-                guard task.count == 2, let start = number(task[0]), let duration = number(task[1]) else { continue }
+                guard task.count == 2, let start = number(task[0]), let duration = number(task[1]) else {
+                    continue
+                }
                 let from = max(start, fcp), to = min(start + duration, end)
-                guard to > from else { continue }
+                guard to > from else {
+                    continue
+                }
                 // Only what's over 50 ms blocks, counted for the part after FCP.
                 total += max(0, (to - from) - max(0, 50 - (from - start)))
             }
@@ -663,7 +757,9 @@ enum LighthouseAudits {
         let decoded: Double
 
         init?(_ raw: Any) {
-            guard let raw = raw as? [String: Any], let url = raw["name"] as? String else { return nil }
+            guard let raw = raw as? [String: Any], let url = raw["name"] as? String else {
+                return nil
+            }
             self.url = url
             type = raw["type"] as? String ?? ""
             start = number(raw["start"]) ?? 0
@@ -675,7 +771,9 @@ enum LighthouseAudits {
 
         /// Resource timing gives sizes only for the page's own origin, or
         /// another that says Timing-Allow-Origin.
-        var bytes: Double { max(transfer, encoded) }
+        var bytes: Double {
+            max(transfer, encoded)
+        }
     }
 
     static func network(_ id: String, _ input: LighthouseInput) -> LighthouseAudit {
@@ -705,8 +803,12 @@ enum LighthouseAudits {
             var items: [LighthouseItem] = []
             var longest = 0.0
             for entry in head {
-                guard let url = entry["url"] as? String, let resource = byURL[url] else { continue }
-                if let fcp, resource.start > fcp { continue }
+                guard let url = entry["url"] as? String, let resource = byURL[url] else {
+                    continue
+                }
+                if let fcp, resource.start > fcp {
+                    continue
+                }
                 let duration = max(0, resource.end - resource.start)
                 longest = max(longest, duration)
                 items.append(LighthouseItem(url: url, bytes: resource.bytes, ms: duration))
@@ -717,25 +819,24 @@ enum LighthouseAudits {
             var items: [LighthouseItem] = []
             var saved = 0.0
             var candidates = resources.filter { textual.contains($0.type) }
-            if
-                let document = page["document"] as? [String: Any],
-                let url = page["url"] as? String,
-                let made = Resource([
-                    "name": url,
-                    "type": "navigation",
-                    "transfer": document["transfer"] ?? 0,
-                    "encoded": document["encoded"] ?? 0,
-                    "decoded": document["decoded"] ?? 0,
-                ])
-            {
+            if let document = page["document"] as? [String: Any],
+               let url = page["url"] as? String,
+               let made = Resource([
+                   "name": url,
+                   "type": "navigation",
+                   "transfer": document["transfer"] ?? 0,
+                   "encoded": document["encoded"] ?? 0,
+                   "decoded": document["decoded"] ?? 0,
+               ]) {
                 candidates.append(made)
             }
             for resource in candidates
-                where resource.decoded >= 1_400 && resource.encoded > 0 && resource.encoded >= resource.decoded * 0.95
-            {
+                where resource.decoded >= 1_400 && resource.encoded > 0 && resource.encoded >= resource.decoded * 0.95 {
                 // A typical gzip of text saves about two thirds.
                 let wasted = resource.encoded * 0.65
-                guard wasted >= 1_400 else { continue }
+                guard wasted >= 1_400 else {
+                    continue
+                }
                 saved += wasted
                 items.append(LighthouseItem(url: resource.url, bytes: wasted))
             }
@@ -748,12 +849,13 @@ enum LighthouseAudits {
             var saved = 0.0
             var seen = Set<String>()
             for image in images {
-                guard
-                    let src = image["src"] as? String,
-                    !src.hasPrefix("data:"),
-                    seen.insert(src).inserted,
-                    let resource = byURL[src],
-                    resource.bytes > 0 else { continue }
+                guard let src = image["src"] as? String,
+                      !src.hasPrefix("data:"),
+                      seen.insert(src).inserted,
+                      let resource = byURL[src],
+                      resource.bytes > 0 else {
+                    continue
+                }
                 let bytes = resource.bytes
                 var wasted = 0.0
                 switch id {
@@ -765,12 +867,18 @@ enum LighthouseAudits {
                 case "uses-responsive-images":
                     let natural = (number(image["nw"]) ?? 0) * (number(image["nh"]) ?? 0)
                     let shown = (number(image["dw"]) ?? 0) * (number(image["dh"]) ?? 0) * ratio * ratio
-                    if natural > 0, shown > 0, natural > shown { wasted = bytes * (1 - shown / natural) }
+                    if natural > 0, shown > 0, natural > shown {
+                        wasted = bytes * (1 - shown / natural)
+                    }
                 default:
                     let top = number(image["top"]) ?? 0
-                    if top > viewportHeight * 3, image["lazy"] as? Bool != true { wasted = bytes }
+                    if top > viewportHeight * 3, image["lazy"] as? Bool != true {
+                        wasted = bytes
+                    }
                 }
-                guard wasted >= 4_096 else { continue }
+                guard wasted >= 4_096 else {
+                    continue
+                }
                 saved += wasted
                 items.append(LighthouseItem(node: LighthouseNode(image["n"]), url: src, bytes: wasted))
             }

@@ -323,7 +323,9 @@ final class FilterRulesTests: XCTestCase {
                 document.body?.id === '\(host)' &&
                 Array.from(document.body.children, element => getComputedStyle(element).display).join(',')
                 """) as? String
-                if display != nil { break }
+                if display != nil {
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(10))
             }
             XCTAssertEqual(display, expected, host)

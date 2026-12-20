@@ -68,7 +68,9 @@ struct ShieldSettings: View {
             .padding(.vertical, 11)
             .onAppear { draft = custom.myFilters }
             .onChange(of: custom.myFilters) { old, new in
-                if draft == old { draft = new }
+                if draft == old {
+                    draft = new
+                }
             }
             Rule()
             Line("Filter subscriptions", "Add an HTTPS filter list URL.") {
@@ -105,13 +107,17 @@ struct ShieldSettings: View {
     }
 
     private func addSite() {
-        guard let host = newSite else { return }
+        guard let host = newSite else {
+            return
+        }
         shield.pause(host, true)
         site = ""
     }
 
     private func addList() {
-        guard let url = newList else { return }
+        guard let url = newList else {
+            return
+        }
         custom.add(url)
         listURL = ""
     }
@@ -119,7 +125,9 @@ struct ShieldSettings: View {
     private func listStatus(_ list: String) -> String? {
         let date = custom.lastUpdated[list]?.formatted(date: .abbreviated, time: .shortened)
         if let trouble = custom.listTrouble[list] {
-            if let date { return "\(trouble). Last updated \(date)" }
+            if let date {
+                return "\(trouble). Last updated \(date)"
+            }
             return trouble
         }
         return date.map { "Last updated \($0)" }

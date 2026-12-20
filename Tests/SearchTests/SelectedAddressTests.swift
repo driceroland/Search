@@ -4,7 +4,9 @@ import XCTest
 /// Go to a selected address (GoToSelection.swift): which selections are a
 /// place to go, and what the item says.
 final class SelectedAddressTests: XCTestCase {
-    private func go(_ text: String) -> String? { SelectedAddress.url(in: text)?.absoluteString }
+    private func go(_ text: String) -> String? {
+        SelectedAddress.url(in: text)?.absoluteString
+    }
 
     func testAnAddressSelectedWhole() {
         XCTAssertEqual(go("example.com"), "https://example.com")

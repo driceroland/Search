@@ -35,25 +35,37 @@ enum SourceFolding {
         var pairs: [(start: Int, end: Int)] = []
         units.withUnsafeBufferPointer { u in
             switch language {
-            case let .javascript(_, jsx): bracketPairs(u, 0, u.count, jsx: jsx, into: &pairs)
-            case .json: bracketPairs(u, 0, u.count, jsx: false, into: &pairs)
-            case .css: cssPairs(u, 0, u.count, into: &pairs)
-            case .html: htmlPairs(u, into: &pairs)
-            case .plain: break
+            case let .javascript(_, jsx):
+                bracketPairs(u, 0, u.count, jsx: jsx, into: &pairs)
+            case .json:
+                bracketPairs(u, 0, u.count, jsx: false, into: &pairs)
+            case .css:
+                cssPairs(u, 0, u.count, into: &pairs)
+            case .html:
+                htmlPairs(u, into: &pairs)
+            case .plain:
+                break
             }
         }
-        guard !pairs.isEmpty else { return [] }
+        guard !pairs.isEmpty else {
+            return []
+        }
         let starts = SourceLexing.lineStarts(text)
         var byLine: [Int: SourceFold] = [:]
         for pair in pairs {
             let startLine = lineIndex(max(0, pair.start - 1), in: starts)
             let endLine = lineIndex(pair.end, in: starts)
-            guard endLine > startLine else { continue }
-            if let kept = byLine[startLine], kept.start <= pair.start { continue }
+            guard endLine > startLine else {
+                continue
+            }
+            if let kept = byLine[startLine], kept.start <= pair.start {
+                continue
+            }
             var lineEnd = endLine + 1 < starts.count ? starts[endLine + 1] : units.count
-            while
-                lineEnd > pair.end,
-                SourceLexing.isNewline(units[lineEnd - 1]) || units[lineEnd - 1] == 0x85 { lineEnd -= 1 }
+            while lineEnd > pair.end,
+                  SourceLexing.isNewline(units[lineEnd - 1]) || units[lineEnd - 1] == 0x85 {
+                lineEnd -= 1
+            }
             byLine[startLine] = SourceFold(
                 startLine: startLine,
                 endLine: endLine,
@@ -69,7 +81,11 @@ enum SourceFolding {
         var low = 0, high = starts.count - 1
         while low < high {
             let mid = (low + high + 1) / 2
-            if starts[mid] <= offset { low = mid } else { high = mid - 1 }
+            if starts[mid] <= offset {
+                low = mid
+            } else {
+                high = mid - 1
+            }
         }
         return low
     }
@@ -87,7 +103,9 @@ enum SourceFolding {
         let lexemes = JSLexer.lex(u, start: start, end: end, jsx: jsx)
         var stack: [(opener: UInt16, at: Int)] = []
         func close(_ opener: UInt16, at offset: Int) {
-            guard let index = stack.lastIndex(where: { $0.opener == opener }) else { return }
+            guard let index = stack.lastIndex(where: { $0.opener == opener }) else {
+                return
+            }
             pairs.append((stack[index].at + 1, offset))
             stack.removeSubrange(index...)
         }
@@ -97,22 +115,28 @@ enum SourceFolding {
             case .punctuator where lexeme.end - lexeme.start == 1:
                 let c = u[lexeme.start]
                 switch c {
-                case brace, UInt16(UInt8(ascii: "[")), UInt16(UInt8(ascii: "(")): stack.append((c, lexeme.start))
-                case closeBrace: close(brace, at: lexeme.start)
-                case UInt16(UInt8(ascii: "]")): close(UInt16(UInt8(ascii: "[")), at: lexeme.start)
-                case UInt16(UInt8(ascii: ")")): close(UInt16(UInt8(ascii: "(")), at: lexeme.start)
-                default: break
+                case brace, UInt16(UInt8(ascii: "[")), UInt16(UInt8(ascii: "(")):
+                    stack.append((c, lexeme.start))
+                case closeBrace:
+                    close(brace, at: lexeme.start)
+                case UInt16(UInt8(ascii: "]")):
+                    close(UInt16(UInt8(ascii: "[")), at: lexeme.start)
+                case UInt16(UInt8(ascii: ")")):
+                    close(UInt16(UInt8(ascii: "(")), at: lexeme.start)
+                default:
+                    break
                 }
             case .template:
-                if u[lexeme.start] == closeBrace { close(brace, at: lexeme.start) }
-                if
-                    lexeme.end - lexeme.start >= 2,
-                    u[lexeme.end - 1] == brace,
-                    u[lexeme.end - 2] == UInt16(UInt8(ascii: "$"))
-                {
+                if u[lexeme.start] == closeBrace {
+                    close(brace, at: lexeme.start)
+                }
+                if lexeme.end - lexeme.start >= 2,
+                   u[lexeme.end - 1] == brace,
+                   u[lexeme.end - 2] == UInt16(UInt8(ascii: "$")) {
                     stack.append((brace, lexeme.end - 1))
                 }
-            default: break
+            default:
+                break
             }
         }
     }
@@ -130,10 +154,8 @@ enum SourceFolding {
             let c = u[i]
             if c == UInt16(UInt8(ascii: "/")), i + 1 < end, u[i + 1] == UInt16(UInt8(ascii: "*")) {
                 i += 2
-                while
-                    i < end,
-                    !(u[i] == UInt16(UInt8(ascii: "*")) && i + 1 < end && u[i + 1] == UInt16(UInt8(ascii: "/")))
-                {
+                while i < end,
+                      !(u[i] == UInt16(UInt8(ascii: "*")) && i + 1 < end && u[i + 1] == UInt16(UInt8(ascii: "/"))) {
                     i += 1
                 }
                 i += 2
@@ -182,8 +204,12 @@ enum SourceFolding {
         let end = u.count
         var stack: [(name: String, at: Int)] = []
         var i = 0
-        @inline(__always) func at(_ k: Int) -> UInt16 { k < end ? u[k] : 0 }
-        func isNameStart(_ c: UInt16) -> Bool { (c >= 97 && c <= 122) || (c >= 65 && c <= 90) }
+        @inline(__always) func at(_ k: Int) -> UInt16 {
+            k < end ? u[k] : 0
+        }
+        func isNameStart(_ c: UInt16) -> Bool {
+            (c >= 97 && c <= 122) || (c >= 65 && c <= 90)
+        }
         func isNamePart(_ c: UInt16) -> Bool {
             isNameStart(c) || SourceLexing
                 .isDigit(c) || c == UInt16(UInt8(ascii: "-")) || c == UInt16(UInt8(ascii: ":")) || c ==
@@ -191,7 +217,9 @@ enum SourceFolding {
         }
         func name(from k: Int) -> (String, Int) {
             var j = k
-            while j < end, isNamePart(u[j]) { j += 1 }
+            while j < end, isNamePart(u[j]) {
+                j += 1
+            }
             let text = String(decoding: u[k..<j], as: UTF16.self).lowercased()
             return (text, j)
         }
@@ -202,7 +230,9 @@ enum SourceFolding {
             while j < end {
                 let c = u[j]
                 if quote != 0 {
-                    if c == quote { quote = 0 }
+                    if c == quote {
+                        quote = 0
+                    }
                 } else if c == UInt16(UInt8(ascii: "\"")) || c == UInt16(UInt8(ascii: "'")) {
                     quote = c
                 } else if c == UInt16(UInt8(ascii: ">")) {
@@ -223,26 +253,28 @@ enum SourceFolding {
                         same = false
                         break
                     }
-                    if same { return j }
+                    if same {
+                        return j
+                    }
                 }
                 j += 1
             }
             return end
         }
         while i < end {
-            guard u[i] == UInt16(UInt8(ascii: "<")) else { i += 1
+            guard u[i] == UInt16(UInt8(ascii: "<")) else {
+                i += 1
                 continue
             }
-            if
-                at(i + 1) == UInt16(UInt8(ascii: "!")),
-                at(i + 2) == UInt16(UInt8(ascii: "-")),
-                at(i + 3) == UInt16(UInt8(ascii: "-"))
-            {
+            if at(i + 1) == UInt16(UInt8(ascii: "!")),
+               at(i + 2) == UInt16(UInt8(ascii: "-")),
+               at(i + 3) == UInt16(UInt8(ascii: "-")) {
                 var j = i + 4
-                while
-                    j < end,
-                    !(u[j] == UInt16(UInt8(ascii: "-")) && at(j + 1) == UInt16(UInt8(ascii: "-")) && at(j + 2) ==
-                        UInt16(UInt8(ascii: ">"))) { j += 1 }
+                while j < end,
+                      !(u[j] == UInt16(UInt8(ascii: "-")) && at(j + 1) == UInt16(UInt8(ascii: "-")) && at(j + 2) ==
+                          UInt16(UInt8(ascii: ">"))) {
+                    j += 1
+                }
                 i = min(end, j + 3)
                 continue
             }
@@ -266,13 +298,19 @@ enum SourceFolding {
             let selfClosing = stop >= 2 && stop <= end && u[stop - 1] == UInt16(UInt8(ascii: ">")) && u[stop - 2] ==
                 UInt16(UInt8(ascii: "/"))
             i = stop
-            if voidElements.contains(tag) || selfClosing { continue }
+            if voidElements.contains(tag) || selfClosing {
+                continue
+            }
             stack.append((tag, stop))
             if tag == "script" || tag == "style" || tag == "textarea" || tag == "title" {
                 // Raw text: no tags inside, but code with its own blocks.
                 let close = closing(tag, from: stop)
-                if tag == "script" { bracketPairs(u, stop, close, jsx: false, into: &pairs) }
-                if tag == "style" { cssPairs(u, stop, close, into: &pairs) }
+                if tag == "script" {
+                    bracketPairs(u, stop, close, jsx: false, into: &pairs)
+                }
+                if tag == "style" {
+                    cssPairs(u, stop, close, into: &pairs)
+                }
                 i = close
             }
         }
@@ -341,7 +379,9 @@ enum SourceFolding {
                     break
                 }
             }
-            if position < hiddenEnd { pieces.append(.text(start: position, end: hiddenEnd)) }
+            if position < hiddenEnd {
+                pieces.append(.text(start: position, end: hiddenEnd))
+            }
             lines.append(FoldedLine(
                 hidden: NSRange(location: first.start, length: hiddenEnd - first.start),
                 pieces: pieces
@@ -372,9 +412,15 @@ final class SourceFoldLayout: NSObject, NSLayoutManagerDelegate {
         var low = 0, high = hidden.count
         while low < high {
             let mid = (low + high) / 2
-            if NSMaxRange(hidden[mid]) <= index { low = mid + 1 } else { high = mid }
+            if NSMaxRange(hidden[mid]) <= index {
+                low = mid + 1
+            } else {
+                high = mid
+            }
         }
-        guard low < hidden.count, hidden[low].location <= index, index < NSMaxRange(hidden[low]) else { return nil }
+        guard low < hidden.count, hidden[low].location <= index, index < NSMaxRange(hidden[low]) else {
+            return nil
+        }
         return hidden[low]
     }
 
@@ -386,12 +432,18 @@ final class SourceFoldLayout: NSObject, NSLayoutManagerDelegate {
         font aFont: NSFont,
         forGlyphRange glyphRange: NSRange
     ) -> Int {
-        guard !hidden.isEmpty, glyphRange.length > 0 else { return 0 }
+        guard !hidden.isEmpty, glyphRange.length > 0 else {
+            return 0
+        }
         let first = charIndexes[0], last = charIndexes[glyphRange.length - 1]
-        guard hidden.contains(where: { $0.location <= last && first < NSMaxRange($0) }) else { return 0 }
+        guard hidden.contains(where: { $0.location <= last && first < NSMaxRange($0) }) else {
+            return 0
+        }
         var properties = Array(UnsafeBufferPointer(start: props, count: glyphRange.length))
         for index in 0..<glyphRange.length {
-            guard let range = range(containing: charIndexes[index]) else { continue }
+            guard let range = range(containing: charIndexes[index]) else {
+                continue
+            }
             properties[index] = charIndexes[index] == range.location ? .controlCharacter : .null
         }
         properties.withUnsafeBufferPointer { buffer in
@@ -433,10 +485,14 @@ final class SourceFoldLayout: NSObject, NSLayoutManagerDelegate {
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
-        guard !hidden.isEmpty, glyphRange.length > 0 else { return false }
+        guard !hidden.isEmpty, glyphRange.length > 0 else {
+            return false
+        }
         let character = layoutManager.characterIndexForGlyph(at: glyphRange.location)
         // A line that starts inside folded text is folded away.
-        guard let range = range(containing: character), character > range.location else { return false }
+        guard let range = range(containing: character), character > range.location else {
+            return false
+        }
         lineFragmentRect.pointee.size.height = 0
         lineFragmentUsedRect.pointee.size.height = 0
         lineFragmentUsedRect.pointee.size.width = 0
@@ -461,7 +517,9 @@ extension SourceTextView {
             case .placeholder:
                 return (Self.foldPlaceholder as NSString).size(withAttributes: foldTextAttributes).width + 8
             case let .text(start, end):
-                guard start < end, end <= source.length else { return 0 }
+                guard start < end, end <= source.length else {
+                    return 0
+                }
                 return (source.substring(with: NSRange(location: start, length: end - start)) as NSString)
                     .size(withAttributes: foldTextAttributes).width
             }
@@ -483,7 +541,9 @@ extension SourceTextView {
             let folds = await Task.detached(priority: .userInitiated) {
                 SourceFolding.folds(text, language: language)
             }.value
-            guard let self, self.foldGeneration == generation else { return }
+            guard let self, self.foldGeneration == generation else {
+                return
+            }
             self.foldsByLine = Dictionary(folds.map { ($0.startLine, $0) }, uniquingKeysWith: { first, _ in first })
             self.gutter?.needsDisplay = true
         }
@@ -491,7 +551,9 @@ extension SourceTextView {
 
     /// Folds or unfolds the block starting on a line (1-based).
     func toggleFold(line: Int) {
-        guard let fold = foldsByLine[line - 1] else { return }
+        guard let fold = foldsByLine[line - 1] else {
+            return
+        }
         var next = folded
         if next.contains(fold) {
             next.remove(fold)
@@ -509,26 +571,36 @@ extension SourceTextView {
     }
 
     func unfoldAll() {
-        guard !folded.isEmpty else { return }
+        guard !folded.isEmpty else {
+            return
+        }
         setFolded([])
     }
 
     /// Opens whichever folds hide an offset.
     func reveal(offset: Int) {
-        guard !folded.isEmpty else { return }
+        guard !folded.isEmpty else {
+            return
+        }
         let opening = SourceFolding.revealing(offset, in: folded)
-        guard !opening.isEmpty else { return }
+        guard !opening.isEmpty else {
+            return
+        }
         setFolded(folded.subtracting(opening))
     }
 
     func setFolded(_ next: Set<SourceFold>) {
-        guard next != folded, let layoutManager else { return }
+        guard next != folded, let layoutManager else {
+            return
+        }
         let before = foldLayout.hidden
         folded = next
         foldedLines = SourceFolding.foldedLines(next)
         hiddenLines = SourceFolding.hiddenLines(next)
         var widths: [Int: CGFloat] = [:]
-        for line in foldedLines { widths[line.hidden.location] = foldPieceWidths(line).reduce(0, +) }
+        for line in foldedLines {
+            widths[line.hidden.location] = foldPieceWidths(line).reduce(0, +)
+        }
         foldLayout.update(foldedLines, widths: widths)
         let length = (string as NSString).length
         // Everything that was or now is hidden lays out again, from its line's start.
@@ -549,7 +621,9 @@ extension SourceTextView {
 
     /// Where each folded line's pieces are drawn, in this view.
     func foldPieceRects() -> [(piece: SourceFolding.FoldedLine.Piece, rect: NSRect)] {
-        guard !foldedLines.isEmpty, let layoutManager, let textContainer else { return [] }
+        guard !foldedLines.isEmpty, let layoutManager, let textContainer else {
+            return []
+        }
         let length = (string as NSString).length
         let origin = textContainerOrigin
         var out: [(piece: SourceFolding.FoldedLine.Piece, rect: NSRect)] = []
@@ -572,7 +646,9 @@ extension SourceTextView {
     /// Draws `…` for each fold, in Chrome's small box, and the text after
     /// its closing bracket.
     func drawFolds(in dirtyRect: NSRect) {
-        guard !foldedLines.isEmpty else { return }
+        guard !foldedLines.isEmpty else {
+            return
+        }
         let source = string as NSString
         for (piece, rect) in foldPieceRects() where rect.intersects(dirtyRect) {
             switch piece {
@@ -595,7 +671,9 @@ extension SourceTextView {
                 let size = label.size()
                 label.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.minY + (rect.height - size.height) / 2))
             case let .text(start, end):
-                guard start < end, end <= source.length else { continue }
+                guard start < end, end <= source.length else {
+                    continue
+                }
                 let text = source.substring(with: NSRange(location: start, length: end - start))
                 let label = NSAttributedString(string: text, attributes: foldTextAttributes)
                 label.draw(at: NSPoint(x: rect.minX, y: rect.minY + (rect.height - label.size().height) / 2))
@@ -606,7 +684,9 @@ extension SourceTextView {
     /// A click on a fold's `…` opens it.
     func foldHit(at point: NSPoint) -> SourceFold? {
         for (piece, rect) in foldPieceRects() where rect.contains(point) {
-            if case let .placeholder(fold) = piece { return fold }
+            if case let .placeholder(fold) = piece {
+                return fold
+            }
         }
         return nil
     }

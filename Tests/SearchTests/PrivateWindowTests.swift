@@ -28,7 +28,11 @@ final class PrivateWindowTests: XCTestCase {
         let first = Browser(record: WindowRecord())
         let second = Browser(record: WindowRecord())
         let secret = Browser(record: WindowRecord(), privateWindow: true)
-        defer { for browser in [first, second, secret] { browser.closeAll() } }
+        defer {
+            for browser in [first, second, secret] {
+                browser.closeAll()
+            }
+        }
         XCTAssertFalse(secret.regularWindow)
         XCTAssertTrue(second.regularWindow)
         XCTAssertTrue(
@@ -48,7 +52,9 @@ final class PrivateWindowTests: XCTestCase {
         let before = PinFolders.folders(regular.spaceID)
         defer {
             PinFolders.set(regular.spaceID, before, from: nil)
-            for browser in [regular, secret] { browser.closeAll() }
+            for browser in [regular, secret] {
+                browser.closeAll()
+            }
         }
         PinFolders.set(regular.spaceID, [PinFolder(id: UUID(), name: "Work")], from: nil)
         XCTAssertEqual(secret.spaceID, regular.spaceID, "the private window sits in the same home space")
@@ -74,7 +80,9 @@ final class PrivateWindowTests: XCTestCase {
         defer {
             prefs.usesSpaces = spaces
             prefs.spaceHeading = heading
-            for browser in [regular, secret] { browser.closeAll() }
+            for browser in [regular, secret] {
+                browser.closeAll()
+            }
         }
         prefs.usesSpaces = true
         prefs.spaceHeading = true

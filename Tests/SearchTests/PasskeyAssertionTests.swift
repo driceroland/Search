@@ -52,9 +52,17 @@ private final class Assertion: NSObject, ASAuthorizationPublicKeyCredentialAsser
     var rawAuthenticatorData: Data! = Data([3])
     var signature: Data! = Data([4])
     var userID: Data!
-    static var supportsSecureCoding: Bool { true }
-    override init() { super.init() }
-    required init?(coder: NSCoder) { nil }
+    static var supportsSecureCoding: Bool {
+        true
+    }
+    override init() {
+        super.init()
+    }
+    required init?(coder: NSCoder) {
+        nil
+    }
     func encode(with coder: NSCoder) {}
-    func copy(with zone: NSZone? = nil) -> Any { self }
+    func copy(with zone: NSZone? = nil) -> Any {
+        self
+    }
 }

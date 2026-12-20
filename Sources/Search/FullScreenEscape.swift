@@ -100,12 +100,16 @@ final class FullScreenEscape {
     private var handed: NSEvent?
 
     /// An Escape given straight to the page, in a window in full screen.
-    func handOver(_ event: NSEvent) { handed = event }
+    func handOver(_ event: NSEvent) {
+        handed = event
+    }
 
     /// The Escape just handed over, come back from WebKit unused: it stops
     /// here, as Safari's does, and the window stays in full screen.
     func cameBack(_ event: NSEvent) -> Bool {
-        guard let handed, PageView.same(handed, event) else { return false }
+        guard let handed, PageView.same(handed, event) else {
+            return false
+        }
         self.handed = nil
         Self.log.notice("Escape the page didn't use, kept from AppKit in the window's full screen")
         return true
@@ -115,7 +119,9 @@ final class FullScreenEscape {
     static func page(holding view: NSView) -> PageView? {
         var at: NSView? = view
         while let here = at {
-            if let page = here as? PageView { return page }
+            if let page = here as? PageView {
+                return page
+            }
             at = here.superview
         }
         return nil
@@ -135,14 +141,18 @@ final class FullScreenEscape {
     }
 
     private func decide(_ event: NSEvent, to page: PageView) -> Bool {
-        guard let window = event.window else { return true }
+        guard let window = event.window else {
+            return true
+        }
         let now = event.timestamp
         let waiting = self.window === window && self.page === page && now < deadline
         // Held down: kept, and nothing more. It is neither a second press nor
         // more time for one; once the second has gone on, its own repeats
         // are kept too, and bring nothing up.
         if event.isARepeat {
-            if heldKept { keepKeyUp() }
+            if heldKept {
+                keepKeyUp()
+            }
             return false
         }
         Self.log
@@ -196,11 +206,15 @@ final class FullScreenEscape {
     private func arm(_ window: NSWindow, page: PageView?, at now: TimeInterval) {
         if let page {
             unwatchWindow()
-            if self.page !== page || leaving == nil { watch(page) }
+            if self.page !== page || leaving == nil {
+                watch(page)
+            }
         } else {
             leaving = nil
             immersion = nil
-            if self.window !== window || self.page != nil || windowWatch.isEmpty { watch(window) }
+            if self.window !== window || self.page != nil || windowWatch.isEmpty {
+                watch(window)
+            }
         }
         self.window = window
         self.page = page
@@ -223,7 +237,9 @@ final class FullScreenEscape {
     private func expire() {
         expiry = nil
         showing = false
-        guard let panel, !Motion.reduced, panel.isVisible else { return end() }
+        guard let panel, !Motion.reduced, panel.isVisible else {
+            return end()
+        }
         fading = true
         fades += 1
         let fade = fades
@@ -235,7 +251,9 @@ final class FullScreenEscape {
             // Up again for a new first press while it faded, or taken away
             // already: it stays as it is.
             MainActor.assumeIsolated {
-                guard let self, self.fading, self.fades == fade else { return }
+                guard let self, self.fading, self.fades == fade else {
+                    return
+                }
                 self.end()
             }
         }
@@ -263,7 +281,9 @@ final class FullScreenEscape {
         leaving = nil
         immersion = nil
         unwatchWindow()
-        if let panel { takeAway(panel) }
+        if let panel {
+            takeAway(panel)
+        }
     }
 
     /// A browser window waiting for its second press: leaving full screen
@@ -289,7 +309,9 @@ final class FullScreenEscape {
     private func watch(_ page: PageView) {
         leaving = page.observe(\.fullscreenState, options: [.new]) { [weak self] page, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 switch page.fullscreenState {
                 case .exitingFullscreen, .notInFullscreen:
                     self.disarm()
@@ -298,7 +320,9 @@ final class FullScreenEscape {
                     // window has only now settled where it stays, so the
                     // reminder goes over it again, and a press there is the
                     // second.
-                    guard self.showing, self.page === page, let window = page.window else { return }
+                    guard self.showing, self.page === page, let window = page.window else {
+                        return
+                    }
                     self.window = window
                     self.show(over: window)
                 default:
@@ -308,7 +332,11 @@ final class FullScreenEscape {
         }
         let tab = Browsers.all.lazy.flatMap(\.tabs).first { $0.built === page }
         immersion = tab?.immersion.sink { [weak self] on in
-            MainActor.assumeIsolated { if !on { self?.disarm() } }
+            MainActor.assumeIsolated {
+                if !on {
+                    self?.disarm()
+                }
+            }
         }
     }
 
@@ -318,11 +346,17 @@ final class FullScreenEscape {
     /// needed; it keeps only the key-up of the press it was asked to.
     private func keepKeyUp() {
         keepsKeyUp = true
-        guard keyUps == nil else { return }
+        guard keyUps == nil else {
+            return
+        }
         keyUps = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
-            guard event.keyCode == 53 else { return event }
+            guard event.keyCode == 53 else {
+                return event
+            }
             let keep = MainActor.assumeIsolated { () -> Bool in
-                guard let self, self.keepsKeyUp else { return false }
+                guard let self, self.keepsKeyUp else {
+                    return false
+                }
                 self.keepsKeyUp = false
                 return true
             }
@@ -339,13 +373,19 @@ final class FullScreenEscape {
         let panel = self.panel ?? ReminderPanel()
         self.panel = panel
         // A test run never puts a window up: `showing` is what it reads.
-        guard !Store.testing else { return }
+        guard !Store.testing else {
+            return
+        }
         // Over another full screen's window: off the one before first, so it
         // isn't left behind in that Space, and in afresh, faded in.
-        if panel.parent !== window { takeAway(panel) }
+        if panel.parent !== window {
+            takeAway(panel)
+        }
         panel.place(over: window)
         // A child is ordered in with its window, and kept above it.
-        if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
+        if panel.parent !== window {
+            window.addChildWindow(panel, ordered: .above)
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Motion.reduced ? 0 : 0.15
             panel.animator().alphaValue = 1
@@ -394,8 +434,12 @@ private final class ReminderPanel: NSPanel {
         contentView = content
     }
 
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        false
+    }
+    override var canBecomeMain: Bool {
+        false
+    }
 
     /// Its size for what it says, centred near the top of the window.
     func place(over window: NSWindow) {

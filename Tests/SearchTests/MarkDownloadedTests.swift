@@ -20,7 +20,9 @@ final class MarkDownloadedTests: XCTestCase {
     private func whereFrom(_ file: URL) -> [String]? {
         let name = "com.apple.metadata:kMDItemWhereFroms"
         let size = getxattr(file.path, name, nil, 0, 0, 0)
-        guard size > 0 else { return nil }
+        guard size > 0 else {
+            return nil
+        }
         var data = Data(count: size)
         _ = data.withUnsafeMutableBytes { getxattr(file.path, name, $0.baseAddress, size, 0, 0) }
         return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String]

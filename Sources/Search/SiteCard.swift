@@ -22,11 +22,15 @@ enum SiteCardPanel {
     private static var panel: Panel?
     private static var resign: Any?
 
-    static var isShown: Bool { panel != nil }
+    static var isShown: Bool {
+        panel != nil
+    }
 
     /// Whether the card is up in `window`: the folded column holds itself
     /// out while the card hangs from one of its squares (see Fold.holding).
-    static func isShown(in window: NSWindow?) -> Bool { panel?.parent === window }
+    static func isShown(in window: NSWindow?) -> Bool {
+        panel?.parent === window
+    }
 
     /// The tab the card that is up is about.
     private(set) weak static var shownTab: Tab?
@@ -61,18 +65,22 @@ enum SiteCardPanel {
     }
 
     private static func spot(_ frame: CGRect?, in window: NSWindow?) -> NSView? {
-        guard
-            let window,
-            let content = window.contentView,
-            let frame,
-            frame.width > 0,
-            frame.height > 0 else { return nil }
+        guard let window,
+              let content = window.contentView,
+              let frame,
+              frame.width > 0,
+              frame.height > 0 else {
+            return nil
+        }
         let rect = content.isFlipped ? frame
             : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
-        guard content.bounds.intersects(rect) else { return nil }
+        guard content.bounds.intersects(rect) else {
+            return nil
+        }
         let view = mark ?? Spot()
         mark = view
-        if view.superview !== content { view.removeFromSuperview()
+        if view.superview !== content {
+            view.removeFromSuperview()
             content.addSubview(view)
         }
         view.frame = rect
@@ -80,7 +88,9 @@ enum SiteCardPanel {
     }
 
     /// Whether `id` has a square drawn somewhere to hang the card from.
-    static func hasSquare(_ id: Tab.ID) -> Bool { squares[id] != nil }
+    static func hasSquare(_ id: Tab.ID) -> Bool {
+        squares[id] != nil
+    }
 
     /// On a pin's square (or a tile of the column of icons): says where it
     /// is, for its card. The map of every space's rows draws the squares
@@ -95,7 +105,11 @@ enum SiteCardPanel {
         @State private var frame = CGRect.zero
 
         private func put(_ id: Tab.ID, _ place: (frame: CGRect, owner: UUID)?) {
-            if row { rows[id] = place } else { squares[id] = place }
+            if row {
+                rows[id] = place
+            } else {
+                squares[id] = place
+            }
         }
 
         private func placed(_ id: Tab.ID) -> (frame: CGRect, owner: UUID)? {
@@ -106,10 +120,16 @@ enum SiteCardPanel {
             content
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { now in
                     frame = now
-                    if on { put(id, (now, me)) }
+                    if on {
+                        put(id, (now, me))
+                    }
                 }
                 .onChange(of: on) { _, on in
-                    if on { put(id, (frame, me)) } else if placed(id)?.owner == me { put(id, nil) }
+                    if on {
+                        put(id, (frame, me))
+                    } else if placed(id)?.owner == me {
+                        put(id, nil)
+                    }
                 }
                 // Another tab come into this square (Browser.rowKey).
                 .onChange(of: id) { was, now in
@@ -118,12 +138,18 @@ enum SiteCardPanel {
                         put(now, seen)
                     }
                 }
-                .onDisappear { if placed(id)?.owner == me { put(id, nil) } }
+                .onDisappear {
+                    if placed(id)?.owner == me {
+                        put(id, nil)
+                    }
+                }
         }
     }
 
     private final class Spot: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
     }
 
     /// The card under a pin's square, from its menu's Site Information…;
@@ -134,7 +160,9 @@ enum SiteCardPanel {
         // card as an edit ends), so this card isn't put away with it; and
         // where the square is once picking it has settled.
         DispatchQueue.main.async {
-            guard let square = square(for: tab.id, in: browser.window) else { return }
+            guard let square = square(for: tab.id, in: browser.window) else {
+                return
+            }
             toggle(for: tab, in: browser, under: square, button: square)
         }
     }
@@ -144,13 +172,15 @@ enum SiteCardPanel {
     static func geometry(_ browser: Browser) -> [String: [Double]] {
         var out: [String: [Double]] = [:]
         let rect = { (r: NSRect) in [r.minX, r.minY, r.width, r.height].map { Double($0) } }
-        if let panel { out["card"] = rect(panel.frame) }
-        if let window = browser.window ?? Links.window { out["window"] = rect(window.frame) }
-        if
-            let window = browser.window ?? Links.window,
-            let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor,
-            field.window != nil
-        {
+        if let panel {
+            out["card"] = rect(panel.frame)
+        }
+        if let window = browser.window ?? Links.window {
+            out["window"] = rect(window.frame)
+        }
+        if let window = browser.window ?? Links.window,
+           let field = (window.firstResponder as? NSTextView)?.delegate as? NSTextField ?? anchor,
+           field.window != nil {
             out["field"] = rect(window.convertToScreen(field.convert(field.bounds, to: nil)))
         }
         return out
@@ -170,18 +200,22 @@ enum SiteCardPanel {
     static func follow(_ browser: Browser, anchor field: NSView) {
         anchor = field
         let key = ObjectIdentifier(browser)
-        guard watching[key] == nil else { return }
+        guard watching[key] == nil else {
+            return
+        }
         watching[key] = browser.$editingTab.combineLatest(browser.$tabDraft)
             .receive(on: DispatchQueue.main)
             .sink { [weak browser] editing, draft in
                 MainActor.assumeIsolated {
-                    guard let browser else { return }
-                    guard
-                        let id = editing,
-                        !browser.renamingTab,
-                        let tab = browser.tabs.first(where: { $0.id == id }),
-                        tab.isWeb
-                    else { original = nil
+                    guard let browser else {
+                        return
+                    }
+                    guard let id = editing,
+                          !browser.renamingTab,
+                          let tab = browser.tabs.first(where: { $0.id == id }),
+                          tab.isWeb
+                    else {
+                        original = nil
                         hide()
                         return
                     }
@@ -189,7 +223,9 @@ enum SiteCardPanel {
                         // The edit began: the card comes up under the field once it
                         // is in its window.
                         original = draft
-                        if browser.tabEditCard { place(tab, browser, tries: 0) }
+                        if browser.tabEditCard {
+                            place(tab, browser, tries: 0)
+                        }
                     } else if draft != original {
                         // Typing somewhere else: the card was about the page you are on.
                         hide()
@@ -206,12 +242,18 @@ enum SiteCardPanel {
     /// card came up near the middle of the screen (#1310).
     private static func place(_ tab: Tab, _ browser: Browser, tries: Int, last: NSRect? = nil) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
-            guard original != nil, browser.editingTab == tab.id, browser.tabDraft == original else { return }
-            guard let field = field(in: browser), let spot = spot(of: field) else {
-                if tries < 15 { place(tab, browser, tries: tries + 1) }
+            guard original != nil, browser.editingTab == tab.id, browser.tabDraft == original else {
                 return
             }
-            if spot != last, tries < 15 { return place(tab, browser, tries: tries + 1, last: spot) }
+            guard let field = field(in: browser), let spot = spot(of: field) else {
+                if tries < 15 {
+                    place(tab, browser, tries: tries + 1)
+                }
+                return
+            }
+            if spot != last, tries < 15 {
+                return place(tab, browser, tries: tries + 1, last: spot)
+            }
             show(for: tab, in: browser, under: field)
             keepUnder(browser)
         }
@@ -227,13 +269,16 @@ enum SiteCardPanel {
     /// Where `field` is on the screen, when it is somewhere the card can hang
     /// from: in a window, shown, with a size, and inside the window's content.
     private static func spot(of field: NSView) -> NSRect? {
-        guard
-            let window = field.window,
-            !field.isHiddenOrHasHiddenAncestor,
-            !field.bounds.isEmpty,
-            let content = window.contentView else { return nil }
+        guard let window = field.window,
+              !field.isHiddenOrHasHiddenAncestor,
+              !field.bounds.isEmpty,
+              let content = window.contentView else {
+            return nil
+        }
         let inWindow = field.convert(field.bounds, to: nil)
-        guard content.frame.intersects(inWindow), !field.visibleRect.isEmpty else { return nil }
+        guard content.frame.intersects(inWindow), !field.visibleRect.isEmpty else {
+            return nil
+        }
         return window.convertToScreen(inWindow)
     }
 
@@ -245,10 +290,16 @@ enum SiteCardPanel {
         follower = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak browser] timer in
             MainActor.assumeIsolated {
                 // With the browser or the card gone there is nothing left to follow.
-                guard let browser, panel != nil else { return timer.invalidate() }
-                guard let panel, let field = field(in: browser), let spot = spot(of: field) else { return }
+                guard let browser, panel != nil else {
+                    return timer.invalidate()
+                }
+                guard let panel, let field = field(in: browser), let spot = spot(of: field) else {
+                    return
+                }
                 let (origin, _) = placement(panel.frame.size, under: spot, on: field.window?.screen)
-                if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+                if panel.frame.origin != origin {
+                    panel.setFrameOrigin(origin)
+                }
             }
         }
     }
@@ -285,16 +336,22 @@ enum SiteCardPanel {
     /// puts it away. `trailing`: lined up with the line's right end, where
     /// the button is (#1967).
     static func toggle(for tab: Tab, in browser: Browser, under line: NSView, button: NSView, trailing: Bool = false) {
-        guard !isShown else { return hide() }
+        guard !isShown else {
+            return hide()
+        }
         show(for: tab, in: browser, under: line, trailing: trailing)
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak button] event in
             MainActor.assumeIsolated {
                 // The button's own click toggles it; the card's is the card's.
-                let onButton = button.map { $0.window === event.window && $0.bounds.contains($0.convert(
-                    event.locationInWindow,
-                    from: nil
-                )) } ?? false
-                if event.window !== panel, !onButton { hide() }
+                let onButton = button.map {
+                    $0.window === event.window && $0.bounds.contains($0.convert(
+                        event.locationInWindow,
+                        from: nil
+                    ))
+                } ?? false
+                if event.window !== panel, !onButton {
+                    hide()
+                }
             }
             return event
         }
@@ -303,7 +360,9 @@ enum SiteCardPanel {
 
     /// Under `field`, the tab's address, in `browser`'s window.
     private static func show(for tab: Tab, in browser: Browser, under field: NSView, trailing: Bool = false) {
-        guard let window = field.window else { return }
+        guard let window = field.window else {
+            return
+        }
         hide()
         shownTab = tab
         let card = SiteCard(browser: browser, tab: tab) {
@@ -352,14 +411,19 @@ enum SiteCardPanel {
         // Its size follows the card, keeping the edge nearest the address
         // where it is, and the right one when it is lined up there.
         host.onResize = { [weak panel] fitted in
-            guard
-                let panel,
-                fitted.width > 0,
-                fitted.height > 0,
-                panel.frame.size != fitted else { return }
+            guard let panel,
+                  fitted.width > 0,
+                  fitted.height > 0,
+                  panel.frame.size != fitted else {
+                return
+            }
             var frame = panel.frame
-            if !above { frame.origin.y += frame.height - fitted.height }
-            if trailing { frame.origin.x += frame.width - fitted.width }
+            if !above {
+                frame.origin.y += frame.height - fitted.height
+            }
+            if trailing {
+                frame.origin.x += frame.width - fitted.width
+            }
             frame.size = fitted
             panel.setFrame(frame, display: true)
         }
@@ -390,33 +454,47 @@ enum SiteCardPanel {
         shownTab = nil
         follower?.invalidate()
         follower = nil
-        if let resign { NotificationCenter.default.removeObserver(resign) }
+        if let resign {
+            NotificationCenter.default.removeObserver(resign)
+        }
         resign = nil
-        if let clicks { NSEvent.removeMonitor(clicks) }
+        if let clicks {
+            NSEvent.removeMonitor(clicks)
+        }
         clicks = nil
-        guard let panel else { return }
+        guard let panel else {
+            return
+        }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         self.panel = nil
     }
 
     private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+        override var canBecomeKey: Bool {
+            false
+        }
+        override var canBecomeMain: Bool {
+            false
+        }
     }
 
     /// Takes the first click even though its window never becomes key, and
     /// says when what it shows changes size.
     private final class FirstClick: NSHostingView<AnyView> {
         var onResize: ((NSSize) -> Void)?
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
         override func layout() {
             super.layout()
             // SwiftUI can lay out a different card without invalidating the
             // host's intrinsic size. Measure after layout and resize outside it.
             let fitted = fittingSize
             let size = NSSize(width: ceil(fitted.width), height: ceil(fitted.height))
-            guard size != frame.size else { return }
+            guard size != frame.size else {
+                return
+            }
             DispatchQueue.main.async { [weak self] in self?.onResize?(size) }
         }
     }
@@ -471,7 +549,9 @@ struct SiteCard: View {
         if let host = url.host(), !host.isEmpty {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
-        if url.isFileURL { return "File" }
+        if url.isFileURL {
+            return "File"
+        }
         return url.scheme ?? url.absoluteString
     }
 
@@ -488,10 +568,14 @@ struct SiteCard: View {
             Row("Copy Address", keys: ShortcutStore.shared.key(for: "tabs.copyAddress")?.display ?? "") {
                 after { browser.copyAddress() }
             }
-            Row("Share…", keys: ShortcutStore.shared.key(for: "file.share")?.display ?? "") { after { browser.share(
-                tab,
-                atPointer: true
-            ) } }
+            Row("Share…", keys: ShortcutStore.shared.key(for: "file.share")?.display ?? "") {
+                after {
+                    browser.share(
+                        tab,
+                        atPointer: true
+                    )
+                }
+            }
             Separator()
             Row("Print…", keys: ShortcutStore.shared.key(for: "file.print")?.display ?? "") {
                 after { browser.printPage() }
@@ -523,7 +607,8 @@ struct SiteCard: View {
                             )
                         }
                         .focusable()
-                        .onKeyPress(.space) { browser.keepAwake(!browser.keepsAwake(tab), for: tab)
+                        .onKeyPress(.space) {
+                            browser.keepAwake(!browser.keepsAwake(tab), for: tab)
                             return .handled
                         }
                 }
@@ -572,13 +657,13 @@ struct SiteCard: View {
                             .frame(width: 230, alignment: .leading)
                             .padding(.horizontal, MenuMetrics.text).padding(.vertical, 6)
                     }
-                    if
-                        [CaptureChoices.Kind.camera, .microphone, .location, .notifications]
-                            .contains(where: { CaptureChoices.choice(
+                    if [CaptureChoices.Kind.camera, .microphone, .location, .notifications]
+                        .contains(where: {
+                            CaptureChoices.choice(
                                 $0,
                                 origin: origin
-                            ) == .different })
-                    {
+                            ) == .different
+                        }) {
                         Text("Saved two ways for this site. Pick one to keep.")
                             .font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor))
                             .frame(width: 230, alignment: .leading)
@@ -596,14 +681,12 @@ struct SiteCard: View {
     /// from any site since idea 1248), with one of Settings › General's
     /// Float the video switches on, and not in a private tab.
     @ViewBuilder private var grounded: some View {
-        if
-            !tab.shy,
-            browser.prefs.floatsOnLeave || browser.prefs.floatsAway,
-            let url = tab.pageAddress,
-            ["http", "https"].contains(url.scheme?.lowercased()),
-            Players.knows(url) || tab.playingVideo || tab.noisy,
-            let host = url.host()
-        {
+        if !tab.shy,
+           browser.prefs.floatsOnLeave || browser.prefs.floatsAway,
+           let url = tab.pageAddress,
+           ["http", "https"].contains(url.scheme?.lowercased()),
+           Players.knows(url) || tab.playingVideo || tab.noisy,
+           let host = url.host() {
             Ground(host: host)
         }
     }
@@ -629,13 +712,14 @@ struct SiteCard: View {
 
     /// The site the blocker line is about, when the card has that line.
     static func blockerHost(_ tab: Tab, _ browser: Browser) -> String? {
-        guard
-            !tab.shy,
-            browser.prefs.shielded,
-            Shield.shared.trouble == nil,
-            let url = tab.pageAddress,
-            ["http", "https"].contains(url.scheme?.lowercased())
-        else { return nil }
+        guard !tab.shy,
+              browser.prefs.shielded,
+              Shield.shared.trouble == nil,
+              let url = tab.pageAddress,
+              ["http", "https"].contains(url.scheme?.lowercased())
+        else {
+            return nil
+        }
         return browser.curtain.host(of: url)
     }
 
@@ -644,13 +728,11 @@ struct SiteCard: View {
     /// cookies: with every space signed in alike there is nothing to share
     /// into, and a private tab remembers nothing.
     @ViewBuilder private var signIns: some View {
-        if
-            !tab.shy,
-            browser.prefs.usesSpaces,
-            browser.spaces.count > 1,
-            browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
-            let site = SharedSignIns.site(of: tab.pageAddress)
-        {
+        if !tab.shy,
+           browser.prefs.usesSpaces,
+           browser.spaces.count > 1,
+           browser.spaces.contains(where: { Spaces.ownsStore($0.id) }),
+           let site = SharedSignIns.site(of: tab.pageAddress) {
             ShareSignIn(site: site, browser: browser, tab: tab)
         }
     }
@@ -701,7 +783,9 @@ struct SiteCard: View {
                 "Signed-out spaces will use this site's sign-in. Signing in or out here changes it everywhere. Storage other than cookies stays in each space."
             )
             .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
-                guard (note.object as? UUID) == browser.profileID else { return }
+                guard (note.object as? UUID) == browser.profileID else {
+                    return
+                }
                 on = SharedSignIns.isShared(site, of: browser.profileID)
             }
             .onChange(of: site) { _, site in
@@ -715,14 +799,12 @@ struct SiteCard: View {
     /// and only under Settings › Auto-play's Stop Media with Sound: Never
     /// lets no site play, and Allow All lets every one.
     @ViewBuilder private var sound: some View {
-        if
-            !tab.shy,
-            !Store.settings.bool(forKey: Preferences.waitsKey),
-            !Store.settings.bool(forKey: Preferences.soundKey),
-            let url = tab.pageAddress,
-            ["http", "https"].contains(url.scheme?.lowercased()),
-            let host = url.host()
-        {
+        if !tab.shy,
+           !Store.settings.bool(forKey: Preferences.waitsKey),
+           !Store.settings.bool(forKey: Preferences.soundKey),
+           let url = tab.pageAddress,
+           ["http", "https"].contains(url.scheme?.lowercased()),
+           let host = url.host() {
             Sound(host: host)
         }
     }
@@ -816,8 +898,11 @@ struct SiteCard: View {
             .frame(height: MenuMetrics.row)
             .help("Turn off here if the site breaks; the page reloads")
             .onChange(of: on) { _, value in
-                if value { Shield.shared.resumeBlocking(on: host) }
-                else { Shield.shared.pause(host, true) }
+                if value {
+                    Shield.shared.resumeBlocking(on: host)
+                } else {
+                    Shield.shared.pause(host, true)
+                }
                 reload()
             }
         }
@@ -884,7 +969,9 @@ struct SiteCard: View {
 
         var body: some View {
             developer
-            if mode.offersReach(tab.pageAddress, shy: tab.shy) { reach }
+            if mode.offersReach(tab.pageAddress, shy: tab.shy) {
+                reach
+            }
         }
 
         /// The site's requests to a server on this Mac (LocalServers.swift).
@@ -1023,7 +1110,9 @@ struct SiteCard: View {
     /// Asks whether this Mac trusts the certificate, the way it would for
     /// any app. Off the main thread: the answer can need a revocation check.
     private func certify() {
-        guard certified == nil, let trust = tab.built?.serverTrust else { return }
+        guard certified == nil, let trust = tab.built?.serverTrust else {
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let ok = SecTrustEvaluateWithError(trust, nil)
             DispatchQueue.main.async { certified = ok }
@@ -1032,7 +1121,9 @@ struct SiteCard: View {
 
     /// The system's own certificate sheet, over the window.
     private static func show(_ trust: SecTrust) {
-        guard let window = Links.window else { return }
+        guard let window = Links.window else {
+            return
+        }
         SFCertificatePanel.shared().beginSheet(
             for: window,
             modalDelegate: nil,
@@ -1207,11 +1298,15 @@ extension Browser {
     /// address to open, and its own click goes back to its page: the card
     /// hangs from the square instead.
     func showSiteInformation(_ tab: Tab) {
-        if activeID != tab.id { select(tab, taking: true) }
+        if activeID != tab.id {
+            select(tab, taking: true)
+        }
         // The column of icons has no address in a tile either: the card
         // hangs from the tile, as from a square.
         if tab.pin != nil || prefs.iconColumn || prefs.iconsOpened, SiteCardPanel.hasSquare(tab.id) {
-            if editingTab != nil { cancelTabEdit() }
+            if editingTab != nil {
+                cancelTabEdit()
+            }
             SiteCardPanel.show(for: tab, in: self)
         } else {
             beginTabEdit(tab, card: true)

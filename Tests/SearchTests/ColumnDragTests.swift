@@ -26,12 +26,17 @@ final class ColumnDragTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await settle()
@@ -176,12 +181,20 @@ final class ColumnDragTests: XCTestCase {
     /// Where the page's stage is, in the window.
     private func pageFrame(in window: NSWindow) -> CGRect? {
         func find(_ view: NSView) -> NSView? {
-            if view is StageView { return view }
-            for sub in view.subviews { if let found = find(sub) { return found } }
+            if view is StageView {
+                return view
+            }
+            for sub in view.subviews {
+                if let found = find(sub) {
+                    return found
+                }
+            }
             return nil
         }
         window.contentView?.layoutSubtreeIfNeeded()
-        guard let root = window.contentView, let stage = find(root) else { return nil }
+        guard let root = window.contentView, let stage = find(root) else {
+            return nil
+        }
         return stage.convert(stage.bounds, to: nil)
     }
 

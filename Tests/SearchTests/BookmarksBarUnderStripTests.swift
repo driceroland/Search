@@ -14,11 +14,14 @@ import XCTest
 /// the bar stays at the top. A window off every screen: nothing is seen.
 @MainActor
 final class BookmarksBarUnderStripTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(300)) }
+    private func settle() async throws {
+        try await Task.sleep(for: .milliseconds(300))
+    }
 
     private struct Case {
         var sidebar = false
@@ -37,8 +40,7 @@ final class BookmarksBarUnderStripTests: XCTestCase {
     /// The bar's bookmarks as laid out in a window, each from the window's
     /// top, with the strip's height and what the menu bar pushed down.
     private func laidOut(_ setup: Case) async throws
-        -> (tops: [CGFloat], strip: CGFloat, push: CGFloat, page: CGFloat)
-    {
+        -> (tops: [CGFloat], strip: CGFloat, push: CGFloat, page: CGFloat) {
         _ = NSApplication.shared
         let prefs = Shared.prefs
         let saved = (
@@ -59,7 +61,9 @@ final class BookmarksBarUnderStripTests: XCTestCase {
         // As reported: no address above the page, nor in the strip.
         prefs.addressLine = setup.toolbar
         prefs.showsAddress = false
-        if setup.toolbar { prefs.addressPlace = .page }
+        if setup.toolbar {
+            prefs.addressPlace = .page
+        }
         prefs.sideHides = setup.sideHides
         prefs.cards = setup.cards
         prefs.welcomed = true
@@ -87,7 +91,9 @@ final class BookmarksBarUnderStripTests: XCTestCase {
             ContentView.forget(browser)
             window.contentView = nil
             window.close()
-            for mark in marks { browser.bookmarks.remove(mark.id) }
+            for mark in marks {
+                browser.bookmarks.remove(mark.id)
+            }
             browser.revealInset = 0
             browser.fullScreen = false
             browser.closeAll()
@@ -103,7 +109,9 @@ final class BookmarksBarUnderStripTests: XCTestCase {
             ) = saved
             (prefs.addressPlace, prefs.sideHides, prefs.cards, prefs.welcomed) = savedRow
         }
-        for mark in marks { Bench.barFrames[mark.id] = nil }
+        for mark in marks {
+            Bench.barFrames[mark.id] = nil
+        }
         try await settle()
         window.contentView?.layoutSubtreeIfNeeded()
         try await settle()
@@ -116,8 +124,14 @@ final class BookmarksBarUnderStripTests: XCTestCase {
     }
 
     private static func stage(in view: NSView) -> NSView? {
-        if view is PaneStage || view is StageView { return view }
-        for sub in view.subviews { if let found = stage(in: sub) { return found } }
+        if view is PaneStage || view is StageView {
+            return view
+        }
+        for sub in view.subviews {
+            if let found = stage(in: sub) {
+                return found
+            }
+        }
         return nil
     }
 

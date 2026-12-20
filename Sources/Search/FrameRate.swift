@@ -19,13 +19,18 @@ import WebKit
 enum FastPages: String, CaseIterable, Identifiable {
     case never, onPower, always
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .never: return "Never"
-        case .onPower: return "On power"
-        case .always: return "Always"
+        case .never:
+            return "Never"
+        case .onPower:
+            return "On power"
+        case .always:
+            return "Always"
         }
     }
 }
@@ -35,7 +40,9 @@ enum FrameRate {
     /// the power adapter too.
     @MainActor static var mode = FastPages.never {
         didSet {
-            if mode == .onPower { watchPower() }
+            if mode == .onPower {
+                watchPower()
+            }
             update()
         }
     }
@@ -46,15 +53,21 @@ enum FrameRate {
     /// using it (see nudge).
     @MainActor static var fast = false {
         didSet {
-            guard fast != oldValue else { return }
+            guard fast != oldValue else {
+                return
+            }
             let panels = SidePanelPages.shared.siteViews
             let pages: [WKWebView] = Web.pages.allObjects + panels
             if fast {
-                for page in pages { apply(to: page.configuration.preferences) }
+                for page in pages {
+                    apply(to: page.configuration.preferences)
+                }
             } else {
                 // Only the pages this changed are given WebKit's own rate
                 // back; the rest were never touched.
-                for preferences in changed.allObjects { set(true, in: preferences) }
+                for preferences in changed.allObjects {
+                    set(true, in: preferences)
+                }
                 changed.removeAllObjects()
             }
             nudge(pages, including: panels)
@@ -74,23 +87,33 @@ enum FrameRate {
         // typed into when the adapter was pulled lost its caret. So whoever
         // had them in a page gets them back.
         let focus = shown.compactMap { page -> (NSWindow, NSView)? in
-            guard
-                let window = page.window,
-                let held = window.firstResponder as? NSView,
-                held === page || held.isDescendant(of: page) else { return nil }
+            guard let window = page.window,
+                  let held = window.firstResponder as? NSView,
+                  held === page || held.isDescendant(of: page) else {
+                return nil
+            }
             return (window, held)
         }
         let hasPanel = panels.contains { shown.contains($0) }
-        for page in shown { page.isHidden = true }
+        for page in shown {
+            page.isHidden = true
+        }
         @MainActor func restore() {
-            for page in shown { page.isHidden = false }
-            for (window, held) in focus where window.firstResponder !== held { window.makeFirstResponder(held) }
+            for page in shown {
+                page.isHidden = false
+            }
+            for (window, held) in focus where window.firstResponder !== held {
+                window.makeFirstResponder(held)
+            }
         }
         DispatchQueue.main.async {
             // With a tab and a panel in one window WebKit can coalesce the
             // panel's hide and show. Give it one more turn to see both.
-            if hasPanel { DispatchQueue.main.async { restore() } }
-            else { restore() }
+            if hasPanel {
+                DispatchQueue.main.async { restore() }
+            } else {
+                restore()
+            }
         }
     }
 
@@ -101,10 +124,11 @@ enum FrameRate {
     /// The Mac is on its adapter, or has no battery to spare: only a laptop
     /// running on its battery says otherwise.
     private static var onPower: Bool {
-        guard
-            let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-            let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
-        else { return true }
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue()
+        else {
+            return true
+        }
         return (source as String) != kIOPSBatteryPowerValue
     }
 
@@ -113,12 +137,15 @@ enum FrameRate {
     @MainActor private static var watching = false
 
     @MainActor private static func watchPower() {
-        guard
-            !watching,
-            let source = IOPSNotificationCreateRunLoopSource({ _ in
-                Task { @MainActor in FrameRate.update() }
-            }, nil)?.takeRetainedValue()
-        else { return }
+        guard !watching,
+              let source = IOPSNotificationCreateRunLoopSource({ _ in
+                  Task { @MainActor in
+                      FrameRate.update()
+                  }
+              }, nil)?.takeRetainedValue()
+        else {
+            return
+        }
         watching = true
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
     }
@@ -130,7 +157,9 @@ enum FrameRate {
     /// Before a page's view is made, which is when WebKit reads the flag:
     /// a new tab, one opened by a site, and one woken from sleep.
     @MainActor static func apply(to preferences: WKPreferences) {
-        guard fast, near60 != nil else { return }
+        guard fast, near60 != nil else {
+            return
+        }
         set(false, in: preferences)
         changed.add(preferences)
     }
@@ -139,7 +168,9 @@ enum FrameRate {
     /// where this WebKit has no such flag. For the bench.
     static func prefersNear60(_ preferences: WKPreferences) -> Bool? {
         let get = NSSelectorFromString("_isEnabledForFeature:")
-        guard let flag = near60, preferences.responds(to: get) else { return nil }
+        guard let flag = near60, preferences.responds(to: get) else {
+            return nil
+        }
         typealias Getter = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
         return unsafeBitCast(preferences.method(for: get), to: Getter.self)(preferences, get, flag)
     }
@@ -154,16 +185,19 @@ enum FrameRate {
     private static let near60: NSObject? = {
         let list = NSSelectorFromString("_features")
         let type: AnyObject = WKPreferences.self
-        guard
-            type.responds(to: list),
-            let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
-        else { return nil }
+        guard type.responds(to: list),
+              let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
+        else {
+            return nil
+        }
         return all.first { $0.value(forKey: "key") as? String == "PreferPageRenderingUpdatesNear60FPSEnabled" }
     }()
 
     private static func set(_ on: Bool, in preferences: WKPreferences) {
         let set = NSSelectorFromString("_setEnabled:forFeature:")
-        guard let flag = near60, preferences.responds(to: set) else { return }
+        guard let flag = near60, preferences.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, on, flag)
     }

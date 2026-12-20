@@ -71,7 +71,9 @@ enum Pins {
     /// Where pins.json keeps the shared pins, beside the spaces' ids.
     nonisolated static let sharedKey = "shared"
 
-    private static var file: URL { Store.file("pins.json") }
+    private static var file: URL {
+        Store.file("pins.json")
+    }
 
     static func defs(_ space: UUID) -> [PinDef] {
         load()
@@ -87,7 +89,9 @@ enum Pins {
     /// Read once. Before there is a pins.json, the pins are the oldest
     /// window's, from its session files — every space's.
     static func load() {
-        guard !loaded else { return }
+        guard !loaded else {
+            return
+        }
         loaded = true
         if let data = try? Data(contentsOf: file), let saved = decode(data) {
             bySpace = saved.bySpace
@@ -99,18 +103,18 @@ enum Pins {
         // it lost every folder, pair and shared pin, and was written over
         // the one that didn't read. Set aside, and the newest copy that
         // reads brought back instead.
-        if
-            FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
-            let data = Store.recover(file, reads: { decode($0) != nil }),
-            let saved = decode(data)
-        {
+        if FileManager.default.fileExists(atPath: file.path) || !Backups.copies(of: file.lastPathComponent).isEmpty,
+           let data = Store.recover(file, reads: { decode($0) != nil }),
+           let saved = decode(data) {
             bySpace = saved.bySpace
             sharedBy = sharedLists(data)
             return
         }
         for space in Spaces.read() {
             let defs = Session.read(space: space.id).tabs.compactMap { entry -> PinDef? in
-                guard let letter = entry.pin else { return nil }
+                guard let letter = entry.pin else {
+                    return nil
+                }
                 return PinDef(
                     id: entry.pinID ?? UUID(),
                     letter: letter,
@@ -119,7 +123,9 @@ enum Pins {
                     name: entry.name
                 )
             }
-            if !defs.isEmpty { bySpace[space.id] = defs }
+            if !defs.isEmpty {
+                bySpace[space.id] = defs
+            }
         }
         save()
     }
@@ -128,7 +134,9 @@ enum Pins {
     /// passed to the other windows when they differ from what was there.
     static func set(_ space: UUID, _ defs: [PinDef], from browser: Browser) {
         load()
-        guard (bySpace[space] ?? []) != defs else { return }
+        guard (bySpace[space] ?? []) != defs else {
+            return
+        }
         bySpace[space] = defs.isEmpty ? nil : defs
         save()
         NotificationCenter.default.post(name: changed, object: browser, userInfo: ["space": space])
@@ -140,7 +148,9 @@ enum Pins {
     static func setShared(_ defs: [PinDef], from browser: Browser) -> Bool {
         load()
         let profile = browser.profileID
-        guard (sharedBy[profile] ?? []) != defs else { return false }
+        guard (sharedBy[profile] ?? []) != defs else {
+            return false
+        }
         sharedBy[profile] = defs.isEmpty ? nil : defs
         save()
         NotificationCenter.default.post(name: changed, object: browser, userInfo: ["shared": true, "profile": profile])
@@ -158,8 +168,12 @@ enum Pins {
             changed.append(space)
         }
         let sharedChanged = (sharedBy[profile] ?? []) != shared
-        if sharedChanged { sharedBy[profile] = shared.isEmpty ? nil : shared }
-        guard !changed.isEmpty || sharedChanged else { return }
+        if sharedChanged {
+            sharedBy[profile] = shared.isEmpty ? nil : shared
+        }
+        guard !changed.isEmpty || sharedChanged else {
+            return
+        }
         save()
         for space in changed {
             NotificationCenter.default.post(name: Pins.changed, object: nil, userInfo: ["space": space])
@@ -176,14 +190,18 @@ enum Pins {
     /// A profile deleted: the pins its spaces all showed go with it.
     static func forgetShared(of profile: UUID) {
         load()
-        guard sharedBy.removeValue(forKey: profile) != nil else { return }
+        guard sharedBy.removeValue(forKey: profile) != nil else {
+            return
+        }
         save()
     }
 
     /// A space deleted: its pins go with it.
     static func forget(_ space: UUID) {
         PinFolders.forget(space)
-        guard bySpace.removeValue(forKey: space) != nil else { return }
+        guard bySpace.removeValue(forKey: space) != nil else {
+            return
+        }
         save()
     }
 
@@ -203,7 +221,9 @@ enum Pins {
     /// A space's own pin, shown by every space from now on: at the end of
     /// the shared ones.
     nonisolated static func share(_ id: UUID, own: [PinDef], shared: [PinDef]) -> (own: [PinDef], shared: [PinDef]) {
-        guard var pin = own.first(where: { $0.id == id }) else { return (own, shared) }
+        guard var pin = own.first(where: { $0.id == id }) else {
+            return (own, shared)
+        }
         // Folders are a space's own: a pin every space shows is in none.
         pin.folder = nil
         return (own.filter { $0.id != id }, shared + [pin])
@@ -211,7 +231,9 @@ enum Pins {
 
     /// A shared pin kept by one space only: first among its own.
     nonisolated static func unshare(_ id: UUID, own: [PinDef], shared: [PinDef]) -> (own: [PinDef], shared: [PinDef]) {
-        guard let pin = shared.first(where: { $0.id == id }) else { return (own, shared) }
+        guard let pin = shared.first(where: { $0.id == id }) else {
+            return (own, shared)
+        }
         return ([pin] + own, shared.filter { $0.id != id })
     }
 
@@ -224,7 +246,9 @@ enum Pins {
     /// What a space's row holds: the shared pins, then its own, while the
     /// shared ones show; its own alone otherwise.
     nonisolated static func row(own: [PinDef], shared: [PinDef], showing: Bool) -> [PinDef] {
-        guard showing else { return own }
+        guard showing else {
+            return own
+        }
         let sharedIDs = Set(shared.map(\.id))
         return shared + own.filter { !sharedIDs.contains($0.id) }
     }
@@ -239,23 +263,31 @@ enum Pins {
     }
 
     nonisolated static func decode(_ data: Data) -> (bySpace: [UUID: [PinDef]], shared: [PinDef])? {
-        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else { return nil }
+        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else {
+            return nil
+        }
         var bySpace: [UUID: [PinDef]] = [:]
         for (key, defs) in saved {
-            if let space = UUID(uuidString: key) { bySpace[space] = defs }
+            if let space = UUID(uuidString: key) {
+                bySpace[space] = defs
+            }
         }
         return (bySpace, saved[sharedKey] ?? [])
     }
 
     /// Every profile's shared pins, Personal's under "shared".
     nonisolated static func sharedLists(_ data: Data) -> [UUID: [PinDef]] {
-        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else { return [:] }
+        guard let saved = try? JSONDecoder().decode([String: [PinDef]].self, from: data) else {
+            return [:]
+        }
         var out: [UUID: [PinDef]] = [:]
         for (key, defs) in saved where !defs.isEmpty {
-            if key == sharedKey { out[Profile.personalID] = defs }
-            else if
-                key.hasPrefix(sharedKey + ":"),
-                let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) { out[id] = defs }
+            if key == sharedKey {
+                out[Profile.personalID] = defs
+            } else if key.hasPrefix(sharedKey + ":"),
+                      let id = UUID(uuidString: String(key.dropFirst(sharedKey.count + 1))) {
+                out[id] = defs
+            }
         }
         return out
     }
@@ -268,9 +300,15 @@ enum Pins {
         others: [UUID: [PinDef]] = [:]
     ) -> Data? {
         var out: [String: [PinDef]] = [:]
-        for (space, defs) in bySpace { out[space.uuidString] = defs }
-        if !shared.isEmpty { out[sharedKey] = shared }
-        for (profile, defs) in others where !defs.isEmpty { out[sharedKey + ":" + profile.uuidString] = defs }
+        for (space, defs) in bySpace {
+            out[space.uuidString] = defs
+        }
+        if !shared.isEmpty {
+            out[sharedKey] = shared
+        }
+        for (profile, defs) in others where !defs.isEmpty {
+            out[sharedKey + ":" + profile.uuidString] = defs
+        }
         return try? JSONEncoder().encode(out)
     }
 }

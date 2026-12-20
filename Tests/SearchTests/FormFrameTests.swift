@@ -88,7 +88,9 @@ final class FormFrameTests: XCTestCase {
 
     private final class Served: NSObject, WKURLSchemeHandler {
         let pages: [String: String]
-        init(pages: [String: String]) { self.pages = pages }
+        init(pages: [String: String]) {
+            self.pages = pages
+        }
 
         func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
             let url = task.request.url!
@@ -116,22 +118,31 @@ final class FormFrameTests: XCTestCase {
         private var heard: [String: Bool] = [:]
         private var reached: [String: Int] = [:]
         private var continuation: CheckedContinuation<([String: Bool], [String: Int]), Error>?
-        init(expect: Int) { self.expect = expect }
+        init(expect: Int) {
+            self.expect = expect
+        }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any], let at = body["at"] as? String else { return }
+            guard let body = message.body as? [String: Any], let at = body["at"] as? String else {
+                return
+            }
             heard[at] = body["forms"] as? Bool ?? false
             reached[at] = body["reached"] as? Int ?? -1
-            if heard.count >= expect { continuation?.resume(returning: (heard, reached))
+            if heard.count >= expect {
+                continuation?.resume(returning: (heard, reached))
                 continuation = nil
             }
         }
 
         func wait() async throws -> ([String: Bool], [String: Int]) {
-            if heard.count >= expect { return (heard, reached) }
+            if heard.count >= expect {
+                return (heard, reached)
+            }
             let timeout = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
-                guard let self, let waiting = self.continuation else { return }
+                guard let self, let waiting = self.continuation else {
+                    return
+                }
                 self.continuation = nil
                 waiting.resume(returning: (self.heard, self.reached))
             }

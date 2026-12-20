@@ -54,7 +54,9 @@ final class PeekSkeletonTests: XCTestCase {
         var parent = view.layer
         var masked = false
         while let layer = parent {
-            if layer.mask != nil { masked = true }
+            if layer.mask != nil {
+                masked = true
+            }
             parent = layer.superlayer
         }
         XCTAssertTrue(masked, "The light is confined to the bones")
@@ -81,7 +83,9 @@ final class PeekSkeletonTests: XCTestCase {
     }
 
     private func sweep(in view: NSView) -> PeekSweep.SweepView? {
-        if let sweep = view as? PeekSweep.SweepView { return sweep }
+        if let sweep = view as? PeekSweep.SweepView {
+            return sweep
+        }
         return view.subviews.compactMap { sweep(in: $0) }.first
     }
 }

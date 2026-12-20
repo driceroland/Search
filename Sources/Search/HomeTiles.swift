@@ -34,13 +34,20 @@ enum TileAddress {
 
         var said: String {
             switch self {
-            case .empty: "Type the site\u{2019}s address."
-            case .tooLong: "That address is too long for a tile."
-            case .scheme: "Only a website\u{2019}s address, http or https, can be a tile."
-            case .notAddress: "That isn\u{2019}t a website\u{2019}s address."
-            case .credentials: "An address with a name or password in it can\u{2019}t be a tile."
-            case .full: "There\u{2019}s room for \(HomeTiles.most) tiles."
-            case .already: "That site is a tile already."
+            case .empty:
+                "Type the site\u{2019}s address."
+            case .tooLong:
+                "That address is too long for a tile."
+            case .scheme:
+                "Only a website\u{2019}s address, http or https, can be a tile."
+            case .notAddress:
+                "That isn\u{2019}t a website\u{2019}s address."
+            case .credentials:
+                "An address with a name or password in it can\u{2019}t be a tile."
+            case .full:
+                "There\u{2019}s room for \(HomeTiles.most) tiles."
+            case .already:
+                "That site is a tile already."
             }
         }
     }
@@ -54,8 +61,12 @@ enum TileAddress {
     /// which is what's kept; `shown` decides how it reads.
     static func read(_ typed: String) -> Result<URL, Problem> {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return .failure(.empty) }
-        guard text.utf8.count <= most else { return .failure(.tooLong) }
+        guard !text.isEmpty else {
+            return .failure(.empty)
+        }
+        guard text.utf8.count <= most else {
+            return .failure(.tooLong)
+        }
         guard let url = Address.url(from: text) else {
             return .failure(namesOtherScheme(text) ? .scheme : .notAddress)
         }
@@ -65,15 +76,25 @@ enum TileAddress {
     /// One already made (the page you're on, a bookmark synced in) checked
     /// the same way.
     static func check(_ url: URL) -> Result<URL, Problem> {
-        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return .failure(.scheme) }
-        guard url.user == nil, url.password == nil else { return .failure(.credentials) }
-        guard let host = url.host(percentEncoded: false), !host.isEmpty else { return .failure(.notAddress) }
-        guard url.absoluteString.utf8.count <= most else { return .failure(.tooLong) }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            return .failure(.scheme)
+        }
+        guard url.user == nil, url.password == nil else {
+            return .failure(.credentials)
+        }
+        guard let host = url.host(percentEncoded: false), !host.isEmpty else {
+            return .failure(.notAddress)
+        }
+        guard url.absoluteString.utf8.count <= most else {
+            return .failure(.tooLong)
+        }
         return .success(url)
     }
 
     static func allowed(_ url: URL) -> Bool {
-        if case .success = check(url) { return true }
+        if case .success = check(url) {
+            return true
+        }
         return false
     }
 
@@ -81,15 +102,18 @@ enum TileAddress {
     /// for the scheme, which says more than "not an address". A host and
     /// port, "localhost:3000", is not a scheme.
     private static func namesOtherScheme(_ text: String) -> Bool {
-        guard let colon = text.firstIndex(of: ":") else { return false }
+        guard let colon = text.firstIndex(of: ":") else {
+            return false
+        }
         let scheme = text[..<colon].lowercased()
-        guard
-            let first = scheme.first,
-            first.isASCII,
-            first.isLetter,
-            scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }),
-            !["http", "https"].contains(scheme)
-        else { return false }
+        guard let first = scheme.first,
+              first.isASCII,
+              first.isLetter,
+              scheme.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }),
+              !["http", "https"].contains(scheme)
+        else {
+            return false
+        }
         let rest = text[text.index(after: colon)...]
         let port = rest.prefix { $0.isNumber }
         return !(port.count > 0 && (rest.count == port.count || "/?#".contains(rest[rest.index(
@@ -103,7 +127,9 @@ enum TileAddress {
     /// can't pass for another site (Hosts.display), its punycode otherwise,
     /// as the tab's address at rest says it.
     static func shown(_ url: URL) -> String {
-        guard let host = url.host(percentEncoded: false), !host.isEmpty else { return "" }
+        guard let host = url.host(percentEncoded: false), !host.isEmpty else {
+            return ""
+        }
         let ascii = Hosts.ascii(host)
         let bare = ascii.hasPrefix("www.") && ascii.split(separator: ".").count > 2 ? String(ascii.dropFirst(4)) : ascii
         let standard = url.scheme?.lowercased() == "https" ? 443 : 80
@@ -112,7 +138,9 @@ enum TileAddress {
     }
 
     /// As the editor's field shows it to be changed: the address field's way.
-    static func editable(_ url: URL) -> String { Address.editable(url) }
+    static func editable(_ url: URL) -> String {
+        Address.editable(url)
+    }
 }
 
 /// A tile's name: plain text, one line, short.
@@ -140,12 +168,16 @@ enum TileName {
         var out = String.UnicodeScalarView()
         var space = false
         for scalar in text.unicodeScalars {
-            if turning.contains(scalar.value) { continue }
+            if turning.contains(scalar.value) {
+                continue
+            }
             if CharacterSet.whitespacesAndNewlines.contains(scalar) || CharacterSet.controlCharacters.contains(scalar) {
                 space = true
                 continue
             }
-            if space, !out.isEmpty { out.append(" ") }
+            if space, !out.isEmpty {
+                out.append(" ")
+            }
             space = false
             out.append(scalar)
         }
@@ -175,10 +207,16 @@ extension Bookmarks {
     /// A site at the end of the tiles, its folder made if there is none.
     @discardableResult
     func addTile(name: String, url: URL) -> Result<Bookmark, TileAddress.Problem> {
-        if case let .failure(problem) = TileAddress.check(url) { return .failure(problem) }
+        if case let .failure(problem) = TileAddress.check(url) {
+            return .failure(problem)
+        }
         let now = tiles
-        guard now.count < HomeTiles.most else { return .failure(.full) }
-        guard !now.contains(where: { $0.url == url.absoluteString }) else { return .failure(.already) }
+        guard now.count < HomeTiles.most else {
+            return .failure(.full)
+        }
+        guard !now.contains(where: { $0.url == url.absoluteString }) else {
+            return .failure(.already)
+        }
         let folder = homeFolder?.id ?? insert(.folder("Home", []), into: nil).id
         let named = TileName.clean(name)
         let made = Bookmark(
@@ -196,16 +234,24 @@ extension Bookmarks {
     /// A tile's new name and address.
     @discardableResult
     func editTile(_ id: Bookmark.ID, name: String, url: URL) -> TileAddress.Problem? {
-        if case let .failure(problem) = TileAddress.check(url) { return problem }
-        guard tiles.contains(where: { $0.id == id }) else { return .notAddress }
-        if tiles.contains(where: { $0.id != id && $0.url == url.absoluteString }) { return .already }
+        if case let .failure(problem) = TileAddress.check(url) {
+            return problem
+        }
+        guard tiles.contains(where: { $0.id == id }) else {
+            return .notAddress
+        }
+        if tiles.contains(where: { $0.id != id && $0.url == url.absoluteString }) {
+            return .already
+        }
         let named = TileName.clean(name)
         update(id, title: named.isEmpty ? TileAddress.shown(url) : named, url: url.absoluteString)
         return nil
     }
 
     func removeTile(_ id: Bookmark.ID) {
-        guard tiles.contains(where: { $0.id == id }) else { return }
+        guard tiles.contains(where: { $0.id == id }) else {
+            return
+        }
         remove(id)
     }
 
@@ -213,12 +259,15 @@ extension Bookmarks {
     /// else the folder holds stays where it is.
     func moveTile(_ id: Bookmark.ID, to place: Int) {
         let now = tiles
-        guard let folder = homeFolder, let from = now.firstIndex(where: { $0.id == id }) else { return }
+        guard let folder = homeFolder, let from = now.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         let to = min(max(place, 0), now.count - 1)
-        guard
-            to != from,
-            let kids = folder.children,
-            let target = kids.firstIndex(where: { $0.id == now[to].id }) else { return }
+        guard to != from,
+              let kids = folder.children,
+              let target = kids.firstIndex(where: { $0.id == now[to].id }) else {
+            return
+        }
         // `move` counts the place as the folder reads before the move.
         move(id, into: folder.id, at: to > from ? target + 1 : target)
     }
@@ -237,7 +286,9 @@ extension Browser {
     /// reason when it didn't.
     @discardableResult
     func addTile(from tab: Tab) -> TileAddress.Problem? {
-        guard prefs.homeTiles, !tab.shy, let url = tab.address else { return .notAddress }
+        guard prefs.homeTiles, !tab.shy, let url = tab.address else {
+            return .notAddress
+        }
         switch bookmarks.addTile(name: Browser.ownTitle(of: tab), url: url) {
         case .success:
             announce("Added to new tabs")
@@ -251,12 +302,16 @@ extension Browser {
     /// One typed in the tiles' editor. Its icon is asked for this once,
     /// unless browsing has it already.
     func addTile(name: String, typed: String) -> TileAddress.Problem? {
-        guard tilesEditable else { return .notAddress }
+        guard tilesEditable else {
+            return .notAddress
+        }
         switch TileAddress.read(typed) {
-        case let .failure(problem): return problem
+        case let .failure(problem):
+            return problem
         case let .success(url):
             switch bookmarks.addTile(name: name, url: url) {
-            case let .failure(problem): return problem
+            case let .failure(problem):
+                return problem
             case .success:
                 Favicons.shared.fetchOnce(for: url)
                 return nil
@@ -265,7 +320,9 @@ extension Browser {
     }
 
     func editTile(_ id: Bookmark.ID, name: String, typed: String) -> TileAddress.Problem? {
-        guard tilesEditable else { return .notAddress }
+        guard tilesEditable else {
+            return .notAddress
+        }
         let before = bookmarks.bookmark(id)?.address
         // The field can omit the root's trailing slash. A name-only edit
         // must keep the exact URL that the bookmark was filed under.
@@ -273,10 +330,15 @@ extension Browser {
             return bookmarks.editTile(id, name: name, url: before)
         }
         switch TileAddress.read(typed) {
-        case let .failure(problem): return problem
+        case let .failure(problem):
+            return problem
         case let .success(url):
-            if let problem = bookmarks.editTile(id, name: name, url: url) { return problem }
-            if before?.absoluteString != url.absoluteString { Favicons.shared.fetchOnce(for: url) }
+            if let problem = bookmarks.editTile(id, name: name, url: url) {
+                return problem
+            }
+            if before?.absoluteString != url.absoluteString {
+                Favicons.shared.fetchOnce(for: url)
+            }
             return nil
         }
     }
@@ -284,7 +346,9 @@ extension Browser {
     /// Whether the page in `tab` can be added from its menu, and isn't a
     /// tile already.
     func offersTile(_ tab: Tab) -> Bool {
-        guard prefs.homeTiles, !tab.shy, let url = tab.address, TileAddress.allowed(url) else { return false }
+        guard prefs.homeTiles, !tab.shy, let url = tab.address, TileAddress.allowed(url) else {
+            return false
+        }
         let now = bookmarks.tiles
         return now.count < HomeTiles.most && !now.contains { $0.url == url.absoluteString }
     }
@@ -375,7 +439,9 @@ struct HomeTiles: View {
     /// How many lines chips of `widths` take in `width`, each line filled
     /// before the next, as ChipFlow lays them.
     static func lines(_ widths: [CGFloat], in width: CGFloat) -> Int {
-        guard !widths.isEmpty else { return 0 }
+        guard !widths.isEmpty else {
+            return 0
+        }
         var lines = 1, used: CGFloat = 0
         for chip in widths {
             let need = used == 0 ? chip : used + gap + chip
@@ -391,14 +457,18 @@ struct HomeTiles: View {
 
     /// Whether a new tab (blank or ⌘T's floating field) shows them now.
     @MainActor static func showing(_ browser: Browser) -> Bool {
-        guard browser.prefs.homeTiles, browser.typing.typed.isEmpty, !browser.editingInline else { return false }
+        guard browser.prefs.homeTiles, browser.typing.typed.isEmpty, !browser.editingInline else {
+            return false
+        }
         return browser.active?.isBlank == true || (browser.launching && browser.editing)
     }
 
     /// What's drawn, the + included: none in a private tab, nor once there
     /// are twelve.
     @MainActor static func count(_ browser: Browser) -> Int {
-        guard browser.prefs.homeTiles else { return 0 }
+        guard browser.prefs.homeTiles else {
+            return 0
+        }
         let tiles = browser.bookmarks.tiles.count
         return tiles + (browser.tilesEditable && tiles < most ? 1 : 0)
     }
@@ -412,7 +482,9 @@ struct HomeTiles: View {
 
     /// How tall they stand in `width`, nought when not drawn.
     @MainActor static func height(_ browser: Browser, width: CGFloat = Metrics.fieldWidth) -> CGFloat {
-        guard showing(browser), count(browser) > 0 else { return 0 }
+        guard showing(browser), count(browser) > 0 else {
+            return 0
+        }
         let lines = CGFloat(lines(widths(browser), in: width))
         return lines * chipHeight + (lines - 1) * gap
     }
@@ -443,16 +515,27 @@ struct HomeTiles: View {
         content(width: width)
             .frame(width: width)
             .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusFirst)) { note in
-                guard (note.object as? Browser) === browser, editing == nil else { return }
+                guard (note.object as? Browser) === browser, editing == nil else {
+                    return
+                }
                 focus = browser.bookmarks.tiles.first.map { .tile($0.id) } ?? (browser.tilesEditable ? .add : nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: HomeTiles.focusLast)) { note in
-                guard (note.object as? Browser) === browser, editing == nil else { return }
+                guard (note.object as? Browser) === browser, editing == nil else {
+                    return
+                }
                 let tiles = browser.bookmarks.tiles
-                if browser.tilesEditable, tiles.count < HomeTiles.most { focus = .add }
-                else { focus = tiles.last.map { .tile($0.id) } }
+                if browser.tilesEditable, tiles.count < HomeTiles.most {
+                    focus = .add
+                } else {
+                    focus = tiles.last.map { .tile($0.id) }
+                }
             }
-            .onAppear { if let editorForTest { begin(editorForTest) } }
+            .onAppear {
+                if let editorForTest {
+                    begin(editorForTest)
+                }
+            }
             .onChange(of: focus) { _, now in browser.tilesHaveFocus = now != nil || editing != nil }
             .onChange(of: editing) { _, now in browser.tilesHaveFocus = focus != nil || now != nil }
             .onDisappear { browser.tilesHaveFocus = false }
@@ -471,7 +554,9 @@ struct HomeTiles: View {
                 ForEach(Array(tiles.enumerated()), id: \.element.id) { at, tile in
                     chip(tile, at: at, editable: editable)
                 }
-                if editable, tiles.count < HomeTiles.most { addChip }
+                if editable, tiles.count < HomeTiles.most {
+                    addChip
+                }
             }
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .contain)
@@ -482,7 +567,9 @@ struct HomeTiles: View {
     /// The tiles in the order shown, the dragged one where it is held.
     private var shownTiles: [Bookmark] {
         let tiles = browser.bookmarks.tiles
-        guard let order else { return tiles }
+        guard let order else {
+            return tiles
+        }
         let byID = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, $0) })
         let held = order.compactMap { byID[$0] }
         return held.count == tiles.count ? held : tiles
@@ -544,7 +631,11 @@ struct HomeTiles: View {
         .opacity(dragged == tile.id ? 0.4 : 1)
         .help(site)
         .onHover { inside in
-            if inside { hovered = tile.id } else if hovered == tile.id { hovered = nil }
+            if inside {
+                hovered = tile.id
+            } else if hovered == tile.id {
+                hovered = nil
+            }
             // A drag let go of somewhere else never reaches a drop here:
             // the next hover with no button down puts the order back.
             if dragged != nil, NSEvent.pressedMouseButtons == 0 {
@@ -558,12 +649,16 @@ struct HomeTiles: View {
         .focused($focus, equals: .tile(tile.id))
         .onKeyPress(phases: .down) { press in key(press, tile: tile, at: index, editable: editable) }
         .contextMenu {
-            Button("Open in New Tab") { if let url { browser.open(
-                url,
-                foreground: true,
-                from: browser.active,
-                loose: browser.launching
-            ) } }
+            Button("Open in New Tab") {
+                if let url {
+                    browser.open(
+                        url,
+                        foreground: true,
+                        from: browser.active,
+                        loose: browser.launching
+                    )
+                }
+            }
             if editable {
                 Button("Edit\u{2026}") { begin(.tile(tile.id)) }
                 Button("Remove") { remove(tile.id) }
@@ -606,7 +701,9 @@ struct HomeTiles: View {
         var used: CGFloat = 0, count = 0
         for chip in HomeTiles.widths(browser) {
             let need = used == 0 ? chip : used + HomeTiles.gap + chip
-            if need > width, used > 0 { break }
+            if need > width, used > 0 {
+                break
+            }
             used = need
             count += 1
         }
@@ -624,23 +721,33 @@ struct HomeTiles: View {
         let hasAdd = editable && tiles.count < HomeTiles.most
         if command {
             let step: Int? = switch press.key {
-            case .leftArrow, .upArrow: -1
-            case .rightArrow, .downArrow: 1
-            default: nil
+            case .leftArrow, .upArrow:
+                -1
+            case .rightArrow, .downArrow:
+                1
+            default:
+                nil
             }
             if let step {
-                guard editable else { return .ignored }
+                guard editable else {
+                    return .ignored
+                }
                 move(tile.id, to: index + step)
                 return .handled
             }
         }
         switch press.key {
         case .leftArrow:
-            if index > 0 { focus = .tile(tiles[index - 1].id) }
+            if index > 0 {
+                focus = .tile(tiles[index - 1].id)
+            }
             return .handled
         case .rightArrow:
-            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
-            else if hasAdd { focus = .add }
+            if tiles.indices.contains(index + 1) {
+                focus = .tile(tiles[index + 1].id)
+            } else if hasAdd {
+                focus = .add
+            }
             return .handled
         case .upArrow:
             if index == 0 || (floating && index < firstRowCount) {
@@ -650,28 +757,43 @@ struct HomeTiles: View {
             }
             return .handled
         case .downArrow:
-            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
-            else if hasAdd { focus = .add }
-            else { leaveChips(toSuggestions: false) }
+            if tiles.indices.contains(index + 1) {
+                focus = .tile(tiles[index + 1].id)
+            } else if hasAdd {
+                focus = .add
+            } else {
+                leaveChips(toSuggestions: false)
+            }
             return .handled
         case .tab where shift:
-            if index > 0 { focus = .tile(tiles[index - 1].id) }
-            else { leaveChips(toSuggestions: true) }
+            if index > 0 {
+                focus = .tile(tiles[index - 1].id)
+            } else {
+                leaveChips(toSuggestions: true)
+            }
             return .handled
         case .tab:
-            if tiles.indices.contains(index + 1) { focus = .tile(tiles[index + 1].id) }
-            else if hasAdd { focus = .add }
-            else { leaveChips(toSuggestions: false) }
+            if tiles.indices.contains(index + 1) {
+                focus = .tile(tiles[index + 1].id)
+            } else if hasAdd {
+                focus = .add
+            } else {
+                leaveChips(toSuggestions: false)
+            }
             return .handled
         case .return where press.modifiers.contains(.option):
-            guard editable else { return .ignored }
+            guard editable else {
+                return .ignored
+            }
             begin(.tile(tile.id))
             return .handled
         case .return, .space:
             open(tile)
             return .handled
         case .delete, .deleteForward:
-            guard editable else { return .ignored }
+            guard editable else {
+                return .ignored
+            }
             let next = tiles.indices.contains(index + 1) ? tiles[index + 1].id : index > 0 ? tiles[index - 1].id : nil
             remove(tile.id)
             focus = next.map { .tile($0) } ?? .add
@@ -709,10 +831,13 @@ struct HomeTiles: View {
         .onKeyPress(phases: .down) { press in
             let tiles = shownTiles
             switch press.key {
-            case .return, .space: begin(.new)
+            case .return, .space:
+                begin(.new)
                 return .handled
             case .leftArrow:
-                if let last = tiles.last { focus = .tile(last.id) }
+                if let last = tiles.last {
+                    focus = .tile(last.id)
+                }
                 return .handled
             case .upArrow:
                 if tiles.isEmpty || (floating && tiles.count < firstRowCount) {
@@ -725,8 +850,11 @@ struct HomeTiles: View {
                 leaveChips(toSuggestions: false)
                 return .handled
             case .tab where press.modifiers.contains(.shift):
-                if let last = tiles.last { focus = .tile(last.id) }
-                else { leaveChips(toSuggestions: true) }
+                if let last = tiles.last {
+                    focus = .tile(last.id)
+                } else {
+                    leaveChips(toSuggestions: true)
+                }
                 return .handled
             case .tab:
                 leaveChips(toSuggestions: false)
@@ -734,7 +862,8 @@ struct HomeTiles: View {
             case .escape:
                 leaveChips(toSuggestions: false)
                 return .handled
-            default: return .ignored
+            default:
+                return .ignored
             }
         }
         .help("Add a site")
@@ -819,19 +948,25 @@ struct HomeTiles: View {
     // MARK: doing
 
     private func open(_ tile: Bookmark) {
-        guard let url = tile.address, TileAddress.allowed(url) else { return }
+        guard let url = tile.address, TileAddress.allowed(url) else {
+            return
+        }
         browser.openTile(url)
     }
 
     private func begin(_ what: Editing) {
-        guard browser.tilesEditable else { return }
+        guard browser.tilesEditable else {
+            return
+        }
         problem = nil
         switch what {
         case .new:
             name = ""
             address = ""
         case let .tile(id):
-            guard let tile = browser.bookmarks.bookmark(id) else { return }
+            guard let tile = browser.bookmarks.bookmark(id) else {
+                return
+            }
             name = tile.title
             address = tile.address.map(TileAddress.editable) ?? tile.url ?? ""
         }
@@ -840,10 +975,14 @@ struct HomeTiles: View {
     }
 
     private func save() {
-        guard let editing else { return }
+        guard let editing else {
+            return
+        }
         let failed: TileAddress.Problem? = switch editing {
-        case .new: browser.addTile(name: name, typed: address)
-        case let .tile(id): browser.editTile(id, name: name, typed: address)
+        case .new:
+            browser.addTile(name: name, typed: address)
+        case let .tile(id):
+            browser.editTile(id, name: name, typed: address)
         }
         if let failed {
             problem = failed.said
@@ -851,8 +990,10 @@ struct HomeTiles: View {
             return
         }
         let back: Focus? = switch editing {
-        case .new: browser.bookmarks.tiles.last.map { .tile($0.id) }
-        case let .tile(id): .tile(id)
+        case .new:
+            browser.bookmarks.tiles.last.map { .tile($0.id) }
+        case let .tile(id):
+            .tile(id)
         }
         self.editing = nil
         DispatchQueue.main.async { focus = back }
@@ -860,9 +1001,12 @@ struct HomeTiles: View {
 
     private func close() {
         let back: Focus? = switch editing {
-        case .new?: .add
-        case let .tile(id)?: .tile(id)
-        case nil: nil
+        case .new?:
+            .add
+        case let .tile(id)?:
+            .tile(id)
+        case nil:
+            nil
         }
         editing = nil
         problem = nil
@@ -870,13 +1014,19 @@ struct HomeTiles: View {
     }
 
     private func remove(_ id: Bookmark.ID) {
-        guard browser.tilesEditable else { return }
+        guard browser.tilesEditable else {
+            return
+        }
         browser.bookmarks.removeTile(id)
-        if editing == .tile(id) { editing = nil }
+        if editing == .tile(id) {
+            editing = nil
+        }
     }
 
     private func move(_ id: Bookmark.ID, to place: Int) {
-        guard browser.tilesEditable else { return }
+        guard browser.tilesEditable else {
+            return
+        }
         browser.bookmarks.moveTile(id, to: place)
         DispatchQueue.main.async { focus = .tile(id) }
     }
@@ -900,13 +1050,17 @@ struct ChipFlow: Layout {
                 used = need
             }
         }
-        if !row.isEmpty { rows.append(row) }
+        if !row.isEmpty {
+            rows.append(row)
+        }
         return rows
     }
 
     private func lineWidth(_ line: [Int], _ sizes: [CGSize]) -> CGFloat {
         var sum: CGFloat = 0
-        for i in line { sum += sizes[i].width }
+        for i in line {
+            sum += sizes[i].width
+        }
         return sum + gap * CGFloat(max(0, line.count - 1))
     }
 
@@ -993,23 +1147,30 @@ private struct TileDragging: ViewModifier {
         @Binding var order: [Bookmark.ID]?
         let put: (Bookmark.ID, Int) -> Void
 
-        func validateDrop(info: DropInfo) -> Bool { dragged != nil }
+        func validateDrop(info: DropInfo) -> Bool {
+            dragged != nil
+        }
 
         func dropEntered(info: DropInfo) {
-            guard
-                let dragged,
-                dragged != id,
-                var now = order,
-                let from = now.firstIndex(of: dragged),
-                let to = now.firstIndex(of: id) else { return }
+            guard let dragged,
+                  dragged != id,
+                  var now = order,
+                  let from = now.firstIndex(of: dragged),
+                  let to = now.firstIndex(of: id) else {
+                return
+            }
             now.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
             withAnimation(Motion.quick) { order = now }
         }
 
-        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            DropProposal(operation: .move)
+        }
 
         func performDrop(info: DropInfo) -> Bool {
-            if let dragged, let place = order?.firstIndex(of: dragged) { put(dragged, place) }
+            if let dragged, let place = order?.firstIndex(of: dragged) {
+                put(dragged, place)
+            }
             dragged = nil
             order = nil
             return true

@@ -38,11 +38,15 @@ final class ExtensionPageScriptTests: XCTestCase {
     }
 
     func testWebAccessibleForThatPage() {
-        let ok = { (path: String) in ExtensionPageScript.normalized(path).map { ExtensionPageScript.accessible(
-            $0,
-            to: self.page,
-            manifest: self.manifest
-        ) } ?? false }
+        let ok = { (path: String) in
+            ExtensionPageScript.normalized(path).map {
+                ExtensionPageScript.accessible(
+                    $0,
+                    to: self.page,
+                    manifest: self.manifest
+                )
+            } ?? false
+        }
         XCTAssertTrue(ok("/page.js"))
         XCTAssertTrue(ok("/%70age.js"))
         XCTAssertTrue(ok("/scripts/x.js"))

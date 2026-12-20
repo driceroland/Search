@@ -28,16 +28,22 @@ import WebKit
 
 extension Browser {
     /// Whether this window is glass right now.
-    var glassy: Bool { prefs.glass && !fullScreen }
+    var glassy: Bool {
+        prefs.glass && !fullScreen
+    }
 
     /// Settings › Glass › Pages on the glass, and the glass on now: the
     /// stage under the pages is left clear, as for a Home background.
-    var pagesOnGlass: Bool { glassy && prefs.glassPages }
+    var pagesOnGlass: Bool {
+        glassy && prefs.glassPages
+    }
 
     /// Whether the column lies on the glass, and so leaves out a ground of
     /// its own: not while it is folded, when it is out over the page
     /// whenever it shows, sliding out or back in included.
-    var glassUnder: Bool { glassy && !folded }
+    var glassUnder: Bool {
+        glassy && !folded
+    }
 
     /// The column on its way off the glass with ⌘S, over the page that
     /// already has its room, sliding or fading: it brings the glass along,
@@ -46,10 +52,14 @@ extension Browser {
     /// mid-slide, it took the opaque ground of a column out over the page,
     /// and snapped from glass to a flat colour (idea 1317). Frosted either
     /// way: Liquid Glass of its own would bend the page under it.
-    var columnGlass: Bool { glassy && leavingOnGlass }
+    var columnGlass: Bool {
+        glassy && leavingOnGlass
+    }
 
     /// Whether the column lays its own opaque ground and wash.
-    var columnGround: Bool { !glassUnder && !columnGlass }
+    var columnGround: Bool {
+        !glassUnder && !columnGlass
+    }
 
     /// The column wearing the glass while it leaves, or back to what it
     /// wears at rest: at once, or `after` the slide.
@@ -57,13 +67,18 @@ extension Browser {
         leaveTicket += 1
         let ticket = leaveTicket
         let set = { [weak self] in
-            guard let self, ticket == self.leaveTicket, self.leavingOnGlass != on else { return }
+            guard let self, ticket == self.leaveTicket, self.leavingOnGlass != on else {
+                return
+            }
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) { self.leavingOnGlass = on }
         }
-        if delay <= 0 { set() }
-        else { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } } }
+        if delay <= 0 {
+            set()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { set() } }
+        }
     }
 
     /// Whether the window should be marked opaque to the window server.
@@ -77,8 +92,12 @@ extension Browser {
     /// displays keeps WindowServer on the regular compositing path while
     /// keeping the solid ground colour and without enabling any glass blur.
     nonisolated static func prefersOpaqueBacking(glassy: Bool, fullScreen: Bool, maxRefreshRate: Int) -> Bool {
-        guard !glassy else { return false }
-        if fullScreen, maxRefreshRate > 60 { return false }
+        guard !glassy else {
+            return false
+        }
+        if fullScreen, maxRefreshRate > 60 {
+            return false
+        }
         return true
     }
 
@@ -86,20 +105,32 @@ extension Browser {
     /// the ground, so a resize or a slide never shows another colour at the
     /// edge for a frame.
     func paintGround(_ window: NSWindow?, maxRefreshRate: Int? = nil) {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         let rate = maxRefreshRate ?? window.screen?.maximumFramesPerSecond ?? NSScreen.main?
             .maximumFramesPerSecond ?? 60
         let inFullScreen = fullScreen || window.styleMask.contains(.fullScreen)
         let opaque = Self.prefersOpaqueBacking(glassy: glassy, fullScreen: inFullScreen, maxRefreshRate: rate)
-        if window.isOpaque != opaque { window.isOpaque = opaque }
+        if window.isOpaque != opaque {
+            window.isOpaque = opaque
+        }
         let color = glassy ? NSColor.clear : (asCards ? Palette.NS.frame : Palette.NS.ground)
-        if window.backgroundColor != color { window.backgroundColor = color }
+        if window.backgroundColor != color {
+            window.backgroundColor = color
+        }
         // Off and staying off, the pages are left as they are: Dusk keeps
         // the shade it gave under them.
         let clear = pagesOnGlass
-        guard clear || ClearPages.on else { return }
+        guard clear || ClearPages.on else {
+            return
+        }
         ClearPages.on = clear
-        for tab in tabs { if let web = tab.built { ClearPages.apply(web) } }
+        for tab in tabs {
+            if let web = tab.built {
+                ClearPages.apply(web)
+            }
+        }
     }
 }
 
@@ -110,7 +141,9 @@ enum ClearPages {
     static var on = false
 
     static func apply(_ web: WKWebView) {
-        guard web.responds(to: NSSelectorFromString("_setDrawsBackground:")) else { return }
+        guard web.responds(to: NSSelectorFromString("_setDrawsBackground:")) else {
+            return
+        }
         web.setValue(!on, forKey: "drawsBackground")
         web.underPageBackgroundColor = on ? .clear : nil
     }
@@ -308,15 +341,23 @@ final class GlassPanes: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        for pane in panes { addSubview(pane) }
+        for pane in panes {
+            addSubview(pane)
+        }
         Self.all.add(self)
         whole()
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
 
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var isFlipped: Bool {
+        true
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 
     /// Something in the window moved: whole now, a hole once it is still.
     /// For the bench: each glass in the window, its hole and its panes.
@@ -333,13 +374,19 @@ final class GlassPanes: NSView {
     }
 
     static func hasPanes(in window: NSWindow?) -> Bool {
-        guard all.count > 0, let window else { return false }
+        guard all.count > 0, let window else {
+            return false
+        }
         return all.allObjects.contains { $0.window === window }
     }
 
     static func unsettle(_ window: NSWindow?) {
-        guard all.count > 0 else { return }
-        for glass in all.allObjects where glass.window === window { glass.unsettle() }
+        guard all.count > 0 else {
+            return
+        }
+        for glass in all.allObjects where glass.window === window {
+            glass.unsettle()
+        }
     }
 
     func unsettle() {
@@ -353,7 +400,9 @@ final class GlassPanes: NSView {
         let ticket = settleTicket
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.calm) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, ticket == self.settleTicket else { return }
+                guard let self, ticket == self.settleTicket else {
+                    return
+                }
                 self.cut()
             }
         }
@@ -372,15 +421,19 @@ final class GlassPanes: NSView {
     private func whole() {
         hole = nil
         panes[0].frame = bounds
-        for pane in panes.dropFirst() { pane.frame = .zero }
+        for pane in panes.dropFirst() {
+            pane.frame = .zero
+        }
     }
 
     private func cut() {
-        guard let found = Self.opaquePage(in: window, under: self) else { whole()
+        guard let found = Self.opaquePage(in: window, under: self) else {
+            whole()
             return
         }
         let rect = found.insetBy(dx: Self.inset, dy: Self.inset).intersection(bounds)
-        guard rect.width > 40, rect.height > 40 else { whole()
+        guard rect.width > 40, rect.height > 40 else {
+            whole()
             return
         }
         hole = rect
@@ -399,39 +452,47 @@ final class GlassPanes: NSView {
 
     static func opaquePage(in window: NSWindow?, under view: NSView) -> CGRect? {
         why = "no window"
-        guard
-            let window,
-            !window.styleMask.contains(.fullScreen),
-            let content = window.contentView,
-            let mine = view.layer else { return nil }
+        guard let window,
+              !window.styleMask.contains(.fullScreen),
+              let content = window.contentView,
+              let mine = view.layer else {
+            return nil
+        }
         // The window's stage holds a slot (a StageView) for each page on
         // show: one, unless two are side by side in Split View.
         var stages: [StageView] = []
         func walk(_ v: NSView) {
             if let stage = v as? StageView {
-                if !stage.isHidden, stage.frame.width > 0, stage.frame.height > 0 { stages.append(stage) }
+                if !stage.isHidden, stage.frame.width > 0, stage.frame.height > 0 {
+                    stages.append(stage)
+                }
                 return
             }
-            for sub in v.subviews { walk(sub) }
+            for sub in v.subviews {
+                walk(sub)
+            }
         }
         walk(content)
         why = "\(stages.count) stages"
-        guard
-            stages.count == 1,
-            let stage = stages.first,
-            !stage.isHiddenOrHasHiddenAncestor,
-            stage.layer?.mask == nil,
-            let stageLayer = stage.layer else { return nil }
+        guard stages.count == 1,
+              let stage = stages.first,
+              !stage.isHiddenOrHasHiddenAncestor,
+              stage.layer?.mask == nil,
+              let stageLayer = stage.layer else {
+            return nil
+        }
         why = "page"
         let pages = stage.subviews.compactMap { $0 as? WKWebView }.filter { !$0.isHidden && $0.alphaValue >= 1 }
-        guard
-            let page = pages.last,
-            page.frame.contains(stage.bounds.insetBy(dx: 1, dy: 1)),
-            page.value(forKey: "drawsBackground") as? Bool != false else { return nil }
+        guard let page = pages.last,
+              page.frame.contains(stage.bounds.insetBy(dx: 1, dy: 1)),
+              page.value(forKey: "drawsBackground") as? Bool != false else {
+            return nil
+        }
         // Seen fully: nothing between it and the window faded.
         var layer: CALayer? = stageLayer
         while let at = layer {
-            if at.opacity < 1 || at.isHidden { why = "faded \(type(of: at.delegate as Any))"
+            if at.opacity < 1 || at.isHidden {
+                why = "faded \(type(of: at.delegate as Any))"
                 return nil
             }
             layer = at.superlayer
@@ -445,19 +506,25 @@ final class GlassPanes: NSView {
 enum GlassStyle: String, CaseIterable, Identifiable {
     case frosted, liquid
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .frosted: return "Frosted"
-        case .liquid: return "Liquid"
+        case .frosted:
+            return "Frosted"
+        case .liquid:
+            return "Liquid"
         }
     }
 
     /// Liquid Glass is the Mac's from macOS 26; before that there is only
     /// frosted, and the choice isn't offered.
     static var liquidAvailable: Bool {
-        if #available(macOS 26, *) { return true }
+        if #available(macOS 26, *) {
+            return true
+        }
         return false
     }
 }

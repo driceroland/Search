@@ -32,7 +32,9 @@ final class SiteCardPlacementTests: XCTestCase {
     }
 
     func testItStaysOnTheScreen() {
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = NSScreen.screens.first else {
+            return
+        }
         let edge = NSRect(x: screen.visibleFrame.minX + 20, y: screen.visibleFrame.midY, width: 100, height: 28)
         let (origin, _) = SiteCardPanel.placement(card, under: edge, on: screen, trailing: true)
         XCTAssertGreaterThanOrEqual(origin.x, screen.visibleFrame.minX + 8)

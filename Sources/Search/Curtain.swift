@@ -36,7 +36,9 @@ struct Veil: Codable, Identifiable, Equatable {
     /// Move and resize with Hide Elements on. Nil: hidden.
     var shape: Shape?
 
-    var id: String { selector }
+    var id: String {
+        selector
+    }
 
     /// Where a thing was moved to and how big it was made, in CSS pixels:
     /// only what was changed.
@@ -56,11 +58,17 @@ struct Veil: Codable, Identifiable, Equatable {
             )
         }
 
-        var moved: Bool { dx != nil || dy != nil }
-        var resized: Bool { width != nil || height != nil }
+        var moved: Bool {
+            dx != nil || dy != nil
+        }
+        var resized: Bool {
+            width != nil || height != nil
+        }
 
         /// What was done, in words, for the list of what was changed here.
-        var done: String { moved && resized ? "Moved and resized" : moved ? "Moved" : "Resized" }
+        var done: String {
+            moved && resized ? "Moved and resized" : moved ? "Moved" : "Resized"
+        }
     }
 
     /// The name the page's marks give it (data-office-veiled), the same
@@ -75,7 +83,9 @@ struct Veil: Codable, Identifiable, Equatable {
 
     /// What finds it on the page as hidden: the mark for one that is
     /// checked, the selector for one that isn't.
-    var target: String { print == nil ? selector : "[data-office-veiled~=\"\(key)\"]" }
+    var target: String {
+        print == nil ? selector : "[data-office-veiled~=\"\(key)\"]"
+    }
 
     /// Its rule in the site's stylesheet. One that is checked hides only
     /// what the page script marked as it (Veiling.marks), and carries what
@@ -84,7 +94,9 @@ struct Veil: Codable, Identifiable, Equatable {
         func rule(_ selector: String) -> String {
             shape.map { Curtain.shapeRule(selector, $0) } ?? Curtain.rule(selector)
         }
-        guard let print else { return rule(selector) }
+        guard let print else {
+            return rule(selector)
+        }
         let guarded: [String: String] = ["k": key, "s": selector, "p": print, "f": family ?? ""]
         // JSONEncoder writes "/" as "\/", so no "*/" ends the comment early.
         let json = (try? JSONEncoder().encode(guarded)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -97,21 +109,29 @@ final class Curtain: ObservableObject {
     @Published private(set) var byHost: [String: [Veil]] = [:]
     private var saving = false
 
-    init() { load() }
+    init() {
+        load()
+    }
 
     func host(of url: URL?) -> String? {
-        guard let host = url?.host()?.lowercased() else { return nil }
+        guard let host = url?.host()?.lowercased() else {
+            return nil
+        }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     func veils(on host: String?) -> [Veil] {
-        guard let host else { return [] }
+        guard let host else {
+            return []
+        }
         return byHost[host] ?? []
     }
 
     func hide(_ veil: Veil, on host: String) {
         var list = byHost[host] ?? []
-        guard !list.contains(where: { $0.selector == veil.selector }) else { return }
+        guard !list.contains(where: { $0.selector == veil.selector }) else {
+            return
+        }
         list.append(veil)
         byHost[host] = list
         save()
@@ -119,7 +139,9 @@ final class Curtain: ObservableObject {
 
     /// One thing moved or resized (Curtain.reshaped).
     func shape(_ veil: Veil, on host: String) {
-        guard let list = Curtain.reshaped(veil, in: byHost[host] ?? []) else { return }
+        guard let list = Curtain.reshaped(veil, in: byHost[host] ?? []) else {
+            return
+        }
         byHost[host] = list
         save()
     }
@@ -128,9 +150,13 @@ final class Curtain: ObservableObject {
     /// last in `list`, so ⌘Z takes this change back first. Nil when `list`
     /// hides it already: there is nothing on the page to move.
     nonisolated static func reshaped(_ veil: Veil, in list: [Veil]) -> [Veil]? {
-        guard let shape = veil.shape else { return nil }
+        guard let shape = veil.shape else {
+            return nil
+        }
         let old = list.first { $0.selector == veil.selector }
-        if let old, old.shape == nil { return nil }
+        if let old, old.shape == nil {
+            return nil
+        }
         var made = veil
         made.shape = shape.over(old?.shape)
         made.label = (made.shape?.done ?? "Moved") + " · " + veil.label
@@ -140,14 +166,18 @@ final class Curtain: ObservableObject {
     /// Put one back.
     func restore(_ veil: Veil, on host: String) {
         byHost[host] = (byHost[host] ?? []).filter { $0.selector != veil.selector }
-        if byHost[host]?.isEmpty == true { byHost[host] = nil }
+        if byHost[host]?.isEmpty == true {
+            byHost[host] = nil
+        }
         save()
     }
 
     /// Put the last one back — ⌘Z, while you are still pointing at things.
     @discardableResult
     func undo(on host: String) -> Veil? {
-        guard var list = byHost[host], let last = list.popLast() else { return nil }
+        guard var list = byHost[host], let last = list.popLast() else {
+            return nil
+        }
         byHost[host] = list.isEmpty ? nil : list
         save()
         return last
@@ -186,9 +216,13 @@ final class Curtain: ObservableObject {
     /// Moved with `translate`, which leaves the page's own layout where it
     /// was, so nothing around it jumps.
     nonisolated static func shapeRule(_ selector: String, _ shape: Veil.Shape) -> String {
-        func px(_ value: Double) -> String { "\(Int(value.rounded()))px" }
+        func px(_ value: Double) -> String {
+            "\(Int(value.rounded()))px"
+        }
         var parts: [String] = []
-        if shape.resized { parts.append("box-sizing: border-box !important") }
+        if shape.resized {
+            parts.append("box-sizing: border-box !important")
+        }
         if let width = shape.width {
             parts += [
                 "width: \(px(width)) !important",
@@ -200,32 +234,43 @@ final class Curtain: ObservableObject {
         if let height = shape.height {
             parts += ["height: \(px(height)) !important", "max-height: none !important", "min-height: 0 !important"]
         }
-        if shape.moved { parts.append("translate: \(px(shape.dx ?? 0)) \(px(shape.dy ?? 0)) !important") }
+        if shape.moved {
+            parts.append("translate: \(px(shape.dx ?? 0)) \(px(shape.dy ?? 0)) !important")
+        }
         return ":is(\(selector)):not(#office-veiled):not(#office-veiled):not(#office-veiled) { \(parts.joined(separator: "; ")); }"
     }
 
     // MARK: - the file
 
-    private static var file: URL { Store.file("hidden.json") }
+    private static var file: URL {
+        Store.file("hidden.json")
+    }
 
     private func load() {
-        guard
-            let data = try? Data(contentsOf: Curtain.file),
-            let stored = try? JSONDecoder().decode([String: [Veil]].self, from: data)
-        else { return }
+        guard let data = try? Data(contentsOf: Curtain.file),
+              let stored = try? JSONDecoder().decode([String: [Veil]].self, from: data)
+        else {
+            return
+        }
         byHost = stored
     }
 
     private func save() {
-        guard !saving else { return }
+        guard !saving else {
+            return
+        }
         saving = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             saving = false
             let snapshot = byHost
             let file = Curtain.file
             DispatchQueue.global(qos: .utility).async {
-                guard let data = try? JSONEncoder().encode(snapshot) else { return }
+                guard let data = try? JSONEncoder().encode(snapshot) else {
+                    return
+                }
                 try? FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(),
                     withIntermediateDirectories: true
@@ -246,7 +291,9 @@ final class VeilRelay: NSObject, WKScriptMessageHandler {
         _ controller: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard let body = message.body as? [String: Any] else { return }
+        guard let body = message.body as? [String: Any] else {
+            return
+        }
         MainActor.assumeIsolated {
             if let trouble = body["trouble"] as? String {
                 tab?.pickingFailed(trouble)
@@ -272,7 +319,11 @@ final class VeilRelay: NSObject, WKScriptMessageHandler {
                     family: family?.isEmpty == false ? family : nil,
                     shape: shape
                 )
-                if shape != nil { tab?.shaped(veil) } else { tab?.picked(veil) }
+                if shape != nil {
+                    tab?.shaped(veil)
+                } else {
+                    tab?.picked(veil)
+                }
             }
         }
     }

@@ -21,7 +21,9 @@ final class AccountListKeysTests: XCTestCase {
         store = UserDefaults(suiteName: suite)
     }
 
-    override func tearDown() { store.removePersistentDomain(forName: suite) }
+    override func tearDown() {
+        store.removePersistentDomain(forName: suite)
+    }
 
     private func browser() -> Browser {
         let browser = Browser(record: WindowRecord())
@@ -218,7 +220,8 @@ final class AccountListKeysTests: XCTestCase {
 
     func testReturnTakesTheRowLit() async throws {
         let browser = browser()
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.prefs.applePasswords = false
@@ -228,7 +231,9 @@ final class AccountListKeysTests: XCTestCase {
         // Just up: a click would be refused, a row come to with the arrows isn't.
         up.shown = Date()
         browser.testSuggest(up)
-        for _ in 0..<3 { _ = browser.moveChoice(by: 1) }
+        for _ in 0..<3 {
+            _ = browser.moveChoice(by: 1)
+        }
         XCTAssertEqual(browser.suggesting?.choices[browser.suggesting?.lit ?? 0], .offer)
         XCTAssertTrue(browser.takeLitChoice())
         XCTAssertNil(browser.suggesting)
@@ -334,7 +339,9 @@ private final class OpenRecorder: AppleLink {
     private(set) var opened: [[String: Any]] = []
     func start() throws {}
     func send(_ message: [String: Any]) throws {
-        if message["cmd"] as? Int == AppleCommand.openApp.rawValue { opened.append(message) }
+        if message["cmd"] as? Int == AppleCommand.openApp.rawValue {
+            opened.append(message)
+        }
     }
     func stop() {}
 }

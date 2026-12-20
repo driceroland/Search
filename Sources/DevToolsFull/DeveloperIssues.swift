@@ -16,7 +16,9 @@ enum DeveloperIssueKind: String, CaseIterable, Identifiable, Comparable {
     case breakingChange = "Breaking Changes"
     case improvement = "Improvements"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     static func < (lhs: Self, rhs: Self) -> Bool {
         allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
@@ -25,25 +27,33 @@ enum DeveloperIssueKind: String, CaseIterable, Identifiable, Comparable {
     /// One issue of this kind, as the counter's tooltip says it.
     func count(_ count: Int) -> String {
         switch self {
-        case .pageError: count == 1 ? "1 page error" : "\(count) page errors"
-        case .breakingChange: count == 1 ? "1 breaking change" : "\(count) breaking changes"
-        case .improvement: count == 1 ? "1 possible improvement" : "\(count) possible improvements"
+        case .pageError:
+            count == 1 ? "1 page error" : "\(count) page errors"
+        case .breakingChange:
+            count == 1 ? "1 breaking change" : "\(count) breaking changes"
+        case .improvement:
+            count == 1 ? "1 possible improvement" : "\(count) possible improvements"
         }
     }
 
     /// One of this kind, as an icon's tooltip names it.
     var name: String {
         switch self {
-        case .pageError: "Page error"
-        case .breakingChange: "Breaking change"
-        case .improvement: "Improvement"
+        case .pageError:
+            "Page error"
+        case .breakingChange:
+            "Breaking change"
+        case .improvement:
+            "Improvement"
         }
     }
 
     var icon: String {
         switch self {
-        case .pageError, .breakingChange: "exclamationmark.bubble.fill"
-        case .improvement: "text.bubble.fill"
+        case .pageError, .breakingChange:
+            "exclamationmark.bubble.fill"
+        case .improvement:
+            "text.bubble.fill"
         }
     }
 }
@@ -60,7 +70,9 @@ enum DeveloperIssueCategory: String, CaseIterable, Identifiable {
     case quirksMode = "Quirks Mode"
     case other = "Other"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 }
 
 /// A "Learn more" link under an issue.
@@ -110,22 +122,31 @@ enum DeveloperIssueCode: String, CaseIterable {
 
     var category: DeveloperIssueCategory {
         switch self {
-        case .cspURL, .cspInline, .cspEval, .cspTrustedTypes: .contentSecurityPolicy
-        case .mixedContent: .mixedContent
+        case .cspURL, .cspInline, .cspEval, .cspTrustedTypes:
+            .contentSecurityPolicy
+        case .mixedContent:
+            .mixedContent
         case .corsAllowOrigin, .corsPreflight, .corsHeaderNotAllowed, .corsMethodNotAllowed, .corsCredentials,
              .corsScheme,
-             .corsRedirect: .cors
+             .corsRedirect:
+            .cors
         case .cookieSameSiteNoneInsecure, .cookieTooLarge, .cookieAttributeTooLarge, .cookieInvalidDomain,
-             .cookieThirdPartyBlocked: .cookie
+             .cookieThirdPartyBlocked:
+            .cookie
         case .formEmptyIdAndName, .formDuplicateId, .formInputWithNoLabel, .formLabelForNonExistingId,
              .formLabelForName,
              .formLabelHasNoField, .formAriaLabelledByNonExistingId, .formAutocompleteEmpty, .formAutocompleteMissing,
              .ariaInvalidRole, .ariaUnknownAttribute, .ariaInvalidValue, .ariaMissingReference,
-             .ariaHiddenFocusable: .generic
-        case .coepCorpMissing, .coopCoepInvalid, .crossOriginIsolationIncomplete: .crossOriginEmbedderPolicy
-        case .sharedArrayBuffer, .deprecation: .other
-        case .quirksMode: .quirksMode
-        case .lowTextContrast: .lowTextContrast
+             .ariaHiddenFocusable:
+            .generic
+        case .coepCorpMissing, .coopCoepInvalid, .crossOriginIsolationIncomplete:
+            .crossOriginEmbedderPolicy
+        case .sharedArrayBuffer, .deprecation:
+            .other
+        case .quirksMode:
+            .quirksMode
+        case .lowTextContrast:
+            .lowTextContrast
         }
     }
 
@@ -138,54 +159,94 @@ enum DeveloperIssueCode: String, CaseIterable {
              .corsScheme,
              .corsRedirect, .cookieTooLarge, .cookieInvalidDomain, .cookieThirdPartyBlocked,
              .formDuplicateId, .formLabelForNonExistingId, .formLabelForName,
-             .coepCorpMissing, .coopCoepInvalid, .sharedArrayBuffer: .pageError
-        case .cookieSameSiteNoneInsecure, .deprecation: .breakingChange
+             .coepCorpMissing, .coopCoepInvalid, .sharedArrayBuffer:
+            .pageError
+        case .cookieSameSiteNoneInsecure, .deprecation:
+            .breakingChange
         case .cookieAttributeTooLarge, .formEmptyIdAndName, .formInputWithNoLabel, .formLabelHasNoField,
              .formAriaLabelledByNonExistingId, .formAutocompleteEmpty, .formAutocompleteMissing, .quirksMode,
              .lowTextContrast, .ariaInvalidRole, .ariaUnknownAttribute, .ariaInvalidValue, .ariaMissingReference,
-             .ariaHiddenFocusable, .crossOriginIsolationIncomplete: .improvement
+             .ariaHiddenFocusable, .crossOriginIsolationIncomplete:
+            .improvement
         }
     }
 
     var title: String {
         switch self {
-        case .cspURL: "Content Security Policy of your site blocks some resources"
-        case .cspInline: "Content Security Policy blocks inline execution of scripts and stylesheets"
-        case .cspEval: "Content Security Policy of your site blocks the use of 'eval' in JavaScript"
-        case .cspTrustedTypes: "Trusted Type expected, but String received"
-        case .mixedContent: "Mixed content: load all resources via HTTPS to improve the security of your site"
-        case .corsAllowOrigin: "Ensure CORS response header values are valid"
-        case .corsPreflight: "Ensure preflight responses are valid"
-        case .corsHeaderNotAllowed: "Ensure CORS requests include only allowed headers"
-        case .corsMethodNotAllowed: "Ensure CORS requests use only allowed methods"
-        case .corsCredentials: "Ensure credentialed requests are not sent to CORS resources with origin wildcards"
-        case .corsScheme: "Ensure CORS requests are made on supported schemes"
-        case .corsRedirect: "Ensure CORS requests are not redirected across origins"
-        case .cookieSameSiteNoneInsecure: "Mark cross-site cookies as Secure to allow setting them in cross-site contexts"
-        case .cookieTooLarge: "Ensure cookie name and value pairs don’t exceed 4096 characters"
-        case .cookieAttributeTooLarge: "Ensure cookie attribute values don’t exceed 1024 characters"
-        case .cookieInvalidDomain: "Ensure a cookie’s Domain attribute matches the host that sets it"
-        case .cookieThirdPartyBlocked: "Third-party cookies are blocked in this browser"
-        case .formEmptyIdAndName: "A form field element should have an id or name attribute"
-        case .formDuplicateId: "Duplicate form field id in the same form"
-        case .formInputWithNoLabel: "No label associated with a form field"
-        case .formLabelForNonExistingId, .formLabelForName: "Incorrect use of <label for=FORM_ELEMENT>"
-        case .formLabelHasNoField: "A <label> isn’t associated with a form field"
-        case .formAriaLabelledByNonExistingId: "An aria-labelledby attribute doesn’t match any element id"
-        case .formAutocompleteEmpty: "Incorrect use of autocomplete attribute"
-        case .formAutocompleteMissing: "An element doesn’t have an autocomplete attribute"
-        case .ariaInvalidRole: "An element has a role attribute with no valid ARIA role"
-        case .ariaUnknownAttribute: "An element uses an ARIA attribute that doesn’t exist"
-        case .ariaInvalidValue: "An ARIA attribute has a value it doesn’t allow"
-        case .ariaMissingReference: "An ARIA attribute refers to an id that no element has"
-        case .ariaHiddenFocusable: "A focusable element is hidden from assistive technology"
-        case .coepCorpMissing: "Specify a Cross-Origin Resource Policy to prevent a resource from being blocked"
-        case .coopCoepInvalid: "Ensure Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy values are valid"
-        case .crossOriginIsolationIncomplete: "The page asks for cross-origin isolation but isn’t cross-origin isolated"
-        case .sharedArrayBuffer: "SharedArrayBuffer usage is restricted to cross-origin isolated sites"
-        case .deprecation: "Deprecated feature used"
-        case .quirksMode: "Page layout may be unexpected due to Quirks Mode"
-        case .lowTextContrast: "Users may have difficulties reading text content due to insufficient color contrast"
+        case .cspURL:
+            "Content Security Policy of your site blocks some resources"
+        case .cspInline:
+            "Content Security Policy blocks inline execution of scripts and stylesheets"
+        case .cspEval:
+            "Content Security Policy of your site blocks the use of 'eval' in JavaScript"
+        case .cspTrustedTypes:
+            "Trusted Type expected, but String received"
+        case .mixedContent:
+            "Mixed content: load all resources via HTTPS to improve the security of your site"
+        case .corsAllowOrigin:
+            "Ensure CORS response header values are valid"
+        case .corsPreflight:
+            "Ensure preflight responses are valid"
+        case .corsHeaderNotAllowed:
+            "Ensure CORS requests include only allowed headers"
+        case .corsMethodNotAllowed:
+            "Ensure CORS requests use only allowed methods"
+        case .corsCredentials:
+            "Ensure credentialed requests are not sent to CORS resources with origin wildcards"
+        case .corsScheme:
+            "Ensure CORS requests are made on supported schemes"
+        case .corsRedirect:
+            "Ensure CORS requests are not redirected across origins"
+        case .cookieSameSiteNoneInsecure:
+            "Mark cross-site cookies as Secure to allow setting them in cross-site contexts"
+        case .cookieTooLarge:
+            "Ensure cookie name and value pairs don’t exceed 4096 characters"
+        case .cookieAttributeTooLarge:
+            "Ensure cookie attribute values don’t exceed 1024 characters"
+        case .cookieInvalidDomain:
+            "Ensure a cookie’s Domain attribute matches the host that sets it"
+        case .cookieThirdPartyBlocked:
+            "Third-party cookies are blocked in this browser"
+        case .formEmptyIdAndName:
+            "A form field element should have an id or name attribute"
+        case .formDuplicateId:
+            "Duplicate form field id in the same form"
+        case .formInputWithNoLabel:
+            "No label associated with a form field"
+        case .formLabelForNonExistingId, .formLabelForName:
+            "Incorrect use of <label for=FORM_ELEMENT>"
+        case .formLabelHasNoField:
+            "A <label> isn’t associated with a form field"
+        case .formAriaLabelledByNonExistingId:
+            "An aria-labelledby attribute doesn’t match any element id"
+        case .formAutocompleteEmpty:
+            "Incorrect use of autocomplete attribute"
+        case .formAutocompleteMissing:
+            "An element doesn’t have an autocomplete attribute"
+        case .ariaInvalidRole:
+            "An element has a role attribute with no valid ARIA role"
+        case .ariaUnknownAttribute:
+            "An element uses an ARIA attribute that doesn’t exist"
+        case .ariaInvalidValue:
+            "An ARIA attribute has a value it doesn’t allow"
+        case .ariaMissingReference:
+            "An ARIA attribute refers to an id that no element has"
+        case .ariaHiddenFocusable:
+            "A focusable element is hidden from assistive technology"
+        case .coepCorpMissing:
+            "Specify a Cross-Origin Resource Policy to prevent a resource from being blocked"
+        case .coopCoepInvalid:
+            "Ensure Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy values are valid"
+        case .crossOriginIsolationIncomplete:
+            "The page asks for cross-origin isolation but isn’t cross-origin isolated"
+        case .sharedArrayBuffer:
+            "SharedArrayBuffer usage is restricted to cross-origin isolated sites"
+        case .deprecation:
+            "Deprecated feature used"
+        case .quirksMode:
+            "Page layout may be unexpected due to Quirks Mode"
+        case .lowTextContrast:
+            "Users may have difficulties reading text content due to insufficient color contrast"
         }
     }
 
@@ -439,7 +500,9 @@ struct DeveloperAffectedResource: Hashable {
     enum Kind: String, CaseIterable {
         case directive, cookie, request, element, source
 
-        func count(_ count: Int) -> String { count == 1 ? "1 \(rawValue)" : "\(count) \(rawValue)s" }
+        func count(_ count: Int) -> String {
+            count == 1 ? "1 \(rawValue)" : "\(count) \(rawValue)s"
+        }
     }
 
     var kind: Kind
@@ -454,7 +517,9 @@ struct DeveloperAffectedResource: Hashable {
 
     /// The source location, as a file:line link reads.
     var location: String? {
-        guard let url, !url.isEmpty, line != nil else { return nil }
+        guard let url, !url.isEmpty, line != nil else {
+            return nil
+        }
         return ConsoleFormat.location(url, line: line)
     }
 }
@@ -476,9 +541,13 @@ struct DeveloperIssue: Hashable, Identifiable {
     /// third-party cookie issues" is on.
     var thirdParty = false
 
-    var id: String { key }
+    var id: String {
+        key
+    }
     /// The row this issue is counted under.
-    var groupID: String { code.rawValue + "|" + kind.rawValue + "|" + (subtitle ?? "") }
+    var groupID: String {
+        code.rawValue + "|" + kind.rawValue + "|" + (subtitle ?? "")
+    }
 
     init(
         code: DeveloperIssueCode,
@@ -507,8 +576,12 @@ struct DeveloperIssueGroup: Identifiable, Equatable {
     var count: Int
     var resources: [DeveloperAffectedResource]
 
-    var category: DeveloperIssueCategory { code.category }
-    var title: String { code.title }
+    var category: DeveloperIssueCategory {
+        code.category
+    }
+    var title: String {
+        code.title
+    }
 
     func resources(_ kind: DeveloperAffectedResource.Kind) -> [DeveloperAffectedResource] {
         resources.filter { $0.kind == kind }
@@ -524,7 +597,9 @@ struct DeveloperIssueSection: Identifiable, Equatable {
     var groups: [DeveloperIssueGroup] = []
     var children: [DeveloperIssueSection] = []
 
-    var count: Int { groups.reduce(0) { $0 + $1.count } + children.reduce(0) { $0 + $1.count } }
+    var count: Int {
+        groups.reduce(0) { $0 + $1.count } + children.reduce(0) { $0 + $1.count }
+    }
 }
 
 /// A console message as the rules read it.
@@ -595,8 +670,12 @@ struct DeveloperFormSnapshot: Equatable {
 
 extension DeveloperFormSnapshot {
     init(raw: [String: Any]) {
-        func string(_ value: Any?) -> String { value as? String ?? "" }
-        func int(_ value: Any?, _ fallback: Int) -> Int { (value as? NSNumber)?.intValue ?? fallback }
+        func string(_ value: Any?) -> String {
+            value as? String ?? ""
+        }
+        func int(_ value: Any?, _ fallback: Int) -> Int {
+            (value as? NSNumber)?.intValue ?? fallback
+        }
         fields = (raw["fields"] as? [[String: Any]] ?? []).map { item in
             Field(
                 index: int(item["i"], -1),
@@ -647,7 +726,9 @@ enum DeveloperIssueRules {
         var issues: [DeveloperIssue] = []
         var pendingCORS: (code: DeveloperIssueCode, reason: String, message: DeveloperIssueMessage)?
         func flushCORS() {
-            guard let pending = pendingCORS else { return }
+            guard let pending = pendingCORS else {
+                return
+            }
             pendingCORS = nil
             issues.append(corsIssue(pending.code, reason: pending.reason, url: nil, message: pending.message))
         }
@@ -679,7 +760,9 @@ enum DeveloperIssueRules {
     /// those.
     static func isCandidate(_ message: DeveloperIssueMessage) -> Bool {
         guard message.level == "error" || message.level == "warning" || message.source == "security"
-        else { return false }
+        else {
+            return false
+        }
         let text = message.text
         return text.contains("Content Security Policy") || text.contains("Content-Security-Policy")
             || text.contains("Trusted") || text.contains("insecure content") || text.contains("Mixed Content")
@@ -691,7 +774,9 @@ enum DeveloperIssueRules {
     }
 
     private static func source(_ message: DeveloperIssueMessage) -> DeveloperAffectedResource? {
-        guard let url = message.url, !url.isEmpty, let line = message.line, line > 0 else { return nil }
+        guard let url = message.url, !url.isEmpty, let line = message.line, line > 0 else {
+            return nil
+        }
         return DeveloperAffectedResource(
             kind: .source,
             label: ConsoleFormat.location(url, line: line),
@@ -713,12 +798,16 @@ enum DeveloperIssueRules {
     static func csp(_ message: DeveloperIssueMessage) -> DeveloperIssue? {
         var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let reportOnly = text.hasPrefix("[Report Only]")
-        if reportOnly { text = String(text.dropFirst("[Report Only]".count)).trimmingCharacters(in: .whitespaces) }
+        if reportOnly {
+            text = String(text.dropFirst("[Report Only]".count)).trimmingCharacters(in: .whitespaces)
+        }
         let trustedTypes = text.contains("TrustedHTML") || text.contains("TrustedScript") || text
             .contains("Trusted Type")
             || text.contains("require-trusted-types-for")
         guard trustedTypes || (text.hasPrefix("Refused to") && text.contains("Content Security Policy"))
-        else { return nil }
+        else {
+            return nil
+        }
         let directive = first(#"the ([A-Za-z-]+) directive"#, in: text)
             ?? first(#"directive:? ["“]([^"”]+)["”]"#, in: text)
             .map { $0.split(separator: " ").first.map(String.init) ?? $0 }
@@ -728,19 +817,15 @@ enum DeveloperIssueRules {
         if trustedTypes {
             code = .cspTrustedTypes
             blocked = "trusted-types"
-        } else if
-            text.contains("unsafe-eval") || text.hasPrefix("Refused to evaluate") || text
-                .contains("WebAssembly")
-        {
+        } else if text.contains("unsafe-eval") || text.hasPrefix("Refused to evaluate") || text
+            .contains("WebAssembly") {
             code = .cspEval
             blocked = "eval"
         } else if let url = blockedURL(text) {
             code = .cspURL
             blocked = url
-        } else if
-            text.contains("unsafe-inline") || text.contains("inline") || text.contains("nonce") || text
-                .contains("hash")
-        {
+        } else if text.contains("unsafe-inline") || text.contains("inline") || text.contains("nonce") || text
+            .contains("hash") {
             code = .cspInline
             blocked = "inline"
         } else {
@@ -755,7 +840,9 @@ enum DeveloperIssueRules {
         if code == .cspURL, let blocked {
             resources.append(DeveloperAffectedResource(kind: .request, label: blocked, detail: directive, url: blocked))
         }
-        if let source = source(message) { resources.append(source) }
+        if let source = source(message) {
+            resources.append(source)
+        }
         let key = [
             "csp",
             code.rawValue,
@@ -771,7 +858,9 @@ enum DeveloperIssueRules {
     /// The address a CSP message says was refused, quoted or not.
     static func blockedURL(_ text: String) -> String? {
         guard let url = first(#"Refused to [^'"]*?['"]?((?:https?|wss?|data|blob|ftp|file):[^\s'"]+)"#, in: text)
-        else { return nil }
+        else {
+            return nil
+        }
         return trimmedURL(url)
     }
 
@@ -793,22 +882,18 @@ enum DeveloperIssueRules {
         ) {
             url = found
             status = "Automatically upgraded"
-        } else if
-            let groups = groups(
-                #"The page at \S+ (was not allowed|was allowed) to (?:display|run) insecure content from (\S+)"#,
-                in: text
-            ),
-            groups.count == 2
-        {
+        } else if let groups = groups(
+                      #"The page at \S+ (was not allowed|was allowed) to (?:display|run) insecure content from (\S+)"#,
+                      in: text
+                  ),
+                  groups.count == 2 {
             url = groups[1]
             status = groups[0] == "was allowed" && !text.hasPrefix("[blocked]") ? "Warned" : "Blocked"
-        } else if
-            let groups = groups(
-                #"Mixed Content: The page at '[^']*' was loaded over HTTPS, but requested an insecure \S+ '([^']+)'\. (.*)"#,
-                in: text
-            ),
-            groups.count == 2
-        {
+        } else if let groups = groups(
+                      #"Mixed Content: The page at '[^']*' was loaded over HTTPS, but requested an insecure \S+ '([^']+)'\. (.*)"#,
+                      in: text
+                  ),
+                  groups.count == 2 {
             url = groups[0]
             let rest = groups[1].lowercased()
             status = rest.contains("blocked") ? "Blocked" : rest.contains("upgraded") ? "Automatically upgraded" : "Warned"
@@ -818,7 +903,9 @@ enum DeveloperIssueRules {
         } else {
             return nil
         }
-        guard let address = url.map(trimmedURL), !address.isEmpty else { return nil }
+        guard let address = url.map(trimmedURL), !address.isEmpty else {
+            return nil
+        }
         return mixedContentIssue(url: address, status: status, source: source(message))
     }
 
@@ -835,7 +922,9 @@ enum DeveloperIssueRules {
             url: url,
             requestID: requestID
         )]
-        if let source { resources.append(source) }
+        if let source {
+            resources.append(source)
+        }
         return DeveloperIssue(code: .mixedContent, key: "mixed|" + url, resources: resources)
     }
 
@@ -846,12 +935,15 @@ enum DeveloperIssueRules {
         requests: [(id: String, url: String, failed: Bool)],
         pageURL: String?
     ) -> [DeveloperIssue] {
-        guard let pageURL, pageURL.lowercased().hasPrefix("https:") else { return [] }
+        guard let pageURL, pageURL.lowercased().hasPrefix("https:") else {
+            return []
+        }
         return requests.compactMap { request in
-            guard
-                request.url.lowercased().hasPrefix("http:"),
-                let host = URL(string: request.url)?.host()?.lowercased(),
-                !isLoopback(host) else { return nil }
+            guard request.url.lowercased().hasPrefix("http:"),
+                  let host = URL(string: request.url)?.host()?.lowercased(),
+                  !isLoopback(host) else {
+                return nil
+            }
             return mixedContentIssue(
                 url: request.url,
                 status: request.failed ? "Blocked" : "Warned",
@@ -869,32 +961,30 @@ enum DeveloperIssueRules {
     /// The reason WebKit logs first for a failed cross-origin request.
     static func corsReason(_ text: String) -> (code: DeveloperIssueCode, reason: String)? {
         let reason = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if
-            reason.hasPrefix("Preflight response is not successful") || reason.contains("preflight") && reason
-                .contains("Access-Control")
-        {
+        if reason.hasPrefix("Preflight response is not successful") || reason.contains("preflight") && reason
+            .contains("Access-Control") {
             return (.corsPreflight, reason)
         }
-        if reason.contains("is not allowed by Access-Control-Allow-Headers") { return (.corsHeaderNotAllowed, reason) }
-        if reason.contains("is not allowed by Access-Control-Allow-Methods") { return (.corsMethodNotAllowed, reason) }
-        if
-            reason.contains("Access-Control-Allow-Credentials") || reason
-                .contains("wildcard in Access-Control-Allow-Origin")
-        {
+        if reason.contains("is not allowed by Access-Control-Allow-Headers") {
+            return (.corsHeaderNotAllowed, reason)
+        }
+        if reason.contains("is not allowed by Access-Control-Allow-Methods") {
+            return (.corsMethodNotAllowed, reason)
+        }
+        if reason.contains("Access-Control-Allow-Credentials") || reason
+            .contains("wildcard in Access-Control-Allow-Origin") {
             return (.corsCredentials, reason)
         }
-        if reason.hasPrefix("Cross origin requests are only supported for") { return (.corsScheme, reason) }
-        if
-            reason.contains("denied by Cross-Origin Resource Sharing policy") || reason
-                .contains("Cross-origin redirection")
-        {
+        if reason.hasPrefix("Cross origin requests are only supported for") {
+            return (.corsScheme, reason)
+        }
+        if reason.contains("denied by Cross-Origin Resource Sharing policy") || reason
+            .contains("Cross-origin redirection") {
             return (.corsRedirect, reason)
         }
-        if
-            reason.contains("is not allowed by Access-Control-Allow-Origin") || reason
-                .contains("Access-Control-Allow-Origin cannot")
-                || reason.contains("Access-Control-Allow-Origin") && reason.contains("missing")
-        {
+        if reason.contains("is not allowed by Access-Control-Allow-Origin") || reason
+            .contains("Access-Control-Allow-Origin cannot")
+            || reason.contains("Access-Control-Allow-Origin") && reason.contains("missing") {
             return (.corsAllowOrigin, reason)
         }
         return nil
@@ -921,7 +1011,9 @@ enum DeveloperIssueRules {
         } else if let reason {
             resources.append(DeveloperAffectedResource(kind: .request, label: reason))
         }
-        if let source = source(message) { resources.append(source) }
+        if let source = source(message) {
+            resources.append(source)
+        }
         let key = [
             "cors",
             code.rawValue,
@@ -939,9 +1031,10 @@ enum DeveloperIssueRules {
     /// A warning that names something deprecated: each different message
     /// is its own row, as Chrome lists each deprecated feature apart.
     static func deprecation(_ message: DeveloperIssueMessage) -> DeveloperIssue? {
-        guard
-            message.level == "warning" || message.level == "error",
-            message.text.range(of: "deprecated", options: .caseInsensitive) != nil else { return nil }
+        guard message.level == "warning" || message.level == "error",
+              message.text.range(of: "deprecated", options: .caseInsensitive) != nil else {
+            return nil
+        }
         let text = String(message.text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
         let resources = source(message).map { [$0] } ?? []
         let key = ["deprecation", text, message.url ?? "", message.line.map(String.init) ?? ""].joined(separator: "|")
@@ -961,17 +1054,20 @@ enum DeveloperIssueRules {
     ) -> [DeveloperIssue] {
         let host = URL(string: responseURL)?.host()?.lowercased() ?? ""
         let thirdParty: Bool = {
-            guard
-                let pageURL,
-                let pageHost = URL(string: pageURL)?.host()?.lowercased(),
-                !host.isEmpty else { return false }
+            guard let pageURL,
+                  let pageHost = URL(string: pageURL)?.host()?.lowercased(),
+                  !host.isEmpty else {
+                return false
+            }
             return site(of: host) != site(of: pageHost)
         }()
         var issues: [DeveloperIssue] = []
         for line in DeveloperRequestCookie.setCookieLines(setCookie) {
             let parts = line.split(separator: ";", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-            guard let pair = parts.first, !pair.isEmpty else { continue }
+            guard let pair = parts.first, !pair.isEmpty else {
+                continue
+            }
             let name = pair.firstIndex(of: "=").map { String(pair[..<$0]).trimmingCharacters(in: .whitespaces) } ?? pair
             var attributes: [(name: String, value: String)] = []
             for part in parts.dropFirst() where !part.isEmpty {
@@ -1033,11 +1129,19 @@ enum DeveloperIssueRules {
     /// itself, or a domain it is under (RFC 6265 domain-match).
     static func domainMatches(host: String, domain: String) -> Bool {
         var domain = domain.lowercased()
-        while domain.hasPrefix(".") { domain.removeFirst() }
+        while domain.hasPrefix(".") {
+            domain.removeFirst()
+        }
         let host = host.lowercased()
-        guard !domain.isEmpty else { return false }
-        if host == domain { return true }
-        if isIPAddress(host) { return false }
+        guard !domain.isEmpty else {
+            return false
+        }
+        if host == domain {
+            return true
+        }
+        if isIPAddress(host) {
+            return false
+        }
         return host.hasSuffix("." + domain) && domain.contains(".")
     }
 
@@ -1087,9 +1191,13 @@ enum DeveloperIssueRules {
     /// is example.com, "x.github.io" is itself.
     static func site(of host: String) -> String {
         let host = host.lowercased()
-        if isIPAddress(host) { return host }
+        if isIPAddress(host) {
+            return host
+        }
         let labels = host.split(separator: ".").map(String.init)
-        guard labels.count > 2 else { return host }
+        guard labels.count > 2 else {
+            return host
+        }
         let lastTwo = labels.suffix(2).joined(separator: ".")
         return twoLabelSuffixes.contains(lastTwo) ? labels.suffix(3).joined(separator: ".") : lastTwo
     }
@@ -1178,11 +1286,15 @@ enum DeveloperIssueRules {
         var order: [String] = []
         for field in snapshot.fields where !field.id.isEmpty && field.form >= 0 {
             let id = "\(field.form)#" + field.id
-            if byID[id] == nil { order.append(id) }
+            if byID[id] == nil {
+                order.append(id)
+            }
             byID[id, default: []].append(field)
         }
         for id in order {
-            guard let fields = byID[id], fields.count > 1 else { continue }
+            guard let fields = byID[id], fields.count > 1 else {
+                continue
+            }
             issues.append(DeveloperIssue(
                 code: .formDuplicateId,
                 key: "form|duplicate|" + id,
@@ -1191,7 +1303,9 @@ enum DeveloperIssueRules {
         }
         for field in snapshot.fields {
             let labelable = !unlabelled.contains(field.type)
-            if labelable, field.id.isEmpty, field.name.isEmpty { add(.formEmptyIdAndName, field.index, field.label) }
+            if labelable, field.id.isEmpty, field.name.isEmpty {
+                add(.formEmptyIdAndName, field.index, field.label)
+            }
             let ariaIDs = field.ariaLabelledBy.split(whereSeparator: \.isWhitespace).map(String.init)
             let missing = ariaIDs.filter { !snapshot.ids.contains($0) }
             if !missing.isEmpty {
@@ -1202,25 +1316,23 @@ enum DeveloperIssueRules {
                     "aria-labelledby=" + missing.joined(separator: " ")
                 )
             }
-            if
-                labelable,
-                field.labels == 0,
-                field.ariaLabel.trimmingCharacters(in: .whitespaces).isEmpty,
-                ariaIDs.allSatisfy({ !snapshot.ids.contains($0) }),
-                field.title.isEmpty
-            {
+            if labelable,
+               field.labels == 0,
+               field.ariaLabel.trimmingCharacters(in: .whitespaces).isEmpty,
+               ariaIDs.allSatisfy({ !snapshot.ids.contains($0) }),
+               field.title.isEmpty {
                 add(.formInputWithNoLabel, field.index, field.label)
             }
-            guard !noAutocomplete.contains(field.type) else { continue }
+            guard !noAutocomplete.contains(field.type) else {
+                continue
+            }
             if let autocomplete = field.autocomplete {
                 if autocomplete.trimmingCharacters(in: .whitespaces).isEmpty {
                     add(.formAutocompleteEmpty, field.index, field.label, "autocomplete=\"\"")
                 }
-            } else if
-                field.tag == "input" && (field.type == "password" || field.type == "email")
+            } else if field.tag == "input" && (field.type == "password" || field.type == "email")
                 || autocompleteTokens.contains(field.id.lowercased()) || autocompleteTokens
-                .contains(field.name.lowercased())
-            {
+                .contains(field.name.lowercased()) {
                 let hint = field.type == "password" ? "type=password" : field.type == "email" ? "type=email"
                     : autocompleteTokens.contains(field.id.lowercased()) ? "id=" + field.id : "name=" + field.name
                 add(.formAutocompleteMissing, field.index, field.label, hint)
@@ -1229,7 +1341,9 @@ enum DeveloperIssueRules {
         let names = Set(snapshot.fields.map(\.name).filter { !$0.isEmpty })
         for label in snapshot.labels {
             if let forID = label.forID {
-                guard !snapshot.ids.contains(forID) else { continue }
+                guard !snapshot.ids.contains(forID) else {
+                    continue
+                }
                 add(
                     names.contains(forID) ? .formLabelForName : .formLabelForNonExistingId,
                     label.index,
@@ -1287,18 +1401,20 @@ enum DeveloperIssueRules {
     /// Ties each request resource to the Network panel's request with the
     /// same address, when it doesn't name one already: the latest one.
     static func link(_ issues: [DeveloperIssue], requests: [(id: String, url: String)]) -> [DeveloperIssue] {
-        guard !requests.isEmpty else { return issues }
+        guard !requests.isEmpty else {
+            return issues
+        }
         var byURL: [String: String] = [:]
-        for request in requests { byURL[request.url] = request.id }
+        for request in requests {
+            byURL[request.url] = request.id
+        }
         return issues.map { issue in
             var issue = issue
             issue.resources = issue.resources.map { resource in
                 var resource = resource
-                if
-                    resource.kind == .request || resource.kind == .cookie,
-                    resource.requestID == nil,
-                    let url = resource.url
-                {
+                if resource.kind == .request || resource.kind == .cookie,
+                   resource.requestID == nil,
+                   let url = resource.url {
                     resource.requestID = byURL[url]
                 }
                 return resource
@@ -1318,7 +1434,9 @@ enum DeveloperIssueRules {
         var groups: [String: DeveloperIssueGroup] = [:]
         var resources: [String: Set<DeveloperAffectedResource>] = [:]
         for issue in issues where includeThirdParty || !issue.thirdParty {
-            guard seen.insert(issue.key).inserted else { continue }
+            guard seen.insert(issue.key).inserted else {
+                continue
+            }
             let id = issue.groupID
             if groups[id] == nil {
                 order.append(id)
@@ -1333,7 +1451,9 @@ enum DeveloperIssueRules {
             }
             groups[id]?.count += 1
             for resource in issue.resources {
-                if resources[id, default: []].insert(resource).inserted { groups[id]?.resources.append(resource) }
+                if resources[id, default: []].insert(resource).inserted {
+                    groups[id]?.resources.append(resource)
+                }
             }
         }
         return order.compactMap { groups[$0] }
@@ -1341,14 +1461,18 @@ enum DeveloperIssueRules {
 
     /// Third-party cookie issues the pane is hiding.
     static func hiddenCount(_ issues: [DeveloperIssue], includeThirdParty: Bool) -> Int {
-        guard !includeThirdParty else { return 0 }
+        guard !includeThirdParty else {
+            return 0
+        }
         return Set(issues.filter(\.thirdParty).map(\.key)).count
     }
 
     /// Issues of each kind, as the counters show them.
     static func counts(_ groups: [DeveloperIssueGroup]) -> [DeveloperIssueKind: Int] {
         var counts: [DeveloperIssueKind: Int] = [:]
-        for group in groups { counts[group.kind, default: 0] += group.count }
+        for group in groups {
+            counts[group.kind, default: 0] += group.count
+        }
         return counts
     }
 
@@ -1368,7 +1492,9 @@ enum DeveloperIssueRules {
         if byKind {
             return DeveloperIssueKind.allCases.compactMap { kind in
                 let rows = groups.filter { $0.kind == kind }
-                guard !rows.isEmpty else { return nil }
+                guard !rows.isEmpty else {
+                    return nil
+                }
                 return byCategory
                     ? DeveloperIssueSection(
                         id: kind.rawValue,
@@ -1379,8 +1505,12 @@ enum DeveloperIssueRules {
                     : DeveloperIssueSection(id: kind.rawValue, title: kind.rawValue, kind: kind, groups: rows)
             }
         }
-        if byCategory { return categories(groups, prefix: "") }
-        guard !groups.isEmpty else { return [] }
+        if byCategory {
+            return categories(groups, prefix: "")
+        }
+        guard !groups.isEmpty else {
+            return []
+        }
         return [DeveloperIssueSection(id: "all", title: "", groups: groups.enumerated().sorted {
             $0.element.kind != $1.element.kind ? $0.element.kind < $1.element.kind : $0.offset < $1.offset
         }.map(\.element))]
@@ -1394,7 +1524,9 @@ enum DeveloperIssueRules {
     private static func expression(_ pattern: String) -> NSRegularExpression? {
         expressionsLock.lock()
         defer { expressionsLock.unlock() }
-        if let found = expressions[pattern] { return found }
+        if let found = expressions[pattern] {
+            return found
+        }
         let made = try? NSRegularExpression(pattern: pattern)
         expressions[pattern] = made
         return made
@@ -1402,9 +1534,10 @@ enum DeveloperIssueRules {
 
     /// The capture groups of a pattern's first match.
     static func groups(_ pattern: String, in text: String) -> [String]? {
-        guard
-            let regex = expression(pattern),
-            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        guard let regex = expression(pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
+            return nil
+        }
         return (1..<max(1, match.numberOfRanges)).map { index in
             Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
         }
@@ -1417,7 +1550,9 @@ enum DeveloperIssueRules {
     /// A URL as a message quotes it, without the sentence's full stop or quotes.
     static func trimmedURL(_ url: String) -> String {
         var url = url.trimmingCharacters(in: CharacterSet(charactersIn: "'\"“”‘’ "))
-        while let last = url.last, ".,;)".contains(last) { url.removeLast() }
+        while let last = url.last, ".,;)".contains(last) {
+            url.removeLast()
+        }
         return url
     }
 }
@@ -1438,14 +1573,18 @@ extension DeveloperIssueRules {
         var marks: [DeveloperIssueElement: [DeveloperIssueMark]] = [:]
         for group in groups {
             for resource in group.resources where resource.kind == .element {
-                guard let element = resource.element else { continue }
+                guard let element = resource.element else {
+                    continue
+                }
                 let mark = DeveloperIssueMark(
                     attribute: attribute(group.code, resource.detail),
                     title: group.title,
                     group: group.id,
                     kind: group.kind
                 )
-                if marks[element]?.contains(mark) != true { marks[element, default: []].append(mark) }
+                if marks[element]?.contains(mark) != true {
+                    marks[element, default: []].append(mark)
+                }
             }
         }
         return marks
@@ -1455,7 +1594,9 @@ extension DeveloperIssueRules {
     /// "role=\"x\""); nil when it names none, or (a missing autocomplete)
     /// the problem is an attribute the element lacks.
     static func attribute(_ code: DeveloperIssueCode, _ detail: String?) -> String? {
-        guard code != .formAutocompleteMissing, let detail else { return nil }
+        guard code != .formAutocompleteMissing, let detail else {
+            return nil
+        }
         let name = detail.prefix { $0 != "=" && $0 != " " }
         return !name.isEmpty && name.allSatisfy({ $0.isLowercase || $0 == "-" }) ? String(name) : nil
     }

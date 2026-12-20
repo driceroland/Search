@@ -35,19 +35,24 @@ final class PinFolderColumnTests: XCTestCase {
         // left open counts as shown, and later tests that check nothing was
         // shown (PopupGestureRelayTests, SidePanelPrivacyTests,
         // WebsitePopupTests) failed on it.
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         for browser in browsers {
             PinFolders.set(browser.spaceID, [], from: nil)
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: 0))
         }
         made.removeAll()
         FolderPeek.hide()
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(200))
@@ -112,7 +117,9 @@ final class PinFolderColumnTests: XCTestCase {
         let home = try XCTUnwrap(browser.newPinFolder(named: "Home", holding: three, rename: false))
         let original = browser.pinFolders
         let rows = described(browser)
-        func bands() -> [UUID: PinFolderBand] { PinFolderBand.pieces(browser.pinRowLines()) }
+        func bands() -> [UUID: PinFolderBand] {
+            PinFolderBand.pieces(browser.pinRowLines())
+        }
         XCTAssertTrue(bands().isEmpty)
         browser.setPinFolderColor(work, to: 2)
         browser.setPinFolderColor(home, to: 2)
@@ -219,10 +226,8 @@ final class PinFolderColumnTests: XCTestCase {
             let pin = try XCTUnwrap(SideBar.drawnPinFrames[two.id])
             XCTAssertEqual(folder.height, browser.prefs.sideRow, "roomier \(on)")
             XCTAssertEqual(folder.height, pin.height, "roomier \(on)")
-            if
-                let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-                let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)
-            {
+            if let out = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                 host.cacheDisplay(in: host.bounds, to: picture)
                 try picture.representation(using: .png, properties: [:])?
                     .write(
@@ -270,10 +275,14 @@ final class PinFolderColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         // Where the rows' own space is in the window: the column's 10-point
         // inset, and the lines' tops as they were drawn.
-        func line(_ id: UUID) throws -> CGRect { try XCTUnwrap(SideBar.drawnPinFrames[id]) }
+        func line(_ id: UUID) throws -> CGRect {
+            try XCTUnwrap(SideBar.drawnPinFrames[id])
+        }
         let row = browser.prefs.sideRow + 2
         let origin = try XCTUnwrap(SideBar.drawnPinTop)
-        func at(_ y: CGFloat) -> NSPoint { NSPoint(x: 80, y: window.frame.height - (origin + y)) }
+        func at(_ y: CGFloat) -> NSPoint {
+            NSPoint(x: 80, y: window.frame.height - (origin + y))
+        }
 
         // Docs, out of Work, over the pin "three" at the top: to the top.
         let docsAt = try line(docs).midY
@@ -363,8 +372,11 @@ final class PinFolderColumnTests: XCTestCase {
         let store = Store.settings
         let saved = store.object(forKey: "pins.folderPeek")
         defer {
-            if let saved { store.set(saved, forKey: "pins.folderPeek") }
-            else { store.removeObject(forKey: "pins.folderPeek") }
+            if let saved {
+                store.set(saved, forKey: "pins.folderPeek")
+            } else {
+                store.removeObject(forKey: "pins.folderPeek")
+            }
         }
         store.removeObject(forKey: "pins.folderPeek")
         XCTAssertFalse(Preferences().pinFolderPeek, "off unless turned on")
@@ -532,9 +544,12 @@ final class PinFolderColumnTests: XCTestCase {
     private func described(_ browser: Browser) -> [String] {
         browser.pinRowLines().map { line in
             switch line {
-            case .folder(let folder, let depth): "folder \(depth) \(folder.name)"
-            case .pin(let tab, let depth): "pin \(depth) \(tab.title)"
-            case .item(let item, _, let depth): "item \(depth) \(item.title)"
+            case .folder(let folder, let depth):
+                "folder \(depth) \(folder.name)"
+            case .pin(let tab, let depth):
+                "pin \(depth) \(tab.title)"
+            case .item(let item, _, let depth):
+                "item \(depth) \(item.title)"
             }
         }
     }
@@ -543,7 +558,9 @@ final class PinFolderColumnTests: XCTestCase {
     private func pinned(_ browser: Browser) throws -> (Search.Tab, Search.Tab, Search.Tab, Search.Tab) {
         let tabs = made
         XCTAssertEqual(tabs.count, 4)
-        for tab in tabs { browser.pin(tab, listed: true) }
+        for tab in tabs {
+            browser.pin(tab, listed: true)
+        }
         browser.newTab()
         XCTAssertEqual(browser.listedPins.map(\.title), ["one", "two", "three", "four"])
         return (tabs[0], tabs[1], tabs[2], tabs[3])
@@ -587,9 +604,13 @@ final class PinFolderColumnTests: XCTestCase {
         browser.prefs.pinFolders = true
         browser.prefs.sharesPins = false
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://\(word).example/")!, title: word)
-            if let last = browser.tabs.last { made.append(last) }
+            if let last = browser.tabs.last {
+                made.append(last)
+            }
         }
         return browser
     }

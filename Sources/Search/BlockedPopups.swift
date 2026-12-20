@@ -34,25 +34,30 @@ enum BlockedPopups {
     /// never opened — run outside the page that made them, they are either
     /// nothing (about:blank, written into by its opener) or a way in.
     static func openable(_ url: URL?) -> URL? {
-        guard
-            let url,
-            let scheme = url.scheme?.lowercased(),
-            ["http", "https"].contains(scheme),
-            let host = url.host(),
-            !host.isEmpty else { return nil }
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = url.host(),
+              !host.isEmpty else {
+            return nil
+        }
         return url
     }
 
     /// The site a page is on, for the allow list: its registrable domain
     /// (hark.com for app.hark.com), for web pages only.
     static func site(of url: URL?) -> String? {
-        guard let url else { return nil }
+        guard let url else {
+            return nil
+        }
         return site(scheme: url.scheme ?? "", host: url.host() ?? "")
     }
 
     static func site(scheme: String, host: String) -> String? {
         let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
-        guard ["http", "https"].contains(scheme.lowercased()), !host.isEmpty else { return nil }
+        guard ["http", "https"].contains(scheme.lowercased()), !host.isEmpty else {
+            return nil
+        }
         return Vault.registrable(host)
     }
 
@@ -61,10 +66,11 @@ enum BlockedPopups {
     /// page or a frame of the same site. An opaque (sandboxed) frame has no
     /// site and never qualifies.
     static func allows(_ sites: Set<String>, top: URL?, frameScheme: String, frameHost: String) -> Bool {
-        guard
-            let site = site(of: top),
-            sites.contains(site),
-            let asker = self.site(scheme: frameScheme, host: frameHost) else { return false }
+        guard let site = site(of: top),
+              sites.contains(site),
+              let asker = self.site(scheme: frameScheme, host: frameHost) else {
+            return false
+        }
         return asker == site
     }
 
@@ -73,7 +79,9 @@ enum BlockedPopups {
     /// line, and the tab isn't redrawn for each time.
     static func noting(_ url: URL?, in list: [BlockedPopup]) -> [BlockedPopup]? {
         let url = url.flatMap { $0.absoluteString.isEmpty ? nil : $0 }
-        guard !list.contains(where: { $0.url == url }) else { return nil }
+        guard !list.contains(where: { $0.url == url }) else {
+            return nil
+        }
         return Array((list + [BlockedPopup(url: url)]).suffix(kept))
     }
 
@@ -81,8 +89,12 @@ enum BlockedPopups {
     /// path (the line cuts its middle when it's long).
     static func label(_ url: URL) -> String {
         var rest = url.path()
-        if let query = url.query(), !query.isEmpty { rest += "?" + query }
-        if rest == "/" { rest = "" }
+        if let query = url.query(), !query.isEmpty {
+            rest += "?" + query
+        }
+        if rest == "/" {
+            rest = ""
+        }
         return String((SiteCard.site(url) + rest).prefix(300))
     }
 }
@@ -91,7 +103,9 @@ enum BlockedPopups {
 
 extension Tab {
     func noteBlocked(_ url: URL?) {
-        if let list = BlockedPopups.noting(url, in: blockedPopups) { blockedPopups = list }
+        if let list = BlockedPopups.noting(url, in: blockedPopups) {
+            blockedPopups = list
+        }
     }
 }
 
@@ -114,7 +128,9 @@ extension Browser {
     @discardableResult
     func openBlocked(_ popup: BlockedPopup, from tab: Tab) -> Tab? {
         tab.blockedPopups.removeAll { $0.id == popup.id }
-        guard let url = BlockedPopups.openable(popup.url) else { return nil }
+        guard let url = BlockedPopups.openable(popup.url) else {
+            return nil
+        }
         return open(url, foreground: true, from: tab)
     }
 
@@ -122,7 +138,9 @@ extension Browser {
     /// from a private tab, only for that tab, until it closes, and written
     /// nowhere. What was refused is put away: the next one opens.
     func allowPopups(from tab: Tab) {
-        guard let site = BlockedPopups.site(of: tab.pageAddress) else { return }
+        guard let site = BlockedPopups.site(of: tab.pageAddress) else {
+            return
+        }
         if tab.shy {
             tab.popupSites.insert(site)
         } else {

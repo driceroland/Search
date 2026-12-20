@@ -21,7 +21,9 @@ final class NarrowStripTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        for (key, value) in saved {
+            Store.settings.set(value, forKey: key)
+        }
     }
 
     /// On for everyone who never touched it; since 1 Dec 2026 a switch again,

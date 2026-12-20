@@ -36,10 +36,16 @@ enum IconBackdrop {
 
     /// What the icon needs on a square of the given look, if anything.
     static func kind(for icon: NSImage, dark: Bool) -> Kind? {
-        guard !icon.isTemplate, let shade = shade(of: icon), shade.cover < ownGround else { return nil }
+        guard !icon.isTemplate, let shade = shade(of: icon), shade.cover < ownGround else {
+            return nil
+        }
         let ground = dark ? darkGround : lightGround
-        guard contrast(shade.mean, ground) < least else { return nil }
-        guard (dark ? shade.lightShare : shade.darkShare) < readable else { return nil }
+        guard contrast(shade.mean, ground) < least else {
+            return nil
+        }
+        guard (dark ? shade.lightShare : shade.darkShare) < readable else {
+            return nil
+        }
         return dark ? .light : .dark
     }
 
@@ -62,7 +68,9 @@ enum IconBackdrop {
     /// Weakly, so an icon dropped is forgotten with it. nil when it has
     /// nothing opaque enough to judge.
     static func shade(of icon: NSImage) -> Shade? {
-        if let known = shades.object(forKey: icon) { return known.value }
+        if let known = shades.object(forKey: icon) {
+            return known.value
+        }
         let measured = measure(icon)
         shades.setObject(Box(measured), forKey: icon)
         return measured
@@ -73,7 +81,9 @@ enum IconBackdrop {
 
     private final class Box: NSObject {
         let value: Shade?
-        init(_ value: Shade?) { self.value = value }
+        init(_ value: Shade?) {
+            self.value = value
+        }
     }
 
     private static let shades = NSMapTable<NSImage, Box>.weakToStrongObjects()
@@ -93,7 +103,9 @@ enum IconBackdrop {
     }
 
     static func entry(for icon: NSImage) -> Border {
-        if let known = objc_getAssociatedObject(icon, &borderKey) as? Border { return known }
+        if let known = objc_getAssociatedObject(icon, &borderKey) as? Border {
+            return known
+        }
         let entry = Border()
         objc_setAssociatedObject(icon, &borderKey, entry, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return entry
@@ -120,26 +132,36 @@ enum IconBackdrop {
         let entry = entry(for: icon)
         let task: Task<CGImage?, Never>
         switch entry.state {
-        case .made(let picture): return picture
-        case .making(let running): task = running
+        case .made(let picture):
+            return picture
+        case .making(let running):
+            task = running
         case .idle:
             bordersMade += 1
             task = Task {
                 let size = icon.size
-                guard size.width > 0, size.height > 0 else { return nil }
+                guard size.width > 0, size.height > 0 else {
+                    return nil
+                }
                 let fit = 64 / max(size.width, size.height)
                 let width = max(1, Int((size.width * fit).rounded())), height = max(
                     1,
                     Int((size.height * fit).rounded())
                 )
-                guard let pixels = pixels(of: icon, width: width, height: height) else { return nil }
+                guard let pixels = pixels(of: icon, width: width, height: height) else {
+                    return nil
+                }
                 return await Task
-                    .detached(priority: .userInitiated) { meshGradient(pixels, width: width, height: height) }.value
+                    .detached(priority: .userInitiated) {
+                        meshGradient(pixels, width: width, height: height)
+                    }.value
             }
             entry.state = .making(task)
         }
         let made = await task.value
-        if case .making = entry.state { entry.state = .made(made) }
+        if case .making = entry.state {
+            entry.state = .made(made)
+        }
         return made
     }
 
@@ -152,11 +174,15 @@ enum IconBackdrop {
     private static func measure(_ icon: NSImage) -> Shade? {
         measured += 1
         let side = 32
-        guard let pixels = pixels(of: icon, width: side, height: side) else { return nil }
+        guard let pixels = pixels(of: icon, width: side, height: side) else {
+            return nil
+        }
         var total = 0.0, weight = 0.0, light = 0.0, darkWeight = 0.0
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[index + 3]) / 255
-            guard alpha > 0.5 else { continue }
+            guard alpha > 0.5 else {
+                continue
+            }
             // Premultiplied: back to the colour itself first.
             func channel(_ value: UInt8) -> Double {
                 let c = min(1, Double(value) / 255 / alpha)
@@ -171,10 +197,16 @@ enum IconBackdrop {
             // not a yellow as light as the square itself.
             let rgb = [pixels[index], pixels[index + 1], pixels[index + 2]].map { min(1, Double($0) / 255 / alpha) }
             let vivid = (rgb.max() ?? 0) - (rgb.min() ?? 0) >= 0.3
-            if contrast(lum, darkGround) >= (vivid ? 1.3 : 2) { light += alpha }
-            if contrast(lum, lightGround) >= (vivid ? 1.3 : 2) { darkWeight += alpha }
+            if contrast(lum, darkGround) >= (vivid ? 1.3 : 2) {
+                light += alpha
+            }
+            if contrast(lum, lightGround) >= (vivid ? 1.3 : 2) {
+                darkWeight += alpha
+            }
         }
-        guard weight > 0 else { return nil }
+        guard weight > 0 else {
+            return nil
+        }
         let opaque = Double(stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 127 }.count)
         return Shade(
             mean: total / weight,
@@ -188,9 +220,13 @@ enum IconBackdrop {
     private static func pixels(of icon: NSImage, width: Int, height: Int) -> [UInt8]? {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
-            guard let context = context(raw, width: width, height: height) else { return false }
+            guard let context = context(raw, width: width, height: height) else {
+                return false
+            }
             var rect = CGRect(x: 0, y: 0, width: width, height: height)
-            guard let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return false }
+            guard let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+                return false
+            }
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
@@ -223,16 +259,24 @@ enum IconBackdrop {
         var sampled: [(at: SIMD2<Double>, colour: SIMD3<Double>, alpha: Double)] = []
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[index + 3]) / 255
-            guard alpha >= 0.1 else { continue }
-            func channel(_ offset: Int) -> Double { min(1, Double(pixels[index + offset]) / 255 / alpha) }
+            guard alpha >= 0.1 else {
+                continue
+            }
+            func channel(_ offset: Int) -> Double {
+                min(1, Double(pixels[index + offset]) / 255 / alpha)
+            }
             let lab = OKLab(r: channel(0), g: channel(1), b: channel(2))
             sampled.append(([Double(index / 4 % width), Double(index / 4 / width)], [lab.L, lab.a, lab.b], alpha))
         }
-        guard let first = sampled.first?.at else { return nil }
+        guard let first = sampled.first?.at else {
+            return nil
+        }
         // Pixel centres across the box round the pixels kept, 0…1 each way.
         let low = sampled.reduce(first) { pointwiseMin($0, $1.at) }
         let span = sampled.reduce(first) { pointwiseMax($0, $1.at) } - low + 1
-        for k in sampled.indices { sampled[k].at = (sampled[k].at - low + 0.5) / span }
+        for k in sampled.indices {
+            sampled[k].at = (sampled[k].at - low + 0.5) / span
+        }
 
         let points = 5, sigma = 0.19
         let mesh: [SIMD3<Double>] = (0..<points * points).map { point in

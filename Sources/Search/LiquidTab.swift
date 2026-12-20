@@ -46,14 +46,18 @@ enum LiquidTab {
     /// Liquid Glass is the Mac's from macOS 26; before that the setting
     /// isn't offered.
     static var available: Bool {
-        if #available(macOS 26, *) { return true }
+        if #available(macOS 26, *) {
+            return true
+        }
         return false
     }
 
     /// A live pinned square stands on glass instead of its grey when the
     /// glass is on and Glass on pinned squares with it; in colour (Arc's
     /// look) it keeps its own ground and border.
-    static func glassOnPin(liquid: Bool, pins: Bool, colours: Bool) -> Bool { liquid && pins && !colours }
+    static func glassOnPin(liquid: Bool, pins: Bool, colours: Bool) -> Bool {
+        liquid && pins && !colours
+    }
 
     /// How far past the room the glass may reach where it spills (liveLens):
     /// more than its rim, less than the column's margin beside the rows (10)
@@ -63,8 +67,12 @@ enum LiquidTab {
     /// The edges the glass reaches past, from the ways it spills.
     static func reach(_ spills: Axis.Set) -> Edge.Set {
         var edges: Edge.Set = []
-        if spills.contains(.horizontal) { edges.formUnion(.horizontal) }
-        if spills.contains(.vertical) { edges.formUnion(.vertical) }
+        if spills.contains(.horizontal) {
+            edges.formUnion(.horizontal)
+        }
+        if spills.contains(.vertical) {
+            edges.formUnion(.vertical)
+        }
         return edges
     }
 }
@@ -146,9 +154,13 @@ final class LensMotion: NSObject {
     /// standing where it was while the rows scrolled under it (#1514).
     fileprivate weak var underlay: LensRoom? {
         didSet {
-            guard underlay !== oldValue else { return }
+            guard underlay !== oldValue else {
+                return
+            }
             stop()
-            if underlay != nil, !settled { start() }
+            if underlay != nil, !settled {
+                start()
+            }
         }
     }
 
@@ -158,7 +170,9 @@ final class LensMotion: NSObject {
     private var at = SIMD4<Double>.zero
     private var to = SIMD4<Double>.zero
     private var speed = SIMD4<Double>.zero
-    private var settled: Bool { at == to && speed == .zero }
+    private var settled: Bool {
+        at == to && speed == .zero
+    }
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
 
@@ -175,12 +189,16 @@ final class LensMotion: NSObject {
         let sameSpace = self.space == space
         self.tab = tab
         self.space = space
-        if link == nil, to == target, settled { return }
+        if link == nil, to == target, settled {
+            return
+        }
         to = target
         // A scroll or resize carries a resting pane with it. During a
         // glide it changes the destination without losing the velocity.
         if sameSpace, changedTab || link != nil, underlay != nil, !Motion.reduced {
-            if link == nil { start() }
+            if link == nil {
+                start()
+            }
         } else {
             settle()
         }
@@ -199,7 +217,9 @@ final class LensMotion: NSObject {
     }
 
     private func start() {
-        guard let view = underlay else { return }
+        guard let view = underlay else {
+            return
+        }
         last = 0
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -214,7 +234,9 @@ final class LensMotion: NSObject {
     }
 
     func advance(by dt: TimeInterval) {
-        guard link != nil else { return }
+        guard link != nil else {
+            return
+        }
         speed += (Self.pull * (to - at) - Self.damping * speed) * dt
         at += speed * dt
         for i in 0..<4 {
@@ -266,37 +288,59 @@ private final class LensRoom: NSView {
     weak var motion: LensMotion?
     var over = false
     var light = false {
-        didSet { if light != oldValue { tint() } }
+        didSet {
+            if light != oldValue {
+                tint()
+            }
+        }
     }
-    override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var isFlipped: Bool {
+        true
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
     private var pane: NSView?
     private var rim: CAShapeLayer?
     private let radius: CGFloat = 9
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        if let window { rim?.contentsScale = window.backingScaleFactor }
+        if let window {
+            rim?.contentsScale = window.backingScaleFactor
+        }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // A new room is made before the old one leaves. Only take the
         // clock on arrival, never on update or departure (#1514).
-        guard let motion else { return }
+        guard let motion else {
+            return
+        }
         guard window != nil else {
             // A view's display link stops ticking off screen but keeps
             // its target alive. Leave a successor's clock alone.
-            if motion.underlay === self { motion.underlay = nil }
-            if motion.overlay === self { motion.overlay = nil }
+            if motion.underlay === self {
+                motion.underlay = nil
+            }
+            if motion.overlay === self {
+                motion.overlay = nil
+            }
             return
         }
-        if over { motion.overlay = self } else { motion.underlay = self }
+        if over {
+            motion.overlay = self
+        } else {
+            motion.underlay = self
+        }
         motion.show()
     }
 
     private func tint() {
-        guard #available(macOS 26, *), let glass = pane as? NSGlassEffectView else { return }
+        guard #available(macOS 26, *), let glass = pane as? NSGlassEffectView else {
+            return
+        }
         glass.tintColor = light ? NSColor(white: 0, alpha: 0.07) : nil
         if light {
             // Above AppKit's material, at the window's scale: the same
@@ -317,18 +361,24 @@ private final class LensRoom: NSView {
     }
 
     private func outline(_ bounds: CGRect) {
-        guard let rim else { return }
+        guard let rim else {
+            return
+        }
         rim.frame = bounds
         rim.path = RoundedRectangle(cornerRadius: radius, style: .continuous)
             .inset(by: rim.lineWidth / 2).path(in: bounds).cgPath
     }
 
     func place(_ frame: CGRect, stretch: CGSize, opacity: CGFloat) {
-        guard #available(macOS 26, *) else { return }
+        guard #available(macOS 26, *) else {
+            return
+        }
         guard !frame.isEmpty, opacity > 0 else {
             // Keep the spare pane for the next glide, out of the view
             // hierarchy so it costs no backdrop or filter at rest.
-            if pane?.superview != nil { pane?.removeFromSuperview() }
+            if pane?.superview != nil {
+                pane?.removeFromSuperview()
+            }
             return
         }
         if pane == nil {
@@ -340,12 +390,16 @@ private final class LensRoom: NSView {
             pane = glass
             tint()
         }
-        guard let pane else { return }
+        guard let pane else {
+            return
+        }
         if pane.superview == nil {
             pane.frame = frame
             addSubview(pane)
         }
-        guard let layer = pane.layer else { return }
+        guard let layer = pane.layer else {
+            return
+        }
         // A new frame asks AppKit to lay the glass out again. Between
         // equal-sized tabs the whole glide fits in the same transform as
         // the stretch. Settle on the actual frame, also used when scrolling.
@@ -354,11 +408,17 @@ private final class LensRoom: NSView {
         let resting = stretch == CGSize(width: 1, height: 1)
         if resized || (resting && current.origin != frame.origin) {
             pane.frame = frame
-            if resized { outline(pane.bounds) }
+            if resized {
+                outline(pane.bounds)
+            }
         }
-        if layer.opacity != Swift.Float(opacity) { layer.opacity = Swift.Float(opacity) }
+        if layer.opacity != Swift.Float(opacity) {
+            layer.opacity = Swift.Float(opacity)
+        }
         if resting {
-            if !layer.affineTransform().isIdentity { layer.setAffineTransform(.identity) }
+            if !layer.affineTransform().isIdentity {
+                layer.setAffineTransform(.identity)
+            }
             return
         }
         let origin = resized ? frame.origin : current.origin

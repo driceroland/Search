@@ -19,9 +19,15 @@ final class SecureInputReleaseTests: XCTestCase {
         var fakeVisible = true
         var fakeMiniaturized = false
 
-        override var isVisible: Bool { fakeVisible }
-        override var isMiniaturized: Bool { fakeMiniaturized }
-        override var canBecomeKey: Bool { true }
+        override var isVisible: Bool {
+            fakeVisible
+        }
+        override var isMiniaturized: Bool {
+            fakeMiniaturized
+        }
+        override var canBecomeKey: Bool {
+            true
+        }
     }
 
     private func makeWindow() -> MockKeyWindow {

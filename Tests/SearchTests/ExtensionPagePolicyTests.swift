@@ -11,7 +11,9 @@ final class ExtensionPagePolicyTests: XCTestCase {
 
     private func held(_ csp: Any?, version: Int = 3) -> Any? {
         var manifest: [String: Any] = ["manifest_version": version]
-        if let csp { manifest["content_security_policy"] = csp }
+        if let csp {
+            manifest["content_security_policy"] = csp
+        }
         return ExtensionShims.holdingPagesPolicy(manifest)["content_security_policy"]
     }
 

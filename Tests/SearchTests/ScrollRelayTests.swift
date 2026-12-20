@@ -66,7 +66,9 @@ final class ScrollRelayTests: XCTestCase {
 
     private func waitFor(_ report: String, _ condition: () -> Bool) async throws {
         for _ in 0..<100 {
-            if condition() { return }
+            if condition() {
+                return
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("The page did not report \(report)")

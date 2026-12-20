@@ -412,7 +412,9 @@ final class ContactFillTests: XCTestCase {
             baseURL: URL(string: "https://shop.example.test:8443/checkout")
         )
         for _ in 0..<500 {
-            if (try? await call(tab.web, "return !!window.__officeForms")) as? Bool == true { break }
+            if (try? await call(tab.web, "return !!window.__officeForms")) as? Bool == true {
+                break
+            }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         _ = try await call(tab.web, "document.getElementById('a').focus(); return true;")
@@ -607,7 +609,9 @@ final class ContactFillTests: XCTestCase {
     private final class Heard: NSObject, WKScriptMessageHandler {
         var focus: [[String: Any]] = []
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any], body["kind"] as? String == "focus" else { return }
+            guard let body = message.body as? [String: Any], body["kind"] as? String == "focus" else {
+                return
+            }
             focus.append(body)
         }
     }
@@ -617,7 +621,9 @@ final class ContactFillTests: XCTestCase {
         private var done = false
 
         func wait() async throws {
-            if done { return }
+            if done {
+                return
+            }
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 

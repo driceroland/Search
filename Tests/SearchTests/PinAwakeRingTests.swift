@@ -19,11 +19,14 @@ final class PinAwakeRingTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restore?()
@@ -127,7 +130,9 @@ final class PinAwakeRingTests: XCTestCase {
         browser.select(pins[0])
 
         let red = icon(.red)
-        for tab in pins { tab.icon = red }
+        for tab in pins {
+            tab.icon = red
+        }
         _ = await IconBackdrop.border(of: red)
 
         let host = try show(Column(browser: browser, prefs: prefs), width: Metrics.side, height: 260, dark: false)
@@ -234,7 +239,9 @@ final class PinAwakeRingTests: XCTestCase {
         browser.select(pins[0])
 
         let red = icon(.red)
-        for tab in pins + [loose] { tab.icon = red }
+        for tab in pins + [loose] {
+            tab.icon = red
+        }
         _ = await IconBackdrop.border(of: red)
 
         let host = try show(Column(browser: browser, prefs: prefs), width: Metrics.side, height: 260, dark: false)
@@ -297,7 +304,9 @@ final class PinAwakeRingTests: XCTestCase {
     }
 
     private func close(_ host: NSView) {
-        guard let window = host.window else { return }
+        guard let window = host.window else {
+            return
+        }
         window.contentView = nil
         window.close()
         windows.removeAll { $0 === window }
@@ -317,13 +326,17 @@ final class PinAwakeRingTests: XCTestCase {
     }
 
     private func count(_ a: Picture, beyond b: Picture, where so: (NSColor) -> Bool) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return 0 }
+        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else {
+            return 0
+        }
         func at(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
             rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map(so) ?? false
         }
         var count = 0
         for y in 0..<a.rep.pixelsHigh {
-            for x in 0..<a.rep.pixelsWide where at(a.rep, x, y) && !at(b.rep, x, y) { count += 1 }
+            for x in 0..<a.rep.pixelsWide where at(a.rep, x, y) && !at(b.rep, x, y) {
+                count += 1
+            }
         }
         return count
     }

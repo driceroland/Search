@@ -15,8 +15,12 @@ struct DeveloperPerformanceBreadcrumbs: Equatable {
         crumbs = [DeveloperFlameWindow(full)]
     }
 
-    var full: DeveloperFlameWindow { crumbs[0] }
-    var current: DeveloperFlameWindow { crumbs[active] }
+    var full: DeveloperFlameWindow {
+        crumbs[0]
+    }
+    var current: DeveloperFlameWindow {
+        crumbs[active]
+    }
 
     /// A new recording: only its full range.
     mutating func reset(_ full: ClosedRange<Double>) {
@@ -28,11 +32,15 @@ struct DeveloperPerformanceBreadcrumbs: Equatable {
     /// for the full range, or for a range no narrower than its parent.
     mutating func push(_ window: DeveloperFlameWindow) {
         var parent = active
-        while parent > 0, !Self.contains(crumbs[parent], window) { parent -= 1 }
+        while parent > 0, !Self.contains(crumbs[parent], window) {
+            parent -= 1
+        }
         crumbs.removeSubrange((parent + 1)...)
         active = parent
         let around = crumbs[parent]
-        guard Self.contains(around, window), !Self.same(around, window) else { return }
+        guard Self.contains(around, window), !Self.same(around, window) else {
+            return
+        }
         crumbs.append(window)
         active = crumbs.count - 1
     }
@@ -41,14 +49,18 @@ struct DeveloperPerformanceBreadcrumbs: Equatable {
     /// another range is zoomed into.
     @discardableResult
     mutating func select(_ index: Int) -> DeveloperFlameWindow {
-        guard crumbs.indices.contains(index) else { return current }
+        guard crumbs.indices.contains(index) else {
+            return current
+        }
         active = index
         return crumbs[index]
     }
 
     /// "Full range (1.2 s)" for the first, the span for the others.
     func label(_ index: Int) -> String {
-        guard crumbs.indices.contains(index) else { return "" }
+        guard crumbs.indices.contains(index) else {
+            return ""
+        }
         let span = DeveloperPerformanceRuler.label(crumbs[index].upper - crumbs[index].lower)
         return index == 0 ? "Full range (\(span))" : span
     }

@@ -195,21 +195,31 @@ final class AgentControlTests: XCTestCase {
             ["text": "Hello", "role": "button", "name": "Send"],
             own: true
         )
-        else { return XCTFail("text, role and name, on its own tab") }
+        else {
+            return XCTFail("text, role and name, on its own tab")
+        }
         XCTAssertEqual(own.page.count, 3)
         for key in ["text", "role", "name"] {
             guard case .failure = AgentRules.condition([key: "x"], own: false)
-            else { return XCTFail("\(key) on your tab") }
+            else {
+                return XCTFail("\(key) on your tab")
+            }
         }
         guard case .success(let yours) = AgentRules.condition(["url": "/done", "title": "done"], own: false)
-        else { return XCTFail("url and title on your tab") }
+        else {
+            return XCTFail("url and title on your tab")
+        }
         XCTAssertTrue(yours.page.isEmpty)
         XCTAssertTrue(yours.met(page: true, url: "https://a.test/done?pw=hunter2", title: "done"))
         // The address's secret is never something to wait on.
-        guard case .success(let probing) = AgentRules.condition(["url": "pw=h"], own: false) else { return XCTFail() }
+        guard case .success(let probing) = AgentRules.condition(["url": "pw=h"], own: false) else {
+            return XCTFail()
+        }
         XCTAssertFalse(probing.met(page: true, url: "https://a.test/done?pw=hunter2", title: ""))
         guard case .success(let gone) = AgentRules.condition(["title": "Loading", "gone": true], own: false)
-        else { return XCTFail() }
+        else {
+            return XCTFail()
+        }
         XCTAssertTrue(gone.met(page: true, url: "", title: "Done"))
     }
 
@@ -277,7 +287,9 @@ final class AgentControlTests: XCTestCase {
             )
         }
         let middle = button.convert(NSPoint(x: 40, y: 15), to: nil)
-        func click(_ event: NSEvent?) -> Bool { AgentRules.isClick(event, on: button, in: here, after: asked + 0.5) }
+        func click(_ event: NSEvent?) -> Bool {
+            AgentRules.isClick(event, on: button, in: here, after: asked + 0.5)
+        }
         XCTAssertFalse(click(nil), "Accessibility's press has no event")
         XCTAssertTrue(click(mouse(.leftMouseUp, at: middle, in: here, at: asked + 1)))
         XCTAssertTrue(click(mouse(.leftMouseDown, at: middle, in: here, at: asked + 1)))
@@ -336,11 +348,15 @@ final class AgentControlTests: XCTestCase {
 
     func testPace() {
         var pace = AgentPace()
-        for n in 0..<8 { XCTAssertEqual(pace.delay(at: 100), 0, "burst \(n)") }
+        for n in 0..<8 {
+            XCTAssertEqual(pace.delay(at: 100), 0, "burst \(n)")
+        }
         XCTAssertEqual(pace.delay(at: 100), 0.2, accuracy: 0.001)
         // Run as told: a second later, five more are free.
         var later = AgentPace()
-        for _ in 0..<9 { _ = later.delay(at: 0) }
+        for _ in 0..<9 {
+            _ = later.delay(at: 0)
+        }
         XCTAssertEqual(later.delay(at: 1.2), 0, accuracy: 0.001)
     }
 
@@ -471,7 +487,9 @@ final class AgentControlTests: XCTestCase {
         defer { web.removeFromSuperview() }
         let read = try await run(web, PageScripts.read(key: "__test", snap: 1, most: 50, longest: 100, text: false))
         let nodes = read["nodes"] as? [[String: Any]] ?? []
-        func at(_ name: String) -> Int { nodes.firstIndex { ($0["name"] as? String ?? "").hasPrefix(name) } ?? -1 }
+        func at(_ name: String) -> Int {
+            nodes.firstIndex { ($0["name"] as? String ?? "").hasPrefix(name) } ?? -1
+        }
         let chose = try await run(
             web,
             PageScripts.touch(key: "__test", snap: 1, index: at("Country"), how: "set", text: "japan", replace: true)
@@ -602,7 +620,9 @@ final class AgentControlTests: XCTestCase {
         <input id=c2 maxlength=1 inputmode=numeric><input id=c3 maxlength=1 inputmode=numeric></div>
         <label>Later <input id=later type=password></label>
         """, baseURL: URL(string: "https://agent-fill.invalid/"))
-        for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<100 where web.isLoading || web.url == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         try await Task.sleep(nanoseconds: 300_000_000)
         let filled = try await web.evaluateJavaScript("""
         var ok = window.__officeForms.fill('ada@example.test', 'filled-pw-1');
@@ -657,7 +677,9 @@ final class AgentControlTests: XCTestCase {
         <p id=one><label>Code <input id=otp name=otp value="551177"></label></p>
         <div id=later></div>
         """, baseURL: URL(string: "https://agent-swap.invalid/"))
-        for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<100 where web.isLoading || web.url == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         try await Task.sleep(nanoseconds: 300_000_000)
         let watching = try await web.evaluateJavaScript(
             "typeof globalThis.__searchWatchSwaps",
@@ -772,7 +794,9 @@ final class AgentControlTests: XCTestCase {
         <span id=swap><input id=pw type=password></span>
         <div id=row><input maxlength=1><input maxlength=1><input maxlength=1><input maxlength=1></div>
         """, baseURL: URL(string: "https://agent-own.invalid/"))
-        for _ in 0..<100 where web.isLoading || web.url == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<100 where web.isLoading || web.url == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
         try await Task.sleep(nanoseconds: 300_000_000)
         _ = try await web.evaluateJavaScript("""
         var inner = document.getElementById('host').shadowRoot.getElementById('inner');

@@ -71,11 +71,15 @@ final class PinlessWindowTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer {
             browser.pinless = false
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         for number in 1...3 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(number)")!, title: "Tab \(number)")
         }
         let tabs = browser.tabs

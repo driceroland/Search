@@ -30,20 +30,27 @@ struct DeveloperApplicationTree: Equatable {
         var found: [String] = []
         func add(_ origin: String) {
             let trimmed = origin.hasSuffix("/") ? String(origin.dropLast()) : origin
-            guard
-                let url = URL(string: trimmed),
-                let scheme = url.scheme?.lowercased(),
-                scheme == "http" || scheme == "https",
-                url.host()?.isEmpty == false,
-                !found.contains(trimmed) else { return }
+            guard let url = URL(string: trimmed),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  url.host()?.isEmpty == false,
+                  !found.contains(trimmed) else {
+                return
+            }
             found.append(trimmed)
         }
         func walk(_ node: DeveloperFrameNode) {
             add(node.origin)
-            for child in node.children { walk(child) }
+            for child in node.children {
+                walk(child)
+            }
         }
-        if let main { add(main) }
-        if let frame { walk(frame) }
+        if let main {
+            add(main)
+        }
+        if let frame {
+            walk(frame)
+        }
         return found
     }
 
@@ -51,11 +58,19 @@ struct DeveloperApplicationTree: Equatable {
     static func address(of origin: String, in frame: DeveloperFrameNode?) -> URL? {
         func find(_ node: DeveloperFrameNode) -> DeveloperFrameNode? {
             let own = node.origin.hasSuffix("/") ? String(node.origin.dropLast()) : node.origin
-            if own == origin, let url = URL(string: node.url), url.scheme?.hasPrefix("http") == true { return node }
-            for child in node.children { if let found = find(child) { return found } }
+            if own == origin, let url = URL(string: node.url), url.scheme?.hasPrefix("http") == true {
+                return node
+            }
+            for child in node.children {
+                if let found = find(child) {
+                    return found
+                }
+            }
             return nil
         }
-        if let frame, let node = find(frame), let url = URL(string: node.url) { return url }
+        if let frame, let node = find(frame), let url = URL(string: node.url) {
+            return url
+        }
         return nil
     }
 }
@@ -69,7 +84,9 @@ struct DeveloperFrameNode: Equatable, Identifiable {
         let mimeType: String
 
         var name: String {
-            guard let address = URL(string: url) else { return url }
+            guard let address = URL(string: url) else {
+                return url
+            }
             return address.lastPathComponent.isEmpty || address.lastPathComponent == "/"
                 ? address.host() ?? url : address.lastPathComponent
         }
@@ -86,7 +103,9 @@ struct DeveloperFrameNode: Equatable, Identifiable {
     var resources: [Resource]
     var children: [DeveloperFrameNode]
 
-    var title: String { depth == 0 ? "top" : (name ?? URL(string: url)?.host() ?? "iframe") }
+    var title: String {
+        depth == 0 ? "top" : (name ?? URL(string: url)?.host() ?? "iframe")
+    }
 
     /// `tree` is a `FrameResourceTree`. `topSecure` is what the top
     /// document says of itself, when it was asked.
@@ -96,16 +115,19 @@ struct DeveloperFrameNode: Equatable, Identifiable {
         parentSecure: Bool = true,
         topSecure: Bool? = nil
     ) -> DeveloperFrameNode? {
-        guard
-            let frame = tree["frame"] as? [String: Any],
-            let id = frame["id"] as? String,
-            depth < 32 else { return nil }
+        guard let frame = tree["frame"] as? [String: Any],
+              let id = frame["id"] as? String,
+              depth < 32 else {
+            return nil
+        }
         let url = frame["url"] as? String ?? ""
         let origin = frame["securityOrigin"] as? String ?? ""
         let own = DeveloperApplication.potentiallyTrustworthy(origin)
         let secure = depth == 0 ? (topSecure ?? own) : parentSecure && own
         let resources = (tree["resources"] as? [[String: Any]] ?? []).prefix(500).compactMap { item -> Resource? in
-            guard let url = item["url"] as? String else { return nil }
+            guard let url = item["url"] as? String else {
+                return nil
+            }
             return Resource(
                 url: url,
                 type: item["type"] as? String ?? "Other",
@@ -129,8 +151,14 @@ struct DeveloperFrameNode: Equatable, Identifiable {
     }
 
     func find(_ id: String) -> DeveloperFrameNode? {
-        if self.id == id { return self }
-        for child in children { if let found = child.find(id) { return found } }
+        if self.id == id {
+            return self
+        }
+        for child in children {
+            if let found = child.find(id) {
+                return found
+            }
+        }
         return nil
     }
 
@@ -149,23 +177,34 @@ struct DeveloperFrameNode: Equatable, Identifiable {
 
     static func folder(for type: String) -> String {
         switch type {
-        case "Document": "Documents"
-        case "StyleSheet": "Stylesheets"
-        case "Script": "Scripts"
-        case "Image": "Images"
-        case "Font": "Fonts"
-        case "XHR", "Fetch": "Fetch and XHR"
-        default: "Other"
+        case "Document":
+            "Documents"
+        case "StyleSheet":
+            "Stylesheets"
+        case "Script":
+            "Scripts"
+        case "Image":
+            "Images"
+        case "Font":
+            "Fonts"
+        case "XHR", "Fetch":
+            "Fetch and XHR"
+        default:
+            "Other"
         }
     }
 
     /// The frame view's Document and Security sections, as label and value rows.
     func properties(crossOriginIsolated: Bool) -> [[String]] {
         var rows = [["URL", String(url.prefix(4096))], ["Origin", origin]]
-        if let name { rows.append(["Name", name]) }
+        if let name {
+            rows.append(["Name", name])
+        }
         rows.append(["MIME type", mimeType.isEmpty ? "—" : mimeType])
         rows.append(["Secure context", secure ? "Yes" : "No"])
-        if depth == 0 { rows.append(["Cross-origin isolated", crossOriginIsolated ? "Yes" : "No"]) }
+        if depth == 0 {
+            rows.append(["Cross-origin isolated", crossOriginIsolated ? "Yes" : "No"])
+        }
         rows.append(["Child frames", String(children.count)])
         rows.append(["Resources", String(resources.count)])
         return rows
@@ -229,7 +268,9 @@ struct DeveloperApplicationSidebar: View {
                         target: .init(section: .frames)
                     )
                 }
-                if !workers.isEmpty { workerRows }
+                if !workers.isEmpty {
+                    workerRows
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(DeveloperToolsStyle.controlSpacing)
@@ -325,8 +366,9 @@ struct DeveloperApplicationSidebar: View {
                                 icon: "tablecells",
                                 target: .init(section: .indexedDB, database: database.name, store: store.name),
                                 expandable: !store.indexes.isEmpty,
-                                selectedWhen: { $0.section == .indexedDB && $0.database == database.name
-                                    && $0.store == store.name && $0.index == nil
+                                selectedWhen: {
+                                    $0.section == .indexedDB && $0.database == database.name
+                                        && $0.store == store.name && $0.index == nil
                                 }
                             )
                             if expanded.contains(storeKey) {
@@ -342,8 +384,9 @@ struct DeveloperApplicationSidebar: View {
                                             store: store.name,
                                             index: index
                                         ),
-                                        selectedWhen: { $0.section == .indexedDB && $0.database == database.name
-                                            && $0.store == store.name && $0.index == index
+                                        selectedWhen: {
+                                            $0.section == .indexedDB && $0.database == database.name
+                                                && $0.store == store.name && $0.index == index
                                         }
                                     )
                                 }
@@ -443,8 +486,9 @@ struct DeveloperApplicationSidebar: View {
                                 label: resource.name,
                                 icon: "doc",
                                 target: .init(section: .frames, frame: frame.id, resource: resource.url),
-                                selectedWhen: { $0.section == .frames && $0.frame == frame.id
-                                    && $0.resource == resource.url
+                                selectedWhen: {
+                                    $0.section == .frames && $0.frame == frame.id
+                                        && $0.resource == resource.url
                                 }
                             )
                             .help(resource.url)
@@ -491,10 +535,16 @@ struct DeveloperApplicationSidebar: View {
         .contentShape(Rectangle())
         // A click chooses at once; a double-click also opens or closes it.
         .simultaneousGesture(TapGesture().onEnded {
-            if let target { choose(target) } else { toggle(key) }
+            if let target {
+                choose(target)
+            } else {
+                toggle(key)
+            }
         })
         .simultaneousGesture(TapGesture(count: 2).onEnded {
-            if expandable, target != nil { toggle(key) }
+            if expandable, target != nil {
+                toggle(key)
+            }
         })
         return rowAccessibility(
             content,
@@ -545,12 +595,24 @@ struct DeveloperApplicationSidebar: View {
             // opens or closes, as a second click would. VoiceOver also gets
             // Expand / Collapse by name.
             .accessibilityAction {
-                if let target, !(selected && expandable) { choose(target) } else { toggle(key) }
+                if let target, !(selected && expandable) {
+                    choose(target)
+                } else {
+                    toggle(key)
+                }
             }
-            .accessibilityAction(named: action) { if expandable { toggle(key) } }
+            .accessibilityAction(named: action) {
+                if expandable {
+                    toggle(key)
+                }
+            }
     }
 
     private func toggle(_ key: String) {
-        if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) }
+        if expanded.contains(key) {
+            expanded.remove(key)
+        } else {
+            expanded.insert(key)
+        }
     }
 }

@@ -153,12 +153,17 @@ struct ThemesPage: View {
     private func choose(_ next: HomeTheme.Family) {
         family = next
         switch next {
-        case .off: prefs.homeTheme = .off
+        case .off:
+            prefs.homeTheme = .off
         case .image:
             // On the wall only once there is a picture to put there.
-            if HomeBackground.load(prefs.homeThemeImage) != nil { prefs.homeTheme = .custom }
+            if HomeBackground.load(prefs.homeThemeImage) != nil {
+                prefs.homeTheme = .custom
+            }
         default:
-            if prefs.homeTheme.family != next { prefs.homeTheme = next.first }
+            if prefs.homeTheme.family != next {
+                prefs.homeTheme = next.first
+            }
         }
     }
 
@@ -224,7 +229,8 @@ struct ThemesPage: View {
             }
             ColorPicker("Colour", selection: Binding(
                 get: { Color(hex: prefs.homeTuning.solid) },
-                set: { prefs.homeTuning.solid = $0.hex
+                set: {
+                    prefs.homeTuning.solid = $0.hex
                     prefs.homeTheme = .solid
                 }
             ), supportsOpacity: false)
@@ -249,13 +255,15 @@ struct ThemesPage: View {
             HStack(spacing: 16) {
                 ColorPicker("From", selection: Binding(
                     get: { Color(hex: prefs.homeTuning.gradientA) },
-                    set: { prefs.homeTuning.gradientA = $0.hex
+                    set: {
+                        prefs.homeTuning.gradientA = $0.hex
                         prefs.homeTheme = .gradient
                     }
                 ), supportsOpacity: false)
                 ColorPicker("To", selection: Binding(
                     get: { Color(hex: prefs.homeTuning.gradientB) },
-                    set: { prefs.homeTuning.gradientB = $0.hex
+                    set: {
+                        prefs.homeTuning.gradientB = $0.hex
                         prefs.homeTheme = .gradient
                     }
                 ), supportsOpacity: false)
@@ -287,17 +295,23 @@ struct ThemesPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Pill("Choose Image…") {
                     // Cancelled, or not copied: what was there stays.
-                    guard let kept = HomeTheme.choose() else { return }
+                    guard let kept = HomeTheme.choose() else {
+                        return
+                    }
                     let old = prefs.homeThemeImage
                     prefs.homeThemeImage = kept
-                    if old != kept { HomeTheme.forget(old) }
+                    if old != kept {
+                        HomeTheme.forget(old)
+                    }
                     prefs.homeTheme = .custom
                 }
                 if prefs.homeThemeImage != nil {
                     Pill("Remove") {
                         HomeTheme.forget(prefs.homeThemeImage)
                         prefs.homeThemeImage = nil
-                        if prefs.homeTheme == .custom { prefs.homeTheme = .off }
+                        if prefs.homeTheme == .custom {
+                            prefs.homeTheme = .off
+                        }
                     }
                 }
                 Text("A copy is kept inside Search.")

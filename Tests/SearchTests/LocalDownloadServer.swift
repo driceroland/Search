@@ -29,7 +29,9 @@ final class LocalDownloadServer {
         })
 
         let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard server >= 0 else { throw Self.socketError("socket") }
+        guard server >= 0 else {
+            throw Self.socketError("socket")
+        }
         socket = server
 
         var reuse: Int32 = 1
@@ -72,7 +74,9 @@ final class LocalDownloadServer {
 
     deinit { stop() }
 
-    var baseURL: URL { URL(string: "http://127.0.0.1:\(port)")! }
+    var baseURL: URL {
+        URL(string: "http://127.0.0.1:\(port)")!
+    }
 
     func url(_ path: String) -> URL {
         baseURL.appendingPathComponent(String(path.drop(while: { $0 == "/" })))
@@ -102,14 +106,18 @@ final class LocalDownloadServer {
         return completedPaths.filter { $0 == path }.count
     }
 
-    func expectedBytes() -> Data { payload }
+    func expectedBytes() -> Data {
+        payload
+    }
 
     func stop() {
         requestsLock.lock()
         let shouldStop = !stopped
         stopped = true
         requestsLock.unlock()
-        guard shouldStop else { return }
+        guard shouldStop else {
+            return
+        }
         cancelTransferGate.signal()
         source.cancel()
         shutdown(socket, SHUT_RDWR)
@@ -118,7 +126,9 @@ final class LocalDownloadServer {
 
     private func acceptOne() {
         let client = Darwin.accept(socket, nil, nil)
-        guard client >= 0 else { return }
+        guard client >= 0 else {
+            return
+        }
         var noSignal: Int32 = 1
         _ = withUnsafePointer(to: &noSignal) {
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, $0, socklen_t(MemoryLayout<Int32>.size))
@@ -135,7 +145,9 @@ final class LocalDownloadServer {
 
     private func serve(_ client: Int32) {
         defer { Darwin.close(client) }
-        guard let request = readRequest(client) else { return }
+        guard let request = readRequest(client) else {
+            return
+        }
         requestsLock.lock()
         requests.append(request)
         let attempt = requests.filter { $0.path == request.path }.count
@@ -173,7 +185,9 @@ final class LocalDownloadServer {
             + extraRange
             + "Content-Length: \(remaining)\r\n"
             + "Connection: close\r\n\r\n"
-        guard sendAll(client, Data(headers.utf8)) else { return }
+        guard sendAll(client, Data(headers.utf8)) else {
+            return
+        }
 
         let length = shouldTruncate ? min(128 * 1024, remaining) : remaining
         let chunkSize = 16 * 1024
@@ -181,7 +195,9 @@ final class LocalDownloadServer {
         let end = lower + length
         while offset < end {
             let next = min(offset + chunkSize, end)
-            guard sendAll(client, payload.subdata(in: offset..<next)) else { return }
+            guard sendAll(client, payload.subdata(in: offset..<next)) else {
+                return
+            }
             offset = next
             // Cancellation cases require a live partial transfer. A clean CI
             // WebKit process can publish its first progress after the original
@@ -206,10 +222,14 @@ final class LocalDownloadServer {
         let terminator = Data("\r\n\r\n".utf8)
         while data.count < 64 * 1024, data.range(of: terminator) == nil {
             let count = recv(client, &buffer, buffer.count, 0)
-            guard count > 0 else { return nil }
+            guard count > 0 else {
+                return nil
+            }
             data.append(contentsOf: buffer.prefix(count))
         }
-        guard let header = String(data: data, encoding: .utf8) else { return nil }
+        guard let header = String(data: data, encoding: .utf8) else {
+            return nil
+        }
         let lines = header.components(separatedBy: "\r\n")
         guard let first = lines.first, let requestTarget = first.split(separator: " ").dropFirst().first else {
             return nil
@@ -221,8 +241,12 @@ final class LocalDownloadServer {
             let fields = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
             if fields.count == 2 {
                 let key = fields[0].lowercased()
-                if key == "range" { range = fields[1].trimmingCharacters(in: .whitespaces) }
-                if key == "cookie" { cookie = fields[1].trimmingCharacters(in: .whitespaces) }
+                if key == "range" {
+                    range = fields[1].trimmingCharacters(in: .whitespaces)
+                }
+                if key == "cookie" {
+                    cookie = fields[1].trimmingCharacters(in: .whitespaces)
+                }
             }
         }
         return Request(path: path, range: range, cookie: cookie)
@@ -230,11 +254,15 @@ final class LocalDownloadServer {
 
     private func sendAll(_ client: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return true }
+            guard let base = raw.baseAddress else {
+                return true
+            }
             var sent = 0
             while sent < raw.count {
                 let count = send(client, base.advanced(by: sent), raw.count - sent, 0)
-                guard count > 0 else { return false }
+                guard count > 0 else {
+                    return false
+                }
                 sent += count
             }
             return true
@@ -242,11 +270,12 @@ final class LocalDownloadServer {
     }
 
     private static func rangeStart(_ header: String?) -> Int {
-        guard
-            let header,
-            let dash = header.firstIndex(of: "-"),
-            let equals = header.firstIndex(of: "="),
-            equals < dash else { return 0 }
+        guard let header,
+              let dash = header.firstIndex(of: "-"),
+              let equals = header.firstIndex(of: "="),
+              equals < dash else {
+            return 0
+        }
         return Int(header[header.index(after: equals)..<dash]) ?? 0
     }
 

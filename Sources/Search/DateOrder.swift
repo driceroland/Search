@@ -16,6 +16,10 @@ import Foundation
 // build importing Foundation's again shows up as
 // `dyld_info -fixups .build/release/Search | grep 'DateV2[lg]e'`.
 extension Date {
-    @inline(__always) static func <= (lhs: Date, rhs: Date) -> Bool { !(rhs < lhs) }
-    @inline(__always) static func >= (lhs: Date, rhs: Date) -> Bool { !(lhs < rhs) }
+    @inline(__always) static func <= (lhs: Date, rhs: Date) -> Bool {
+        !(rhs < lhs)
+    }
+    @inline(__always) static func >= (lhs: Date, rhs: Date) -> Bool {
+        !(lhs < rhs)
+    }
 }

@@ -41,7 +41,9 @@ struct DeveloperAriaElement: Equatable {
 
     init(raw: [String: Any]) {
         let pairs = (raw["attributes"] as? [[String]] ?? []).compactMap { pair -> (name: String, value: String)? in
-            guard let name = pair.first else { return nil }
+            guard let name = pair.first else {
+                return nil
+            }
             return (name.lowercased(), pair.count > 1 ? pair[1] : "")
         }
         self.init(
@@ -113,7 +115,9 @@ extension DeveloperIssueRules {
 
     /// A header's value without report-to parameters ("same-origin; report-to=x").
     static func policyValue(_ header: String?) -> String? {
-        guard let header else { return nil }
+        guard let header else {
+            return nil
+        }
         let value = header.split(separator: ";").first.map(String.init) ?? header
         return value.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\"")))
             .lowercased()
@@ -128,7 +132,9 @@ extension DeveloperIssueRules {
         responses: [DeveloperIsolationResponse],
         crossOriginIsolated: Bool?
     ) -> [DeveloperIssue] {
-        guard let document else { return [] }
+        guard let document else {
+            return []
+        }
         var issues: [DeveloperIssue] = []
         let coop = policyValue(document.coop)
         let coep = policyValue(document.coep)
@@ -165,18 +171,23 @@ extension DeveloperIssueRules {
                 resources: [request(document, missing)]
             ))
         }
-        guard coep == "require-corp", let page = URL(string: document.url) else { return issues }
+        guard coep == "require-corp", let page = URL(string: document.url) else {
+            return issues
+        }
         for response in responses where response.requestID != document.requestID {
-            guard
-                let address = URL(string: response.url),
-                let scheme = address.scheme?.lowercased(),
-                scheme == "http" || scheme == "https",
-                !sameOrigin(page, address),
-                response.allowOrigin == nil else { continue }
+            guard let address = URL(string: response.url),
+                  let scheme = address.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  !sameOrigin(page, address),
+                  response.allowOrigin == nil else {
+                continue
+            }
             if let corp = policyValue(response.corp), !corp.isEmpty {
                 // same-site is enough when the sites match; same-origin never is here.
                 let allowed = corp == "cross-origin" || corp == "same-site" && sameSite(page, address)
-                if allowed { continue }
+                if allowed {
+                    continue
+                }
                 issues.append(DeveloperIssue(
                     code: .coepCorpMissing,
                     key: "isolation|corp|" + response.url,
@@ -204,7 +215,9 @@ extension DeveloperIssueRules {
     }
 
     private static func sameSite(_ left: URL, _ right: URL) -> Bool {
-        guard let first = left.host()?.lowercased(), let second = right.host()?.lowercased() else { return false }
+        guard let first = left.host()?.lowercased(), let second = right.host()?.lowercased() else {
+            return false
+        }
         return left.scheme?.lowercased() == right.scheme?.lowercased() && site(of: first) == site(of: second)
     }
 
@@ -219,7 +232,9 @@ extension DeveloperIssueRules {
     static func isolation(_ message: DeveloperIssueMessage) -> DeveloperIssue? {
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let source = message.url.flatMap { url -> DeveloperAffectedResource? in
-            guard !url.isEmpty, let line = message.line, line > 0 else { return nil }
+            guard !url.isEmpty, let line = message.line, line > 0 else {
+                return nil
+            }
             return DeveloperAffectedResource(
                 kind: .source,
                 label: ConsoleFormat.location(url, line: line),
@@ -238,7 +253,9 @@ extension DeveloperIssueRules {
             return DeveloperIssue(code: .sharedArrayBuffer, key: "sab|" + place, resources: resources)
         }
         guard text.contains("Cross-Origin-Embedder-Policy") || text.contains("Cross-Origin-Resource-Policy")
-        else { return nil }
+        else {
+            return nil
+        }
         let url = first(#"(?:load(?: to)?|display) ['"]?((?:https?):[^\s'"]+)"#, in: text).map(trimmedURL)
         var resources: [DeveloperAffectedResource] = []
         if let url {
@@ -250,7 +267,9 @@ extension DeveloperIssueRules {
                 detail: "Blocked"
             ))
         }
-        if let source { resources.append(source) }
+        if let source {
+            resources.append(source)
+        }
         return DeveloperIssue(code: .coepCorpMissing, key: "isolation|corp|" + (url ?? text), resources: resources)
     }
 
@@ -533,9 +552,10 @@ extension DeveloperIssueRules {
                 if ariaReferences.contains(name), !(element.formField && name == "aria-labelledby") {
                     let missing = value.split(whereSeparator: \.isWhitespace).map(String.init)
                         .filter { !snapshot.ids.contains($0) }
-                    if
-                        !missing
-                            .isEmpty { add(.ariaMissingReference, name + "=" + missing.joined(separator: " "), name) }
+                    if !missing
+                        .isEmpty {
+                        add(.ariaMissingReference, name + "=" + missing.joined(separator: " "), name)
+                    }
                 }
                 if name == "aria-hidden", value.lowercased() == "true", element.focusable || element.containsFocusable {
                     add(

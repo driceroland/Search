@@ -47,7 +47,9 @@ enum DeveloperHeaderOverrides {
     /// `{applyTo, headers: [{name, value}]}`.
     static func parse(_ text: String) throws -> [Rule] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return [] }
+        if trimmed.isEmpty {
+            return []
+        }
         let json: Any
         do {
             json = try JSONSerialization.jsonObject(with: Data(trimmed.utf8), options: [.fragmentsAllowed])
@@ -58,26 +60,27 @@ enum DeveloperHeaderOverrides {
             throw ParseError(errorDescription: "A .headers file holds an array of {applyTo, headers} rules.")
         }
         return try list.map { item in
-            guard
-                let rule = item as? [String: Any],
-                let applyTo = rule["applyTo"] as? String,
-                let headers = rule["headers"] as? [Any]
+            guard let rule = item as? [String: Any],
+                  let applyTo = rule["applyTo"] as? String,
+                  let headers = rule["headers"] as? [Any]
             else {
                 throw ParseError(errorDescription: "Each rule needs an “applyTo” string and a “headers” array.")
             }
             return Rule(applyTo: applyTo, headers: try headers.map { header in
-                guard
-                    let header = header as? [String: Any],
-                    let name = header["name"] as? String,
-                    !name.trimmingCharacters(in: .whitespaces).isEmpty
+                guard let header = header as? [String: Any],
+                      let name = header["name"] as? String,
+                      !name.trimmingCharacters(in: .whitespaces).isEmpty
                 else {
                     throw ParseError(errorDescription: "Each header needs a “name” and a “value”.")
                 }
                 let value: String
                 switch header["value"] {
-                case let text as String: value = text
-                case let number as NSNumber: value = number.stringValue
-                default: throw ParseError(errorDescription: "Each header needs a “name” and a “value”.")
+                case let text as String:
+                    value = text
+                case let number as NSNumber:
+                    value = number.stringValue
+                default:
+                    throw ParseError(errorDescription: "Each header needs a “name” and a “value”.")
                 }
                 return Header(name: name, value: value)
             })
@@ -92,7 +95,9 @@ enum DeveloperHeaderOverrides {
             let array = String(decoding: data, as: UTF8.self)
             return String(array.dropFirst().dropLast())
         }
-        if rules.isEmpty { return "[]\n" }
+        if rules.isEmpty {
+            return "[]\n"
+        }
         let items = rules.map { rule in
             let headers = rule.headers
                 .map { "      {\n        \"name\": \(quote($0.name)),\n        \"value\": \(quote($0.value))\n      }" }
@@ -107,17 +112,22 @@ enum DeveloperHeaderOverrides {
     /// What rules match: an http(s) address as host/path, a folder's own
     /// page as `index.html` (as Local Overrides keeps it), and its query.
     static func target(for url: String) -> (path: String, query: String?)? {
-        guard
-            let address = URLComponents(string: url),
-            let scheme = address.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            var host = address.host?.lowercased(),
-            !host.isEmpty
-        else { return nil }
-        if let port = address.port { host += ":\(port)" }
+        guard let address = URLComponents(string: url),
+              let scheme = address.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              var host = address.host?.lowercased(),
+              !host.isEmpty
+        else {
+            return nil
+        }
+        if let port = address.port {
+            host += ":\(port)"
+        }
         var path = address.percentEncodedPath
         path = path.removingPercentEncoding ?? path
-        if path.isEmpty || path.hasSuffix("/") { path += path.isEmpty ? "/index.html" : "index.html" }
+        if path.isEmpty || path.hasSuffix("/") {
+            path += path.isEmpty ? "/index.html" : "index.html"
+        }
         let query = address.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 }
         return (host + path, query)
     }
@@ -134,24 +144,34 @@ enum DeveloperHeaderOverrides {
     private static func escape(_ text: String) -> String {
         var out = ""
         for character in text {
-            if "\\^$.|?*+()[]{}/".contains(character) { out.append("\\") }
+            if "\\^$.|?*+()[]{}/".contains(character) {
+                out.append("\\")
+            }
             out.append(character)
         }
         return out
     }
 
     static func matches(_ url: String, directory: String, applyTo: String) -> Bool {
-        guard let target = target(for: url) else { return false }
+        guard let target = target(for: url) else {
+            return false
+        }
         return matches(target, pattern: pattern(directory: directory, applyTo: applyTo))
     }
 
     private static func matches(_ target: (path: String, query: String?), pattern: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else {
+            return false
+        }
         let test = { (text: String) in
             regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
         }
-        if test(target.path) { return true }
-        if let query = target.query { return test(target.path + "?" + query) }
+        if test(target.path) {
+            return true
+        }
+        if let query = target.query {
+            return test(target.path + "?" + query)
+        }
         return false
     }
 
@@ -161,7 +181,9 @@ enum DeveloperHeaderOverrides {
         files.enumerated().sorted { a, b in
             let depthA = a.element.directory.split(separator: "/").count
             let depthB = b.element.directory.split(separator: "/").count
-            if depthA != depthB { return depthA < depthB }
+            if depthA != depthB {
+                return depthA < depthB
+            }
             return a.offset < b.offset
         }.map(\.element)
     }
@@ -169,17 +191,21 @@ enum DeveloperHeaderOverrides {
     /// Every rule as the bridge takes it, in the order they apply.
     static func compiled(_ files: [File]) -> [(pattern: String, headers: [Header])] {
         ordered(files).flatMap { file in
-            file.rules.filter { !$0.headers.isEmpty }.map { (
-                pattern(directory: file.directory, applyTo: $0.applyTo),
-                $0.headers
-            ) }
+            file.rules.filter { !$0.headers.isEmpty }.map {
+                (
+                    pattern(directory: file.directory, applyTo: $0.applyTo),
+                    $0.headers
+                )
+            }
         }
     }
 
     /// The headers every matching rule sets for an address, later rules
     /// over earlier ones. Empty when none matches.
     static func overrides(for url: String, in files: [File]) -> [Header] {
-        guard let target = target(for: url) else { return [] }
+        guard let target = target(for: url) else {
+            return []
+        }
         return overrides(for: target, in: files)
     }
 
@@ -211,7 +237,9 @@ enum DeveloperHeaderOverrides {
         var order: [String] = []
         for header in overrides where !isSetCookie(header) {
             let key = header.name.lowercased()
-            if replacements[key] == nil { order.append(key) }
+            if replacements[key] == nil {
+                order.append(key)
+            }
             replacements[key, default: []].append(header)
         }
         var result: [Header] = []
@@ -219,12 +247,16 @@ enum DeveloperHeaderOverrides {
         for header in base where !isSetCookie(header) {
             let key = header.name.lowercased()
             if let replacement = replacements[key] {
-                if placed.insert(key).inserted { result += replacement }
+                if placed.insert(key).inserted {
+                    result += replacement
+                }
             } else {
                 result.append(header)
             }
         }
-        for key in order where !placed.contains(key) { result += replacements[key] ?? [] }
+        for key in order where !placed.contains(key) {
+            result += replacements[key] ?? []
+        }
         return result + mergeSetCookies(base.filter(isSetCookie), overrides.filter(isSetCookie))
     }
 
@@ -233,9 +265,13 @@ enum DeveloperHeaderOverrides {
     static func cookieKey(_ value: String) -> String {
         let token =
             CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+.^_`|~-")
-        guard let equals = value.firstIndex(of: "=") else { return value }
+        guard let equals = value.firstIndex(of: "=") else {
+            return value
+        }
         let name = value[..<equals]
-        guard !name.isEmpty, name.unicodeScalars.allSatisfy(token.contains) else { return value }
+        guard !name.isEmpty, name.unicodeScalars.allSatisfy(token.contains) else {
+            return value
+        }
         return String(name) + "="
     }
 
@@ -247,7 +283,9 @@ enum DeveloperHeaderOverrides {
             var values: [String: [String]] = [:]
             for header in headers {
                 let key = cookieKey(header.value)
-                if values[key] == nil { keys.append(key) }
+                if values[key] == nil {
+                    keys.append(key)
+                }
                 values[key, default: []].append(header.value)
             }
             return (keys, values)
@@ -256,13 +294,17 @@ enum DeveloperHeaderOverrides {
         let added = grouped(overrides)
         var result: [Header] = []
         for key in base.keys {
-            for value in added.values[key] ?? base.values[key] ?? [] { result.append(Header(
-                name: "set-cookie",
-                value: value
-            )) }
+            for value in added.values[key] ?? base.values[key] ?? [] {
+                result.append(Header(
+                    name: "set-cookie",
+                    value: value
+                ))
+            }
         }
         for key in added.keys where base.values[key] == nil {
-            for value in added.values[key] ?? [] { result.append(Header(name: "set-cookie", value: value)) }
+            for value in added.values[key] ?? [] {
+                result.append(Header(name: "set-cookie", value: value))
+            }
         }
         return result
     }
@@ -299,7 +341,9 @@ enum DeveloperHeaderOverrides {
     /// Where "Override headers" keeps an address's rule: the `.headers`
     /// file in the folder its file is kept in, `applyTo` its file's name.
     static func location(for url: String) -> (directory: String, applyTo: String)? {
-        guard let target = target(for: url), let slash = target.path.lastIndex(of: "/") else { return nil }
+        guard let target = target(for: url), let slash = target.path.lastIndex(of: "/") else {
+            return nil
+        }
         let name = String(target.path[target.path.index(after: slash)...])
         return (String(target.path[..<slash]), name.isEmpty ? "index.html" : name)
     }
@@ -310,7 +354,11 @@ enum DeveloperHeaderOverrides {
         var rules = rules
         let kept = headers.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
         if let index = rules.firstIndex(where: { $0.applyTo == applyTo }) {
-            if kept.isEmpty { rules.remove(at: index) } else { rules[index].headers = kept }
+            if kept.isEmpty {
+                rules.remove(at: index)
+            } else {
+                rules[index].headers = kept
+            }
         } else if !kept.isEmpty {
             rules.append(Rule(applyTo: applyTo, headers: kept))
         }

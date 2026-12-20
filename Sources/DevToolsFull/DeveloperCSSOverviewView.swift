@@ -23,7 +23,9 @@ struct DeveloperCSSOverviewView: View {
         case unused = "Unused declarations"
         case media = "Media queries"
         case contrast = "Contrast issues"
-        var id: Self { self }
+        var id: Self {
+            self
+        }
     }
 
     /// What the elements pane lists.
@@ -66,16 +68,20 @@ struct DeveloperCSSOverviewView: View {
 
     private var toolbar: some View {
         HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            Button("Capture overview") { detail = nil
+            Button("Capture overview") {
+                detail = nil
                 model.capture()
             }
             .controlSize(.small)
             .disabled(!session.ready || model.capturing)
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear overview") { detail = nil
+            DeveloperPanelIcon(symbol: "nosign", title: "Clear overview") {
+                detail = nil
                 model.clear()
             }
             .disabled(model.report == nil)
-            if model.capturing { ProgressView().controlSize(.mini) }
+            if model.capturing {
+                ProgressView().controlSize(.mini)
+            }
             if model.stale {
                 Text("The page has changed since this capture.").foregroundStyle(.secondary)
             }
@@ -137,12 +143,18 @@ struct DeveloperCSSOverviewView: View {
 
     private func count(_ section: Section, _ report: DeveloperCSSOverview.Report) -> Int? {
         switch section {
-        case .summary: nil
-        case .colors: report.colors.unique
-        case .fonts: report.fonts.count
-        case .unused: report.unused.reduce(0) { $0 + $1.count }
-        case .media: report.media.count
-        case .contrast: report.contrast.reduce(0) { $0 + $1.count }
+        case .summary:
+            nil
+        case .colors:
+            report.colors.unique
+        case .fonts:
+            report.fonts.count
+        case .unused:
+            report.unused.reduce(0) { $0 + $1.count }
+        case .media:
+            report.media.count
+        case .contrast:
+            report.contrast.reduce(0) { $0 + $1.count }
         }
     }
 
@@ -151,12 +163,18 @@ struct DeveloperCSSOverviewView: View {
     @ViewBuilder
     private func content(_ report: DeveloperCSSOverview.Report) -> some View {
         switch section {
-        case .summary: summary(report.summary)
-        case .colors: colors(report.colors)
-        case .fonts: fonts(report.fonts)
-        case .unused: unused(report.unused)
-        case .media: media(report.media)
-        case .contrast: contrast(report.contrast)
+        case .summary:
+            summary(report.summary)
+        case .colors:
+            colors(report.colors)
+        case .fonts:
+            fonts(report.fonts)
+        case .unused:
+            unused(report.unused)
+        case .media:
+            media(report.media)
+        case .contrast:
+            contrast(report.contrast)
         }
     }
 
@@ -256,7 +274,9 @@ struct DeveloperCSSOverviewView: View {
     private func fonts(_ families: [DeveloperCSSOverview.FontFamily]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             heading("Font info")
-            if families.isEmpty { empty("No text found.") }
+            if families.isEmpty {
+                empty("No text found.")
+            }
             ForEach(families) { family in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(family.family).font(.system(size: 12, weight: .medium)).lineLimit(2).textSelection(.enabled)
@@ -292,7 +312,9 @@ struct DeveloperCSSOverviewView: View {
     private func unused(_ groups: [DeveloperCSSOverview.UnusedGroup]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             heading("Unused declarations")
-            if groups.isEmpty { empty("No unused declarations found.") }
+            if groups.isEmpty {
+                empty("No unused declarations found.")
+            }
             ForEach(groups) { group in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -317,7 +339,9 @@ struct DeveloperCSSOverviewView: View {
     private func media(_ queries: [DeveloperCSSOverview.MediaQuery]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             heading("Media queries")
-            if queries.isEmpty { empty("No media queries in the style sheets that could be read.") }
+            if queries.isEmpty {
+                empty("No media queries in the style sheets that could be read.")
+            }
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 3) {
                 ForEach(queries) { query in
                     GridRow {
@@ -336,7 +360,9 @@ struct DeveloperCSSOverviewView: View {
             Text("Text below WCAG AA: a ratio of 4.5, or 3 for large text. Text over background images isn’t judged.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if issues.isEmpty { empty("No contrast issues found.") }
+            if issues.isEmpty {
+                empty("No contrast issues found.")
+            }
             ForEach(issues) { issue in
                 let shown = Detail(
                     title: "Contrast \(DeveloperCSSOverview.ratioLabel(issue.ratio)) · \(issue.text.hex) on \(issue.background.hex)",

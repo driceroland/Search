@@ -15,7 +15,9 @@ final class FullScreenReturnTests: XCTestCase {
 
     /// A window AppKit would call on screen, never put on one.
     private final class Shown: NSWindow {
-        override var isVisible: Bool { true }
+        override var isVisible: Bool {
+            true
+        }
     }
 
     private func window(shown: Bool = true) -> NSWindow {
@@ -74,7 +76,9 @@ final class FullScreenReturnTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
         XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(window()))
-        if let own = browser.window { XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(own)) }
+        if let own = browser.window {
+            XCTAssertFalse(FullScreenReturn.holdsFullScreenPage(own))
+        }
         // Noted as the app is left, a window that holds no full-screen page
         // is not remembered: coming back changes nothing (and a test run
         // never fronts a window at all).
@@ -90,7 +94,9 @@ final class FullScreenReturnTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         defer { browser.closeAll() }
-        guard let tab = browser.active else { return XCTFail("no tab") }
+        guard let tab = browser.active else {
+            return XCTFail("no tab")
+        }
         XCTAssertFalse(FullScreenReturn.front(tab))
         browser.select(index: 0)
         XCTAssertEqual(browser.activeID, tab.id)

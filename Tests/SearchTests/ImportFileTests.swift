@@ -207,7 +207,9 @@ final class ImportFileTests: XCTestCase {
         XCTAssertThrowsError(try BookmarksFile.parse(html, control: control, progress: { stage, completed, _ in
             if stage == "Parsing bookmarks" {
                 progressThrough = completed
-                if completed > 1_000 { control.cancel() }
+                if completed > 1_000 {
+                    control.cancel()
+                }
             }
         })) { error in
             XCTAssertTrue(error is CancellationError)
@@ -283,12 +285,20 @@ final class ImportFileTests: XCTestCase {
         let previousRecords = Store.settings.data(forKey: "import.records")
         let (source, root) = try makeChromiumSource(name: "Replace Empty \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
+            if let record = ImportRecords.of(source.name) {
+                _ = bookmarks.withdraw(record.bookmarkIDs)
+            }
             try? FileManager.default.removeItem(at: root)
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
+            if let previousTop {
+                Store.settings.set(previousTop, forKey: "bookmarks.top")
+            } else {
+                Store.settings.removeObject(forKey: "bookmarks.top")
+            }
+            if let previousRecords {
+                Store.settings.set(previousRecords, forKey: "import.records")
+            } else {
+                Store.settings.removeObject(forKey: "import.records")
+            }
             Disk.drain()
         }
 
@@ -307,7 +317,9 @@ final class ImportFileTests: XCTestCase {
         defer { _ = bookmarks.withdraw([manual.id]) }
         let otherSource = try makeChromiumSource(name: "Other Browser \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(otherSource.0.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
+            if let record = ImportRecords.of(otherSource.0.name) {
+                _ = bookmarks.withdraw(record.bookmarkIDs)
+            }
             try? FileManager.default.removeItem(at: otherSource.1)
         }
         let otherProfile = try makeProfile("Default", under: otherSource.1)
@@ -340,12 +352,20 @@ final class ImportFileTests: XCTestCase {
         let previousRecords = Store.settings.data(forKey: "import.records")
         let (source, root) = try makeChromiumSource(name: "Replace Partial \(UUID().uuidString)")
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
+            if let record = ImportRecords.of(source.name) {
+                _ = bookmarks.withdraw(record.bookmarkIDs)
+            }
             try? FileManager.default.removeItem(at: root)
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
+            if let previousTop {
+                Store.settings.set(previousTop, forKey: "bookmarks.top")
+            } else {
+                Store.settings.removeObject(forKey: "bookmarks.top")
+            }
+            if let previousRecords {
+                Store.settings.set(previousRecords, forKey: "import.records")
+            } else {
+                Store.settings.removeObject(forKey: "import.records")
+            }
             Disk.drain()
         }
 
@@ -394,17 +414,26 @@ final class ImportFileTests: XCTestCase {
             Bookmark.site("File bookmark \(index)", URL(string: "https://file-\(index).example/")!)
         }
         defer {
-            if let record = ImportRecords.of(source.name) { _ = bookmarks.withdraw(record.bookmarkIDs) }
+            if let record = ImportRecords.of(source.name) {
+                _ = bookmarks.withdraw(record.bookmarkIDs)
+            }
             try? FileManager.default.removeItem(at: root)
             _ = bookmarks.withdraw([manual.id])
             _ = bookmarks.withdraw(fileBookmarks.map(\.id))
-            if
-                let folder = bookmarks.roots
-                    .first(where: { $0.isFolder && $0.title == fileName }) { _ = bookmarks.withdraw([folder.id]) }
-            if let previousTop { Store.settings.set(previousTop, forKey: "bookmarks.top") }
-            else { Store.settings.removeObject(forKey: "bookmarks.top") }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
+            if let folder = bookmarks.roots
+                .first(where: { $0.isFolder && $0.title == fileName }) {
+                _ = bookmarks.withdraw([folder.id])
+            }
+            if let previousTop {
+                Store.settings.set(previousTop, forKey: "bookmarks.top")
+            } else {
+                Store.settings.removeObject(forKey: "bookmarks.top")
+            }
+            if let previousRecords {
+                Store.settings.set(previousRecords, forKey: "import.records")
+            } else {
+                Store.settings.removeObject(forKey: "import.records")
+            }
             Disk.drain()
         }
 
@@ -474,13 +503,19 @@ final class ImportFileTests: XCTestCase {
             Spaces.write(previousSpaces, profile: browser.profileID)
             browser.prefs.usesSpaces = previousUsesSpaces
             browser.prefs.usesTabGroups = previousUsesTabGroups
-            if let oldArcFile { try? oldArcFile.write(to: Arc.file, options: .atomic) }
-            else {
+            if let oldArcFile {
+                try? oldArcFile.write(to: Arc.file, options: .atomic)
+            } else {
                 try? FileManager.default.removeItem(at: Arc.file)
-                if !oldArcFolderExisted { try? FileManager.default.removeItem(at: oldArcFolder) }
+                if !oldArcFolderExisted {
+                    try? FileManager.default.removeItem(at: oldArcFolder)
+                }
             }
-            if let previousRecords { Store.settings.set(previousRecords, forKey: "import.records") }
-            else { Store.settings.removeObject(forKey: "import.records") }
+            if let previousRecords {
+                Store.settings.set(previousRecords, forKey: "import.records")
+            } else {
+                Store.settings.removeObject(forKey: "import.records")
+            }
             Disk.drain()
         }
 

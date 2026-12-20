@@ -21,12 +21,17 @@ struct SiteAccess: Equatable {
         /// tab goes to another site.
         case click
 
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
         var title: String {
             switch self {
-            case .all: return "All sites"
-            case .some: return "Some sites"
-            case .click: return "On click"
+            case .all:
+                return "All sites"
+            case .some:
+                return "Some sites"
+            case .click:
+                return "On click"
             }
         }
     }
@@ -36,24 +41,31 @@ struct SiteAccess: Equatable {
     /// another mode is picked, so going back to it brings them back.
     var hosts: [String] = []
 
-    var restricted: Bool { mode != .all }
+    var restricted: Bool {
+        mode != .all
+    }
 
     // MARK: kept
 
     /// One dictionary per extension beside its others ("extensions.private.…"),
     /// written only once it isn't the default: an extension never touched
     /// has none, and reads as every site, as before there was a choice.
-    static func key(_ id: String) -> String { "extensions.sites.\(id)" }
+    static func key(_ id: String) -> String {
+        "extensions.sites.\(id)"
+    }
 
     static func of(_ id: String, in defaults: UserDefaults = Store.settings) -> SiteAccess {
-        guard let kept = defaults.dictionary(forKey: key(id)) else { return SiteAccess() }
+        guard let kept = defaults.dictionary(forKey: key(id)) else {
+            return SiteAccess()
+        }
         let mode = (kept["mode"] as? String).flatMap(Mode.init(rawValue:)) ?? .all
         let hosts = ((kept["hosts"] as? [Any]) ?? []).compactMap { ($0 as? String).flatMap(SiteAccess.host(from:)) }
         return SiteAccess(mode: mode, hosts: SiteAccess.unique(hosts))
     }
 
     func save(_ id: String, in defaults: UserDefaults = Store.settings) {
-        if self == SiteAccess() { defaults.removeObject(forKey: SiteAccess.key(id))
+        if self == SiteAccess() {
+            defaults.removeObject(forKey: SiteAccess.key(id))
             return
         }
         defaults.set(["mode": mode.rawValue, "hosts": hosts], forKey: SiteAccess.key(id))
@@ -69,18 +81,31 @@ struct SiteAccess: Equatable {
     /// case, without "www." or a port. Nil for what names no site.
     static func host(from text: String) -> String? {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !text.isEmpty else { return nil }
-        if !text.contains("://") { text = "http://" + text }
-        guard let parts = URLComponents(string: text), var host = parts.host, !host.isEmpty else { return nil }
-        if host.hasPrefix("*.") { host.removeFirst(2) }
-        while host.hasSuffix(".") { host.removeLast() }
-        if host.hasPrefix("www."), host.dropFirst(4).contains(".") { host.removeFirst(4) }
+        guard !text.isEmpty else {
+            return nil
+        }
+        if !text.contains("://") {
+            text = "http://" + text
+        }
+        guard let parts = URLComponents(string: text), var host = parts.host, !host.isEmpty else {
+            return nil
+        }
+        if host.hasPrefix("*.") {
+            host.removeFirst(2)
+        }
+        while host.hasSuffix(".") {
+            host.removeLast()
+        }
+        if host.hasPrefix("www."), host.dropFirst(4).contains(".") {
+            host.removeFirst(4)
+        }
         let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789.-_")
-        guard
-            !host.isEmpty,
-            host.allSatisfy(allowed.contains),
-            !host.hasPrefix("."),
-            !host.contains("..") else { return nil }
+        guard !host.isEmpty,
+              host.allSatisfy(allowed.contains),
+              !host.hasPrefix("."),
+              !host.contains("..") else {
+            return nil
+        }
         return host
     }
 
@@ -93,15 +118,20 @@ struct SiteAccess: Equatable {
 
     func covers(_ host: String) -> Bool {
         switch mode {
-        case .all: return true
-        case .some: return SiteAccess.covers(hosts, host)
-        case .click: return false
+        case .all:
+            return true
+        case .some:
+            return SiteAccess.covers(hosts, host)
+        case .click:
+            return false
         }
     }
 
     /// The site a page's address names, for "this site": web pages only.
     static func site(of url: URL?) -> String? {
-        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return nil }
+        guard let url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
+            return nil
+        }
         return url.host()?.lowercased()
     }
 
@@ -133,16 +163,24 @@ struct SiteAccess: Equatable {
     /// narrower than the host is kept as it is.
     static func narrow(scheme: String, host asked: String, path: String, to host: String, subdomains: Bool) -> String? {
         let mine = subdomains && !isAddress(host) ? "*." + host : host
-        if asked == "*" { return "\(scheme)://\(mine)\(path)" }
+        if asked == "*" {
+            return "\(scheme)://\(mine)\(path)"
+        }
         if asked.hasPrefix("*.") {
             let base = String(asked.dropFirst(2))
             // Its wildcard covers the host: the host it is, then.
-            if host == base || host.hasSuffix("." + base) { return "\(scheme)://\(mine)\(path)" }
+            if host == base || host.hasSuffix("." + base) {
+                return "\(scheme)://\(mine)\(path)"
+            }
             // Under the host: kept, when subdomains count.
-            if subdomains, base.hasSuffix("." + host) { return "\(scheme)://\(asked)\(path)" }
+            if subdomains, base.hasSuffix("." + host) {
+                return "\(scheme)://\(asked)\(path)"
+            }
             return nil
         }
-        if asked == host || (subdomains && asked.hasSuffix("." + host)) { return "\(scheme)://\(asked)\(path)" }
+        if asked == host || (subdomains && asked.hasSuffix("." + host)) {
+            return "\(scheme)://\(asked)\(path)"
+        }
         return nil
     }
 
@@ -180,7 +218,9 @@ struct SiteAccess: Equatable {
             } else {
                 text = nil
             }
-            if let text { texts.insert(text) }
+            if let text {
+                texts.insert(text)
+            }
         }
         return texts.sorted().compactMap { try? WKWebExtension.MatchPattern(string: $0) }
     }
@@ -188,7 +228,9 @@ struct SiteAccess: Equatable {
     /// Extensions that only do their job everywhere: a password manager
     /// fills sign-ins on whatever site you're on. Told, never stopped.
     static func needsEverySite(name: String, said settings: [String: Any]) -> Bool {
-        if settings["privacy.services.passwordSavingEnabled"] as? Bool == false { return true }
+        if settings["privacy.services.passwordSavingEnabled"] as? Bool == false {
+            return true
+        }
         let name = name.lowercased()
         return [
             "password",
@@ -223,7 +265,9 @@ extension Extensions {
     /// changes.
     static func grantSites(_ context: WKWebExtensionContext, as access: SiteAccess) {
         guard access.mode == .some else {
-            if access.mode == .all { grantSites(context) }
+            if access.mode == .all {
+                grantSites(context)
+            }
             return
         }
         // Across the sites too: example.com's *.example.com covers what
@@ -272,10 +316,8 @@ extension Extensions {
             .compactMap { try? WKWebExtension.MatchPattern(string: $0) }
         // Every website held one way (<all_urls>) and wanted another
         // (*://*/*, see `fence`): kept as it is held.
-        if
-            held.contains(where: { isWebsite($0, of: id) && reachesEveryWebsite($0) }),
-            added.contains(where: reachesEveryWebsite)
-        {
+        if held.contains(where: { isWebsite($0, of: id) && reachesEveryWebsite($0) }),
+           added.contains(where: reachesEveryWebsite) {
             gone.removeAll(where: reachesEveryWebsite)
             added.removeAll(where: reachesEveryWebsite)
         }
@@ -285,8 +327,12 @@ extension Extensions {
                 .filter { !goneText.contains($0.key.string) }
         }
         guard gone.contains(where: reachesEveryWebsite) else {
-            for pattern in added { grant(pattern, in: context) }
-            if !gone.isEmpty { drop() }
+            for pattern in added {
+                grant(pattern, in: context)
+            }
+            if !gone.isEmpty {
+                drop()
+            }
             return
         }
         // Every website taken back: out of the list, built again from what
@@ -295,18 +341,26 @@ extension Extensions {
         // every-website ones left, once in the rebuild.
         drop()
         rebuildScripts(context)
-        for pattern in added { grant(pattern, in: context) }
+        for pattern in added {
+            grant(pattern, in: context)
+        }
     }
 
     // MARK: on click
 
     /// "Runs on" for an installed extension.
-    func siteAccess(_ id: String) -> SiteAccess { SiteAccess.of(id, in: defaults) }
+    func siteAccess(_ id: String) -> SiteAccess {
+        SiteAccess.of(id, in: defaults)
+    }
 
     func setSiteAccess(_ id: String, _ access: SiteAccess) {
         access.save(id, in: defaults)
-        if !access.restricted { clickGrants[id] = nil }
-        if access.restricted { ExtensionOptionalGrants.forgetSites(id, in: defaults) }
+        if !access.restricted {
+            clickGrants[id] = nil
+        }
+        if access.restricted {
+            ExtensionOptionalGrants.forgetSites(id, in: defaults)
+        }
         if let context = contexts[id] {
             Extensions.apply(access, to: context, keeping: Array((clickGrants[id] ?? [:]).values))
         }
@@ -328,17 +382,22 @@ extension Extensions {
     func grantClick(_ context: WKWebExtensionContext, on tab: Tab) -> Bool {
         let id = context.uniqueIdentifier
         let access = SiteAccess.of(id, in: defaults)
-        guard
-            access.restricted,
-            let url = tab.address,
-            let host = SiteAccess.site(of: url),
-            !context.hasAccess(to: url) else { return false }
+        guard access.restricted,
+              let url = tab.address,
+              let host = SiteAccess.site(of: url),
+              !context.hasAccess(to: url) else {
+            return false
+        }
         let patterns = SiteAccess.patterns(context.webExtension.allRequestedMatchPatterns, on: host, subdomains: false)
-        guard !patterns.isEmpty else { return false }
+        guard !patterns.isEmpty else {
+            return false
+        }
         // Never <all_urls>, an extension page or a file, so nothing for
         // `fence` to refuse. One held already isn't granted again (see
         // `grant`).
-        for pattern in patterns { Extensions.grant(pattern, in: context) }
+        for pattern in patterns {
+            Extensions.grant(pattern, in: context)
+        }
         clickGrants[id, default: [:]][tab.id] = ClickGrant(host: host, patterns: patterns.map(\.string))
         buttonsChanged()
         return true
@@ -346,14 +405,18 @@ extension Extensions {
 
     /// "Run on This Site": the click's grant, without the click.
     func runHere(_ id: String, in target: Browser? = nil) {
-        guard let context = contexts[id], let tab = (target ?? browser)?.active else { return }
+        guard let context = contexts[id], let tab = (target ?? browser)?.active else {
+            return
+        }
         grantClick(context, on: tab)
     }
 
     /// Whether it may run on the tab in front now: by "Runs on", or by a
     /// click there.
     func runsHere(_ id: String, in target: Browser? = nil) -> Bool {
-        guard let context = contexts[id], let url = (target ?? browser)?.active?.address else { return false }
+        guard let context = contexts[id], let url = (target ?? browser)?.active?.address else {
+            return false
+        }
         return context.hasAccess(to: url)
     }
 
@@ -363,15 +426,25 @@ extension Extensions {
     func leftSite(_ tabID: Tab.ID, to url: URL?) {
         let host = SiteAccess.site(of: url)
         for (id, tabs) in clickGrants {
-            guard let grant = tabs[tabID], grant.host != host else { continue }
+            guard let grant = tabs[tabID], grant.host != host else {
+                continue
+            }
             clickGrants[id]?[tabID] = nil
-            if clickGrants[id]?.isEmpty == true { clickGrants[id] = nil }
-            guard let context = contexts[id] else { continue }
+            if clickGrants[id]?.isEmpty == true {
+                clickGrants[id] = nil
+            }
+            guard let context = contexts[id] else {
+                continue
+            }
             let access = SiteAccess.of(id, in: defaults)
-            guard access.restricted else { continue }
+            guard access.restricted else {
+                continue
+            }
             let stillHeld = Set((clickGrants[id] ?? [:]).values.flatMap(\.patterns))
             let gone = Set(grant.patterns).subtracting(stillHeld)
-            guard !gone.isEmpty else { continue }
+            guard !gone.isEmpty else {
+                continue
+            }
             Extensions.apply(access, to: context, keeping: Array((clickGrants[id] ?? [:]).values))
             buttonsChanged()
         }

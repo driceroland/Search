@@ -29,40 +29,62 @@ enum AIProvider: String, CaseIterable, Identifiable {
     /// LM Studio, on this Mac.
     case lmStudio
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var name: String {
         switch self {
-        case .thisMac: return "On this Mac"
-        case .anthropic: return "Anthropic"
-        case .openAI: return "OpenAI"
-        case .gemini: return "Google Gemini"
-        case .openRouter: return "OpenRouter"
-        case .ollama: return "Ollama"
-        case .lmStudio: return "LM Studio"
+        case .thisMac:
+            return "On this Mac"
+        case .anthropic:
+            return "Anthropic"
+        case .openAI:
+            return "OpenAI"
+        case .gemini:
+            return "Google Gemini"
+        case .openRouter:
+            return "OpenRouter"
+        case .ollama:
+            return "Ollama"
+        case .lmStudio:
+            return "LM Studio"
         }
     }
 
     /// Runs on this Mac: nothing leaves it, and no key is needed.
-    var isLocal: Bool { self == .thisMac || self == .ollama || self == .lmStudio }
+    var isLocal: Bool {
+        self == .thisMac || self == .ollama || self == .lmStudio
+    }
 
     /// The one address requests go to. A key is kept for this host and is
     /// never sent to any other (see AIClient.request).
     var base: URL {
-        if Store.testing, let mock = AIProvider.mock { return mock.appendingPathComponent(rawValue + "/") }
+        if Store.testing, let mock = AIProvider.mock {
+            return mock.appendingPathComponent(rawValue + "/")
+        }
         switch self {
         // Never asked over the network: the engine is a program of its own.
-        case .thisMac: return URL(string: "http://127.0.0.1:1/")!
-        case .anthropic: return URL(string: "https://api.anthropic.com/v1/")!
-        case .openAI: return URL(string: "https://api.openai.com/v1/")!
-        case .gemini: return URL(string: "https://generativelanguage.googleapis.com/v1beta/")!
-        case .openRouter: return URL(string: "https://openrouter.ai/api/v1/")!
-        case .ollama: return URL(string: "http://127.0.0.1:11434/v1/")!
-        case .lmStudio: return URL(string: "http://127.0.0.1:1234/v1/")!
+        case .thisMac:
+            return URL(string: "http://127.0.0.1:1/")!
+        case .anthropic:
+            return URL(string: "https://api.anthropic.com/v1/")!
+        case .openAI:
+            return URL(string: "https://api.openai.com/v1/")!
+        case .gemini:
+            return URL(string: "https://generativelanguage.googleapis.com/v1beta/")!
+        case .openRouter:
+            return URL(string: "https://openrouter.ai/api/v1/")!
+        case .ollama:
+            return URL(string: "http://127.0.0.1:11434/v1/")!
+        case .lmStudio:
+            return URL(string: "http://127.0.0.1:1234/v1/")!
         }
     }
 
-    var host: String { self == .thisMac ? "this Mac" : base.host() ?? "" }
+    var host: String {
+        self == .thisMac ? "this Mac" : base.host() ?? ""
+    }
 
     /// A test run's stand-in for every provider: a server on this Mac that
     /// answers the way they do (bench ai-mock). Never outside a test run,
@@ -73,12 +95,18 @@ enum AIProvider: String, CaseIterable, Identifiable {
     /// The local apps have no default: the list comes from the app.
     var defaultModel: String {
         switch self {
-        case .thisMac: return AIEngine.model.name
-        case .anthropic: return "claude-haiku-4-5"
-        case .openAI: return "gpt-5.4-mini"
-        case .gemini: return "gemini-3.8-flash"
-        case .openRouter: return "google/gemini-3.8-flash"
-        case .ollama, .lmStudio: return ""
+        case .thisMac:
+            return AIEngine.model.name
+        case .anthropic:
+            return "claude-haiku-4-5"
+        case .openAI:
+            return "gpt-5.4-mini"
+        case .gemini:
+            return "gemini-3.8-flash"
+        case .openRouter:
+            return "google/gemini-3.8-flash"
+        case .ollama, .lmStudio:
+            return ""
         }
     }
 
@@ -87,9 +115,12 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
     var wire: Wire {
         switch self {
-        case .anthropic: return .anthropic
-        case .gemini: return .gemini
-        default: return .openAI
+        case .anthropic:
+            return .anthropic
+        case .gemini:
+            return .gemini
+        default:
+            return .openAI
         }
     }
 }
@@ -114,7 +145,9 @@ enum AIKeys {
     /// A test run's, by account, gone when it quits.
     private static var rehearsal: [String: String] = [:]
 
-    private static func account(_ provider: AIProvider) -> String { "\(provider.rawValue)@\(provider.host)" }
+    private static func account(_ provider: AIProvider) -> String {
+        "\(provider.rawValue)@\(provider.host)"
+    }
 
     private static func query(_ provider: AIProvider) -> [String: Any] {
         [
@@ -127,7 +160,9 @@ enum AIKeys {
 
     /// Whether a key can be kept at all by this copy of Search.
     static var available: Bool {
-        if Store.testing { return true }
+        if Store.testing {
+            return true
+        }
         var asked = query(.anthropic)
         asked[kSecReturnAttributes as String] = true
         return SecItemCopyMatching(asked as CFDictionary, nil) != errSecMissingEntitlement
@@ -135,7 +170,9 @@ enum AIKeys {
 
     static func save(_ key: String, for provider: AIProvider) -> Saved {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty, !provider.isLocal else { return .failed }
+        guard !key.isEmpty, !provider.isLocal else {
+            return .failed
+        }
         if Store.testing {
             rehearsal[account(provider)] = key
             return .kept
@@ -149,40 +186,50 @@ enum AIKeys {
         // The last four, to tell keys apart in Settings without reading one.
         item[kSecAttrComment as String] = String(key.suffix(4))
         switch SecItemAdd(item as CFDictionary, nil) {
-        case errSecSuccess: return .kept
-        case errSecMissingEntitlement: return .unavailable
-        default: return .failed
+        case errSecSuccess:
+            return .kept
+        case errSecMissingEntitlement:
+            return .unavailable
+        default:
+            return .failed
         }
     }
 
     /// The key, for the request about to go out. Nil when there is none.
     static func key(for provider: AIProvider) -> String? {
-        if Store.testing { return rehearsal[account(provider)] }
+        if Store.testing {
+            return rehearsal[account(provider)]
+        }
         var asked = query(provider)
         asked[kSecReturnData as String] = true
         asked[kSecMatchLimit as String] = kSecMatchLimitOne
         var found: CFTypeRef?
-        guard
-            SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
-            let data = found as? Data else { return nil }
+        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+              let data = found as? Data else {
+            return nil
+        }
         return String(data: data, encoding: .utf8)
     }
 
     /// "••••1a2b" for one that is kept, without reading the key itself.
     static func hint(for provider: AIProvider) -> String? {
-        if Store.testing { return rehearsal[account(provider)].map { "••••" + $0.suffix(4) } }
+        if Store.testing {
+            return rehearsal[account(provider)].map { "••••" + $0.suffix(4) }
+        }
         var asked = query(provider)
         asked[kSecReturnAttributes as String] = true
         var found: CFTypeRef?
-        guard
-            SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
-            let attributes = found as? [String: Any]
-        else { return nil }
+        guard SecItemCopyMatching(asked as CFDictionary, &found) == errSecSuccess,
+              let attributes = found as? [String: Any]
+        else {
+            return nil
+        }
         return "••••" + (attributes[kSecAttrComment as String] as? String ?? "")
     }
 
     static func forget(_ provider: AIProvider) {
-        if Store.testing { rehearsal[account(provider)] = nil
+        if Store.testing {
+            rehearsal[account(provider)] = nil
             return
         }
         SecItemDelete(query(provider) as CFDictionary)

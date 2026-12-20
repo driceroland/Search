@@ -37,7 +37,9 @@ struct ApplePasswordsOffer {
     /// Whether this Mac can reach Apple's helper: worked out once, since it
     /// reads a signature from disk.
     static let helperHere: Bool = {
-        guard #available(macOS 15.4, *) else { return false }
+        guard #available(macOS 15.4, *) else {
+            return false
+        }
         return AppleHelper.program() != nil
     }()
 
@@ -69,31 +71,39 @@ struct ApplePasswordsOffer {
     /// The site the offer is counted against, if it may be offered under
     /// this box. Nil: not here, not now.
     func site(for field: Field, _ settings: Settings) -> String? {
-        guard
-            !settings.appleOn,
-            settings.fills,
-            settings.helper,
-            !settings.testRun || settings.benchAsks,
-            field.passwords,
-            field.kept == 0,
-            let host = ApplePasswords.offers(on: field.page, privateTab: field.privateTab)
-        else { return nil }
+        guard !settings.appleOn,
+              settings.fills,
+              settings.helper,
+              !settings.testRun || settings.benchAsks,
+              field.passwords,
+              field.kept == 0,
+              let host = ApplePasswords.offers(on: field.page, privateTab: field.privateTab)
+        else {
+            return nil
+        }
         let site = Vault.registrable(host)
-        if let frame = field.frameHost?.lowercased(), Vault.registrable(frame) != site { return nil }
-        guard
-            !store.bool(forKey: Self.neverKey),
-            store.integer(forKey: Self.unansweredKey) < Self.patience,
-            !offered.contains(site)
-        else { return nil }
+        if let frame = field.frameHost?.lowercased(), Vault.registrable(frame) != site {
+            return nil
+        }
+        guard !store.bool(forKey: Self.neverKey),
+              store.integer(forKey: Self.unansweredKey) < Self.patience,
+              !offered.contains(site)
+        else {
+            return nil
+        }
         return site
     }
 
-    var offered: Set<String> { Set(store.stringArray(forKey: Self.offeredKey) ?? []) }
+    var offered: Set<String> {
+        Set(store.stringArray(forKey: Self.offeredKey) ?? [])
+    }
 
     /// It came up under a box on this site: not again here.
     func shown(on site: String) {
         var sites = offered
-        guard sites.insert(site).inserted else { return }
+        guard sites.insert(site).inserted else {
+            return
+        }
         store.set(sites.sorted(), forKey: Self.offeredKey)
     }
 
@@ -114,6 +124,8 @@ struct ApplePasswordsOffer {
 
     /// Back to never offered, for a test.
     func forget() {
-        for key in [Self.offeredKey, Self.unansweredKey, Self.neverKey] { store.removeObject(forKey: key) }
+        for key in [Self.offeredKey, Self.unansweredKey, Self.neverKey] {
+            store.removeObject(forKey: key)
+        }
     }
 }

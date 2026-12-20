@@ -43,13 +43,17 @@ final class CloseKeysTests: XCTestCase {
     private func group(_ tabs: Tab...) -> UUID {
         let group = TabGroup(id: UUID(), name: "Work", collapsed: false)
         browser.tabGroups = [group]
-        for tab in tabs { tab.groupID = group.id }
+        for tab in tabs {
+            tab.groupID = group.id
+        }
         return group.id
     }
 
     func testTheLastPageClosesTheWindowOnlyWhenAsked() {
         let only = page(0)
-        for other in browser.tabs where other !== only { browser.close(other) }
+        for other in browser.tabs where other !== only {
+            browser.close(other)
+        }
         XCTAssertEqual(browser.tabs.count, 1)
         XCTAssertFalse(browser.prefs.closesWindowWithLastPage, "off unless asked for")
         XCTAssertFalse(browser.closesWindow(withPage: only))

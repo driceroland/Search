@@ -5,10 +5,11 @@ enum Registrable {
         let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let labels = name.split(separator: ".").map(String.init)
         let address = name.contains(":") || labels.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
-        guard let isSuffix, !address, labels.count > 1, !isSuffix(name) else { return name }
+        guard let isSuffix, !address, labels.count > 1, !isSuffix(name) else {
+            return name
+        }
         for count in stride(from: labels.count - 1, through: 1, by: -1)
-            where isSuffix(labels.suffix(count).joined(separator: "."))
-        {
+            where isSuffix(labels.suffix(count).joined(separator: ".")) {
             return labels.suffix(count + 1).joined(separator: ".")
         }
         return name
@@ -19,7 +20,9 @@ enum Registrable {
     /// an address, nor when the domain couldn't be worked out.
     static func sameSite(_ one: String, _ other: String, isSuffix: ((String) -> Bool)?) -> Bool {
         let a = one.lowercased(), b = other.lowercased()
-        if a == b { return true }
+        if a == b {
+            return true
+        }
         let left = domain(of: a, isSuffix: isSuffix)
         return left.contains(".") && left == domain(of: b, isSuffix: isSuffix)
     }

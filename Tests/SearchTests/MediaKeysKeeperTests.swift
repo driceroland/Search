@@ -8,7 +8,9 @@ import XCTest
 final class MediaKeysKeeperTests: XCTestCase {
     final class FakeTab: HandsKeysBack {
         var handed = 0
-        func handBack() { handed += 1 }
+        func handBack() {
+            handed += 1
+        }
     }
 
     private func keeper(active: Bool, keepsInBackground: Bool = false) -> (MediaKeysKeeper, () -> Void) {

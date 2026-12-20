@@ -23,7 +23,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
     }
 
     /// "(a,b,c)", as Chrome writes it.
-    var text: String { "(\(a),\(b),\(c))" }
+    var text: String {
+        "(\(a),\(b),\(c))"
+    }
 
     /// The specificity of one complex selector; for a list, its most
     /// specific member.
@@ -40,7 +42,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
     /// The tooltip on a Styles selector: one line per selector of a list.
     static func tooltip(for selectorList: String) -> String {
         let parts = components(of: selectorList)
-        guard parts.count > 1 else { return "Specificity: " + of(selectorList).text }
+        guard parts.count > 1 else {
+            return "Specificity: " + of(selectorList).text
+        }
         return parts.map { $0.selector + " — Specificity: " + $0.specificity.text }.joined(separator: "\n")
     }
 
@@ -63,19 +67,25 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
                 continue
             }
             if let open = quote {
-                if character == open { quote = nil }
+                if character == open {
+                    quote = nil
+                }
                 current.append(character)
                 continue
             }
             switch character {
-            case "\"", "'": quote = character
-            case "(", "[": depth += 1
-            case ")", "]": depth = max(0, depth - 1)
+            case "\"", "'":
+                quote = character
+            case "(", "[":
+                depth += 1
+            case ")", "]":
+                depth = max(0, depth - 1)
             case "," where depth == 0:
                 parts.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
                 current = ""
                 continue
-            default: break
+            default:
+                break
             }
             current.append(character)
         }
@@ -92,9 +102,13 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
         let characters: [Character]
         var index = 0
 
-        init(_ characters: [Character]) { self.characters = characters }
+        init(_ characters: [Character]) {
+            self.characters = characters
+        }
 
-        private var current: Character? { index < characters.count ? characters[index] : nil }
+        private var current: Character? {
+            index < characters.count ? characters[index] : nil
+        }
         private func peek(_ offset: Int) -> Character? {
             index + offset < characters.count ? characters[index + offset] : nil
         }
@@ -164,7 +178,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
                     let inner = list()
                     close()
                     // ::slotted(x) adds its argument's (CSS Scoping).
-                    if pseudoName == "slotted" { value = value + (inner.max() ?? .zero) }
+                    if pseudoName == "slotted" {
+                        value = value + (inner.max() ?? .zero)
+                    }
                 }
                 return value
             }
@@ -202,7 +218,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
             while let character = current, character != ")" {
                 if Self.startsName(character, next: peek(1)) {
                     let word = name()
-                    if word.lowercased() == "of" { return list() }
+                    if word.lowercased() == "of" {
+                        return list()
+                    }
                 } else {
                     index += 1
                 }
@@ -211,7 +229,9 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
         }
 
         private mutating func close() {
-            if current == ")" { index += 1 }
+            if current == ")" {
+                index += 1
+            }
         }
 
         /// Past a function's arguments and its closing parenthesis.
@@ -219,10 +239,12 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
             var depth = 1
             while let character = current {
                 switch character {
-                case "(": depth += 1
+                case "(":
+                    depth += 1
                 case ")":
                     depth -= 1
-                    if depth == 0 { index += 1
+                    if depth == 0 {
+                        index += 1
                         return
                     }
                 case "\"", "'":
@@ -230,7 +252,8 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
                     continue
                 case "\\":
                     index += 1
-                default: break
+                default:
+                    break
                 }
                 index += 1
             }
@@ -248,28 +271,35 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
                     continue
                 case "\\":
                     index += 1
-                default: break
+                default:
+                    break
                 }
                 index += 1
             }
         }
 
         private mutating func skipString() {
-            guard let open = current else { return }
+            guard let open = current else {
+                return
+            }
             index += 1
             while let character = current {
                 index += 1
-                if character == "\\" { index += 1
+                if character == "\\" {
+                    index += 1
                     continue
                 }
-                if character == open { return }
+                if character == open {
+                    return
+                }
             }
         }
 
         private mutating func skipComment() {
             index += 2
             while current != nil {
-                if current == "*", peek(1) == "/" { index += 2
+                if current == "*", peek(1) == "/" {
+                    index += 2
                     return
                 }
                 index += 1
@@ -282,14 +312,18 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
             while let character = current {
                 if character == "\\" {
                     index += 1
-                    guard let escaped = current else { break }
+                    guard let escaped = current else {
+                        break
+                    }
                     if escaped.isHexDigit {
                         var hex = ""
                         while let digit = current, digit.isHexDigit, hex.count < 6 {
                             hex.append(digit)
                             index += 1
                         }
-                        if let space = current, space.isWhitespace { index += 1 }
+                        if let space = current, space.isWhitespace {
+                            index += 1
+                        }
                         if let code = UInt32(hex, radix: 16), let scalar = Unicode.Scalar(code) {
                             output.append(Character(scalar))
                         }
@@ -313,8 +347,12 @@ struct DeveloperStyleSpecificity: Comparable, Hashable {
         }
 
         static func startsName(_ character: Character, next: Character?) -> Bool {
-            if character == "\\" { return true }
-            if character == "-" { return next.map { isNameCharacter($0) || $0 == "\\" } ?? false }
+            if character == "\\" {
+                return true
+            }
+            if character == "-" {
+                return next.map { isNameCharacter($0) || $0 == "\\" } ?? false
+            }
             return character.isLetter || character == "_" || !character.isASCII
         }
     }

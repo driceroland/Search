@@ -47,7 +47,9 @@ struct DeveloperServiceWorkersView: View {
         .task(id: refresh) {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled, busy == nil else { continue }
+                guard !Task.isCancelled, busy == nil else {
+                    continue
+                }
                 await load(quietly: true)
             }
         }
@@ -103,15 +105,21 @@ struct DeveloperServiceWorkersView: View {
             }
             row("Status") {
                 VStack(alignment: .leading, spacing: 3) {
-                    if let active = registration.active { status(active, text: "activated and is running") }
+                    if let active = registration.active {
+                        status(active, text: "activated and is running")
+                    }
                     if let waiting = registration.waiting {
                         HStack(spacing: DeveloperToolsStyle.gutter) {
                             status(waiting, text: "waiting to activate")
                             link("skipWaiting") { act(.skipWaiting, registration) }
                         }
                     }
-                    if let installing = registration.installing { status(installing, text: "trying to install") }
-                    if registration.workers.isEmpty { Text("No worker").foregroundStyle(.secondary) }
+                    if let installing = registration.installing {
+                        status(installing, text: "trying to install")
+                    }
+                    if registration.workers.isEmpty {
+                        Text("No worker").foregroundStyle(.secondary)
+                    }
                 }
             }
             row("Clients") {
@@ -178,13 +186,19 @@ struct DeveloperServiceWorkersView: View {
     }
 
     private func load(quietly: Bool = false) async {
-        guard let web = session.web else { return }
+        guard let web = session.web else {
+            return
+        }
         do {
             let fresh = try await DeveloperServiceWorkers.list(in: web)
-            if fresh.registrations != listing.registrations || fresh.note != listing.note { listing = fresh }
+            if fresh.registrations != listing.registrations || fresh.note != listing.note {
+                listing = fresh
+            }
             loaded = true
         } catch {
-            if !quietly { message = error.localizedDescription }
+            if !quietly {
+                message = error.localizedDescription
+            }
             loaded = true
         }
     }
@@ -194,19 +208,25 @@ struct DeveloperServiceWorkersView: View {
         _ registration: DeveloperWorkerRegistration,
         tag: String? = nil
     ) {
-        guard let web = session.web else { return }
+        guard let web = session.web else {
+            return
+        }
         busy = registration.scope
         message = nil
         Task {
-            defer { busy = nil
+            defer {
+                busy = nil
                 tick += 1
             }
             do {
                 try await DeveloperServiceWorkers.perform(action, scope: registration.scope, tag: tag, in: web)
                 switch action {
-                case .sync: message = "Sync “\(tag?.isEmpty == false ? tag! : "test-tag-from-devtools")” registered."
-                case .skipWaiting: message = "The waiting worker activated."
-                default: break
+                case .sync:
+                    message = "Sync “\(tag?.isEmpty == false ? tag! : "test-tag-from-devtools")” registered."
+                case .skipWaiting:
+                    message = "The waiting worker activated."
+                default:
+                    break
                 }
             } catch {
                 message = error.localizedDescription

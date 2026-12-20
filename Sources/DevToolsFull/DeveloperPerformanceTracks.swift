@@ -42,9 +42,13 @@ struct DeveloperPerformanceNetworkRecording {
     /// "script", "other") and the document or script that did, its URL
     /// or else its stack's first frame with one.
     static func initiator(_ value: Any?) -> (type: String?, url: String?) {
-        guard let initiator = value as? [String: Any] else { return (nil, nil) }
+        guard let initiator = value as? [String: Any] else {
+            return (nil, nil)
+        }
         let type = initiator["type"] as? String
-        if let url = initiator["url"] as? String, !url.isEmpty { return (type, url) }
+        if let url = initiator["url"] as? String, !url.isEmpty {
+            return (type, url)
+        }
         var frames: [[String: Any]] = []
         if let stack = initiator["stackTrace"] as? [[String: Any]] {
             frames = stack
@@ -66,19 +70,21 @@ struct DeveloperPerformanceNetworkRecording {
         targetID: String?,
         since start: Double = -.infinity
     ) {
-        guard
-            let id = params["requestId"] as? String,
-            let time = params["timestamp"] as? Double,
-            time.isFinite else { return }
+        guard let id = params["requestId"] as? String,
+              let time = params["timestamp"] as? Double,
+              time.isFinite else {
+            return
+        }
         let key = (targetID ?? "") + ":" + id
         switch method {
         case "Network.requestWillBeSent", "Network.requestServedFromMemoryCache":
             // The cap is on new requests: a redirect hop replaces its request.
-            guard
-                time >= start,
-                requests[key] != nil || requests.count < 2_000,
-                let resource = (params["request"] ?? params["resource"]) as? [String: Any],
-                let url = resource["url"] as? String else { return }
+            guard time >= start,
+                  requests[key] != nil || requests.count < 2_000,
+                  let resource = (params["request"] ?? params["resource"]) as? [String: Any],
+                  let url = resource["url"] as? String else {
+                return
+            }
             let type = (params["type"] ?? resource["type"]) as? String ?? "Other"
             let cachedAt = method == "Network.requestServedFromMemoryCache" ? time : nil
             var request = Request(start: time, end: cachedAt, url: url, type: type)
@@ -102,29 +108,33 @@ struct DeveloperPerformanceNetworkRecording {
                 // Network.CachedResource: what was served, for insights
                 // that judge a resource by its own size (images).
                 if let resource = params["resource"] as? [String: Any] {
-                    if let size = (resource["bodySize"] as? NSNumber)?.intValue, size > 0 { request.decodedSize = size }
+                    if let size = (resource["bodySize"] as? NSNumber)?.intValue, size > 0 {
+                        request.decodedSize = size
+                    }
                     if let response = resource["response"] as? [String: Any] {
                         // WebKit gives a memory-cache hit no bodySize; its
                         // headers still carry the file's length.
-                        if
-                            request.decodedSize == nil,
-                            let headers = response["headers"] as? [String: Any],
-                            let length = headers.first(where: { $0.key.lowercased() == "content-length" })?
-                                .value as? String,
-                            let size = Int(length.trimmingCharacters(in: .whitespaces)),
-                            size > 0
-                        {
+                        if request.decodedSize == nil,
+                           let headers = response["headers"] as? [String: Any],
+                           let length = headers.first(where: { $0.key.lowercased() == "content-length" })?
+                               .value as? String,
+                           let size = Int(length.trimmingCharacters(in: .whitespaces)),
+                           size > 0 {
                             request.decodedSize = size
                         }
                         request.mimeType = request.mimeType ?? response["mimeType"] as? String
                         request.status = request.status ?? (response["status"] as? NSNumber)?.intValue
                     }
-                    if let type = resource["type"] as? String { request.type = type }
+                    if let type = resource["type"] as? String {
+                        request.type = type
+                    }
                 }
             }
             requests[key] = request
         case "Network.responseReceived":
-            if let type = params["type"] as? String { requests[key]?.type = type }
+            if let type = params["type"] as? String {
+                requests[key]?.type = type
+            }
             requests[key]?.response = time
             if let response = params["response"] as? [String: Any] {
                 requests[key]?.status = (response["status"] as? NSNumber)?.intValue
@@ -141,7 +151,9 @@ struct DeveloperPerformanceNetworkRecording {
                 requests[key]?.contentType = header("content-type")
                 requests[key]?.expires = header("expires")
                 requests[key]?.pragma = header("pragma")
-                if let source = response["source"] as? String { requests[key]?.source = String(source.prefix(40)) }
+                if let source = response["source"] as? String {
+                    requests[key]?.source = String(source.prefix(40))
+                }
             }
         case "Network.dataReceived":
             let bytes = (params["encodedDataLength"] as? NSNumber)?.intValue ?? (params["dataLength"] as? NSNumber)?
@@ -149,11 +161,9 @@ struct DeveloperPerformanceNetworkRecording {
             if bytes > 0, let received = requests[key]?.received {
                 requests[key]?.received = received &+ bytes
             }
-            if
-                let length = (params["dataLength"] as? NSNumber)?.intValue,
-                length > 0,
-                let decoded = requests[key]?.decoded
-            {
+            if let length = (params["dataLength"] as? NSNumber)?.intValue,
+               length > 0,
+               let decoded = requests[key]?.decoded {
                 requests[key]?.decoded = decoded &+ length
             }
         case "Network.loadingFinished", "Network.loadingFailed":
@@ -170,17 +180,21 @@ struct DeveloperPerformanceNetworkRecording {
                 if let value = metrics["protocol"] as? String, !value.isEmpty {
                     requests[key]?.networkProtocol = String(value.prefix(40))
                 }
-                if
-                    let value = metrics["priority"] as? String,
-                    !value.isEmpty { requests[key]?.priority = String(value.prefix(20)) }
+                if let value = metrics["priority"] as? String,
+                   !value.isEmpty {
+                    requests[key]?.priority = String(value.prefix(20))
+                }
             }
-        default: break
+        default:
+            break
         }
     }
 
     func timings(from start: Double, to end: Double) -> [DeveloperToolsSession.Timing] {
         (redirects + requests.values).compactMap { request in
-            guard request.start >= start, request.start <= end else { return nil }
+            guard request.start >= start, request.start <= end else {
+                return nil
+            }
             let finish = max(request.start, min(end, request.end ?? end))
             var data = ["url": request.url, "resourceType": request.type]
             // Times as milliseconds after the request began, so they stay
@@ -188,26 +202,54 @@ struct DeveloperPerformanceNetworkRecording {
             if let response = request.response, response >= request.start {
                 data["responseOffset"] = String(min(finish, response) * 1_000 - request.start * 1_000)
             }
-            if let status = request.status { data["status"] = String(status) }
-            if let mimeType = request.mimeType { data["mimeType"] = mimeType }
-            if let encoding = request.encoding { data["encoding"] = encoding }
+            if let status = request.status {
+                data["status"] = String(status)
+            }
+            if let mimeType = request.mimeType {
+                data["mimeType"] = mimeType
+            }
+            if let encoding = request.encoding {
+                data["encoding"] = encoding
+            }
             if let size = request.transferSize ?? (request.received > 0 ? request.received : nil) {
                 data["transferSize"] = String(size)
             }
             if request.redirects > 0 {
                 data["redirects"] = String(request.redirects)
-                if let first = request.firstStart { data["redirectOffset"] = String((request.start - first) * 1_000) }
+                if let first = request.firstStart {
+                    data["redirectOffset"] = String((request.start - first) * 1_000)
+                }
             }
-            if request.isRedirect { data["redirect"] = "true" }
-            if let value = request.cacheControl { data["cacheControl"] = value }
-            if let value = request.expires { data["expires"] = value }
-            if let value = request.pragma { data["pragma"] = value }
-            if let value = request.networkProtocol { data["protocol"] = value }
-            if let value = request.priority { data["priority"] = value }
-            if let value = request.initiatorType { data["initiatorType"] = value }
-            if let value = request.initiatorURL { data["initiator"] = value }
-            if let value = request.source { data["source"] = value }
-            if let value = request.contentType { data["contentType"] = value }
+            if request.isRedirect {
+                data["redirect"] = "true"
+            }
+            if let value = request.cacheControl {
+                data["cacheControl"] = value
+            }
+            if let value = request.expires {
+                data["expires"] = value
+            }
+            if let value = request.pragma {
+                data["pragma"] = value
+            }
+            if let value = request.networkProtocol {
+                data["protocol"] = value
+            }
+            if let value = request.priority {
+                data["priority"] = value
+            }
+            if let value = request.initiatorType {
+                data["initiatorType"] = value
+            }
+            if let value = request.initiatorURL {
+                data["initiator"] = value
+            }
+            if let value = request.source {
+                data["source"] = value
+            }
+            if let value = request.contentType {
+                data["contentType"] = value
+            }
             if let size = request.decodedSize ?? (request.decoded > 0 ? request.decoded : nil) {
                 data["decodedSize"] = String(size)
             }
@@ -240,24 +282,23 @@ enum DeveloperPerformancePageTimings {
         bounds: ClosedRange<Double>
     ) -> (page: Double, timeline: Double)? {
         var sync: (page: Double, timeline: Double)?
-        if
-            let index = record
-                .lastIndex(where: { $0.type == "TimeStamp" && ($0.data["message"] ?? "").hasPrefix(syncPrefix) })
-        {
+        if let index = record
+            .lastIndex(where: { $0.type == "TimeStamp" && ($0.data["message"] ?? "").hasPrefix(syncPrefix) }) {
             let stamp = record[index]
-            if
-                let message = stamp.data["message"],
-                let value = Double(message.dropFirst(syncPrefix.count)),
-                value.isFinite
-            {
+            if let message = stamp.data["message"],
+               let value = Double(message.dropFirst(syncPrefix.count)),
+               value.isFinite {
                 sync = (page: value, timeline: stamp.start)
             }
             record.remove(at: index)
         }
-        if
-            sync == nil,
-            let now = DeveloperMeasure.finite(page["now"]) { sync = (page: now, timeline: bounds.upperBound) }
-        guard let sync else { return nil }
+        if sync == nil,
+           let now = DeveloperMeasure.finite(page["now"]) {
+            sync = (page: now, timeline: bounds.upperBound)
+        }
+        guard let sync else {
+            return nil
+        }
         record += timings(page, sync: sync, bounds: bounds)
         return sync
     }
@@ -275,7 +316,9 @@ enum DeveloperPerformancePageTimings {
         images.compactMap { image in
             let page = pageNow - pageDate.timeIntervalSince(image.time) * 1_000
             let at = sync.timeline + (page - sync.page) / 1_000
-            guard bounds.contains(at) else { return nil }
+            guard bounds.contains(at) else {
+                return nil
+            }
             return Timing(
                 type: "Screenshot",
                 start: at,
@@ -293,14 +336,19 @@ enum DeveloperPerformancePageTimings {
         sync: (page: Double, timeline: Double),
         bounds: ClosedRange<Double>
     ) -> [Timing] {
-        func time(_ milliseconds: Double) -> Double { sync.timeline + (milliseconds - sync.page) / 1_000 }
+        func time(_ milliseconds: Double) -> Double {
+            sync.timeline + (milliseconds - sync.page) / 1_000
+        }
         var result: [Timing] = []
         for entry in (page["entries"] as? [[String: Any]] ?? []).prefix(2_000) {
-            guard
-                let kind = entry["kind"] as? String,
-                let start = DeveloperMeasure.finite(entry["start"]) else { continue }
+            guard let kind = entry["kind"] as? String,
+                  let start = DeveloperMeasure.finite(entry["start"]) else {
+                continue
+            }
             let from = time(start), to = time(max(start, DeveloperMeasure.finite(entry["end"]) ?? start))
-            guard to >= bounds.lowerBound, from <= bounds.upperBound else { continue }
+            guard to >= bounds.lowerBound, from <= bounds.upperBound else {
+                continue
+            }
             let name = (entry["name"] as? String).map { String($0.prefix(200)) } ?? kind
             result.append(Timing(
                 type: "PageTiming",
@@ -314,7 +362,9 @@ enum DeveloperPerformancePageTimings {
         // (DeveloperPerformanceExtensions), within their own budget.
         for item in DeveloperPerformanceExtensions.pageRecords(page) {
             let from = time(item.start), to = time(max(item.start, item.end))
-            guard to >= bounds.lowerBound, from <= bounds.upperBound else { continue }
+            guard to >= bounds.lowerBound, from <= bounds.upperBound else {
+                continue
+            }
             result.append(Timing(
                 type: item.type,
                 start: max(from, bounds.lowerBound),
@@ -323,33 +373,51 @@ enum DeveloperPerformancePageTimings {
             ))
         }
         for shift in (page["shifts"] as? [[String: Any]] ?? []).suffix(500) {
-            guard
-                let at = DeveloperMeasure.finite(shift["time"]),
-                let score = DeveloperMeasure.finite(shift["value"]),
-                score >= 0 else { continue }
+            guard let at = DeveloperMeasure.finite(shift["time"]),
+                  let score = DeveloperMeasure.finite(shift["value"]),
+                  score >= 0 else {
+                continue
+            }
             let when = time(at)
-            guard bounds.contains(when) else { continue }
+            guard bounds.contains(when) else {
+                continue
+            }
             var data = ["score": String(score)]
-            if let index = (shift["index"] as? NSNumber)?.intValue { data["index"] = String(index) }
+            if let index = (shift["index"] as? NSNumber)?.intValue {
+                data["index"] = String(index)
+            }
             let nodes = (shift["nodes"] as? [String] ?? []).prefix(5).map { String($0.prefix(120)) }
-            if !nodes.isEmpty { data["nodes"] = nodes.joined(separator: "\n") }
+            if !nodes.isEmpty {
+                data["nodes"] = nodes.joined(separator: "\n")
+            }
             result.append(Timing(type: "LayoutShift", start: when, end: when, data: data))
         }
         // What the page can say cheaply about itself, for Insights: the
         // LCP element's image and the DOM's size.
         var info: [String: String] = [:]
-        if let url = page["lcpURL"] as? String, !url.isEmpty { info["lcpURL"] = String(url.prefix(2_000)) }
-        if let address = page["url"] as? String, !address.isEmpty { info["url"] = String(address.prefix(2_000)) }
-        if let elements = (page["domElements"] as? NSNumber)?.intValue { info["domElements"] = String(elements) }
-        if let depth = (page["domDepth"] as? NSNumber)?.intValue { info["domDepth"] = String(depth) }
-        if let children = (page["domChildren"] as? NSNumber)?.intValue { info["domChildren"] = String(children) }
+        if let url = page["lcpURL"] as? String, !url.isEmpty {
+            info["lcpURL"] = String(url.prefix(2_000))
+        }
+        if let address = page["url"] as? String, !address.isEmpty {
+            info["url"] = String(address.prefix(2_000))
+        }
+        if let elements = (page["domElements"] as? NSNumber)?.intValue {
+            info["domElements"] = String(elements)
+        }
+        if let depth = (page["domDepth"] as? NSNumber)?.intValue {
+            info["domDepth"] = String(depth)
+        }
+        if let children = (page["domChildren"] as? NSNumber)?.intValue {
+            info["domChildren"] = String(children)
+        }
         // And what the newer Insights read (DeveloperPerformanceInsightsPage):
         // the viewport, images, @font-face rules and the LCP element, each
         // a string the page made, JSON for the lists.
         for key in DeveloperPerformanceInsightsPage.keys {
-            if
-                let value = page[key] as? String,
-                value.count <= DeveloperPerformanceInsightsPage.limit { info[key] = value }
+            if let value = page[key] as? String,
+               value.count <= DeveloperPerformanceInsightsPage.limit {
+                info[key] = value
+            }
         }
         if !info.isEmpty {
             result.append(Timing(type: "PageInfo", start: bounds.upperBound, end: bounds.upperBound, data: info))

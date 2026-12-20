@@ -19,7 +19,9 @@ final class DeveloperAccessibilityTree: ObservableObject {
     struct Row: Identifiable, Equatable {
         let node: Node
         let depth: Int
-        var id: Int { node.id }
+        var id: Int {
+            node.id
+        }
     }
 
     @Published private(set) var roots: [Node] = []
@@ -34,7 +36,9 @@ final class DeveloperAccessibilityTree: ObservableObject {
 
     static func nodes(_ raw: Any?) -> [Node] {
         (raw as? [[String: Any]] ?? []).compactMap { item in
-            guard let id = item["nodeId"] as? Int else { return nil }
+            guard let id = item["nodeId"] as? Int else {
+                return nil
+            }
             return Node(
                 id: id,
                 role: item["role"] as? String ?? "",
@@ -44,7 +48,9 @@ final class DeveloperAccessibilityTree: ObservableObject {
         }
     }
 
-    var rows: [Row] { Self.rows(roots: roots, children: children, expanded: expanded) }
+    var rows: [Row] {
+        Self.rows(roots: roots, children: children, expanded: expanded)
+    }
 
     /// The open rows in order, each under its parent; a node met again
     /// (the accessibility tree reaches it twice) isn't listed again.
@@ -54,7 +60,9 @@ final class DeveloperAccessibilityTree: ObservableObject {
         var stack: [(Node, Int)] = roots.reversed().map { ($0, 0) }
         while output.count < rowLimit, let item = stack.popLast() {
             let (node, depth) = item
-            guard seen.insert(node.id).inserted else { continue }
+            guard seen.insert(node.id).inserted else {
+                continue
+            }
             output.append(Row(node: node, depth: depth))
             if expanded.contains(node.id), let below = children[node.id] {
                 stack.append(contentsOf: below.reversed().map { ($0, depth + 1) })
@@ -69,19 +77,25 @@ final class DeveloperAccessibilityTree: ObservableObject {
         let current = generation
         loading = true
         let found = await session.accessibilityTreeRoot()
-        guard current == generation else { return }
+        guard current == generation else {
+            return
+        }
         roots = found
         children = [:]
         expanded = []
         loading = false
-        if let first = found.first, first.childCount > 0 { await open(first.id, session) }
+        if let first = found.first, first.childCount > 0 {
+            await open(first.id, session)
+        }
     }
 
     func toggle(_ id: Int, _ session: DeveloperToolsSession) {
         if expanded.contains(id) {
             expanded.remove(id)
         } else {
-            Task { await open(id, session) }
+            Task {
+                await open(id, session)
+            }
         }
     }
 
@@ -89,7 +103,9 @@ final class DeveloperAccessibilityTree: ObservableObject {
         let current = generation
         if children[id] == nil {
             let found = await session.accessibilityTreeChildren(of: id)
-            guard current == generation else { return }
+            guard current == generation else {
+                return
+            }
             children[id] = found
         }
         expanded.insert(id)
@@ -100,9 +116,13 @@ extension DeveloperToolsSession {
     /// The accessibility tree's root row: the document's web area, else
     /// what <html> or <body> leads to.
     func accessibilityTreeRoot() async -> [DeveloperAccessibilityTree.Node] {
-        guard ready, let root else { return [] }
+        guard ready, let root else {
+            return []
+        }
         func child(of parent: Int?, named name: String) -> Int? {
-            guard let parent, let node = nodes[parent] else { return nil }
+            guard let parent, let node = nodes[parent] else {
+                return nil
+            }
             return node.children.first { id in nodes[id]?.type == 1 && nodes[id]?.name == name }
         }
         let html = child(of: root, named: "html")
@@ -117,7 +137,9 @@ extension DeveloperToolsSession {
 
     /// A row's children as it opens, ignored nodes skipped, at most 200.
     func accessibilityTreeChildren(of id: Int) async -> [DeveloperAccessibilityTree.Node] {
-        guard ready else { return [] }
+        guard ready else {
+            return []
+        }
         let raw = try? await elementsBridge("return await searchElements.accessibilityTreeChildren(node, target);", [
             "node": id,
             "target": domTargetID as Any? ?? NSNull(),
@@ -183,8 +205,11 @@ struct DeveloperAccessibilityTreeView: View {
         .background(selected ? DeveloperToolsStyle.selected : .clear)
         .contentShape(Rectangle())
         .onTapGesture {
-            if (NSApp.currentEvent?.clickCount ?? 1) >= 2, row.node.childCount > 0 { tree.toggle(row.id, session) }
-            else { session.selectNode(row.id) }
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2, row.node.childCount > 0 {
+                tree.toggle(row.id, session)
+            } else {
+                session.selectNode(row.id)
+            }
         }
         .onHover { inside in session.highlightNode(inside ? row.id : nil) }
         .accessibilityElement(children: .combine)

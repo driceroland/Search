@@ -35,7 +35,9 @@ final class TabShortcutHintTests: XCTestCase {
         prefs.usesTabGroups = false
         browser.commandHeld = true
         for count in 1...11 {
-            if count > 1 { browser.newTab() }
+            if count > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(count)")!, title: "Tab \(count)")
             assertNumbers(browser)
         }
@@ -53,7 +55,9 @@ final class TabShortcutHintTests: XCTestCase {
         browser.move(grouped.last!, toGroup: group)
         browser.select(browser.tabs.last!)
         browser.toggleTabGroup(group)
-        for tab in grouped { XCTAssertNil(browser.tabShortcutNumbers[tab.id]) }
+        for tab in grouped {
+            XCTAssertNil(browser.tabShortcutNumbers[tab.id])
+        }
         assertNumbers(browser)
         browser.move(browser.tabs.last!, to: 1)
         assertNumbers(browser)
@@ -81,7 +85,9 @@ final class TabShortcutHintTests: XCTestCase {
         prefs.usesTabGroups = true
         browser.commandHeld = true
         for count in 1...4 {
-            if count > 1 { browser.newTab() }
+            if count > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(count)")!, title: "Tab \(count)")
         }
         let tabs = browser.tabs
@@ -90,7 +96,9 @@ final class TabShortcutHintTests: XCTestCase {
         let group = browser.addTabGroup(containing: tabs[1])
         browser.move(tabs[2], toGroup: group)
         browser.select(tabs[3])
-        if browser.tabGroups.first(where: { $0.id == group })?.collapsed != true { browser.toggleTabGroup(group) }
+        if browser.tabGroups.first(where: { $0.id == group })?.collapsed != true {
+            browser.toggleTabGroup(group)
+        }
         XCTAssertTrue(tabs[1].asleep && tabs[2].asleep, "Restored and never shown, they hold no page")
         XCTAssertFalse(
             browser.tabShortcutTargets.contains { $0.id == group },
@@ -119,7 +127,9 @@ final class TabShortcutHintTests: XCTestCase {
         prefs.usesTabGroups = false
         prefs.splitView = true
         for number in 1...11 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         let window = NSWindow(
@@ -175,7 +185,9 @@ final class TabShortcutHintTests: XCTestCase {
         // closed in an open group, and passed over by ⌘1–9 (#1159).
         XCTAssertNil(browser.tabShortcutNumbers[tabs[2].id], "A grouped tab holding no page has no number")
         XCTAssertNil(browser.tabShortcutNumbers[tabs[3].id])
-        for tab in [tabs[0], tabs[1], tabs[2], tabs[3]] { _ = tab.wake() }
+        for tab in [tabs[0], tabs[1], tabs[2], tabs[3]] {
+            _ = tab.wake()
+        }
         XCTAssertNil(browser.tabShortcutNumbers[splitGroup], "An expanded heading has no number")
         XCTAssertNil(browser.tabShortcutNumbers[group])
         XCTAssertNotNil(browser.tabShortcutNumbers[tabs[2].id])
@@ -191,7 +203,9 @@ final class TabShortcutHintTests: XCTestCase {
         tabs[3].touch(at: Date(timeIntervalSinceNow: -10))
         XCTAssertNotNil(browser.tabShortcutNumbers[splitGroup])
         XCTAssertNotNil(browser.tabShortcutNumbers[group])
-        for tab in tabs.prefix(4) { XCTAssertNil(browser.tabShortcutNumbers[tab.id]) }
+        for tab in tabs.prefix(4) {
+            XCTAssertNil(browser.tabShortcutNumbers[tab.id])
+        }
         try press(1, browser: browser, window: window)
         XCTAssertEqual(browser.activeID, tabs[4].id, "Pins keep their place before the groups")
         browser.moveTabGroup(group, to: 0)
@@ -292,5 +306,7 @@ final class TabShortcutHintTests: XCTestCase {
         try await settle()
     }
 
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(250)) }
+    private func settle() async throws {
+        try await Task.sleep(for: .milliseconds(250))
+    }
 }

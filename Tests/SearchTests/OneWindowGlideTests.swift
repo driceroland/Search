@@ -7,7 +7,8 @@ import XCTest
 /// of the same profile's do (SpaceSwipe.arrive).
 @MainActor
 final class OneWindowGlideTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 
@@ -21,7 +22,9 @@ final class OneWindowGlideTests: XCTestCase {
 
     override func tearDown() {
         // Closed as a deleted profile's are, as other tests close theirs.
-        for browser in opened where Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
+        for browser in opened where Browsers.all.contains(where: { $0 === browser }) {
+            Browsers.discard(browser)
+        }
         opened = []
         Motion.testReduceMotion = motion
         super.tearDown()
@@ -64,7 +67,9 @@ final class OneWindowGlideTests: XCTestCase {
         )
         let done = expectation(description: "the rows in place")
         func check() {
-            if next.spaceSwipe == 0 { return done.fulfill() }
+            if next.spaceSwipe == 0 {
+                return done.fulfill()
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { check() }
         }
         check()

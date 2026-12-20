@@ -58,7 +58,9 @@ final class TypedPasswordTests: XCTestCase {
         ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { all(type, in: $0) }
     }
 
-    private func clear(in view: NSView) -> [ClearPassword.Field] { all(ClearPassword.Field.self, in: view) }
+    private func clear(in view: NSView) -> [ClearPassword.Field] {
+        all(ClearPassword.Field.self, in: view)
+    }
 
     func testThePasswordIsHiddenUntilTheEyeIsPressed() async throws {
         let typed = Typed()

@@ -14,11 +14,13 @@ final class PeekReloadTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let origin = try LocalDownloadServer(size: 0)
         let destination = try LocalDownloadServer(size: 0)
-        defer { origin.stop()
+        defer {
+            origin.stop()
             destination.stop()
         }
         let browser = Browser(record: WindowRecord())
-        defer { browser.closePeek()
+        defer {
+            browser.closePeek()
             browser.closeAll()
         }
         let tab = browser.benchOpen(origin.url("page"))
@@ -55,14 +57,15 @@ final class PeekReloadTests: XCTestCase {
     private func waitForPage(_ tab: Search.Tab, afterReload: Bool = false) async throws {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if
-                !tab.loading,
-                !tab.web.isLoading,
-                let ready = try? await tab.web
-                    .evaluateJavaScript(
-                        "document.readyState === 'complete' && document.title === 'Download fixture' && \(afterReload ? "window.reloadMarker === undefined" : "true")"
-                    ),
-                ready as? Bool == true { return }
+            if !tab.loading,
+               !tab.web.isLoading,
+               let ready = try? await tab.web
+                   .evaluateJavaScript(
+                       "document.readyState === 'complete' && document.title === 'Download fixture' && \(afterReload ? "window.reloadMarker === undefined" : "true")"
+                   ),
+               ready as? Bool == true {
+                return
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("The requested page did not finish loading")

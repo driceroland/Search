@@ -28,11 +28,16 @@ enum UpdateNotice {
 
     /// What there is to show for a stage, if anything.
     static func shown(_ stage: Updater.Stage, on: Bool, hidden: Int) -> (kind: Kind, build: Int)? {
-        guard on else { return nil }
+        guard on else {
+            return nil
+        }
         switch stage {
-        case .ready(let release) where release.build != hidden: return (.ready, release.build)
-        case .waiting(let release) where release.build != hidden: return (.waiting, release.build)
-        default: return nil
+        case .ready(let release) where release.build != hidden:
+            return (.ready, release.build)
+        case .waiting(let release) where release.build != hidden:
+            return (.waiting, release.build)
+        default:
+            return nil
         }
     }
 
@@ -41,14 +46,20 @@ enum UpdateNotice {
         shown(updater.stage, on: prefs.showsUpdateReady, hidden: prefs.updateHiddenBuild)
     }
 
-    static func title(_ kind: Kind) -> String { kind == .ready ? "Update ready" : "Update available" }
-    static func button(_ kind: Kind) -> String { kind == .ready ? "Restart" : "Install" }
+    static func title(_ kind: Kind) -> String {
+        kind == .ready ? "Update ready" : "Update available"
+    }
+    static func button(_ kind: Kind) -> String {
+        kind == .ready ? "Restart" : "Install"
+    }
 
     @MainActor
     static func act(_ kind: Kind) {
         switch kind {
-        case .ready: Updater.shared.relaunch()
-        case .waiting: Updater.shared.install()
+        case .ready:
+            Updater.shared.relaunch()
+        case .waiting:
+            Updater.shared.install()
         }
     }
 }
@@ -119,7 +130,9 @@ struct UpdateNoticeRow: View {
         }
     }
 
-    private func title(_ kind: UpdateNotice.Kind) -> some View { title(UpdateNotice.title(kind)) }
+    private func title(_ kind: UpdateNotice.Kind) -> some View {
+        title(UpdateNotice.title(kind))
+    }
 
     private func title(_ words: String) -> some View {
         Text(words)

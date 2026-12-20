@@ -21,9 +21,15 @@ final class DeveloperWorkspace: ObservableObject {
     struct Folder: Codable, Identifiable, Equatable {
         var origin: String
         var path: String
-        var id: String { origin + "\n" + path }
-        var url: URL { URL(fileURLWithPath: path, isDirectory: true) }
-        var name: String { (path as NSString).lastPathComponent }
+        var id: String {
+            origin + "\n" + path
+        }
+        var url: URL {
+            URL(fileURLWithPath: path, isDirectory: true)
+        }
+        var name: String {
+            (path as NSString).lastPathComponent
+        }
     }
 
     /// A page file served from a folder.
@@ -31,7 +37,9 @@ final class DeveloperWorkspace: ObservableObject {
         let folder: Folder
         /// The file's path inside the folder.
         let path: String
-        var file: URL { folder.url.appendingPathComponent(path) }
+        var file: URL {
+            folder.url.appendingPathComponent(path)
+        }
     }
 
     private static let key = "DeveloperWorkspaceFolders"
@@ -68,7 +76,9 @@ final class DeveloperWorkspace: ObservableObject {
         folders = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([Folder].self, from: $0) } ?? []
         excluded = defaults.dictionary(forKey: Self.excludedKey) as? [String: [String]] ?? [:]
         excludePattern = defaults.string(forKey: Self.excludePatternKey) ?? Self.defaultExcludePattern
-        for folder in folders { scan(folder) }
+        for folder in folders {
+            scan(folder)
+        }
     }
 
     // MARK: Addresses and paths
@@ -76,12 +86,13 @@ final class DeveloperWorkspace: ObservableObject {
     /// An address's origin as a workspace is mapped to: scheme://host:port,
     /// for http and https only.
     static func origin(of url: String) -> String? {
-        guard
-            let address = URLComponents(string: url),
-            let scheme = address.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = address.host?.lowercased(),
-            !host.isEmpty else { return nil }
+        guard let address = URLComponents(string: url),
+              let scheme = address.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = address.host?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
         return scheme + "://" + host + (address.port.map { ":\($0)" } ?? "")
     }
 
@@ -89,16 +100,15 @@ final class DeveloperWorkspace: ObservableObject {
     /// own page as `index.html`), an authored file's path below its origin
     /// (webpack://app/./src/App.tsx is src, App.tsx). No query or fragment.
     static func components(of url: String) -> [String] {
-        if
-            let address = URLComponents(string: url),
-            let scheme = address.scheme?.lowercased(),
-            scheme == "http" || scheme == "https"
-        {
+        if let address = URLComponents(string: url),
+           let scheme = address.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" {
             var parts = address.percentEncodedPath.split(separator: "/")
                 .map { String($0).removingPercentEncoding ?? String($0) }
-            if
-                address.percentEncodedPath.isEmpty || address.percentEncodedPath
-                    .hasSuffix("/") { parts.append("index.html") }
+            if address.percentEncodedPath.isEmpty || address.percentEncodedPath
+                .hasSuffix("/") {
+                parts.append("index.html")
+            }
             return parts.filter { $0 != "." && $0 != ".." && !$0.isEmpty }
         }
         var path = Substring(url)
@@ -115,15 +125,20 @@ final class DeveloperWorkspace: ObservableObject {
     /// whose path ends the most the way the address's does; between equals,
     /// the shortest path. `files` are the folder's paths with that name.
     static func match(_ parts: [String], among files: [String]) -> String? {
-        guard let name = parts.last else { return nil }
+        guard let name = parts.last else {
+            return nil
+        }
         var best: (path: String, shared: Int, depth: Int)?
         for path in files {
             let own = path.split(separator: "/").map(String.init)
-            guard own.last == name else { continue }
+            guard own.last == name else {
+                continue
+            }
             var shared = 0
-            while
-                shared < min(own.count, parts.count),
-                own[own.count - 1 - shared] == parts[parts.count - 1 - shared] { shared += 1 }
+            while shared < min(own.count, parts.count),
+                  own[own.count - 1 - shared] == parts[parts.count - 1 - shared] {
+                shared += 1
+            }
             if let current = best, current.shared > shared || (current.shared == shared && (
                 current.depth,
                 current.path
@@ -140,20 +155,24 @@ final class DeveloperWorkspace: ObservableObject {
     /// Where an address is served from in the workspace. A page file goes
     /// by its own origin; an authored file (not on the web) by the page's.
     func mapping(for url: String, page: String?) -> Mapping? {
-        guard !folders.isEmpty, !url.isEmpty else { return nil }
+        guard !folders.isEmpty, !url.isEmpty else {
+            return nil
+        }
         let origin: String
-        if let own = Self.origin(of: url) { origin = own } else if
-            let page,
-            let own = Self.origin(of: page),
-            url.contains("://"),
-            !url.lowercased().hasPrefix("file:")
-        {
+        if let own = Self.origin(of: url) {
+            origin = own
+        } else if let page,
+                  let own = Self.origin(of: page),
+                  url.contains("://"),
+                  !url.lowercased().hasPrefix("file:") {
             origin = own
         } else {
             return nil
         }
         let key = origin + "\n" + url
-        if let found = matches[key] { return found }
+        if let found = matches[key] {
+            return found
+        }
         let parts = Self.components(of: url)
         var found: Mapping?
         if let name = parts.last {
@@ -169,23 +188,32 @@ final class DeveloperWorkspace: ObservableObject {
         return found
     }
 
-    func isMapped(_ url: String, page: String?) -> Bool { mapping(for: url, page: page) != nil }
+    func isMapped(_ url: String, page: String?) -> Bool {
+        mapping(for: url, page: page) != nil
+    }
 
     /// The mapped file's text, read from disk once and kept until saved or rescanned.
     func content(for url: String, page: String?) -> String? {
-        guard let mapping = mapping(for: url, page: page) else { return nil }
+        guard let mapping = mapping(for: url, page: page) else {
+            return nil
+        }
         let path = mapping.file.path
-        if let text = texts[path] { return text }
-        guard
-            let data = try? Data(contentsOf: mapping.file),
-            let text = String(data: data, encoding: .utf8) else { return nil }
+        if let text = texts[path] {
+            return text
+        }
+        guard let data = try? Data(contentsOf: mapping.file),
+              let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
         texts[path] = text
         return text
     }
 
     /// The folders mapped to the page's origin.
     func folders(for page: String?) -> [Folder] {
-        guard let origin = page.flatMap(Self.origin(of:)) else { return [] }
+        guard let origin = page.flatMap(Self.origin(of:)) else {
+            return []
+        }
         return folders.filter { $0.origin == origin }
     }
 
@@ -200,24 +228,32 @@ final class DeveloperWorkspace: ObservableObject {
         }
         try DeveloperLocalOverrides.writeText(content, to: mapping.file)
         texts[mapping.file.path] = content
-        if reload { needsReload.insert(url) }
+        if reload {
+            needsReload.insert(url)
+        }
     }
 
     /// The Styles pane edited a style sheet: a mapped one's whole text is
     /// written to its file, and an open, unedited editor tab shows it.
     func styleSheetEdited(url: String, text: String, session: DeveloperToolsSession) {
         let page = session.address?.absoluteString
-        guard isMapped(url, page: page) else { return }
+        guard isMapped(url, page: page) else {
+            return
+        }
         do {
             try save(url: url, page: page, content: text, needsReload: false)
             let tabs = DeveloperSourceTabs.of(session)
-            if !tabs.unsaved.contains(url) { tabs.reload(url) }
+            if !tabs.unsaved.contains(url) {
+                tabs.reload(url)
+            }
         } catch {
             session.message = error.localizedDescription
         }
     }
 
-    func dismissReloadNote(_ url: String) { needsReload.remove(url) }
+    func dismissReloadNote(_ url: String) {
+        needsReload.remove(url)
+    }
 
     /// A style sheet saved in Sources applies to the page at once, as in
     /// Chrome: every sheet the page loaded from that address gets the text.
@@ -226,16 +262,22 @@ final class DeveloperWorkspace: ObservableObject {
             let result = try await session.command("CSS.getAllStyleSheets")
             let headers = result["headers"] as? [[String: Any]] ?? []
             for header in headers where header["sourceURL"] as? String == url {
-                guard let sheet = header["styleSheetId"] as? String else { continue }
+                guard let sheet = header["styleSheetId"] as? String else {
+                    continue
+                }
                 _ = try await session.command("CSS.setStyleSheetText", ["styleSheetId": sheet, "text": text])
             }
-            if let selected = session.selectedNode { session.selectNode(selected) }
+            if let selected = session.selectedNode {
+                session.selectNode(selected)
+            }
         }
     }
 
     /// The page loaded again: the saved files are the ones running.
     func pageNavigated() {
-        if !needsReload.isEmpty { needsReload = [] }
+        if !needsReload.isEmpty {
+            needsReload = []
+        }
     }
 
     // MARK: Folders
@@ -254,7 +296,9 @@ final class DeveloperWorkspace: ObservableObject {
 
     func add(_ folder: URL, origin: String) {
         let item = Folder(origin: origin, path: folder.standardizedFileURL.path)
-        guard !folders.contains(item) else { return }
+        guard !folders.contains(item) else {
+            return
+        }
         folders.append(item)
         persist()
         scan(item)
@@ -266,14 +310,18 @@ final class DeveloperWorkspace: ObservableObject {
         folders.removeAll { $0 == folder }
         files[folder.id] = nil
         byName[folder.id] = nil
-        if excluded.removeValue(forKey: folder.id) != nil { persistExcluded() }
+        if excluded.removeValue(forKey: folder.id) != nil {
+            persistExcluded()
+        }
         persist()
         changed()
     }
 
     /// Lists every folder's files again, and forgets what was read.
     func rescan() {
-        for folder in folders { scan(folder) }
+        for folder in folders {
+            scan(folder)
+        }
         changed()
     }
 
@@ -281,13 +329,17 @@ final class DeveloperWorkspace: ObservableObject {
     struct MappedFile: Identifiable {
         let resource: SourceResource
         let path: String
-        var id: String { resource.id }
+        var id: String {
+            resource.id
+        }
     }
 
     /// The mapped files of a folder the page loaded, for the Workspace tab.
     func mapped(_ resources: [SourceResource], in folder: Folder, page: String?) -> [MappedFile] {
         resources.compactMap { resource in
-            guard let found = mapping(for: resource.url, page: page), found.folder == folder else { return nil }
+            guard let found = mapping(for: resource.url, page: page), found.folder == folder else {
+                return nil
+            }
             return MappedFile(resource: resource, path: found.path)
         }
     }
@@ -296,8 +348,12 @@ final class DeveloperWorkspace: ObservableObject {
     /// they last only while Search runs, so no site it showed is written.
     private func persist() {
         guard !DevHost.isPrivate(DeveloperTools.shared.session?.web) || DeveloperTools.shared.session == nil
-        else { return }
-        if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.key) }
+        else {
+            return
+        }
+        if let data = try? JSONEncoder().encode(folders) {
+            defaults.set(data, forKey: Self.key)
+        }
     }
 
     private func persistExcluded() {
@@ -315,7 +371,9 @@ final class DeveloperWorkspace: ObservableObject {
         let origin: String
         let root: String
         let uuid: String
-        var name: String { (root as NSString).lastPathComponent }
+        var name: String {
+            (root as NSString).lastPathComponent
+        }
     }
 
     /// What a server's `/.well-known/appspecific/com.chrome.devtools.json` says.
@@ -333,31 +391,37 @@ final class DeveloperWorkspace: ObservableObject {
 
     /// Only pages served from this machine are asked, as in Chrome.
     static func allowsAutomaticFolders(_ page: String?) -> Bool {
-        guard
-            let page,
-            let address = URLComponents(string: page),
-            let scheme = address.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = address.host?.lowercased() else { return false }
+        guard let page,
+              let address = URLComponents(string: page),
+              let scheme = address.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = address.host?.lowercased() else {
+            return false
+        }
         return ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
     }
 
     /// Where a localhost page's server says which folder it serves.
     static func devToolsJSONURL(for page: String?) -> URL? {
-        guard allowsAutomaticFolders(page), let origin = page.flatMap(origin(of:)) else { return nil }
+        guard allowsAutomaticFolders(page), let origin = page.flatMap(origin(of:)) else {
+            return nil
+        }
         return URL(string: origin + "/.well-known/appspecific/com.chrome.devtools.json")
     }
 
     /// The `workspace` of a devtools.json: an absolute `root` and a `uuid`;
     /// nil for anything else.
     static func devToolsJSON(_ data: Data) -> DevToolsJSON? {
-        guard
-            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-            let workspace = object["workspace"] as? [String: Any],
-            let root = workspace["root"] as? String,
-            let uuid = workspace["uuid"] as? String else { return nil }
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let workspace = object["workspace"] as? [String: Any],
+              let root = workspace["root"] as? String,
+              let uuid = workspace["uuid"] as? String else {
+            return nil
+        }
         let trimmed = root.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("/"), UUID(uuidString: uuid) != nil else { return nil }
+        guard trimmed.hasPrefix("/"), UUID(uuidString: uuid) != nil else {
+            return nil
+        }
         return DevToolsJSON(
             root: URL(fileURLWithPath: trimmed, isDirectory: true).standardizedFileURL.path,
             uuid: uuid.lowercased()
@@ -370,7 +434,9 @@ final class DeveloperWorkspace: ObservableObject {
         origin: String,
         exists: (String) -> Bool = DeveloperWorkspace.folderExists
     ) -> AutomaticFolder? {
-        guard let found = devToolsJSON(data), exists(found.root) else { return nil }
+        guard let found = devToolsJSON(data), exists(found.root) else {
+            return nil
+        }
         return AutomaticFolder(origin: origin, root: found.root, uuid: found.uuid)
     }
 
@@ -383,47 +449,55 @@ final class DeveloperWorkspace: ObservableObject {
     /// The folder offered for the page, unless it is already in the workspace
     /// or Automatic workspace folders is off.
     func automaticFolder(for page: String?) -> AutomaticFolder? {
-        guard
-            automaticFoldersEnabled,
-            let origin = page.flatMap(Self.origin(of:)),
-            let offered = automaticFolders[origin] else { return nil }
+        guard automaticFoldersEnabled,
+              let origin = page.flatMap(Self.origin(of:)),
+              let offered = automaticFolders[origin] else {
+            return nil
+        }
         return folders.contains { $0.origin == origin && $0.path == offered.root } ? nil : offered
     }
 
     /// Asks a localhost page's server for its devtools.json (same origin);
     /// any failure just offers nothing.
     func checkAutomaticFolder(for page: String?) async {
-        guard
-            automaticFoldersEnabled,
-            let url = Self.devToolsJSONURL(for: page),
-            let origin = page.flatMap(Self.origin(of:)) else { return }
+        guard automaticFoldersEnabled,
+              let url = Self.devToolsJSONURL(for: page),
+              let origin = page.flatMap(Self.origin(of:)) else {
+            return
+        }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
         let offered: AutomaticFolder?
-        if
-            let result = try? await DeveloperResourceRequest.data(for: request, sameOriginRedirects: true),
-            let response = result.1 as? HTTPURLResponse,
-            response.statusCode == 200
-        {
+        if let result = try? await DeveloperResourceRequest.data(for: request, sameOriginRedirects: true),
+           let response = result.1 as? HTTPURLResponse,
+           response.statusCode == 200 {
             offered = Self.automaticFolder(from: result.0, origin: origin)
         } else {
             offered = nil
         }
-        if automaticFolders[origin] != offered { automaticFolders[origin] = offered }
+        if automaticFolders[origin] != offered {
+            automaticFolders[origin] = offered
+        }
     }
 
     /// Connect: the offered folder added to the workspace for its origin.
     func connect(_ folder: AutomaticFolder) {
-        guard Self.folderExists(folder.root) else { return }
+        guard Self.folderExists(folder.root) else {
+            return
+        }
         add(URL(fileURLWithPath: folder.root, isDirectory: true), origin: folder.origin)
     }
 
     /// Records an offer, as a fetch would (for the tests).
-    func offer(_ folder: AutomaticFolder) { automaticFolders[folder.origin] = folder }
+    func offer(_ folder: AutomaticFolder) {
+        automaticFolders[folder.origin] = folder
+    }
 
     // MARK: Files in a folder (the Workspace tab's menus)
 
     /// A folder's files, as last listed: paths inside it.
-    func files(in folder: Folder) -> [String] { files[folder.id] ?? [] }
+    func files(in folder: Folder) -> [String] {
+        files[folder.id] ?? []
+    }
 
     /// A path inside a folder with `.`, `..` and empty parts taken out.
     static func clean(_ path: String) -> String {
@@ -438,9 +512,13 @@ final class DeveloperWorkspace: ObservableObject {
     /// of the workspace, its files no longer served from it.
     func exclude(_ path: String, in folder: Folder) {
         let path = Self.clean(path)
-        guard !path.isEmpty else { return }
+        guard !path.isEmpty else {
+            return
+        }
         var list = excluded[folder.id] ?? []
-        guard !Self.isExcluded(path, by: list) else { return }
+        guard !Self.isExcluded(path, by: list) else {
+            return
+        }
         list.removeAll { $0.hasPrefix(path + "/") }
         list.append(path)
         excluded[folder.id] = list
@@ -451,7 +529,9 @@ final class DeveloperWorkspace: ObservableObject {
     /// The exclude pattern as a regular expression: nil when it is empty
     /// or not a valid one, so nothing is left out by it.
     static func excludeExpression(_ pattern: String) -> NSRegularExpression? {
-        guard !pattern.isEmpty else { return nil }
+        guard !pattern.isEmpty else {
+            return nil
+        }
         return try? NSRegularExpression(pattern: pattern)
     }
 
@@ -464,7 +544,9 @@ final class DeveloperWorkspace: ObservableObject {
     /// Chrome tests it: with a leading slash, and a folder's with a
     /// trailing one too (`/node_modules/`).
     static func matchesExcludePattern(_ path: String, isFolder: Bool, expression: NSRegularExpression?) -> Bool {
-        guard let expression else { return false }
+        guard let expression else {
+            return false
+        }
         let tested = "/" + clean(path) + (isFolder ? "/" : "")
         return expression.firstMatch(in: tested, range: NSRange(tested.startIndex..., in: tested)) != nil
     }
@@ -472,7 +554,9 @@ final class DeveloperWorkspace: ObservableObject {
     /// Settings › Workspace › Folder exclude pattern changed: every folder
     /// listed again with it.
     func setExcludePattern(_ pattern: String) {
-        guard pattern != excludePattern else { return }
+        guard pattern != excludePattern else {
+            return
+        }
         excludePattern = pattern
         defaults.set(pattern, forKey: Self.excludePatternKey)
         rescan()
@@ -480,9 +564,13 @@ final class DeveloperWorkspace: ObservableObject {
 
     /// Chrome's name for a new file: NewFile, then NewFile1, NewFile2….
     static func newFileName(existing: Set<String>) -> String {
-        guard existing.contains("NewFile") else { return "NewFile" }
+        guard existing.contains("NewFile") else {
+            return "NewFile"
+        }
         var number = 1
-        while existing.contains("NewFile\(number)") { number += 1 }
+        while existing.contains("NewFile\(number)") {
+            number += 1
+        }
         return "NewFile\(number)"
     }
 
@@ -509,7 +597,9 @@ final class DeveloperWorkspace: ObservableObject {
         }
         let parent = (path as NSString).deletingLastPathComponent
         let renamed = parent.isEmpty ? name : parent + "/" + name
-        guard renamed != path else { return path }
+        guard renamed != path else {
+            return path
+        }
         let destination = folder.url.appendingPathComponent(renamed)
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             throw DeveloperLocalOverrides.OverrideError("“\(name)” already exists.")
@@ -523,7 +613,9 @@ final class DeveloperWorkspace: ObservableObject {
     func delete(_ path: String, in folder: Folder) throws {
         let path = Self.clean(path)
         guard !path.isEmpty
-        else { throw DeveloperLocalOverrides.OverrideError("The workspace folder itself can’t be deleted here.") }
+        else {
+            throw DeveloperLocalOverrides.OverrideError("The workspace folder itself can’t be deleted here.")
+        }
         try FileManager.default.trashItem(at: folder.url.appendingPathComponent(path), resultingItemURL: nil)
         scan(folder)
     }
@@ -548,10 +640,14 @@ final class DeveloperWorkspace: ObservableObject {
         let root = Directory()
         for path in paths {
             let parts = path.split(separator: "/").map(String.init)
-            guard let name = parts.last else { continue }
+            guard let name = parts.last else {
+                continue
+            }
             var directory = root
             for part in parts.dropLast() {
-                if let next = directory.folders[part] { directory = next } else {
+                if let next = directory.folders[part] {
+                    directory = next
+                } else {
                     let next = Directory()
                     directory.folders[part] = next
                     directory = next
@@ -564,11 +660,13 @@ final class DeveloperWorkspace: ObservableObject {
             for name in directory.folders.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
                 let path = prefix + name
                 rows.append(Row(path: path, name: name, isFolder: true, depth: depth))
-                if expanded.contains(path), let next = directory.folders[name] { walk(
-                    next,
-                    prefix: path + "/",
-                    depth: depth + 1
-                ) }
+                if expanded.contains(path), let next = directory.folders[name] {
+                    walk(
+                        next,
+                        prefix: path + "/",
+                        depth: depth + 1
+                    )
+                }
             }
             for name in directory.files.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
                 rows.append(Row(path: prefix + name, name: name, isFolder: false, depth: depth))
@@ -583,9 +681,10 @@ final class DeveloperWorkspace: ObservableObject {
         var found = Set<String>()
         for path in paths {
             var parent = (path as NSString).deletingLastPathComponent
-            while
-                !parent.isEmpty,
-                found.insert(parent).inserted { parent = (parent as NSString).deletingLastPathComponent }
+            while !parent.isEmpty,
+                  found.insert(parent).inserted {
+                parent = (parent as NSString).deletingLastPathComponent
+            }
         }
         return found
     }
@@ -607,31 +706,39 @@ final class DeveloperWorkspace: ObservableObject {
             options: [.skipsPackageDescendants]
         ) {
             for case let url as URL in walker {
-                guard found.count < Self.fileLimit else { break }
+                guard found.count < Self.fileLimit else {
+                    break
+                }
                 let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
                 let name = url.lastPathComponent
                 let full = url.standardizedFileURL.path
                 let relative = full.hasPrefix(root + "/") ? String(full.dropFirst(root.count + 1)) : name
                 let isFolder = values?.isDirectory == true
-                if
-                    name.hasPrefix(".") || Self.matchesExcludePattern(
-                        relative,
-                        isFolder: isFolder,
-                        expression: expression
-                    )
-                    || (isFolder && Self.isExcluded(relative, by: excluded[folder.id] ?? []))
-                {
-                    if isFolder { walker.skipDescendants() }
+                if name.hasPrefix(".") || Self.matchesExcludePattern(
+                    relative,
+                    isFolder: isFolder,
+                    expression: expression
+                )
+                    || (isFolder && Self.isExcluded(relative, by: excluded[folder.id] ?? [])) {
+                    if isFolder {
+                        walker.skipDescendants()
+                    }
                     continue
                 }
-                guard values?.isRegularFile == true else { continue }
-                guard full.hasPrefix(root + "/") else { continue }
+                guard values?.isRegularFile == true else {
+                    continue
+                }
+                guard full.hasPrefix(root + "/") else {
+                    continue
+                }
                 found.append(relative)
             }
         }
         files[folder.id] = found
         var names: [String: [String]] = [:]
-        for path in found { names[(path as NSString).lastPathComponent, default: []].append(path) }
+        for path in found {
+            names[(path as NSString).lastPathComponent, default: []].append(path)
+        }
         byName[folder.id] = names
         matches = [:]
         texts = [:]
@@ -661,10 +768,14 @@ struct DeveloperWorkspaceNavigator: View {
         let folder: DeveloperWorkspace.Folder
         let path: String
         let isFolder: Bool
-        var name: String { (path as NSString).lastPathComponent }
+        var name: String {
+            (path as NSString).lastPathComponent
+        }
     }
 
-    private var page: String? { session.address?.absoluteString }
+    private var page: String? {
+        session.address?.absoluteString
+    }
 
     var body: some View {
         let shown = workspace.folders(for: page)
@@ -701,15 +812,23 @@ struct DeveloperWorkspaceNavigator: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // A localhost page's server may name its folder in devtools.json.
         .task(id: (page ?? "") + (automaticFoldersOn ? "\non" : "")) {
-            if automaticFoldersOn { await workspace.checkAutomaticFolder(for: page) }
+            if automaticFoldersOn {
+                await workspace.checkAutomaticFolder(for: page)
+            }
         }
         .alert(
             deleting?.isFolder == true ? "Delete folder?" : "Delete file?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            isPresented: Binding(get: { deleting != nil }, set: {
+                if !$0 {
+                    deleting = nil
+                }
+            }),
             presenting: deleting
         ) { item in
             Button("Delete", role: .destructive) {
-                do { try workspace.delete(item.path, in: item.folder) } catch {
+                do {
+                    try workspace.delete(item.path, in: item.folder)
+                } catch {
                     session.message = error.localizedDescription
                 }
             }
@@ -742,7 +861,9 @@ struct DeveloperWorkspaceNavigator: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func key(_ folder: DeveloperWorkspace.Folder, _ path: String) -> String { folder.id + "\n" + path }
+    private func key(_ folder: DeveloperWorkspace.Folder, _ path: String) -> String {
+        folder.id + "\n" + path
+    }
 
     private func startRenaming(_ folder: DeveloperWorkspace.Folder, _ path: String) {
         newName = (path as NSString).lastPathComponent
@@ -751,11 +872,15 @@ struct DeveloperWorkspaceNavigator: View {
     }
 
     private func finishRenaming(_ folder: DeveloperWorkspace.Folder, _ path: String) {
-        guard renaming == key(folder, path) else { return }
+        guard renaming == key(folder, path) else {
+            return
+        }
         renaming = nil
         do {
             let renamed = try workspace.rename(path, in: folder, to: newName)
-            if expanded[folder.id]?.remove(path) != nil { expanded[folder.id]?.insert(renamed) }
+            if expanded[folder.id]?.remove(path) != nil {
+                expanded[folder.id]?.insert(renamed)
+            }
         } catch {
             session.message = error.localizedDescription
         }
@@ -766,7 +891,9 @@ struct DeveloperWorkspaceNavigator: View {
     private func newFile(in directory: String, of folder: DeveloperWorkspace.Folder) {
         do {
             let path = try workspace.createFile(in: directory, of: folder)
-            if !directory.isEmpty { expanded[folder.id, default: []].insert(directory) }
+            if !directory.isEmpty {
+                expanded[folder.id, default: []].insert(directory)
+            }
             startRenaming(folder, path)
         } catch {
             session.message = error.localizedDescription
@@ -774,8 +901,11 @@ struct DeveloperWorkspaceNavigator: View {
     }
 
     private func toggle(_ path: String, in folder: DeveloperWorkspace.Folder) {
-        if expanded[folder.id]?.contains(path) == true { expanded[folder.id]?.remove(path) }
-        else { expanded[folder.id, default: []].insert(path) }
+        if expanded[folder.id]?.contains(path) == true {
+            expanded[folder.id]?.remove(path)
+        } else {
+            expanded[folder.id, default: []].insert(path)
+        }
     }
 
     @ViewBuilder private func folderRows(_ folder: DeveloperWorkspace.Folder) -> some View {
@@ -833,7 +963,12 @@ struct DeveloperWorkspaceNavigator: View {
                     .focused($nameFocused)
                     .onSubmit { finishRenaming(folder, row.path) }
                     .onExitCommand { renaming = nil }
-                    .onChange(of: nameFocused) { _, focused in if !focused { finishRenaming(folder, row.path) } }
+                    .onChange(of: nameFocused) {
+                        _, focused in
+                        if !focused {
+                            finishRenaming(folder, row.path)
+                        }
+                    }
             } else {
                 Text(row.name).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(row.isFolder || resource != nil ? Color.primary : Color.secondary)
@@ -847,7 +982,11 @@ struct DeveloperWorkspaceNavigator: View {
         .background(resource != nil && session.sourceResource == resource ? DeveloperToolsStyle.selected : .clear)
         .contentShape(Rectangle())
         .onTapGesture {
-            if row.isFolder { toggle(row.path, in: folder) } else if let resource { session.openSource(resource) }
+            if row.isFolder {
+                toggle(row.path, in: folder)
+            } else if let resource {
+                session.openSource(resource)
+            }
         }
         .help(file.path)
         .contextMenu {

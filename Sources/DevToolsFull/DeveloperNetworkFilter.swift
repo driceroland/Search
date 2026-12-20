@@ -43,14 +43,18 @@ struct DeveloperNetworkFilter {
         clauses = Self.parse(query)
     }
 
-    var isEmpty: Bool { clauses.isEmpty }
+    var isEmpty: Bool {
+        clauses.isEmpty
+    }
 
     static func parse(_ query: String) -> [Clause] {
         var clauses: [Clause] = []
         var rest = Substring(query)
         while true {
             rest = rest.drop { $0.isWhitespace }
-            guard !rest.isEmpty else { break }
+            guard !rest.isEmpty else {
+                break
+            }
             var negative = false
             var body = rest
             if body.first == "-", body.count > 1 {
@@ -117,18 +121,23 @@ struct DeveloperNetworkFilter {
 
     /// The address without its scheme, which plain text is matched against.
     static func withoutScheme(_ url: String) -> String {
-        guard let range = url.range(of: "://") else { return url }
+        guard let range = url.range(of: "://") else {
+            return url
+        }
         return String(url[range.upperBound...])
     }
 
-    static func domain(_ url: String) -> String { URLComponents(string: url)?.host ?? "" }
+    static func domain(_ url: String) -> String {
+        URLComponents(string: url)?.host ?? ""
+    }
 
     /// An insecure resource on a secure page: http or ws from an https
     /// document, as Chrome's mixed-content: reads it.
     static func mixedContent(_ request: DeveloperToolsSession.Request) -> Bool {
-        guard
-            let document = request.documentURL,
-            URL(string: document)?.scheme?.lowercased() == "https" else { return false }
+        guard let document = request.documentURL,
+              URL(string: document)?.scheme?.lowercased() == "https" else {
+            return false
+        }
         let scheme = URL(string: request.url)?.scheme?.lowercased()
         return scheme == "http" || scheme == "ws"
     }
@@ -154,61 +163,96 @@ struct DeveloperNetworkFilter {
         }
         switch clause.key {
         case nil:
-            if URL(string: value)?.scheme != nil, value.contains(":") { return contains(request.url, value) }
+            if URL(string: value)?.scheme != nil, value.contains(":") {
+                return contains(request.url, value)
+            }
             return contains(withoutScheme(request.url), value)
         case "domain":
             let pattern = "^" + value.components(separatedBy: "*").map(NSRegularExpression.escapedPattern)
                 .joined(separator: ".*") + "$"
             return domain(request.url).range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-        case "has-response-header": return extra.responseHeaders.contains(value.lowercased())
-        case "has-request-header": return extra.requestHeaders.contains(value.lowercased())
+        case "has-response-header":
+            return extra.responseHeaders.contains(value.lowercased())
+        case "has-request-header":
+            return extra.requestHeaders.contains(value.lowercased())
         case "is":
             switch value.lowercased() {
-            case "running": return request.ended == nil && request.failure == nil
-            case "from-cache": return request.cached
-            case "service-worker-intercepted": return extra.source == "service-worker"
-            default: return contains(withoutScheme(request.url), "is:" + value)
+            case "running":
+                return request.ended == nil && request.failure == nil
+            case "from-cache":
+                return request.cached
+            case "service-worker-intercepted":
+                return extra.source == "service-worker"
+            default:
+                return contains(withoutScheme(request.url), "is:" + value)
             }
         case "larger-than":
             var text = value.lowercased()
             var multiplier = 1.0
-            if text.hasSuffix("k") { multiplier = 1_000
+            if text.hasSuffix("k") {
+                multiplier = 1_000
                 text.removeLast()
-            } else if text.hasSuffix("m") { multiplier = 1_000_000
+            } else if text.hasSuffix("m") {
+                multiplier = 1_000_000
                 text.removeLast()
             }
             guard let quantity = Double(text)
-            else { return contains(withoutScheme(request.url), "larger-than:" + value) }
+            else {
+                return contains(withoutScheme(request.url), "larger-than:" + value)
+            }
             return Double(request.bytes ?? 0) >= quantity * multiplier
-        case "method": return request.method == value
-        case "mime-type": return request.mimeType == value
-        case "priority": return extra.priority?.caseInsensitiveCompare(value) == .orderedSame
-        case "resource-type": return request.type.caseInsensitiveCompare(value) == .orderedSame
-        case "scheme": return URL(string: request.url)?.scheme == value
-        case "set-cookie-domain": return extra.setCookieDomains.contains(value)
-        case "set-cookie-name": return extra.setCookies.contains(value)
-        case "set-cookie-value": return extra.responseCookies.contains { $0.value == value }
-        case "cookie-name": return extra.cookies.contains(value) || extra.requestCookies.contains { $0.name == value }
-        case "cookie-domain": return extra.requestCookies.contains { $0.domain == value }
-        case "cookie-path": return extra.requestCookies.contains { $0.path == value }
-        case "cookie-value": return extra.requestCookies.contains { $0.value == value }
+        case "method":
+            return request.method == value
+        case "mime-type":
+            return request.mimeType == value
+        case "priority":
+            return extra.priority?.caseInsensitiveCompare(value) == .orderedSame
+        case "resource-type":
+            return request.type.caseInsensitiveCompare(value) == .orderedSame
+        case "scheme":
+            return URL(string: request.url)?.scheme == value
+        case "set-cookie-domain":
+            return extra.setCookieDomains.contains(value)
+        case "set-cookie-name":
+            return extra.setCookies.contains(value)
+        case "set-cookie-value":
+            return extra.responseCookies.contains { $0.value == value }
+        case "cookie-name":
+            return extra.cookies.contains(value) || extra.requestCookies.contains { $0.name == value }
+        case "cookie-domain":
+            return extra.requestCookies.contains { $0.domain == value }
+        case "cookie-path":
+            return extra.requestCookies.contains { $0.path == value }
+        case "cookie-value":
+            return extra.requestCookies.contains { $0.value == value }
         case "has-overrides":
             switch value.lowercased() {
-            case "yes": return extra.overriddenContent || extra.overriddenHeaders
-            case "no": return !extra.overriddenContent && !extra.overriddenHeaders
-            case "content": return extra.overriddenContent
-            case "headers": return extra.overriddenHeaders
-            default: return contains(withoutScheme(request.url), "has-overrides:" + value)
+            case "yes":
+                return extra.overriddenContent || extra.overriddenHeaders
+            case "no":
+                return !extra.overriddenContent && !extra.overriddenHeaders
+            case "content":
+                return extra.overriddenContent
+            case "headers":
+                return extra.overriddenHeaders
+            default:
+                return contains(withoutScheme(request.url), "has-overrides:" + value)
             }
         case "mixed-content":
             switch value.lowercased() {
-            case "all": return mixedContent(request)
-            case "displayed": return mixedContent(request) && displayable(request)
-            default: return contains(withoutScheme(request.url), "mixed-content:" + value)
+            case "all":
+                return mixedContent(request)
+            case "displayed":
+                return mixedContent(request) && displayable(request)
+            default:
+                return contains(withoutScheme(request.url), "mixed-content:" + value)
             }
-        case "status-code": return request.status.map(String.init) == value
-        case "url": return contains(request.url, value)
-        default: return contains(withoutScheme(request.url), (clause.key ?? "") + ":" + value)
+        case "status-code":
+            return request.status.map(String.init) == value
+        case "url":
+            return contains(request.url, value)
+        default:
+            return contains(withoutScheme(request.url), (clause.key ?? "") + ":" + value)
         }
     }
 }
@@ -221,9 +265,13 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     case priority = "Priority", connection = "Connection ID", hasOverrides = "Has overrides"
     case renderBlocking = "Render blocking", requestNumber = "Request #", waterfall = "Waterfall"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     static let defaults: [Self] = [.name, .status, .type, .initiator, .size, .time, .waterfall]
-    var numeric: Bool { [.status, .size, .time, .cookies, .setCookies, .requestNumber].contains(self) }
+    var numeric: Bool {
+        [.status, .size, .time, .cookies, .setCookies, .requestNumber].contains(self)
+    }
     /// What the header's tooltip adds where WebKit can't say for certain.
     var note: String? {
         self == .renderBlocking ? "Estimated: WebKit doesn't report render blocking, so stylesheets and scripts "
@@ -233,15 +281,24 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     /// The width a column asks for, or nil for the one that takes the rest.
     var width: CGFloat? {
         switch self {
-        case .name: nil
-        case .path, .url: 160
-        case .connection, .hasOverrides: 90
-        case .method, .scheme, .requestNumber: 64
-        case .status, .networkProtocol, .time, .cookies, .priority: 70
-        case .setCookies, .type: 84
-        case .domain, .remoteAddress, .initiator, .renderBlocking: 120
-        case .size: 80
-        case .waterfall: 200
+        case .name:
+            nil
+        case .path, .url:
+            160
+        case .connection, .hasOverrides:
+            90
+        case .method, .scheme, .requestNumber:
+            64
+        case .status, .networkProtocol, .time, .cookies, .priority:
+            70
+        case .setCookies, .type:
+            84
+        case .domain, .remoteAddress, .initiator, .renderBlocking:
+            120
+        case .size:
+            80
+        case .waterfall:
+            200
         }
     }
 
@@ -251,29 +308,49 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
         _ extra: DeveloperNetworkTools.Extra?
     ) -> String {
         switch column {
-        case .name: return request.name
-        case .path: return URLComponents(string: request.url).map {
+        case .name:
+            return request.name
+        case .path:
+            return URLComponents(string: request.url).map {
                 $0.percentEncodedPath + ($0.percentEncodedQuery.map { "?" + $0 } ?? "")
             } ?? request.url
-        case .url: return request.url
-        case .connection: return extra?.connection ?? ""
-        case .method: return request.method
+        case .url:
+            return request.url
+        case .connection:
+            return extra?.connection ?? ""
+        case .method:
+            return request.method
         case .status:
-            if extra?.blocked == true { return "(blocked:devtools)" }
+            if extra?.blocked == true {
+                return "(blocked:devtools)"
+            }
             return request.status.map(String.init) ?? (request.failure != nil ? "(failed)" : "(pending)")
-        case .networkProtocol: return extra?.networkProtocol ?? ""
-        case .scheme: return URL(string: request.url)?.scheme ?? ""
-        case .domain: return DeveloperNetworkFilter.domain(request.url)
-        case .remoteAddress: return extra?.remoteAddress ?? ""
-        case .type: return request.type.lowercased()
-        case .initiator: return request.initiator
-        case .cookies: return String(extra?.cookies.count ?? 0)
-        case .setCookies: return String(extra?.setCookies.count ?? 0)
-        case .size, .time, .waterfall: return ""
-        case .priority: return extra?.priority.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
-        case .hasOverrides: return hasOverrides(extra)
-        case .renderBlocking: return renderBlocking(request)
-        case .requestNumber: return request.number.map(String.init) ?? ""
+        case .networkProtocol:
+            return extra?.networkProtocol ?? ""
+        case .scheme:
+            return URL(string: request.url)?.scheme ?? ""
+        case .domain:
+            return DeveloperNetworkFilter.domain(request.url)
+        case .remoteAddress:
+            return extra?.remoteAddress ?? ""
+        case .type:
+            return request.type.lowercased()
+        case .initiator:
+            return request.initiator
+        case .cookies:
+            return String(extra?.cookies.count ?? 0)
+        case .setCookies:
+            return String(extra?.setCookies.count ?? 0)
+        case .size, .time, .waterfall:
+            return ""
+        case .priority:
+            return extra?.priority.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? ""
+        case .hasOverrides:
+            return hasOverrides(extra)
+        case .renderBlocking:
+            return renderBlocking(request)
+        case .requestNumber:
+            return request.number.map(String.init) ?? ""
         }
     }
 
@@ -282,11 +359,14 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     /// the first paint (a script may be async or deferred); ones a script
     /// added don't.
     static func renderBlocking(_ request: DeveloperToolsSession.Request) -> String {
-        guard
-            !["XHR", "Fetch"].contains(request.type),
-            DeveloperPerformanceInsights.isRenderBlockingType(type: request.type, mimeType: request.mimeType)
-        else { return "" }
-        guard request.initiatorType == "parser" else { return "Non-blocking dynamic" }
+        guard !["XHR", "Fetch"].contains(request.type),
+              DeveloperPerformanceInsights.isRenderBlockingType(type: request.type, mimeType: request.mimeType)
+        else {
+            return ""
+        }
+        guard request.initiatorType == "parser" else {
+            return "Non-blocking dynamic"
+        }
         let style = request.type.lowercased() == "stylesheet" || (request.mimeType ?? "").lowercased().contains("css")
         return style ? "Blocking" : "Potentially blocking"
     }
@@ -294,12 +374,18 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     /// The Has overrides column, as Chrome writes it: what Local Overrides
     /// replaced, or nothing.
     static func hasOverrides(_ extra: DeveloperNetworkTools.Extra?) -> String {
-        guard let extra else { return "" }
+        guard let extra else {
+            return ""
+        }
         switch (extra.overriddenContent, extra.overriddenHeaders) {
-        case (true, true): return "content, headers"
-        case (true, false): return "content"
-        case (false, true): return "headers"
-        case (false, false): return ""
+        case (true, true):
+            return "content, headers"
+        case (true, false):
+            return "content"
+        case (false, true):
+            return "headers"
+        case (false, false):
+            return ""
         }
     }
 
@@ -314,14 +400,22 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     ) -> [DeveloperToolsSession.Request] {
         func number(_ request: DeveloperToolsSession.Request) -> Double {
             switch column {
-            case .status: return Double(request.status ?? -1)
-            case .size: return Double(request.bytes ?? -1)
-            case .time: return request.time ?? -1
-            case .cookies: return Double(extras[request.id]?.cookies.count ?? 0)
-            case .setCookies: return Double(extras[request.id]?.setCookies.count ?? 0)
-            case .requestNumber: return Double(request.number ?? 0)
-            case .waterfall: return waterfall.value(request)
-            default: return request.started ?? 0
+            case .status:
+                return Double(request.status ?? -1)
+            case .size:
+                return Double(request.bytes ?? -1)
+            case .time:
+                return request.time ?? -1
+            case .cookies:
+                return Double(extras[request.id]?.cookies.count ?? 0)
+            case .setCookies:
+                return Double(extras[request.id]?.setCookies.count ?? 0)
+            case .requestNumber:
+                return Double(request.number ?? 0)
+            case .waterfall:
+                return waterfall.value(request)
+            default:
+                return request.started ?? 0
             }
         }
         if column.numeric || column == .waterfall {
@@ -342,11 +436,12 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
         by compare: (DeveloperToolsSession.Request, DeveloperToolsSession.Request)
             -> ComparisonResult
     )
-        -> [DeveloperToolsSession.Request]
-    {
+        -> [DeveloperToolsSession.Request] {
         rows.enumerated().sorted { left, right in
             let order = compare(left.element, right.element)
-            if order == .orderedSame { return left.offset < right.offset }
+            if order == .orderedSame {
+                return left.offset < right.offset
+            }
             return ascending ? order == .orderedAscending : order == .orderedDescending
         }
         .map(\.element)
@@ -355,16 +450,22 @@ enum DeveloperNetworkColumn: String, CaseIterable, Identifiable, Codable {
     /// Chrome's big-row subtitle under the name: the host and the folders
     /// the file sits in, as NetworkRequest.path() reads.
     static func folder(_ url: String) -> String {
-        guard let parts = URLComponents(string: url), let host = parts.host else { return "" }
+        guard let parts = URLComponents(string: url), let host = parts.host else {
+            return ""
+        }
         var path = parts.percentEncodedPath
-        if let slash = path.lastIndex(of: "/") { path = String(path[..<slash]) }
+        if let slash = path.lastIndex(of: "/") {
+            path = String(path[..<slash])
+        }
         return host + (parts.port.map { ":\($0)" } ?? "") + path
     }
 
     /// The time from the request's start to its response's first byte, as
     /// Chrome's big rows show it under the Time column.
     static func latency(_ request: DeveloperToolsSession.Request) -> Double? {
-        guard let started = request.started, let received = request.received, received >= started else { return nil }
+        guard let started = request.started, let received = request.received, received >= started else {
+            return nil
+        }
         return (received - started) * 1_000
     }
 }
@@ -375,17 +476,24 @@ enum DeveloperNetworkWaterfallSort: String, CaseIterable, Identifiable {
     case startTime = "Start Time", responseTime = "Response Time", endTime = "End Time"
     case duration = "Total Duration", latency = "Latency"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     /// What the request sorts by; a time it doesn't have yet sorts last.
     func value(_ request: DeveloperToolsSession.Request) -> Double {
         let none = Double.infinity
         switch self {
-        case .startTime: return request.started ?? none
-        case .responseTime: return request.received ?? none
-        case .endTime: return request.ended ?? none
-        case .duration: return request.time ?? none
-        case .latency: return DeveloperNetworkColumn.latency(request) ?? none
+        case .startTime:
+            return request.started ?? none
+        case .responseTime:
+            return request.received ?? none
+        case .endTime:
+            return request.ended ?? none
+        case .duration:
+            return request.time ?? none
+        case .latency:
+            return DeveloperNetworkColumn.latency(request) ?? none
         }
     }
 }
@@ -423,45 +531,60 @@ enum DeveloperNetworkListColumn: Hashable, Identifiable {
         "user-agent",
     ]
 
-    var id: String { key }
+    var id: String {
+        key
+    }
 
     /// What the column's width is saved under.
     var key: String {
         switch self {
-        case .standard(let column): column.rawValue
-        case .header(let name): "header:" + name
-        case .requestHeader(let name): "request-header:" + name
+        case .standard(let column):
+            column.rawValue
+        case .header(let name):
+            "header:" + name
+        case .requestHeader(let name):
+            "request-header:" + name
         }
     }
 
     var title: String {
         switch self {
-        case .standard(let column): column.rawValue
-        case .header(let name), .requestHeader(let name): Self.title(forHeader: name)
+        case .standard(let column):
+            column.rawValue
+        case .header(let name), .requestHeader(let name):
+            Self.title(forHeader: name)
         }
     }
 
     var numeric: Bool {
-        if case .standard(let column) = self { return column.numeric }
+        if case .standard(let column) = self {
+            return column.numeric
+        }
         return false
     }
 
     var note: String? {
-        if case .standard(let column) = self { return column.note }
+        if case .standard(let column) = self {
+            return column.note
+        }
         return nil
     }
 
     /// The width a column asks for, or nil for the one that takes the rest.
     var defaultWidth: CGFloat? {
         switch self {
-        case .standard(let column): column.width
-        case .header, .requestHeader: 120
+        case .standard(let column):
+            column.width
+        case .header, .requestHeader:
+            120
         }
     }
 
     /// A header's name as Chrome's menu writes it: Cache-Control, ETag.
     static func title(forHeader name: String) -> String {
-        if name.lowercased() == "etag" { return "ETag" }
+        if name.lowercased() == "etag" {
+            return "ETag"
+        }
         return name.split(separator: "-", omittingEmptySubsequences: false)
             .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
             .joined(separator: "-")
@@ -473,9 +596,12 @@ enum DeveloperNetworkListColumn: Hashable, Identifiable {
         _ extra: DeveloperNetworkTools.Extra?
     ) -> String {
         switch column {
-        case .standard(let standard): DeveloperNetworkColumn.value(standard, request, extra)
-        case .header(let name): extra?.responseHeaderValues[name] ?? ""
-        case .requestHeader(let name): extra?.requestHeaderValues[name] ?? ""
+        case .standard(let standard):
+            DeveloperNetworkColumn.value(standard, request, extra)
+        case .header(let name):
+            extra?.responseHeaderValues[name] ?? ""
+        case .requestHeader(let name):
+            extra?.requestHeaderValues[name] ?? ""
         }
     }
 
@@ -528,20 +654,26 @@ extension DeveloperNetworkFilter {
         extras: [String: DeveloperNetworkTools.Extra],
         limit: Int = 50
     ) -> [String] {
-        guard let range = lastWord(query) else { return [] }
+        guard let range = lastWord(query) else {
+            return []
+        }
         var word = query[range]
         var sign = ""
         if word.first == "-" {
             sign = "-"
             word = word.dropFirst()
         }
-        guard !word.isEmpty, word.first != "/" else { return [] }
+        guard !word.isEmpty, word.first != "/" else {
+            return []
+        }
         guard let colon = word.firstIndex(of: ":") else {
             let prefix = word.lowercased()
             return keys.sorted().filter { $0.hasPrefix(prefix) }.map { sign + $0 + ":" }
         }
         let key = String(word[..<colon])
-        guard keys.contains(key) else { return [] }
+        guard keys.contains(key) else {
+            return []
+        }
         let typed = String(word[word.index(after: colon)...])
         return values(for: key, requests: requests, extras: extras)
             .filter { $0.lowercased().hasPrefix(typed.lowercased()) && $0 != typed }
@@ -551,13 +683,17 @@ extension DeveloperNetworkFilter {
 
     /// The query with its last word replaced by `suggestion`.
     static func complete(_ query: String, with suggestion: String) -> String {
-        guard let range = lastWord(query) else { return query + suggestion }
+        guard let range = lastWord(query) else {
+            return query + suggestion
+        }
         return String(query[..<range.lowerBound]) + suggestion
     }
 
     /// The word the caret is at the end of; nil after a space.
     private static func lastWord(_ query: String) -> Range<String.Index>? {
-        guard let last = query.last, !last.isWhitespace else { return nil }
+        guard let last = query.last, !last.isWhitespace else {
+            return nil
+        }
         let start = query.lastIndex(where: \.isWhitespace).map(query.index(after:)) ?? query.startIndex
         return start..<query.endIndex
     }
@@ -571,7 +707,9 @@ extension DeveloperNetworkFilter {
         var found = Set<String>()
         func each(_ read: (DeveloperToolsSession.Request, DeveloperNetworkTools.Extra) -> [String]) {
             for request in requests {
-                for value in read(request, extras[request.id] ?? .init()) where !value.isEmpty { found.insert(value) }
+                for value in read(request, extras[request.id] ?? .init()) where !value.isEmpty {
+                    found.insert(value)
+                }
             }
         }
         switch key {
@@ -583,26 +721,46 @@ extension DeveloperNetworkFilter {
                 return labels.count > 2 && Double(labels.last ?? "") == nil
                     ? [host, "*." + labels.suffix(2).joined(separator: ".")] : [host]
             }
-        case "method": each { request, _ in [request.method] }
-        case "mime-type": each { request, _ in [request.mimeType ?? ""] }
-        case "scheme": each { request, _ in [URL(string: request.url)?.scheme ?? ""] }
-        case "status-code": each { request, _ in [request.status.map(String.init) ?? ""] }
-        case "resource-type": each { request, _ in [request.type.lowercased()] }
-        case "priority": each { _, extra in [extra.priority ?? ""] }
-        case "has-response-header": each { _, extra in extra.responseHeaders }
-        case "has-request-header": each { _, extra in extra.requestHeaders }
-        case "set-cookie-domain": each { _, extra in extra.setCookieDomains }
-        case "set-cookie-name": each { _, extra in extra.setCookies }
-        case "set-cookie-value": each { _, extra in extra.responseCookies.map(\.value) }
-        case "cookie-name": each { _, extra in extra.cookies + extra.requestCookies.map(\.name) }
-        case "cookie-domain": each { _, extra in extra.requestCookies.map(\.domain) }
-        case "cookie-path": each { _, extra in extra.requestCookies.map(\.path) }
-        case "cookie-value": each { _, extra in extra.requestCookies.map(\.value) }
-        case "has-overrides": return overrideValues
-        case "mixed-content": return mixedContentValues
-        case "is": return isValues
-        case "larger-than": return sizeValues
-        default: return []
+        case "method":
+            each { request, _ in [request.method] }
+        case "mime-type":
+            each { request, _ in [request.mimeType ?? ""] }
+        case "scheme":
+            each { request, _ in [URL(string: request.url)?.scheme ?? ""] }
+        case "status-code":
+            each { request, _ in [request.status.map(String.init) ?? ""] }
+        case "resource-type":
+            each { request, _ in [request.type.lowercased()] }
+        case "priority":
+            each { _, extra in [extra.priority ?? ""] }
+        case "has-response-header":
+            each { _, extra in extra.responseHeaders }
+        case "has-request-header":
+            each { _, extra in extra.requestHeaders }
+        case "set-cookie-domain":
+            each { _, extra in extra.setCookieDomains }
+        case "set-cookie-name":
+            each { _, extra in extra.setCookies }
+        case "set-cookie-value":
+            each { _, extra in extra.responseCookies.map(\.value) }
+        case "cookie-name":
+            each { _, extra in extra.cookies + extra.requestCookies.map(\.name) }
+        case "cookie-domain":
+            each { _, extra in extra.requestCookies.map(\.domain) }
+        case "cookie-path":
+            each { _, extra in extra.requestCookies.map(\.path) }
+        case "cookie-value":
+            each { _, extra in extra.requestCookies.map(\.value) }
+        case "has-overrides":
+            return overrideValues
+        case "mixed-content":
+            return mixedContentValues
+        case "is":
+            return isValues
+        case "larger-than":
+            return sizeValues
+        default:
+            return []
         }
         return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }

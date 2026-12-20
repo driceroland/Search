@@ -58,7 +58,9 @@ struct AccountList: View {
         }
     }
 
-    private var onGlass: Bool { usesGlass && !reduceTransparency }
+    private var onGlass: Bool {
+        usesGlass && !reduceTransparency
+    }
 
     private func card(room: CGFloat) -> some View {
         Capped(room: room) {
@@ -72,7 +74,9 @@ struct AccountList: View {
                             .scrollIndicators(.automatic)
                     }
                     .onChange(of: asked.lit) { _, lit in
-                        guard let lit else { return }
+                        guard let lit else {
+                            return
+                        }
                         scroller.scrollTo(lit)
                     }
                 }
@@ -129,7 +133,11 @@ struct AccountList: View {
                         .padding(.vertical, 5)
                         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
                 }
-                if marked { row(choice, lit: asked.lit == at).id(at) } else { row(choice, lit: asked.lit == at) }
+                if marked {
+                    row(choice, lit: asked.lit == at).id(at)
+                } else {
+                    row(choice, lit: asked.lit == at)
+                }
             }
         }
     }
@@ -249,15 +257,20 @@ struct AccountList: View {
     }
 
     private var footer: String {
-        if !asked.cards.isEmpty { return "Saved in Search · Touch ID to fill" }
+        if !asked.cards.isEmpty {
+            return "Saved in Search · Touch ID to fill"
+        }
         if contactsOnly {
             return asked.contacts
                 .allSatisfy { $0.id.hasPrefix("saved-") } ? "Saved in Search" : "From your card in Contacts"
         }
-        if
-            asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked
-                .appleConnect { return "Passkeys on this Mac" }
-        if asked.logins.isEmpty { return "From Apple Passwords" }
+        if asked.logins.isEmpty && asked.apple.isEmpty && asked.codes.isEmpty && !asked
+            .appleConnect {
+            return "Passkeys on this Mac"
+        }
+        if asked.logins.isEmpty {
+            return "From Apple Passwords"
+        }
         return asked.apple.isEmpty ? "From your keychain" : "From your keychain and Apple Passwords"
     }
 
@@ -271,7 +284,9 @@ struct AccountList: View {
         let room: CGFloat
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            guard let only = subviews.first else { return .zero }
+            guard let only = subviews.first else {
+                return .zero
+            }
             let size = only.sizeThatFits(ProposedViewSize(width: proposal.width, height: room))
             return CGSize(width: size.width, height: min(size.height, room))
         }
@@ -384,8 +399,10 @@ struct AccountList: View {
                 HStack(spacing: 10) {
                     Group {
                         switch mark {
-                        case .letter(let letter): Text(letter).font(.system(size: 11, weight: .medium))
-                        case .symbol(let name): Image(systemName: name).font(.system(size: 10, weight: .medium))
+                        case .letter(let letter):
+                            Text(letter).font(.system(size: 11, weight: .medium))
+                        case .symbol(let name):
+                            Image(systemName: name).font(.system(size: 10, weight: .medium))
                         }
                     }
                     .foregroundStyle(Palette.ink)
@@ -434,13 +451,17 @@ extension Browser.Suggesting {
     }
 
     /// The rows top to bottom, as drawn and as ↓ walks them.
-    var choices: [Choice] { rows.choices }
+    var choices: [Choice] {
+        rows.choices
+    }
 
     /// Only a passkey offered for the page's current request takes the place
     /// of a password. Keep the passwords intact so they return when the
     /// request ends. The same name on another host can be a different login.
     var rows: (choices: [Choice], othersFrom: Int?) {
-        if generation != nil { return ([.generate], nil) }
+        if generation != nil {
+            return ([.generate], nil)
+        }
         let names = Set(passkeys.map(\.name).filter { !$0.isEmpty })
         var here = passkeys.map(Choice.passkey)
         var others: [Choice] = []
@@ -461,9 +482,15 @@ extension Browser.Suggesting {
         let split = here.isEmpty || others.isEmpty ? nil : here.count
         here += others
         here += codes.map(Choice.code)
-        if appleConnect { here.append(.connect) }
-        if appleOpen { here.append(.openApp) }
-        if appleOffer != nil { here.append(.offer) }
+        if appleConnect {
+            here.append(.connect)
+        }
+        if appleOpen {
+            here.append(.openApp)
+        }
+        if appleOffer != nil {
+            here.append(.offer)
+        }
         here += contacts.map(Choice.contact)
         here += cards.map(Choice.card)
         return (here, split)
@@ -479,7 +506,9 @@ extension Browser.Suggesting {
 
     static func narrows(_ user: String, to typed: String) -> Bool {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else { return true }
+        guard !typed.isEmpty else {
+            return true
+        }
         return user.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
     }
 

@@ -23,12 +23,17 @@ import WebKit
 struct ProxySettingsValue: Codable, Equatable {
     enum Mode: String, Codable, CaseIterable, Identifiable {
         case system, http, socks5
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
         var title: String {
             switch self {
-            case .system: return "Off, or the Mac's own"
-            case .http: return "HTTP"
-            case .socks5: return "SOCKS5"
+            case .system:
+                return "Off, or the Mac's own"
+            case .http:
+                return "HTTP"
+            case .socks5:
+                return "SOCKS5"
             }
         }
     }
@@ -51,38 +56,48 @@ struct ProxySettingsValue: Codable, Equatable {
     /// it is part of really is an IPv6 address.
     var bare: String? {
         var text = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("["), text.hasSuffix("]") { text = String(text.dropFirst().dropLast()) }
-        guard
-            !text.isEmpty,
-            !text.contains(where: { $0.isWhitespace }),
-            !text.contains("://"),
-            !text.contains("/"),
-            !text.contains("@")
-        else { return nil }
-        if text.contains(":"), IPv6Address(text) == nil { return nil }
+        if text.hasPrefix("["), text.hasSuffix("]") {
+            text = String(text.dropFirst().dropLast())
+        }
+        guard !text.isEmpty,
+              !text.contains(where: { $0.isWhitespace }),
+              !text.contains("://"),
+              !text.contains("/"),
+              !text.contains("@")
+        else {
+            return nil
+        }
+        if text.contains(":"), IPv6Address(text) == nil {
+            return nil
+        }
         return text
     }
 
     /// What Settings says under the fields, or nil when it is ready to save.
     var validation: String? {
-        guard mode != .system else { return nil }
+        guard mode != .system else {
+            return nil
+        }
         guard bare != nil else {
             return "Enter a host name or IP address on its own, without a scheme, a port or a path."
         }
-        guard let number = UInt16(port), number > 0 else { return "Enter a port from 1 to 65535." }
+        guard let number = UInt16(port), number > 0 else {
+            return "Enter a port from 1 to 65535."
+        }
         return nil
     }
 
     /// Nil when nothing should be proxied, which is also what a half-filled
     /// setting gives: a proxy is either whole and used, or absent.
     func configuration(password: String) -> ProxyConfiguration? {
-        guard
-            mode != .system,
-            validation == nil,
-            let host = bare,
-            let number = UInt16(port),
-            let port = NWEndpoint.Port(rawValue: number)
-        else { return nil }
+        guard mode != .system,
+              validation == nil,
+              let host = bare,
+              let number = UInt16(port),
+              let port = NWEndpoint.Port(rawValue: number)
+        else {
+            return nil
+        }
         let endpoint = NWEndpoint.hostPort(host: .init(host), port: port)
         var proxy = mode == .http
             ? ProxyConfiguration(httpCONNECTProxy: endpoint)
@@ -96,7 +111,9 @@ struct ProxySettingsValue: Codable, Equatable {
         // because the setter never reads back (it answers [] whatever it is
         // given), so the list cannot be checked in a unit test.
         proxy.excludedDomains = Self.direct
-        if !username.isEmpty { proxy.applyCredential(username: username, password: password) }
+        if !username.isEmpty {
+            proxy.applyCredential(username: username, password: password)
+        }
         return proxy
     }
 }
@@ -123,23 +140,28 @@ enum ProxySecret {
     /// Read only when a proxy with a username is set, so a browser with no
     /// proxy never touches the keychain at launch.
     static func read() -> String {
-        if Store.testing { return rehearsal ?? "" }
+        if Store.testing {
+            return rehearsal ?? ""
+        }
         var asked = query
         asked[kSecReturnData as String] = true
         var result: CFTypeRef?
-        guard
-            SecItemCopyMatching(asked as CFDictionary, &result) == errSecSuccess,
-            let data = result as? Data,
-            let text = String(data: data, encoding: .utf8)
-        else { return "" }
+        guard SecItemCopyMatching(asked as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let text = String(data: data, encoding: .utf8)
+        else {
+            return ""
+        }
         return text
     }
 
     static func write(_ password: String) throws {
-        guard !password.isEmpty else { forget()
+        guard !password.isEmpty else {
+            forget()
             return
         }
-        if Store.testing { rehearsal = password
+        if Store.testing {
+            rehearsal = password
             return
         }
         SecItemDelete(query as CFDictionary)
@@ -162,7 +184,9 @@ enum ProxySecret {
     /// setting that is no longer there.
     static func forget() {
         rehearsal = nil
-        guard !Store.testing else { return }
+        guard !Store.testing else {
+            return
+        }
         SecItemDelete(query as CFDictionary)
     }
 }
@@ -210,7 +234,9 @@ enum ProxyNetwork {
             return stand
         }
         set {
-            guard Store.testing else { return }
+            guard Store.testing else {
+                return
+            }
             lock.lock()
             stand = newValue
             generation += 1
@@ -318,7 +344,8 @@ final class BrowserProxy: ObservableObject {
     final class Place {
         let profile: UUID
         let inPrivate: Bool
-        init(_ profile: UUID, _ inPrivate: Bool) { self.profile = profile
+        init(_ profile: UUID, _ inPrivate: Bool) {
+            self.profile = profile
             self.inPrivate = inPrivate
         }
     }
@@ -367,7 +394,9 @@ final class BrowserProxy: ObservableObject {
     /// Whose extensions a profile's pages follow: its own when profiles
     /// keep their own, Personal's otherwise.
     static func owner(of profile: UUID) -> UUID {
-        if #available(macOS 15.4, *), Extensions.separate { return profile }
+        if #available(macOS 15.4, *), Extensions.separate {
+            return profile
+        }
         return Profile.personalID
     }
     private let ownerOf: (UUID) -> UUID
@@ -376,8 +405,12 @@ final class BrowserProxy: ObservableObject {
     /// holds it. A private tab gets the relay only if the extension is let
     /// in, as in Chrome.
     func effective(for profile: UUID, private inPrivate: Bool = false) -> ProxyConfiguration? {
-        if let mine = value.configuration(password: password) { return mine }
-        guard let held = held[ownerOf(profile)], !inPrivate || held.goesPrivate else { return nil }
+        if let mine = value.configuration(password: password) {
+            return mine
+        }
+        guard let held = held[ownerOf(profile)], !inPrivate || held.goesPrivate else {
+            return nil
+        }
         // Port 1, which refuses, until the relay listens: fail closed.
         let port = held.port.flatMap { NWEndpoint.Port(rawValue: $0) } ?? 1
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
@@ -391,13 +424,17 @@ final class BrowserProxy: ObservableObject {
     }
 
     /// Where a store was put: its profile, and whether it is a private tab's.
-    func place(of store: WKWebsiteDataStore) -> Place? { stores.object(forKey: store) }
+    func place(of store: WKWebsiteDataStore) -> Place? {
+        stores.object(forKey: store)
+    }
 
     private func apply() {
         // Search's own requests follow Settings alone, never an extension.
         ProxyNetwork.keep(value.configuration(password: password))
         for case let store as WKWebsiteDataStore in stores.keyEnumerator() {
-            guard let place = stores.object(forKey: store) else { continue }
+            guard let place = stores.object(forKey: store) else {
+                continue
+            }
             Self.put([effective(for: place.profile, private: place.inPrivate)].compactMap { $0 }, on: store)
         }
     }
@@ -405,7 +442,9 @@ final class BrowserProxy: ObservableObject {
     /// Even an empty list starts WebKit's network process (see attach), so a
     /// store with no proxy, given none, is left alone.
     private static func put(_ configurations: [ProxyConfiguration], on store: WKWebsiteDataStore) {
-        guard !configurations.isEmpty || !store.proxyConfigurations.isEmpty else { return }
+        guard !configurations.isEmpty || !store.proxyConfigurations.isEmpty else {
+            return
+        }
         store.proxyConfigurations = configurations
     }
 
@@ -414,10 +453,11 @@ final class BrowserProxy: ObservableObject {
     @available(macOS 15.4, *)
     static func controller(in owner: Extensions) -> String? {
         owner.installed.last { item in
-            guard
-                item.enabled,
-                Self.allowed(item),
-                let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            guard item.enabled,
+                  Self.allowed(item),
+                  let set = owner.settings(for: item.id)["proxy.settings"] else {
+                return false
+            }
             return (try? ExtensionProxyRules.read(set)) != nil
         }?.id
     }
@@ -440,38 +480,48 @@ final class BrowserProxy: ObservableObject {
 
     nonisolated static func decline(_ id: String, in defaults: UserDefaults = Store.settings) {
         var ids = defaults.stringArray(forKey: declinedKey) ?? []
-        if !ids.contains(id) { ids.append(id) }
+        if !ids.contains(id) {
+            ids.append(id)
+        }
         defaults.set(ids, forKey: declinedKey)
     }
 
     /// A removed extension, added again, is asked at install like any other.
     nonisolated static func forgetDeclined(_ id: String, in defaults: UserDefaults = Store.settings) {
         let ids = (defaults.stringArray(forKey: declinedKey) ?? []).filter { $0 != id }
-        if ids.isEmpty { defaults.removeObject(forKey: declinedKey) } else { defaults.set(ids, forKey: declinedKey) }
+        if ids.isEmpty {
+            defaults.removeObject(forKey: declinedKey)
+        } else {
+            defaults.set(ids, forKey: declinedKey)
+        }
     }
 
     /// Asks about an extension that set a proxy before Search asked about it.
     @available(macOS 15.4, *)
     private func askAboutProxy(_ owner: Extensions) {
         let waiting = owner.installed.filter { item in
-            guard
-                item.enabled,
-                !Self.allowed(item),
-                !askingAboutProxy.contains(owner.scoped(item.id)),
-                !Self.declined(
-                    item.id,
-                    in: owner.defaults
-                ),
-                let set = owner.settings(for: item.id)["proxy.settings"] else { return false }
+            guard item.enabled,
+                  !Self.allowed(item),
+                  !askingAboutProxy.contains(owner.scoped(item.id)),
+                  !Self.declined(
+                      item.id,
+                      in: owner.defaults
+                  ),
+                  let set = owner.settings(for: item.id)["proxy.settings"] else {
+                return false
+            }
             return (try? ExtensionProxyRules.read(set)) != nil
         }
         for item in waiting {
             askingAboutProxy.insert(owner.scoped(item.id))
             Task { @MainActor [weak owner] in
-                guard let owner else { return }
+                guard let owner else {
+                    return
+                }
                 let yes = await owner.ask(proxy: item.name, id: item.id)
                 BrowserProxy.shared.askingAboutProxy.remove(owner.scoped(item.id))
-                guard yes else { Self.decline(item.id, in: owner.defaults)
+                guard yes else {
+                    Self.decline(item.id, in: owner.defaults)
                     return
                 }
                 owner.allowProxy(item.id)
@@ -506,7 +556,9 @@ final class BrowserProxy: ObservableObject {
     ) {
         let was = held[profile]
         // Nothing held before and nothing now is no change either.
-        if was?.id == holder, was?.value == set, was?.goesPrivate == goes { return }
+        if was?.id == holder, was?.value == set, was?.goesPrivate == goes {
+            return
+        }
         names[profile] = name
         guard let holder, let rules = try? ExtensionProxyRules.read(set) else {
             was?.relay.stop()
@@ -531,7 +583,9 @@ final class BrowserProxy: ObservableObject {
         made.start { [weak self] port in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, let now = self.held[profile], now.relay === made else { return }
+                    guard let self, let now = self.held[profile], now.relay === made else {
+                        return
+                    }
                     guard let port else {
                         // Still port 1, failing closed; said once, for this relay.
                         say(
@@ -561,7 +615,9 @@ final class BrowserProxy: ObservableObject {
     /// rest on a new tab ran it for nothing (5.7 MB). `save` still reaches
     /// every store attached here.
     func attach(_ store: WKWebsiteDataStore, profile: UUID, private inPrivate: Bool = false) {
-        guard stores.object(forKey: store) == nil else { return }
+        guard stores.object(forKey: store) == nil else {
+            return
+        }
         stores.setObject(Place(profile, inPrivate), forKey: store)
         Self.put([effective(for: profile, private: inPrivate)].compactMap { $0 }, on: store)
     }
@@ -573,14 +629,20 @@ final class BrowserProxy: ObservableObject {
         let secret = proposed.mode == .system || proposed.username.isEmpty ? "" : password
         // The secret first: a keychain that refuses leaves the proxy as it
         // was rather than running with a password it cannot keep.
-        if proposed.mode == .system { forget() } else { try keep(secret) }
+        if proposed.mode == .system {
+            forget()
+        } else {
+            try keep(secret)
+        }
         defaults.set(try JSONEncoder().encode(proposed), forKey: Self.key)
         self.password = secret
         value = proposed
         apply()
     }
 
-    var savedPassword: String { password }
+    var savedPassword: String {
+        password
+    }
 }
 
 /// Settings › Privacy › Proxy. Built on the pane in #510 (@standby2025),
@@ -641,7 +703,9 @@ struct ProxySettings: View {
                     )
                 }
             }
-            if let validation = draft.validation { small(validation) }
+            if let validation = draft.validation {
+                small(validation)
+            }
             HStack(spacing: 10) {
                 Pill("Apply", filled: true) {
                     do {
@@ -652,7 +716,9 @@ struct ProxySettings: View {
                     }
                 }
                 .disabled(draft.validation != nil)
-                if let message { small(message) }
+                if let message {
+                    small(message)
+                }
             }
         }
         .textFieldStyle(.roundedBorder)

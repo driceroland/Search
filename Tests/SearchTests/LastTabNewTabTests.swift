@@ -17,8 +17,11 @@ final class LastTabNewTabTests: XCTestCase {
         let store = Store.settings
         let saved = store.object(forKey: "tabs.newAfterLast")
         defer {
-            if let saved { store.set(saved, forKey: "tabs.newAfterLast") }
-            else { store.removeObject(forKey: "tabs.newAfterLast") }
+            if let saved {
+                store.set(saved, forKey: "tabs.newAfterLast")
+            } else {
+                store.removeObject(forKey: "tabs.newAfterLast")
+            }
         }
         store.removeObject(forKey: "tabs.newAfterLast")
         XCTAssertTrue(Preferences().newTabAfterLast)
@@ -152,15 +155,22 @@ final class LastTabNewTabTests: XCTestCase {
         let store = Store.settings
         let saved = store.object(forKey: "tabs.newAfterLast")
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
-            if let saved { store.set(saved, forKey: "tabs.newAfterLast") }
-            else { store.removeObject(forKey: "tabs.newAfterLast") }
+            if let saved {
+                store.set(saved, forKey: "tabs.newAfterLast")
+            } else {
+                store.removeObject(forKey: "tabs.newAfterLast")
+            }
             prefs.newTabAfterLast = Preferences().newTabAfterLast
         }
         prefs.newTabAfterLast = newTabAfterLast
         for number in 1...3 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(number)")!, title: "Tab \(number)")
         }
         let tabs = browser.tabs
@@ -169,7 +179,9 @@ final class LastTabNewTabTests: XCTestCase {
         let loose = try XCTUnwrap(browser.tabs.first { $0.pin == nil })
         browser.select(loose)
         // Every other tab that isn't a pin closed: this one is the last.
-        for other in browser.tabs where other.pin == nil && other.id != loose.id { browser.close(other) }
+        for other in browser.tabs where other.pin == nil && other.id != loose.id {
+            browser.close(other)
+        }
         XCTAssertEqual(browser.tabs.filter { $0.pin == nil }.map(\.id), [loose.id])
         XCTAssertEqual(browser.active?.id, loose.id)
         try body(browser, browser.tabs.filter { $0.pin != nil }, loose)

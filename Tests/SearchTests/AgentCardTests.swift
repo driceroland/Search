@@ -20,10 +20,13 @@ final class AgentCardTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restore?()
         AgentControl.shared.showForTest(nil)
         Updater.shared.setStageForTest(.none)
@@ -157,7 +160,9 @@ final class AgentCardTests: XCTestCase {
         @ObservedObject var prefs: Preferences
         var body: some View {
             ZStack {
-                if prefs.glass { GlassGround(prefs: prefs, look: nil) }
+                if prefs.glass {
+                    GlassGround(prefs: prefs, look: nil)
+                }
                 SideBar(browser: browser, prefs: prefs, onDrag: { _ in })
             }
         }
@@ -168,7 +173,11 @@ final class AgentCardTests: XCTestCase {
         @ObservedObject var prefs: Preferences
         var body: some View {
             ZStack {
-                if prefs.glass { GlassGround(prefs: prefs, look: nil) } else { Palette.ground }
+                if prefs.glass {
+                    GlassGround(prefs: prefs, look: nil)
+                } else {
+                    Palette.ground
+                }
                 TabBar(browser: browser)
             }
         }
@@ -193,7 +202,9 @@ final class AgentCardTests: XCTestCase {
     }
 
     private func close(_ host: NSView) {
-        guard let window = host.window else { return }
+        guard let window = host.window else {
+            return
+        }
         window.contentView = nil
         window.close()
         windows.removeAll { $0 === window }
@@ -212,19 +223,23 @@ final class AgentCardTests: XCTestCase {
     }
 
     private func differs(_ a: Picture, _ b: Picture, rows: Range<Int>? = nil) -> Int {
-        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else { return Int.max }
+        guard a.rep.pixelsWide == b.rep.pixelsWide, a.rep.pixelsHigh == b.rep.pixelsHigh else {
+            return Int.max
+        }
         let scale = Int(a.rep.pixelsWide) / max(1, Int(a.rep.size.width))
         let ys = rows.map { max(0, $0.lowerBound * scale)..<min(a.rep.pixelsHigh, $0.upperBound * scale) } ?? 0..<a.rep
             .pixelsHigh
         var count = 0
         for y in stride(from: ys.lowerBound, to: ys.upperBound, by: 1) {
             for x in 0..<a.rep.pixelsWide {
-                guard
-                    let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                    let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if
-                    abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
-                    + abs(p.blueComponent - q.blueComponent) > 0.06 { count += 1 }
+                guard let p = a.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      let q = b.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                    continue
+                }
+                if abs(p.redComponent - q.redComponent) + abs(p.greenComponent - q.greenComponent)
+                    + abs(p.blueComponent - q.blueComponent) > 0.06 {
+                    count += 1
+                }
             }
         }
         return count

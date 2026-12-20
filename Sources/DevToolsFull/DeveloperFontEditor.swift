@@ -71,7 +71,9 @@ enum DeveloperFontEditor {
         in properties: [DeveloperToolsSession.Detail]
     ) -> [DeveloperToolsSession.Detail] {
         let added = value.map { DeveloperStyleEditing.parse("\(name): \($0)") } ?? []
-        guard let at = properties.lastIndex(where: { $0.name == name }) else { return properties + added }
+        guard let at = properties.lastIndex(where: { $0.name == name }) else {
+            return properties + added
+        }
         var result = properties.enumerated().filter { $0.element.name != name || $0.offset == at }.map(\.element)
         let index = result.firstIndex { $0.name == name }!
         result.replaceSubrange(index...index, with: added)
@@ -82,9 +84,8 @@ enum DeveloperFontEditor {
     /// and anything else a slider can't hold.
     static func split(_ value: String) -> (number: Double, unit: String)? {
         let text = value.trimmingCharacters(in: .whitespaces)
-        guard
-            let match = text.range(of: #"^-?(\d+\.?\d*|\.\d+)"#, options: .regularExpression),
-            let number = Double(text[match])
+        guard let match = text.range(of: #"^-?(\d+\.?\d*|\.\d+)"#, options: .regularExpression),
+              let number = Double(text[match])
         else {
             return keyword(text).map { ($0, "") }
         }
@@ -158,7 +159,8 @@ struct DeveloperFontEditorView: View {
                     } label: { Image(systemName: "chevron.down") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         .help("Choose a family")
-                    Button { families.remove(at: index)
+                    Button {
+                        families.remove(at: index)
                         commitFamilies()
                     } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.plain).help("Remove this family")
@@ -179,7 +181,8 @@ struct DeveloperFontEditorView: View {
     }
 
     private func pick(_ name: String, at index: Int) -> some View {
-        Button(name) { families[index] = name
+        Button(name) {
+            families[index] = name
             commitFamilies()
         }
     }
@@ -190,8 +193,12 @@ struct DeveloperFontEditorView: View {
 
     private func load() {
         families = DeveloperFontEditor.families(current("font-family") ?? "")
-        if families.isEmpty { families = [""] }
-        for metric in DeveloperFontEditor.metrics { values[metric.name] = current(metric.name) ?? "" }
+        if families.isEmpty {
+            families = [""]
+        }
+        for metric in DeveloperFontEditor.metrics {
+            values[metric.name] = current(metric.name) ?? ""
+        }
     }
 
     private func commitFamilies() {
@@ -215,7 +222,8 @@ struct DeveloperFontEditorView: View {
             Text(metric.title)
             DeveloperSlider(
                 value: Binding(
-                    get: { Swift.min(Swift.max(parts?.number ?? range.lowerBound, range.lowerBound), range.upperBound)
+                    get: {
+                        Swift.min(Swift.max(parts?.number ?? range.lowerBound, range.lowerBound), range.upperBound)
                     },
                     set: { set(metric, DeveloperFontEditor.css($0, unit: unit, step: metric.step)) }
                 ),

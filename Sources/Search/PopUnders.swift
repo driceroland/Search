@@ -44,7 +44,9 @@ enum PopUnders {
         link: URL?,
         sized: Bool
     ) -> Bool {
-        guard !sized, let site = BlockedPopups.site(of: BlockedPopups.openable(target)) else { return false }
+        guard !sized, let site = BlockedPopups.site(of: BlockedPopups.openable(target)) else {
+            return false
+        }
         let own = [
             BlockedPopups.site(of: page),
             BlockedPopups.site(scheme: frameScheme, host: frameHost),

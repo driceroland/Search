@@ -21,40 +21,50 @@ enum Address {
         opener: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
     ) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !text.contains(" "), let split = text.range(of: "://") else { return nil }
+        guard !text.isEmpty, !text.contains(" "), let split = text.range(of: "://") else {
+            return nil
+        }
         let scheme = text[..<split.lowerBound].lowercased()
-        guard
-            !ours.contains(scheme),
-            !["javascript", "blob", "search"].contains(scheme),
-            scheme.first?.isLetter == true,
-            scheme.allSatisfy({ $0.isLetter || $0.isNumber || "+-.".contains($0) }),
-            let url = URL(string: text),
-            url.scheme?.lowercased() == scheme,
-            let app = opener(url),
-            Bundle(url: app)?.bundleIdentifier != Bundle.main.bundleIdentifier
-        else { return nil }
+        guard !ours.contains(scheme),
+              !["javascript", "blob", "search"].contains(scheme),
+              scheme.first?.isLetter == true,
+              scheme.allSatisfy({ $0.isLetter || $0.isNumber || "+-.".contains($0) }),
+              let url = URL(string: text),
+              url.scheme?.lowercased() == scheme,
+              let app = opener(url),
+              Bundle(url: app)?.bundleIdentifier != Bundle.main.bundleIdentifier
+        else {
+            return nil
+        }
         return url
     }
 
     /// Only committed navigation checks the disk; suggestions and dropped text never do.
     static func file(from typed: String) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (text.hasPrefix("/") && !text.hasPrefix("//")) || text.hasPrefix("~/") else { return nil }
+        guard (text.hasPrefix("/") && !text.hasPrefix("//")) || text.hasPrefix("~/") else {
+            return nil
+        }
         let path = (text as NSString).expandingTildeInPath
-        guard
-            let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-            attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == .typeRegular else {
+            return nil
+        }
         return URL(fileURLWithPath: path)
     }
 
     static func url(from typed: String) -> URL? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !text.contains(" ") else { return nil }
+        guard !text.isEmpty, !text.contains(" ") else {
+            return nil
+        }
 
         // Written with a scheme, it is taken at its word.
         if let split = text.range(of: "://") {
             let scheme = text[..<split.lowerBound].lowercased()
-            guard ours.contains(scheme) else { return nil }
+            guard ours.contains(scheme) else {
+                return nil
+            }
             return URL(string: text)
         }
         if text.lowercased().hasPrefix("about:") || text.lowercased().hasPrefix("data:") {
@@ -64,11 +74,17 @@ enum Address {
         // Everything else has to look like a host before it gets a scheme put
         // in front of it. "hello world" is not a website, and neither is "todo".
         let head = text.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
-        guard !head.contains("@") else { return nil } // an email address
+        guard !head.contains("@") else {
+            return nil
+        } // an email address
         // This Mac by its IPv6 address, [::1]:3000, is a place too.
-        if head.hasPrefix("[::1]") { return URL(string: "http://" + text) }
+        if head.hasPrefix("[::1]") {
+            return URL(string: "http://" + text)
+        }
         let host = (head.split(separator: ":").first ?? head).lowercased()
-        guard looksLikeHost(host) else { return nil }
+        guard looksLikeHost(host) else {
+            return nil
+        }
 
         // A local server almost never has a certificate, so https there is a
         // connection failure rather than a page. The same goes for a device
@@ -97,7 +113,9 @@ enum Address {
     private static func privateRange(_ host: String) -> Bool {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         let octets = parts.compactMap { UInt8($0) }
-        guard parts.count == 4, octets.count == 4 else { return false }
+        guard parts.count == 4, octets.count == 4 else {
+            return false
+        }
         return octets[0] == 10
             || (octets[0] == 192 && octets[1] == 168)
             || (octets[0] == 172 && (16...31).contains(octets[1]))
@@ -108,11 +126,12 @@ enum Address {
     /// there and shows nothing at all, where Chrome opens this Mac, so it is
     /// opened as localhost, the same server.
     static func reachable(_ url: URL) -> URL? {
-        guard
-            url.host() == "0.0.0.0",
-            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        else { return nil }
+        guard url.host() == "0.0.0.0",
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return nil
+        }
         parts.host = "localhost"
         return parts.url
     }
@@ -125,40 +144,53 @@ enum Address {
     /// Only the bare apex host — subdomains (music., m., studio., accounts.)
     /// are left untouched.
     static func canonical(_ url: URL) -> URL? {
-        guard
-            let scheme = url.scheme?.lowercased(),
-            ["http", "https"].contains(scheme),
-            url.host()?.lowercased() == "youtube.com",
-            url.port == nil,
-            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        else { return nil }
+        guard let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host()?.lowercased() == "youtube.com",
+              url.port == nil,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return nil
+        }
         parts.scheme = "https"
         parts.host = "www.youtube.com"
         return parts.url
     }
 
     private static func looksLikeHost(_ host: String) -> Bool {
-        if host == "localhost" { return true }
+        if host == "localhost" {
+            return true
+        }
 
         if InternationalDomain.available, InternationalDomain.isInternational(host) {
-            guard let name = InternationalDomain.ascii(host) else { return false }
+            guard let name = InternationalDomain.ascii(host) else {
+                return false
+            }
             let labels = name.split(separator: ".")
-            guard labels.count >= 2, let tld = labels.last else { return false }
+            guard labels.count >= 2, let tld = labels.last else {
+                return false
+            }
             return tld.hasPrefix("xn--") || (tld.count >= 2 && tld.allSatisfy(\.isLetter))
         }
 
         // Four numbers is an address on the local network as often as not.
         let numbers = host.split(separator: ".", omittingEmptySubsequences: false)
-        if numbers.count == 4, numbers.allSatisfy({ UInt8($0) != nil }) { return true }
+        if numbers.count == 4, numbers.allSatisfy({ UInt8($0) != nil }) {
+            return true
+        }
 
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard labels.count >= 2 else { return false }
+        guard labels.count >= 2 else {
+            return false
+        }
         guard labels.allSatisfy({ label in
             !label.isEmpty
                 && !label.hasPrefix("-")
                 && !label.hasSuffix("-")
                 && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
-        }) else { return false }
+        }) else {
+            return false
+        }
 
         // The last label carries the weight: a dotted thing ending in letters is
         // a domain, a dotted thing ending in digits is a version number.
@@ -173,16 +205,17 @@ enum Address {
         if siteOnly, let host = URL(string: full)?.host(), !host.isEmpty {
             return withoutWWW(InternationalDomain.displayed(host) ?? host)
         }
-        guard
-            page.scheme?.lowercased() == "https" || page.scheme?.lowercased() == "http",
-            full.range(of: "xn--", options: .caseInsensitive) != nil,
-            let parts = URLComponents(url: page, resolvingAgainstBaseURL: true),
-            parts.user == nil,
-            parts.password == nil,
-            let address = parts.string,
-            address == full,
-            let range = parts.rangeOfHost,
-            let host = InternationalDomain.displayed(String(address[range])) else { return full }
+        guard page.scheme?.lowercased() == "https" || page.scheme?.lowercased() == "http",
+              full.range(of: "xn--", options: .caseInsensitive) != nil,
+              let parts = URLComponents(url: page, resolvingAgainstBaseURL: true),
+              parts.user == nil,
+              parts.password == nil,
+              let address = parts.string,
+              address == full,
+              let range = parts.rangeOfHost,
+              let host = InternationalDomain.displayed(String(address[range])) else {
+            return full
+        }
         let shown = address.replacingCharacters(in: range, with: host)
         // The text is also editable. Use Unicode only if sending it back
         // through Foundation keeps the exact URL.
@@ -190,9 +223,10 @@ enum Address {
     }
 
     static func withoutCredentials(_ page: URL) -> URL? {
-        guard
-            var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
-            parts.user != nil || parts.password != nil else { return page }
+        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
+              parts.user != nil || parts.password != nil else {
+            return page
+        }
         parts.user = nil
         parts.password = nil
         return parts.url
@@ -206,15 +240,21 @@ enum Address {
     static func editable(_ page: URL) -> String {
         let full = page.absoluteString
         let shown = displayed(page)
-        guard let scheme = page.scheme, shown.lowercased().hasPrefix(scheme.lowercased() + "://") else { return full }
+        guard let scheme = page.scheme, shown.lowercased().hasPrefix(scheme.lowercased() + "://") else {
+            return full
+        }
         let short = String(shown.dropFirst(scheme.count + 3))
         var candidates = [short]
         if page.path() == "/", page.query() == nil, page.fragment() == nil, short.hasSuffix("/") {
             candidates.insert(String(short.dropLast()), at: 0)
         }
         for candidate in candidates {
-            guard let back = url(from: candidate) else { continue }
-            if back.absoluteString == full || back.absoluteString + "/" == full { return candidate }
+            guard let back = url(from: candidate) else {
+                continue
+            }
+            if back.absoluteString == full || back.absoluteString + "/" == full {
+                return candidate
+            }
         }
         return shown
     }
@@ -222,11 +262,12 @@ enum Address {
     /// The full address when the whole field shows its shortened form. A
     /// partial selection, or text the person has changed, keeps native copy.
     static func copied(_ text: String, selection: NSRange, from page: URL?) -> String? {
-        guard
-            let page,
-            text == editable(page),
-            selection.location == 0,
-            selection.length == (text as NSString).length else { return nil }
+        guard let page,
+              text == editable(page),
+              selection.location == 0,
+              selection.length == (text as NSString).length else {
+            return nil
+        }
         return page.absoluteString
     }
 
@@ -238,7 +279,9 @@ enum Address {
     /// What the tab says before the page has told us its title: the address,
     /// with the parts nobody reads taken off.
     static func pretty(_ url: URL) -> String {
-        guard let host = url.host() else { return url.absoluteString }
+        guard let host = url.host() else {
+            return url.absoluteString
+        }
         let bare = withoutWWW(InternationalDomain.displayed(host) ?? host)
         let path = url.path()
         return path.isEmpty || path == "/" ? bare : bare + path

@@ -21,7 +21,9 @@ import WebKit
 @available(macOS 15.4, *)
 @MainActor
 enum ExtensionOptionalGrants {
-    static func key(_ id: String) -> String { "extensions.optional.\(id)" }
+    static func key(_ id: String) -> String {
+        "extensions.optional.\(id)"
+    }
 
     struct Kept: Equatable {
         var permissions: [String] = []
@@ -34,7 +36,8 @@ enum ExtensionOptionalGrants {
     }
 
     static func save(_ kept: Kept, for id: String, in defaults: UserDefaults = Store.settings) {
-        if kept.permissions.isEmpty, kept.origins.isEmpty { defaults.removeObject(forKey: key(id))
+        if kept.permissions.isEmpty, kept.origins.isEmpty {
+            defaults.removeObject(forKey: key(id))
             return
         }
         defaults.set(["permissions": kept.permissions.sorted(), "origins": kept.origins.sorted()], forKey: key(id))
@@ -95,7 +98,9 @@ enum ExtensionOptionalGrants {
         for name in names {
             context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: name))
         }
-        guard access.mode == .all else { return }
+        guard access.mode == .all else {
+            return
+        }
         for pattern in patterns {
             Extensions.grant(pattern, in: context)
         }
@@ -105,7 +110,9 @@ enum ExtensionOptionalGrants {
     /// not, so going back to All sites doesn't bring an older yes back.
     static func forgetSites(_ id: String, in defaults: UserDefaults = Store.settings) {
         var saved = kept(id, in: defaults)
-        guard !saved.origins.isEmpty else { return }
+        guard !saved.origins.isEmpty else {
+            return
+        }
         saved.origins = []
         save(saved, for: id, in: defaults)
     }
@@ -137,10 +144,11 @@ enum ExtensionOptionalGrants {
                         ] as? Set<WKWebExtension.MatchPattern> ?? []
                 )
                 MainActor.assumeIsolated {
-                    guard
-                        let context,
-                        context.uniqueIdentifier == id,
-                        let owner = Extensions.owner(of: context) else { return }
+                    guard let context,
+                          context.uniqueIdentifier == id,
+                          let owner = Extensions.owner(of: context) else {
+                        return
+                    }
                     changed(
                         context,
                         permissions: sites ? [] : permissions,

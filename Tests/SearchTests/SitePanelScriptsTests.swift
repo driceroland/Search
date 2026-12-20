@@ -21,7 +21,9 @@ final class SitePanelScriptsTests: XCTestCase {
             panels.drop(in: browser)
             try? FileManager.default.removeItem(at: file)
             scripts.on = wasOn
-            if wasOn { scripts.reload() }
+            if wasOn {
+                scripts.reload()
+            }
         }
         try FileManager.default.createDirectory(at: scripts.directory, withIntermediateDirectories: true)
         try """

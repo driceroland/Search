@@ -32,10 +32,14 @@ struct DeveloperResourceRecord: Identifiable, Equatable {
     static let urlLimit = 2048
 
     /// The address as the table shows it: a data: URL cut short.
-    var displayURL: String { Self.display(url) }
+    var displayURL: String {
+        Self.display(url)
+    }
 
     static func display(_ url: String) -> String {
-        guard url.lowercased().hasPrefix("data:"), url.count > 80 else { return url }
+        guard url.lowercased().hasPrefix("data:"), url.count > 80 else {
+            return url
+        }
         return String(url.prefix(80)) + "…"
     }
 }
@@ -58,12 +62,16 @@ struct DeveloperResourceList: Equatable {
         // A prefix, not a count of a data: URL's every character, on the main thread.
         let kept = String(url.prefix(DeveloperResourceRecord.urlLimit))
         records.append(DeveloperResourceRecord(id: id, url: kept, initiator: initiator, kind: kind))
-        if records.count > Self.limit { records.removeFirst(records.count - Self.limit) }
+        if records.count > Self.limit {
+            records.removeFirst(records.count - Self.limit)
+        }
         return id
     }
 
     mutating func finish(_ id: Int, bytes: Int) {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         records[index].status = .success
         records[index].bytes = max(0, bytes)
         records[index].error = nil
@@ -71,13 +79,19 @@ struct DeveloperResourceList: Equatable {
 
     /// Failed: why, and the bytes if it loaded but was no use.
     mutating func fail(_ id: Int, error: String, bytes: Int? = nil) {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         records[index].status = .failure
         records[index].error = error.isEmpty ? "Failed to load." : error
-        if let bytes { records[index].bytes = max(0, bytes) }
+        if let bytes {
+            records[index].bytes = max(0, bytes)
+        }
     }
 
-    mutating func removeAll() { records.removeAll() }
+    mutating func removeAll() {
+        records.removeAll()
+    }
 
     /// The status bar: "3 resources, 1 failed, 12.4 kB loaded".
     static func summary(_ records: [DeveloperResourceRecord]) -> String {
@@ -85,8 +99,12 @@ struct DeveloperResourceList: Equatable {
         let pending = records.filter { $0.status == .pending }.count
         let bytes = records.filter { $0.status == .success }.compactMap(\.bytes).reduce(0, +)
         var parts = [records.count == 1 ? "1 resource" : "\(records.count) resources"]
-        if failed > 0 { parts.append("\(failed) failed") }
-        if pending > 0 { parts.append("\(pending) pending") }
+        if failed > 0 {
+            parts.append("\(failed) failed")
+        }
+        if pending > 0 {
+            parts.append("\(pending) pending")
+        }
         parts.append(DeveloperFormat.bytes(Double(bytes)) + " loaded")
         return parts.joined(separator: ", ")
     }
@@ -99,7 +117,9 @@ enum DeveloperResourceFilter {
         let url = record.url.lowercased()
         for word in query.lowercased().split(whereSeparator: \.isWhitespace) {
             if word.hasPrefix("-"), word.count > 1 {
-                if url.contains(word.dropFirst()) { return false }
+                if url.contains(word.dropFirst()) {
+                    return false
+                }
             } else if !url.contains(word) {
                 return false
             }
@@ -109,13 +129,17 @@ enum DeveloperResourceFilter {
 
     static func filter(_ records: [DeveloperResourceRecord], query: String) -> [DeveloperResourceRecord] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return records }
+        guard !trimmed.isEmpty else {
+            return records
+        }
         return records.filter { matches($0, query: trimmed) }
     }
 
     /// The Total bytes column: blank while pending or for a failure that read nothing.
     static func bytesText(_ record: DeveloperResourceRecord) -> String {
-        guard let bytes = record.bytes else { return "" }
+        guard let bytes = record.bytes else {
+            return ""
+        }
         return DeveloperFormat.integer(Double(bytes))
     }
 }
@@ -132,7 +156,9 @@ enum DeveloperResourceRequest {
 
     @MainActor
     static func data(for request: URLRequest, sameOriginRedirects: Bool = false) async throws -> (Data, URLResponse) {
-        guard let session = DevHost.host?.ephemeralSession() else { throw URLError(.cancelled) }
+        guard let session = DevHost.host?.ephemeralSession() else {
+            throw URLError(.cancelled)
+        }
         return try await read(request, from: session, sameOriginRedirects: sameOriginRedirects)
     }
 
@@ -149,7 +175,8 @@ enum DeveloperResourceRequest {
         request.setValue(nil, forHTTPHeaderField: "Authorization")
         let redirects = Redirects(origin: sameOriginRedirects ? origin(of: request.url) : nil)
         let (bytes, response) = try await session.bytes(for: request, delegate: redirects)
-        if response.expectedContentLength > Int64(byteLimit) { bytes.task.cancel()
+        if response.expectedContentLength > Int64(byteLimit) {
+            bytes.task.cancel()
             throw URLError(.dataLengthExceedsMaximum)
         }
         let started = Date()
@@ -169,17 +196,20 @@ enum DeveloperResourceRequest {
             }
         }
         data.append(contentsOf: chunk)
-        guard data.count <= byteLimit else { throw URLError(.dataLengthExceedsMaximum) }
+        guard data.count <= byteLimit else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
         return (data, response)
     }
 
     /// scheme://host[:port], the port left out where it is the scheme's own.
     nonisolated static func origin(of url: URL?) -> String? {
-        guard
-            let url,
-            let scheme = url.scheme?.lowercased(),
-            let host = url.host(percentEncoded: true)?.lowercased(),
-            !host.isEmpty else { return nil }
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host(percentEncoded: true)?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
         let bracketed = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
         let port = url.port.flatMap { (scheme == "https" && $0 == 443) || (scheme == "http" && $0 == 80) ? nil : $0 }
         return "\(scheme)://\(bracketed)" + (port.map { ":\($0)" } ?? "")
@@ -188,7 +218,9 @@ enum DeveloperResourceRequest {
     private final class Redirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         let origin: String?
 
-        init(origin: String?) { self.origin = origin }
+        init(origin: String?) {
+            self.origin = origin
+        }
 
         func urlSession(
             _ session: URLSession,
@@ -197,13 +229,12 @@ enum DeveloperResourceRequest {
             newRequest request: URLRequest,
             completionHandler: @escaping (URLRequest?) -> Void
         ) {
-            guard
-                let url = request.url,
-                let scheme = url.scheme?.lowercased(),
-                ["http", "https"].contains(scheme),
-                url.user == nil,
-                url.password == nil,
-                origin == nil || DeveloperResourceRequest.origin(of: url) == origin
+            guard let url = request.url,
+                  let scheme = url.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme),
+                  url.user == nil,
+                  url.password == nil,
+                  origin == nil || DeveloperResourceRequest.origin(of: url) == origin
             else {
                 completionHandler(nil)
                 return
@@ -227,7 +258,13 @@ final class DeveloperResourceLog: ObservableObject {
         list.begin(url: url, initiator: initiator, kind: kind)
     }
 
-    func finish(_ id: Int, bytes: Int) { list.finish(id, bytes: bytes) }
-    func fail(_ id: Int, error: String, bytes: Int? = nil) { list.fail(id, error: error, bytes: bytes) }
-    func removeAll() { list.removeAll() }
+    func finish(_ id: Int, bytes: Int) {
+        list.finish(id, bytes: bytes)
+    }
+    func fail(_ id: Int, error: String, bytes: Int? = nil) {
+        list.fail(id, error: error, bytes: bytes)
+    }
+    func removeAll() {
+        list.removeAll()
+    }
 }

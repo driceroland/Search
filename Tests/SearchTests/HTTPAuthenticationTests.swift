@@ -482,7 +482,9 @@ final class HTTPAuthenticationTests: XCTestCase {
 
     private func wait(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(15)
-        while !condition(), Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
+        while !condition(), Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         XCTAssertTrue(condition(), "WebKit did not reach the expected authentication state")
     }
 
@@ -539,7 +541,9 @@ final class HTTPAuthenticationTests: XCTestCase {
         }
         defer {
             HTTPAuthPrompt.answerInTest = nil
-            if let rememberedSpace { Vault.forgetHTTP(rememberedSpace) }
+            if let rememberedSpace {
+                Vault.forgetHTTP(rememberedSpace)
+            }
         }
         let savesPasswords = Shared.prefs.savesPasswords
         let fillsPasswords = Shared.prefs.fillsPasswords

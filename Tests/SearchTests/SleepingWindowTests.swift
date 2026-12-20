@@ -13,7 +13,8 @@ final class SleepingWindowTests: XCTestCase {
         _ = NSApplication.shared
         let first = Browser(record: WindowRecord())
         let second = Browser(record: WindowRecord())
-        defer { first.closeAll()
+        defer {
+            first.closeAll()
             second.closeAll()
         }
 

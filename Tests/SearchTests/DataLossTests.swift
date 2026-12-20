@@ -25,7 +25,9 @@ final class DataLossTests: XCTestCase {
         super.tearDown()
     }
 
-    private func entry(_ url: String) -> Session.Entry { Session.Entry(url: url, title: url) }
+    private func entry(_ url: String) -> Session.Entry {
+        Session.Entry(url: url, title: url)
+    }
 
     private func row(_ count: Int) -> Session.Shape {
         Session.Shape(
@@ -108,7 +110,11 @@ final class DataLossTests: XCTestCase {
         let file = Store.file("spaces.json")
         let had = try? Data(contentsOf: file)
         defer {
-            if let had { try? had.write(to: file) } else { try? files.removeItem(at: file) }
+            if let had {
+                try? had.write(to: file)
+            } else {
+                try? files.removeItem(at: file)
+            }
             try? files.contentsOfDirectory(atPath: Store.folder.path)
                 .filter { $0.hasPrefix("spaces.unreadable-") }
                 .forEach { try? files.removeItem(at: Store.file($0)) }
@@ -207,7 +213,11 @@ final class DataLossTests: XCTestCase {
         let file = Store.file("pins.json")
         let had = try? Data(contentsOf: file)
         defer {
-            if let had { try? had.write(to: file) } else { try? files.removeItem(at: file) }
+            if let had {
+                try? had.write(to: file)
+            } else {
+                try? files.removeItem(at: file)
+            }
             try? files.contentsOfDirectory(atPath: Store.folder.path)
                 .filter { $0.hasPrefix("pins.unreadable-") }
                 .forEach { try? files.removeItem(at: Store.file($0)) }
@@ -229,7 +239,13 @@ final class DataLossTests: XCTestCase {
     func testPinFoldersGoneComeBackFromTheirCopy() throws {
         let file = Store.file("pin-folders.json")
         let had = try? Data(contentsOf: file)
-        defer { if let had { try? had.write(to: file) } else { try? files.removeItem(at: file) } }
+        defer {
+            if let had {
+                try? had.write(to: file)
+            } else {
+                try? files.removeItem(at: file)
+            }
+        }
         let space = UUID()
         let work = PinFolder(id: UUID(), name: "Work"), news = PinFolder(id: UUID(), name: "News", collapsed: true)
         let good = try XCTUnwrap(PinFolders.encode([space: [work, news]]))

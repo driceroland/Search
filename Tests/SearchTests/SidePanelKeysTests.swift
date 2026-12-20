@@ -31,8 +31,12 @@ final class SidePanelKeysTests: XCTestCase {
         let done = expectation(description: "loaded")
         final class Watch: NSObject, WKNavigationDelegate {
             let done: XCTestExpectation
-            init(_ done: XCTestExpectation) { self.done = done }
-            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done.fulfill() }
+            init(_ done: XCTestExpectation) {
+                self.done = done
+            }
+            func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+                done.fulfill()
+            }
         }
         let watch = Watch(done)
         web.navigationDelegate = watch
@@ -47,7 +51,8 @@ final class SidePanelKeysTests: XCTestCase {
 
     func testAPanelPageLoadingLeavesTheTabItsKeys() {
         let (window, tab, panel) = stage()
-        defer { window.contentView = nil
+        defer {
+            window.contentView = nil
             window.close()
         }
         SidePanelPages.leaveKeys(panel)
@@ -60,7 +65,8 @@ final class SidePanelKeysTests: XCTestCase {
 
     func testWithoutItWebKitTakesThem() throws {
         let (window, tab, panel) = stage()
-        defer { window.contentView = nil
+        defer {
+            window.contentView = nil
             window.close()
         }
         load(panel)

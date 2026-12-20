@@ -736,7 +736,9 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
         NSApp.appearance = NSAppearance(named: .darkAqua)
         Task {
             let script = Self.script()
-            for fixture in fixtures { await run(fixture, script) }
+            for fixture in fixtures {
+                await run(fixture, script)
+            }
             print(failures == 0 ? "all \(fixtures.count) pages as expected" : "\(failures) failed")
             exit(failures == 0 ? 0 : 1)
         }
@@ -757,9 +759,8 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
             contentsOf: here.appendingPathComponent("../Sources/Search/" + file),
             encoding: .utf8
         )) ?? ""
-        guard
-            let start = source.range(of: name + " = #\"\"\"\n"),
-            let end = source.range(of: "\"\"\"#", range: start.upperBound..<source.endIndex)
+        guard let start = source.range(of: name + " = #\"\"\"\n"),
+              let end = source.range(of: "\"\"\"#", range: start.upperBound..<source.endIndex)
         else {
             print("FAIL no \(name) in \(file)")
             exit(1)
@@ -861,7 +862,9 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
                 in: nil,
                 contentWorld: Self.world
             ) as? Bool
-            if has != want { wrong.append("\(selector) \(want ? "not kept" : "kept")") }
+            if has != want {
+                wrong.append("\(selector) \(want ? "not kept" : "kept")")
+            }
         }
         for look in fixture.looks {
             let held = try? await web.evaluateJavaScript(
@@ -869,7 +872,9 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
                 in: nil,
                 contentWorld: Self.world
             ) as? Bool
-            if held != true { wrong.append(look) }
+            if held != true {
+                wrong.append(look)
+            }
         }
         for (title, want) in fixture.frames {
             var found: Bool?
@@ -879,24 +884,30 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
                     in: frame,
                     contentWorld: Self.world
                 ) as? [Any]
-                if said?.first as? String == title { found = said?.last as? Bool
+                if said?.first as? String == title {
+                    found = said?.last as? Bool
                     break
                 }
             }
-            if
-                found !=
-                want
-            { wrong.append("frame \(title): \(found.map { $0 ? "darkened" : "left alone" } ?? "never asked")")
+            if found !=
+                want {
+                wrong.append("frame \(title): \(found.map { $0 ? "darkened" : "left alone" } ?? "never asked")")
             }
         }
         // Darkened the way it was asked to be: in its colours where the
         // browser can, by the filter where it was kept to it.
         let mode = state?["mode"] as? String ?? "none"
         let wanted = fixture.finish ?? fixture.mode
-        if fixture.shown, mode != wanted { wrong.append("darkened by \(mode), not \(wanted)") }
+        if fixture.shown, mode != wanted {
+            wrong.append("darkened by \(mode), not \(wanted)")
+        }
         let ok = native == fixture.dark && shown == fixture.shown && wrong.isEmpty
-        if !ok { failures += 1 }
-        if !wrong.isEmpty { print("     \(wrong.joined(separator: ", "))") }
+        if !ok {
+            failures += 1
+        }
+        if !wrong.isEmpty {
+            print("     \(wrong.joined(separator: ", "))")
+        }
         let heard = told.map { "\($0["on"] as? Bool == true ? "on" : "off")" }.joined(separator: ",")
         let took = (state?["colours"] as? [String: Any]).map {
             " \($0["sheets"] ?? 0) sheets, \($0["twins"] ?? 0) twins, \($0["text"] ?? 0) chars, \($0["ms"] ?? 0) ms\($0["over"] as? Bool == true ? ", given up" : "")"
@@ -908,14 +919,12 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
 
         if let shots {
             try? FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
-            if
-                let image = try? await web.takeSnapshot(configuration: nil),
-                let tiff = image.tiffRepresentation,
-                let png = NSBitmapImageRep(data: tiff)?.representation(
-                    using: .png,
-                    properties: [:]
-                )
-            {
+            if let image = try? await web.takeSnapshot(configuration: nil),
+               let tiff = image.tiffRepresentation,
+               let png = NSBitmapImageRep(data: tiff)?.representation(
+                   using: .png,
+                   properties: [:]
+               ) {
                 try? png.write(to: shots.appendingPathComponent("\(fixture.name).png"))
             }
         }
@@ -926,11 +935,15 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
     nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let frame = message.frameInfo
         MainActor.assumeIsolated {
-            guard let body = message.body as? [String: Any], let web = current else { return }
+            guard let body = message.body as? [String: Any], let web = current else {
+                return
+            }
             // What DuskRelay does: a frame is kept and told whether its page
             // is darkened; the page's changes are told to every frame.
             if !frame.isMainFrame {
-                guard body["frame"] as? Bool == true else { return }
+                guard body["frame"] as? Bool == true else {
+                    return
+                }
                 frameInfos.append(frame)
                 web.evaluateJavaScript(
                     "window.__officeDusk && window.__officeDusk.top(\(pageOn))",
@@ -941,7 +954,9 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
             }
             told.append(body)
             let on = body["on"] as? Bool ?? false
-            guard on != pageOn else { return }
+            guard on != pageOn else {
+                return
+            }
             pageOn = on
             for f in frameInfos {
                 web
@@ -961,7 +976,9 @@ private final class OtherOrigin: NSObject, WKURLSchemeHandler {
     static let css = ".cdn{background:#fff;color:#111;border:2px solid #ddd}.cdn-card{background:#f4f4f4}.cdn-page{background:#fff;color:#1d1e1c}.cdn-same{color:#1d1e1c}.cdn-pills>a{color:#000 !important;background:#fff !important}html.cdn-root{background:#fff;color:#222}"
     static var page = ""
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url else { return }
+        guard let url = task.request.url else {
+            return
+        }
         let css = url.scheme == "test-other"
         let data = Data((css ? OtherOrigin.css : OtherOrigin.page).utf8)
         task.didReceive(URLResponse(

@@ -22,7 +22,9 @@ final class BookmarkExtensionsDoorTests: XCTestCase {
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         browsers.removeAll()
         try await super.tearDown()
     }
@@ -142,9 +144,13 @@ final class BookmarkExtensionsDoorTests: XCTestCase {
     }
 
     private func findCatcher(in view: NSView) -> RightClick.Catcher? {
-        if let catcher = view as? RightClick.Catcher { return catcher }
+        if let catcher = view as? RightClick.Catcher {
+            return catcher
+        }
         for subview in view.subviews {
-            if let found = findCatcher(in: subview) { return found }
+            if let found = findCatcher(in: subview) {
+                return found
+            }
         }
         return nil
     }

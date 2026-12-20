@@ -68,7 +68,9 @@ final class PinRowCrossTests: XCTestCase {
         browser.prefs.pinsGoHome = false
         browser.prefs.pinsPeek = false
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.prefs.pinsGoHome = savedGoHome
             browser.prefs.pinsPeek = savedPeek
             browser.closeAll()
@@ -116,7 +118,9 @@ final class PinRowCrossTests: XCTestCase {
         browser.prefs.pinsGoHome = false
         browser.prefs.pinsPeek = false
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.prefs.splitView = savedSplit
             browser.prefs.pinsGoHome = savedGoHome
             browser.prefs.pinsPeek = savedPeek

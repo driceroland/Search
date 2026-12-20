@@ -46,7 +46,9 @@ final class Shield: ObservableObject {
     /// Runs `load` now, or, while the list is being prepared, once it is
     /// ready, compiling it failed, or a second has passed.
     func whenReady(_ load: @escaping () -> Void) {
-        guard !settled, enabled, preparing || restoringCustomFilters else { return load() }
+        guard !settled, enabled, preparing || restoringCustomFilters else {
+            return load()
+        }
         if held.isEmpty {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 MainActor.assumeIsolated { self?.release() }
@@ -56,13 +58,17 @@ final class Shield: ObservableObject {
     }
 
     func setRestoringCustomFilters(_ restoring: Bool) {
-        guard restoring != restoringCustomFilters else { return }
+        guard restoring != restoringCustomFilters else {
+            return
+        }
         restoringCustomFilters = restoring
         releaseIfReady()
     }
 
     private func releaseIfReady() {
-        if !preparing && !restoringCustomFilters { release() }
+        if !preparing && !restoringCustomFilters {
+            release()
+        }
     }
 
     private func release() {
@@ -93,20 +99,28 @@ final class Shield: ObservableObject {
     }
 
     func isPaused(on host: String?) -> Bool {
-        guard let host else { return false }
+        guard let host else {
+            return false
+        }
         return paused.contains { Self.matches($0, host: host) }
     }
 
     private static func matches(_ site: String, host: String) -> Bool {
         let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        if host == site { return true }
+        if host == site {
+            return true
+        }
         // Single-label hosts can be paused exactly, never as a suffix.
         return site.contains(".") && host.hasSuffix("." + site)
     }
 
     func pause(_ host: String, _ off: Bool) {
         var sites = paused
-        if off { sites.insert(host) } else { sites.remove(host) }
+        if off {
+            sites.insert(host)
+        } else {
+            sites.remove(host)
+        }
         savePaused(sites)
     }
 
@@ -115,7 +129,9 @@ final class Shield: ObservableObject {
     }
 
     private func savePaused(_ sites: Set<String>) {
-        guard sites != paused else { return }
+        guard sites != paused else {
+            return
+        }
         paused = sites
         settings.set(sites.sorted(), forKey: "shield.paused")
         apply()
@@ -142,8 +158,12 @@ final class Shield: ObservableObject {
         let builtIn = on ? list : nil
         let custom = on ? customLists : []
         if page.builtIn !== builtIn {
-            if let old = page.builtIn { controller.remove(old) }
-            if let builtIn { controller.add(builtIn) }
+            if let old = page.builtIn {
+                controller.remove(old)
+            }
+            if let builtIn {
+                controller.add(builtIn)
+            }
             page.builtIn = builtIn
         }
         if !page.custom.elementsEqual(custom, by: { $0 === $1 }) {
@@ -154,13 +174,14 @@ final class Shield: ObservableObject {
     }
 
     func responseScript(for url: URL?, in web: WKWebView) -> WKUserScript? {
-        guard
-            enabled,
-            let url,
-            url.scheme == "https" || url.scheme == "http",
-            let host = url.host()?.lowercased(),
-            !isPaused(on: host),
-            let source = responses.script(for: host) else { return nil }
+        guard enabled,
+              let url,
+              url.scheme == "https" || url.scheme == "http",
+              let host = url.host()?.lowercased(),
+              !isPaused(on: host),
+              let source = responses.script(for: host) else {
+            return nil
+        }
         responding.add(web)
         return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
     }
@@ -177,10 +198,14 @@ final class Shield: ObservableObject {
 
     func setCustomList(_ lists: [WKContentRuleList], responses: FilterResponses = FilterResponses()) {
         if self.responses != responses {
-            for web in responding.allObjects { disableResponses(in: web) }
+            for web in responding.allObjects {
+                disableResponses(in: web)
+            }
             self.responses = responses
         }
-        guard !customLists.elementsEqual(lists, by: { $0 === $1 }) else { return }
+        guard !customLists.elementsEqual(lists, by: { $0 === $1 }) else {
+            return
+        }
         customLists = lists
         apply()
     }
@@ -321,7 +346,9 @@ final class Shield: ObservableObject {
     }
 
     func compile() {
-        guard list == nil, !preparing else { return }
+        guard list == nil, !preparing else {
+            return
+        }
         trouble = nil
         var rules: [[String: Any]] = Shield.unwanted.map { domain in
             return [
@@ -352,9 +379,8 @@ final class Shield: ObservableObject {
             "action": ["type": "css-display-none", "selector": Shield.reddit.joined(separator: ", ")],
         ])
 
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]),
-            let json = String(data: data, encoding: .utf8)
+        guard let data = try? JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8)
         else {
             trouble = "Couldn't build the block list"
             return
@@ -371,7 +397,9 @@ final class Shield: ObservableObject {
         preparing = true
         store.lookUpContentRuleList(forIdentifier: identifier) { [weak self] found, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 if let found {
                     self.ready(found, store: store, identifier: identifier)
                 } else {
@@ -381,7 +409,9 @@ final class Shield: ObservableObject {
                             encodedContentRuleList: json
                         ) { [weak self] compiled, error in
                             MainActor.assumeIsolated {
-                                guard let self else { return }
+                                guard let self else {
+                                    return
+                                }
                                 guard let compiled else {
                                     self.preparing = false
                                     self.trouble = error?.localizedDescription ?? "Compiling the block list failed"
@@ -406,8 +436,7 @@ final class Shield: ObservableObject {
         store.getAvailableContentRuleListIdentifiers { identifiers in
             for old in identifiers ?? [] where old != identifier
                 && !old.hasPrefix(CustomFilters.identifierPrefix)
-                && (old == "office-shield" || old.hasPrefix("office-shield-"))
-            {
+                && (old == "office-shield" || old.hasPrefix("office-shield-")) {
                 store.removeContentRuleList(forIdentifier: old) { _ in }
             }
         }
@@ -424,7 +453,9 @@ final class Shield: ObservableObject {
             disableResponses(in: web)
         }
         for controller in pages.keyEnumerator().allObjects.compactMap({ $0 as? WKUserContentController }) {
-            guard let page = pages.object(forKey: controller) else { continue }
+            guard let page = pages.object(forKey: controller) else {
+                continue
+            }
             set(controller, page: page, on: enabled && !isPaused(on: page.host))
         }
     }

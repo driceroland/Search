@@ -85,10 +85,12 @@ enum ExtensionShims {
     /// extensions prepared before are prepared again.
     private nonisolated static let preparation = "12"
     nonisolated static let version: String = {
-        SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map { String(
-            format: "%02x",
-            $0
-        ) }.joined() + (Store.testing ? "-test" : "")
+        SHA256.hash(data: Data((script + PasskeyRelay.page + pageIdle + preparation).utf8)).prefix(8).map {
+            String(
+                format: "%02x",
+                $0
+            )
+        }.joined() + (Store.testing ? "-test" : "")
     }()
 
     /// Chrome's least for a Manifest V3 extension's own pages, whatever its
@@ -102,19 +104,21 @@ enum ExtensionShims {
     /// it, as a second policy a page has to satisfy as well, as Chrome adds
     /// its own.
     nonisolated static func holdingPagesPolicy(_ manifest: [String: Any]) -> [String: Any] {
-        guard (manifest["manifest_version"] as? Int) == 3 else { return manifest }
+        guard (manifest["manifest_version"] as? Int) == 3 else {
+            return manifest
+        }
         let held = { (policy: String) -> String in
-            if policy.hasSuffix(", " + minimumPagesPolicy) || withinMinimum(policy) { return policy }
+            if policy.hasSuffix(", " + minimumPagesPolicy) || withinMinimum(policy) {
+                return policy
+            }
             let given = policy.trimmingCharacters(in: .whitespacesAndNewlines)
             return given.isEmpty ? minimumPagesPolicy : given + ", " + minimumPagesPolicy
         }
         var manifest = manifest
         if let policy = manifest["content_security_policy"] as? String {
             manifest["content_security_policy"] = held(policy)
-        } else if
-            var policies = manifest["content_security_policy"] as? [String: Any],
-            let policy = policies["extension_pages"] as? String
-        {
+        } else if var policies = manifest["content_security_policy"] as? [String: Any],
+                  let policy = policies["extension_pages"] as? String {
             policies["extension_pages"] = held(policy)
             manifest["content_security_policy"] = policies
         }
@@ -125,15 +129,21 @@ enum ExtensionShims {
     /// what Chrome's minimum does, or a local server, as Chrome lets a
     /// package in development.
     nonisolated static func withinMinimum(_ policy: String) -> Bool {
-        guard !policy.contains(",") else { return false }
+        guard !policy.contains(",") else {
+            return false
+        }
         let scripts: Set = ["script-src", "script-src-elem", "script-src-attr", "worker-src", "object-src"]
         let allowed: Set = ["'self'", "'wasm-unsafe-eval'", "'none'", "'inline-speculation-rules'"]
         let local = #/https?://(localhost|127\.0\.0\.1)(:(\d+|\*))?/?/#
         let directives = policy.split(separator: ";")
             .map { $0.split(whereSeparator: \.isWhitespace).map { $0.lowercased() } }
-        guard directives.contains(where: { $0.first == "script-src" }) else { return false }
+        guard directives.contains(where: { $0.first == "script-src" }) else {
+            return false
+        }
         return directives.allSatisfy { words in
-            guard let name = words.first, scripts.contains(name) else { return true }
+            guard let name = words.first, scripts.contains(name) else {
+                return true
+            }
             return words.dropFirst().allSatisfy { allowed.contains($0) || $0.wholeMatch(of: local) != nil }
         }
     }
@@ -145,15 +155,21 @@ enum ExtensionShims {
     nonisolated static func prepare(_ folder: URL, fresh: Bool = false, workerGeneration: Int = 0) throws {
         let files = FileManager.default
         if fresh {
-            for name in [stamp, ".search-added"] { try? files.removeItem(at: folder.appendingPathComponent(name)) }
+            for name in [stamp, ".search-added"] {
+                try? files.removeItem(at: folder.appendingPathComponent(name))
+            }
         }
         let stampURL = folder.appendingPathComponent(stamp)
         let revision = version + "-worker-\(workerGeneration)"
-        if (try? String(contentsOf: stampURL, encoding: .utf8)) == revision { return }
+        if (try? String(contentsOf: stampURL, encoding: .utf8)) == revision {
+            return
+        }
         defer { try? revision.write(to: stampURL, atomically: true, encoding: .utf8) }
         let manifestURL = folder.appendingPathComponent("manifest.json")
         guard var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any]
-        else { throw Crx.Refused.unpack }
+        else {
+            throw Crx.Refused.unpack
+        }
 
         let script = shim(for: folder).replacingOccurrences(
             of: "__SEARCH_WORKER_GENERATION__",
@@ -188,8 +204,7 @@ enum ExtensionShims {
         var added = (try? JSONSerialization
             .jsonObject(with: Data(contentsOf: folder.appendingPathComponent(".search-added")))) as? [String] ?? []
         for needed in ["nativeMessaging"] + (asked.contains("userScripts") ? ["scripting"] : [])
-            where !asked.contains(needed)
-        {
+            where !asked.contains(needed) {
             permissions.append(needed)
             added.append(needed)
         }
@@ -205,11 +220,11 @@ enum ExtensionShims {
         if var background = manifest["background"] as? [String: Any] {
             // A manifest is not a way out of its own package: a worker path
             // that resolves outside the folder, or is a link, is left alone.
-            if let worker = background["service_worker"] as? String { unlink(worker, in: folder) }
-            if
-                let worker = background["service_worker"] as? String,
-                let path = inside(worker, of: folder)
-            {
+            if let worker = background["service_worker"] as? String {
+                unlink(worker, in: folder)
+            }
+            if let worker = background["service_worker"] as? String,
+               let path = inside(worker, of: folder) {
                 if var source = try? String(contentsOf: path, encoding: .utf8) {
                     // Already carrying one: take the old one off, so a newer
                     // Search puts its newer shim in its place.
@@ -223,7 +238,9 @@ enum ExtensionShims {
                         source = String(source[end.upperBound...])
                     }
                     let first = "import \"/\(file)\";\n"
-                    while source.hasPrefix(first) { source.removeFirst(first.count) }
+                    while source.hasPrefix(first) {
+                        source.removeFirst(first.count)
+                    }
                     let module = (background["type"] as? String) == "module"
                     try (module ? first + source : marker + "\n" + script + "\n" + ender + "\n" + source).write(
                         to: path,
@@ -231,18 +248,16 @@ enum ExtensionShims {
                         encoding: .utf8
                     )
                     let scripts = background["scripts"] as? [String]
-                    if
-                        manifest["manifest_version"] as? Int == 3,
-                        background["scripts"] == nil || (module && (scripts == [file, worker] || scripts == [
-                            file,
-                            backgroundEntry,
-                        ])),
-                        background["page"] == nil,
-                        background["preferred_environment"] == nil,
-                        !worker.hasPrefix("//"),
-                        worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
-                        needsKeyStorage(source)
-                    {
+                    if manifest["manifest_version"] as? Int == 3,
+                       background["scripts"] == nil || (module && (scripts == [file, worker] || scripts == [
+                           file,
+                           backgroundEntry,
+                       ])),
+                       background["page"] == nil,
+                       background["preferred_environment"] == nil,
+                       !worker.hasPrefix("//"),
+                       worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
+                       needsKeyStorage(source) {
                         if module {
                             // Older WebKit runs the next generated script even
                             // if the shim threw. Do not list the entry module
@@ -268,7 +283,9 @@ enum ExtensionShims {
             // Scripts, alone or beside a worker — WebKit runs them as a page
             // when a manifest names both.
             if var scripts = background["scripts"] as? [String] {
-                if scripts.first != file { scripts.insert(file, at: 0) }
+                if scripts.first != file {
+                    scripts.insert(file, at: 0)
+                }
                 background["scripts"] = scripts
             }
             manifest["background"] = background
@@ -310,14 +327,18 @@ enum ExtensionShims {
             // it.
             var own: [[String: Any]] = []
             for var entry in entries {
-                guard var js = entry["js"] as? [String] else { own.append(entry)
+                guard var js = entry["js"] as? [String] else {
+                    own.append(entry)
                     continue
                 }
-                if
-                    entry["css"] == nil,
-                    [[file], [passkeys, file], [contentFile], [passkeys, contentFile]].contains(js) { continue }
+                if entry["css"] == nil,
+                   [[file], [passkeys, file], [contentFile], [passkeys, contentFile]].contains(js) {
+                    continue
+                }
                 js.removeAll { $0 == file || $0 == contentFile || $0 == passkeys }
-                if js.isEmpty, entry["css"] == nil { continue }
+                if js.isEmpty, entry["css"] == nil {
+                    continue
+                }
                 entry["js"] = js
                 own.append(entry)
             }
@@ -328,11 +349,14 @@ enum ExtensionShims {
             // guess.
             func place(_ entry: [String: Any]) -> String {
                 var place = entry
-                for key in ["matches", "js", "css"] { place.removeValue(forKey: key) }
-                guard
-                    let data = try? JSONSerialization.data(withJSONObject: place, options: [.sortedKeys]),
-                    let key = String(data: data, encoding: .utf8)
-                else { return UUID().uuidString }
+                for key in ["matches", "js", "css"] {
+                    place.removeValue(forKey: key)
+                }
+                guard let data = try? JSONSerialization.data(withJSONObject: place, options: [.sortedKeys]),
+                      let key = String(data: data, encoding: .utf8)
+                else {
+                    return UUID().uuidString
+                }
                 return key
             }
 
@@ -343,7 +367,9 @@ enum ExtensionShims {
                 if pools[key] == nil {
                     order.append(key)
                     var bare = entry
-                    for name in ["matches", "js", "css"] { bare.removeValue(forKey: name) }
+                    for name in ["matches", "js", "css"] {
+                        bare.removeValue(forKey: name)
+                    }
                     pools[key] = (bare, [], 0)
                 }
                 pools[key]?.count += 1
@@ -355,7 +381,9 @@ enum ExtensionShims {
             let shared = Set(order.filter { (pools[$0]?.count ?? 0) > 1 })
             var shimmed: [[String: Any]] = []
             for key in order where shared.contains(key) {
-                guard let pool = pools[key] else { continue }
+                guard let pool = pools[key] else {
+                    continue
+                }
                 var entry = pool.place
                 entry["matches"] = pool.matches
                 entry["js"] = (pool.place["world"] as? String)?.uppercased() == "MAIN" ? [passkeys] : [contentFile]
@@ -363,7 +391,9 @@ enum ExtensionShims {
             }
             manifest["content_scripts"] = shimmed + own.map { entry -> [String: Any] in
                 var entry = entry
-                guard var js = entry["js"] as? [String], !shared.contains(place(entry)) else { return entry }
+                guard var js = entry["js"] as? [String], !shared.contains(place(entry)) else {
+                    return entry
+                }
                 if (entry["world"] as? String)?.uppercased() == "MAIN" {
                     js.insert(passkeys, at: 0)
                 } else {
@@ -394,39 +424,48 @@ enum ExtensionShims {
         let framesSandbox = ExtensionSandbox.sandboxPages(manifest)?.isEmpty == false
         let walker = files.enumerator(at: folder, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey])
         while let url = walker?.nextObject() as? URL {
-            guard
-                (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                inside(String(url.path.dropFirst(folder.path.count)), of: folder) != nil
-            else { continue }
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                  inside(String(url.path.dropFirst(folder.path.count)), of: folder) != nil
+            else {
+                continue
+            }
             if ["js", "mjs"].contains(url.pathExtension.lowercased()) {
-                guard
-                    let bytes = try? Data(contentsOf: url),
-                    !bytes.starts(with: signature),
-                    bytes.contains(where: { $0 >= 0x80 }),
-                    String(data: bytes, encoding: .utf8) != nil,
-                    // A hashbang must stay at the very first character.
-                    !bytes.starts(with: [0x23, 0x21])
-                else { continue }
+                guard let bytes = try? Data(contentsOf: url),
+                      !bytes.starts(with: signature),
+                      bytes.contains(where: { $0 >= 0x80 }),
+                      String(data: bytes, encoding: .utf8) != nil,
+                      // A hashbang must stay at the very first character.
+                      !bytes.starts(with: [0x23, 0x21])
+                else {
+                    continue
+                }
                 // As every other rewrite here: one that fails leaves the
                 // file as it was, and the stamp is still written (see the
                 // defer above), so it isn't tried again at every launch.
                 try? (signature + bytes).write(to: url, options: .atomic)
                 continue
             }
-            guard
-                ["html", "htm"].contains(url.pathExtension.lowercased()),
-                let bytes = try? Data(contentsOf: url),
-                let page = String(data: bytes, encoding: .utf8)
-            else { continue }
+            guard ["html", "htm"].contains(url.pathExtension.lowercased()),
+                  let bytes = try? Data(contentsOf: url),
+                  let page = String(data: bytes, encoding: .utf8)
+            else {
+                continue
+            }
             // Reading drops a page's byte order mark; it is written back,
             // as it is what tells WebKit the page is UTF-8 when nothing
             // else in it does.
             var html = page.hasPrefix("\u{FEFF}") || !bytes.starts(with: signature) ? page : "\u{FEFF}" + page
-            if let chained = chainModules(html, page: url, folder: folder) { html = chained }
+            if let chained = chainModules(html, page: url, folder: folder) {
+                html = chained
+            }
             html = withShim(html)
-            if framesSandbox { html = ExtensionSandbox.widened(html) }
+            if framesSandbox {
+                html = ExtensionSandbox.widened(html)
+            }
             let written = Data(html.utf8)
-            guard written != bytes else { continue }
+            guard written != bytes else {
+                continue
+            }
             try? written.write(to: url, options: .atomic)
         }
     }
@@ -457,7 +496,9 @@ enum ExtensionShims {
         let tag = "<script src=\"/\(file)\"></script>"
         var html = page
         // Only the tag Search writes is taken off, wherever it was put.
-        if html.contains(tag) { html = html.replacingOccurrences(of: tag, with: "") }
+        if html.contains(tag) {
+            html = html.replacingOccurrences(of: tag, with: "")
+        }
         // `<head>` with or without attributes, never `<header>`.
         if let head = html.range(of: #"<head(\s[^>]*)?>"#, options: [.regularExpression, .caseInsensitive]) {
             html.insert(contentsOf: tag, at: head.upperBound)
@@ -466,15 +507,19 @@ enum ExtensionShims {
         // What may come before the head: a byte order mark, white space,
         // comments, the doctype, then the `<html>` tag.
         var at = html.startIndex
-        if html.hasPrefix("\u{FEFF}") { at = html.index(after: at) }
+        if html.hasPrefix("\u{FEFF}") {
+            at = html.index(after: at)
+        }
         let prolog = [#"\s+"#, #"<!--[\s\S]*?-->"#, #"<!doctype[^>]*>"#]
         var pastHTML = false
         while at < html.endIndex {
             let rest = html[at...]
-            if let found = prolog.lazy.compactMap({ rest.range(
-                of: $0,
-                options: [.regularExpression, .caseInsensitive, .anchored]
-            ) }).first {
+            if let found = prolog.lazy.compactMap({
+                rest.range(
+                    of: $0,
+                    options: [.regularExpression, .caseInsensitive, .anchored]
+                )
+            }).first {
                 at = found.upperBound
             } else if !pastHTML, let found = rest.range(
                 of: #"<html(\s[^>]*)?>"#,
@@ -525,14 +570,21 @@ enum ExtensionShims {
     /// second of silence, the player stayed greyed out at -:-- (#1892).
     /// Rules on the ad servers themselves (`requestDomains`) are kept.
     nonisolated static func misreadByWebKit(_ rule: [String: Any]) -> Bool {
-        guard let condition = rule["condition"] as? [String: Any] else { return false }
-        if condition["responseHeaders"] != nil || condition["excludedResponseHeaders"] != nil { return true }
-        if takesOwnAudio(rule) { return true }
-        guard
-            condition["regexFilter"] is String,
-            condition["requestDomains"] != nil,
-            let type = (rule["action"] as? [String: Any])?["type"] as? String
-        else { return false }
+        guard let condition = rule["condition"] as? [String: Any] else {
+            return false
+        }
+        if condition["responseHeaders"] != nil || condition["excludedResponseHeaders"] != nil {
+            return true
+        }
+        if takesOwnAudio(rule) {
+            return true
+        }
+        guard condition["regexFilter"] is String,
+              condition["requestDomains"] != nil,
+              let type = (rule["action"] as? [String: Any])?["type"] as? String
+        else {
+            return false
+        }
         return type == "redirect" || type == "modifyHeaders"
     }
 
@@ -545,16 +597,17 @@ enum ExtensionShims {
     /// no other site, on an `/audio/` path: that is the song itself in
     /// WebKit. An allow, or a list naming any other site too, is kept.
     nonisolated static func takesOwnAudio(_ rule: [String: Any]) -> Bool {
-        guard
-            let type = (rule["action"] as? [String: Any])?["type"] as? String,
-            type == "redirect" || type == "block",
-            let condition = rule["condition"] as? [String: Any],
-            let types = condition["resourceTypes"] as? [String],
-            types == ["media"],
-            let sites = condition["initiatorDomains"] as? [String],
-            !sites.isEmpty,
-            sites.allSatisfy({ ownAudioSites.contains($0) })
-        else { return false }
+        guard let type = (rule["action"] as? [String: Any])?["type"] as? String,
+              type == "redirect" || type == "block",
+              let condition = rule["condition"] as? [String: Any],
+              let types = condition["resourceTypes"] as? [String],
+              types == ["media"],
+              let sites = condition["initiatorDomains"] as? [String],
+              !sites.isEmpty,
+              sites.allSatisfy({ ownAudioSites.contains($0) })
+        else {
+            return false
+        }
         let pattern = (condition["urlFilter"] as? String) ?? (condition["regexFilter"] as? String) ?? ""
         return pattern.contains("/audio/")
     }
@@ -563,29 +616,32 @@ enum ExtensionShims {
     /// misread. Only ever takes rules out; a ruleset with none is left as
     /// it is, so preparing again changes nothing.
     nonisolated static func dropMisreadRules(_ manifest: [String: Any], in folder: URL) {
-        guard
-            let dnr = manifest["declarative_net_request"] as? [String: Any],
-            let resources = dnr["rule_resources"] as? [[String: Any]] else { return }
+        guard let dnr = manifest["declarative_net_request"] as? [String: Any],
+              let resources = dnr["rule_resources"] as? [[String: Any]] else {
+            return
+        }
         for resource in resources {
             // Only a file with the words in it is read as rules: a blocker
             // ships tens of megabytes of them.
-            guard
-                let name = resource["path"] as? String,
-                let url = inside(name, of: folder),
-                let data = try? Data(contentsOf: url),
-                data.range(of: Data("ResponseHeaders".utf8)) != nil || data
-                    .range(of: Data("responseHeaders".utf8)) != nil
-                    || ownAudioSites.contains(where: { data.range(of: Data($0.utf8)) != nil })
-                    ||
-                    (data.range(of: Data("regexFilter".utf8)) != nil && data
-                        .range(of: Data("requestDomains".utf8)) != nil),
-                let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
-            else { continue }
+            guard let name = resource["path"] as? String,
+                  let url = inside(name, of: folder),
+                  let data = try? Data(contentsOf: url),
+                  data.range(of: Data("ResponseHeaders".utf8)) != nil || data
+                      .range(of: Data("responseHeaders".utf8)) != nil
+                      || ownAudioSites.contains(where: { data.range(of: Data($0.utf8)) != nil })
+                      ||
+                      (data.range(of: Data("regexFilter".utf8)) != nil && data
+                          .range(of: Data("requestDomains".utf8)) != nil),
+                  let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+            else {
+                continue
+            }
             let kept = rules.filter { !(($0 as? [String: Any]).map(misreadByWebKit) ?? false) }
-            guard
-                kept.count < rules.count,
-                let written = try? JSONSerialization.data(withJSONObject: kept, options: [.withoutEscapingSlashes])
-            else { continue }
+            guard kept.count < rules.count,
+                  let written = try? JSONSerialization.data(withJSONObject: kept, options: [.withoutEscapingSlashes])
+            else {
+                continue
+            }
             try? written.write(to: url, options: .atomic)
         }
     }
@@ -597,25 +653,28 @@ enum ExtensionShims {
     /// the word in it, so a blocker's lists of tens of megabytes cost a
     /// search, not a parse; a ruleset without any is left out.
     nonisolated static func staticHeaderRules(_ manifest: [String: Any], in folder: URL) -> [String: [[String: Any]]] {
-        guard
-            let dnr = manifest["declarative_net_request"] as? [String: Any],
-            let resources = dnr["rule_resources"] as? [[String: Any]] else { return [:] }
+        guard let dnr = manifest["declarative_net_request"] as? [String: Any],
+              let resources = dnr["rule_resources"] as? [[String: Any]] else {
+            return [:]
+        }
         var sets: [String: [[String: Any]]] = [:]
         for resource in resources {
-            guard
-                let set = resource["id"] as? String,
-                let name = resource["path"] as? String,
-                let url = inside(name, of: folder),
-                let data = try? Data(contentsOf: url),
-                data.range(of: Data("requestHeaders".utf8)) != nil,
-                let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
-            else { continue }
+            guard let set = resource["id"] as? String,
+                  let name = resource["path"] as? String,
+                  let url = inside(name, of: folder),
+                  let data = try? Data(contentsOf: url),
+                  data.range(of: Data("requestHeaders".utf8)) != nil,
+                  let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+            else {
+                continue
+            }
             var kept: [[String: Any]] = []
             var headers = false
             for case let rule as [String: Any] in rules {
-                guard
-                    let action = rule["action"] as? [String: Any],
-                    let type = action["type"] as? String else { continue }
+                guard let action = rule["action"] as? [String: Any],
+                      let type = action["type"] as? String else {
+                    continue
+                }
                 if type == "modifyHeaders", action["requestHeaders"] is [Any] {
                     headers = true
                     kept.append(rule)
@@ -623,7 +682,9 @@ enum ExtensionShims {
                     kept.append(rule)
                 }
             }
-            if headers { sets[set] = kept }
+            if headers {
+                sets[set] = kept
+            }
         }
         return sets
     }
@@ -664,25 +725,31 @@ enum ExtensionShims {
         let whole = NSRange(html.startIndex..., in: html)
         var found: [(range: Range<String.Index>, attributes: String, src: String)] = []
         for match in scriptTagExpression.matches(in: html, range: whole) {
-            guard
-                let range = Range(match.range, in: html),
-                let inner = Range(match.range(at: 1), in: html) else { continue }
+            guard let range = Range(match.range, in: html),
+                  let inner = Range(match.range(at: 1), in: html) else {
+                continue
+            }
             let attributes = String(html[inner])
             let span = NSRange(attributes.startIndex..., in: attributes)
-            guard moduleTypeExpression.firstMatch(in: attributes, range: span) != nil else { continue }
-            guard
-                asyncExpression.firstMatch(in: attributes, range: span) == nil,
-                let named = srcExpression.firstMatch(in: attributes, range: span),
-                let src = (1...3).lazy.compactMap({ Range(named.range(at: $0), in: attributes) }).first
-                    .map({ String(attributes[$0]) }),
-                !src.isEmpty,
-                !src.contains(":"),
-                !src.hasPrefix("//"),
-                !src.contains(where: \.isNewline)
-            else { return nil }
+            guard moduleTypeExpression.firstMatch(in: attributes, range: span) != nil else {
+                continue
+            }
+            guard asyncExpression.firstMatch(in: attributes, range: span) == nil,
+                  let named = srcExpression.firstMatch(in: attributes, range: span),
+                  let src = (1...3).lazy.compactMap({ Range(named.range(at: $0), in: attributes) }).first
+                      .map({ String(attributes[$0]) }),
+                  !src.isEmpty,
+                  !src.contains(":"),
+                  !src.hasPrefix("//"),
+                  !src.contains(where: \.isNewline)
+            else {
+                return nil
+            }
             found.append((range, attributes, src))
         }
-        guard found.count >= 2 else { return nil }
+        guard found.count >= 2 else {
+            return nil
+        }
         // The package's own files, and one of them awaiting at all: without
         // an await, every module has run by the time the next tag's does.
         let directory = page.deletingLastPathComponent()
@@ -692,12 +759,17 @@ enum ExtensionShims {
             let path = entry.src.split(separator: "?").first.map(String.init) ?? entry.src
             let file = (path.hasPrefix("/") ? folder.appendingPathComponent(String(path.dropFirst())) : directory
                 .appendingPathComponent(path)).standardizedFileURL
-            guard
-                file.path.hasPrefix(root),
-                let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-            if text.range(of: #"\bawait\b"#, options: .regularExpression) != nil { awaits = true }
+            guard file.path.hasPrefix(root),
+                  let text = try? String(contentsOf: file, encoding: .utf8) else {
+                return nil
+            }
+            if text.range(of: #"\bawait\b"#, options: .regularExpression) != nil {
+                awaits = true
+            }
         }
-        guard awaits else { return nil }
+        guard awaits else {
+            return nil
+        }
         let name = "search-modules-" + page.deletingPathExtension().lastPathComponent + ".js"
         let imports = found.map { entry -> String in
             let spec = entry.src.hasPrefix("/") || entry.src.hasPrefix("./") || entry.src.hasPrefix("../") ? entry
@@ -708,7 +780,9 @@ enum ExtensionShims {
             try ("// Search: this page's module scripts, in their order (ExtensionShims.chainModules).\n" + imports
                 .joined(separator: "\n") + "\n")
                 .write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
-        } catch { return nil }
+        } catch {
+            return nil
+        }
         // The first tag, its other attributes kept (blocking="render"), now
         // naming the one module; the others gone.
         var html = html
@@ -735,19 +809,21 @@ enum ExtensionShims {
     private nonisolated static func unlink(_ name: String, in folder: URL) {
         let path = folder.appendingPathComponent(name.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
             .standardizedFileURL
-        guard
-            path.path.hasPrefix(folder.standardizedFileURL.path + "/"),
-            (try? path.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
-        else { return }
+        guard path.path.hasPrefix(folder.standardizedFileURL.path + "/"),
+              (try? path.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+        else {
+            return
+        }
         let root = folder.resolvingSymlinksInPath().path
         let parent = path.deletingLastPathComponent().resolvingSymlinksInPath().path
         let target = path.resolvingSymlinksInPath()
-        guard
-            parent == root || parent.hasPrefix(root + "/"),
-            target.path.hasPrefix(root + "/"),
-            (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-            let data = try? Data(contentsOf: target)
-        else { return }
+        guard parent == root || parent.hasPrefix(root + "/"),
+              target.path.hasPrefix(root + "/"),
+              (try? target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              let data = try? Data(contentsOf: target)
+        else {
+            return
+        }
         try? FileManager.default.removeItem(at: path)
         try? data.write(to: path)
     }
@@ -761,11 +837,12 @@ enum ExtensionShims {
     nonisolated static func inside(_ name: String, of folder: URL) -> URL? {
         let path = folder.appendingPathComponent(name.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
             .standardizedFileURL
-        guard
-            path.path.hasPrefix(folder.standardizedFileURL.path + "/"),
-            (try? path.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true,
-            path.resolvingSymlinksInPath().path.hasPrefix(folder.resolvingSymlinksInPath().path + "/")
-        else { return nil }
+        guard path.path.hasPrefix(folder.standardizedFileURL.path + "/"),
+              (try? path.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true,
+              path.resolvingSymlinksInPath().path.hasPrefix(folder.resolvingSymlinksInPath().path + "/")
+        else {
+            return nil
+        }
         return path
     }
 
@@ -782,41 +859,53 @@ enum ExtensionShims {
         var namesWindow = false
         let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
         while let url = walker?.nextObject() as? URL {
-            guard
-                url.pathExtension == "js",
-                url.lastPathComponent != file,
-                var text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            guard url.pathExtension == "js",
+                  url.lastPathComponent != file,
+                  var text = try? String(contentsOf: url, encoding: .utf8) else {
+                continue
+            }
             // Not the shim's own words, in a worker that already carries it.
-            if text.hasPrefix(marker), let end = text.range(of: ender) { text = String(text[end.upperBound...]) }
-            if url.lastPathComponent != contentFile, text.contains("getBackgroundPage") { namesWindow = true }
+            if text.hasPrefix(marker), let end = text.range(of: ender) {
+                text = String(text[end.upperBound...])
+            }
+            if url.lastPathComponent != contentFile, text.contains("getBackgroundPage") {
+                namesWindow = true
+            }
             let range = NSRange(text.startIndex..., in: text)
             for match in eventExpression.matches(in: text, range: range) {
-                guard
-                    let a = Range(match.range(at: 1), in: text),
-                    let b = Range(match.range(at: 2), in: text) else { continue }
+                guard let a = Range(match.range(at: 1), in: text),
+                      let b = Range(match.range(at: 2), in: text) else {
+                    continue
+                }
                 found.insert("\(text[a]).\(text[b])")
             }
         }
-        let list = (try? JSONSerialization.data(withJSONObject: found.sorted())).flatMap { String(
-            data: $0,
-            encoding: .utf8
-        ) } ?? "[]"
+        let list = (try? JSONSerialization.data(withJSONObject: found.sorted())).flatMap {
+            String(
+                data: $0,
+                encoding: .utf8
+            )
+        } ?? "[]"
         // And the scripts it ships, so its worker can be told at once that
         // one isn't there (see importScripts in the script).
         var scripts: [String] = []
         let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)
         while let url = all?.nextObject() as? URL {
-            guard url.pathExtension == "js" else { continue }
+            guard url.pathExtension == "js" else {
+                continue
+            }
             let path = String(url.standardizedFileURL.path.dropFirst(folder.standardizedFileURL.path.count))
             // An empty one is marked: there is nothing to run in it.
             let empty = ((try? String(contentsOf: url, encoding: .utf8)) ?? "x")
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             scripts.append((empty ? "-" : "") + path)
         }
-        let shipped = (try? JSONSerialization.data(withJSONObject: scripts.sorted())).flatMap { String(
-            data: $0,
-            encoding: .utf8
-        ) } ?? "[]"
+        let shipped = (try? JSONSerialization.data(withJSONObject: scripts.sorted())).flatMap {
+            String(
+                data: $0,
+                encoding: .utf8
+            )
+        } ?? "[]"
         return script.replacingOccurrences(of: "__SEARCH_EVENTS__", with: list)
             .replacingOccurrences(of: "__SEARCH_SCRIPTS__", with: shipped)
             .replacingOccurrences(of: "__SEARCH_CHROME__", with: Crx.chromeVersion)
@@ -837,7 +926,9 @@ enum ExtensionShims {
     /// function rather than inside it, that check spares those copies
     /// compiling the function at all: it is only read, not built.
     nonisolated static func contentShim(_ full: String) -> String {
-        guard let end = full.range(of: contentEnd) else { return full }
+        guard let end = full.range(of: contentEnd) else {
+            return full
+        }
         return "if (!globalThis.__searchShim) " + String(full[..<end.lowerBound]) + "})();\n"
     }
 
@@ -7092,16 +7183,19 @@ enum ExtensionShims {
     /// A group by its number in whichever window has it.
     private static func listedGroup(_ number: Any?, owner: Extensions) throws -> (group: TabGroup, browser: Browser) {
         for browser in owner.browsers {
-            if let group = try? listedGroup(number, in: browser) { return (group, browser) }
+            if let group = try? listedGroup(number, in: browser) {
+                return (group, browser)
+            }
         }
         throw Unsupported(what: "No group with id: \((number as? Int).map { "\($0)" } ?? "none").")
     }
 
     private static func listedGroup(_ number: Any?, in browser: Browser) throws -> TabGroup {
-        guard
-            let number = number as? Int,
-            let group = listedGroups(browser).first(where: { TabGroup.number($0.id) == number })
-        else { throw Unsupported(what: "No group with id: \(number.map { "\($0)" } ?? "none").") }
+        guard let number = number as? Int,
+              let group = listedGroups(browser).first(where: { TabGroup.number($0.id) == number })
+        else {
+            throw Unsupported(what: "No group with id: \(number.map { "\($0)" } ?? "none").")
+        }
         return group
     }
 
@@ -7120,7 +7214,9 @@ enum ExtensionShims {
 
     struct Unsupported: LocalizedError {
         let what: String
-        var errorDescription: String? { what }
+        var errorDescription: String? {
+            what
+        }
     }
 
     /// The families whose answers leave the extension's own origin: what the
@@ -7171,15 +7267,15 @@ enum ExtensionShims {
     /// is only understood while there is one window.
     static func located(_ place: Any?, context: WKWebExtensionContext, owner: Extensions) -> Tab? {
         let spec = place as? [String: Any]
-        guard let index = (place as? NSNumber)?.intValue ?? (spec?["i"] as? NSNumber)?.intValue else { return nil }
+        guard let index = (place as? NSNumber)?.intValue ?? (spec?["i"] as? NSNumber)?.intValue else {
+            return nil
+        }
         let number = { (value: Any?) in (value as? NSNumber)?.doubleValue }
-        if
-            let w = spec?["w"] as? [String: Any],
-            let left = number(w["left"]),
-            let top = number(w["top"]),
-            let width = number(w["width"]),
-            let height = number(w["height"])
-        {
+        if let w = spec?["w"] as? [String: Any],
+           let left = number(w["left"]),
+           let top = number(w["top"]),
+           let width = number(w["width"]),
+           let height = number(w["height"]) {
             return owner.tab(
                 windowFrame: CGRect(x: left, y: top, width: width, height: height),
                 index: index,
@@ -7187,7 +7283,9 @@ enum ExtensionShims {
                 for: context
             )
         }
-        guard owner.browsers.count <= 1 else { return nil }
+        guard owner.browsers.count <= 1 else {
+            return nil
+        }
         let visible = owner.windowTabs(for: context)
         return visible.indices.contains(index) ? visible[index] : nil
     }
@@ -7199,7 +7297,9 @@ enum ExtensionShims {
     private static func managementInfo(_ id: String, owner: Extensions) async -> [String: Any] {
         let item = owner.installed.first { $0.id == id }
         var found = owner.contexts[id]?.webExtension
-        if found == nil { found = try? await WKWebExtension(resourceBaseURL: owner.package(id)) }
+        if found == nil {
+            found = try? await WKWebExtension(resourceBaseURL: owner.package(id))
+        }
         let manifest = found?.manifest ?? [:]
         let strings = { (key: String) in (manifest[key] as? [Any] ?? []).compactMap { $0 as? String } }
         let hosts = strings("host_permissions") + (manifest["manifest_version"] as? Int == 2
@@ -7222,11 +7322,14 @@ enum ExtensionShims {
             "permissions": strings("permissions").filter { !$0.contains("://") && $0 != "<all_urls>" },
             "hostPermissions": hosts,
         ]
-        if item?.enabled == false { info["disabledReason"] = "unknown" }
-        if
-            let found,
-            let versionName = found.displayVersion,
-            versionName != found.version { info["versionName"] = versionName }
+        if item?.enabled == false {
+            info["disabledReason"] = "unknown"
+        }
+        if let found,
+           let versionName = found.displayVersion,
+           versionName != found.version {
+            info["versionName"] = versionName
+        }
         if let icon = found?.icon(for: CGSize(width: 48, height: 48)), let url = pngURL(icon, side: 48) {
             info["icons"] = [["size": 48, "url": url]]
         }
@@ -7245,7 +7348,9 @@ enum ExtensionShims {
             colorSpaceName: .deviceRGB,
             bytesPerRow: 0,
             bitsPerPixel: 0
-        ) else { return nil }
+        ) else {
+            return nil
+        }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
         icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
@@ -7256,13 +7361,23 @@ enum ExtensionShims {
 
     /// Each icon drawn once; the image is held so its identity stays its own.
     private static var favIcons: [ObjectIdentifier: (icon: NSImage, url: String)] = [:]
-    static func forgetIcons() { favIcons.removeAll() }
+    static func forgetIcons() {
+        favIcons.removeAll()
+    }
 
     private static func favIconURL(_ tab: Tab) -> String? {
-        guard let icon = tab.icon ?? Favicons.shared.cached(for: tab.address, shy: tab.shy) else { return nil }
-        if let known = favIcons[ObjectIdentifier(icon)] { return known.url }
-        guard let url = pngURL(icon, side: 32) else { return nil }
-        if favIcons.count > 500 { favIcons.removeAll() }
+        guard let icon = tab.icon ?? Favicons.shared.cached(for: tab.address, shy: tab.shy) else {
+            return nil
+        }
+        if let known = favIcons[ObjectIdentifier(icon)] {
+            return known.url
+        }
+        guard let url = pngURL(icon, side: 32) else {
+            return nil
+        }
+        if favIcons.count > 500 {
+            favIcons.removeAll()
+        }
         favIcons[ObjectIdentifier(icon)] = (icon, url)
         return url
     }
@@ -7281,7 +7396,9 @@ enum ExtensionShims {
         case touchedExtensionPage
     }
 
-    static func clipboardReadKey(_ id: String) -> String { "extensions.clipboardRead.\(id)" }
+    static func clipboardReadKey(_ id: String) -> String {
+        "extensions.clipboardRead.\(id)"
+    }
 
     static func forgetClipboard(_ id: String, in owner: Extensions) {
         owner.defaults.removeObject(forKey: clipboardReadKey(id))
@@ -7309,7 +7426,9 @@ enum ExtensionShims {
     /// extension `id` (or matches `host` for tests).
     static func childFrames(of web: WKWebView, matchingExtension id: String? = nil) async -> [WKFrameInfo] {
         let pick = NSSelectorFromString("_frames:")
-        guard web.responds(to: pick) else { return [] }
+        guard web.responds(to: pick) else {
+            return []
+        }
         typealias Frames = @convention(c) (AnyObject, Selector, @escaping @convention(block) (AnyObject?) -> Void)
             -> Void
         let query = unsafeBitCast(web.method(for: pick), to: Frames.self)
@@ -7324,10 +7443,8 @@ enum ExtensionShims {
                         if let info = node.value(forKey: "info") as? WKFrameInfo, !info.isMainFrame {
                             if let id {
                                 let origin = info.securityOrigin
-                                if
-                                    Browser.extensionScheme(origin.protocol),
-                                    origin.host.lowercased() == id.lowercased()
-                                {
+                                if Browser.extensionScheme(origin.protocol),
+                                   origin.host.lowercased() == id.lowercased() {
                                     matched.append(info)
                                 }
                             } else {
@@ -7377,16 +7494,19 @@ enum ExtensionShims {
         embeddedOnly: Bool
     ) async -> Bool {
         if !embeddedOnly {
-            guard
-                let url = web.url,
-                let scheme = url.scheme,
-                Browser.extensionScheme(scheme),
-                url.host()?.lowercased() == id.lowercased() else { return false }
+            guard let url = web.url,
+                  let scheme = url.scheme,
+                  Browser.extensionScheme(scheme),
+                  url.host()?.lowercased() == id.lowercased() else {
+                return false
+            }
             return await evaluateClipboardToken(token, in: nil, of: web)
         }
         let frames = await childFrames(of: web, matchingExtension: id)
         for frame in frames {
-            if await evaluateClipboardToken(token, in: frame, of: web) { return true }
+            if await evaluateClipboardToken(token, in: frame, of: web) {
+                return true
+            }
         }
         return false
     }
@@ -7406,26 +7526,27 @@ enum ExtensionShims {
         now: Date = Date(),
         claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil
     ) async -> ClipboardGestureSource? {
-        guard !token.isEmpty, token.count <= 128 else { return nil }
+        guard !token.isEmpty, token.count <= 128 else {
+            return nil
+        }
         let scope = owner.scoped(id)
         let claim: @MainActor (WKWebView, String, Bool) async -> Bool = claimInWeb ?? { web, token, embeddedOnly in
             await Self.claimClipboardToken(token, for: id, in: web, embeddedOnly: embeddedOnly)
         }
 
-        if
-            let when = owner.pageTouched,
-            now.timeIntervalSince(when) < clipboardGestureWindow,
-            let web = owner.pageTouchedView,
-            web.window != nil || Store.testing
-        {
+        if let when = owner.pageTouched,
+           now.timeIntervalSince(when) < clipboardGestureWindow,
+           let web = owner.pageTouchedView,
+           web.window != nil || Store.testing {
             let tab = owner.browsers.lazy.flatMap(\.tabs).first { $0.built === web }
             let privateOK = tab.map { !$0.shy || (context?.hasAccessToPrivateData ?? false) } ?? true
             if privateOK, await claim(web, token, true) {
                 // Re-check that the same gesture wasn't already consumed while awaiting.
-                guard
-                    let currentWhen = owner.pageTouched,
-                    currentWhen == when,
-                    owner.pageTouchedView === web else { return nil }
+                guard let currentWhen = owner.pageTouched,
+                      currentWhen == when,
+                      owner.pageTouchedView === web else {
+                    return nil
+                }
                 owner.pageTouched = nil
                 owner.pageTouchedView = nil
                 return .touchedTabFrame(shy: tab?.shy ?? false)
@@ -7435,23 +7556,21 @@ enum ExtensionShims {
         let extWhen = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
         if let extWhen, now.timeIntervalSince(extWhen) < clipboardGestureWindow {
             var candidates: [WKWebView] = []
-            if
-                let touched = Extensions.touchedView[scope]?.view,
-                ExtensionOffscreen.reasons(of: touched) == nil,
-                touched.window != nil || Store.testing
-            {
+            if let touched = Extensions.touchedView[scope]?.view,
+               ExtensionOffscreen.reasons(of: touched) == nil,
+               touched.window != nil || Store.testing {
                 candidates.append(touched)
             }
-            if
-                let popup = ExtensionPopup.shared.webView(for: id, owner: owner),
-                !candidates.contains(where: { $0 === popup })
-            {
+            if let popup = ExtensionPopup.shared.webView(for: id, owner: owner),
+               !candidates.contains(where: { $0 === popup }) {
                 candidates.append(popup)
             }
             for web in candidates {
                 if await claim(web, token, false) {
                     let latest = [Extensions.touched[scope], Extensions.clicked[scope]].compactMap { $0 }.max()
-                    guard latest == extWhen else { return nil }
+                    guard latest == extWhen else {
+                        return nil
+                    }
                     Extensions.touched[scope] = nil
                     Extensions.clicked[scope] = nil
                     Extensions.touchedView[scope] = nil
@@ -7505,8 +7624,10 @@ enum ExtensionShims {
         }
         let passing: Bool
         switch source {
-        case .touchedTabFrame(let shy): passing = shy
-        case .touchedExtensionPage: passing = activeShy
+        case .touchedTabFrame(let shy):
+            passing = shy
+        case .touchedExtensionPage:
+            passing = activeShy
         }
         writeClipboardText(text, passing: passing, to: board)
     }
@@ -7552,7 +7673,9 @@ enum ExtensionShims {
     static func allowed(_ id: String, context: WKWebExtensionContext) -> Set<String> {
         let asked = (context.webExtension.manifest["permissions"] as? [Any] ?? []).compactMap { $0 as? String }
         // No owner, no grants kept: never another profile's (Personal's).
-        guard let defaults = Extensions.owner(of: context)?.defaults else { return Set(asked) }
+        guard let defaults = Extensions.owner(of: context)?.defaults else {
+            return Set(asked)
+        }
         return Set(asked + (defaults.stringArray(forKey: "extensions.granted.\(id)") ?? []))
     }
 
@@ -7565,7 +7688,9 @@ enum ExtensionShims {
         if api.hasPrefix("devtools.") {
             return try await ExtensionDevtools.run(api, args, context: context, owner: owner)
         }
-        guard let browser = owner.browser else { throw Unsupported(what: "No browser window") }
+        guard let browser = owner.browser else {
+            throw Unsupported(what: "No browser window")
+        }
         let first = args.first
         let id = context.uniqueIdentifier
         let scope = owner.scoped(id)
@@ -7603,18 +7728,28 @@ enum ExtensionShims {
         case "bookmarks.getTree":
             return [root(browser.bookmarks.roots)]
         case "bookmarks.getSubTree":
-            guard let key = first as? String else { return [] }
-            if key == "0" { return [root(browser.bookmarks.roots)] }
-            if key == "1" { return [bar(browser.bookmarks.roots)] }
-            return find(key, in: browser.bookmarks.roots).map { [node(
-                $0.node,
-                parent: $0.parent,
-                index: $0.index,
-                deep: true
-            )] } ?? []
+            guard let key = first as? String else {
+                return []
+            }
+            if key == "0" {
+                return [root(browser.bookmarks.roots)]
+            }
+            if key == "1" {
+                return [bar(browser.bookmarks.roots)]
+            }
+            return find(key, in: browser.bookmarks.roots).map {
+                [node(
+                    $0.node,
+                    parent: $0.parent,
+                    index: $0.index,
+                    deep: true
+                )]
+            } ?? []
         case "bookmarks.getChildren":
             let key = first as? String ?? "1"
-            if key == "0" { return [bar(browser.bookmarks.roots, deep: false)] }
+            if key == "0" {
+                return [bar(browser.bookmarks.roots, deep: false)]
+            }
             let kids = key == "1" ? browser.bookmarks
                 .roots : (find(key, in: browser.bookmarks.roots)?.node.children ?? [])
             return kids.enumerated().map { node($1, parent: key, index: $0, deep: false) }
@@ -7627,8 +7762,12 @@ enum ExtensionShims {
             // answer: Floccus asks for Firefox's "root________" and falls back
             // to getTree only when that fails.
             return try keys.map { key in
-                if key == "0" { return root(browser.bookmarks.roots, deep: false) }
-                if key == "1" { return bar(browser.bookmarks.roots, deep: false) }
+                if key == "0" {
+                    return root(browser.bookmarks.roots, deep: false)
+                }
+                if key == "1" {
+                    return bar(browser.bookmarks.roots, deep: false)
+                }
                 guard let hit = find(key, in: browser.bookmarks.roots) else {
                     throw Unsupported(what: "Can't find bookmark for id.")
                 }
@@ -7645,8 +7784,12 @@ enum ExtensionShims {
             let words = query.lowercased().split(separator: " ").map(String.init)
             return flat(browser.bookmarks.roots).filter { hit in
                 let n = hit.node
-                if let wantURL, n.url != wantURL { return false }
-                if let wantTitle, n.title != wantTitle { return false }
+                if let wantURL, n.url != wantURL {
+                    return false
+                }
+                if let wantTitle, n.title != wantTitle {
+                    return false
+                }
                 let hay = (n.title + " " + (n.url ?? "")).lowercased()
                 return words.allSatisfy { hay.contains($0) }
             }.map { node($0.node, parent: $0.parent, index: $0.index, deep: false) }
@@ -7661,43 +7804,52 @@ enum ExtensionShims {
             } else {
                 made = browser.bookmarks.insert(.folder(title, []), into: parent, at: index)
             }
-            return find(made.id.uuidString, in: browser.bookmarks.roots).map { node(
-                $0.node,
-                parent: $0.parent,
-                index: $0.index,
-                deep: false
-            ) }
+            return find(made.id.uuidString, in: browser.bookmarks.roots).map {
+                node(
+                    $0.node,
+                    parent: $0.parent,
+                    index: $0.index,
+                    deep: false
+                )
+            }
         case "bookmarks.update":
-            guard
-                let key = first as? String,
-                let uuid = UUID(uuidString: key) else { throw Unsupported(what: "No such bookmark") }
+            guard let key = first as? String,
+                  let uuid = UUID(uuidString: key) else {
+                throw Unsupported(what: "No such bookmark")
+            }
             let changes = args.count > 1 ? args[1] as? [String: Any] ?? [:] : [:]
             browser.bookmarks.update(uuid, title: changes["title"] as? String, url: changes["url"] as? String)
-            return find(key, in: browser.bookmarks.roots).map { node(
-                $0.node,
-                parent: $0.parent,
-                index: $0.index,
-                deep: false
-            ) }
+            return find(key, in: browser.bookmarks.roots).map {
+                node(
+                    $0.node,
+                    parent: $0.parent,
+                    index: $0.index,
+                    deep: false
+                )
+            }
         case "bookmarks.move":
-            guard
-                let key = first as? String,
-                let uuid = UUID(uuidString: key) else { throw Unsupported(what: "No such bookmark") }
+            guard let key = first as? String,
+                  let uuid = UUID(uuidString: key) else {
+                throw Unsupported(what: "No such bookmark")
+            }
             let spec = (args.count > 1 ? args[1] as? [String: Any] : nil) ?? [:]
             // No parent named keeps it in the folder it is in, as in Chrome;
             // "1", the bar, is the top level.
             let target = (spec["parentId"] as? String).map(UUID.init(uuidString:)) ?? browser.bookmarks.parent(of: uuid)
             browser.bookmarks.move(uuid, into: target, at: spec["index"] as? Int)
-            return find(key, in: browser.bookmarks.roots).map { node(
-                $0.node,
-                parent: $0.parent,
-                index: $0.index,
-                deep: false
-            ) }
+            return find(key, in: browser.bookmarks.roots).map {
+                node(
+                    $0.node,
+                    parent: $0.parent,
+                    index: $0.index,
+                    deep: false
+                )
+            }
         case "bookmarks.remove", "bookmarks.removeTree":
-            guard
-                let key = first as? String,
-                let uuid = UUID(uuidString: key) else { throw Unsupported(what: "No such bookmark") }
+            guard let key = first as? String,
+                  let uuid = UUID(uuidString: key) else {
+                throw Unsupported(what: "No such bookmark")
+            }
             browser.bookmarks.remove(uuid)
             return nil
 
@@ -7757,7 +7909,9 @@ enum ExtensionShims {
         case "downloads.download":
             let spec = first as? [String: Any] ?? [:]
             guard let url = (spec["url"] as? String).flatMap(URL.init(string:))
-            else { throw Unsupported(what: "No url to download") }
+            else {
+                throw Unsupported(what: "No url to download")
+            }
             guard let web = ExtensionShims.downloadPage(active: browser.active, tabs: browser.tabs) else {
                 throw Unsupported(what: "No page to download through")
             }
@@ -7784,7 +7938,9 @@ enum ExtensionShims {
                 ] as [String: Any]
             }
         case "downloads.open", "downloads.show":
-            guard let index = first as? Int, browser.loot.kept.indices.contains(index - 1) else { return nil }
+            guard let index = first as? Int, browser.loot.kept.indices.contains(index - 1) else {
+                return nil
+            }
             let keep = browser.loot.kept[index - 1]
             if api == "downloads.open" {
                 // As in Chrome, opening asks for its own permission; and only
@@ -7819,19 +7975,31 @@ enum ExtensionShims {
             let options = first as? [String: Any] ?? [:]
             if let tab = options["tabId"] as? Int {
                 var kept = panelTabs[scope]?[tab] ?? (nil, nil)
-                if let path = options["path"] as? String { kept.path = path }
-                if let enabled = options["enabled"] as? Bool { kept.enabled = enabled }
+                if let path = options["path"] as? String {
+                    kept.path = path
+                }
+                if let enabled = options["enabled"] as? Bool {
+                    kept.enabled = enabled
+                }
                 panelTabs[scope, default: [:]][tab] = kept
             } else {
-                if let path = options["path"] as? String { panelPath[scope] = path }
+                if let path = options["path"] as? String {
+                    panelPath[scope] = path
+                }
                 if let enabled = options["enabled"] as? Bool {
-                    if enabled { panelOff.remove(scope) } else { panelOff.insert(scope) }
+                    if enabled {
+                        panelOff.remove(scope)
+                    } else {
+                        panelOff.insert(scope)
+                    }
                 }
             }
             // Turned off while it is up: it goes, as in Chrome.
             if options["enabled"] as? Bool == false {
                 for browser in owner.browsers {
-                    if case .page(let shown, _, _) = browser.sidePanel, shown == id { browser.closeSidePanel() }
+                    if case .page(let shown, _, _) = browser.sidePanel, shown == id {
+                        browser.closeSidePanel()
+                    }
                 }
             }
             return nil
@@ -7844,7 +8012,11 @@ enum ExtensionShims {
             ]
         case "sidePanel.setPanelBehavior":
             if let on = (first as? [String: Any])?["openPanelOnActionClick"] as? Bool {
-                if on { panelOnClick.insert(scope) } else { panelOnClick.remove(scope) }
+                if on {
+                    panelOnClick.insert(scope)
+                } else {
+                    panelOnClick.remove(scope)
+                }
             }
             return nil
         case "sidePanel.getPanelBehavior":
@@ -7859,12 +8031,13 @@ enum ExtensionShims {
             // goes with that tab; otherwise the window's.
             let tab = (first as? [String: Any])?["tabId"] as? Int
             let own = tab.flatMap { panelTabs[scope]?[$0] }
-            guard
-                own?.enabled ?? !panelOff.contains(scope),
-                let path = own?.path ?? panelPath[scope] ?? defaultPanel(context),
-                let url = ExtensionShims.page(path, in: context),
-                let browser = owner.browser
-            else { throw Unsupported(what: "No active side panel for this extension") }
+            guard own?.enabled ?? !panelOff.contains(scope),
+                  let path = own?.path ?? panelPath[scope] ?? defaultPanel(context),
+                  let url = ExtensionShims.page(path, in: context),
+                  let browser = owner.browser
+            else {
+                throw Unsupported(what: "No active side panel for this extension")
+            }
             // The tab asked for, when it is one the panel was set for: up
             // now if that tab is in front, else waiting on it, to come up
             // when it is, as Chrome does; never over the tab in front (idea
@@ -7885,7 +8058,9 @@ enum ExtensionShims {
             return nil
         case "sidePanel.close":
             for browser in owner.browsers {
-                if case .page(let shown, _, _) = browser.sidePanel, shown == id { browser.closeSidePanel() }
+                if case .page(let shown, _, _) = browser.sidePanel, shown == id {
+                    browser.closeSidePanel()
+                }
             }
             return nil
 
@@ -7898,7 +8073,9 @@ enum ExtensionShims {
 
         case "offscreen.createDocument":
             guard let path = (first as? [String: Any])?["url"] as? String
-            else { throw Unsupported(what: "No page for the offscreen document") }
+            else {
+                throw Unsupported(what: "No page for the offscreen document")
+            }
             let reasons = (first as? [String: Any])?["reasons"] as? [String] ?? []
             try await ExtensionOffscreen.create(path, reasons: reasons, for: context)
             return nil
@@ -7908,10 +8085,11 @@ enum ExtensionShims {
         case "offscreen.hasDocument":
             return ExtensionOffscreen.hasDocument(for: scope)
         case "offscreen.sendMessage":
-            guard
-                args.count == 3,
-                let token = first as? String,
-                let sender = args[2] as? [String: Any] else { return ["handled": false] }
+            guard args.count == 3,
+                  let token = first as? String,
+                  let sender = args[2] as? [String: Any] else {
+                return ["handled": false]
+            }
             return try await ExtensionOffscreen.send(args[1], sender: sender, token: token, for: scope)
 
         // MARK: fonts — what the Mac has; the page's own fonts stay the page's
@@ -7948,7 +8126,9 @@ enum ExtensionShims {
                 throw Unsupported(what: "The extension never asked for \u{201C}management\u{201D}")
             }
             var all: [[String: Any]] = []
-            for item in owner.installed { all.append(await managementInfo(item.id, owner: owner)) }
+            for item in owner.installed {
+                all.append(await managementInfo(item.id, owner: owner))
+            }
             return all
         case "management.setEnabled", "management.uninstallSelf":
             throw Unsupported(what: "Extensions are turned on and off in Settings › Extensions")
@@ -7961,10 +8141,12 @@ enum ExtensionShims {
             let guesses = recognizer.languageHypotheses(withMaximum: 3)
             return [
                 "isReliable": (guesses.values.max() ?? 0) > 0.6,
-                "languages": guesses.sorted { $0.value > $1.value }.map { [
-                    "language": $0.key.rawValue,
-                    "percentage": Int($0.value * 100),
-                ] },
+                "languages": guesses.sorted { $0.value > $1.value }.map {
+                    [
+                        "language": $0.key.rawValue,
+                        "percentage": Int($0.value * 100),
+                    ]
+                },
             ]
         case "runtime.getContexts":
             // The extension's own pages that Chrome would list: its worker,
@@ -7975,9 +8157,13 @@ enum ExtensionShims {
             let urls = filter["documentUrls"] as? [String]
             var found: [[String: Any]] = []
             func add(_ type: String, _ url: URL?) {
-                guard types == nil || types!.contains(type) else { return }
+                guard types == nil || types!.contains(type) else {
+                    return
+                }
                 let address = url?.absoluteString ?? ""
-                guard urls == nil || urls!.contains(address) else { return }
+                guard urls == nil || urls!.contains(address) else {
+                    return
+                }
                 found.append([
                     "contextType": type,
                     "contextId": "\(id)-\(type)",
@@ -7994,18 +8180,21 @@ enum ExtensionShims {
                 let script = manifest["service_worker"] as? String ?? manifest["page"] as? String
                 add("BACKGROUND", script.map { context.baseURL.appendingPathComponent($0) })
             }
-            if ExtensionPopup.shared.owner === owner, ExtensionPopup.shared.extensionID == id { add(
-                "POPUP",
-                ExtensionPopup.shared.view?.url
-            ) }
+            if ExtensionPopup.shared.owner === owner, ExtensionPopup.shared.extensionID == id {
+                add(
+                    "POPUP",
+                    ExtensionPopup.shared.view?.url
+                )
+            }
             // Its panel, in each window that has it up. Not bound to one tab
             // in what is said here (-1), which Chrome's panel opened for the
             // whole window says too.
             for browser in owner.browsers {
-                guard
-                    case .page(let owner, _, _) = browser.sidePanel,
-                    owner == id,
-                    let url = SidePanelPages.shared.web(in: browser)?.url else { continue }
+                guard case .page(let owner, _, _) = browser.sidePanel,
+                      owner == id,
+                      let url = SidePanelPages.shared.web(in: browser)?.url else {
+                    continue
+                }
                 add("SIDE_PANEL", url)
             }
             found += ExtensionOffscreen.contexts(for: scope, matching: filter)
@@ -8041,15 +8230,17 @@ enum ExtensionShims {
 
         case "tts.speak":
             let options = (args.count > 1 ? args[1] : nil) as? [String: Any] ?? [:]
-            if !(options["enqueue"] as? Bool ?? false) { speaker.stopSpeaking() }
-            if
-                let voice = options["voiceName"] as? String,
-                let match = NSSpeechSynthesizer.availableVoices
-                    .first(where: { NSSpeechSynthesizer.attributes(forVoice: $0)[.name] as? String == voice })
-            {
+            if !(options["enqueue"] as? Bool ?? false) {
+                speaker.stopSpeaking()
+            }
+            if let voice = options["voiceName"] as? String,
+               let match = NSSpeechSynthesizer.availableVoices
+                   .first(where: { NSSpeechSynthesizer.attributes(forVoice: $0)[.name] as? String == voice }) {
                 speaker.setVoice(match)
             }
-            if let rate = options["rate"] as? Double { speaker.rate = Swift.Float(180 * rate) }
+            if let rate = options["rate"] as? Double {
+                speaker.rate = Swift.Float(180 * rate)
+            }
             speaker.startSpeaking(first as? String ?? "")
             return nil
         case "tts.stop":
@@ -8080,18 +8271,24 @@ enum ExtensionShims {
         // MARK: the worker, up before a page talks to it
 
         case "background.observe":
-            guard owner.contexts[id] === context, context.isLoaded else { return nil }
+            guard owner.contexts[id] === context, context.isLoaded else {
+                return nil
+            }
             return await owner.recovery.observe(
                 id,
                 generation: first as? Int ?? 0,
                 token: args.dropFirst().first as? String ?? ""
             )
         case "background.unobserve":
-            guard owner.contexts[id] === context else { return nil }
+            guard owner.contexts[id] === context else {
+                return nil
+            }
             owner.recovery.cancel(id, token: first as? String ?? "")
             return nil
         case "background.wake":
-            guard context.webExtension.hasBackgroundContent else { return nil }
+            guard context.webExtension.hasBackgroundContent else {
+                return nil
+            }
             // WebKit sometimes fails to start a worker again after unloading
             // it, and then never tries again: every message waits for ever.
             // Tried twice more, then the extension is taken up afresh.
@@ -8101,7 +8298,9 @@ enum ExtensionShims {
                 let error: Error? = await withCheckedContinuation { done in
                     var finished = false
                     let finish: (Error?) -> Void = { result in
-                        guard !finished else { return }
+                        guard !finished else {
+                            return
+                        }
                         finished = true
                         done.resume(returning: result)
                     }
@@ -8109,8 +8308,12 @@ enum ExtensionShims {
                     DispatchQueue.main
                         .asyncAfter(deadline: .now() + 8) { finish(Unsupported(what: "no answer from WebKit")) }
                 }
-                guard error != nil else { return nil }
-                if attempt < 2 { try? await Task.sleep(for: .milliseconds(400)) }
+                guard error != nil else {
+                    return nil
+                }
+                if attempt < 2 {
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
             }
             owner.revive(id, because: "its worker wouldn't start")
             return nil
@@ -8134,7 +8337,9 @@ enum ExtensionShims {
                 owner.sessionRulesSpilled.insert(id)
                 return nil
             }
-            if first as? String == "given" { owner.sessionRulesGiven.insert(id) }
+            if first as? String == "given" {
+                owner.sessionRulesGiven.insert(id)
+            }
             if first as? String == "given" || first as? String == "kept" {
                 owner.keepsSessionRules(id, args.dropFirst().first as? Bool ?? false)
                 return nil
@@ -8150,10 +8355,14 @@ enum ExtensionShims {
         case "dnr.staticHeaderRules":
             let manifest = context.webExtension.manifest
             let version = context.webExtension.version ?? ""
-            if let kept = staticHeaders[id], kept.version == version { return kept.sets }
+            if let kept = staticHeaders[id], kept.version == version {
+                return kept.sets
+            }
             let folder = owner.package(id)
             nonisolated(unsafe) let given = manifest
-            let sets = await Task.detached { staticHeaderRules(given, in: folder) }.value
+            let sets = await Task.detached {
+                staticHeaderRules(given, in: folder)
+            }.value
             staticHeaders[id] = (version, sets)
             return sets
 
@@ -8170,11 +8379,14 @@ enum ExtensionShims {
 
         case "clients.pages":
             var pages: [[String: Any]] = []
-            if
-                ExtensionPopup.shared.owner === owner,
-                let popup = ExtensionPopup.shared.client(of: id) { pages.append(popup) }
+            if ExtensionPopup.shared.owner === owner,
+               let popup = ExtensionPopup.shared.client(of: id) {
+                pages.append(popup)
+            }
             for tab in browser.tabs where owner.seen(tab, for: context) {
-                guard let web = tab.built, let url = web.url, Browser.extensionHost(of: url) == id else { continue }
+                guard let web = tab.built, let url = web.url, Browser.extensionHost(of: url) == id else {
+                    continue
+                }
                 let shown = tab.id == browser.activeID && web.window?.occlusionState.contains(.visible) == true
                 pages.append([
                     "id": tab.id.uuidString,
@@ -8184,12 +8396,14 @@ enum ExtensionShims {
                 ])
             }
             // Its offscreen document too, as Chrome lists it.
-            if let url = ExtensionOffscreen.url(for: scope) { pages.append([
-                "id": "offscreen",
-                "url": url.absoluteString,
-                "visible": false,
-                "focused": false,
-            ]) }
+            if let url = ExtensionOffscreen.url(for: scope) {
+                pages.append([
+                    "id": "offscreen",
+                    "url": url.absoluteString,
+                    "visible": false,
+                    "focused": false,
+                ])
+            }
             return pages
 
         // MARK: the button's popup
@@ -8207,7 +8421,9 @@ enum ExtensionShims {
             return nil
 
         case "action.open":
-            guard owner.openPopup(for: context) else { throw Unsupported(what: "Failed to open popup.") }
+            guard owner.openPopup(for: context) else {
+                throw Unsupported(what: "Failed to open popup.")
+            }
             return nil
 
         // MARK: script injection and user scripts
@@ -8220,11 +8436,12 @@ enum ExtensionShims {
         case "scripting.repeat":
             let used = [Extensions.clicked[scope], Extensions.pressed[scope], Extensions.touched[scope]]
                 .compactMap { $0 }.max()
-            guard
-                owner.contexts[id] === context,
-                context.isLoaded,
-                used.map({ Date().timeIntervalSince($0) >= 10 }) ?? true,
-                let loaded = owner.loadedAt[id] else { return nil }
+            guard owner.contexts[id] === context,
+                  context.isLoaded,
+                  used.map({ Date().timeIntervalSince($0) >= 10 }) ?? true,
+                  let loaded = owner.loadedAt[id] else {
+                return nil
+            }
             return String(loaded.timeIntervalSinceReferenceDate)
         case "scripting.file":
             return try scriptingFile(
@@ -8258,21 +8475,26 @@ enum ExtensionShims {
                 at: folder,
                 includingPropertiesForKeys: [.contentModificationDateKey]
             )) ?? []
-                where file.lastPathComponent.hasPrefix("us-") && !keep.contains(file.lastPathComponent)
-            {
+                where file.lastPathComponent.hasPrefix("us-") && !keep.contains(file.lastPathComponent) {
                 let age = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
                     .map { -$0.timeIntervalSinceNow } ?? 999
-                if age > 60 { try? FileManager.default.removeItem(at: file) }
+                if age > 60 {
+                    try? FileManager.default.removeItem(at: file)
+                }
             }
             return nil
         case "userScripts.world", "userScripts.worlds":
             let url = owner.package(id).appendingPathComponent("_search/worlds.json")
             var worlds = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [[String: Any]] ?? []
-            if api == "userScripts.worlds" { return worlds }
+            if api == "userScripts.worlds" {
+                return worlds
+            }
             let props = first as? [String: Any] ?? [:]
             let world = props["worldId"] as? String ?? ""
             worlds.removeAll { ($0["worldId"] as? String ?? "") == world }
-            if props["reset"] as? Bool != true { worlds.append(props) }
+            if props["reset"] as? Bool != true {
+                worlds.append(props)
+            }
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -8314,7 +8536,9 @@ enum ExtensionShims {
             ]
             let names = wanted.map { $0.replacingOccurrences(of: ".", with: " ") }.joined(separator: ", ")
             let yes = wanted.allSatisfy(silent.contains) ? true : await owner.ask(more: names, context: context)
-            guard yes else { return false }
+            guard yes else {
+                return false
+            }
             let had = owner.defaults.stringArray(forKey: "extensions.granted.\(id)") ?? []
             owner.defaults.set(Array(Set(had + wanted)).sorted(), forKey: "extensions.granted.\(id)")
             return true
@@ -8329,29 +8553,31 @@ enum ExtensionShims {
             // the user gesture, and WebKit loses it as soon as the page
             // awaits anything before calling permissions.request.
             if api == "permissions.confirmAllHosts" {
-                guard
-                    let names = first as? [String],
-                    names.isEmpty,
-                    let patterns = args.dropFirst().first as? [String],
-                    !patterns.isEmpty,
-                    patterns.allSatisfy({ (try? WKWebExtension.MatchPattern(string: $0))?.matchesAllHosts == true })
+                guard let names = first as? [String],
+                      names.isEmpty,
+                      let patterns = args.dropFirst().first as? [String],
+                      !patterns.isEmpty,
+                      patterns.allSatisfy({ (try? WKWebExtension.MatchPattern(string: $0))?.matchesAllHosts == true })
                 else {
                     throw Unsupported(what: "No pending request for all websites.")
                 }
                 let held = context.grantedPermissionMatchPatterns.keys
                 if patterns.allSatisfy({ value in
-                    guard let pattern = try? WKWebExtension.MatchPattern(string: value) else { return false }
+                    guard let pattern = try? WKWebExtension.MatchPattern(string: value) else {
+                        return false
+                    }
                     return held.contains { $0.matchesAllHosts && $0.matches(pattern) }
-                }) { return true }
+                }) {
+                    return true
+                }
                 // WebKit's mark for an all-sites request it put off is kept
                 // with no date: taken as pending only within 10 s of a real
                 // click or key, in a page or in the extension's own.
                 let when = [owner.pageTouched, Extensions.clicked[scope], Extensions.touched[scope]].compactMap { $0 }
                     .max()
-                guard
-                    context.hasRequestedOptionalAccessToAllHosts,
-                    let when,
-                    Date().timeIntervalSince(when) <= 10
+                guard context.hasRequestedOptionalAccessToAllHosts,
+                      let when,
+                      Date().timeIntervalSince(when) <= 10
                 else {
                     context.hasRequestedOptionalAccessToAllHosts = false
                     throw Unsupported(what: "No pending request for all websites.")
@@ -8393,25 +8619,38 @@ enum ExtensionShims {
                         .contains { $0.matchesAllHosts && $0.matches(pattern) }
                 }
                 let status = context.permissionStatus(for: pattern)
-                if status == .grantedExplicitly || status == .grantedImplicitly { return false }
-                if status == .deniedExplicitly || status == .deniedImplicitly { return true }
-                if
-                    context.deniedPermissionMatchPatterns.keys
-                        .contains(where: { !$0.matchesAllHosts && $0.matches(pattern) }) { return true }
+                if status == .grantedExplicitly || status == .grantedImplicitly {
+                    return false
+                }
+                if status == .deniedExplicitly || status == .deniedImplicitly {
+                    return true
+                }
+                if context.deniedPermissionMatchPatterns.keys
+                    .contains(where: { !$0.matchesAllHosts && $0.matches(pattern) }) {
+                    return true
+                }
                 // WebKit can report a named pattern as requested even when a wildcard grants it.
                 return !context.currentPermissionMatchPatterns.contains { granted in
                     Extensions.covers(granted, pattern)
                 }
             }
-            guard !missing.isEmpty || !unreached.isEmpty else { return true }
+            guard !missing.isEmpty || !unreached.isEmpty else {
+                return true
+            }
             let every = unreached.contains { $0.matchesAllHosts || $0.matchesAllURLs }
             let sites = every ? "every website" : unreached.map(\.string).sorted().joined(separator: ", ")
             let question = unreached.isEmpty ? "asks for more access" : "wants to read and change \(sites)"
             let detail = missing.isEmpty ? "Until you remove the extension." : missing.map(\.rawValue).sorted()
                 .joined(separator: ", ")
-            guard await owner.ask(question, detail: detail, context: context) else { return false }
-            for permission in missing { context.setPermissionStatus(.grantedExplicitly, for: permission) }
-            for pattern in unreached { Extensions.grant(pattern, in: context) }
+            guard await owner.ask(question, detail: detail, context: context) else {
+                return false
+            }
+            for permission in missing {
+                context.setPermissionStatus(.grantedExplicitly, for: permission)
+            }
+            for pattern in unreached {
+                Extensions.grant(pattern, in: context)
+            }
             Extensions.fence(context)
             return true
         case "permissions.removeWebsites":
@@ -8428,7 +8667,9 @@ enum ExtensionShims {
             let everything: Set<String> = ["<all_urls>", "*://*/*"]
             let held = context.grantedPermissionMatchPatterns
             let left = held.filter { !everything.contains($0.key.string) }
-            guard left.count != held.count else { return true }
+            guard left.count != held.count else {
+                return true
+            }
             context.grantedPermissionMatchPatterns = left
             Extensions.rebuildScripts(context)
             return true
@@ -8478,19 +8719,21 @@ enum ExtensionShims {
         case "tabs.describe":
             let places: [Any] = first as? [Any] ?? []
             return places.map { place -> Any in
-                guard let tab = located(place, context: context, owner: owner) else { return NSNull() }
+                guard let tab = located(place, context: context, owner: owner) else {
+                    return NSNull()
+                }
                 // Another extension's page stays blank, as WebKit keeps it
                 // (see the refusal in Extensions.load); its own are its own.
-                if
-                    let url = tab.address,
-                    let scheme = url.scheme?.lowercased(),
-                    [Extensions.scheme, Extensions.formerScheme].contains(scheme),
-                    url.host() != id
-                {
+                if let url = tab.address,
+                   let scheme = url.scheme?.lowercased(),
+                   [Extensions.scheme, Extensions.formerScheme].contains(scheme),
+                   url.host() != id {
                     return ["url": "", "title": ""]
                 }
                 var described: [String: Any] = ["url": tab.address?.absoluteString ?? "", "title": tab.title]
-                if let icon = favIconURL(tab) { described["favIconUrl"] = icon }
+                if let icon = favIconURL(tab) {
+                    described["favIconUrl"] = icon
+                }
                 return described
             }
         // Which of these places hold a private tab, for the shim's incognito
@@ -8506,17 +8749,22 @@ enum ExtensionShims {
             return places
                 .map { place -> Any in located(place, context: context, owner: owner).map { $0.shy } ?? NSNull() }
         case "tabs.move", "tabs.discard", "tabs.activate":
-            guard
-                let tab = located(first, context: context, owner: owner),
-                let browser = owner.browser(of: tab) else { throw Unsupported(what: "No tab there") }
+            guard let tab = located(first, context: context, owner: owner),
+                  let browser = owner.browser(of: tab) else {
+                throw Unsupported(what: "No tab there")
+            }
             let visible = owner.visibleTabs(of: browser, for: context)
             switch api {
             case "tabs.move":
                 let wanted = args.dropFirst().first as? Int ?? -1
                 let target = visible[wanted < 0 || wanted >= visible.count ? visible.count - 1 : wanted]
-                if let index = browser.tabs.firstIndex(where: { $0.id == target.id }) { browser.move(tab, to: index) }
+                if let index = browser.tabs.firstIndex(where: { $0.id == target.id }) {
+                    browser.move(tab, to: index)
+                }
             case "tabs.discard":
-                if tab.id != browser.activeID { browser.sleep(tab) }
+                if tab.id != browser.activeID {
+                    browser.sleep(tab)
+                }
             default:
                 browser.activateForExtension(tab)
             }
@@ -8528,12 +8776,17 @@ enum ExtensionShims {
             let spec = first as? [String: Any] ?? [:]
             // Words to search for, as in Chrome — never an address, file:
             // and data: included, which the address field would take.
-            guard let url = browser.searchURL(for: spec["text"] as? String ?? "") else { return nil }
+            guard let url = browser.searchURL(for: spec["text"] as? String ?? "") else {
+                return nil
+            }
             switch spec["disposition"] as? String {
-            case "NEW_TAB", "NEW_WINDOW": browser.open(url, foreground: true)
+            case "NEW_TAB", "NEW_WINDOW":
+                browser.open(url, foreground: true)
             default:
                 guard browser.active.map({ owner.seen($0, for: context) }) ?? true
-                else { throw Unsupported(what: "No tab there") }
+                else {
+                    throw Unsupported(what: "No tab there")
+                }
                 browser.visit(url)
             }
             return nil
@@ -8549,7 +8802,9 @@ enum ExtensionShims {
 
         case "power.requestKeepAwake":
             let display = (first as? String) == "display"
-            if let old = awake[scope] { IOPMAssertionRelease(old) }
+            if let old = awake[scope] {
+                IOPMAssertionRelease(old)
+            }
             var assertion: IOPMAssertionID = 0
             let kind =
                 (display ? kIOPMAssertionTypePreventUserIdleDisplaySleep :
@@ -8564,7 +8819,9 @@ enum ExtensionShims {
             }
             return nil
         case "power.releaseKeepAwake":
-            if let old = awake.removeValue(forKey: scope) { IOPMAssertionRelease(old) }
+            if let old = awake.removeValue(forKey: scope) {
+                IOPMAssertionRelease(old)
+            }
             return nil
         case "power.reportActivity":
             var assertion: IOPMAssertionID = 0
@@ -8627,7 +8884,9 @@ enum ExtensionShims {
         case "sessions.restore":
             let ghost = (first as? String)
                 .flatMap { key in browser.ghosts.first { $0.id.uuidString == key } } ?? browser.ghosts.last
-            guard let ghost else { throw Unsupported(what: "Nothing to restore") }
+            guard let ghost else {
+                throw Unsupported(what: "Nothing to restore")
+            }
             browser.reopen(ghost)
             return [
                 "lastModified": Int(Date().timeIntervalSince1970),
@@ -8639,7 +8898,9 @@ enum ExtensionShims {
         case "topSites.get":
             var visits: [String: (url: URL, title: String, count: Int)] = [:]
             for trace in browser.history.everything() {
-                guard let host = trace.url.host() else { continue }
+                guard let host = trace.url.host() else {
+                    continue
+                }
                 visits[host, default: (trace.url, trace.title, 0)].count += 1
             }
             return visits.values.sorted { $0.count > $1.count }.prefix(10).map {
@@ -8704,10 +8965,11 @@ enum ExtensionShims {
         case "tabs.groups":
             let places: [Any] = first as? [Any] ?? []
             return places.map { place -> Int in
-                guard
-                    let tab = located(place, context: context, owner: owner),
-                    let home = owner.browser(of: tab),
-                    let group = home.group(of: tab) else { return -1 }
+                guard let tab = located(place, context: context, owner: owner),
+                      let home = owner.browser(of: tab),
+                      let group = home.group(of: tab) else {
+                    return -1
+                }
                 return TabGroup.number(group)
             }
         // A group's number is the extension's in every window, as in
@@ -8725,21 +8987,25 @@ enum ExtensionShims {
         case "tabGroups.update":
             let (group, browser) = try listedGroup(first, owner: owner)
             let props = args.dropFirst().first as? [String: Any] ?? [:]
-            if let title = props["title"] as? String { browser.renameTabGroup(group.id, to: title) }
-            if
-                let collapsed = props["collapsed"] as? Bool,
-                collapsed != group.collapsed { browser.toggleTabGroup(group.id) }
+            if let title = props["title"] as? String {
+                browser.renameTabGroup(group.id, to: title)
+            }
+            if let collapsed = props["collapsed"] as? Bool,
+               collapsed != group.collapsed {
+                browser.toggleTabGroup(group.id)
+            }
             return chromeGroup(browser.tabGroups.first { $0.id == group.id } ?? group)
         case "tabGroups.move":
             throw Unsupported(what: "Search can't move a tab group for an extension")
         case "tabs.group":
             let places: [Any] = first as? [Any] ?? []
             let tabs = places.compactMap { located($0, context: context, owner: owner) }
-            guard !tabs.isEmpty else { throw Unsupported(what: "No tabs to group") }
+            guard !tabs.isEmpty else {
+                throw Unsupported(what: "No tabs to group")
+            }
             // A group is one window's, as in Chrome.
-            guard
-                let browser = owner.browser(of: tabs[0]),
-                tabs.allSatisfy({ owner.browser(of: $0) === browser })
+            guard let browser = owner.browser(of: tabs[0]),
+                  tabs.allSatisfy({ owner.browser(of: $0) === browser })
             else {
                 throw Unsupported(what: "Tabs from different windows can't share a group")
             }
@@ -8755,7 +9021,9 @@ enum ExtensionShims {
                 target = browser.addTabGroup(containing: tabs[0])
                 browser.editingGroupID = nil
             }
-            for tab in tabs { browser.move(tab, toGroup: target) }
+            for tab in tabs {
+                browser.move(tab, toGroup: target)
+            }
             return TabGroup.number(target)
         case "tabs.ungroup":
             let places: [Any] = first as? [Any] ?? []
@@ -8769,7 +9037,9 @@ enum ExtensionShims {
         case "identity.launchWebAuthFlow":
             let spec = first as? [String: Any] ?? [:]
             guard let url = (spec["url"] as? String).flatMap(URL.init(string:))
-            else { throw Unsupported(what: "No authorization url") }
+            else {
+                throw Unsupported(what: "No authorization url")
+            }
             // As in Chrome, a flow is non-interactive unless it says otherwise:
             // run out of sight, it either comes straight back or fails.
             if spec["interactive"] as? Bool != true {
@@ -8784,7 +9054,9 @@ enum ExtensionShims {
                 ).absoluteString
             }
             return try await ExtensionAuth.run(url, extension: id, browser: browser) { [weak context] in
-                guard let context, context.isLoaded, context.webExtension.hasBackgroundContent else { return }
+                guard let context, context.isLoaded, context.webExtension.hasBackgroundContent else {
+                    return
+                }
                 context.loadBackgroundContent { _ in }
             }.absoluteString
         case "identity.getProfileUserInfo":
@@ -8809,33 +9081,37 @@ enum ExtensionShims {
     static func scriptingFile(_ function: String, arguments: [Any], in folder: URL) throws -> String {
         // A megabyte of source at most: a page gone wrong can't fill the
         // extension's folder with big files (Security).
-        guard
-            !function.isEmpty,
-            function.utf8.count <= 1_000_000,
-            JSONSerialization.isValidJSONObject(arguments),
-            let data = try? JSONSerialization.data(withJSONObject: arguments),
-            let args = String(data: data, encoding: .utf8)
-        else { throw Unsupported(what: "Invalid script function or arguments") }
+        guard !function.isEmpty,
+              function.utf8.count <= 1_000_000,
+              JSONSerialization.isValidJSONObject(arguments),
+              let data = try? JSONSerialization.data(withJSONObject: arguments),
+              let args = String(data: data, encoding: .utf8)
+        else {
+            throw Unsupported(what: "Invalid script function or arguments")
+        }
         let source = "(\(function))(...\(args))\n"
         let name = "script-" + SHA256.hash(data: Data(source.utf8)).prefix(8).map { String(format: "%02x", $0) }
             .joined() + ".js"
         let dir = folder.appendingPathComponent("_search", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
-        if !FileManager.default.fileExists(atPath: url.path) { try source.write(
-            to: url,
-            atomically: true,
-            encoding: .utf8
-        ) }
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try source.write(
+                to: url,
+                atomically: true,
+                encoding: .utf8
+            )
+        }
         for old in (try? FileManager.default.contentsOfDirectory(
             at: dir,
             includingPropertiesForKeys: [.contentModificationDateKey]
         )) ?? []
-            where old.lastPathComponent.hasPrefix("script-") && old != url
-        {
+            where old.lastPathComponent.hasPrefix("script-") && old != url {
             let age = (try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
                 .map { -$0.timeIntervalSinceNow } ?? 0
-            if age > 60 { try? FileManager.default.removeItem(at: old) }
+            if age > 60 {
+                try? FileManager.default.removeItem(at: old)
+            }
         }
         return "_search/" + name
     }
@@ -8854,13 +9130,11 @@ enum ExtensionShims {
         for source in script["js"] as? [[String: Any]] ?? [] {
             if let inline = source["code"] as? String {
                 code += inline + "\n;\n"
-            } else if
-                let file = source["file"] as? String,
-                // One of the extension's own files, and nothing outside
-                // its folder: a name is resolved before it is read.
-                let path = inside(file, of: folder),
-                let text = try? String(contentsOf: path, encoding: .utf8)
-            {
+            } else if let file = source["file"] as? String,
+                      // One of the extension's own files, and nothing outside
+                      // its folder: a name is resolved before it is read.
+                      let path = inside(file, of: folder),
+                      let text = try? String(contentsOf: path, encoding: .utf8) {
                 code += text + "\n;\n"
             }
         }
@@ -8887,16 +9161,19 @@ enum ExtensionShims {
         \#(code)
         }
         """#
-        let name = "us-" + SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(
-            format: "%02x",
-            $0
-        ) }.joined() + ".js"
+        let name = "us-" + SHA256.hash(data: Data(text.utf8)).prefix(8).map {
+            String(
+                format: "%02x",
+                $0
+            )
+        }.joined() + ".js"
         let dir = folder.appendingPathComponent("_search", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
-        if
-            !FileManager.default
-                .fileExists(atPath: url.path) { try text.write(to: url, atomically: true, encoding: .utf8) }
+        if !FileManager.default
+            .fileExists(atPath: url.path) {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
         return "_search/" + name
     }
 
@@ -8925,14 +9202,18 @@ enum ExtensionShims {
         owner: Extensions
     ) throws -> Any? {
         let parts = api.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
+        guard parts.count == 2 else {
+            return nil
+        }
         let name = parts[1]
         var mine = owner.settings(for: id)
         switch parts[0] {
         case "setting.set":
             // A proxy Search can't follow is refused now, as Chrome refuses
             // a malformed one, rather than taken and never used.
-            if name == "proxy.settings" { try ExtensionProxyRules.checkWhenSet(details["value"]) }
+            if name == "proxy.settings" {
+                try ExtensionProxyRules.checkWhenSet(details["value"])
+            }
             mine[name] = details["value"]
         case "setting.clear":
             mine[name] = nil
@@ -8944,7 +9225,9 @@ enum ExtensionShims {
             ]
         }
         owner.setSettings(mine, for: id)
-        if name == "proxy.settings" { BrowserProxy.shared.extensionsChanged(owner) }
+        if name == "proxy.settings" {
+            BrowserProxy.shared.extensionsChanged(owner)
+        }
         owner.objectWillChange.send()
         return nil
     }
@@ -8954,21 +9237,30 @@ enum ExtensionShims {
     /// overrides, or the extension installed last of those that set one.
     private static func levelOfControl(_ name: String, set: Bool, by id: String, owner: Extensions) -> String {
         if name == "proxy.settings" {
-            if BrowserProxy.shared.value.mode != .system { return "not_controllable" }
-            if let holder = BrowserProxy.controller(in: owner), holder != id { return "controlled_by_other_extensions" }
+            if BrowserProxy.shared.value.mode != .system {
+                return "not_controllable"
+            }
+            if let holder = BrowserProxy.controller(in: owner), holder != id {
+                return "controlled_by_other_extensions"
+            }
         }
         return set ? "controlled_by_this_extension" : "controllable_by_this_extension"
     }
 
     private static func defaultSetting(_ name: String, owner: Extensions) -> Any? {
         switch name {
-        case "privacy.services.passwordSavingEnabled": return owner.browser?.prefs.savesPasswords ?? true
-        case "privacy.network.webRTCIPHandlingPolicy": return "default"
+        case "privacy.services.passwordSavingEnabled":
+            return owner.browser?.prefs.savesPasswords ?? true
+        case "privacy.network.webRTCIPHandlingPolicy":
+            return "default"
         case "privacy.websites.doNotTrackEnabled", "privacy.websites.adMeasurementEnabled",
              "privacy.websites.fledgeEnabled", "privacy.websites.topicsEnabled",
-             "privacy.services.safeBrowsingExtendedReportingEnabled": return false
-        case "proxy.settings": return ["mode": "system"]
-        default: return true
+             "privacy.services.safeBrowsingExtendedReportingEnabled":
+            return false
+        case "proxy.settings":
+            return ["mode": "system"]
+        default:
+            return true
         }
     }
 
@@ -8991,7 +9283,9 @@ enum ExtensionShims {
             "webSQL": [WKWebsiteDataTypeWebSQLDatabases],
             "fileSystems": [WKWebsiteDataTypeFileSystem],
         ]
-        for (key, on) in what where on { types.formUnion(map[key] ?? []) }
+        for (key, on) in what where on {
+            types.formUnion(map[key] ?? [])
+        }
         // The window's profile's sites: its spaces' stores, never another
         // profile's (see Profiles.swift).
         let stores = Spaces.stores(of: browser.profileID)
@@ -9010,7 +9304,9 @@ enum ExtensionShims {
         if what["history"] == true, origins == nil {
             // Tabs Backups kept copies of are history too, whatever the range.
             await MainActor.run { Backups.wipe() }
-            for trace in browser.history.everything() where trace.last >= since { browser.history.forget(trace.key) }
+            for trace in browser.history.everything() where trace.last >= since {
+                browser.history.forget(trace.key)
+            }
             Shared.forgetDownloadAddresses(of: browser.profileID)
         }
     }
@@ -9026,12 +9322,13 @@ enum ExtensionShims {
     /// extension: a full address given as a "path" is refused.
     static func page(_ path: String, in context: WKWebExtensionContext) -> URL? {
         let base = context.baseURL
-        guard
-            let url = URL(string: path.trimmingCharacters(in: CharacterSet(charactersIn: "/")), relativeTo: base)?
-                .absoluteURL,
+        guard let url = URL(string: path.trimmingCharacters(in: CharacterSet(charactersIn: "/")), relativeTo: base)?
+            .absoluteURL,
             url.scheme == base.scheme,
             url.host == base.host
-        else { return nil }
+        else {
+            return nil
+        }
         return url
     }
 
@@ -9039,18 +9336,21 @@ enum ExtensionShims {
     /// it: the tab's own options over the extension's, and none where the
     /// panel is turned off. `own`: the tab's own page, which goes with it.
     static func actionPanel(_ context: WKWebExtensionContext, over tab: Tab.ID?) -> (url: URL, own: Bool)? {
-        guard let owner = Extensions.owner(of: context) else { return nil }
+        guard let owner = Extensions.owner(of: context) else {
+            return nil
+        }
         let id = owner.scoped(context.uniqueIdentifier)
         let number = tab.flatMap { tab in panelTabIDs[id]?.filter { $0.value == tab }.map(\.key).max() }
         let own = number.flatMap { panelTabs[id]?[$0] }
-        guard
-            own?.enabled ?? !panelOff.contains(id),
-            let path = own?.path ?? panelPath[id] ?? defaultPanel(context),
-            // Resolved, not appended: a path can carry a query — Claude's
-            // names the tab its panel is for, sidepanel.html?tabId=… —
-            // which appended would be escaped into the file's name.
-            let url = ExtensionShims.page(path, in: context)
-        else { return nil }
+        guard own?.enabled ?? !panelOff.contains(id),
+              let path = own?.path ?? panelPath[id] ?? defaultPanel(context),
+              // Resolved, not appended: a path can carry a query — Claude's
+              // names the tab its panel is for, sidepanel.html?tabId=… —
+              // which appended would be escaped into the file's name.
+              let url = ExtensionShims.page(path, in: context)
+        else {
+            return nil
+        }
         return (url, own?.path != nil)
     }
 
@@ -9062,9 +9362,10 @@ enum ExtensionShims {
     /// button was pressed on.
     @discardableResult
     static func openPanel(_ context: WKWebExtensionContext, owner: Extensions) -> Bool {
-        guard
-            let browser = owner.browser,
-            let panel = actionPanel(context, over: browser.activeID) else { return false }
+        guard let browser = owner.browser,
+              let panel = actionPanel(context, over: browser.activeID) else {
+            return false
+        }
         // In the side panel; a tab of its own if the panel can't be made,
         // as before there was a panel to put it in. Beside a private tab
         // this extension may not see, the button does nothing.
@@ -9097,16 +9398,20 @@ enum ExtensionShims {
             "dateAdded": 0,
             "syncing": false,
         ]
-        if let url = n.url { out["url"] = url }
+        if let url = n.url {
+            out["url"] = url
+        }
         if n.isFolder {
             out["dateGroupModified"] = 0
             if deep {
-                out["children"] = (n.children ?? []).enumerated().map { node(
-                    $1,
-                    parent: n.id.uuidString,
-                    index: $0,
-                    deep: true
-                ) }
+                out["children"] = (n.children ?? []).enumerated().map {
+                    node(
+                        $1,
+                        parent: n.id.uuidString,
+                        index: $0,
+                        deep: true
+                    )
+                }
             }
         }
         return out
@@ -9122,13 +9427,17 @@ enum ExtensionShims {
             "folderType": "bookmarks-bar",
             "syncing": false,
         ]
-        if deep { out["children"] = roots.enumerated().map { node($1, parent: "1", index: $0, deep: true) } }
+        if deep {
+            out["children"] = roots.enumerated().map { node($1, parent: "1", index: $0, deep: true) }
+        }
         return out
     }
 
     private static func root(_ roots: [Bookmark], deep: Bool = true) -> [String: Any] {
         var out: [String: Any] = ["id": "0", "title": "", "dateAdded": 0, "syncing": false]
-        if deep { out["children"] = [bar(roots)] }
+        if deep {
+            out["children"] = [bar(roots)]
+        }
         return out
     }
 
@@ -9155,11 +9464,15 @@ enum ExtensionAuth {
     private static var watches: [String: Timer] = [:]
 
     struct Declined: LocalizedError {
-        var errorDescription: String? { "The user did not approve access." }
+        var errorDescription: String? {
+            "The user did not approve access."
+        }
     }
 
     private static func scope(_ id: String, in browser: Browser) -> String {
-        if #available(macOS 15.4, *) { return Extensions.of(browser.profileID).scoped(id) }
+        if #available(macOS 15.4, *) {
+            return Extensions.of(browser.profileID).scoped(id)
+        }
         return id
     }
 
@@ -9172,7 +9485,9 @@ enum ExtensionAuth {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             throw Quiet.failure("Authorization page could not be loaded.")
         }
-        if #available(macOS 15.4, *) { try Extensions.mayOpen(url) }
+        if #available(macOS 15.4, *) {
+            try Extensions.mayOpen(url)
+        }
         let key = scope(id, in: browser)
         return try await withCheckedThrowingContinuation { continuation in
             waiting[key]?.finish(.failure(Declined()))
@@ -9307,7 +9622,9 @@ enum ExtensionAuth {
 
         /// The extension's own redirect address, and nobody else's.
         private func answer(_ url: URL?) -> Bool {
-            guard let url, ExtensionAuth.callback(url, for: extensionID) else { return false }
+            guard let url, ExtensionAuth.callback(url, for: extensionID) else {
+                return false
+            }
             end(.success(url))
             return true
         }
@@ -9316,13 +9633,17 @@ enum ExtensionAuth {
         /// one's over http — never loads: what it carries (a code, a token)
         /// would go out over the network instead of to nobody.
         private static func chromiumapp(_ url: URL?) -> Bool {
-            guard let host = url?.host()?.lowercased() else { return false }
+            guard let host = url?.host()?.lowercased() else {
+                return false
+            }
             let bare = host.hasSuffix(".") ? String(host.dropLast()) : host
             return bare == "chromiumapp.org" || bare.hasSuffix(".chromiumapp.org")
         }
 
         func end(_ result: Result<URL, Error>) {
-            guard let finish else { return }
+            guard let finish else {
+                return
+            }
             self.finish = nil
             timer?.invalidate()
             timer = nil
@@ -9341,10 +9662,14 @@ enum ExtensionAuth {
             decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
         ) {
             let main = action.targetFrame?.isMainFrame ?? true
-            if main, answer(action.request.url) { return decisionHandler(.cancel) }
+            if main, answer(action.request.url) {
+                return decisionHandler(.cancel)
+            }
             if Self.chromiumapp(action.request.url) {
                 decisionHandler(.cancel)
-                if main { end(.failure(Quiet.failure("Authorization page could not be loaded."))) }
+                if main {
+                    end(.failure(Quiet.failure("Authorization page could not be loaded.")))
+                }
                 return
             }
             let scheme = action.request.url?.scheme?.lowercased() ?? ""
@@ -9364,7 +9689,8 @@ enum ExtensionAuth {
         }
 
         func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
-            if answer(webView.url) { webView.stopLoading()
+            if answer(webView.url) {
+                webView.stopLoading()
                 return
             }
             if Self.chromiumapp(webView.url) {
@@ -9395,7 +9721,9 @@ enum ExtensionAuth {
             createWebViewWith configuration: WKWebViewConfiguration,
             for action: WKNavigationAction,
             windowFeatures: WKWindowFeatures
-        ) -> WKWebView? { nil }
+        ) -> WKWebView? {
+            nil
+        }
 
         func webView(
             _ webView: WKWebView,
@@ -9473,7 +9801,9 @@ enum ExtensionAuth {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             // A page meant to be seen: Chrome's non-interactive flow ends
             // here unless the extension asked to wait for a script to move on.
-            if abortOnLoad { end(.failure(Quiet.failure("User interaction required."))) }
+            if abortOnLoad {
+                end(.failure(Quiet.failure("User interaction required.")))
+            }
         }
 
         func webView(
@@ -9492,8 +9822,12 @@ enum ExtensionAuth {
             // A navigation cancelled here, or replaced by the page's next one,
             // isn't the page failing.
             let error = error as NSError
-            if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
-            if error.domain == "WebKitErrorDomain", error.code == 102 { return }
+            if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled {
+                return
+            }
+            if error.domain == "WebKitErrorDomain", error.code == 102 {
+                return
+            }
             end(.failure(Quiet.failure("Authorization page could not be loaded.")))
         }
 
@@ -9521,26 +9855,35 @@ enum ExtensionAuth {
     /// tab the flow was started in may finish it, or a window that tab's
     /// page opened, since some providers finish the sign-in in a popup.
     static func intercept(_ url: URL, mainFrame: Bool, browser: Browser, from webView: WKWebView) -> Bool {
-        guard let host = url.host()?.lowercased(), host.hasSuffix(".chromiumapp.org") else { return false }
+        guard let host = url.host()?.lowercased(), host.hasSuffix(".chromiumapp.org") else {
+            return false
+        }
         let id = String(host.dropLast(".chromiumapp.org".count))
         let key = scope(id, in: browser)
-        guard
-            let entry = waiting[key],
-            let from = browser.tab(for: webView),
-            from.id == entry.tab || from.opener == entry.tab
-        else { return false }
+        guard let entry = waiting[key],
+              let from = browser.tab(for: webView),
+              from.id == entry.tab || from.opener == entry.tab
+        else {
+            return false
+        }
         // Fail closed inside the authorization tab: a nested or malformed
         // callback must neither complete the flow nor load on the network.
-        guard mainFrame, callback(url, for: id) else { return true }
+        guard mainFrame, callback(url, for: id) else {
+            return true
+        }
         waiting.removeValue(forKey: key)
         entry.finish(.success(url))
         // The popup, when the answer came in one, goes with the flow's tab:
         // left behind, it would hold a redirect that never loads.
         watches.removeValue(forKey: key)?.invalidate()
-        if from.id != entry.tab { browser.close(from) }
+        if from.id != entry.tab {
+            browser.close(from)
+        }
         // The flow's tab, in whichever window it is now.
         for home in Browsers.all {
-            if let tab = home.tabs.first(where: { $0.id == entry.tab }) { home.close(tab) }
+            if let tab = home.tabs.first(where: { $0.id == entry.tab }) {
+                home.close(tab)
+            }
         }
         return true
     }
@@ -9556,22 +9899,26 @@ enum ExtensionAuth {
     /// call, as for any address: tabs or host access, as in Chrome. Left
     /// open, the tab says what Chrome's would.
     static func handOver(_ url: URL, mainFrame: Bool, browser: Browser, from webView: WKWebView) -> Bool {
-        guard
-            mainFrame,
-            url.scheme?.lowercased() == "https",
-            let host = url.host()?.lowercased(),
-            host.hasSuffix(".chromiumapp.org") else { return false }
+        guard mainFrame,
+              url.scheme?.lowercased() == "https",
+              let host = url.host()?.lowercased(),
+              host.hasSuffix(".chromiumapp.org") else {
+            return false
+        }
         let id = String(host.dropLast(".chromiumapp.org".count))
-        guard
-            #available(macOS 15.4, *),
-            let context = Extensions.of(browser.profileID).contexts[id],
-            ExtensionShims.allowed(id, context: context).contains("identity"),
-            let tab = browser.tab(for: webView)
-        else { return false }
+        guard #available(macOS 15.4, *),
+              let context = Extensions.of(browser.profileID).contexts[id],
+              ExtensionShims.allowed(id, context: context).contains("identity"),
+              let tab = browser.tab(for: webView)
+        else {
+            return false
+        }
         tab.hold(url)
         Task { @MainActor [weak tab] in
             try? await Task.sleep(for: .seconds(4))
-            guard let tab, tab.held == url else { return }
+            guard let tab, tab.held == url else {
+                return
+            }
             tab.failure = DNSRetryPolicy.gaveUp
         }
         return true

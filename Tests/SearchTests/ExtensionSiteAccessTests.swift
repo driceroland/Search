@@ -219,9 +219,10 @@ final class ExtensionSiteAccessTests: XCTestCase {
     private func load(_ web: WKWebView, _ host: String) async throws {
         web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
         for _ in 0..<100 {
-            if
-                !web.isLoading,
-                (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+            if !web.isLoading,
+               (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" {
+                break
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -268,7 +269,9 @@ final class ExtensionSiteAccessTests: XCTestCase {
         XCTAssertEqual(before, "")
         let patterns = SiteAccess.patterns(ext.allRequestedMatchPatterns, on: "other.test", subdomains: false)
         XCTAssertEqual(patterns.map(\.string), ["*://other.test/*"])
-        for pattern in patterns { context.setPermissionStatus(.grantedExplicitly, for: pattern) }
+        for pattern in patterns {
+            context.setPermissionStatus(.grantedExplicitly, for: pattern)
+        }
         let after = try await injected(open)
         XCTAssertEqual(after, "1", "the click's site runs its scripts in the open page, once, without a reload")
         let sub = view()
@@ -380,9 +383,10 @@ final class ExtensionRerunTests: XCTestCase {
             let web = WKWebView(frame: .zero, configuration: config)
             web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
             for _ in 0..<100 {
-                if
-                    !web.isLoading,
-                    (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+                if !web.isLoading,
+                   (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" {
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(50))
             }
             return web

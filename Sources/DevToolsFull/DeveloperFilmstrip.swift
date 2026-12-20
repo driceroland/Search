@@ -29,11 +29,11 @@ final class DeveloperFilmstripRecorder {
             configuration.snapshotWidth = NSNumber(value: Double(width))
             configuration.afterScreenUpdates = false
             while !Task.isCancelled, let web, let self, self.images.count < self.imageLimit {
-                if
-                    let image = try? await web.takeSnapshot(configuration: configuration),
-                    let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                {
-                    guard !Task.isCancelled else { return }
+                if let image = try? await web.takeSnapshot(configuration: configuration),
+                   let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    guard !Task.isCancelled else {
+                        return
+                    }
                     // Timed when it came back: a snapshot shows what was on
                     // screen by then, never later.
                     self.record(Date(), cg)
@@ -45,7 +45,9 @@ final class DeveloperFilmstripRecorder {
 
     private func record(_ time: Date, _ image: CGImage) {
         let print = Self.fingerprint(image)
-        guard print != last else { return }
+        guard print != last else {
+            return
+        }
         last = print
         if let jpeg = NSBitmapImageRep(cgImage: image).representation(
             using: .jpeg,
@@ -72,7 +74,9 @@ final class DeveloperFilmstripRecorder {
                 bytesPerRow: 64,
                 space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return }
+            ) else {
+                return
+            }
             context.interpolationQuality = .low
             context.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
         }

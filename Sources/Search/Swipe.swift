@@ -52,7 +52,9 @@ enum Swipe {
 
     static func calm(_ web: WKWebView) {
         let set = NSSelectorFromString("_setRubberBandingEnabled:")
-        guard web.responds(to: set) else { return }
+        guard web.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, UInt) -> Void
         // _WKRectEdge: one bit per CGRectEdge (_WKRectEdge.h) — the edges
         // that keep their bounce. Left and right, and only pinched in.

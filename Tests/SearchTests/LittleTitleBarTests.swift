@@ -19,7 +19,9 @@ final class LittleTitleBarTests: XCTestCase {
 
     /// What a press at `point` (the window's) lands on.
     private func hit(_ point: NSPoint, in window: NSWindow) -> NSView? {
-        guard let frame = window.contentView?.superview else { return nil }
+        guard let frame = window.contentView?.superview else {
+            return nil
+        }
         return frame.hitTest(frame.convert(point, from: nil))
     }
 

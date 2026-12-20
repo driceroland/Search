@@ -13,7 +13,9 @@ struct WindowTitle: View {
     /// What the window is called for a page: the name you gave the tab, else
     /// the page's own, else the app's.
     static func name(page: String, private shy: Bool) -> String {
-        if shy { return "Private Tab" }
+        if shy {
+            return "Private Tab"
+        }
         let trimmed = page.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Search" : trimmed
     }
@@ -27,7 +29,9 @@ struct WindowTitle: View {
     }
 
     private func apply() {
-        if let window { WindowTitle.set(tab, in: window) }
+        if let window {
+            WindowTitle.set(tab, in: window)
+        }
     }
 
     /// A page's title changes in steps — gone as the next page commits,
@@ -37,14 +41,17 @@ struct WindowTitle: View {
     /// followed, on the main thread while the new page's frames waited for
     /// it (idea 1327). Only the last of a quick run is set, a moment on.
     private func later() {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         WindowTitle.soon(tab, in: window)
     }
 
     private final class Waiting {
         weak var tab: Tab?
         weak var window: NSWindow?
-        init(_ tab: Tab, _ window: NSWindow) { self.tab = tab
+        init(_ tab: Tab, _ window: NSWindow) {
+            self.tab = tab
             self.window = window
         }
     }
@@ -57,13 +64,16 @@ struct WindowTitle: View {
         let key = ObjectIdentifier(window)
         let first = waiting[key] == nil
         waiting[key] = Waiting(tab, window)
-        guard first else { return }
+        guard first else {
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + settle) {
             MainActor.assumeIsolated {
-                guard
-                    let last = waiting.removeValue(forKey: key),
-                    let tab = last.tab,
-                    let window = last.window else { return }
+                guard let last = waiting.removeValue(forKey: key),
+                      let tab = last.tab,
+                      let window = last.window else {
+                    return
+                }
                 set(tab, in: window)
             }
         }
@@ -73,7 +83,9 @@ struct WindowTitle: View {
     /// first set (WindowSetup), so its name doesn't wait for the next change.
     static func set(_ tab: Tab, in window: NSWindow) {
         let title = name(page: tab.name ?? tab.title, private: tab.shy)
-        guard window.title != title else { return }
+        guard window.title != title else {
+            return
+        }
         window.title = title
         // A new title makes AppKit lay the title bar out again, and the
         // traffic lights go back to where it puts them: the zoom button came

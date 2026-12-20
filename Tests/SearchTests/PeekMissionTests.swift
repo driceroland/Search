@@ -105,10 +105,14 @@ final class PeekMissionTests: XCTestCase {
         browser.peek(server.url("/three"), from: two)
         let third = try XCTUnwrap(browser.peekTab)
         try await settle(third, at: "/three")
-        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
 
         browser.select(one)
-        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<20 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         XCTAssertTrue(browser.peekTab === second)
         XCTAssertNotNil(first.built?.window, "the nested page under the top is back in the window")
         XCTAssertNotNil(second.built?.window, "the top nested page is back in the window")
@@ -176,7 +180,8 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         browser.openPeekMission()
@@ -188,7 +193,8 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
@@ -260,7 +266,8 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
@@ -332,7 +339,8 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
@@ -465,7 +473,8 @@ final class PeekMissionTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let owner = browser.benchOpen(URL(string: "about:blank")!)
@@ -543,13 +552,14 @@ final class PeekMissionTests: XCTestCase {
 
     private func settle(_ tab: Search.Tab, at path: String) async throws {
         for _ in 0..<600 {
-            if
-                tab.painted,
-                !tab.loading,
-                !tab.web.isLoading,
-                let done = try? await tab.web
-                    .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
-                done as? Bool == true { return }
+            if tab.painted,
+               !tab.loading,
+               !tab.web.isLoading,
+               let done = try? await tab.web
+                   .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
+               done as? Bool == true {
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("the page at \(path) did not finish loading")

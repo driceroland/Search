@@ -76,7 +76,9 @@ enum HistoryExport {
                 if entry.timeUsec >= old.timeUsec {
                     merged.timeUsec = entry.timeUsec
                     merged.url = entry.url
-                    if !entry.title.isEmpty { merged.title = entry.title }
+                    if !entry.title.isEmpty {
+                        merged.title = entry.title
+                    }
                 }
                 byKey[trace.key] = merged
             }
@@ -112,7 +114,9 @@ enum HistoryExport {
     /// its range, or NaN, ends the app.
     nonisolated static func microseconds(_ date: Date) -> Int64 {
         let micro = (date.timeIntervalSince1970 * 1_000_000).rounded()
-        guard micro.isFinite else { return 0 }
+        guard micro.isFinite else {
+            return 0
+        }
         return Int64(max(-9.2e18, min(9.2e18, micro)))
     }
 }
@@ -133,10 +137,16 @@ extension Browser {
             : "Your history as a history file (.json): every page, and when you last saw it. Bring Things Over › File… reads it back."
         let id = profileID
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
-            guard answer == .OK, let file = panel.url, let self else { return }
+            guard answer == .OK, let file = panel.url, let self else {
+                return
+            }
             self.announce(self.exportHistory(id, to: file), file: file)
         }
-        if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
+        if let window {
+            panel.beginSheetModal(for: window, completionHandler: save)
+        } else {
+            save(panel.runModal())
+        }
     }
 
     /// The file's name: the profile's in it once there are several, so each

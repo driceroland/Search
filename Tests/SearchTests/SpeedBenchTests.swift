@@ -20,10 +20,8 @@ final class SpeedBenchTests: XCTestCase {
     }
 
     override class func tearDown() {
-        if
-            let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
-            let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys])
-        {
+        if let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
+           let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: URL(fileURLWithPath: out))
         }
         if let world = Store.world, world.hasPrefix("speed-bench-") {
@@ -39,10 +37,13 @@ final class SpeedBenchTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(200))
@@ -198,7 +199,8 @@ final class SpeedBenchTests: XCTestCase {
         let watch = prefs.objectWillChange.sink { published += 1 }
         let writes = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .sink { _ in written += 1 }
-        defer { watch.cancel()
+        defer {
+            watch.cancel()
             writes.cancel()
         }
         Bench.bodies = [:]
@@ -278,16 +280,22 @@ final class SpeedBenchTests: XCTestCase {
         let tabs = browser.tabs
         for g in 0..<10 {
             let group = browser.addTabGroup(containing: tabs[g * 20])
-            for k in 1..<15 { tabs[g * 20 + k].groupID = group }
+            for k in 1..<15 {
+                tabs[g * 20 + k].groupID = group
+            }
         }
-        for p in 0..<10 { browser.pair(tabs[p * 20 + 16], with: tabs[p * 20 + 17], onLeft: false) }
+        for p in 0..<10 {
+            browser.pair(tabs[p * 20 + 16], with: tabs[p * 20 + 17], onLeft: false)
+        }
         var times: [Double] = []
         for _ in 0..<40 {
             let start = CACurrentMediaTime()
             _ = browser.shownTabs
             _ = browser.tabShortcutTargets
             _ = browser.displayedTabs
-            for group in browser.tabGroups { _ = browser.visibleTabs(in: group) }
+            for group in browser.tabGroups {
+                _ = browser.visibleTabs(in: group)
+            }
             times.append((CACurrentMediaTime() - start) * 1000)
         }
         browser.prefs.usesTabGroups = false
@@ -339,7 +347,9 @@ final class SpeedBenchTests: XCTestCase {
         for n in 0..<4 {
             first.addSpace(named: "Space \(n)")
             for i in 0..<30 {
-                if first.tabs.last?.isBlank == false { first.newTab() }
+                if first.tabs.last?.isBlank == false {
+                    first.newTab()
+                }
                 first.tabs.last?.restore(url: URL(string: "https://s\(n)t\(i).example/")!, title: "s\(n) \(i)")
             }
         }
@@ -403,7 +413,9 @@ final class SpeedBenchTests: XCTestCase {
 
     private func median(_ values: [Double]) -> Double {
         let sorted = values.sorted()
-        guard !sorted.isEmpty else { return 0 }
+        guard !sorted.isEmpty else {
+            return 0
+        }
         return sorted[sorted.count / 2]
     }
 
@@ -416,7 +428,9 @@ final class SpeedBenchTests: XCTestCase {
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = false
         for i in 0..<count {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://tab\(i).example/")!, title: "Tab \(i)")
         }
         return browser
@@ -465,7 +479,9 @@ final class SpeedBenchTests: XCTestCase {
             eventNumber: 0,
             clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
-        ) else { return XCTFail("no \(type) event") }
+        ) else {
+            return XCTFail("no \(type) event")
+        }
         window.sendEvent(event)
     }
 

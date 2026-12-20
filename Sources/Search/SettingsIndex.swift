@@ -62,9 +62,13 @@ struct SettingsItem: Identifiable {
     var within: String? = nil
 
     /// A row with a button or a preference draws its lines below its control.
-    var hasOwnControl: Bool { kind == .action || !keys.isEmpty }
+    var hasOwnControl: Bool {
+        kind == .action || !keys.isEmpty
+    }
 
-    var page: SettingsPanel.Page { SettingsIndex.group(group)?.page ?? .general }
+    var page: SettingsPanel.Page {
+        SettingsIndex.group(group)?.page ?? .general
+    }
 }
 
 enum SettingsIndex {
@@ -119,8 +123,12 @@ enum SettingsIndex {
         .init(id: "extensions", page: .extensions, title: "Installed", icon: "puzzlepiece.extension"),
     ]
 
-    static func group(_ id: String) -> SettingsGroup? { groups.first { $0.id == id } }
-    static func groups(of page: SettingsPanel.Page) -> [SettingsGroup] { groups.filter { $0.page == page } }
+    static func group(_ id: String) -> SettingsGroup? {
+        groups.first { $0.id == id }
+    }
+    static func groups(of page: SettingsPanel.Page) -> [SettingsGroup] {
+        groups.filter { $0.page == page }
+    }
     static func items(in group: String) -> [SettingsItem] {
         items.filter { $0.group == group && !$0.findOnly && !$0.advanced && $0.within == nil }
     }
@@ -131,7 +139,9 @@ enum SettingsIndex {
         }
     }
     /// The lines of a row that holds several.
-    static func lines(of row: String) -> [SettingsItem] { items.filter { $0.within == row } }
+    static func lines(of row: String) -> [SettingsItem] {
+        items.filter { $0.within == row }
+    }
     /// The find field's results with no line drawn twice. A line whose row
     /// was found too is left out, since the row shows it underneath. The
     /// exception is a line that doesn't apply right now: its row hides it,
@@ -139,13 +149,17 @@ enum SettingsIndex {
     @MainActor static func drawnOnce(_ found: [SettingsItem], _ prefs: Preferences) -> [SettingsItem] {
         let ids = Set(found.map(\.id))
         return found.filter { line in
-            guard let row = line.within, ids.contains(row) else { return true }
+            guard let row = line.within, ids.contains(row) else {
+                return true
+            }
             return !applies(line, prefs)
         }
     }
     /// Every row a page draws, Advanced included: what the cut in half
     /// of 27 Nov 2026 counted.
-    static var drawn: [SettingsItem] { items.filter { !$0.findOnly && $0.within == nil } }
+    static var drawn: [SettingsItem] {
+        items.filter { !$0.findOnly && $0.within == nil }
+    }
 
     // MARK: - rows
 
@@ -4588,14 +4602,20 @@ enum SettingsIndex {
     /// all, on the page or in the find field (see Privacy.swift).
     private static func offered(_ item: SettingsItem) -> Bool {
         switch item.id {
-        case "privacy.clickIDs": return ClickIDs.possible
-        case "privacy.gpc": return PrivacySignal.possible
-        case "tabs.tidy": return TidyTitles.available
-        default: return true
+        case "privacy.clickIDs":
+            return ClickIDs.possible
+        case "privacy.gpc":
+            return PrivacySignal.possible
+        case "tabs.tidy":
+            return TidyTitles.available
+        default:
+            return true
         }
     }
 
-    static func item(_ id: String) -> SettingsItem? { items.first { $0.id == id } }
+    static func item(_ id: String) -> SettingsItem? {
+        items.first { $0.id == id }
+    }
 
     // MARK: - finding
 
@@ -4605,7 +4625,9 @@ enum SettingsIndex {
     /// 175 of the rows, every one of them drawn at the first key).
     static func find(_ typed: String) -> [SettingsItem] {
         let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return [] }
+        guard !words.isEmpty else {
+            return []
+        }
         let bytes = words.map { Array($0.utf8) }
         return sought
             .filter { row in
@@ -4652,11 +4674,13 @@ enum SettingsIndex {
             }
             // Stable: rows of one group keep the order they are written in.
             .enumerated()
-            .sorted { ($0.element.rank.0, $0.element.rank.1, $0.offset) < (
-                $1.element.rank.0,
-                $1.element.rank.1,
-                $1.offset
-            ) }
+            .sorted {
+                ($0.element.rank.0, $0.element.rank.1, $0.offset) < (
+                    $1.element.rank.0,
+                    $1.element.rank.1,
+                    $1.offset
+                )
+            }
             .map { ($0.element.item, Array($0.element.hay.utf8), $0.element.starts) }
     }()
 
@@ -4670,89 +4694,151 @@ enum SettingsIndex {
         }
         switch item.id {
         // Shown while on whatever the look, so it can always be turned off.
-        case "pages.dusk": return prefs.look != .light || prefs.darkensPages
-        case "inspector.dark": return prefs.look != .dark
-        case YouTubePiPSkip.key: return prefs.floatStyle == .search
-        case SpotifyRowStyle.key: return prefs.showsSpotifyPlayer && prefs.sidebar && !prefs.sideIcons
+        case "pages.dusk":
+            return prefs.look != .light || prefs.darkensPages
+        case "inspector.dark":
+            return prefs.look != .dark
+        case YouTubePiPSkip.key:
+            return prefs.floatStyle == .search
+        case SpotifyRowStyle.key:
+            return prefs.showsSpotifyPlayer && prefs.sidebar && !prefs.sideIcons
         case "sidebar.roomy", "sidebar.player", "sidebar.spotify", "sidebar.doorsUp", "sidebar.foldButton",
              "sidebar.narrowIcons",
-             "sidebar.arc": return prefs.sidebar && !prefs.sideIcons
-        case "sidebar.narrowIcons.helm": return prefs.sidebar && !prefs.sideIcons && prefs.narrowsToIcons && !prefs
-            .toolbar && prefs.helmDoors > 0
+             "sidebar.arc":
+            return prefs.sidebar && !prefs.sideIcons
+        case "sidebar.narrowIcons.helm":
+            return prefs.sidebar && !prefs.sideIcons && prefs.narrowsToIcons && !prefs
+                .toolbar && prefs.helmDoors > 0
         // Above the page with the address, the doors aren't in the column;
         // one alone never goes down to a row of its own (it would under 116).
-        case "sidebar.evenHelm": return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
-        case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
-        case "pins.corner", "pins.size": return prefs.sidebar && !prefs.sideIcons
-        case "tabs.sleep.selfSaving": return prefs.sleepsTabs
-        case "downloads.twice": return !prefs.asksWhereToSave
-        case "downloads.rememberFolder": return prefs.asksWhereToSave
-        case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
-        case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
-        case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
-        case "sidebar.floating": return prefs.sidebar && !prefs.cards
-        case "window.squareFolded": return prefs.sidebar
-        case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
-        case "address.width": return prefs.addressLine && !prefs.sidebar
-        case "address.place": return prefs.addressLine && prefs.sidebar
-        case "address.floatingOnCommand", "address.floatingOnClick": return prefs.addressLine
-        case "tabs.livePages": return prefs.mirrorsTabs
-        case "tabs.clickKeepsName": return prefs.addressLine && !prefs.iconColumn
+        case "sidebar.evenHelm":
+            return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
+        case "sidebar.roomy.squares":
+            return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
+        case "pins.corner", "pins.size":
+            return prefs.sidebar && !prefs.sideIcons
+        case "tabs.sleep.selfSaving":
+            return prefs.sleepsTabs
+        case "downloads.twice":
+            return !prefs.asksWhereToSave
+        case "downloads.rememberFolder":
+            return prefs.asksWhereToSave
+        case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list":
+            return prefs.sidebar
+        case "extensions.atAddress":
+            return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
+        case "layout.cardsFullScreen":
+            return prefs.sidebar && prefs.cards
+        case "sidebar.floating":
+            return prefs.sidebar && !prefs.cards
+        case "window.squareFolded":
+            return prefs.sidebar
+        case "sidebar.icons.crossMiddle":
+            return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
+        case "address.width":
+            return prefs.addressLine && !prefs.sidebar
+        case "address.place":
+            return prefs.addressLine && prefs.sidebar
+        case "address.floatingOnCommand", "address.floatingOnClick":
+            return prefs.addressLine
+        case "tabs.livePages":
+            return prefs.mirrorsTabs
+        case "tabs.clickKeepsName":
+            return prefs.addressLine && !prefs.iconColumn
         // A click that edits nothing, or edits the name, has no card to leave out.
-        case "tabs.clickRenames": return !prefs.iconColumn
-        case "tabs.liquid": return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
-        case "tabs.liquid.pins": return LiquidTab.available && prefs.liquidTabs && !(prefs.sidebar && prefs.sideIcons)
-        case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
-        case "window.glass.pages": return prefs.glass
+        case "tabs.clickRenames":
+            return !prefs.iconColumn
+        case "tabs.liquid":
+            return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
+        case "tabs.liquid.pins":
+            return LiquidTab.available && prefs.liquidTabs && !(prefs.sidebar && prefs.sideIcons)
+        case "window.glass.style":
+            return prefs.glass && GlassStyle.liquidAvailable
+        case "window.glass.pages":
+            return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
-        case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
+        case "window.glass.clear", "window.glass.grain":
+            return prefs.glass && !prefs.usesSpaces
         case "pins.folders", "pins.slash", "pins.listedTiles",
-             "pins.folderKeepsOpen": return prefs.sidebar && prefs.listsPins
-        case "pins.folderPeek": return prefs.sidebar || prefs.usesTabGroups
-        case "tabs.preview": return prefs.sidebar
-        case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
-        case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
-        case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
+             "pins.folderKeepsOpen":
+            return prefs.sidebar && prefs.listsPins
+        case "pins.folderPeek":
+            return prefs.sidebar || prefs.usesTabGroups
+        case "tabs.preview":
+            return prefs.sidebar
+        case "sidebar.foldIcons", "sidebar.foldStays":
+            return prefs.sidebar && !prefs.sideHides
+        case "sidebar.icons.pills":
+            return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
+        case "bookmarks.side":
+            return prefs.sidebar && prefs.bookmarksBar
         // Icons only: on the bar above the page or in the column alike.
-        case "bookmarks.iconsOnly": return prefs.bookmarksBar
-        case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
+        case "bookmarks.iconsOnly":
+            return prefs.bookmarksBar
+        case "bookmarks.newTabOnly":
+            return prefs.bookmarksBar && !prefs.sideBookmarks
         case "passwords.generate":
             if #available(macOS 15.4, *) {
                 return prefs.applePasswords && prefs.savesToApplePasswords && prefs.fillsPasswords && prefs
                     .savesPasswords
             }
             return false
-        case "passwords.fill.prove": return prefs.fillsPasswords
-        case "passwords.apple.keep": return prefs.applePasswords
+        case "passwords.fill.prove":
+            return prefs.fillsPasswords
+        case "passwords.apple.keep":
+            return prefs.applePasswords
         case "passwords.apple.save":
-            if #available(macOS 15.4, *) { return prefs.applePasswords }
+            if #available(macOS 15.4, *) {
+                return prefs.applePasswords
+            }
             return false
-        case "toolbar.left", "tabs.compact": return !prefs.sidebar
-        case "address.paneToolbars": return prefs.toolbar && prefs.splitView
-        case "address.panelBeside": return prefs.toolbar
-        case "address.panelToolbar": return prefs.toolbar && prefs.panelToolbarBeside
+        case "toolbar.left", "tabs.compact":
+            return !prefs.sidebar
+        case "address.paneToolbars":
+            return prefs.toolbar && prefs.splitView
+        case "address.panelBeside":
+            return prefs.toolbar
+        case "address.panelToolbar":
+            return prefs.toolbar && prefs.panelToolbarBeside
         case "profiles.extensions":
-            if #available(macOS 15.4, *) { return Profiles.shared.several }
+            if #available(macOS 15.4, *) {
+                return Profiles.shared.several
+            }
             return false
-        case "profiles.oneWindow": return Profiles.shared.several
+        case "profiles.oneWindow":
+            return Profiles.shared.several
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading",
              "pins.sameTab",
-             "signins.manage": return prefs.usesSpaces
-        case "spaces.dots", "spaces.plus": return prefs.showsSpaceButtons
-        case "spaces.spreadPages": return prefs.usesSpaces && prefs.spreadDoor
-        case "tabs.frontBeside", "tabs.newAfterCurrent": return prefs.newTabPlace == .next
-        case "newtab.recent", "newtab.arc": return prefs.floatingNewTab
-        case "mail.default": return prefs.webmail != .none
-        case "links.peek.stays", "links.peek.mission": return prefs.peeksLinks || prefs.pinsPeek
-        case "tabs.dropOnto": return prefs.sidebar
-        case "tabs.splitRow": return prefs.sidebar && prefs.splitsOnDrop
-        case "launcher.key", "launcher.inSearch": return prefs.launcher
-        case "pages.capture.copyOnly": return prefs.capturesPages
-        case "icloud.erase": return ICloudSync.shared.on
-        case InWindowFullScreen.key: return InWindowFullScreen.available
+             "signins.manage":
+            return prefs.usesSpaces
+        case "spaces.dots", "spaces.plus":
+            return prefs.showsSpaceButtons
+        case "spaces.spreadPages":
+            return prefs.usesSpaces && prefs.spreadDoor
+        case "tabs.frontBeside", "tabs.newAfterCurrent":
+            return prefs.newTabPlace == .next
+        case "newtab.recent", "newtab.arc":
+            return prefs.floatingNewTab
+        case "mail.default":
+            return prefs.webmail != .none
+        case "links.peek.stays", "links.peek.mission":
+            return prefs.peeksLinks || prefs.pinsPeek
+        case "tabs.dropOnto":
+            return prefs.sidebar
+        case "tabs.splitRow":
+            return prefs.sidebar && prefs.splitsOnDrop
+        case "launcher.key", "launcher.inSearch":
+            return prefs.launcher
+        case "pages.capture.copyOnly":
+            return prefs.capturesPages
+        case "icloud.erase":
+            return ICloudSync.shared.on
+        case InWindowFullScreen.key:
+            return InWindowFullScreen.available
         case "fullscreen.keepsWindow":
             return !prefs.fullScreenInWindow || !InWindowFullScreen.available
-        default: return true
+        default:
+            return true
         }
     }
 
@@ -4773,54 +4859,99 @@ enum SettingsIndex {
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {
-        case "pages.dusk": return "Only while Search isn't set to Light"
-        case "inspector.dark": return "Only while Search isn't set to Dark"
-        case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
-        case YouTubePiPSkip.key: return "Choose Search’s window under Browsing › The floating video"
-        case "toolbar.left", "tabs.compact", "address.width", "window.top": return "Only with the tabs across the top"
-        case "bookmarks.extras": return "Only with the bookmarks bar shown"
-        case "tabs.click": return "Only with titles in the column or tabs across the top"
-        case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc": return "Only with titles in the column"
-        case "sidebar.narrowIcons.helm": return "Only with Narrow to icons on and back, forward or reload beside the tabs"
-        case "sidebar.evenHelm": return "Only with titles in the column and two or more of back, forward and reload in it"
-        case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
-        case "pins.corner", "pins.size": return "Only with titles in the column"
-        case "extensions.atAddress": return "Only with the address in the column"
-        case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
-        case "tabs.livePages": return "Only with Same tabs in every window on"
-        case "address.paneToolbars": return "Only with Split View on and the address bar above the page"
-        case "address.panelBeside": return "Only with the address bar above the page"
-        case "address.panelToolbar": return "Only with A toolbar for the page beside the Side Panel on"
-        case "tabs.liquid": return LiquidTab
-            .available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
-        case "window.glass.style": return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
-        case "window.glass.clear", "window.glass.grain": return "With spaces on, in the space's menu › Colour…"
-        case "sidebar.foldIcons", "sidebar.foldStays": return "Only with the column down a side and not hidden until the edge"
-        case "sidebar.icons.pills": return "Only with ⌘S makes the column icons only on"
-        case "layout.cardsFullScreen": return "Only with the tabs down a side and The page as a card on"
-        case "sidebar.floating": return "Only with the tabs down a side and Edge to edge"
-        case "icloud.erase": return "Only while Sync with iCloud is on"
-        case "tabs.clickKeepsName": return "Only with the address bar always shown, and titles in the column or tabs across the top"
-        case "tabs.clickRenames": return "Only with titles in the column or tabs across the top"
-        case "profiles.extensions": return "Needs macOS 15.4 or later and more than one profile"
-        case "profiles.oneWindow": return "Only with more than one profile"
+        case "pages.dusk":
+            return "Only while Search isn't set to Light"
+        case "inspector.dark":
+            return "Only while Search isn't set to Dark"
+        case "downloads.rememberFolder":
+            return "Turn on Ask where to save each file in General › Downloads"
+        case YouTubePiPSkip.key:
+            return "Choose Search’s window under Browsing › The floating video"
+        case "toolbar.left", "tabs.compact", "address.width", "window.top":
+            return "Only with the tabs across the top"
+        case "bookmarks.extras":
+            return "Only with the bookmarks bar shown"
+        case "tabs.click":
+            return "Only with titles in the column or tabs across the top"
+        case "sidebar.roomy", "sidebar.doorsUp", "sidebar.foldButton", "sidebar.narrowIcons", "sidebar.arc":
+            return "Only with titles in the column"
+        case "sidebar.narrowIcons.helm":
+            return "Only with Narrow to icons on and back, forward or reload beside the tabs"
+        case "sidebar.evenHelm":
+            return "Only with titles in the column and two or more of back, forward and reload in it"
+        case "sidebar.roomy.squares":
+            return "Only with Roomier tabs on and titles in the column"
+        case "pins.corner", "pins.size":
+            return "Only with titles in the column"
+        case "extensions.atAddress":
+            return "Only with the address in the column"
+        case "address.floatingOnCommand", "address.floatingOnClick":
+            return "Only with Always show the address bar on"
+        case "tabs.livePages":
+            return "Only with Same tabs in every window on"
+        case "address.paneToolbars":
+            return "Only with Split View on and the address bar above the page"
+        case "address.panelBeside":
+            return "Only with the address bar above the page"
+        case "address.panelToolbar":
+            return "Only with A toolbar for the page beside the Side Panel on"
+        case "tabs.liquid":
+            return LiquidTab
+                .available ? "Only with titles in the column, or the tabs across the top" : "Liquid Glass needs macOS 26"
+        case "window.glass.style":
+            return GlassStyle.liquidAvailable ? "Only with Glass on" : "Liquid Glass needs macOS 26"
+        case "window.glass.clear", "window.glass.grain":
+            return "With spaces on, in the space's menu › Colour…"
+        case "sidebar.foldIcons", "sidebar.foldStays":
+            return "Only with the column down a side and not hidden until the edge"
+        case "sidebar.icons.pills":
+            return "Only with ⌘S makes the column icons only on"
+        case "layout.cardsFullScreen":
+            return "Only with the tabs down a side and The page as a card on"
+        case "sidebar.floating":
+            return "Only with the tabs down a side and Edge to edge"
+        case "icloud.erase":
+            return "Only while Sync with iCloud is on"
+        case "tabs.clickKeepsName":
+            return "Only with the address bar always shown, and titles in the column or tabs across the top"
+        case "tabs.clickRenames":
+            return "Only with titles in the column or tabs across the top"
+        case "profiles.extensions":
+            return "Needs macOS 15.4 or later and more than one profile"
+        case "profiles.oneWindow":
+            return "Only with more than one profile"
         case "spaces.links", "links.ask", "spaces.buttons", "spaces.spread", "spaces.wrap", "spaces.heading",
              "pins.sameTab",
-             "signins.manage": return "Only with Spaces on"
-        case "spaces.dots", "spaces.plus": return "Only with One button per space on"
-        case "spaces.spreadPages": return "Only with Every space side by side on"
-        case "sidebar.player", "sidebar.spotify", SpotifyRowStyle.key: return "Only with titles in the sidebar"
-        case "tabs.frontBeside", "tabs.newAfterCurrent": return "Only with New tab position on After current"
-        case "newtab.recent", "newtab.arc": return "Only with the new tab in a floating field"
-        case "mail.default": return "Only with a webmail chosen for email links"
-        case "links.peek.stays", "links.peek.mission": return "Only when links or pins open peeks"
-        case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
-        case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
-        case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
-        case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
-        case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return "Only with Pinned rows on"
-        case "fullscreen.keepsWindow": return "Only when Full screen in this window is off"
-        default: return "Only with the tabs down a side"
+             "signins.manage":
+            return "Only with Spaces on"
+        case "spaces.dots", "spaces.plus":
+            return "Only with One button per space on"
+        case "spaces.spreadPages":
+            return "Only with Every space side by side on"
+        case "sidebar.player", "sidebar.spotify", SpotifyRowStyle.key:
+            return "Only with titles in the sidebar"
+        case "tabs.frontBeside", "tabs.newAfterCurrent":
+            return "Only with New tab position on After current"
+        case "newtab.recent", "newtab.arc":
+            return "Only with the new tab in a floating field"
+        case "mail.default":
+            return "Only with a webmail chosen for email links"
+        case "links.peek.stays", "links.peek.mission":
+            return "Only when links or pins open peeks"
+        case "tabs.splitRow":
+            return "Only with Drop a tab onto another to split them on"
+        case "launcher.key", "launcher.inSearch":
+            return "Only with the address field from any app on"
+        case "bookmarks.side":
+            return "Only with the bookmarks bar shown and the tabs down a side"
+        case "pins.folderPeek":
+            return "Only with the tabs down a side or tab groups on"
+        case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen":
+            return "Only with Pinned rows on"
+        case "fullscreen.keepsWindow":
+            return "Only when Full screen in this window is off"
+        default:
+            return "Only with the tabs down a side"
         }
     }
 }
@@ -4833,13 +4964,19 @@ enum SettingsIndex {
 /// column was on.
 enum TabsLayout: String, CaseIterable, Identifiable {
     case top, left, right, icons
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
     var title: String {
         switch self {
-        case .top: return "Top"
-        case .left: return "Left"
-        case .right: return "Right"
-        case .icons: return "Icons only"
+        case .top:
+            return "Top"
+        case .left:
+            return "Left"
+        case .right:
+            return "Right"
+        case .icons:
+            return "Icons only"
         }
     }
 }
@@ -4847,11 +4984,19 @@ enum TabsLayout: String, CaseIterable, Identifiable {
 /// Sleep tabs: Never, or how soon. `tabs.sleep` and `tabs.sleep.pace`.
 enum SleepChoice: String, CaseIterable, Identifiable {
     case never, later, normal, sooner
-    var id: String { rawValue }
-    var title: String { self == .never ? "Never" : pace!.title }
-    var pace: SleepPace? { SleepPace(rawValue: rawValue) }
+    var id: String {
+        rawValue
+    }
+    var title: String {
+        self == .never ? "Never" : pace!.title
+    }
+    var pace: SleepPace? {
+        SleepPace(rawValue: rawValue)
+    }
     var detail: String {
-        guard let pace else { return "Every tab keeps its page, however long you leave it." }
+        guard let pace else {
+            return "Every tab keeps its page, however long you leave it."
+        }
         return pace.detail.replacingOccurrences(of: ".", with: "") + ", a tab rests and wakes when you go back to it."
     }
 }
@@ -4859,12 +5004,17 @@ enum SleepChoice: String, CaseIterable, Identifiable {
 /// Float the video on its own: `float.leave` and `float.away`.
 enum FloatOwn: String, CaseIterable, Identifiable {
     case never, tabs, tabsOrApps
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
     var title: String {
         switch self {
-        case .never: return "Never"
-        case .tabs: return "Switching tabs"
-        case .tabsOrApps: return "Tabs or apps"
+        case .never:
+            return "Never"
+        case .tabs:
+            return "Switching tabs"
+        case .tabsOrApps:
+            return "Tabs or apps"
         }
     }
 }
@@ -4872,12 +5022,17 @@ enum FloatOwn: String, CaseIterable, Identifiable {
 /// Auto-play, as Safari's three. `media.sound` and `media.click`.
 enum AutoplayChoice: String, CaseIterable, Identifiable {
     case all, muted, never
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
     var title: String {
         switch self {
-        case .all: return "Allow All Auto-Play"
-        case .muted: return "Stop Media with Sound"
-        case .never: return "Never Auto-Play"
+        case .all:
+            return "Allow All Auto-Play"
+        case .muted:
+            return "Stop Media with Sound"
+        case .never:
+            return "Never Auto-Play"
         }
     }
 }
@@ -4886,9 +5041,15 @@ enum AutoplayChoice: String, CaseIterable, Identifiable {
 /// `links.peekClick`.
 enum PeekChoice: String, CaseIterable, Identifiable {
     case off, shift, optionShift, optionCommand, middle
-    var id: String { rawValue }
-    var title: String { self == .off ? "Off" : click!.title }
-    var click: PeekClick? { PeekClick(rawValue: rawValue) }
+    var id: String {
+        rawValue
+    }
+    var title: String {
+        self == .off ? "Off" : click!.title
+    }
+    var click: PeekClick? {
+        PeekClick(rawValue: rawValue)
+    }
 }
 
 extension Preferences {
@@ -4912,9 +5073,12 @@ extension Preferences {
     var sleepChoice: SleepChoice {
         get { sleepsTabs ? (SleepChoice(rawValue: sleepPace.rawValue) ?? .normal) : .never }
         set {
-            if let pace = newValue.pace { sleepPace = pace
+            if let pace = newValue.pace {
+                sleepPace = pace
                 sleepsTabs = true
-            } else { sleepsTabs = false }
+            } else {
+                sleepsTabs = false
+            }
         }
     }
 
@@ -4930,7 +5094,8 @@ extension Preferences {
 
     var pinsKeepSite: Bool {
         get { pinsGoHome || pinsPeek }
-        set { pinsGoHome = newValue
+        set {
+            pinsGoHome = newValue
             pinsPeek = newValue
         }
     }
@@ -4947,9 +5112,12 @@ extension Preferences {
     var peekChoice: PeekChoice {
         get { peeksLinks ? (PeekChoice(rawValue: peekClick.rawValue) ?? .shift) : .off }
         set {
-            if let click = newValue.click { peekClick = click
+            if let click = newValue.click {
+                peekClick = click
                 peeksLinks = true
-            } else { peeksLinks = false }
+            } else {
+                peeksLinks = false
+            }
         }
     }
 
@@ -4998,31 +5166,40 @@ extension Preferences {
     @discardableResult
     func setUpLikeArc() -> [String] {
         var changed: [String] = []
-        if tabsLayout != .left { tabsLayout = .left
+        if tabsLayout != .left {
+            tabsLayout = .left
             changed.append("tabs on the left")
         }
-        if !usesSpaces { usesSpaces = true
+        if !usesSpaces {
+            usesSpaces = true
             changed.append("Spaces")
         }
-        if !listsPins { listsPins = true
+        if !listsPins {
+            listsPins = true
             changed.append("pinned rows")
         }
-        if !(pinsGoHome && pinsPeek) { pinsKeepSite = true
+        if !(pinsGoHome && pinsPeek) {
+            pinsKeepSite = true
             changed.append("pins keep their site")
         }
-        if !floatingNewTab { floatingNewTab = true
+        if !floatingNewTab {
+            floatingNewTab = true
             changed.append("the floating new tab")
         }
-        if tabLife == .never { tabLife = .halfDay
+        if tabLife == .never {
+            tabLife = .halfDay
             changed.append("tabs close after 12 hours")
         }
-        if floatOwn == .never { floatOwn = .tabs
+        if floatOwn == .never {
+            floatOwn = .tabs
             changed.append("the video floats on its own")
         }
-        if !swipeBackCloses { swipeBackCloses = true
+        if !swipeBackCloses {
+            swipeBackCloses = true
             changed.append("swipe back closes a link's tab")
         }
-        if !peeksLinks { peekChoice = .shift
+        if !peeksLinks {
+            peekChoice = .shift
             changed.append("Shift-click peeks at a link")
         }
         return changed
@@ -5031,20 +5208,48 @@ extension Preferences {
     /// Only what differs is written back, so a key Set Up never touched
     /// stays as unwritten as it was.
     func restore(_ before: ArcSetup) {
-        if sidePosition != before.side.position { sidePosition = before.side.position }
-        if sideIcons != before.side.icons { sideIcons = before.side.icons }
-        if sidebar != before.side.shown { sidebar = before.side.shown }
-        if usesSpaces != before.spaces { usesSpaces = before.spaces }
-        if listsPins != before.rows { listsPins = before.rows }
-        if pinsGoHome != before.keep.home { pinsGoHome = before.keep.home }
-        if pinsPeek != before.keep.peek { pinsPeek = before.keep.peek }
-        if floatingNewTab != before.floating { floatingNewTab = before.floating }
-        if tabLife != before.life { tabLife = before.life }
-        if floatsOnLeave != before.float.leave { floatsOnLeave = before.float.leave }
-        if floatsAway != before.float.away { floatsAway = before.float.away }
-        if swipeBackCloses != before.swipeCloses { swipeBackCloses = before.swipeCloses }
-        if peekClick != before.peek.click { peekClick = before.peek.click }
-        if peeksLinks != before.peek.on { peeksLinks = before.peek.on }
+        if sidePosition != before.side.position {
+            sidePosition = before.side.position
+        }
+        if sideIcons != before.side.icons {
+            sideIcons = before.side.icons
+        }
+        if sidebar != before.side.shown {
+            sidebar = before.side.shown
+        }
+        if usesSpaces != before.spaces {
+            usesSpaces = before.spaces
+        }
+        if listsPins != before.rows {
+            listsPins = before.rows
+        }
+        if pinsGoHome != before.keep.home {
+            pinsGoHome = before.keep.home
+        }
+        if pinsPeek != before.keep.peek {
+            pinsPeek = before.keep.peek
+        }
+        if floatingNewTab != before.floating {
+            floatingNewTab = before.floating
+        }
+        if tabLife != before.life {
+            tabLife = before.life
+        }
+        if floatsOnLeave != before.float.leave {
+            floatsOnLeave = before.float.leave
+        }
+        if floatsAway != before.float.away {
+            floatsAway = before.float.away
+        }
+        if swipeBackCloses != before.swipeCloses {
+            swipeBackCloses = before.swipeCloses
+        }
+        if peekClick != before.peek.click {
+            peekClick = before.peek.click
+        }
+        if peeksLinks != before.peek.on {
+            peeksLinks = before.peek.on
+        }
     }
 }
 
@@ -5061,19 +5266,25 @@ final class LikeArc: ObservableObject {
     func setUp(_ prefs: Preferences) -> [String] {
         let was = prefs.arcSnapshot
         let changed = prefs.setUpLikeArc()
-        if !changed.isEmpty { before = was }
+        if !changed.isEmpty {
+            before = was
+        }
         return changed
     }
 
     func undo(_ prefs: Preferences) {
-        guard let before else { return }
+        guard let before else {
+            return
+        }
         prefs.restore(before)
         self.before = nil
     }
 
     /// Undo is there while it is still set up like Arc: changed by hand
     /// since, there is nothing to undo.
-    func undoable(_ prefs: Preferences) -> Bool { before != nil && prefs.looksLikeArc }
+    func undoable(_ prefs: Preferences) -> Bool {
+        before != nil && prefs.looksLikeArc
+    }
 
     static func said(_ changed: [String]) -> String {
         changed.isEmpty ? "Already set up like Arc" : "Turned on: " + changed.joined(separator: ", ")
@@ -5143,121 +5354,199 @@ extension SettingsIndex {
     @MainActor static func apply(_ id: String, _ value: Any, to prefs: Preferences) -> Bool {
         switch id {
         case "tabs.layout":
-            guard let layout = (value as? String).flatMap(TabsLayout.init) else { return false }
+            guard let layout = (value as? String).flatMap(TabsLayout.init) else {
+                return false
+            }
             prefs.tabsLayout = layout
         case "tabs.pullRequestStatus":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.showsPullRequestStatus = on
         case "sidebar.icons.pills":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.openedIconPills = on
         case "tabs.sleep":
-            guard let choice = (value as? String).flatMap(SleepChoice.init) else { return false }
+            guard let choice = (value as? String).flatMap(SleepChoice.init) else {
+                return false
+            }
             prefs.sleepChoice = choice
         case YouTubePiPSkip.key:
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.floatYouTubeSkipAd = on
         case "float.own":
-            guard let choice = (value as? String).flatMap(FloatOwn.init) else { return false }
+            guard let choice = (value as? String).flatMap(FloatOwn.init) else {
+                return false
+            }
             prefs.floatOwn = choice
         case "pins.keep":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.pinsKeepSite = on
         case "tabs.privateWindow":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.privateTabsInSeparateWindow = on
         case "tabs.newPrivate":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.newTabsArePrivate = on
         case "tabs.mirror":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.mirrorsTabs = on
         case "tabs.livePages":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.movesLivePages = on
         case "pins.sameTab":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.pinsSameTab = on
         case "pins.folders":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.pinFolders = on
         case "pins.linksNewTab":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.pinLinksOpenTabs = on
         case "keys.singleNavigation":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.singleKeyNavigation = on
         case "keys.backspaceBack":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.backspaceGoesBack = on
         case "keys.tabLinks":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.tabHighlightsLinks = on
         case "keys.escapeStops":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.escapeStopsLoading = on
         case "media.keepKeys":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.keepsMediaKeys = on
         case "motion.snappySpaces":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.snappySpaces = on
         case "swipe.taps":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.swipeTaps = on
         case "sites.scripts":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.userScripts = on
         case "tabs.newEveryTime":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.newTabEveryTime = on
         case "tabs.newAfterCurrent":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.newTabAfterCurrent = on
         case "tabs.groupCommandLinks":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.groupsCommandLinks = on
         case "sidebar.slides":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.slidesColumn = on
         case "downloads.rememberFolder":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.remembersDownloadFolder = on
         case "downloads.icons":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.downloadIcons = on
         case "downloads.speed":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.showsDownloadSpeed = on
         case "tabs.numberStays":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.tabNumberStays = on
         case "field.bookmarksAfter":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.bookmarksAfterHistory = on
         case "sidebar.floating":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.floatingColumn = on
         case "window.lightsFullScreen":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.lightsInFullScreen = on
         case "window.menuBarOver":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.menuBarOverPage = on
         case "profiles.extensions":
-            guard #available(macOS 15.4, *), let on = value as? Bool else { return false }
+            guard #available(macOS 15.4, *), let on = value as? Bool else {
+                return false
+            }
             prefs.profileExtensions = on
         case "profiles.oneWindow":
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.profilesInOneWindow = on
         case "links.peek":
-            guard let choice = (value as? String).flatMap(PeekChoice.init) else { return false }
+            guard let choice = (value as? String).flatMap(PeekChoice.init) else {
+                return false
+            }
             prefs.peekChoice = choice
         case "media.click":
-            guard let choice = (value as? String).flatMap(AutoplayChoice.init) else { return false }
+            guard let choice = (value as? String).flatMap(AutoplayChoice.init) else {
+                return false
+            }
             prefs.autoplay = choice
         case InWindowFullScreen.key:
-            guard let on = value as? Bool else { return false }
+            guard let on = value as? Bool else {
+                return false
+            }
             prefs.fullScreenInWindow = on
         case "arc.setup":
             LikeArc.shared.setUp(prefs)

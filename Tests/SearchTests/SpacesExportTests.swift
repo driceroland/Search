@@ -212,10 +212,14 @@ final class SpacesExportTests: XCTestCase {
         XCTAssertEqual(work.symbol, "briefcase")
         XCTAssertEqual(work.profile, "Default")
         XCTAssertEqual(work.favorites?.map(\.title), ["Mail"])
-        guard case .folder(let projects) = try XCTUnwrap(work.pinned.first) else { return XCTFail("a folder first") }
+        guard case .folder(let projects) = try XCTUnwrap(work.pinned.first) else {
+            return XCTFail("a folder first")
+        }
         XCTAssertEqual(projects.title, "Projects")
         XCTAssertEqual(PinTree.fromArc(work.pinned, into: []).folders.map(\.color), [2, 5])
-        guard case .folder(let inner) = try XCTUnwrap(projects.items.first) else { return XCTFail("its folder first") }
+        guard case .folder(let inner) = try XCTUnwrap(projects.items.first) else {
+            return XCTFail("its folder first")
+        }
         XCTAssertEqual(inner.items, [.item(.init(title: "Deep row", url: URL(string: "https://example.com/deep")!))])
         XCTAssertEqual(
             work.pinned.last,

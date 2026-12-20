@@ -10,7 +10,9 @@ private final class LentPage: WKWebView {
         willSet { willChangeValue(forKey: "fullscreenState") }
         didSet { didChangeValue(forKey: "fullscreenState") }
     }
-    override var fullscreenState: WKWebView.FullscreenState { lent }
+    override var fullscreenState: WKWebView.FullscreenState {
+        lent
+    }
 }
 
 /// Found by its name, as WebKit's own is (see StageView.isPlaceholder).
@@ -19,7 +21,9 @@ private final class FakeFullScreenPlaceholderView: NSView {}
 /// In front or not, without taking the keys from whatever is really in front.
 private final class TestWindow: NSWindow {
     var key = true
-    override var isKeyWindow: Bool { key }
+    override var isKeyWindow: Bool {
+        key
+    }
 }
 
 @MainActor

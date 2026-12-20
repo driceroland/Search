@@ -27,18 +27,24 @@ enum ImportFile {
     nonisolated static func sweepScratch() {
         let files = FileManager.default
         let temp = files.temporaryDirectory
-        guard let names = try? files.contentsOfDirectory(atPath: temp.path) else { return }
+        guard let names = try? files.contentsOfDirectory(atPath: temp.path) else {
+            return
+        }
         for name in names where name.hasPrefix("office-import-") {
             let parts = name.dropFirst("office-import-".count).split(separator: "-", maxSplits: 1)
             let folder = temp.appendingPathComponent(name, isDirectory: true)
             if let pid = parts.first.flatMap({ Int32($0) }), parts.count == 2 {
                 // Still running — this Search, or another beside it: its own.
                 // (Not ours to signal still means it is there.)
-                if pid == getpid() || kill(pid, 0) == 0 || errno == EPERM { continue }
+                if pid == getpid() || kill(pid, 0) == 0 || errno == EPERM {
+                    continue
+                }
             } else {
                 let made = (try? files.attributesOfItem(atPath: folder.path)[.modificationDate] as? Date) ??
                     .distantPast
-                guard Date().timeIntervalSince(made) > 86_400 else { continue }
+                guard Date().timeIntervalSince(made) > 86_400 else {
+                    continue
+                }
             }
             try? files.removeItem(at: folder)
         }
@@ -85,7 +91,9 @@ enum ImportFile {
         }
 
         func checkCancellation() throws {
-            if isCancelled { throw CancellationError() }
+            if isCancelled {
+                throw CancellationError()
+            }
         }
 
         /// Reports at most about ten updates a second across all messages.
@@ -126,7 +134,9 @@ enum ImportFile {
             }
             lock.unlock()
 
-            if shouldEmit { progressCallback(normalized) }
+            if shouldEmit {
+                progressCallback(normalized)
+            }
         }
 
         private func progressCallback(_ value: Progress) {
@@ -146,7 +156,9 @@ enum ImportFile {
         /// Bookmarks left out for not being web addresses.
         var droppedBookmarks = 0
 
-        var isEmpty: Bool { bookmarks.isEmpty && places.isEmpty && passwords.isEmpty }
+        var isEmpty: Bool {
+            bookmarks.isEmpty && places.isEmpty && passwords.isEmpty
+        }
         fileprivate var safariHistory = false
     }
 
@@ -155,7 +167,9 @@ enum ImportFile {
 
         @discardableResult
         func advance(_ amount: Int = 1) -> Int {
-            guard amount > 0 else { return value }
+            guard amount > 0 else {
+                return value
+            }
             let (sum, overflow) = value.addingReportingOverflow(amount)
             value = overflow ? Int.max : sum
             return value
@@ -184,7 +198,9 @@ enum ImportFile {
             try take(url, relativeTo: nil, into: &found, control: control, counter: counter)
         }
 
-        if isZIP { found.fromSafari = found.safariHistory }
+        if isZIP {
+            found.fromSafari = found.safariHistory
+        }
         control.reportFinal(Progress(message: "\(url.lastPathComponent): Files read", completed: counter.value))
         try control.checkCancellation()
         return found
@@ -201,11 +217,12 @@ enum ImportFile {
     ) throws {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .isHiddenKey]
         let root = folder.standardizedFileURL
-        guard
-            let rootValues = try? root.resourceValues(forKeys: keys),
-            rootValues.isDirectory == true,
-            rootValues.isSymbolicLink != true
-        else { return }
+        guard let rootValues = try? root.resourceValues(forKeys: keys),
+              rootValues.isDirectory == true,
+              rootValues.isSymbolicLink != true
+        else {
+            return
+        }
 
         control.report(Progress(message: "\(root.lastPathComponent): Scanning folders", completed: counter.value))
         var files: [URL] = []
@@ -217,11 +234,14 @@ enum ImportFile {
         try control.checkCancellation()
         for item in rootItems {
             try control.checkCancellation()
-            guard let values = try? item.resourceValues(forKeys: keys) else { continue }
-            guard
-                values.isHidden != true,
-                values.isSymbolicLink != true,
-                item.lastPathComponent.hasPrefix(".") == false else { continue }
+            guard let values = try? item.resourceValues(forKeys: keys) else {
+                continue
+            }
+            guard values.isHidden != true,
+                  values.isSymbolicLink != true,
+                  item.lastPathComponent.hasPrefix(".") == false else {
+                continue
+            }
             if values.isDirectory == true {
                 let children = (try? FileManager.default.contentsOfDirectory(
                     at: item,
@@ -231,19 +251,22 @@ enum ImportFile {
                 try control.checkCancellation()
                 for child in children {
                     try control.checkCancellation()
-                    guard
-                        let childValues = try? child.resourceValues(forKeys: keys),
-                        childValues.isHidden != true,
-                        childValues.isSymbolicLink != true,
-                        child.lastPathComponent.hasPrefix(".") == false,
-                        childValues.isRegularFile == true,
-                        isImportFile(child)
-                    else { continue }
+                    guard let childValues = try? child.resourceValues(forKeys: keys),
+                          childValues.isHidden != true,
+                          childValues.isSymbolicLink != true,
+                          child.lastPathComponent.hasPrefix(".") == false,
+                          childValues.isRegularFile == true,
+                          isImportFile(child)
+                    else {
+                        continue
+                    }
                     files.append(child)
                 }
                 continue
             }
-            if values.isRegularFile == true, isImportFile(item) { files.append(item) }
+            if values.isRegularFile == true, isImportFile(item) {
+                files.append(item)
+            }
         }
 
         files.sort { lhs, rhs in lhs.path.utf8.lexicographicallyPrecedes(rhs.path.utf8) }
@@ -264,7 +287,9 @@ enum ImportFile {
     private static func relativePath(of file: URL, under root: URL) -> String? {
         let base = root.path.hasSuffix("/") ? root.path : root.path + "/"
         let path = file.standardizedFileURL.path
-        guard path.hasPrefix(base) else { return nil }
+        guard path.hasPrefix(base) else {
+            return nil
+        }
         return String(path.dropFirst(base.count))
     }
 
@@ -273,7 +298,9 @@ enum ImportFile {
     }
 
     private static func label(for file: URL, relativeTo root: URL?) -> String {
-        guard let root, let relative = relativePath(of: file, under: root) else { return file.lastPathComponent }
+        guard let root, let relative = relativePath(of: file, under: root) else {
+            return file.lastPathComponent
+        }
         return relative
     }
 
@@ -300,7 +327,9 @@ enum ImportFile {
                 control.report(Progress(message: "\(label): Reading CSV", completed: completed, total: total))
             }
             try control.checkCancellation()
-            if let text = String(data: data, encoding: .utf8) { found.passwords.append(text) }
+            if let text = String(data: data, encoding: .utf8) {
+                found.passwords.append(text)
+            }
         case "json":
             if let places = try history(in: file, control: control, counter: counter, label: label) {
                 found.safariHistory = true
@@ -329,11 +358,12 @@ enum ImportFile {
             control.report(Progress(message: "\(label): Reading history", completed: completed, total: total))
         }
         try control.checkCancellation()
-        guard
-            let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            (top["metadata"] as? [String: Any])?["data_type"] as? String == "history",
-            let entries = top["history"] as? [[String: Any]]
-        else { return nil }
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (top["metadata"] as? [String: Any])?["data_type"] as? String == "history",
+              let entries = top["history"] as? [[String: Any]]
+        else {
+            return nil
+        }
         try control.checkCancellation()
 
         var places: [Chromium.Place] = []
@@ -341,13 +371,11 @@ enum ImportFile {
         control.report(Progress(message: "\(label): Parsing history", completed: 0, total: entries.count))
         for (index, entry) in entries.enumerated() {
             try control.checkCancellation()
-            if
-                entry["destination_url"] == nil,
-                entry["latest_visit_was_load_failure"] as? Bool != true,
-                let text = entry["url"] as? String,
-                let url = URL(string: text),
-                url.scheme == "http" || url.scheme == "https"
-            {
+            if entry["destination_url"] == nil,
+               entry["latest_visit_was_load_failure"] as? Bool != true,
+               let text = entry["url"] as? String,
+               let url = URL(string: text),
+               url.scheme == "http" || url.scheme == "https" {
                 let stamp = (entry["time_usec"] as? NSNumber)?.doubleValue ?? 0
                 let last = stamp > 0 ? Date(timeIntervalSince1970: stamp / 1_000_000) : Date()
                 let count = (entry["visits_count"] as? NSNumber)?.intValue ?? 1
@@ -383,7 +411,9 @@ enum ImportFile {
         let chunkSize = 64 * 1024
         while true {
             try control.checkCancellation()
-            guard let chunk = try handle.read(upToCount: chunkSize), !chunk.isEmpty else { break }
+            guard let chunk = try handle.read(upToCount: chunkSize), !chunk.isEmpty else {
+                break
+            }
             data.append(chunk)
             completed += chunk.count
             didRead(completed, total)
@@ -399,7 +429,9 @@ enum ImportFile {
         let folder = ImportFile.scratchFolder()
         var keepFolder = false
         defer {
-            if !keepFolder { try? FileManager.default.removeItem(at: folder) }
+            if !keepFolder {
+                try? FileManager.default.removeItem(at: folder)
+            }
         }
 
         try control.checkCancellation()
@@ -426,7 +458,9 @@ enum ImportFile {
             terminate(process)
             throw error
         }
-        guard process.terminationStatus == 0 else { return nil }
+        guard process.terminationStatus == 0 else {
+            return nil
+        }
         keepFolder = true
         control.report(Progress(message: "\(zip.lastPathComponent): ZIP extracted", completed: counter.value))
         return folder
@@ -442,7 +476,9 @@ enum ImportFile {
         while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline {
             Thread.sleep(forTimeInterval: 0.01)
         }
-        if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
+        if process.isRunning {
+            _ = kill(process.processIdentifier, SIGKILL)
+        }
         process.waitUntilExit()
     }
 }

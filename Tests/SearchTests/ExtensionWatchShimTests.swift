@@ -46,7 +46,9 @@ final class ExtensionWatchShimTests: XCTestCase {
     }
 
     private func drain(_ js: JSContext) {
-        for _ in 0..<40 { js.evaluateScript("void 0") }
+        for _ in 0..<40 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertNil(js.exception?.toString())
     }
 

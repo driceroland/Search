@@ -34,18 +34,24 @@ import SwiftUI
 @MainActor
 enum OneWindow {
     /// Turned on, with more than one profile to put in it.
-    static var on: Bool { Shared.prefs.profilesInOneWindow && Profiles.shared.several }
+    static var on: Bool {
+        Shared.prefs.profilesInOneWindow && Profiles.shared.several
+    }
 
     /// The other windows of its merged window.
     static func siblings(of browser: Browser) -> [Browser] {
-        guard let id = browser.mergeID else { return [] }
+        guard let id = browser.mergeID else {
+            return []
+        }
         return Browsers.all.filter { $0 !== browser && $0.mergeID == id && !$0.isPopup }
     }
 
     /// The one of its merged window that isn't tucked: on screen, or closed
     /// and kept. Nil for a window of its own.
     static func head(of browser: Browser) -> Browser? {
-        guard browser.mergeID != nil else { return nil }
+        guard browser.mergeID != nil else {
+            return nil
+        }
         return ([browser] + siblings(of: browser)).first { !$0.tucked }
     }
 
@@ -54,11 +60,15 @@ enum OneWindow {
     static func tidy() {
         var seen = Set<UUID>()
         for browser in Browsers.all {
-            guard let id = browser.mergeID, seen.insert(id).inserted else { continue }
+            guard let id = browser.mergeID, seen.insert(id).inserted else {
+                continue
+            }
             let group = [browser] + siblings(of: browser)
             if group.count == 1 {
                 browser.mergeID = nil
-                if browser.tucked { untuck(browser) }
+                if browser.tucked {
+                    untuck(browser)
+                }
                 continue
             }
             if !group.contains(where: { !$0.tucked }), let first = group.first {
@@ -70,12 +80,16 @@ enum OneWindow {
     /// Back on screen as a window of its own, where it was.
     static func untuck(_ browser: Browser) {
         browser.tucked = false
-        guard let window = browser.window else { return }
+        guard let window = browser.window else {
+            return
+        }
         // Out at its own size and layout, not the full-screen ones a fit gave it.
         unfit(window)
         browser.fullScreen = window.styleMask.contains(.fullScreen)
         window.isExcludedFromWindowsMenu = false
-        if !(Store.testing && NSApp.isHidden) { onActiveSpace(window, after: nil) { window.orderFront(nil) } }
+        if !(Store.testing && NSApp.isHidden) {
+            onActiveSpace(window, after: nil) { window.orderFront(nil) }
+        }
     }
 
     /// Each window `fit` changed, by the frame it had of its own before:
@@ -91,14 +105,17 @@ enum OneWindow {
     /// Never ordered in, never one in full screen; its top left stays
     /// where it was.
     static func fit(_ window: NSWindow, to onScreen: NSWindow) {
-        guard
-            window !== onScreen,
-            !window.styleMask.contains(.fullScreen),
-            let size = onScreen.contentView?.frame.size,
-            let content = window.contentView?.frame.size,
-            content != size else { return }
+        guard window !== onScreen,
+              !window.styleMask.contains(.fullScreen),
+              let size = onScreen.contentView?.frame.size,
+              let content = window.contentView?.frame.size,
+              content != size else {
+            return
+        }
         let id = ObjectIdentifier(window)
-        if ownFrames[id] == nil { ownFrames[id] = window.frame }
+        if ownFrames[id] == nil {
+            ownFrames[id] = window.frame
+        }
         var frame = window.frame
         frame.origin.y += frame.height
         frame.size.width += size.width - content.width
@@ -110,9 +127,13 @@ enum OneWindow {
     /// Every tucked window of `browser`'s merged window at its size, while
     /// it is on screen in full screen: once there, and as it changes size.
     static func fitTucked(around browser: Browser) {
-        guard !browser.tucked, let window = browser.window, window.styleMask.contains(.fullScreen) else { return }
+        guard !browser.tucked, let window = browser.window, window.styleMask.contains(.fullScreen) else {
+            return
+        }
         for sibling in siblings(of: browser) where sibling.tucked {
-            guard let tucked = sibling.window, !tucked.styleMask.contains(.fullScreen) else { continue }
+            guard let tucked = sibling.window, !tucked.styleMask.contains(.fullScreen) else {
+                continue
+            }
             fit(tucked, to: window)
             // Its layout the full-screen one it will come into.
             sibling.fullScreen = true
@@ -123,7 +144,9 @@ enum OneWindow {
     /// back at its own frame, as it was before any fit.
     static func unfitTucked(around browser: Browser) {
         for sibling in siblings(of: browser) where sibling.tucked {
-            guard let window = sibling.window else { continue }
+            guard let window = sibling.window else {
+                continue
+            }
             unfit(window)
             sibling.fullScreen = window.styleMask.contains(.fullScreen)
         }
@@ -131,7 +154,9 @@ enum OneWindow {
 
     /// `window` back at the frame it had before `fit`, if fit changed it.
     static func unfit(_ window: NSWindow) {
-        guard let frame = ownFrames.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        guard let frame = ownFrames.removeValue(forKey: ObjectIdentifier(window)) else {
+            return
+        }
         window.setFrame(frame, display: false)
     }
 
@@ -157,13 +182,17 @@ enum OneWindow {
     /// elsewhere), nothing is moved.
     static func onActiveSpace(_ window: NSWindow, after old: NSWindow?, show: () -> Void) {
         let kept = window.collectionBehavior
-        guard old?.isOnActiveSpace ?? true else { return show() }
+        guard old?.isOnActiveSpace ?? true else {
+            return show()
+        }
         let joining = joiningActiveSpace(kept)
         window.collectionBehavior = joining
         show()
         // Put back once macOS has placed it, unless something else changed it since.
         DispatchQueue.main.async {
-            if window.collectionBehavior == joining { window.collectionBehavior = kept }
+            if window.collectionBehavior == joining {
+                window.collectionBehavior = kept
+            }
         }
     }
 
@@ -203,11 +232,19 @@ enum OneWindow {
         guard let old, old.styleMask.contains(.fullScreen) else {
             return place(window, over: old, full: false, leaving: leaving)
         }
-        if let rehost { return rehost() }
+        if let rehost {
+            return rehost()
+        }
         FullScreenTurn.after(old, entering: false) {
             // Switched back meanwhile: it stays, out of full screen.
-            guard leaving() else { return }
-            if coming() { place(window, over: old, full: true, leaving: leaving) } else { old.orderOut(nil) }
+            guard leaving() else {
+                return
+            }
+            if coming() {
+                place(window, over: old, full: true, leaving: leaving)
+            } else {
+                old.orderOut(nil)
+            }
         }
         old.toggleFullScreen(nil)
     }
@@ -221,15 +258,23 @@ enum OneWindow {
         dropOwnFrame(window)
         let isFull = window.styleMask.contains(.fullScreen)
         let target = old.flatMap { !isFull && !full ? $0.frame : nil }
-        if let old, !isFull { window.setFrame(old.frame, display: false) }
+        if let old, !isFull {
+            window.setFrame(old.frame, display: false)
+        }
         // Held there as it comes in (FrameHold, idea 1704).
-        if let target { FrameHold.hold(window, at: target) }
+        if let target {
+            FrameHold.hold(window, at: target)
+        }
         // On the desktop `old` is on, not the one `window` was last on.
         onActiveSpace(window, after: old) {
-            if let old, old.isVisible { window.order(.above, relativeTo: old.windowNumber) }
+            if let old, old.isVisible {
+                window.order(.above, relativeTo: old.windowNumber)
+            }
             window.makeKeyAndOrderFront(nil)
         }
-        if let target, window.frame != target { window.setFrame(target, display: true) }
+        if let target, window.frame != target {
+            window.setFrame(target, display: true)
+        }
         guard full != isFull else {
             // Straight over it, then it steps out from under: no gap between.
             old?.orderOut(nil)
@@ -239,8 +284,12 @@ enum OneWindow {
         // steps out once it is done.
         let frame = old?.frame
         FullScreenTurn.after(window, entering: full) {
-            if !full, let frame { window.setFrame(frame, display: true) }
-            if leaving() { old?.orderOut(nil) }
+            if !full, let frame {
+                window.setFrame(frame, display: true)
+            }
+            if leaving() {
+                old?.orderOut(nil)
+            }
         }
         window.toggleFullScreen(nil)
     }
@@ -272,9 +321,13 @@ extension Browsers {
             next.quietArrival = (id, Date())
             next.enter(id)
         }
-        if let step { SpaceSwipe.ready(next, step: step) }
+        if let step {
+            SpaceSwipe.ready(next, step: step)
+        }
         bring(next, over: current)
-        if step != nil { SpaceSwipe.arrive(next) }
+        if step != nil {
+            SpaceSwipe.arrive(next)
+        }
         return next
     }
 
@@ -298,7 +351,9 @@ extension Browsers {
         let group = current.mergeID ?? UUID()
         current.mergeID = group
         current.window?.animationBehavior = .none
-        if let there = OneWindow.siblings(of: current).first(where: { $0.profileID == profile }) { return there }
+        if let there = OneWindow.siblings(of: current).first(where: { $0.profileID == profile }) {
+            return there
+        }
         if let alone = all.last(where: { other in
             other.profileID == profile && (other.isOpen || other.tucked) && other.regularWindow && other.mergeID == nil
                 && other.window?.styleMask.contains(.fullScreen) != true
@@ -318,7 +373,9 @@ extension Browsers {
     /// or not, the column folded or not; `current` goes out of sight, kept
     /// as it is.
     static func bring(_ next: Browser, over current: Browser) {
-        guard next !== current else { return }
+        guard next !== current else {
+            return
+        }
         next.tucked = false
         current.tucked = true
         next.shut = false
@@ -342,7 +399,9 @@ extension Browsers {
         // Out of full screen, in at its own window's layout: never a
         // full-screen one kept from while it was tucked (no room left for
         // the title bar). A trade lays it out for full screen (rehost).
-        if !trade { next.fullScreen = window.styleMask.contains(.fullScreen) }
+        if !trade {
+            next.fullScreen = window.styleMask.contains(.fullScreen)
+        }
         let (onScreen, behind) = trade ? (old, window) : (window, old)
         window.animationBehavior = .none
         onScreen?.isExcludedFromWindowsMenu = false
@@ -406,7 +465,9 @@ private final class FullScreenTurn {
     }
 
     private func done() {
-        if let token { NotificationCenter.default.removeObserver(token) }
+        if let token {
+            NotificationCenter.default.removeObserver(token)
+        }
         token = nil
         let run = then
         then = nil
@@ -417,30 +478,39 @@ private final class FullScreenTurn {
 
 extension Browser {
     /// Profiles in one window, in a window it applies to.
-    var merges: Bool { OneWindow.on && regularWindow }
+    var merges: Bool {
+        OneWindow.on && regularWindow
+    }
 
     /// Every space this window can go to, in order: its profile's, and with
     /// profiles in one window every profile's, profile by profile.
     var everySpace: [Space] {
-        guard merges else { return spaces }
+        guard merges else {
+            return spaces
+        }
         return Profiles.shared.list.flatMap { $0.id == profileID ? spaces : Spaces.read(profile: $0.id) }
     }
 
     /// With profiles in one window, the profile before this window's (-1) or
     /// after it (1), in the order of the list; nil at either end.
     func profileBeyond(_ step: Int) -> UUID? {
-        guard merges else { return nil }
+        guard merges else {
+            return nil
+        }
         let list = Profiles.shared.list
-        guard
-            let at = list.firstIndex(where: { $0.id == profileID }),
-            list.indices.contains(at + step) else { return nil }
+        guard let at = list.firstIndex(where: { $0.id == profileID }),
+              list.indices.contains(at + step) else {
+            return nil
+        }
         return list[at + step].id
     }
 
     /// Past this window's first space, the profile before's last; past its
     /// last, the next profile's first.
     func spaceBeyond(_ step: Int) -> UUID? {
-        guard let profile = profileBeyond(step) else { return nil }
+        guard let profile = profileBeyond(step) else {
+            return nil
+        }
         let theirs = Spaces.read(profile: profile)
         return step > 0 ? theirs.first?.id : theirs.last?.id
     }
@@ -477,16 +547,19 @@ enum FrameHold {
             queue: nil
         ) { [weak window] _ in
             MainActor.assumeIsolated {
-                guard let window else { return }
+                guard let window else {
+                    return
+                }
                 restore(window)
             }
         }
         held[key] = (frame, until, watch)
         DispatchQueue.main.asyncAfter(deadline: .now() + span) { [weak window] in
-            guard
-                let window,
-                let kept = held[ObjectIdentifier(window)],
-                kept.until <= ProcessInfo.processInfo.systemUptime + 0.01 else { return }
+            guard let window,
+                  let kept = held[ObjectIdentifier(window)],
+                  kept.until <= ProcessInfo.processInfo.systemUptime + 0.01 else {
+                return
+            }
             restore(window)
             release(ObjectIdentifier(window))
         }
@@ -496,21 +569,28 @@ enum FrameHold {
     /// change is the person's own (a pull on an edge, full screen).
     static func restore(_ window: NSWindow) {
         let key = ObjectIdentifier(window)
-        guard let kept = held[key] else { return }
-        guard
-            ProcessInfo.processInfo.systemUptime <= kept.until,
-            !window.inLiveResize,
-            !window.styleMask.contains(.fullScreen)
+        guard let kept = held[key] else {
+            return
+        }
+        guard ProcessInfo.processInfo.systemUptime <= kept.until,
+              !window.inLiveResize,
+              !window.styleMask.contains(.fullScreen)
         else {
             release(key)
             return
         }
-        if window.frame != kept.frame { window.setFrame(kept.frame, display: true) }
+        if window.frame != kept.frame {
+            window.setFrame(kept.frame, display: true)
+        }
     }
 
-    static func isHeld(_ window: NSWindow) -> Bool { held[ObjectIdentifier(window)] != nil }
+    static func isHeld(_ window: NSWindow) -> Bool {
+        held[ObjectIdentifier(window)] != nil
+    }
 
     private static func release(_ key: ObjectIdentifier) {
-        if let watch = held.removeValue(forKey: key)?.watch { NotificationCenter.default.removeObserver(watch) }
+        if let watch = held.removeValue(forKey: key)?.watch {
+            NotificationCenter.default.removeObserver(watch)
+        }
     }
 }

@@ -31,7 +31,9 @@ final class PinSplitTests: XCTestCase {
         // Pins are kept for the space in every window (Pins.swift): put
         // down, or the next test's window would hold them too.
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restorePreferences?()
@@ -299,9 +301,13 @@ final class PinSplitTests: XCTestCase {
         prefs.listsPins = false
         prefs.sharesPins = false
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank != true { browser.newTab() }
+            if browser.tabs.last?.isBlank != true {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://\(word).example/")!, title: word)
-            if let last = browser.tabs.last { made.append(last) }
+            if let last = browser.tabs.last {
+                made.append(last)
+            }
         }
         return browser
     }

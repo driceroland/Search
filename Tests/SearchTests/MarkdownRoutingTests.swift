@@ -23,7 +23,9 @@ final class MarkdownRoutingTests: XCTestCase {
 
     private func finishOpening(_ tab: Tab) async throws {
         let deadline = Date().addingTimeInterval(5)
-        while tab.loading && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while tab.loading && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertFalse(tab.loading)
     }
 
@@ -66,7 +68,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let tab = browser.open(server.url(path + "?revision=2#café"), foreground: true)
@@ -110,7 +113,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -139,11 +143,15 @@ final class MarkdownRoutingTests: XCTestCase {
         try await waitForPage("Index")
         try await followLink()
         let deadline = Date().addingTimeInterval(5)
-        while tab.markdown == nil && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while tab.markdown == nil && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         let draft = try XCTUnwrap(tab.markdown)
         XCTAssertNil(tab.built)
         XCTAssertEqual(tab.stepURL(back: true)?.lastPathComponent, "index.html")
-        guard tab.canGoBack else { return XCTFail("Opening the document lost Back to Index") }
+        guard tab.canGoBack else {
+            return XCTFail("Opening the document lost Back to Index")
+        }
 
         draft.text += " unsaved"
         defer { draft.discardChanges() }
@@ -208,7 +216,8 @@ final class MarkdownRoutingTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).markdown")
@@ -255,7 +264,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
@@ -276,7 +286,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -296,7 +307,9 @@ final class MarkdownRoutingTests: XCTestCase {
 
         XCTAssertTrue(browser.take([NSItemProvider(object: first as NSURL)]))
         let deadline = Date().addingTimeInterval(5)
-        while browser.active === delivered && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while browser.active === delivered && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         let dropped = try XCTUnwrap(browser.active)
         XCTAssertFalse(dropped === delivered)
         try await finishOpening(dropped)
@@ -313,7 +326,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let wasEnabled = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = wasEnabled
+        defer {
+            browser.prefs.localMarkdown = wasEnabled
             browser.closeAll()
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -345,7 +359,8 @@ final class MarkdownRoutingTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let original = browser.prefs.localMarkdown
         browser.prefs.localMarkdown = true
-        defer { browser.prefs.localMarkdown = original
+        defer {
+            browser.prefs.localMarkdown = original
             browser.closeAll()
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).md")
@@ -358,7 +373,9 @@ final class MarkdownRoutingTests: XCTestCase {
         try FileManager.default.removeItem(at: file)
         tab.close()
         let deadline = Date().addingTimeInterval(2)
-        while browser.active === tab && Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while browser.active === tab && Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertTrue(browser.active?.markdown === doc)
         XCTAssertTrue(doc.isDirty)
         XCTAssertEqual(doc.text, "only in memory")

@@ -38,11 +38,12 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// (macOS 27.2).
     static func attach(_ configuration: WKWebViewConfiguration, for context: WKWebExtensionContext) {
         let manifest = context.webExtension.manifest
-        guard
-            let pages = sandboxPages(manifest),
-            !pages.isEmpty,
-            configuration.urlSchemeHandler(forURLScheme: scheme) == nil
-        else { return }
+        guard let pages = sandboxPages(manifest),
+              !pages.isEmpty,
+              configuration.urlSchemeHandler(forURLScheme: scheme) == nil
+        else {
+            return
+        }
         let id = context.uniqueIdentifier
         configuration.setURLSchemeHandler(
             ExtensionSandbox(
@@ -59,10 +60,8 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
         // schemes, and then this isn't needed. Private, so only where WebKit
         // has it, and only where mode 1 reads the extension's own pages'
         // policy as mode 2 would (mayLeaveEvalToFrames).
-        if
-            mayLeaveEvalToFrames(manifest),
-            configuration.responds(to: NSSelectorFromString("_setContentSecurityPolicyModeForExtension:"))
-        {
+        if mayLeaveEvalToFrames(manifest),
+           configuration.responds(to: NSSelectorFromString("_setContentSecurityPolicyModeForExtension:")) {
             configuration.setValue(1, forKey: "contentSecurityPolicyModeForExtension")
         }
     }
@@ -73,12 +72,22 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// split by commas. WebKit's default policy qualifies. (On macOS 15.4's
     /// WebKit, mode 2 also drops 'wasm-unsafe-eval', which Chrome allows.)
     nonisolated static func mayLeaveEvalToFrames(_ manifest: [String: Any]) -> Bool {
-        guard (manifest["manifest_version"] as? Int) == 3 else { return false }
-        guard let given = manifest["content_security_policy"] else { return true }
+        guard (manifest["manifest_version"] as? Int) == 3 else {
+            return false
+        }
+        guard let given = manifest["content_security_policy"] else {
+            return true
+        }
         // One string, as Manifest V2 wrote it, is one WebKit may read either way.
-        guard let policies = given as? [String: Any] else { return false }
-        guard let pagesPolicy = policies["extension_pages"] else { return true }
-        guard let text = pagesPolicy as? String, !text.contains(",") else { return false }
+        guard let policies = given as? [String: Any] else {
+            return false
+        }
+        guard let pagesPolicy = policies["extension_pages"] else {
+            return true
+        }
+        guard let text = pagesPolicy as? String, !text.contains(",") else {
+            return false
+        }
         let scripts: Set = [
             "script-src",
             "script-src-elem",
@@ -90,14 +99,18 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
         let allowed: Set = ["'self'", "'wasm-unsafe-eval'", "'none'"]
         return text.split(separator: ";").allSatisfy { directive in
             let words = directive.split(whereSeparator: \.isWhitespace).map { $0.lowercased() }
-            guard let name = words.first, scripts.contains(name) else { return true }
+            guard let name = words.first, scripts.contains(name) else {
+                return true
+            }
             return words.dropFirst().allSatisfy(allowed.contains)
         }
     }
 
     /// The manifest's sandbox pages, as paths inside the package.
     nonisolated static func sandboxPages(_ manifest: [String: Any]) -> Set<String>? {
-        guard let pages = (manifest["sandbox"] as? [String: Any])?["pages"] as? [String] else { return nil }
+        guard let pages = (manifest["sandbox"] as? [String: Any])?["pages"] as? [String] else {
+            return nil
+        }
         return Set(pages.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/")) }.filter { !$0.isEmpty })
     }
 
@@ -138,21 +151,24 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
     /// known, so a website one of its pages frames can load the package's
     /// files from here (not read them: no CORS); never another extension's.
     func serve(_ url: URL, for document: URL?) -> (HTTPURLResponse, Data)? {
-        guard
-            url.scheme == Self.scheme,
-            url.host() == id,
-            let document,
-            document.scheme == Extensions.scheme,
-            document.host() == id,
-            let file = ExtensionShims.inside(url.path(percentEncoded: false), of: folder),
-            var body = try? Data(contentsOf: file)
-        else { return nil }
+        guard url.scheme == Self.scheme,
+              url.host() == id,
+              let document,
+              document.scheme == Extensions.scheme,
+              document.host() == id,
+              let file = ExtensionShims.inside(url.path(percentEncoded: false), of: folder),
+              var body = try? Data(contentsOf: file)
+        else {
+            return nil
+        }
         let script = ["js", "mjs"].contains(file.pathExtension.lowercased())
         let type = script ? "text/javascript; charset=utf-8" : UTType(filenameExtension: file.pathExtension)?
             .preferredMIMEType ?? "application/octet-stream"
         if type == "text/html" {
             guard pages.contains(String(file.path.dropFirst(folder.standardizedFileURL.path.count + 1)))
-            else { return nil }
+            else {
+                return nil
+            }
             // A sandbox page has no extension APIs for Search's shim to fill in.
             if let html = String(data: body, encoding: .utf8) {
                 body = Data(Self.widened(
@@ -167,7 +183,9 @@ final class ExtensionSandbox: NSObject, WKURLSchemeHandler {
             "X-Content-Type-Options": "nosniff",
         ]
         guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)
-        else { return nil }
+        else {
+            return nil
+        }
         return (response, body)
     }
 }

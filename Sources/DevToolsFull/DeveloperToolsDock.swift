@@ -14,19 +14,30 @@ enum DeveloperPanel: String, CaseIterable, Identifiable {
     case lighthouse = "Lighthouse"
     case recorder = "Recorder"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var icon: String {
         switch self {
-        case .elements: "chevron.left.forwardslash.chevron.right"
-        case .console: "apple.terminal"
-        case .network: "point.3.connected.trianglepath.dotted"
-        case .sources: "doc.text"
-        case .storage: "externaldrive"
-        case .performance: "waveform.path"
-        case .memory: "memorychip"
-        case .lighthouse: "gauge.with.needle"
-        case .recorder: "record.circle"
+        case .elements:
+            "chevron.left.forwardslash.chevron.right"
+        case .console:
+            "apple.terminal"
+        case .network:
+            "point.3.connected.trianglepath.dotted"
+        case .sources:
+            "doc.text"
+        case .storage:
+            "externaldrive"
+        case .performance:
+            "waveform.path"
+        case .memory:
+            "memorychip"
+        case .lighthouse:
+            "gauge.with.needle"
+        case .recorder:
+            "record.circle"
         }
     }
 }
@@ -59,11 +70,15 @@ final class DeveloperExtensionPanelState: ObservableObject {
     private var changingSelection = false
 
     func start(in web: WKWebView, host: SearchDevToolsHost) {
-        guard !host.isPrivate(web), let host = host as? SearchDevToolsExtensionHost else { return }
+        guard !host.isPrivate(web), let host = host as? SearchDevToolsExtensionHost else {
+            return
+        }
         self.web = web
         self.host = host
         host.startExtensionPanels(in: web) { [weak self, weak web] in
-            guard let self, let web, self.web === web else { return }
+            guard let self, let web, self.web === web else {
+                return
+            }
             self.refresh()
         }
         refresh()
@@ -74,17 +89,31 @@ final class DeveloperExtensionPanelState: ObservableObject {
         let host = self.host
         self.web = nil
         self.host = nil
-        if !items.isEmpty { items = [] }
-        if selection != nil { selection = nil }
-        if let web { host?.stopExtensionPanels(in: web) }
+        if !items.isEmpty {
+            items = []
+        }
+        if selection != nil {
+            selection = nil
+        }
+        if let web {
+            host?.stopExtensionPanels(in: web)
+        }
     }
 
-    func item(_ id: String) -> Item? { items.first { $0.id == id } }
+    func item(_ id: String) -> Item? {
+        items.first { $0.id == id }
+    }
 
     func select(_ id: String?) {
-        guard let host, let web, !changingSelection else { return }
-        if let id, item(id) == nil { return }
-        guard id != selection?.id else { return }
+        guard let host, let web, !changingSelection else {
+            return
+        }
+        if let id, item(id) == nil {
+            return
+        }
+        guard id != selection?.id else {
+            return
+        }
         changingSelection = true
         defer { changingSelection = false }
         let view = host.showExtensionPanel(id, in: web)
@@ -97,12 +126,18 @@ final class DeveloperExtensionPanelState: ObservableObject {
     }
 
     private func refresh() {
-        guard let host, let web else { return }
+        guard let host, let web else {
+            return
+        }
         items = host.extensionPanels(in: web).compactMap { row in
-            guard let id = row["id"], let title = row["title"] else { return nil }
+            guard let id = row["id"], let title = row["title"] else {
+                return nil
+            }
             return Item(id: id, title: title, icon: host.extensionPanelIcon(id, in: web))
         }
-        guard !changingSelection else { return }
+        guard !changingSelection else {
+            return
+        }
         if let selected = host.selectedExtensionPanel(in: web), item(selected) != nil {
             select(selected)
         } else if selection != nil {
@@ -116,15 +151,25 @@ enum DeveloperDockPosition: String, CaseIterable, Identifiable {
     /// first, then left, bottom and right.
     case window, left, bottom, right
 
-    var id: Self { self }
-    var vertical: Bool { self == .bottom }
-    var title: String { self == .window ? "Undock into separate window" : "Dock to " + rawValue }
+    var id: Self {
+        self
+    }
+    var vertical: Bool {
+        self == .bottom
+    }
+    var title: String {
+        self == .window ? "Undock into separate window" : "Dock to " + rawValue
+    }
     var icon: String {
         switch self {
-        case .window: "macwindow.on.rectangle"
-        case .left: "rectangle.lefthalf.inset.filled"
-        case .bottom: "rectangle.bottomhalf.inset.filled"
-        case .right: "rectangle.righthalf.inset.filled"
+        case .window:
+            "macwindow.on.rectangle"
+        case .left:
+            "rectangle.lefthalf.inset.filled"
+        case .bottom:
+            "rectangle.bottomhalf.inset.filled"
+        case .right:
+            "rectangle.righthalf.inset.filled"
         }
     }
 }
@@ -137,8 +182,7 @@ final class DeveloperTools: ObservableObject {
     private static let dockKey = "developerTools.dock"
     @Published private(set) var session: DeveloperToolsSession?
     @Published var dockPosition = DevDefaults.store.string(forKey: dockKey)
-        .flatMap(DeveloperDockPosition.init) ?? .bottom
-    {
+        .flatMap(DeveloperDockPosition.init) ?? .bottom {
         didSet {
             DevDefaults.store.set(dockPosition.rawValue, forKey: Self.dockKey)
             FullPlugin.current?.host?.invalidate()
@@ -176,13 +220,17 @@ final class DeveloperTools: ObservableObject {
         }
         let session = session!
         session.select(panel)
-        if let point { session.inspect(at: point) }
+        if let point {
+            session.inspect(at: point)
+        }
         FullPlugin.current?.host?.invalidate()
         return session
     }
 
     func close(ifCurrent inspected: DeveloperToolsSession) {
-        if session === inspected { close() }
+        if session === inspected {
+            close()
+        }
     }
 
     @discardableResult
@@ -202,12 +250,17 @@ final class DeveloperTools: ObservableObject {
         return closing
     }
 
-    func isOpen(on web: WKWebView) -> Bool { session?.web === web }
+    func isOpen(on web: WKWebView) -> Bool {
+        session?.web === web
+    }
 
     /// ⌃⇧⌘D: the next side, bottom, right, left.
     func toggleDockSide() {
-        dockPosition = switch dockPosition { case .bottom: .right
-        case .right: .left
-        default: .bottom }
+        dockPosition = switch dockPosition { case .bottom:
+            .right
+        case .right:
+            .left
+        default:
+            .bottom }
     }
 }

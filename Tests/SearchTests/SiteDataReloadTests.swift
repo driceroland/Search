@@ -150,7 +150,11 @@ final class SiteDataReloadTests: XCTestCase {
 
     private final class Navigation: NSObject, WKNavigationDelegate {
         let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done() }
+        init(_ done: @escaping () -> Void) {
+            self.done = done
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            done()
+        }
     }
 }

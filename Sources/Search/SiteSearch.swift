@@ -10,7 +10,9 @@ import Foundation
 // as before, whether this is on or off.
 
 struct SearchSite: Codable, Identifiable, Equatable {
-    var id: String { host }
+    var id: String {
+        host
+    }
     let name: String
     /// The site, without its www.
     let host: String
@@ -19,7 +21,9 @@ struct SearchSite: Codable, Identifiable, Equatable {
     /// Other beginnings that name it: "yt" for YouTube, "so" for Stack Overflow.
     var aliases: [String] = []
 
-    func url(for words: String) -> URL? { Engine.url(for: words, template: template) }
+    func url(for words: String) -> URL? {
+        Engine.url(for: words, template: template)
+    }
 }
 
 @MainActor
@@ -30,7 +34,9 @@ enum SiteSearch {
     ///
     /// Made once: the field reads the list for every row on every key, and
     /// each making asked the system for the languages and region again.
-    static var builtIn: [SearchSite] { made }
+    static var builtIn: [SearchSite] {
+        made
+    }
     private static let made: [SearchSite] = {
         [
             SearchSite(name: "Google", host: "google.com", template: "https://www.google.com/search?q=%s"),
@@ -95,20 +101,34 @@ enum SiteSearch {
     /// Amazon's own shop for the Mac's region.
     private static var amazon: String {
         switch Locale.current.region?.identifier {
-        case "FR": "amazon.fr"
-        case "DE", "AT": "amazon.de"
-        case "GB", "IE": "amazon.co.uk"
-        case "IT": "amazon.it"
-        case "ES": "amazon.es"
-        case "NL": "amazon.nl"
-        case "BE": "amazon.com.be"
-        case "JP": "amazon.co.jp"
-        case "CA": "amazon.ca"
-        case "AU": "amazon.com.au"
-        case "IN": "amazon.in"
-        case "BR": "amazon.com.br"
-        case "MX": "amazon.com.mx"
-        default: "amazon.com"
+        case "FR":
+            "amazon.fr"
+        case "DE", "AT":
+            "amazon.de"
+        case "GB", "IE":
+            "amazon.co.uk"
+        case "IT":
+            "amazon.it"
+        case "ES":
+            "amazon.es"
+        case "NL":
+            "amazon.nl"
+        case "BE":
+            "amazon.com.be"
+        case "JP":
+            "amazon.co.jp"
+        case "CA":
+            "amazon.ca"
+        case "AU":
+            "amazon.com.au"
+        case "IN":
+            "amazon.in"
+        case "BR":
+            "amazon.com.br"
+        case "MX":
+            "amazon.com.mx"
+        default:
+            "amazon.com"
         }
     }
 
@@ -136,10 +156,14 @@ enum SiteSearch {
         visits: ([SearchSite]) -> [String: Int] = { _ in [:] }
     ) -> SearchSite? {
         let word = typed.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard word.count >= 2, !word.contains("/") else { return nil }
+        guard word.count >= 2, !word.contains("/") else {
+            return nil
+        }
         let spaced = word.contains(" ")
         func names(_ site: SearchSite) -> [String] {
-            if spaced { return site.name.contains(" ") ? [site.name.lowercased()] : [] }
+            if spaced {
+                return site.name.contains(" ") ? [site.name.lowercased()] : []
+            }
             let host = site.host.hasPrefix("www.") ? String(site.host.dropFirst(4)) : site.host
             return [site.name.lowercased().replacingOccurrences(of: " ", with: ""), host] + site.aliases
         }
@@ -151,7 +175,9 @@ enum SiteSearch {
         var found: [Found] = []
         for site in builtIn {
             let fits = names(site).filter { $0.hasPrefix(word) }
-            guard let length = fits.map(\.count).min() else { continue }
+            guard let length = fits.map(\.count).min() else {
+                continue
+            }
             found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
         }
         for keyword in keywords where Keyword.accepts(keyword.template) {
@@ -166,7 +192,9 @@ enum SiteSearch {
                 aliases: [key]
             )
             let fits = names(site).filter { $0.hasPrefix(word) }
-            guard let length = fits.map(\.count).min() else { continue }
+            guard let length = fits.map(\.count).min() else {
+                continue
+            }
             found.append(Found(site: site, length: length, whole: fits.contains(word), builtIn: true))
         }
         if learnedToo, !spaced {
@@ -182,27 +210,37 @@ enum SiteSearch {
                 ))
             }
         }
-        guard found.count > 1 else { return found.first?.site }
+        guard found.count > 1 else {
+            return found.first?.site
+        }
         let whole = found.filter(\.whole)
         let pool = whole.isEmpty ? found : whole
-        guard pool.count > 1 else { return pool.first?.site }
+        guard pool.count > 1 else {
+            return pool.first?.site
+        }
         // History is read only when it has something to decide.
         let seen = visits(pool.map(\.site))
-        func count(_ one: Found) -> Int { seen[one.site.host] ?? 0 }
+        func count(_ one: Found) -> Int {
+            seen[one.site.host] ?? 0
+        }
         let ranked = pool.sorted { a, b in
-            if a.builtIn != b.builtIn { return a.builtIn }
-            if a.length != b.length { return a.length < b.length }
+            if a.builtIn != b.builtIn {
+                return a.builtIn
+            }
+            if a.length != b.length {
+                return a.length < b.length
+            }
             return count(a) > count(b)
         }
-        guard let first = ranked.first else { return nil }
+        guard let first = ranked.first else {
+            return nil
+        }
         // Ten visits at least, and three times the other's: a habit, not a
         // page seen once. Never over a site the words name whole.
-        if
-            whole.isEmpty,
-            let busiest = ranked.max(by: { count($0) < count($1) }),
-            count(busiest) >= 10,
-            count(busiest) >= 3 * count(first)
-        {
+        if whole.isEmpty,
+           let busiest = ranked.max(by: { count($0) < count($1) }),
+           count(busiest) >= 10,
+           count(busiest) >= 3 * count(first) {
             return busiest.site
         }
         return first.site
@@ -213,11 +251,12 @@ enum SiteSearch {
     /// The words a search page of this site was asked, read back out of its
     /// address, or nil when the address isn't one of the site's searches.
     static func words(in url: URL, searchedOn site: SearchSite) -> String? {
-        guard
-            let words = Shape(site.template)?.words(in: url)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !words.isEmpty,
-            words.count <= 200,
-            !words.contains(where: \.isNewline) else { return nil }
+        guard let words = Shape(site.template)?.words(in: url)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !words.isEmpty,
+              words.count <= 200,
+              !words.contains(where: \.isNewline) else {
+            return nil
+        }
         return words
     }
 
@@ -228,19 +267,26 @@ enum SiteSearch {
     /// suggestions of its own (Reddit, GitHub) still has what you searched
     /// it for.
     static func pastSearches(on site: SearchSite, in traces: [History.Trace], most: Int = 50) -> [String] {
-        guard let shape = Shape(site.template) else { return [] }
+        guard let shape = Shape(site.template) else {
+            return []
+        }
         var seen: Set<String> = []
         var out: [String] = []
         for trace in traces {
-            guard let words = shape.words(in: trace.url) else { continue }
+            guard let words = shape.words(in: trace.url) else {
+                continue
+            }
             let clean = words.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard
-                !clean.isEmpty,
-                clean.count <= 200,
-                !clean.contains(where: \.isNewline),
-                seen.insert(clean.lowercased()).inserted else { continue }
+            guard !clean.isEmpty,
+                  clean.count <= 200,
+                  !clean.contains(where: \.isNewline),
+                  seen.insert(clean.lowercased()).inserted else {
+                continue
+            }
             out.append(clean)
-            if out.count == most { break }
+            if out.count == most {
+                break
+            }
         }
         return out
     }
@@ -254,9 +300,10 @@ enum SiteSearch {
         let item: String?
 
         init?(_ template: String) {
-            guard
-                let parts = URLComponents(string: template.replacingOccurrences(of: "%s", with: "SEARCHWORDS")),
-                let host = parts.host?.lowercased() else { return nil }
+            guard let parts = URLComponents(string: template.replacingOccurrences(of: "%s", with: "SEARCHWORDS")),
+                  let host = parts.host?.lowercased() else {
+                return nil
+            }
             self.host = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             self.port = Self.nonstandardPort(in: parts)
             if let item = parts.queryItems?.first(where: { $0.value == "SEARCHWORDS" }) {
@@ -271,43 +318,59 @@ enum SiteSearch {
         }
 
         func words(in url: URL) -> String? {
-            guard
-                let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                var host = parts.host?.lowercased() else { return nil }
-            if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
-            guard host == self.host, Self.nonstandardPort(in: parts) == port else { return nil }
+            guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  var host = parts.host?.lowercased() else {
+                return nil
+            }
+            if host.hasPrefix("www.") {
+                host = String(host.dropFirst(4))
+            }
+            guard host == self.host, Self.nonstandardPort(in: parts) == port else {
+                return nil
+            }
             if let item {
-                guard parts.path == path || parts.path == path + "/" || path == parts.path + "/" else { return nil }
+                guard parts.path == path || parts.path == path + "/" || path == parts.path + "/" else {
+                    return nil
+                }
                 // A form's own submit writes spaces as +.
                 return parts.percentEncodedQueryItems?.first(where: { $0.name == item })?.value?
                     .replacingOccurrences(of: "+", with: " ").removingPercentEncoding
             }
-            guard parts.percentEncodedPath.hasPrefix(path) else { return nil }
+            guard parts.percentEncodedPath.hasPrefix(path) else {
+                return nil
+            }
             let rest = String(parts.percentEncodedPath.dropFirst(path.count))
-            guard !rest.isEmpty, !rest.contains("/") else { return nil }
+            guard !rest.isEmpty, !rest.contains("/") else {
+                return nil
+            }
             return rest.removingPercentEncoding
         }
 
         /// An explicit default port is the same as leaving it off.
         private static func nonstandardPort(in parts: URLComponents) -> Int? {
             let scheme = parts.scheme?.lowercased()
-            guard
-                let port = parts.port,
-                !(scheme == "http" && port == 80),
-                !(scheme == "https" && port == 443) else { return nil }
+            guard let port = parts.port,
+                  !(scheme == "http" && port == 80),
+                  !(scheme == "https" && port == 443) else {
+                return nil
+            }
             return port
         }
     }
 
     // MARK: - learned from sites you visit (OpenSearch)
 
-    private static var file: URL { Store.file("search-sites.json") }
+    private static var file: URL {
+        Store.file("search-sites.json")
+    }
     private static var loaded: [SearchSite]?
     /// Never more than this many: the oldest go first.
     static let most = 40
 
     static var learned: [SearchSite] {
-        if let loaded { return loaded }
+        if let loaded {
+            return loaded
+        }
         let read = (try? Data(contentsOf: file))
             .flatMap { try? JSONDecoder().decode([SearchSite].self, from: $0) } ?? []
         // Named by their address, whatever an earlier build wrote.
@@ -332,13 +395,14 @@ enum SiteSearch {
     /// Nothing is ever fetched for a site not visited, in the background or
     /// from a private tab (see Browser, where this is called).
     static func learn(from page: URL, description: URL) {
-        guard
-            page.scheme == "https",
-            description.scheme == "https",
-            let host = siteHost(page.absoluteString),
-            sameSite(description.absoluteString, host),
-            !builtIn.contains(where: { Vault.registrable(bare($0.host)) == Vault.registrable(host) }),
-            !learned.contains(where: { $0.host == host }) else { return }
+        guard page.scheme == "https",
+              description.scheme == "https",
+              let host = siteHost(page.absoluteString),
+              sameSite(description.absoluteString, host),
+              !builtIn.contains(where: { Vault.registrable(bare($0.host)) == Vault.registrable(host) }),
+              !learned.contains(where: { $0.host == host }) else {
+            return
+        }
         var request = URLRequest(url: description, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpShouldHandleCookies = false
         // Redirected only within the site: nothing is read from one not visited.
@@ -352,11 +416,12 @@ enum SiteSearch {
         )
         session.dataTask(with: request) { data, response, _ in
             defer { session.finishTasksAndInvalidate() }
-            guard
-                let data,
-                data.count <= 64 * 1024,
-                (response as? HTTPURLResponse)?.statusCode == 200,
-                let found = OpenSearch.parse(data) else { return }
+            guard let data,
+                  data.count <= 64 * 1024,
+                  (response as? HTTPURLResponse)?.statusCode == 200,
+                  let found = OpenSearch.parse(data) else {
+                return
+            }
             let template = found.template
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -370,12 +435,15 @@ enum SiteSearch {
     /// choose for itself, so the row and the chip say where the words go.
     /// (Its description's own name is left unread for that reason.)
     static func adopt(host: String, template: String) {
-        guard
-            Keyword.accepts(template),
-            sameSite(template, host),
-            !learned.contains(where: { $0.host == host }) else { return }
+        guard Keyword.accepts(template),
+              sameSite(template, host),
+              !learned.contains(where: { $0.host == host }) else {
+            return
+        }
         var list = learned + [SearchSite(name: host, host: host, template: template)]
-        if list.count > most { list.removeFirst(list.count - most) }
+        if list.count > most {
+            list.removeFirst(list.count - most)
+        }
         loaded = list
         let snapshot = list
         Disk.write(file) { try? JSONEncoder().encode(snapshot) }
@@ -394,12 +462,13 @@ enum SiteSearch {
 
     /// An address's host, without its www — a template's with its %s filled.
     private static func siteHost(_ address: String) -> String? {
-        guard
-            let url = URL(string: address.replacingOccurrences(of: "%s", with: "x")),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = url.host()?.lowercased(),
-            !host.isEmpty else { return nil }
+        guard let url = URL(string: address.replacingOccurrences(of: "%s", with: "x")),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host()?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
@@ -407,7 +476,9 @@ enum SiteSearch {
     /// domain, as the public suffix list has it, so foo.github.io can't name
     /// github.io — and so the words go where the page said they would.
     static func sameSite(_ address: String, _ host: String) -> Bool {
-        guard let other = siteHost(address) else { return false }
+        guard let other = siteHost(address) else {
+            return false
+        }
         let mine = bare(host)
         return other == mine || Vault.registrable(other) == Vault.registrable(mine)
     }
@@ -423,12 +494,16 @@ enum OpenSearch {
         let parser = XMLParser(data: data)
         parser.delegate = reader
         parser.shouldResolveExternalEntities = false
-        guard parser.parse(), var template = reader.template else { return nil }
+        guard parser.parse(), var template = reader.template else {
+            return nil
+        }
         template = template.replacingOccurrences(of: "{searchTerms}", with: "%s")
         // Optional parameters, {name?}, go; any other left means a value
         // this can't supply.
         template = template.replacingOccurrences(of: #"\{[^{}]*\?\}"#, with: "", options: .regularExpression)
-        guard !template.contains("{"), template.components(separatedBy: "%s").count == 2 else { return nil }
+        guard !template.contains("{"), template.components(separatedBy: "%s").count == 2 else {
+            return nil
+        }
         return (reader.name, template)
     }
 
@@ -445,25 +520,29 @@ enum OpenSearch {
             attributes: [String: String] = [:]
         ) {
             let local = element.split(separator: ":").last.map(String.init) ?? element
-            if local == "ShortName" { inName = true }
-            if
-                local == "Url",
-                template == nil,
-                (attributes["type"] ?? "").lowercased() == "text/html",
-                (attributes["method"] ?? "get").lowercased() == "get",
-                let found = attributes["template"]
-            {
+            if local == "ShortName" {
+                inName = true
+            }
+            if local == "Url",
+               template == nil,
+               (attributes["type"] ?? "").lowercased() == "text/html",
+               (attributes["method"] ?? "get").lowercased() == "get",
+               let found = attributes["template"] {
                 template = found
             }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if inName { name += string }
+            if inName {
+                name += string
+            }
         }
 
         func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
             let local = element.split(separator: ":").last.map(String.init) ?? element
-            if local == "ShortName" { inName = false }
+            if local == "ShortName" {
+                inName = false
+            }
         }
     }
 }
@@ -471,7 +550,9 @@ enum OpenSearch {
 /// A description's fetch, redirected only within the site it was asked of.
 private final class SameSiteRedirects: NSObject, URLSessionTaskDelegate {
     let host: String
-    init(host: String) { self.host = host }
+    init(host: String) {
+        self.host = host
+    }
 
     func urlSession(
         _ session: URLSession,

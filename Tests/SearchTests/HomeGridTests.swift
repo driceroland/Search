@@ -13,7 +13,9 @@ final class HomeGridTests: XCTestCase {
     }
 
     private func site(_ title: String)
-        -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
+        -> Bookmark {
+        .site(title, URL(string: "https://\(title.lowercased()).example/")!)
+    }
 
     func testHomeStopsAfterEnoughAcceptedSites() {
         let list = Bookmarks(file: "home-grid-limit.json")
@@ -79,13 +81,16 @@ final class HomeGridTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
-        defer { browser.bookmarks.adopt(saved)
+        defer {
+            browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
         let was = browser.prefs.homeGrid
         defer { browser.prefs.homeGrid = was }
         browser.prefs.homeGrid = true
-        func size() -> CGSize { NSHostingView(rootView: HomeGrid(browser: browser)).fittingSize }
+        func size() -> CGSize {
+            NSHostingView(rootView: HomeGrid(browser: browser)).fittingSize
+        }
 
         browser.bookmarks.adopt([])
         XCTAssertEqual(size().height, 0, "nothing without a Home folder")
@@ -106,7 +111,8 @@ final class HomeGridTests: XCTestCase {
         _ = NSApplication.shared
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
-        defer { browser.bookmarks.adopt(saved)
+        defer {
+            browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
         let was = browser.prefs.homeGrid

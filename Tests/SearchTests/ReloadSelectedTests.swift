@@ -17,12 +17,15 @@ final class ReloadSelectedTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
         let saved = browser.prefs.usesTabGroups
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.usesTabGroups = saved
         }
         browser.prefs.usesTabGroups = false
         for number in 1...4 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

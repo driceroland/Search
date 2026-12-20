@@ -93,7 +93,9 @@ struct SpotifySource {
         permission: { pid, ask in await SpotifyBridge.shared.permission(pid: pid, ask: ask) },
         query: { await SpotifyBridge.shared.query() },
         send: { command in
-            guard SpotifyBridge.running != nil else { return }
+            guard SpotifyBridge.running != nil else {
+                return
+            }
             SpotifyBridge.shared.send(command)
         },
         activate: { SpotifyBridge.running?.activate(options: []) }
@@ -136,11 +138,16 @@ final class SpotifyBridge: @unchecked Sendable {
                 let status = AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, ask)
                 let reply: SpotifyPermissionReply
                 switch status {
-                case noErr: reply = .allowed
-                case OSStatus(errAEEventNotPermitted): reply = .denied
-                case OSStatus(errAEEventWouldRequireUserConsent): reply = .undetermined
-                case OSStatus(procNotFound): reply = .notRunning
-                default: reply = .failed
+                case noErr:
+                    reply = .allowed
+                case OSStatus(errAEEventNotPermitted):
+                    reply = .denied
+                case OSStatus(errAEEventWouldRequireUserConsent):
+                    reply = .undetermined
+                case OSStatus(procNotFound):
+                    reply = .notRunning
+                default:
+                    reply = .failed
                 }
                 continuation.resume(returning: reply)
             }
@@ -189,15 +196,20 @@ final class SpotifyBridge: @unchecked Sendable {
 
     private static func reply(for error: Int) -> SpotifyReply {
         switch error {
-        case errAEEventNotPermitted: return .denied
-        case procNotFound: return .notRunning
-        default: return .failed
+        case errAEEventNotPermitted:
+            return .denied
+        case procNotFound:
+            return .notRunning
+        default:
+            return .failed
         }
     }
 
     /// Returns the script's text, or its AppleScript error number.
     private static func run(_ source: String) -> (String?, Int?) {
-        guard let script = NSAppleScript(source: source) else { return (nil, nil) }
+        guard let script = NSAppleScript(source: source) else {
+            return (nil, nil)
+        }
         var info: NSDictionary?
         let result = script.executeAndReturnError(&info)
         if let info {
@@ -279,21 +291,30 @@ final class SpotifyPlayer: ObservableObject {
     }
 
     /// The row's title: song and artist, as last heard.
-    var label: String { track?.label ?? "Spotify" }
+    var label: String {
+        track?.label ?? "Spotify"
+    }
 
     /// Whether the row itself has something to show: playing, or paused
     /// from the row and not closed, and this song not closed.
     var showsRow: Bool {
-        guard let track, track != hiddenTrack else { return false }
+        guard let track, track != hiddenTrack else {
+            return false
+        }
         switch state {
-        case .playing: return true
-        case .paused: return pausedByUs
-        case .notRunning, .stopped: return false
+        case .playing:
+            return true
+        case .paused:
+            return pausedByUs
+        case .notRunning, .stopped:
+            return false
         }
     }
 
     /// Whether it was paused from this row, so the button is a play.
-    var pausedFromHere: Bool { state == .paused && pausedByUs }
+    var pausedFromHere: Bool {
+        state == .paused && pausedByUs
+    }
 
     /// Whether this window's sidebar shows the row: the setting on, and the
     /// same room the tabs' rows have (titles down a side, not icons only).
@@ -301,15 +322,21 @@ final class SpotifyPlayer: ObservableObject {
         prefs.showsSpotifyPlayer && prefs.showsPlayer && prefs.sidebar && !prefs.iconColumn && !prefs.iconsOpened
     }
 
-    func shows(in prefs: Preferences) -> Bool { Self.hasRoom(in: prefs) && showsRow }
+    func shows(in prefs: Preferences) -> Bool {
+        Self.hasRoom(in: prefs) && showsRow
+    }
 
     /// The setting turned on or off. Off, the timer stops and the row goes;
     /// on, it starts at once, asking macOS for permission if not asked yet.
     func setEnabled(_ on: Bool) {
-        guard on != enabled else { return }
+        guard on != enabled else {
+            return
+        }
         enabled = on
         if on {
-            if source.polls { start() }
+            if source.polls {
+                start()
+            }
         } else {
             task?.cancel()
             task = nil
@@ -320,12 +347,20 @@ final class SpotifyPlayer: ObservableObject {
     }
 
     private func start() {
-        guard task == nil else { return }
+        guard task == nil else {
+            return
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                if Task.isCancelled { break }
-                do { try await Task.sleep(for: Self.interval) } catch { break }
+                if Task.isCancelled {
+                    break
+                }
+                do {
+                    try await Task.sleep(for: Self.interval)
+                } catch {
+                    break
+                }
             }
         }
     }
@@ -335,7 +370,9 @@ final class SpotifyPlayer: ObservableObject {
     /// the tests directly.
     func refresh() async {
         guard let pid = source.running() else {
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                return
+            }
             apply(.notRunning)
             return
         }
@@ -343,34 +380,50 @@ final class SpotifyPlayer: ObservableObject {
             // Checked without asking again, in case it was allowed in
             // System Settings › Privacy & Security › Automation since.
             let status = await source.permission(pid, false)
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                return
+            }
             switch status {
-            case .allowed: setPermission(.allowed)
-            case .notRunning: apply(.notRunning)
+            case .allowed:
+                setPermission(.allowed)
+            case .notRunning:
+                apply(.notRunning)
                 return
-            case .undetermined: setPermission(.unknown)
+            case .undetermined:
+                setPermission(.unknown)
                 return
-            case .denied, .failed: return
+            case .denied, .failed:
+                return
             }
         }
         if permission == .unknown {
             let status = await source.permission(pid, true)
-            if Task.isCancelled { return }
+            if Task.isCancelled {
+                return
+            }
             switch status {
-            case .allowed: setPermission(.allowed)
-            case .denied: setPermission(.denied)
+            case .allowed:
+                setPermission(.allowed)
+            case .denied:
+                setPermission(.denied)
                 apply(.denied)
                 return
-            case .notRunning: apply(.notRunning)
+            case .notRunning:
+                apply(.notRunning)
                 return
-            case .undetermined, .failed: return
+            case .undetermined, .failed:
+                return
             }
         }
-        guard permission == .allowed else { return }
+        guard permission == .allowed else {
+            return
+        }
         look &+= 1
         let token = look
         let reply = await source.query()
-        if Task.isCancelled || token != look { return }
+        if Task.isCancelled || token != look {
+            return
+        }
         apply(reply)
     }
 
@@ -385,25 +438,45 @@ final class SpotifyPlayer: ObservableObject {
             // A slow or busy Spotify keeps what the row last showed.
             break
         case .paused:
-            if state != .paused { state = .paused }
+            if state != .paused {
+                state = .paused
+            }
         case .playing(let now):
-            if let hidden = hiddenTrack, hidden != now { hiddenTrack = nil }
-            if pausedByUs { pausedByUs = false }
-            if track != now { track = now }
-            if state != .playing { state = .playing }
+            if let hidden = hiddenTrack, hidden != now {
+                hiddenTrack = nil
+            }
+            if pausedByUs {
+                pausedByUs = false
+            }
+            if track != now {
+                track = now
+            }
+            if state != .playing {
+                state = .playing
+            }
         }
     }
 
     private func reset() {
         look &+= 1
-        if state != .notRunning { state = .notRunning }
-        if track != nil { track = nil }
-        if pausedByUs { pausedByUs = false }
-        if hiddenTrack != nil { hiddenTrack = nil }
+        if state != .notRunning {
+            state = .notRunning
+        }
+        if track != nil {
+            track = nil
+        }
+        if pausedByUs {
+            pausedByUs = false
+        }
+        if hiddenTrack != nil {
+            hiddenTrack = nil
+        }
     }
 
     private func setPermission(_ value: Permission) {
-        if permission != value { permission = value }
+        if permission != value {
+            permission = value
+        }
     }
 
     /// Sends a command and, when polling, looks again sooner than the next
@@ -412,18 +485,24 @@ final class SpotifyPlayer: ObservableObject {
     private func send(_ command: SpotifyCommand) {
         look &+= 1
         source.send(command)
-        guard source.polls else { return }
+        guard source.polls else {
+            return
+        }
         nudge?.cancel()
         nudge = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await self?.refresh()
         }
     }
 
     /// The row's pause: Spotify paused, the row kept with its play.
     func pauseFromRow() {
-        guard state == .playing, track != nil else { return }
+        guard state == .playing, track != nil else {
+            return
+        }
         send(.pause)
         pausedByUs = true
         state = .paused
@@ -432,22 +511,30 @@ final class SpotifyPlayer: ObservableObject {
     /// The row's play: Spotify asked to play again, the row playing until
     /// the next look says otherwise.
     func playFromRow() {
-        guard pausedFromHere else { return }
+        guard pausedFromHere else {
+            return
+        }
         send(.play)
         pausedByUs = false
-        if track != nil { state = .playing }
+        if track != nil {
+            state = .playing
+        }
     }
 
     /// The row's previous track. Works while paused from the row too, as
     /// Spotify's own player buttons do; the next look tells what it plays.
     func previousFromRow() {
-        guard state == .playing || pausedFromHere else { return }
+        guard state == .playing || pausedFromHere else {
+            return
+        }
         send(.previous)
     }
 
     /// The row's next track, as above.
     func nextFromRow() {
-        guard state == .playing || pausedFromHere else { return }
+        guard state == .playing || pausedFromHere else {
+            return
+        }
         send(.next)
     }
 
@@ -455,7 +542,9 @@ final class SpotifyPlayer: ObservableObject {
     /// starts; while paused from the row, hidden until Spotify plays again.
     /// Closing never pauses or stops the music itself.
     func close() {
-        guard showsRow else { return }
+        guard showsRow else {
+            return
+        }
         if state == .playing, let track {
             hiddenTrack = track
         } else {
@@ -489,33 +578,49 @@ struct SpotifyRow: View {
 
     private static let icon: NSImage? = {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID)
-        else { return nil }
+        else {
+            return nil
+        }
         return NSWorkspace.shared.icon(forFile: url.path)
     }()
 
     /// The row's height, which the column's foot leaves room for.
     static func height(prefs: Preferences) -> CGFloat {
         switch prefs.spotifyRowStyle {
-        case .thin: return prefs.sideRow
-        case .artwork: return prefs.roomyTabs ? 50 : 44
+        case .thin:
+            return prefs.sideRow
+        case .artwork:
+            return prefs.roomyTabs ? 50 : 44
         }
     }
 
     /// The cover's side: 4 points inside the row above and below.
-    private var coverSide: CGFloat { prefs.roomyTabs ? 42 : 36 }
+    private var coverSide: CGFloat {
+        prefs.roomyTabs ? 42 : 36
+    }
     /// The taller card keeps the cover's 4-point inset on every side; the
     /// thin row follows the tab rows' leading room.
-    private var leadingInset: CGFloat { prefs.spotifyRowStyle == .artwork ? 4 : 10 }
-    private var trailingInset: CGFloat { prefs.spotifyRowStyle == .artwork ? 4 : 7 }
-    private var titleColour: Color { hovering ? Palette.ink.opacity(0.7) : Palette.muted }
-    private var artistColour: Color { hovering ? Palette.ink.opacity(0.55) : Palette.muted.opacity(0.8) }
+    private var leadingInset: CGFloat {
+        prefs.spotifyRowStyle == .artwork ? 4 : 10
+    }
+    private var trailingInset: CGFloat {
+        prefs.spotifyRowStyle == .artwork ? 4 : 7
+    }
+    private var titleColour: Color {
+        hovering ? Palette.ink.opacity(0.7) : Palette.muted
+    }
+    private var artistColour: Color {
+        hovering ? Palette.ink.opacity(0.55) : Palette.muted.opacity(0.8)
+    }
 
     var body: some View {
         // In a narrow column the words are what give way first: the taller
         // look falls back to the thin one, and then to the icon and controls
         // alone, so the buttons never spill past the column's edge.
         ViewThatFits(in: .horizontal) {
-            if prefs.spotifyRowStyle == .artwork { artworkLine }
+            if prefs.spotifyRowStyle == .artwork {
+                artworkLine
+            }
             thinLine
             compactLine
         }
@@ -611,7 +716,11 @@ struct SpotifyRow: View {
                 symbol: player.pausedFromHere ? "play.fill" : "pause.fill",
                 help: player.pausedFromHere ? "Play" : "Pause"
             ) {
-                if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
+                if player.pausedFromHere {
+                    player.playFromRow()
+                } else {
+                    player.pauseFromRow()
+                }
             }
             SpotifyControlButton(symbol: "forward.fill", help: "Next") { player.nextFromRow() }
         }
@@ -709,7 +818,9 @@ struct SpotifyArtworkView: View {
         .task(id: urlString) {
             image = nil
             let loaded = await SpotifyArtwork.shared.image(for: urlString)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             image = loaded
         }
     }
@@ -730,24 +841,35 @@ final class SpotifyArtwork {
     private var tasks: [String: Task<NSImage?, Never>] = [:]
 
     nonisolated static func url(from string: String?) -> URL? {
-        guard var raw = string?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        guard var raw = string?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
         if raw.hasPrefix("spotify:image:") {
             let id = raw.dropFirst("spotify:image:".count)
-            guard !id.isEmpty else { return nil }
+            guard !id.isEmpty else {
+                return nil
+            }
             raw = "https://i.scdn.co/image/\(id)"
         }
-        guard
-            let url = URL(string: raw),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "https" else { return nil }
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" else {
+            return nil
+        }
         return url
     }
 
     func image(for string: String?) async -> NSImage? {
-        guard let url = Self.url(from: string) else { return nil }
+        guard let url = Self.url(from: string) else {
+            return nil
+        }
         let key = url.absoluteString
-        if let hit = cache.object(forKey: key as NSString) { return hit }
-        if let running = tasks[key] { return await running.value }
+        if let hit = cache.object(forKey: key as NSString) {
+            return hit
+        }
+        if let running = tasks[key] {
+            return await running.value
+        }
         let session = ProxyNetwork.kept("spotify-artwork") {
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = 8
@@ -755,19 +877,22 @@ final class SpotifyArtwork {
             return URLSession(configuration: config)
         }
         let task = Task<NSImage?, Never> {
-            guard
-                let (data, response) = try? await session.data(from: url),
-                (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-                data.count > 60,
-                data.count < 4_000_000,
-                let image = NSImage(data: data),
-                image.isValid else { return nil }
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+                  data.count > 60,
+                  data.count < 4_000_000,
+                  let image = NSImage(data: data),
+                  image.isValid else {
+                return nil
+            }
             return image
         }
         tasks[key] = task
         let loaded = await task.value
         tasks[key] = nil
-        if let loaded { cache.setObject(loaded, forKey: key as NSString) }
+        if let loaded {
+            cache.setObject(loaded, forKey: key as NSString)
+        }
         return loaded
     }
 }
@@ -790,8 +915,12 @@ struct MarqueeText: View {
     @State private var showsSliding = false
     @State private var backTask: Task<Void, Never>?
 
-    private var overflow: CGFloat { max(0, textWidth - boxWidth) }
-    private var slides: Bool { hovering && overflow > 0.5 && !Motion.reduced }
+    private var overflow: CGFloat {
+        max(0, textWidth - boxWidth)
+    }
+    private var slides: Bool {
+        hovering && overflow > 0.5 && !Motion.reduced
+    }
 
     var body: some View {
         // A clear, flexible placeholder gives the row its room; the text
@@ -850,7 +979,9 @@ struct MarqueeText: View {
             }
             return
         }
-        guard showsSliding else { return }
+        guard showsSliding else {
+            return
+        }
         if Motion.reduced || overflow <= 0.5 {
             var reset = Transaction()
             reset.disablesAnimations = true
@@ -866,7 +997,9 @@ struct MarqueeText: View {
         withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: back)) { offset = 0 }
         backTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(260))
-            guard !Task.isCancelled, !slides else { return }
+            guard !Task.isCancelled, !slides else {
+                return
+            }
             var reset = Transaction()
             reset.disablesAnimations = true
             withTransaction(reset) { showsSliding = false }

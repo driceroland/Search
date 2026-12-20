@@ -67,14 +67,20 @@ enum Player {
 struct PlayerHolds {
     private var counts: [Tab.ID: Int] = [:]
 
-    mutating func begin(_ id: Tab.ID) { counts[id, default: 0] += 1 }
+    mutating func begin(_ id: Tab.ID) {
+        counts[id, default: 0] += 1
+    }
 
     mutating func end(_ id: Tab.ID) {
-        guard let n = counts[id] else { return }
+        guard let n = counts[id] else {
+            return
+        }
         counts[id] = n > 1 ? n - 1 : nil
     }
 
-    func held(_ id: Tab.ID) -> Bool { counts[id] != nil }
+    func held(_ id: Tab.ID) -> Bool {
+        counts[id] != nil
+    }
 }
 
 extension Browser {
@@ -91,9 +97,13 @@ extension Browser {
     var players: [Tab] {
         // Not with the icons opened over the page either: their column has
         // no room for a row, and the rows keep the places it leaves them.
-        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn, !prefs.iconsOpened else { return [] }
+        guard prefs.showsPlayer, prefs.sidebar, !prefs.iconColumn, !prefs.iconsOpened else {
+            return []
+        }
         let mine = playing(shown: visibleTabIDs)
-        guard merges else { return mine }
+        guard merges else {
+            return mine
+        }
         // A tucked window has nothing on screen: its tab in front plays out
         // of sight as much as any other.
         return mine + OneWindow.siblings(of: self).filter(\.tucked).flatMap { $0.playing(shown: []) }
@@ -103,39 +113,45 @@ extension Browser {
     /// `shown` and the one out in the floating window or picture in picture,
     /// which have controls of their own.
     func playing(shown: Set<Tab.ID>) -> [Tab] {
-        guard !sounding.isEmpty else { return [] }
+        guard !sounding.isEmpty else {
+            return []
+        }
         let all = tabs + parkedTabs
         return sounding.reversed().compactMap { id in
-            guard !shown.contains(id), !playerHolds.held(id), id != floating, id != pictured else { return nil }
-            guard let tab = all.first(where: { $0.id == id }), !tab.inPictureInPicture else { return nil }
+            guard !shown.contains(id), !playerHolds.held(id), id != floating, id != pictured else {
+                return nil
+            }
+            guard let tab = all.first(where: { $0.id == id }), !tab.inPictureInPicture else {
+                return nil
+            }
             return tab
         }
     }
 
     /// The newest of them.
-    var player: Tab? { players.first }
+    var player: Tab? {
+        players.first
+    }
 
     /// A tab from the player, wherever it is: its space comes on screen
     /// first when it was left playing in another, and its profile's window
     /// takes this one's place first when it is another profile's.
     func goToPlayer(_ tab: Tab) {
-        if
-            merges,
-            !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
-            let owner = OneWindow.siblings(of: self)
-                .first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } })
-        {
+        if merges,
+           !(tabs + parkedTabs).contains(where: { $0.id == tab.id }),
+           let owner = OneWindow.siblings(of: self)
+               .first(where: { ($0.tabs + $0.parkedTabs).contains { $0.id == tab.id } }) {
             Browsers.bring(owner, over: self)
             owner.goToPlayer(tab)
             return
         }
-        if
-            !tabs.contains(where: { $0.id == tab.id }),
-            let space = parked.first(where: { $0.value.tabs.contains { $0.id == tab.id } })?.key
-        {
+        if !tabs.contains(where: { $0.id == tab.id }),
+           let space = parked.first(where: { $0.value.tabs.contains { $0.id == tab.id } })?.key {
             switchSpace(to: space)
         }
-        guard let tab = tabs.first(where: { $0.id == tab.id }) else { return }
+        guard let tab = tabs.first(where: { $0.id == tab.id }) else {
+            return
+        }
         select(tab, taking: true)
     }
 
@@ -144,7 +160,9 @@ extension Browser {
     /// it has nothing to show.
     func heard(_ tab: Tab, noisy: Bool, stilled: Bool) {
         if noisy {
-            guard sounding.last != tab.id else { return }
+            guard sounding.last != tab.id else {
+                return
+            }
             sounding.removeAll { $0 == tab.id }
             sounding.append(tab.id)
         } else if !stilled {
@@ -179,7 +197,11 @@ struct PlayerRow: View {
                     .transition(.opacity)
             }
             PlayerButton(symbol: tab.stilled ? "play.fill" : "pause.fill", help: tab.stilled ? "Play" : "Pause") {
-                if tab.stilled { tab.playAgain() } else { tab.still() }
+                if tab.stilled {
+                    tab.playAgain()
+                } else {
+                    tab.still()
+                }
             }
         }
         .padding(.leading, 10)

@@ -8,11 +8,16 @@ extension DeveloperPerformanceCategory {
     /// rendering, green painting and grey system.
     var color: Color {
         switch self {
-        case .loading: Color(red: 0.35, green: 0.55, blue: 0.91)
-        case .scripting: Color(red: 0.94, green: 0.77, blue: 0.31)
-        case .rendering: Color(red: 0.62, green: 0.49, blue: 0.88)
-        case .painting: Color(red: 0.43, green: 0.74, blue: 0.42)
-        case .system: Color(red: 0.78, green: 0.78, blue: 0.78)
+        case .loading:
+            Color(red: 0.35, green: 0.55, blue: 0.91)
+        case .scripting:
+            Color(red: 0.94, green: 0.77, blue: 0.31)
+        case .rendering:
+            Color(red: 0.62, green: 0.49, blue: 0.88)
+        case .painting:
+            Color(red: 0.43, green: 0.74, blue: 0.42)
+        case .system:
+            Color(red: 0.78, green: 0.78, blue: 0.78)
         }
     }
 }
@@ -97,7 +102,9 @@ struct DeveloperPerformanceView: View {
     private static let trackHeight: CGFloat = 18
     /// Where the lanes begin, under the ruler and the track header.
     private static let auxiliaryTrackHeight: CGFloat = 48
-    private var annotationHeight: CGFloat { rangeAnnotations.isEmpty ? 0 : 22 }
+    private var annotationHeight: CGFloat {
+        rangeAnnotations.isEmpty ? 0 : 22
+    }
     /// The labels on a range or an event, which the strip over the tracks
     /// shows; entries links are drawn as arrows instead.
     private var rangeAnnotations: [DeveloperPerformanceAnnotation] {
@@ -123,8 +130,12 @@ struct DeveloperPerformanceView: View {
 
     private var tracks: [(track: Track, height: CGFloat)] {
         var list: [(track: Track, height: CGFloat)] = []
-        if !profile.network.isEmpty { list.append((track: .network, height: Self.auxiliaryTrackHeight)) }
-        if !profile.frames.isEmpty { list.append((track: .frames, height: Self.trackHeight + 18)) }
+        if !profile.network.isEmpty {
+            list.append((track: .network, height: Self.auxiliaryTrackHeight))
+        }
+        if !profile.frames.isEmpty {
+            list.append((track: .frames, height: Self.trackHeight + 18))
+        }
         if !profile.animations.isEmpty {
             list.append((
                 track: .animations,
@@ -140,15 +151,25 @@ struct DeveloperPerformanceView: View {
                 height: Self.trackHeight + 4 + CGFloat(max(1, profile.interactionRows)) * Self.barHeight
             ))
         }
-        if !profile.layoutShifts.isEmpty { list.append((track: .layoutShifts, height: Self.trackHeight + 20)) }
-        if !profile.heap.isEmpty { list.append((track: .heap, height: Self.auxiliaryTrackHeight)) }
-        if !profile.cpu.isEmpty { list.append((track: .cpu, height: Self.auxiliaryTrackHeight)) }
+        if !profile.layoutShifts.isEmpty {
+            list.append((track: .layoutShifts, height: Self.trackHeight + 20))
+        }
+        if !profile.heap.isEmpty {
+            list.append((track: .heap, height: Self.auxiliaryTrackHeight))
+        }
+        if !profile.cpu.isEmpty {
+            list.append((track: .cpu, height: Self.auxiliaryTrackHeight))
+        }
         var group: String?
         for (index, custom) in profile.customTracks.enumerated() {
             if let name = custom.group {
-                if name != group { list.append((track: .customGroup(name), height: Self.trackHeight)) }
+                if name != group {
+                    list.append((track: .customGroup(name), height: Self.trackHeight))
+                }
                 group = name
-                if collapsedGroups.contains(name) { continue }
+                if collapsedGroups.contains(name) {
+                    continue
+                }
             } else {
                 group = nil
             }
@@ -164,7 +185,9 @@ struct DeveloperPerformanceView: View {
     private func track(at y: CGFloat) -> (track: Track, top: CGFloat)? {
         var top = Self.rulerHeight + annotationHeight
         for entry in tracks {
-            if y >= top && y < top + entry.height { return (entry.track, top) }
+            if y >= top && y < top + entry.height {
+                return (entry.track, top)
+            }
             top += entry.height
         }
         return nil
@@ -173,10 +196,14 @@ struct DeveloperPerformanceView: View {
     /// Chrome's colours for its markers and tracks.
     private static func markerColor(_ kind: String) -> Color {
         switch kind {
-        case "DCL": Color(red: 0.03, green: 0.40, blue: 0.80)
-        case "L": Color(red: 0.70, green: 0.08, blue: 0.07)
-        case "LCP": Color(red: 0.10, green: 0.20, blue: 0.13)
-        default: Color(red: 0.10, green: 0.41, blue: 0.22)
+        case "DCL":
+            Color(red: 0.03, green: 0.40, blue: 0.80)
+        case "L":
+            Color(red: 0.70, green: 0.08, blue: 0.07)
+        case "LCP":
+            Color(red: 0.10, green: 0.20, blue: 0.13)
+        default:
+            Color(red: 0.10, green: 0.41, blue: 0.22)
         }
     }
     private static let longTaskColor = Color(red: 0.85, green: 0.19, blue: 0.15)
@@ -231,32 +258,49 @@ struct DeveloperPerformanceView: View {
             DeveloperPanelKeys.performance = nil
             DeveloperLiveMetricsModel.model(for: session).detach()
         }
-        .onChange(of: timelineKey) { _, _ in if !session.recordingTimeline { rebuild() } }
+        .onChange(of: timelineKey) {
+            _, _ in
+            if !session.recordingTimeline {
+                rebuild()
+            }
+        }
         .onChange(of: session.recordingTimeline) { _, recording in
-            if recording { cleared = nil } else { stopAfterLoad = false
+            if recording {
+                cleared = nil
+            } else {
+                stopAfterLoad = false
                 rebuild()
             }
         }
         .onChange(of: session.timelineAnnotations) { _, now in annotationsChanged(now) }
         .onChange(of: findQuery) { _, _ in refind(jump: true) }
         .onReceive(loads) { loading in
-            guard stopAfterLoad else { return }
-            if loading { sawLoading = true
+            guard stopAfterLoad else {
                 return
             }
-            guard sawLoading else { return }
+            if loading {
+                sawLoading = true
+                return
+            }
+            guard sawLoading else {
+                return
+            }
             stopAfterLoad = false
             // As in Chrome, a little of what follows the load is kept.
             Task {
                 try? await Task.sleep(for: .seconds(2))
-                if session.recordingTimeline { session.toggleTimeline() }
+                if session.recordingTimeline {
+                    session.toggleTimeline()
+                }
             }
         }
         .alert("Add annotation", isPresented: $addingAnnotation) {
             TextField("Label", text: $annotationLabel)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
-                if let annotationRange { session.annotateTimeline(annotationRange, label: annotationLabel) }
+                if let annotationRange {
+                    session.annotateTimeline(annotationRange, label: annotationLabel)
+                }
             }
             .disabled(annotationLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -388,7 +432,9 @@ struct DeveloperPerformanceView: View {
             }
             .developerToolbarRow()
             Divider()
-            if captureSettingsShown { captureSettings }
+            if captureSettingsShown {
+                captureSettings
+            }
         }
     }
 
@@ -483,7 +529,11 @@ struct DeveloperPerformanceView: View {
                     }
                 }
                 .onContinuousHover { phase in
-                    if case .active(let point) = phase { overviewHover = point } else { overviewHover = nil }
+                    if case .active(let point) = phase {
+                        overviewHover = point
+                    } else {
+                        overviewHover = nil
+                    }
                 }
                 .overlay(alignment: .topLeading) { hoverShot }
                 .zIndex(1)
@@ -500,7 +550,8 @@ struct DeveloperPerformanceView: View {
                 shift: selectedShift
                     .flatMap { profile.layoutShifts.indices.contains($0) ? $0 : nil },
                 custom: selectedCustom.flatMap { profile.customSummary($0) },
-                choose: { selected = $0
+                choose: {
+                    selected = $0
                     selectedShift = nil
                     selectedCustom = nil
                 },
@@ -518,7 +569,9 @@ struct DeveloperPerformanceView: View {
 
     /// The insight the timeline highlights: the card under the pointer, or the one open.
     private var highlightedInsight: DeveloperPerformanceInsight? {
-        guard let id = hoveredInsight ?? openInsight else { return nil }
+        guard let id = hoveredInsight ?? openInsight else {
+            return nil
+        }
         return insights.first { $0.id == id }
     }
 
@@ -600,8 +653,12 @@ struct DeveloperPerformanceView: View {
                         from: time(value.startLocation.x)
                     )
                 }
-                guard let drag = overviewDrag else { return }
-                if drag.grab == .choose, abs(value.translation.width) < 3 { return }
+                guard let drag = overviewDrag else {
+                    return
+                }
+                if drag.grab == .choose, abs(value.translation.width) < 3 {
+                    return
+                }
                 window = DeveloperOverviewDrag.window(
                     drag.grab,
                     original: drag.original,
@@ -611,7 +668,9 @@ struct DeveloperPerformanceView: View {
                 )
             }.onEnded { _ in
                 // A range chosen or resized is a breadcrumb, as Chrome adds one.
-                if let drag = overviewDrag, drag.original != window { breadcrumbs.push(window) }
+                if let drag = overviewDrag, drag.original != window {
+                    breadcrumbs.push(window)
+                }
                 overviewDrag = nil
             })
             .simultaneousGesture(TapGesture(count: 2).onEnded { window = breadcrumbs.select(0) })
@@ -627,13 +686,11 @@ struct DeveloperPerformanceView: View {
     /// Chrome's screenshot under the pointer, enlarged below the overview.
     @ViewBuilder private var hoverShot: some View {
         GeometryReader { geometry in
-            if
-                let point = overviewHover,
-                !profile.screenshots.isEmpty,
-                let shot = profile
-                    .screenshot(at: Double(point.x / max(geometry.size.width, 1)) * profile.bounds.upperBound),
-                let image = shot.image
-            {
+            if let point = overviewHover,
+               !profile.screenshots.isEmpty,
+               let shot = profile
+                   .screenshot(at: Double(point.x / max(geometry.size.width, 1)) * profile.bounds.upperBound),
+               let image = shot.image {
                 let height: CGFloat = 180
                 let width = height * image.size.width / max(image.size.height, 1)
                 VStack(alignment: .leading, spacing: 2) {
@@ -703,7 +760,9 @@ struct DeveloperPerformanceView: View {
             return .handled
         }
         .onKeyPress(.escape) {
-            guard linkingFrom != nil else { return .ignored }
+            guard linkingFrom != nil else {
+                return .ignored
+            }
             linkingFrom = nil
             return .handled
         }
@@ -769,8 +828,7 @@ struct DeveloperPerformanceView: View {
         let highlighted = Set(insight?.events ?? [])
         let found: Set<Int> = findShown ? findMatchSet : []
         for event in profile.shown where !event.isHidden && event.row >= first && event.row <= last
-            && event.end >= window.lower && event.start <= window.upper
-        {
+            && event.end >= window.lower && event.start <= window.upper {
             let left = CGFloat(max(-1, window.x(event.start, width: width)))
             let right = CGFloat(min(width + 1, window.x(event.end, width: width)))
             let rect = CGRect(
@@ -781,8 +839,12 @@ struct DeveloperPerformanceView: View {
             )
             var color = event.category.color
             let dim = dimThirdParties && thirdParty.contains(event.id)
-            if dim { color = Self.dimmedColor }
-            if hovered == event.id { color = color.opacity(0.75) }
+            if dim {
+                color = Self.dimmedColor
+            }
+            if hovered == event.id {
+                color = color.opacity(0.75)
+            }
             lanes.fill(Path(rect), with: .color(color))
             if profile.events[event.id].parent == nil, event.duration > DeveloperPerformanceProfile.longTask {
                 // A long task: what ran past 50 ms striped red, as Chrome marks it.
@@ -837,7 +899,9 @@ struct DeveloperPerformanceView: View {
         }
         drawLinks(in: &lanes, width: width, top: top)
         drawMarkerLines(in: &context, size: size)
-        if let insight { drawInsight(insight, in: &context, size: size) }
+        if let insight {
+            drawInsight(insight, in: &context, size: size)
+        }
     }
 
     /// Where an entry of the Main track is drawn.
@@ -857,7 +921,9 @@ struct DeveloperPerformanceView: View {
     private func drawLinks(in context: inout GraphicsContext, width: Double, top: CGFloat) {
         for link in links where profile.shown.indices.contains(link.from) && profile.shown.indices.contains(link.to) {
             let from = profile.shown[link.from], to = profile.shown[link.to]
-            guard !from.isHidden, !to.isHidden else { continue }
+            guard !from.isHidden, !to.isHidden else {
+                continue
+            }
             let start = entryRect(from, width: width, top: top), end = entryRect(to, width: width, top: top)
             Self.arrow(
                 &context,
@@ -900,8 +966,7 @@ struct DeveloperPerformanceView: View {
         let width = Double(size.width)
         let top = Self.rulerHeight
         for range in insight.ranges.prefix(300)
-            where range.upperBound >= window.lower && range.lowerBound <= window.upper
-        {
+            where range.upperBound >= window.lower && range.lowerBound <= window.upper {
             let left = CGFloat(max(-2, window.x(range.lowerBound, width: width)))
             let right = CGFloat(min(width + 2, window.x(range.upperBound, width: width)))
             let band = CGRect(x: left, y: top, width: max(2, right - left), height: max(0, size.height - top))
@@ -968,30 +1033,36 @@ struct DeveloperPerformanceView: View {
     /// children, and undoing it.
     @ViewBuilder private var entryMenu: some View {
         if let id = hovered, profile.shown.indices.contains(id), !profile.shown[id].isHidden {
-            Button("Hide function") { profile.hideFunction(id)
+            Button("Hide function") {
+                profile.hideFunction(id)
                 afterHide()
             }
-            Button("Hide children") { profile.hideChildren(id)
+            Button("Hide children") {
+                profile.hideChildren(id)
                 afterHide()
             }
             .disabled(!profile.canHideChildren(id))
-            Button("Hide repeating children") { profile.hideRepeatingChildren(id)
+            Button("Hide repeating children") {
+                profile.hideRepeatingChildren(id)
                 afterHide()
             }
             .disabled(!profile.canHideRepeatingChildren(id))
-            Button("Reset children") { profile.resetChildren(id)
+            Button("Reset children") {
+                profile.resetChildren(id)
                 afterHide()
             }
             .disabled(!profile.canResetChildren(id))
             Divider()
             // Chrome's entries link: this entry, then a click on the other.
-            Button("Link entries") { linkingFrom = id
+            Button("Link entries") {
+                linkingFrom = id
                 flameFocused = true
             }
             .disabled(session.timelineAnnotations.count >= 256)
             Divider()
         }
-        Button("Reset trace") { profile.resetTrace()
+        Button("Reset trace") {
+            profile.resetTrace()
             afterHide()
         }
         .disabled(profile.hides.isEmpty)
@@ -999,13 +1070,16 @@ struct DeveloperPerformanceView: View {
 
     /// After a hide: what's selected or hovered may have merged away.
     private func afterHide() {
-        if
-            let selected,
-            profile.shown.indices.contains(selected),
-            profile.shown[selected].isHidden { self.selected = nil }
+        if let selected,
+           profile.shown.indices.contains(selected),
+           profile.shown[selected].isHidden {
+            self.selected = nil
+        }
         hovered = nil
         offset = clampedOffset(offset)
-        if findShown { refind(jump: false) }
+        if findShown {
+            refind(jump: false)
+        }
     }
 
     private func drawAuxiliaryTracks(
@@ -1053,7 +1127,11 @@ struct DeveloperPerformanceView: View {
                     )
                     if profile.heap.count == 1 {
                         line.addEllipse(in: CGRect(x: position.x - 1, y: position.y - 1, width: 2, height: 2))
-                    } else if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
+                    } else if index == 0 {
+                        line.move(to: position)
+                    } else {
+                        line.addLine(to: position)
+                    }
                 }
                 var clipped = context
                 clipped.clip(to: Path(graph))
@@ -1075,7 +1153,9 @@ struct DeveloperPerformanceView: View {
                 let collapsed = collapsedGroups.contains(name)
                 trackHeader((collapsed ? "▸ " : "▾ ") + name, in: &context, width: width, y: y, height: height)
             case .custom(let index):
-                guard profile.customTracks.indices.contains(index) else { break }
+                guard profile.customTracks.indices.contains(index) else {
+                    break
+                }
                 let custom = profile.customTracks[index]
                 trackHeader(
                     custom.group == nil ? custom.name : "    " + custom.name,
@@ -1128,7 +1208,9 @@ struct DeveloperPerformanceView: View {
         size: CGFloat = 9,
         color: Color = .black.opacity(0.82)
     ) {
-        guard rect.width > 24 else { return }
+        guard rect.width > 24 else {
+            return
+        }
         var clipped = context
         clipped.clip(to: Path(rect.insetBy(dx: 2, dy: 0)))
         clipped.draw(
@@ -1167,7 +1249,9 @@ struct DeveloperPerformanceView: View {
     private func drawFramesTrack(in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         for id in profile.frames {
             let frame = profile.events[id]
-            guard frame.end >= window.lower && frame.start <= window.upper else { continue }
+            guard frame.end >= window.lower && frame.start <= window.upper else {
+                continue
+            }
             let (left, right) = trackSpan(frame.start, frame.end, width: width)
             let rect = CGRect(x: left, y: y + Self.trackHeight + 1, width: max(1, right - left), height: 15)
             // As Chrome: a frame that took over two vsyncs is drawn as dropped.
@@ -1224,8 +1308,7 @@ struct DeveloperPerformanceView: View {
         }
         // The page's own markers, named, as Chrome draws them.
         for (index, marker) in profile.extensionMarkers.enumerated()
-            where marker.time >= window.lower && marker.time <= window.upper
-        {
+            where marker.time >= window.lower && marker.time <= window.upper {
             let x = CGFloat(window.x(marker.time, width: width))
             let ink: Color = DeveloperPerformanceExtensions.isLight(marker.color) ? .black.opacity(0.82) : .white
             let text = context.resolve(Text(marker.name).font(.system(size: 9, weight: .semibold)).foregroundColor(ink))
@@ -1271,8 +1354,7 @@ struct DeveloperPerformanceView: View {
 
     private func drawInteractionsTrack(in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         for interaction in profile.interactions
-            where interaction.end >= window.lower && interaction.start <= window.upper
-        {
+            where interaction.end >= window.lower && interaction.start <= window.upper {
             let (left, right) = trackSpan(interaction.start, interaction.end, width: width)
             let whole = CGRect(
                 x: left,
@@ -1333,8 +1415,7 @@ struct DeveloperPerformanceView: View {
         }
         let slack: Double = window.span * 0.01
         for (index, shift) in profile.layoutShifts.enumerated()
-            where shift.time >= window.lower - slack && shift.time <= window.upper + slack
-        {
+            where shift.time >= window.lower - slack && shift.time <= window.upper + slack {
             let x = CGFloat(window.x(shift.time, width: width))
             var diamond = Path()
             diamond.move(to: CGPoint(x: x, y: midY - 5))
@@ -1352,8 +1433,7 @@ struct DeveloperPerformanceView: View {
     private func drawCustomTrack(_ index: Int, in context: inout GraphicsContext, width: CGFloat, y: CGFloat) {
         let custom = profile.customTracks[index]
         for (entryIndex, entry) in custom.entries.enumerated()
-            where entry.end >= window.lower && entry.start <= window.upper
-        {
+            where entry.end >= window.lower && entry.start <= window.upper {
             let (left, right) = trackSpan(entry.start, entry.end, width: width)
             let rect = CGRect(
                 x: left,
@@ -1377,7 +1457,9 @@ struct DeveloperPerformanceView: View {
     /// Chrome's mark for work past its budget: red stripes over the part
     /// that ran over, and a red triangle in the bar's top right corner.
     private static func overrun(_ context: inout GraphicsContext, _ rect: CGRect) {
-        guard rect.width > 0, rect.height > 0 else { return }
+        guard rect.width > 0, rect.height > 0 else {
+            return
+        }
         var striped = context
         striped.clip(to: Path(rect))
         striped.fill(Path(rect), with: .color(longTaskColor.opacity(0.25)))
@@ -1425,7 +1507,9 @@ struct DeveloperPerformanceView: View {
         window: DeveloperFlameWindow,
         scale: Double
     ) {
-        guard !samples.isEmpty else { return }
+        guard !samples.isEmpty else {
+            return
+        }
         let width = Double(graph.width)
         func y(_ value: Double) -> CGFloat {
             graph.maxY - (graph.height - 2) * CGFloat(min(max(0, value), scale) / max(scale, 1))
@@ -1433,7 +1517,9 @@ struct DeveloperPerformanceView: View {
         // Only the readings in view, and one either side.
         let first = max(0, (samples.firstIndex { $0.time >= window.lower } ?? samples.count) - 1)
         let last = min(samples.count - 1, (samples.firstIndex { $0.time > window.upper + 500 } ?? samples.count - 1))
-        guard first <= last else { return }
+        guard first <= last else {
+            return
+        }
         for layer in cpuLayers.indices.reversed() {
             var area = Path()
             var previous = first > 0 ? samples[first - 1].time : -Double.infinity
@@ -1455,15 +1541,13 @@ struct DeveloperPerformanceView: View {
 
     /// The CPU track's reading under the pointer, broken down by thread.
     @ViewBuilder private func cpuTooltip(width: CGFloat) -> some View {
-        if
-            let pointer,
-            flameDrag == nil,
-            track(at: pointer.y)?.track == .cpu,
-            let sample = DeveloperPerformanceCPU.sample(
-                at: window.time(atX: Double(pointer.x), width: Double(max(flameSize.width, 1))),
-                in: profile.cpu
-            )
-        {
+        if let pointer,
+           flameDrag == nil,
+           track(at: pointer.y)?.track == .cpu,
+           let sample = DeveloperPerformanceCPU.sample(
+               at: window.time(atX: Double(pointer.x), width: Double(max(flameSize.width, 1))),
+               in: profile.cpu
+           ) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(DeveloperPerformanceRuler.label(sample.time)).monospacedDigit().foregroundStyle(.secondary)
@@ -1537,11 +1621,15 @@ struct DeveloperPerformanceView: View {
                     Text(DeveloperPerformanceRuler.label(event.duration)).monospacedDigit().foregroundStyle(.secondary)
                     Text(event.title).fontWeight(.medium)
                 }
-                if let detail = event.detail { Text(detail).foregroundStyle(.secondary).lineLimit(1) }
+                if let detail = event.detail {
+                    Text(detail).foregroundStyle(.secondary).lineLimit(1)
+                }
                 if event.selfTime < event.duration {
                     Text("Self time \(DeveloperPerformanceRuler.label(event.selfTime))").foregroundStyle(.secondary)
                 }
-                if let frame = event.stack.first { Text(frame).font(DeveloperToolsStyle.code).lineLimit(1) }
+                if let frame = event.stack.first {
+                    Text(frame).font(DeveloperToolsStyle.code).lineLimit(1)
+                }
             }
             .font(.system(size: 11))
             .padding(6)
@@ -1561,7 +1649,9 @@ struct DeveloperPerformanceView: View {
         if let from = linkingFrom {
             // The click that ends an entries link: the entry it goes to.
             linkingFrom = nil
-            if let target = hit(location), target.id != from { link(from, to: target.id) }
+            if let target = hit(location), target.id != from {
+                link(from, to: target.id)
+            }
             return
         }
         selectedShift = nil
@@ -1593,7 +1683,11 @@ struct DeveloperPerformanceView: View {
         case .customGroup(let name):
             // A group's header collapses and expands its tracks.
             selected = nil
-            if collapsedGroups.contains(name) { collapsedGroups.remove(name) } else { collapsedGroups.insert(name) }
+            if collapsedGroups.contains(name) {
+                collapsedGroups.remove(name)
+            } else {
+                collapsedGroups.insert(name)
+            }
             offset = clampedOffset(offset)
         case .custom, .timings:
             selected = nil
@@ -1605,7 +1699,9 @@ struct DeveloperPerformanceView: View {
 
     /// The custom track entry or extension marker at `location`.
     private func customHit(_ location: CGPoint) -> DeveloperPerformanceExtensions.Selection? {
-        guard let found = track(at: location.y) else { return nil }
+        guard let found = track(at: location.y) else {
+            return nil
+        }
         let width = Double(max(flameSize.width, 1))
         let time = window.time(atX: Double(location.x), width: width)
         switch found.track {
@@ -1618,9 +1714,10 @@ struct DeveloperPerformanceView: View {
             return DeveloperPerformanceExtensions.Selection(track: index, index: entry)
         case .timings:
             // The chips' row, where the markers are named.
-            guard
-                location.y < found.top + Self.trackHeight + 16,
-                let marker = profile.customMarker(at: time, tolerance: 30 / width * window.span) else { return nil }
+            guard location.y < found.top + Self.trackHeight + 16,
+                  let marker = profile.customMarker(at: time, tolerance: 30 / width * window.span) else {
+                return nil
+            }
             return DeveloperPerformanceExtensions.Selection(track: nil, index: marker)
         default:
             return nil
@@ -1638,7 +1735,9 @@ struct DeveloperPerformanceView: View {
                     }
                     Text(item.title).fontWeight(.medium)
                 }
-                if let tooltip = item.tooltip { Text(tooltip).foregroundStyle(.secondary).lineLimit(4) }
+                if let tooltip = item.tooltip {
+                    Text(tooltip).foregroundStyle(.secondary).lineLimit(4)
+                }
             }
             .font(.system(size: 11))
             .padding(6)
@@ -1651,7 +1750,9 @@ struct DeveloperPerformanceView: View {
     }
 
     private func hit(_ location: CGPoint) -> DeveloperPerformanceEvent? {
-        guard location.y > lanesTop else { return nil }
+        guard location.y > lanesTop else {
+            return nil
+        }
         let row = Int((location.y - lanesTop + offset) / Self.rowHeight)
         let width = Double(max(flameSize.width, 1))
         let time = window.time(atX: Double(location.x), width: width)
@@ -1665,25 +1766,34 @@ struct DeveloperPerformanceView: View {
 
     /// The time under the pointer, or the window's middle.
     private var anchor: Double {
-        guard let pointer else { return (window.lower + window.upper) / 2 }
+        guard let pointer else {
+            return (window.lower + window.upper) / 2
+        }
         return window.time(atX: Double(pointer.x), width: Double(max(flameSize.width, 1)))
     }
 
     /// As in Chrome DevTools: W zooms in, S out, A pans earlier, D later.
     private func navigate(_ key: String) {
         switch key {
-        case "w": window = window.zoomed(by: 1.25, around: anchor, in: profile.bounds)
-        case "s": window = window.zoomed(by: 0.8, around: anchor, in: profile.bounds)
-        case "a": window = window.panned(by: -window.span * 0.1, in: profile.bounds)
-        case "d": window = window.panned(by: window.span * 0.1, in: profile.bounds)
-        default: break
+        case "w":
+            window = window.zoomed(by: 1.25, around: anchor, in: profile.bounds)
+        case "s":
+            window = window.zoomed(by: 0.8, around: anchor, in: profile.bounds)
+        case "a":
+            window = window.panned(by: -window.span * 0.1, in: profile.bounds)
+        case "d":
+            window = window.panned(by: window.span * 0.1, in: profile.bounds)
+        default:
+            break
         }
     }
 
     /// Pinch zooms around the pointer; a scroll zooms, pans or moves the
     /// rows as Settings' flame chart navigation (Modern or Classic) says.
     private func scrolled(_ event: NSEvent) -> Bool {
-        guard pointer != nil, !profile.isEmpty, !session.recordingTimeline else { return false }
+        guard pointer != nil, !profile.isEmpty, !session.recordingTimeline else {
+            return false
+        }
         if event.type == .magnify {
             window = window.zoomed(by: 1 + Double(event.magnification), around: anchor, in: profile.bounds)
             return true
@@ -1705,26 +1815,29 @@ struct DeveloperPerformanceView: View {
                 in: profile.bounds
             )
         }
-        if move.scroll != 0 { offset = clampedOffset(offset - move.scroll) }
+        if move.scroll != 0 {
+            offset = clampedOffset(offset - move.scroll)
+        }
         return true
     }
 
     /// ⌘E and ⇧⌘E while DevTools, not the page, has the keyboard.
     private func pressed(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard
-            flags == .command || flags == [.command, .shift],
-            event.charactersIgnoringModifiers?.lowercased() == "e",
-            DeveloperTools.shared.session === session else { return false }
-        if
-            let web = session.web,
-            let responder = event.window?.firstResponder as? NSView,
-            responder === web || responder.isDescendant(of: web)
-        {
+        guard flags == .command || flags == [.command, .shift],
+              event.charactersIgnoringModifiers?.lowercased() == "e",
+              DeveloperTools.shared.session === session else {
+            return false
+        }
+        if let web = session.web,
+           let responder = event.window?.firstResponder as? NSView,
+           responder === web || responder.isDescendant(of: web) {
             return false
         }
         if flags.contains(.shift) {
-            guard !session.recordingTimeline else { return true }
+            guard !session.recordingTimeline else {
+                return true
+            }
             reloadAndRecord()
         } else {
             record()
@@ -1751,7 +1864,9 @@ struct DeveloperPerformanceView: View {
             return
         }
         openInsight = insight.id
-        if let span = insight.span(in: profile) { show(span) }
+        if let span = insight.span(in: profile) {
+            show(span)
+        }
     }
 
     /// A row of a card: its record selected in Summary, or its time shown.
@@ -1786,7 +1901,9 @@ struct DeveloperPerformanceView: View {
     }
 
     private func reloadAndRecord() {
-        guard !session.recordingTimeline else { return }
+        guard !session.recordingTimeline else {
+            return
+        }
         stopAfterLoad = true
         sawLoading = false
         session.toggleTimeline(reloading: true)
@@ -1816,7 +1933,9 @@ struct DeveloperPerformanceView: View {
 
     /// ⌘F: the find bar over the flame chart, its field focused.
     private func openFind() {
-        guard !profile.isEmpty, !session.recordingTimeline else { return }
+        guard !profile.isEmpty, !session.recordingTimeline else {
+            return
+        }
         findShown = true
         findFocus += 1
         refind(jump: false)
@@ -1843,7 +1962,9 @@ struct DeveloperPerformanceView: View {
         findMatchSet = Set(findMatches)
         if jump {
             findIndex = findMatches.isEmpty ? nil : 0
-            if let first = findMatches.first { reveal(first) }
+            if let first = findMatches.first {
+                reveal(first)
+            }
         } else {
             // Kept on the entry it was on, if that still matches.
             findIndex = current.flatMap { findMatches.firstIndex(of: $0) }
@@ -1863,7 +1984,9 @@ struct DeveloperPerformanceView: View {
     /// a side (zoomed out to if it's wider than the view), its row
     /// scrolled to if it's above or below.
     private func reveal(_ id: Int) {
-        guard profile.shown.indices.contains(id) else { return }
+        guard profile.shown.indices.contains(id) else {
+            return
+        }
         let event = profile.shown[id]
         selected = id
         selectedShift = nil
@@ -1885,7 +2008,9 @@ struct DeveloperPerformanceView: View {
 
     /// An entries link from one Main track entry to another.
     private func link(_ from: Int, to: Int) {
-        guard profile.shown.indices.contains(from), profile.shown.indices.contains(to) else { return }
+        guard profile.shown.indices.contains(from), profile.shown.indices.contains(to) else {
+            return
+        }
         let a = profile.shown[from], b = profile.shown[to]
         session.linkTimelineEntries(
             .init(name: a.title, range: a.start...max(a.start, a.end)),
@@ -1902,10 +2027,11 @@ struct DeveloperPerformanceView: View {
 
     private func relink(_ annotations: [DeveloperPerformanceAnnotation]) {
         links = annotations.compactMap { annotation -> (from: Int, to: Int)? in
-            guard
-                let link = annotation.link,
-                let from = DeveloperPerformanceAnnotation.find(link.from, in: profile.shown),
-                let to = DeveloperPerformanceAnnotation.find(link.to, in: profile.shown) else { return nil }
+            guard let link = annotation.link,
+                  let from = DeveloperPerformanceAnnotation.find(link.from, in: profile.shown),
+                  let to = DeveloperPerformanceAnnotation.find(link.to, in: profile.shown) else {
+                return nil
+            }
             return (from: from.id, to: to.id)
         }
     }
@@ -1915,7 +2041,9 @@ struct DeveloperPerformanceView: View {
     /// A recording from the history menu, shown in place of this one,
     /// with its own annotations.
     private func showRecording(_ entry: DeveloperPerformanceRecordings.Entry) {
-        guard !session.recordingTimeline, entry.id != timelineKey else { return }
+        guard !session.recordingTimeline, entry.id != timelineKey else {
+            return
+        }
         history.history.update(timelineKey, annotations: session.timelineAnnotations)
         cleared = nil
         session.loadTimeline(entry.timings, annotations: entry.annotations, scripts: entry.scripts)
@@ -1925,13 +2053,17 @@ struct DeveloperPerformanceView: View {
 
     /// ⌘S: the recording shown, to a trace file.
     private func saveProfile() {
-        guard !session.recordingTimeline, !profile.isEmpty else { return }
+        guard !session.recordingTimeline, !profile.isEmpty else {
+            return
+        }
         DeveloperPerformanceFiles.save(session)
     }
 
     /// ⌘O: a trace file, shown in place of the recording.
     private func loadProfile() {
-        guard !session.recordingTimeline else { return }
+        guard !session.recordingTimeline else {
+            return
+        }
         DeveloperPerformanceFiles.load(into: session)
     }
 
@@ -1946,7 +2078,9 @@ struct DeveloperPerformanceView: View {
     }
 
     private func rebuild() {
-        guard timelineKey != cleared else { return }
+        guard timelineKey != cleared else {
+            return
+        }
         let fresh = DeveloperPerformanceProfile(session.timeline)
         profile = fresh
         insights = DeveloperPerformanceInsights.all(fresh, page: session.address)
@@ -1984,7 +2118,9 @@ enum DeveloperPerformanceFiles {
 
     static func save(_ session: DeveloperToolsSession) {
         let timings = session.timeline
-        guard !timings.isEmpty, !session.recordingTimeline else { return }
+        guard !timings.isEmpty, !session.recordingTimeline else {
+            return
+        }
         let annotations = session.timelineAnnotations
         let address = session.address?.absoluteString
         let loaded = session.timelineScripts
@@ -2000,11 +2136,15 @@ enum DeveloperPerformanceFiles {
         panel.accessoryView = accessory
         let saveTo = { (url: URL) in
             let including = include.isEnabled && include.state == .on
-            if include.isEnabled { DevDefaults.store.set(including, forKey: includeScriptsKey) }
+            if include.isEnabled {
+                DevDefaults.store.set(including, forKey: includeScriptsKey)
+            }
             Task { @MainActor in
                 var scripts: [DeveloperPerformanceScript]?
                 if including {
-                    if let loaded { scripts = loaded }
+                    if let loaded {
+                        scripts = loaded
+                    }
                     // Saving is asynchronous. Still showing the same recording?
                     else if session.timeline.last?.id == timings.last?.id, !session.recordingTimeline {
                         scripts = await DeveloperPerformanceScript.captured(session, timings: timings)
@@ -2025,7 +2165,9 @@ enum DeveloperPerformanceFiles {
         }
         if let window = NSApp.keyWindow {
             panel.beginSheetModal(for: window) { response in
-                guard response == .OK, let url = panel.url else { return }
+                guard response == .OK, let url = panel.url else {
+                    return
+                }
                 saveTo(url)
             }
         } else if panel.runModal() == .OK, let url = panel.url {
@@ -2034,7 +2176,9 @@ enum DeveloperPerformanceFiles {
     }
 
     static func load(into session: DeveloperToolsSession) {
-        guard !session.recordingTimeline else { return }
+        guard !session.recordingTimeline else {
+            return
+        }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
@@ -2050,7 +2194,9 @@ enum DeveloperPerformanceFiles {
         }
         if let window = NSApp.keyWindow {
             panel.beginSheetModal(for: window) { response in
-                guard response == .OK, let url = panel.url else { return }
+                guard response == .OK, let url = panel.url else {
+                    return
+                }
                 openFrom(url)
             }
         } else if panel.runModal() == .OK, let url = panel.url {
@@ -2095,7 +2241,9 @@ private struct DeveloperPerformanceOverviewChart: View, Equatable {
             for (index, bucket) in buckets.enumerated() {
                 var y = size.height - 1
                 for category in DeveloperPerformanceCategory.allCases {
-                    guard let share = bucket[category], share > 0 else { continue }
+                    guard let share = bucket[category], share > 0 else {
+                        continue
+                    }
                     let bar = CGFloat(share) * height
                     context.fill(
                         Path(CGRect(x: CGFloat(index) * step, y: y - bar, width: step, height: bar)),
@@ -2144,14 +2292,18 @@ private struct DeveloperPerformanceDetails: View, Equatable {
 
     enum Tab: String, CaseIterable, Identifiable {
         case summary = "Summary", bottomUp = "Bottom-up", callTree = "Call tree", eventLog = "Event log"
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
     }
 
     private struct SummaryRow: Identifiable {
         let name: String
         let color: Color
         let value: Double
-        var id: String { name }
+        var id: String {
+            name
+        }
     }
 
     private struct Work: Equatable {
@@ -2219,9 +2371,12 @@ private struct DeveloperPerformanceDetails: View, Equatable {
             .background(DeveloperToolsStyle.chrome)
             Divider()
             switch tab {
-            case .summary: summaryView
-            case .bottomUp, .callTree: treeView
-            case .eventLog: logView
+            case .summary:
+                summaryView
+            case .bottomUp, .callTree:
+                treeView
+            case .eventLog:
+                logView
             }
         }
         .font(.system(size: 11))
@@ -2236,7 +2391,9 @@ private struct DeveloperPerformanceDetails: View, Equatable {
             regex: regex
         )) {
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             if tab == .bottomUp || tab == .callTree {
                 groupings = profile.groupings
                 // A loaded recording may not support the grouping chosen.
@@ -2246,14 +2403,16 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                 }
             }
             switch tab {
-            case .summary: summary = profile.summary(in: range)
+            case .summary:
+                summary = profile.summary(in: range)
             case .bottomUp:
                 unfiltered = profile.bottomUp(in: range, groupedBy: grouping)
                 nodes = textFilter.apply(to: unfiltered)
             case .callTree:
                 unfiltered = profile.callTree(in: range, groupedBy: grouping)
                 nodes = textFilter.apply(to: unfiltered)
-            case .eventLog: log = profile.log(in: range, filter: filter, minimum: minimum)
+            case .eventLog:
+                log = profile.log(in: range, filter: filter, minimum: minimum)
             }
         }
     }
@@ -2276,7 +2435,9 @@ private struct DeveloperPerformanceDetails: View, Equatable {
         .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
     }
 
-    private func time(_ value: Double) -> String { DeveloperPerformanceRuler.label(value) }
+    private func time(_ value: Double) -> String {
+        DeveloperPerformanceRuler.label(value)
+    }
 
     // MARK: Summary
 
@@ -2351,8 +2512,12 @@ private struct DeveloperPerformanceDetails: View, Equatable {
     private func stackTrace(_ frames: [ConsoleCallFrame]) -> some View {
         let debugger = session.debugger
         let ignored: (ConsoleCallFrame) -> Bool = { frame in
-            guard frame.hasSource else { return false }
-            if debugger.isIgnored(frame.url) { return true }
+            guard frame.hasSource else {
+                return false
+            }
+            if debugger.isIgnored(frame.url) {
+                return true
+            }
             let link = session.sourceMaps.linked(url: frame.url, line: frame.lineNumber, column: frame.columnNumber)
             return link.url != frame.url && debugger.isIgnored(link.url)
         }
@@ -2452,13 +2617,21 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                     .frame(width: 10, height: 10)
                 Text(item.title).font(.system(size: 13, weight: .semibold)).textSelection(.enabled)
             }
-            if let tooltip = item.tooltip { Text(tooltip).textSelection(.enabled) }
+            if let tooltip = item.tooltip {
+                Text(tooltip).textSelection(.enabled)
+            }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 field("Type", item.kind)
-                if let track = item.track { field("Track", track) }
-                if let group = item.group { field("Track group", group) }
+                if let track = item.track {
+                    field("Track", track)
+                }
+                if let group = item.group {
+                    field("Track group", group)
+                }
                 field("Start", time(item.start))
-                if let duration = item.duration { field("Duration", time(duration)) }
+                if let duration = item.duration {
+                    field("Duration", time(duration))
+                }
                 field("Source", item.source)
             }
             if !item.properties.isEmpty {
@@ -2553,12 +2726,10 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                         RoundedRectangle(cornerRadius: 2).fill(node.category.color).frame(width: 9, height: 9)
                             .padding(.leading, 12).padding(.trailing, 5)
                     }
-                    if
-                        !node.isGroup,
-                        let id = node.event,
-                        profile.shown.indices.contains(id),
-                        let source = profile.shown[id].source
-                    {
+                    if !node.isGroup,
+                       let id = node.event,
+                       profile.shown.indices.contains(id),
+                       let source = profile.shown[id].source {
                         // As Chrome's rows: the activity, then its script place as a link.
                         Text(profile.shown[id].title).lineLimit(1).textSelection(.enabled)
                         Text(" — ").foregroundStyle(.secondary)
@@ -2683,7 +2854,9 @@ final class DeveloperPerformanceInput {
     private var monitors: [Any] = []
 
     func start() {
-        guard monitors.isEmpty else { return }
+        guard monitors.isEmpty else {
+            return
+        }
         if let monitor = NSEvent.addLocalMonitorForEvents(
             matching: [.scrollWheel, .magnify],
             handler: { [weak self] event in
@@ -2702,7 +2875,9 @@ final class DeveloperPerformanceInput {
     }
 
     func stop() {
-        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        for monitor in monitors {
+            NSEvent.removeMonitor(monitor)
+        }
         monitors = []
     }
 }

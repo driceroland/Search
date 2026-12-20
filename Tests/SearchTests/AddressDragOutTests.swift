@@ -65,7 +65,11 @@ final class AddressDragOutTests: XCTestCase {
     private func link(of provider: NSItemProvider) async throws -> URL? {
         try await withCheckedThrowingContinuation { done in
             _ = provider.loadObject(ofClass: URL.self) { url, error in
-                if let error { done.resume(throwing: error) } else { done.resume(returning: url) }
+                if let error {
+                    done.resume(throwing: error)
+                } else {
+                    done.resume(returning: url)
+                }
             }
         }
     }
@@ -74,7 +78,9 @@ final class AddressDragOutTests: XCTestCase {
     private func weblocAddress(of provider: NSItemProvider) async throws -> String? {
         try await withCheckedThrowingContinuation { done in
             _ = provider.loadFileRepresentation(forTypeIdentifier: "com.apple.web-internet-location") { file, error in
-                if let error { return done.resume(throwing: error) }
+                if let error {
+                    return done.resume(throwing: error)
+                }
                 let plist = file.flatMap { try? Data(contentsOf: $0) }
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
                 done.resume(returning: plist?["URL"] as? String)

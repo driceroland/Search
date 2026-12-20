@@ -24,7 +24,9 @@ struct DeveloperRequestDetails: Equatable {
     /// The script frames that started the request, innermost first.
     var frames: [StackFrame]
     /// The frames as "Copy stack trace" writes them.
-    var stack: [String] { frames.map(\.text) }
+    var stack: [String] {
+        frames.map(\.text)
+    }
     var body: String?
     var base64Encoded: Bool
     var bodyError: String?
@@ -33,7 +35,9 @@ struct DeveloperRequestDetails: Equatable {
     init(_ raw: [String: Any]) {
         func headers(_ value: Any?) -> [Header] {
             (value as? [[Any]] ?? []).compactMap { pair in
-                guard pair.count == 2, let name = pair[0] as? String, let value = pair[1] as? String else { return nil }
+                guard pair.count == 2, let name = pair[0] as? String, let value = pair[1] as? String else {
+                    return nil
+                }
                 return (name, value)
             }
         }
@@ -89,7 +93,9 @@ struct DeveloperRequestDetails: Equatable {
         }
 
         /// A frame inside the browser (fetch, setTimeout), with no source.
-        var isNative: Bool { url.isEmpty || url == "[native code]" }
+        var isNative: Bool {
+            url.isEmpty || url == "[native code]"
+        }
 
         /// file:line, as the link reads.
         var location: String {
@@ -98,14 +104,20 @@ struct DeveloperRequestDetails: Equatable {
             return name + (line.map { ":\($0)" } ?? "")
         }
 
-        var text: String { url.isEmpty ? function : "\(function) @ \(url)" + (line.map { ":\($0)" } ?? "") }
+        var text: String {
+            url.isEmpty ? function : "\(function) @ \(url)" + (line.map { ":\($0)" } ?? "")
+        }
 
         /// The frame in its authored file when the script has a source map,
         /// as Chrome's Initiator links read; unchanged otherwise.
         @MainActor func mapped(_ maps: DeveloperSourceMaps) -> Self {
-            guard !isNative else { return self }
+            guard !isNative else {
+                return self
+            }
             let link = maps.linked(url: url, line: line, column: column)
-            guard link.url != url || link.line != line else { return self }
+            guard link.url != url || link.line != line else {
+                return self
+            }
             return Self(function: function, url: link.url, line: link.line, column: nil)
         }
     }
@@ -120,26 +132,38 @@ struct DeveloperRequestDetails: Equatable {
 
     /// The body as bytes, whether WebKit sent it as text or base64.
     var bodyData: Data? {
-        guard let body else { return nil }
+        guard let body else {
+            return nil
+        }
         return base64Encoded ? Data(base64Encoded: body) : Data(body.utf8)
     }
 
     /// The body as text, if it is text.
     var bodyText: String? {
-        guard let body else { return nil }
-        guard base64Encoded else { return body }
+        guard let body else {
+            return nil
+        }
+        guard base64Encoded else {
+            return body
+        }
         return Data(base64Encoded: body).flatMap { String(data: $0, encoding: .utf8) }
     }
 
     var queryParameters: [Header] {
-        guard let items = URLComponents(string: url)?.queryItems else { return [] }
+        guard let items = URLComponents(string: url)?.queryItems else {
+            return []
+        }
         return items.map { ($0.name, $0.value ?? "") }
     }
 
     /// The URL's query as sent, still percent-encoded.
     var rawQuery: String? {
-        if let query = URLComponents(string: url)?.percentEncodedQuery { return query.isEmpty ? nil : query }
-        guard let mark = url.firstIndex(of: "?") else { return nil }
+        if let query = URLComponents(string: url)?.percentEncodedQuery {
+            return query.isEmpty ? nil : query
+        }
+        guard let mark = url.firstIndex(of: "?") else {
+            return nil
+        }
         let query = url[url.index(after: mark)...].prefix { $0 != "#" }
         return query.isEmpty ? nil : String(query)
     }
@@ -148,13 +172,19 @@ struct DeveloperRequestDetails: Equatable {
     /// first `=`; decoded as decodeURIComponent after `+` becomes a space,
     /// or left as written for "view URL-encoded".
     static func parameters(_ text: String, decoded: Bool) -> [Header] {
-        guard !text.isEmpty else { return [] }
+        guard !text.isEmpty else {
+            return []
+        }
         func decode(_ part: Substring) -> String {
-            guard decoded else { return String(part) }
+            guard decoded else {
+                return String(part)
+            }
             return part.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? "(unable to decode value)"
         }
         return text.split(separator: "&", omittingEmptySubsequences: false).map { pair -> Header in
-            guard let equals = pair.firstIndex(of: "=") else { return (decode(pair), "") }
+            guard let equals = pair.firstIndex(of: "=") else {
+                return (decode(pair), "")
+            }
             return (decode(pair[..<equals]), decode(pair[pair.index(after: equals)...]))
         }
     }
@@ -163,13 +193,16 @@ struct DeveloperRequestDetails: Equatable {
         list.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 
-    var requestContentType: String? { header("content-type", in: requestHeaders) }
+    var requestContentType: String? {
+        header("content-type", in: requestHeaders)
+    }
 
     /// Form fields, for a urlencoded body; nil for any other kind.
     var formData: [Header]? {
-        guard
-            let postData,
-            requestContentType?.lowercased().contains("application/x-www-form-urlencoded") == true else { return nil }
+        guard let postData,
+              requestContentType?.lowercased().contains("application/x-www-form-urlencoded") == true else {
+            return nil
+        }
         var components = URLComponents()
         components.percentEncodedQuery = postData.replacingOccurrences(of: "+", with: "%20")
         return components.queryItems?.map { ($0.name, $0.value ?? "") }
@@ -177,12 +210,20 @@ struct DeveloperRequestDetails: Equatable {
 
     /// Cookies sent with the request and set by the response, with every
     /// attribute their headers carry, as the Cookies tab's tables list them.
-    var requestCookieList: [DeveloperRequestCookie] { DeveloperRequestCookie.requestCookies(requestHeaders) }
-    var responseCookieList: [DeveloperRequestCookie] { DeveloperRequestCookie.responseCookies(responseHeaders) }
+    var requestCookieList: [DeveloperRequestCookie] {
+        DeveloperRequestCookie.requestCookies(requestHeaders)
+    }
+    var responseCookieList: [DeveloperRequestCookie] {
+        DeveloperRequestCookie.responseCookies(responseHeaders)
+    }
 
     /// The same cookies as name and value, for copying and HAR.
-    var requestCookies: [Header] { requestCookieList.map { ($0.name, $0.value) } }
-    var responseCookies: [Header] { responseCookieList.map { ($0.name, $0.value) } }
+    var requestCookies: [Header] {
+        requestCookieList.map { ($0.name, $0.value) }
+    }
+    var responseCookies: [Header] {
+        responseCookieList.map { ($0.name, $0.value) }
+    }
 
     /// JSON as JSON.stringify(JSON.parse(text), null, 2) writes it: keys
     /// in the order the text has them, not sorted.
@@ -195,7 +236,9 @@ struct DeveloperRequestDetails: Equatable {
 enum DeveloperRequestTab: String, CaseIterable, Identifiable {
     case headers = "Headers", payload = "Payload", preview = "Preview", response = "Response"
     case messages = "Messages", initiator = "Initiator", timing = "Timing", cookies = "Cookies"
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     static func available(for request: DeveloperToolsSession.Request, details: DeveloperRequestDetails?) -> [Self] {
         allCases.filter { tab in
@@ -272,14 +315,22 @@ struct DeveloperRequestDetailsView: View {
     @ViewBuilder
     private func content(_ tab: DeveloperRequestTab) -> some View {
         switch tab {
-        case .headers: scrolling { headers }
-        case .payload: scrolling { payload }
-        case .preview: preview
-        case .response: response
-        case .initiator: scrolling { initiator }
-        case .timing: scrolling { timing }
-        case .cookies: cookies
-        case .messages: DeveloperNetworkMessagesView(tools: session.networkTools, request: request)
+        case .headers:
+            scrolling { headers }
+        case .payload:
+            scrolling { payload }
+        case .preview:
+            preview
+        case .response:
+            response
+        case .initiator:
+            scrolling { initiator }
+        case .timing:
+            scrolling { timing }
+        case .cookies:
+            cookies
+        case .messages:
+            DeveloperNetworkMessagesView(tools: session.networkTools, request: request)
         }
     }
 
@@ -299,13 +350,13 @@ struct DeveloperRequestDetailsView: View {
             pair("Request URL", details?.url ?? request.url)
             pair("Request Method", request.method)
             statusPair
-            if let address = details?.remoteAddress { pair("Remote Address", address) }
-            if
-                let policy = request.referrerPolicy ?? details?.requestHeaders
-                    .first(where: { $0.name.caseInsensitiveCompare("referrer-policy") == .orderedSame })?.value
-                    ?? details?.responseHeaders
-                    .first(where: { $0.name.caseInsensitiveCompare("referrer-policy") == .orderedSame })?.value
-            {
+            if let address = details?.remoteAddress {
+                pair("Remote Address", address)
+            }
+            if let policy = request.referrerPolicy ?? details?.requestHeaders
+                .first(where: { $0.name.caseInsensitiveCompare("referrer-policy") == .orderedSame })?.value
+                ?? details?.responseHeaders
+                .first(where: { $0.name.caseInsensitiveCompare("referrer-policy") == .orderedSame })?.value {
                 pair("Referrer Policy", policy)
             }
         }
@@ -325,10 +376,12 @@ struct DeveloperRequestDetailsView: View {
             }
             if DeveloperHeaderOverrides.target(for: details?.url ?? request.url) != nil {
                 Button("Override headers") {
-                    let response = (details?.responseHeaders ?? []).map { DeveloperHeaderOverrides.Header(
-                        name: $0.name,
-                        value: $0.value
-                    ) }
+                    let response = (details?.responseHeaders ?? []).map {
+                        DeveloperHeaderOverrides.Header(
+                            name: $0.name,
+                            value: $0.value
+                        )
+                    }
                     localOverrides.overrideHeaders(
                         url: details?.url ?? request.url,
                         response: response,
@@ -368,7 +421,9 @@ struct DeveloperRequestDetailsView: View {
         pair(header.name, header.value)
             .background(overridden ? Color.purple.opacity(0.12) : Color.clear)
             .overlay(alignment: .leading) {
-                if overridden { Color.purple.frame(width: 2).padding(.leading, DeveloperToolsStyle.gutter) }
+                if overridden {
+                    Color.purple.frame(width: 2).padding(.leading, DeveloperToolsStyle.gutter)
+                }
             }
             .help(overridden ? "Overridden by a .headers file in Local Overrides" : "")
             .contextMenu {
@@ -402,22 +457,37 @@ struct DeveloperRequestDetailsView: View {
     }
 
     private var statusColor: Color? {
-        if (request.failure ?? details?.failure) != nil { return .red }
-        guard let status = request.status ?? details?.status else { return nil }
-        if status < 300 || status == 304 { return .green }
-        if status < 400 { return .orange }
+        if (request.failure ?? details?.failure) != nil {
+            return .red
+        }
+        guard let status = request.status ?? details?.status else {
+            return nil
+        }
+        if status < 300 || status == 304 {
+            return .green
+        }
+        if status < 400 {
+            return .orange
+        }
         return .red
     }
 
     private var statusLine: String {
-        if let failure = request.failure ?? details?.failure { return failure }
-        guard let status = request.status ?? details?.status else { return "Pending" }
+        if let failure = request.failure ?? details?.failure {
+            return failure
+        }
+        guard let status = request.status ?? details?.status else {
+            return "Pending"
+        }
         let text = request.statusText ?? details?.statusText ?? HTTPURLResponse.localizedString(forStatusCode: status)
             .capitalized
         let from: String = switch session.networkTools.extras[request.id]?.source ?? details?.source {
-        case "memory-cache": " (from memory cache)"
-        case "service-worker": " (from service worker)"
-        default: request.cached ? " (from disk cache)" : ""
+        case "memory-cache":
+            " (from memory cache)"
+        case "service-worker":
+            " (from service worker)"
+        default:
+            request.cached ? " (from disk cache)" : ""
         }
         return "\(status) \(text)" + from
     }
@@ -497,10 +567,8 @@ struct DeveloperRequestDetailsView: View {
                     .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if
-                let media = DeveloperResponseMedia.kind(mimeType: mime, url: details.url),
-                media != .font || details.bodyData != nil
-            {
+            } else if let media = DeveloperResponseMedia.kind(mimeType: mime, url: details.url),
+                      media != .font || details.bodyData != nil {
                 // Chrome's font sample, or a player for audio and video.
                 if media == .font, let data = details.bodyData {
                     DeveloperFontPreview(data: data).id(request.id + ":\(data.count)")
@@ -620,7 +688,14 @@ struct DeveloperRequestDetailsView: View {
         .buttonStyle(.plain)
         .help("Open \(url):\(line) in Sources")
         .accessibilityIdentifier("developer-initiator-link")
-        .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+        .onHover {
+            inside in
+            if inside {
+                NSCursor.pointingHand.push()
+            } else {
+                NSCursor.pop()
+            }
+        }
     }
 
     /// As Chrome draws it: the requests that led here, this one in bold,
@@ -785,7 +860,11 @@ struct DeveloperRequestDetailsView: View {
         let heading = title + (count.map { " (\($0))" } ?? "")
         return VStack(alignment: .leading, spacing: 2) {
             Button {
-                if open { expanded.remove(title) } else { expanded.insert(title) }
+                if open {
+                    expanded.remove(title)
+                } else {
+                    expanded.insert(title)
+                }
             } label: {
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                     Image(systemName: open ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
@@ -804,7 +883,11 @@ struct DeveloperRequestDetailsView: View {
                         ForEach(links, id: \.key) { link in
                             let on = raw.contains(link.key)
                             Button(on ? link.on : link.off) {
-                                if on { raw.remove(link.key) } else { raw.insert(link.key) }
+                                if on {
+                                    raw.remove(link.key)
+                                } else {
+                                    raw.insert(link.key)
+                                }
                             }
                             .buttonStyle(.plain)
                             .font(.system(size: 10.5))
@@ -823,7 +906,11 @@ struct DeveloperRequestDetailsView: View {
             .overlay(alignment: .trailing) {
                 if let toggle, open {
                     Toggle(toggle, isOn: Binding(get: { raw.contains(title) }, set: { on in
-                        if on { raw.insert(title) } else { raw.remove(title) }
+                        if on {
+                            raw.insert(title)
+                        } else {
+                            raw.remove(title)
+                        }
                     }))
                     .toggleStyle(.developerCheckbox)
                     .controlSize(.small)
@@ -831,7 +918,9 @@ struct DeveloperRequestDetailsView: View {
                     .padding(.trailing, DeveloperToolsStyle.gutter * 2)
                 }
             }
-            if open { content() }
+            if open {
+                content()
+            }
         }
         .padding(.bottom, DeveloperToolsStyle.controlSpacing)
         .overlay(alignment: .bottom) { Rectangle().fill(DeveloperToolsStyle.rule.opacity(0.35)).frame(height: 1) }
@@ -868,10 +957,12 @@ struct DeveloperRequestDetailsView: View {
             .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private static func duration(_ milliseconds: Double) -> String { DeveloperFormat.milliseconds(
-        milliseconds,
-        fine: true
-    ) }
+    private static func duration(_ milliseconds: Double) -> String {
+        DeveloperFormat.milliseconds(
+            milliseconds,
+            fine: true
+        )
+    }
 }
 
 /// An HTML response drawn as a page, without running its scripts or
@@ -880,7 +971,9 @@ private struct DeveloperHTMLPreview: NSViewRepresentable {
     let html: String
     let base: URL?
 
-    func makeNSView(context: Context) -> WKWebViewPreview { WKWebViewPreview() }
+    func makeNSView(context: Context) -> WKWebViewPreview {
+        WKWebViewPreview()
+    }
 
     func updateNSView(_ view: WKWebViewPreview, context: Context) {
         view.show(html, base: base)
@@ -907,10 +1000,14 @@ final class WKWebViewPreview: NSView, WKNavigationDelegate {
         addSubview(web)
     }
 
-    required init?(coder: NSCoder) { nil }
+    required init?(coder: NSCoder) {
+        nil
+    }
 
     func show(_ html: String, base: URL?) {
-        guard shown != html else { return }
+        guard shown != html else {
+            return
+        }
         shown = html
         // No base URL: relative subresources stay unloaded, nothing reaches
         // the network from the preview.

@@ -46,11 +46,17 @@ final class DeveloperNetworkTools: ObservableObject {
         /// Answered from a file in the Local Overrides folder.
         var contentFileOverridden = false
         /// Served with overrides: content, headers, or both, as Chrome's purple dot shows.
-        var servedWithOverrides: Bool { overridden || source == "inspector-override" }
+        var servedWithOverrides: Bool {
+            overridden || source == "inspector-override"
+        }
         /// The body came from Local Overrides.
-        var overriddenContent: Bool { contentFileOverridden || (source == "inspector-override" && !overridden) }
+        var overriddenContent: Bool {
+            contentFileOverridden || (source == "inspector-override" && !overridden)
+        }
         /// Headers came from a `.headers` file in Local Overrides.
-        var overriddenHeaders: Bool { overridden }
+        var overriddenHeaders: Bool {
+            overridden
+        }
         var frames = 0
         /// WebKit's ResourceTiming: fetchStart and startTime in seconds,
         /// the rest in milliseconds after fetchStart (-1 when absent).
@@ -72,7 +78,9 @@ final class DeveloperNetworkTools: ObservableObject {
         }
 
         init?(row: [String: Any]) {
-            guard let name = row["name"] as? String, !name.isEmpty else { return nil }
+            guard let name = row["name"] as? String, !name.isEmpty else {
+                return nil
+            }
             self.init(
                 name: name,
                 value: row["value"] as? String ?? "",
@@ -89,23 +97,32 @@ final class DeveloperNetworkTools: ObservableObject {
             url: String,
             jar: [(name: String, domain: String, path: String)]
         ) -> [Cookie] {
-            guard
-                let address = URLComponents(string: url),
-                let host = address.host?.lowercased() else { return cookies }
+            guard let address = URLComponents(string: url),
+                  let host = address.host?.lowercased() else {
+                return cookies
+            }
             let path = address.percentEncodedPath.isEmpty ? "/" : address.percentEncodedPath
             return cookies.map { cookie in
                 let candidates = jar.filter { stored in
-                    guard stored.name == cookie.name else { return false }
+                    guard stored.name == cookie.name else {
+                        return false
+                    }
                     var domain = stored.domain.lowercased()
-                    if domain.hasPrefix(".") { domain.removeFirst() }
-                    guard !domain.isEmpty, host == domain || host.hasSuffix("." + domain) else { return false }
+                    if domain.hasPrefix(".") {
+                        domain.removeFirst()
+                    }
+                    guard !domain.isEmpty, host == domain || host.hasSuffix("." + domain) else {
+                        return false
+                    }
                     let cookiePath = stored.path.isEmpty ? "/" : stored.path
                     return path.hasPrefix(cookiePath)
                 }
                 guard let best = candidates.max(by: { left, right in
                     left.path.count == right.path.count
                         ? left.domain.count < right.domain.count : left.path.count < right.path.count
-                }) else { return cookie }
+                }) else {
+                    return cookie
+                }
                 var resolved = cookie
                 resolved.domain = best.domain
                 resolved.path = best.path.isEmpty ? "/" : best.path
@@ -147,10 +164,14 @@ final class DeveloperNetworkTools: ObservableObject {
 
     /// What `item` does, with custom profiles looked up by id.
     static func condition(of item: BlockPattern, profiles: [ThrottlingProfile]) -> RequestCondition {
-        guard let throttling = item.throttling else { return .block }
+        guard let throttling = item.throttling else {
+            return .block
+        }
         let latency: Double
         if let preset = DeveloperToolsSession.NetworkCondition(rawValue: throttling) {
-            if preset == .offline { return .block }
+            if preset == .offline {
+                return .block
+            }
             latency = preset.latency
         } else if let profile = profiles.first(where: { $0.id.uuidString == throttling }) {
             latency = profile.latency
@@ -162,7 +183,9 @@ final class DeveloperNetworkTools: ObservableObject {
 
     /// The name a row's condition shows: Block, a preset or a profile.
     static func conditionName(of item: BlockPattern, profiles: [ThrottlingProfile]) -> String {
-        guard let throttling = item.throttling else { return "Block" }
+        guard let throttling = item.throttling else {
+            return "Block"
+        }
         if let preset = DeveloperToolsSession.NetworkCondition(rawValue: throttling) {
             return preset == .offline ? "Block" : preset.rawValue
         }
@@ -180,9 +203,12 @@ final class DeveloperNetworkTools: ObservableObject {
         var throttled: [[String: Any]] = []
         for item in patterns where item.enabled {
             switch condition(of: item, profiles: profiles) {
-            case .block: blocked.append(item.pattern)
-            case .delay(let latency): throttled.append(["pattern": item.pattern, "latency": latency])
-            case .ignored: break
+            case .block:
+                blocked.append(item.pattern)
+            case .delay(let latency):
+                throttled.append(["pattern": item.pattern, "latency": latency])
+            case .ignored:
+                break
             }
         }
         return ["enabled": enabled, "patterns": blocked, "throttled": throttled]
@@ -209,8 +235,12 @@ final class DeveloperNetworkTools: ObservableObject {
         let time: Double?
         var eventID: String?
         var eventType: String?
-        var binary: Bool { opcode == 2 }
-        var control: Bool { (opcode ?? 1) >= 8 }
+        var binary: Bool {
+            opcode == 2
+        }
+        var control: Bool {
+            (opcode ?? 1) >= 8
+        }
     }
 
     struct SearchHit: Identifiable, Equatable {
@@ -245,20 +275,32 @@ final class DeveloperNetworkTools: ObservableObject {
     @Published var profiles: [ThrottlingProfile] = DeveloperNetworkTools.saved(profilesKey) ?? [] {
         didSet {
             Self.save(profiles, Self.profilesKey)
-            if blockPatterns.contains(where: { $0.throttling != nil }) { syncBlocking() }
+            if blockPatterns.contains(where: { $0.throttling != nil }) {
+                syncBlocking()
+            }
         }
     }
     /// Nil uses WebKit's defaults; an empty selection requests identity.
     @Published var acceptedEncodings: Set<ContentEncoding>? {
-        didSet { if acceptedEncodings != oldValue { syncBlocking() } }
+        didSet {
+            if acceptedEncodings != oldValue {
+                syncBlocking()
+            }
+        }
     }
     @Published var disabledImageFormats: Set<ImageFormat> = [] {
-        didSet { if disabledImageFormats != oldValue { syncBlocking() } }
+        didSet {
+            if disabledImageFormats != oldValue {
+                syncBlocking()
+            }
+        }
     }
 
     enum ContentEncoding: String, CaseIterable, Identifiable {
         case deflate, gzip, br, zstd
-        var id: Self { self }
+        var id: Self {
+            self
+        }
     }
 
     enum ImageFormat: String, CaseIterable, Identifiable {
@@ -266,19 +308,26 @@ final class DeveloperNetworkTools: ObservableObject {
         case jpegXL = "image/jxl"
         case webP = "image/webp"
 
-        var id: Self { self }
+        var id: Self {
+            self
+        }
 
         var title: String {
             switch self {
-            case .avif: "AVIF"
-            case .jpegXL: "JPEG XL"
-            case .webP: "WebP"
+            case .avif:
+                "AVIF"
+            case .jpegXL:
+                "JPEG XL"
+            case .webP:
+                "WebP"
             }
         }
     }
 
     static func acceptEncoding(_ encodings: Set<ContentEncoding>?) -> String? {
-        guard let encodings else { return nil }
+        guard let encodings else {
+            return nil
+        }
         let names = ContentEncoding.allCases.filter(encodings.contains).map(\.rawValue)
         return names.isEmpty ? "identity" : names.joined(separator: ", ")
     }
@@ -309,19 +358,27 @@ final class DeveloperNetworkTools: ObservableObject {
     }
 
     private static func saved<Value: Decodable>(_ key: String) -> Value? {
-        guard let data = DevDefaults.store.data(forKey: key) else { return nil }
+        guard let data = DevDefaults.store.data(forKey: key) else {
+            return nil
+        }
         return try? JSONDecoder().decode(Value.self, from: data)
     }
 
     private static func save<Value: Encodable>(_ value: Value, _ key: String) {
-        if let data = try? JSONEncoder().encode(value) { DevDefaults.store.set(data, forKey: key) }
+        if let data = try? JSONEncoder().encode(value) {
+            DevDefaults.store.set(data, forKey: key)
+        }
     }
 
     private func call(_ source: String, _ arguments: [String: Any] = [:]) async throws -> Any? {
-        guard let session, session.ready else { throw ToolError.unavailable }
+        guard let session, session.ready else {
+            throw ToolError.unavailable
+        }
         if !installed {
             let ready = try await session.networkBridge("return " + DeveloperNetworkBridgeScript.source + ";")
-            guard ready as? Bool == true else { throw ToolError.unavailable }
+            guard ready as? Bool == true else {
+                throw ToolError.unavailable
+            }
             installed = true
             _ = try? await session.networkBridge(
                 "return await searchNetwork.setBlocking(options);",
@@ -340,21 +397,33 @@ final class DeveloperNetworkTools: ObservableObject {
     /// requests and the page's DOMContentLoaded and load times.
     func poll() async {
         guard let state = try? await call("return searchNetwork.state(since);", ["since": version]) as? [String: Any]
-        else { return }
+        else {
+            return
+        }
         version = state["version"] as? Int ?? version
         let page = state["page"] as? [String: Any]
         let ready = page?["domContentLoaded"] as? Double
         let loaded = page?["load"] as? Double
-        if ready != domContentLoaded { domContentLoaded = ready }
-        if loaded != load { load = loaded }
+        if ready != domContentLoaded {
+            domContentLoaded = ready
+        }
+        if loaded != load {
+            load = loaded
+        }
         let active = state["blockingActive"] as? Bool == true
-        if active != blockingActive { blockingActive = active }
+        if active != blockingActive {
+            blockingActive = active
+        }
         let rows = state["rows"] as? [[String: Any]] ?? []
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty else {
+            return
+        }
         var next = extras
         var changed = false
         for row in rows {
-            guard let id = row["id"] as? String else { continue }
+            guard let id = row["id"] as? String else {
+                continue
+            }
             let previous = next[id]
             var extra = previous ?? Extra()
             extra.networkProtocol = row["protocol"] as? String ?? extra.networkProtocol
@@ -388,15 +457,15 @@ final class DeveloperNetworkTools: ObservableObject {
             extra.blocked = extra.blocked || row["blocked"] as? Bool == true
             extra.throttled = row["throttled"] as? Double ?? extra.throttled
             extra.overridden = extra.overridden || row["overridden"] as? Bool == true
-            if
-                extra.source == "inspector-override",
-                !extra.contentFileOverridden,
-                let url = session?.requests.last(where: { $0.id == id })?.url
-            {
+            if extra.source == "inspector-override",
+               !extra.contentFileOverridden,
+               let url = session?.requests.last(where: { $0.id == id })?.url {
                 extra.contentFileOverridden = DeveloperLocalOverrides.shared.isOverridden(url)
             }
             extra.frames = row["frames"] as? Int ?? extra.frames
-            if let timing = row["timing"] as? [String: Double] { extra.timing = timing }
+            if let timing = row["timing"] as? [String: Double] {
+                extra.timing = timing
+            }
             if extra != previous {
                 next[id] = extra
                 changed = true
@@ -412,8 +481,11 @@ final class DeveloperNetworkTools: ObservableObject {
                 uniquingKeysWith: { _, last in last }
             )
             for id in unresolved {
-                guard var extra = next[id] else { continue }
-                if let url = urls[id] { extra.requestCookies = Cookie.resolve(extra.requestCookies, url: url, jar: jar)
+                guard var extra = next[id] else {
+                    continue
+                }
+                if let url = urls[id] {
+                    extra.requestCookies = Cookie.resolve(extra.requestCookies, url: url, jar: jar)
                 }
                 extra.requestCookiesResolved = true
                 next[id] = extra
@@ -429,18 +501,23 @@ final class DeveloperNetworkTools: ObservableObject {
             }
         }
         // Only a real change republishes, which rebuilds the Network list.
-        if changed { extras = next }
+        if changed {
+            extras = next
+        }
     }
 
     /// Reads the frame tree, for the names Group by frame shows.
     func loadFrames() async {
-        guard
-            let session,
-            session.ready,
-            let result = try? await session.command("Page.getResourceTree"),
-            let tree = result["frameTree"] as? [String: Any] else { return }
+        guard let session,
+              session.ready,
+              let result = try? await session.command("Page.getResourceTree"),
+              let tree = result["frameTree"] as? [String: Any] else {
+            return
+        }
         let list = DeveloperNetworkFrameGroups.frames(in: tree)
-        if list != frames { frames = list }
+        if list != frames {
+            frames = list
+        }
     }
 
     func clear() {
@@ -449,7 +526,9 @@ final class DeveloperNetworkTools: ObservableObject {
         importedFrames = [:]
         domContentLoaded = nil
         load = nil
-        Task { _ = try? await call("searchNetwork.clear(); return true;") }
+        Task {
+            _ = try? await call("searchNetwork.clear(); return true;")
+        }
     }
 
     // MARK: Request blocking
@@ -465,7 +544,9 @@ final class DeveloperNetworkTools: ObservableObject {
         let previous = pendingInterception
         pendingInterception = Task { [weak self] in
             await previous?.value
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
                 let result = try await call(
                     "return await searchNetwork.setBlocking(options);",
@@ -498,33 +579,49 @@ final class DeveloperNetworkTools: ObservableObject {
 
     func addPattern(_ text: String) -> String? {
         let pattern = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if pattern.isEmpty { return "Pattern input can’t be empty" }
-        if blockPatterns.contains(where: { $0.pattern == pattern }) { return "Pattern already exists" }
+        if pattern.isEmpty {
+            return "Pattern input can’t be empty"
+        }
+        if blockPatterns.contains(where: { $0.pattern == pattern }) {
+            return "Pattern already exists"
+        }
         blockPatterns.append(BlockPattern(pattern: pattern))
         return nil
     }
 
     /// Chrome's "Block request URL": a URL Pattern for the whole address.
     static func urlPattern(for address: String) -> String? {
-        guard let url = URLComponents(string: address), let host = url.host, !host.isEmpty else { return nil }
+        guard let url = URLComponents(string: address), let host = url.host, !host.isEmpty else {
+            return nil
+        }
         var pattern = "*://" + escapeForURLPattern(host)
-        if let port = url.port { pattern += ":\(port)" }
+        if let port = url.port {
+            pattern += ":\(port)"
+        }
         pattern += escapeForURLPattern(url.percentEncodedPath)
-        if let query = url.percentEncodedQuery { pattern += "?" + escapeForURLPattern(query) }
-        if let fragment = url.percentEncodedFragment { pattern += "#" + escapeForURLPattern(fragment) }
+        if let query = url.percentEncodedQuery {
+            pattern += "?" + escapeForURLPattern(query)
+        }
+        if let fragment = url.percentEncodedFragment {
+            pattern += "#" + escapeForURLPattern(fragment)
+        }
         return pattern
     }
 
     /// Chrome's "Block request domain".
     static func domainPattern(for address: String) -> String? {
-        guard let url = URLComponents(string: address), let host = url.host, !host.isEmpty else { return nil }
+        guard let url = URLComponents(string: address), let host = url.host, !host.isEmpty else {
+            return nil
+        }
         return "*://" + escapeForURLPattern(host) + (url.port.map { ":\($0)" } ?? "")
     }
 
     static func escapeForURLPattern(_ text: String) -> String {
         var result = ""
         for character in text {
-            if "?+*(){}\\:".contains(character) { result.append("\\") }
+            if "?+*(){}\\:".contains(character) {
+                result.append("\\")
+            }
             result.append(character)
         }
         return result
@@ -538,16 +635,22 @@ final class DeveloperNetworkTools: ObservableObject {
         activeProfile = nil
         session?.setNetwork(condition)
         let bandwidth: Double = switch condition {
-        case .fast4G: 9 * 1_000 * 1_000 / 8 * 0.9
-        case .slow4G: 1.6 * 1_000 * 1_000 / 8 * 0.9
-        case .threeG: 500 * 1_000 / 8 * 0.8
-        default: 0
+        case .fast4G:
+            9 * 1_000 * 1_000 / 8 * 0.9
+        case .slow4G:
+            1.6 * 1_000 * 1_000 / 8 * 0.9
+        case .threeG:
+            500 * 1_000 / 8 * 0.8
+        default:
+            0
         }
         emulate(bandwidth: bandwidth)
     }
 
     func apply(_ profile: ThrottlingProfile) {
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         session.setNetwork(.unrestricted)
         activeProfile = profile.id
         Task {
@@ -570,7 +673,9 @@ final class DeveloperNetworkTools: ObservableObject {
     }
 
     private func emulate(bandwidth: Double) {
-        guard bandwidthThrottling, bandwidth > 0 || bandwidthApplied else { return }
+        guard bandwidthThrottling, bandwidth > 0 || bandwidthApplied else {
+            return
+        }
         Task {
             do {
                 _ = try await call(
@@ -594,10 +699,13 @@ final class DeveloperNetworkTools: ObservableObject {
     // MARK: WebSocket and EventSource messages
 
     func frames(for id: String, after count: Int) async -> (count: Int, frames: [Frame]) {
-        if let retained = importedFrames[id] { return (retained.count, Array(retained.dropFirst(max(0, count)))) }
-        guard
-            let raw = try? await call("return searchNetwork.frames(id, after);", ["id": id, "after": count])
-            as? [String: Any] else { return (count, []) }
+        if let retained = importedFrames[id] {
+            return (retained.count, Array(retained.dropFirst(max(0, count))))
+        }
+        guard let raw = try? await call("return searchNetwork.frames(id, after);", ["id": id, "after": count])
+            as? [String: Any] else {
+            return (count, [])
+        }
         let list = raw["frames"] as? [[String: Any]] ?? []
         let frames = list.enumerated().map { offset, item in
             Frame(
@@ -625,7 +733,9 @@ final class DeveloperNetworkTools: ObservableObject {
         caseSensitive: Bool,
         regex: Bool
     ) async -> [SearchHit] {
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty else {
+            return []
+        }
         var hits: [SearchHit] = []
         let live = requests.filter { imported[$0.id] == nil }.map(\.id)
         let found = (try? await call("return await searchNetwork.search(ids, query, options);", [
@@ -634,7 +744,9 @@ final class DeveloperNetworkTools: ObservableObject {
             "options": ["caseSensitive": caseSensitive, "regex": regex],
         ]) as? [[String: Any]]) ?? []
         for result in found {
-            guard let id = result["id"] as? String else { continue }
+            guard let id = result["id"] as? String else {
+                continue
+            }
             for hit in result["hits"] as? [[String: Any]] ?? [] {
                 hits.append(SearchHit(
                     request: id,
@@ -651,11 +763,12 @@ final class DeveloperNetworkTools: ObservableObject {
             options: caseSensitive ? [] : [.caseInsensitive]
         ) {
             for request in requests {
-                guard let details = imported[request.id] else { continue }
+                guard let details = imported[request.id] else {
+                    continue
+                }
                 for (place, text) in DeveloperNetworkSearch.fields(details) {
                     for (index, line) in text.components(separatedBy: .newlines).enumerated()
-                        where expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
-                    {
+                        where expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
                         hits.append(SearchHit(
                             request: request.id,
                             place: place,
@@ -674,23 +787,25 @@ final class DeveloperNetworkTools: ObservableObject {
     /// The listed requests as a HAR log, built by WebKit's own
     /// WI.HARBuilder where the frontend still holds the resource.
     func har(for requests: [DeveloperToolsSession.Request], sanitize: Bool) async -> Data? {
-        guard let session else { return nil }
+        guard let session else {
+            return nil
+        }
         let ids = requests.map(\.id)
         var built: [String: [String: Any]] = [:]
         var log: [String: Any] = ["version": "1.2", "creator": ["name": "Search", "version": "1.0"], "pages": []]
-        if
-            let raw = try? await call(
-                "return await searchNetwork.har(ids);",
-                ["ids": ids.filter { imported[$0] == nil }]
-            )
+        if let raw = try? await call(
+               "return await searchNetwork.har(ids);",
+               ["ids": ids.filter { imported[$0] == nil }]
+           )
             as? [String: Any],
-            let text = raw["archive"] as? String,
-            let data = text.data(using: .utf8),
-            let archive = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            var archived = archive["log"] as? [String: Any]
-        {
+           let text = raw["archive"] as? String,
+           let data = text.data(using: .utf8),
+           let archive = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           var archived = archive["log"] as? [String: Any] {
             for entry in archived["entries"] as? [[String: Any]] ?? [] {
-                guard let id = entry["_requestId"] as? String else { continue }
+                guard let id = entry["_requestId"] as? String else {
+                    continue
+                }
                 var entry = entry
                 entry.removeValue(forKey: "_requestId")
                 built[id] = entry
@@ -707,13 +822,17 @@ final class DeveloperNetworkTools: ObservableObject {
                 entry = archived
             } else if let details = await session.requestDetails(request.id) {
                 entry = DeveloperHAR.entry(request, details: details, clock: clock)
-            } else { continue }
+            } else {
+                continue
+            }
             if !sanitize, request.type == "WebSocket", messageBytesRemaining > 0 {
                 let messages = await frames(for: request.id, after: 0).frames.prefix(200).prefix { frame in
                     messageBytesRemaining -= frame.data.utf8.count
                     return messageBytesRemaining >= 0
                 }
-                if !messages.isEmpty { entry["_webSocketMessages"] = DeveloperHAR.socketMessages(Array(messages)) }
+                if !messages.isEmpty {
+                    entry["_webSocketMessages"] = DeveloperHAR.socketMessages(Array(messages))
+                }
             }
             entries.append(sanitize ? DeveloperHAR.sanitized(entry) : entry)
         }
@@ -733,8 +852,14 @@ final class DeveloperNetworkTools: ObservableObject {
             let panel = NSSavePanel()
             panel.nameFieldStringValue = (host.isEmpty ? "Archive" : host) + ".har"
             panel.allowedContentTypes = [UTType(filenameExtension: "har") ?? .json]
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            do { try data.write(to: url) } catch { message = error.localizedDescription }
+            guard panel.runModal() == .OK, let url = panel.url else {
+                return
+            }
+            do {
+                try data.write(to: url)
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 
@@ -746,7 +871,9 @@ final class DeveloperNetworkTools: ObservableObject {
                 data: data,
                 encoding: .utf8
             )
-            else { return }
+            else {
+                return
+            }
             Self.copy(text)
         }
     }
@@ -761,8 +888,14 @@ final class DeveloperNetworkTools: ObservableObject {
             let panel = NSSavePanel()
             let name = URL(string: request.url)?.lastPathComponent ?? ""
             panel.nameFieldStringValue = name.isEmpty || name == "/" ? "download" : name
-            guard panel.runModal() == .OK, let url = panel.url else { return }
-            do { try data.write(to: url) } catch { message = error.localizedDescription }
+            guard panel.runModal() == .OK, let url = panel.url else {
+                return
+            }
+            do {
+                try data.write(to: url)
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 
@@ -770,7 +903,9 @@ final class DeveloperNetworkTools: ObservableObject {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "har") ?? .json, .json]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         do {
             try importHAR(Data(contentsOf: url))
         } catch {
@@ -780,14 +915,18 @@ final class DeveloperNetworkTools: ObservableObject {
 
     /// Imported requests replace the list, as one log on one clock.
     func importHAR(_ data: Data) throws {
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         let log = try DeveloperHAR.read(data)
         session.clearNetwork()
         clear()
         var extra = extras
         for item in log {
             imported[item.request.id] = item.details
-            if !item.frames.isEmpty { importedFrames[item.request.id] = item.frames }
+            if !item.frames.isEmpty {
+                importedFrames[item.request.id] = item.frames
+            }
             var row = item.extra
             for header in item.details.requestHeaders {
                 let name = header.name.lowercased()
@@ -821,7 +960,9 @@ final class DeveloperNetworkTools: ObservableObject {
 
     func copy(_ request: DeveloperToolsSession.Request, as format: @escaping (DeveloperRequestDetails) -> String) {
         Task {
-            guard let details = await session?.requestDetails(request.id) else { return }
+            guard let details = await session?.requestDetails(request.id) else {
+                return
+            }
             Self.copy(format(details))
         }
     }
@@ -834,7 +975,9 @@ final class DeveloperNetworkTools: ObservableObject {
         Task {
             var commands: [String] = []
             for request in requests where !request.url.hasPrefix("blob:") {
-                if let details = await session?.requestDetails(request.id) { commands.append(format(details)) }
+                if let details = await session?.requestDetails(request.id) {
+                    commands.append(format(details))
+                }
             }
             Self.copy(commands.joined(separator: separator))
         }
@@ -845,7 +988,9 @@ final class DeveloperNetworkTools: ObservableObject {
     }
 
     func openInNewTab(_ request: DeveloperToolsSession.Request) {
-        guard let url = URL(string: request.url) else { return }
+        guard let url = URL(string: request.url) else {
+            return
+        }
         DevHost.open(url)
     }
 
@@ -853,10 +998,11 @@ final class DeveloperNetworkTools: ObservableObject {
     /// as Replay XHR does.
     func replay(_ request: DeveloperToolsSession.Request) {
         Task {
-            guard
-                let session,
-                let web = session.web,
-                let details = await session.requestDetails(request.id) else { return }
+            guard let session,
+                  let web = session.web,
+                  let details = await session.requestDetails(request.id) else {
+                return
+            }
             let options = DeveloperRequestCopy.replayOptions(details)
             do {
                 _ = try await web.callAsyncJavaScript(
@@ -891,18 +1037,26 @@ final class DeveloperNetworkTools: ObservableObject {
     }
 
     private func confirm(_ question: String, _ action: @escaping @MainActor (WKWebsiteDataStore) async -> Void) {
-        guard let store = session?.web?.configuration.websiteDataStore else { return }
+        guard let store = session?.web?.configuration.websiteDataStore else {
+            return
+        }
         let alert = NSAlert()
         alert.messageText = question
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task { await action(store) }
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            return
+        }
+        Task {
+            await action(store)
+        }
     }
 
     private enum ToolError: LocalizedError {
         case unavailable
-        var errorDescription: String? { "The page’s inspector isn’t ready." }
+        var errorDescription: String? {
+            "The page’s inspector isn’t ready."
+        }
     }
 }
 
@@ -912,8 +1066,12 @@ enum DeveloperNetworkSearch {
         var fields = [("url", details.url)]
         fields += details.requestHeaders.map { ("request header", $0.name + ": " + $0.value) }
         fields += details.responseHeaders.map { ("response header", $0.name + ": " + $0.value) }
-        if let post = details.postData { fields.append(("payload", post)) }
-        if let body = details.bodyText { fields.append(("response", String(body.prefix(1_048_576)))) }
+        if let post = details.postData {
+            fields.append(("payload", post))
+        }
+        if let body = details.bodyText {
+            fields.append(("response", String(body.prefix(1_048_576))))
+        }
         return fields
     }
 }

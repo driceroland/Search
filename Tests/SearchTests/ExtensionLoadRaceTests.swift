@@ -20,7 +20,9 @@ final class ExtensionLoadRaceTests: XCTestCase {
     private func waitForContext(_ id: String, _ extensions: Extensions, limit: TimeInterval = 5) async throws -> Bool {
         let end = Date().addingTimeInterval(limit)
         while Date() < end {
-            if extensions.contexts[id] != nil { return true }
+            if extensions.contexts[id] != nil {
+                return true
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         return false

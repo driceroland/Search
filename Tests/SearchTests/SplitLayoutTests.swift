@@ -293,7 +293,8 @@ final class SplitLayoutTests: XCTestCase {
     func testAPinnedSplitIsOneSquareWithEachPagesIcon() throws {
         try withBrowser { browser, t in
             let rows = browser.prefs.listsPins, column = browser.prefs.sidebar
-            defer { browser.prefs.listsPins = rows
+            defer {
+                browser.prefs.listsPins = rows
                 browser.prefs.sidebar = column
             }
             browser.prefs.listsPins = false
@@ -420,7 +421,9 @@ final class SplitLayoutTests: XCTestCase {
         // Pins are kept for the space in every window (Pins.swift): put
         // down, or the next test's window would start with them.
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         browsers.removeAll()
@@ -510,18 +513,26 @@ final class SplitLayoutTests: XCTestCase {
         let prefs = browser.prefs
         let saved = (prefs.usesTabGroups, prefs.splitView)
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             prefs.usesTabGroups = saved.0
             prefs.splitView = saved.1
         }
         prefs.usesTabGroups = false
         prefs.splitView = true
         // Pins another run left in this world would come first in the row.
-        for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+        for tab in browser.tabs where tab.pin != nil {
+            browser.unpin(tab)
+        }
         browser.writeSession(now: true)
-        for tab in browser.tabs.dropFirst() { browser.close(tab) }
+        for tab in browser.tabs.dropFirst() {
+            browser.close(tab)
+        }
         for number in 1...5 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "http://127.0.0.1:9/\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

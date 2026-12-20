@@ -55,7 +55,9 @@ final class NewTabAfterCurrentTests: XCTestCase {
             ) = saved
         }
         for number in 1...count {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         prefs.newTabAfterCurrent = afterCurrent
@@ -164,7 +166,9 @@ final class NewTabAfterCurrentTests: XCTestCase {
         withBrowser(afterCurrent: true) { browser, tabs in
             browser.select(tabs[1])
             let shy = browser.newShyTab()
-            guard browser.tabs.contains(where: { $0.id == shy.id }) else { return } // a private window of its own
+            guard browser.tabs.contains(where: { $0.id == shy.id }) else {
+                return
+            } // a private window of its own
             XCTAssertEqual(index(of: shy.id, in: browser), 2)
         }
     }

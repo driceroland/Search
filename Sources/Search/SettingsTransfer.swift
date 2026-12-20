@@ -36,13 +36,18 @@ struct SettingsTransfer: Codable, Equatable {
     /// Only a file that names this format is ours. Other JSON files go
     /// through Bring Things Over's usual spaces and history readers.
     static func read(_ file: URL) throws -> Self? {
-        guard
-            file.pathExtension.lowercased() == "json",
-            let data = try? ImportRead.data(file, limit: byteLimit) else { return nil }
+        guard file.pathExtension.lowercased() == "json",
+              let data = try? ImportRead.data(file, limit: byteLimit) else {
+            return nil
+        }
         let decoder = JSONDecoder()
-        guard let header = try? decoder.decode(Header.self, from: data), header.format == fileFormat else { return nil }
+        guard let header = try? decoder.decode(Header.self, from: data), header.format == fileFormat else {
+            return nil
+        }
         let transfer = try decoder.decode(Self.self, from: data)
-        guard transfer.version == 1 else { throw FileError.version }
+        guard transfer.version == 1 else {
+            throw FileError.version
+        }
         return transfer
     }
 
@@ -50,7 +55,9 @@ struct SettingsTransfer: Codable, Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(self)
-        guard data.count <= Self.byteLimit else { throw FileError.size }
+        guard data.count <= Self.byteLimit else {
+            throw FileError.size
+        }
         try data.write(to: file, options: .atomic)
     }
 
@@ -85,12 +92,19 @@ struct SettingsTransfer: Codable, Equatable {
     @MainActor
     func turnsOff(_ prefs: Preferences, filters: CustomFilters) -> [String] {
         var off: [String] = []
-        if prefs.shielded, blocksAdsAndTrackers == false { off.append("Block ads and trackers") }
-        if prefs.removesClickIDs, removesClickIDs == false { off.append("Remove click trackers from links") }
-        if
-            prefs.sendsPrivacySignal,
-            sendsPrivacySignal == false { off.append("Tell sites not to sell or share your data") }
-        if filters.enabled, usesCustomFilters == false { off.append("your custom filters") }
+        if prefs.shielded, blocksAdsAndTrackers == false {
+            off.append("Block ads and trackers")
+        }
+        if prefs.removesClickIDs, removesClickIDs == false {
+            off.append("Remove click trackers from links")
+        }
+        if prefs.sendsPrivacySignal,
+           sendsPrivacySignal == false {
+            off.append("Tell sites not to sell or share your data")
+        }
+        if filters.enabled, usesCustomFilters == false {
+            off.append("your custom filters")
+        }
         return off
     }
 
@@ -103,26 +117,66 @@ struct SettingsTransfer: Codable, Equatable {
 
     @MainActor
     func apply(to prefs: Preferences, filters: CustomFilters, addSubscriptions: Bool) {
-        if let look = look.flatMap(Look.init(rawValue:)) { prefs.look = look }
-        if let sidebar { prefs.sidebar = sidebar }
-        if let side = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) { prefs.sidePosition = side }
-        if let sidebarHides { prefs.sideHides = sidebarHides }
-        if let roomyTabs { prefs.roomyTabs = roomyTabs }
-        if let showsGroupColourBelowTabs { prefs.showsGroupColourBelowTabs = showsGroupColourBelowTabs }
-        if let compactTabStrip { prefs.compactStrip = compactTabStrip }
-        if let navigationOnLeft { prefs.navigationLeft = navigationOnLeft }
-        if let showsBookmarksBar { prefs.bookmarksBar = showsBookmarksBar }
-        if let position = newTabPosition.flatMap(NewTabPlace.init(rawValue:)) { prefs.newTabPlace = position }
-        if let newTabAfterCurrent { prefs.newTabAfterCurrent = newTabAfterCurrent }
-        if let groupsCommandLinks { prefs.groupsCommandLinks = groupsCommandLinks }
-        if let sleepsTabs { prefs.sleepsTabs = sleepsTabs }
-        if let blocksAdsAndTrackers { prefs.shielded = blocksAdsAndTrackers }
-        if let removesClickIDs { prefs.removesClickIDs = removesClickIDs }
-        if let sendsPrivacySignal { prefs.sendsPrivacySignal = sendsPrivacySignal }
-        if usesCustomFilters == false { filters.setEnabled(false) }
-        if let customFilters { filters.save(customFilters) }
-        if addSubscriptions { filters.add(newSubscriptions(excluding: filters.lists)) }
-        if usesCustomFilters == true { filters.setEnabled(true) }
+        if let look = look.flatMap(Look.init(rawValue:)) {
+            prefs.look = look
+        }
+        if let sidebar {
+            prefs.sidebar = sidebar
+        }
+        if let side = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) {
+            prefs.sidePosition = side
+        }
+        if let sidebarHides {
+            prefs.sideHides = sidebarHides
+        }
+        if let roomyTabs {
+            prefs.roomyTabs = roomyTabs
+        }
+        if let showsGroupColourBelowTabs {
+            prefs.showsGroupColourBelowTabs = showsGroupColourBelowTabs
+        }
+        if let compactTabStrip {
+            prefs.compactStrip = compactTabStrip
+        }
+        if let navigationOnLeft {
+            prefs.navigationLeft = navigationOnLeft
+        }
+        if let showsBookmarksBar {
+            prefs.bookmarksBar = showsBookmarksBar
+        }
+        if let position = newTabPosition.flatMap(NewTabPlace.init(rawValue:)) {
+            prefs.newTabPlace = position
+        }
+        if let newTabAfterCurrent {
+            prefs.newTabAfterCurrent = newTabAfterCurrent
+        }
+        if let groupsCommandLinks {
+            prefs.groupsCommandLinks = groupsCommandLinks
+        }
+        if let sleepsTabs {
+            prefs.sleepsTabs = sleepsTabs
+        }
+        if let blocksAdsAndTrackers {
+            prefs.shielded = blocksAdsAndTrackers
+        }
+        if let removesClickIDs {
+            prefs.removesClickIDs = removesClickIDs
+        }
+        if let sendsPrivacySignal {
+            prefs.sendsPrivacySignal = sendsPrivacySignal
+        }
+        if usesCustomFilters == false {
+            filters.setEnabled(false)
+        }
+        if let customFilters {
+            filters.save(customFilters)
+        }
+        if addSubscriptions {
+            filters.add(newSubscriptions(excluding: filters.lists))
+        }
+        if usesCustomFilters == true {
+            filters.setEnabled(true)
+        }
     }
 
     enum FileError: LocalizedError {
@@ -130,8 +184,10 @@ struct SettingsTransfer: Codable, Equatable {
 
         var errorDescription: String? {
             switch self {
-            case .size: return "The settings file is larger than 1 MB."
-            case .version: return "This settings file needs a newer version of Search."
+            case .size:
+                return "The settings file is larger than 1 MB."
+            case .version:
+                return "This settings file needs a newer version of Search."
             }
         }
     }
@@ -144,7 +200,9 @@ extension Browser {
         panel.nameFieldStringValue = "Search Settings.json"
         panel.message = "Save your appearance, tabs, privacy and ad blocking settings, including your custom rules and subscription addresses."
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] result in
-            guard result == .OK, let file = panel.url, let self else { return }
+            guard result == .OK, let file = panel.url, let self else {
+                return
+            }
             do {
                 try SettingsTransfer.capture(self.prefs, filters: .shared).write(to: file)
                 self.announce("Settings exported", file: file)
@@ -152,13 +210,19 @@ extension Browser {
                 self.announce("Couldn't save settings: \(error.localizedDescription)")
             }
         }
-        if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
+        if let window {
+            panel.beginSheetModal(for: window, completionHandler: save)
+        } else {
+            save(panel.runModal())
+        }
     }
 
     /// True once the selected file has identified itself as Search settings.
     func takeSettingsFile(_ file: URL) -> Bool {
         do {
-            guard let transfer = try SettingsTransfer.read(file) else { return false }
+            guard let transfer = try SettingsTransfer.read(file) else {
+                return false
+            }
             let filters = CustomFilters.shared
             let subscriptions = transfer.newSubscriptions(excluding: filters.lists)
             let alert = NSAlert()

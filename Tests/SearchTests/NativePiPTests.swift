@@ -100,7 +100,9 @@ final class NativePiPTests: XCTestCase {
     }
 
     private func paint(_ views: PageView...) async {
-        for view in views { view.showFirstFrame() }
+        for view in views {
+            view.showFirstFrame()
+        }
         for _ in 0..<100 where views.contains(where: \.unpainted) {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -238,10 +240,18 @@ final class NativePiPTests: XCTestCase {
         var fakeMiniaturized = false
         var fakeOcclusion: NSWindow.OcclusionState = []
 
-        override var isVisible: Bool { fakeVisible }
-        override var isOnActiveSpace: Bool { fakeOnActiveSpace }
-        override var isMiniaturized: Bool { fakeMiniaturized }
-        override var occlusionState: NSWindow.OcclusionState { fakeOcclusion }
+        override var isVisible: Bool {
+            fakeVisible
+        }
+        override var isOnActiveSpace: Bool {
+            fakeOnActiveSpace
+        }
+        override var isMiniaturized: Bool {
+            fakeMiniaturized
+        }
+        override var occlusionState: NSWindow.OcclusionState {
+            fakeOcclusion
+        }
     }
 
     func testWindowAwayDetectsOtherSpaceAndMinimisedWindows() {
@@ -345,7 +355,9 @@ final class NativePiPTests: XCTestCase {
 
         // AeroSpace parks its windows after the app loses focus. AppKit can
         // still report a visible window on the current Space at the screen edge.
-        guard let screen else { return }
+        guard let screen else {
+            return
+        }
         window.fakeOcclusion = .visible
         browser.appLeft()
         XCTAssertFalse(browser.liftedAway)

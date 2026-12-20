@@ -221,14 +221,20 @@ final class SharedPinReuseTests: XCTestCase {
         )
         window.isReleasedWhenClosed = false
         defer {
-            if browser.floating != nil { browser.land(covering: false) }
+            if browser.floating != nil {
+                browser.land(covering: false)
+            }
             browser.unpicture()
             browser.switchSpace(to: first)
-            for tab in browser.tabs where tab.everywhere { browser.unpin(tab) }
+            for tab in browser.tabs where tab.everywhere {
+                browser.unpin(tab)
+            }
             browser.closeAll()
             window.contentView = nil
             window.close()
-            for space in browser.spaces where !spaces.contains(space.id) { Spaces.known[space.id] = nil }
+            for space in browser.spaces where !spaces.contains(space.id) {
+                Spaces.known[space.id] = nil
+            }
             Float.benchAway = floatPosition
             Players.benchHosts = hosts
             prefs.floatStyle = floatStyle
@@ -292,7 +298,9 @@ final class SharedPinReuseTests: XCTestCase {
             .evaluateJavaScript("history.pushState({}, '', '/watch'); window.marker = 73; scrollTo(0,180); true")
         var loadedAgain = false
         let navigation = web.observe(\.isLoading, options: [.new]) { _, change in
-            if change.newValue == true { loadedAgain = true }
+            if change.newValue == true {
+                loadedAgain = true
+            }
         }
         defer { navigation.invalidate() }
         try await body(Scene(
@@ -325,7 +333,9 @@ final class SharedPinReuseTests: XCTestCase {
     /// was asked.
     private func waitFor(_ condition: () async throws -> Bool) async throws {
         for _ in 0..<150 {
-            if (try? await condition()) == true { return }
+            if (try? await condition()) == true {
+                return
+            }
             try await Task.sleep(for: .milliseconds(30))
         }
     }

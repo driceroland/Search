@@ -12,9 +12,13 @@ final class WebKitImportTests: XCTestCase {
         super.setUp()
     }
 
-    private var orion: URL { Chromium.base.appendingPathComponent("Orion", isDirectory: true) }
+    private var orion: URL {
+        Chromium.base.appendingPathComponent("Orion", isDirectory: true)
+    }
 
-    private var safari: URL { Chromium.base.appendingPathComponent("Safari", isDirectory: true) }
+    private var safari: URL {
+        Chromium.base.appendingPathComponent("Safari", isDirectory: true)
+    }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: orion)

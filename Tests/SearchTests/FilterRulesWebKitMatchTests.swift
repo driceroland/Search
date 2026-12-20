@@ -73,10 +73,12 @@ final class FilterRulesWebKitMatchTests: XCTestCase {
             page: "probe://page.invalid/",
             requests: blocked + allowed
         )
-        for url in blocked { XCTAssertFalse(
-            seen.contains { $0.hasSuffix(String(url.suffix(2))) },
-            "should be blocked: \(url) seen: \(seen.sorted())"
-        ) }
+        for url in blocked {
+            XCTAssertFalse(
+                seen.contains { $0.hasSuffix(String(url.suffix(2))) },
+                "should be blocked: \(url) seen: \(seen.sorted())"
+            )
+        }
         for url in allowed {
             XCTAssertTrue(seen.contains { $0.hasSuffix(String(url.suffix(2))) }, "should load: \(url)")
         }

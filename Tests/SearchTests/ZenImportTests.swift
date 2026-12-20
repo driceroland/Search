@@ -34,7 +34,8 @@ final class ZenImportTests: XCTestCase {
         } else {
             out.append(0xF0)
             var rest = n - 15
-            while rest >= 255 { out.append(255)
+            while rest >= 255 {
+                out.append(255)
                 rest -= 255
             }
             out.append(UInt8(rest))
@@ -92,9 +93,15 @@ final class ZenImportTests: XCTestCase {
                 "pinned": pinned,
                 "zenEssential": essential,
             ]
-            if let space { out["zenWorkspace"] = space }
-            if let group { out["groupId"] = group }
-            for (key, value) in extra { out[key] = value }
+            if let space {
+                out["zenWorkspace"] = space
+            }
+            if let group {
+                out["groupId"] = group
+            }
+            for (key, value) in extra {
+                out[key] = value
+            }
             return out
         }
         return [
@@ -196,11 +203,10 @@ final class ZenImportTests: XCTestCase {
         XCTAssertEqual(docs.url.absoluteString, "https://docs.example/home")
         XCTAssertEqual(docs.title, "My docs")
         XCTAssertEqual(research.title, "Research")
-        guard
-            research.items.count == 3,
-            case .folder(let papers) = research.items[0],
-            case .item(let notes) = research.items[1],
-            case .item(let left) = research.items[2]
+        guard research.items.count == 3,
+              case .folder(let papers) = research.items[0],
+              case .item(let notes) = research.items[1],
+              case .item(let left) = research.items[2]
         else {
             return XCTFail("Research isn't as Zen nests it: \(research.items)")
         }
@@ -317,7 +323,9 @@ final class ZenImportTests: XCTestCase {
             sidebar.spaces[0].pinned,
             [.item(.init(title: "Recipes", url: URL(string: "https://recipes.example/")!))]
         )
-        guard case .folder(let courses) = sidebar.spaces[1].pinned.first else { return XCTFail("no Courses folder") }
+        guard case .folder(let courses) = sidebar.spaces[1].pinned.first else {
+            return XCTFail("no Courses folder")
+        }
         XCTAssertEqual(courses.title, "Courses")
         XCTAssertEqual(courses.items.count, 1)
     }

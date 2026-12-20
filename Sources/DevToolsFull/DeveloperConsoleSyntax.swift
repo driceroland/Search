@@ -16,7 +16,9 @@ enum DeveloperConsoleSyntax {
 
     /// Whether `body` parses as a function body; `async` for an async one.
     static func parses(_ body: String, async: Bool = false) -> Bool {
-        guard let context else { return false }
+        guard let context else {
+            return false
+        }
         context.exception = nil
         context.setObject(body, forKeyedSubscript: "consoleSource" as NSString)
         context
@@ -40,28 +42,31 @@ enum DeveloperConsoleSyntax {
             return Prepared(expression: "(" + trimmed + "\n)")
         }
         // While paused the page can't settle a promise.
-        guard
-            !paused,
-            source.range(of: #"\bawait\b"#, options: .regularExpression) != nil,
-            !parses(source) else { return Prepared(expression: source) }
+        guard !paused,
+              source.range(of: #"\bawait\b"#, options: .regularExpression) != nil,
+              !parses(source) else {
+            return Prepared(expression: source)
+        }
         if parses("return (\n" + source + "\n)", async: true) {
             return Prepared(expression: "(async () => { return (\n" + source + "\n); })()", awaited: true)
         }
-        guard parses(source, async: true) else { return Prepared(expression: source) }
+        guard parses(source, async: true) else {
+            return Prepared(expression: source)
+        }
         var body = source.replacingOccurrences(
             of: #"(?m)^([ \t]*)(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*="#,
             with: "$1globalThis.$2 =",
             options: .regularExpression
         )
-        if !parses(body, async: true) { body = source }
+        if !parses(body, async: true) {
+            body = source
+        }
         var lines = body.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
             .components(separatedBy: "\n")
         let last = (lines.popLast() ?? "").replacingOccurrences(of: #";\s*$"#, with: "", options: .regularExpression)
         let head = lines.joined(separator: "\n")
-        if
-            !last.trimmingCharacters(in: .whitespaces).isEmpty,
-            parses(head + "\nreturn (\n" + last + "\n);", async: true)
-        {
+        if !last.trimmingCharacters(in: .whitespaces).isEmpty,
+           parses(head + "\nreturn (\n" + last + "\n);", async: true) {
             return Prepared(expression: "(async () => {\n" + head + "\nreturn (\n" + last + "\n);\n})()", awaited: true)
         }
         return Prepared(expression: "(async () => {\n" + body + "\n})()", awaited: true)

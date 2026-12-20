@@ -446,9 +446,13 @@ final class SharedPinLandingTests: XCTestCase {
         browser.shareEverywhere(pin)
         defer {
             browser.switchSpace(to: first)
-            for tab in browser.tabs where tab.everywhere { browser.unpin(tab) }
+            for tab in browser.tabs where tab.everywhere {
+                browser.unpin(tab)
+            }
             browser.closeAll()
-            for space in browser.spaces where !spaces.contains(space.id) { Spaces.known[space.id] = nil }
+            for space in browser.spaces where !spaces.contains(space.id) {
+                Spaces.known[space.id] = nil
+            }
             (prefs.usesSpaces, prefs.pinsSameTab) = saved
         }
         try await body(browser, pin)

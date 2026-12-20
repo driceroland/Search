@@ -28,24 +28,33 @@ enum Stuck {
         // its background page, popup and offscreen documents, none of which
         // are in Web.pages: busy there is the extension at work, not a
         // page left behind.
-        if #available(macOS 15.4, *), Extensions.ownsPages(web.configuration.userContentController) { return }
-        guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else { return }
+        if #available(macOS 15.4, *), Extensions.ownsPages(web.configuration.userContentController) {
+            return
+        }
+        guard let pid = WebProcess.id(of: web), let born = started(pid), let start = cpu(pid) else {
+            return
+        }
         weak let gone = web
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             MainActor.assumeIsolated {
-                guard
-                    let end = cpu(pid),
-                    end >= start,
-                    Double(end - start) / 1e9 >= wait * busy,
-                    isPage(pid) else { return }
+                guard let end = cpu(pid),
+                      end >= start,
+                      Double(end - start) / 1e9 >= wait * busy,
+                      isPage(pid) else {
+                    return
+                }
                 // A page a link opened can share its opener's process; that
                 // one is still somebody's.
                 let shared = Web.pages.allObjects.contains { $0 !== gone && WebProcess.id(of: $0) == pid }
-                guard !shared else { return }
+                guard !shared else {
+                    return
+                }
                 // The number could have gone to another process since: end
                 // only the one that was there when the view went. Its parent
                 // can't tell, as launchd starts every page process.
-                guard started(pid) == born else { return }
+                guard started(pid) == born else {
+                    return
+                }
                 kill(pid, SIGKILL)
             }
         }
@@ -54,10 +63,14 @@ enum Stuck {
     /// CPU time the process has used, in nanoseconds. The kernel counts it
     /// in Mach ticks, which on Apple silicon aren't nanoseconds.
     private static func cpu(_ pid: pid_t) -> UInt64? {
-        guard let usage = WebProcess.usage(pid) else { return nil }
+        guard let usage = WebProcess.usage(pid) else {
+            return nil
+        }
         var base = mach_timebase_info_data_t()
         mach_timebase_info(&base)
-        guard base.denom > 0 else { return nil }
+        guard base.denom > 0 else {
+            return nil
+        }
         let ticks = usage.ri_user_time &+ usage.ri_system_time
         return ticks.multipliedReportingOverflow(by: UInt64(base.numer)).partialValue / UInt64(base.denom)
     }
@@ -67,7 +80,9 @@ enum Stuck {
     private static func started(_ pid: pid_t) -> UInt64? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else {
+            return nil
+        }
         return info.pbi_start_tvsec &* 1_000_000 &+ info.pbi_start_tvusec
     }
 
@@ -75,7 +90,9 @@ enum Stuck {
     private static func isPage(_ pid: pid_t) -> Bool {
         var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &path, UInt32(path.count))
-        guard length > 0 else { return false }
+        guard length > 0 else {
+            return false
+        }
         return String(decoding: path.prefix(Int(length)), as: UTF8.self).hasSuffix("/com.apple.WebKit.WebContent")
     }
 }

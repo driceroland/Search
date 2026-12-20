@@ -89,7 +89,8 @@ final class AgentTrustTests: XCTestCase {
         let path = NSTemporaryDirectory() + "agent-trust-\(getpid()).sock"
         unlink(path)
         let listener = socket(AF_UNIX, SOCK_STREAM, 0)
-        defer { close(listener)
+        defer {
+            close(listener)
             unlink(path)
         }
         var address = sockaddr_un()
@@ -98,11 +99,13 @@ final class AgentTrustTests: XCTestCase {
             sun.withMemoryRebound(to: CChar.self, capacity: 104) { strlcpy($0, path, 104) }
         }
         let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(
-                listener,
-                $0,
-                socklen_t(MemoryLayout<sockaddr_un>.size)
-            ) }
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(
+                    listener,
+                    $0,
+                    socklen_t(MemoryLayout<sockaddr_un>.size)
+                )
+            }
         }
         XCTAssertEqual(bound, 0)
         XCTAssertEqual(Darwin.listen(listener, 1), 0)
@@ -423,10 +426,12 @@ final class AgentTrustTests: XCTestCase {
         XCTAssertTrue(admitted(at: granted.addingTimeInterval(6 * day)))
         XCTAssertFalse(admitted(at: granted.addingTimeInterval(7 * day)), "7 days unused")
         // Used every few days: still 30 days at most from when it was granted.
-        for days in stride(from: 5.0, through: 25.0, by: 5.0) { trust.used(
-            trust.remembered[0],
-            now: granted.addingTimeInterval(days * day)
-        ) }
+        for days in stride(from: 5.0, through: 25.0, by: 5.0) {
+            trust.used(
+                trust.remembered[0],
+                now: granted.addingTimeInterval(days * day)
+            )
+        }
         XCTAssertTrue(admitted(at: granted.addingTimeInterval(29 * day)))
         XCTAssertFalse(admitted(at: granted.addingTimeInterval(30 * day)), "30 days after it was granted")
         XCTAssertEqual(trust.remembered[0].expires, granted.addingTimeInterval(30 * day))

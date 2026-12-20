@@ -88,14 +88,18 @@ struct ImportPanel: View {
                 Caption("On this Mac")
                 Card {
                     ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
-                        if index > 0 { Rule() }
+                        if index > 0 {
+                            Rule()
+                        }
                         Row(
                             name: source.name,
                             detail: detail(of: source),
                             can: source.canBringLine,
                             chosen: pick == source
                         ) {
-                            guard !bringing else { return }
+                            guard !bringing else {
+                                return
+                            }
                             pick = source
                             replaceBookmarks = false
                             forExtensions = false
@@ -174,7 +178,9 @@ struct ImportPanel: View {
                                         || (wantsArc && arcCounts[key(source, profile(of: source))] != nil)
                                         || (wantsTabs && bringsTabs(source)))
                             )
-                        if bringing { Ring(size: 10) }
+                        if bringing {
+                            Ring(size: 10)
+                        }
                     }
                     Spacer(minLength: 8)
                     Pill("File…") { browser.importFile() }
@@ -200,16 +206,19 @@ struct ImportPanel: View {
             look()
         }
         .onChange(of: previews) { _, _ in
-            guard
-                forExtensions,
-                let pick,
-                fresh(pick).isEmpty,
-                let other = sources.first(where: { !fresh($0).isEmpty }) else { return }
+            guard forExtensions,
+                  let pick,
+                  fresh(pick).isEmpty,
+                  let other = sources.first(where: { !fresh($0).isEmpty }) else {
+                return
+            }
             self.pick = other
         }
         // Asked for again at another browser while still open.
         .onChange(of: browser.bringingIn) { _, name in
-            guard !bringing, let found = sources.first(where: { $0.name == name }) else { return }
+            guard !bringing, let found = sources.first(where: { $0.name == name }) else {
+                return
+            }
             pick = found
             brought = nil
         }
@@ -248,9 +257,15 @@ struct ImportPanel: View {
 
     /// What the open tabs side of the import will do.
     private func tabsDetail(_ preview: ImportSource.Preview?, _ source: ImportSource) -> String {
-        guard let session = preview?.session, session.tabs > 0 else { return "None open in \(source.name)" }
-        if takesArc(source) { return "They come with Arc's spaces; turn those off to bring its open tabs instead" }
-        func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
+        guard let session = preview?.session, session.tabs > 0 else {
+            return "None open in \(source.name)"
+        }
+        if takesArc(source) {
+            return "They come with Arc's spaces; turn those off to bring its open tabs instead"
+        }
+        func count(_ n: Int, _ one: String) -> String {
+            n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s"
+        }
         let tabs = session.found > session.tabs
             ? "The first \(session.tabs.formatted()) of \(session.found.formatted()) tabs" : count(session.tabs, "tab")
         let groups = session.groups.isEmpty ? "" : " in \(count(session.groups.count, "group"))"
@@ -312,7 +327,9 @@ struct ImportPanel: View {
         panel.message = "Choose \(source.name)'s browser data folder"
         panel.prompt = "Use Folder"
         panel.begin { answer in
-            guard answer == .OK, let folder = panel.url else { return }
+            guard answer == .OK, let folder = panel.url else {
+                return
+            }
             looking = true
             DispatchQueue.global(qos: .userInitiated).async {
                 var selected = source
@@ -339,11 +356,9 @@ struct ImportPanel: View {
         let preview = previews[key(source, profile(of: source))]
         let extensions = fresh(source)
         return Card {
-            if
-                case .chromium(let chromium) = source,
-                let root = Chromium.chosenRoot(for: chromium.name),
-                !Store.testing
-            {
+            if case .chromium(let chromium) = source,
+               let root = Chromium.chosenRoot(for: chromium.name),
+               !Store.testing {
                 Text("From \(root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
@@ -462,12 +477,10 @@ struct ImportPanel: View {
                     }
                 }
             }
-            if
-                #available(macOS 15.4, *),
-                let preview,
-                !preview.extensions.isEmpty,
-                Extensions.separate || !extensions.isEmpty
-            {
+            if #available(macOS 15.4, *),
+               let preview,
+               !preview.extensions.isEmpty,
+               Extensions.separate || !extensions.isEmpty {
                 Rule()
                 Line(
                     "Extensions",
@@ -504,17 +517,28 @@ struct ImportPanel: View {
     }
 
     private func detail(of source: ImportSource) -> String {
-        guard let preview = previews[key(source, profile(of: source))] else { return "Counting…" }
-        func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
+        guard let preview = previews[key(source, profile(of: source))] else {
+            return "Counting…"
+        }
+        func count(_ n: Int, _ one: String) -> String {
+            n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s"
+        }
         var parts: [String] = []
-        if let choices = profiles[source.id], choices.count > 1 { parts.append("\(choices.count) profiles") }
+        if let choices = profiles[source.id], choices.count > 1 {
+            parts.append("\(choices.count) profiles")
+        }
         // What it has; a kind it has none of isn't worth a word.
-        if preview.hasEncryptedBookmarks { parts.append("Bookmarks") }
-        else if preview.bookmarks > 0 { parts.append(count(preview.bookmarks, "bookmark")) }
+        if preview.hasEncryptedBookmarks {
+            parts.append("Bookmarks")
+        } else if preview.bookmarks > 0 {
+            parts.append(count(preview.bookmarks, "bookmark"))
+        }
         for (n, one) in [(preview.places, "place"), (preview.passwords, "password")] where n > 0 {
             parts.append(count(n, one))
         }
-        if preview.session.found > 0 { parts.append(count(preview.session.found, "open tab")) }
+        if preview.session.found > 0 {
+            parts.append(count(preview.session.found, "open tab"))
+        }
         if let arc = arcCounts[key(source, profile(of: source))], arc.spaces > 0, !source.sidebarAsksKey {
             parts.append(count(arc.spaces, "space"))
         }
@@ -527,7 +551,9 @@ struct ImportPanel: View {
     /// What was brought from it before, in a line: "312 bookmarks, 1,204
     /// places and 58 passwords, 27 Sep".
     private func broughtBefore(_ record: ImportRecord) -> String {
-        func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
+        func count(_ n: Int, _ one: String) -> String {
+            n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s"
+        }
         let parts = [
             (record.bookmarks, "bookmark"),
             (record.places, "place"),
@@ -552,8 +578,12 @@ struct ImportPanel: View {
 
     /// The store extensions it has that aren't here already.
     private func fresh(_ source: ImportSource) -> [String] {
-        guard #available(macOS 15.4, *), let preview = previews[key(source, profile(of: source))] else { return [] }
-        guard let target = Extensions.importTarget(extensionDestination, from: browser.profileID) else { return [] }
+        guard #available(macOS 15.4, *), let preview = previews[key(source, profile(of: source))] else {
+            return []
+        }
+        guard let target = Extensions.importTarget(extensionDestination, from: browser.profileID) else {
+            return []
+        }
         let have = Set(target.installed.map(\.id))
         return preview.extensions.filter { !have.contains($0) }
     }
@@ -585,12 +615,16 @@ struct ImportPanel: View {
     private func count(_ source: ImportSource) {
         let profile = profile(of: source)
         let key = key(source, profile)
-        guard previews[key] == nil else { return }
+        guard previews[key] == nil else {
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let preview = source.preview(profile: profile)
             let arc = source.arcCounts(profile: profile)
             DispatchQueue.main.async {
-                if let arc { arcCounts[key] = arc }
+                if let arc {
+                    arcCounts[key] = arc
+                }
                 previews[key] = preview
             }
         }
@@ -678,12 +712,14 @@ struct ImportPanel: View {
             }
         }
         // Capture the destination once, before the first permission sheet.
-        if
-            #available(macOS 15.4, *),
-            !extensions.isEmpty,
-            let target = Extensions.importTarget(extensionDestination, from: browser.profileID)
-        {
-            Task { for id in extensions { await target.install(id: id) } }
+        if #available(macOS 15.4, *),
+           !extensions.isEmpty,
+           let target = Extensions.importTarget(extensionDestination, from: browser.profileID) {
+            Task {
+                for id in extensions {
+                    await target.install(id: id)
+                }
+            }
             said[3] = Said(
                 ok: true,
                 text: extensions.count == 1 ? "1 extension to confirm" : "\(extensions.count) extensions to confirm"
@@ -693,7 +729,9 @@ struct ImportPanel: View {
             let (spaces, pins, tabs) = browser.takeArc(sidebar, from: source, profile: profile)
             ImportRecords.note(source.name, spaces: spaces, pinned: pins + tabs)
             arcLanded = source.sessionRepeatsSpaces
-            func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
+            func count(_ n: Int, _ one: String) -> String {
+                n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s"
+            }
             said[4] = Said(
                 ok: true,
                 text: spaces + pins + tabs == 0 ? "\(source.name)'s spaces and pins were all here already"
@@ -708,7 +746,9 @@ struct ImportPanel: View {
                 DispatchQueue.global(qos: .userInitiated).async {
                     let sidebar = source.arcSidebar(profile: profile)
                     DispatchQueue.main.async {
-                        if let sidebar { land(sidebar) } else {
+                        if let sidebar {
+                            land(sidebar)
+                        } else {
                             said[4] = Said(
                                 ok: false,
                                 text: "\(source.name)'s spaces couldn't be read — allow macOS to hand over its key and try again"
@@ -724,10 +764,16 @@ struct ImportPanel: View {
         // From what was read when the sheet counted, not read again here.
         if wantsTabs, bringsTabs(source), let session = preview?.session {
             let got = browser.takeSession(session, from: source, profile: profile)
-            func count(_ n: Int, _ one: String) -> String { n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s" }
+            func count(_ n: Int, _ one: String) -> String {
+                n == 1 ? "1 \(one)" : "\(n.formatted()) \(one)s"
+            }
             var parts = [count(got.tabs, "open tab")]
-            if got.groups > 0 { parts.append(count(got.groups, "new group")) }
-            if got.pins > 0 { parts.append(count(got.pins, "pin")) }
+            if got.groups > 0 {
+                parts.append(count(got.groups, "new group"))
+            }
+            if got.pins > 0 {
+                parts.append(count(got.pins, "pin"))
+            }
             said[5] = Said(
                 ok: true,
                 text: got.tabs + got.pins == 0 ? "\(source.name)'s open tabs were all here already"

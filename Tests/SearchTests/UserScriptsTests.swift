@@ -23,7 +23,9 @@ final class UserScriptsTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        if let tempDir { try? FileManager.default.removeItem(at: tempDir) }
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
         try super.tearDownWithError()
     }
 
@@ -391,7 +393,9 @@ final class UserScriptsTests: XCTestCase {
             )
         }
         XCTAssertEqual(UserScripts.fileLimit, 100)
-        let (found, skipped) = await Task.detached { UserScripts.scan(folder) }.value
+        let (found, skipped) = await Task.detached {
+            UserScripts.scan(folder)
+        }.value
         XCTAssertEqual(found.count, 100)
         XCTAssertEqual(found.first?.id, "s001.js")
         XCTAssertEqual(found.last?.id, "s100.js")
@@ -459,7 +463,9 @@ final class UserScriptsTests: XCTestCase {
 
     private func wait(_ condition: () -> Bool) async throws {
         for _ in 0..<500 {
-            if condition() { return }
+            if condition() {
+                return
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting for the scripts folder")

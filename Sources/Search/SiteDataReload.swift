@@ -13,12 +13,13 @@ enum SiteDataReload {
     private static var clearing: Set<StoreKey> = []
 
     static func site(at address: URL?) -> String? {
-        guard
-            let address,
-            let scheme = address.scheme?.lowercased(),
-            scheme == "https" || scheme == "http",
-            let host = address.host(percentEncoded: false),
-            !host.isEmpty else { return nil }
+        guard let address,
+              let scheme = address.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = address.host(percentEncoded: false),
+              !host.isEmpty else {
+            return nil
+        }
         return domain(host)
     }
 
@@ -37,7 +38,9 @@ enum SiteDataReload {
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         await SessionCookies.clearingSite(site, in: store) {
             let records = await store.dataRecords(ofTypes: types).filter { includes($0.displayName, in: site) }
-            if !records.isEmpty { await store.removeData(ofTypes: types, for: records) }
+            if !records.isEmpty {
+                await store.removeData(ofTypes: types, for: records)
+            }
         }
     }
 
@@ -53,7 +56,9 @@ enum SiteDataReload {
             }
     ) {
         let key: StoreKey = store.isPersistent ? .persistent(store.identifier) : .ephemeral(ObjectIdentifier(store))
-        guard web.window?.attachedSheet == nil, clearing.insert(key).inserted else { return }
+        guard web.window?.attachedSheet == nil, clearing.insert(key).inserted else {
+            return
+        }
         let alert = NSAlert()
         alert.messageText = "Clear data for \(site) and reload?"
         alert.informativeText = "This clears cookies, storage and cached files. You may lose unsaved work or have to sign in again, even in other tabs."
@@ -62,14 +67,19 @@ enum SiteDataReload {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.buttons.first?.keyEquivalent = ""
         present(alert, web) { answer in
-            guard answer == .alertFirstButtonReturn else { clearing.remove(key)
+            guard answer == .alertFirstButtonReturn else {
+                clearing.remove(key)
                 return
             }
             Task { @MainActor in
                 defer { clearing.remove(key) }
-                guard stillThere() else { return }
+                guard stillThere() else {
+                    return
+                }
                 await clear(site, in: store)
-                if stillThere() { reload() }
+                if stillThere() {
+                    reload()
+                }
             }
         }
     }

@@ -20,14 +20,18 @@ enum DeveloperPerformanceThirdParties {
     /// The script an entry ran, if it says.
     static func scriptURL(_ event: DeveloperPerformanceEvent) -> String? {
         let url = event.data["url"] ?? event.data["scriptName"]
-        guard let url, !url.isEmpty else { return nil }
+        guard let url, !url.isEmpty else {
+            return nil
+        }
         return url
     }
 
     /// Whether a script from `url` is a 3rd party's to a page of `site`:
     /// nil when the address has no site (an inline script, "about:blank").
     static func isThirdParty(_ url: String, firstParty site: String) -> Bool? {
-        guard let other = DeveloperPerformanceInsights.site(of: url) else { return nil }
+        guard let other = DeveloperPerformanceInsights.site(of: url) else {
+            return nil
+        }
         return other != site
     }
 
@@ -35,17 +39,25 @@ enum DeveloperPerformanceThirdParties {
     /// those without a script inside one. Empty when the page's site is
     /// unknown, as Chrome dims nothing without it.
     static func dimmed(_ profile: DeveloperPerformanceProfile, page: URL? = nil) -> Set<Int> {
-        guard let site = firstPartySite(profile, page: page) else { return [] }
+        guard let site = firstPartySite(profile, page: page) else {
+            return []
+        }
         let events = profile.events
         var classed = [Bool?](repeating: nil, count: events.count)
         var result = Set<Int>()
         // Records are in the order they began, so a parent is classed first.
         for event in events {
             var third: Bool?
-            if let url = scriptURL(event) { third = isThirdParty(url, firstParty: site) }
-            if third == nil, let parent = event.parent, classed.indices.contains(parent) { third = classed[parent] }
+            if let url = scriptURL(event) {
+                third = isThirdParty(url, firstParty: site)
+            }
+            if third == nil, let parent = event.parent, classed.indices.contains(parent) {
+                third = classed[parent]
+            }
             classed[event.id] = third
-            if third == true { result.insert(event.id) }
+            if third == true {
+                result.insert(event.id)
+            }
         }
         return result
     }

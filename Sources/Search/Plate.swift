@@ -32,7 +32,11 @@ struct Plate<Content: View, Foot: View>: View {
     @Environment(\.asTab) private var asTab
 
     var body: some View {
-        if asTab { page } else { card }
+        if asTab {
+            page
+        } else {
+            card
+        }
     }
 
     /// In a tab of its own (see InternalPages.swift): the same title and
@@ -203,7 +207,9 @@ struct Line<Control: View>: View {
 /// A small heading over a card, for when a panel has more than one.
 struct Caption: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    init(_ text: String) {
+        self.text = text
+    }
     var body: some View {
         Text(text)
             .font(.system(size: 11.5, weight: .medium))
@@ -251,7 +257,9 @@ struct Hunt: View {
 /// What a panel says when its list is empty.
 struct Nothing: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    init(_ text: String) {
+        self.text = text
+    }
     var body: some View {
         Text(text)
             .font(.system(size: 13))

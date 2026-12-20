@@ -10,7 +10,9 @@ enum ConsoleStyledCopy {
     static func attributed(_ rows: [ConsoleRow]) -> NSAttributedString {
         let output = NSMutableAttributedString()
         for (index, row) in rows.enumerated() {
-            if index > 0 { output.append(NSAttributedString(string: "\n", attributes: [.font: font(size: fontSize)])) }
+            if index > 0 {
+                output.append(NSAttributedString(string: "\n", attributes: [.font: font(size: fontSize)]))
+            }
             output.append(attributed(row.line))
         }
         return output
@@ -33,11 +35,14 @@ enum ConsoleStyledCopy {
                 output.append(NSAttributedString(string: text, attributes: attributes(style, color: level)))
             case .object(let object, let style):
                 var color = level
-                if
-                    let value = ConsoleTheme.color(for: object),
-                    object.subtype != "error" { color = resolved(NSColor(value)) }
+                if let value = ConsoleTheme.color(for: object),
+                   object.subtype != "error" {
+                    color = resolved(NSColor(value))
+                }
                 var run = attributes(style, color: color)
-                if style.isPlain, object.type == "function" { run[.font] = font(size: fontSize, italic: true) }
+                if style.isPlain, object.type == "function" {
+                    run[.font] = font(size: fontSize, italic: true)
+                }
                 output.append(NSAttributedString(string: ConsoleFormat.inline(object), attributes: run))
             }
         }
@@ -55,10 +60,18 @@ enum ConsoleStyledCopy {
                 monospaced: style.monospaced
             ),
         ]
-        if let value = style.color.map({ nsColor($0) }) ?? color { run[.foregroundColor] = value }
-        if let background = style.background { run[.backgroundColor] = nsColor(background) }
-        if style.underline { run[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-        if style.strikethrough { run[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if let value = style.color.map({ nsColor($0) }) ?? color {
+            run[.foregroundColor] = value
+        }
+        if let background = style.background {
+            run[.backgroundColor] = nsColor(background)
+        }
+        if style.underline {
+            run[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        if style.strikethrough {
+            run[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
         return run
     }
 
@@ -68,7 +81,9 @@ enum ConsoleStyledCopy {
             ofSize: size,
             weight: weight
         )
-        guard italic else { return base }
+        guard italic else {
+            return base
+        }
         return NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
     }
 
@@ -80,10 +95,14 @@ enum ConsoleStyledCopy {
     /// text takes the destination's own.
     private static func levelColor(_ level: String) -> NSColor? {
         switch level {
-        case "error": return resolved(NSColor(ConsoleTheme.errorText))
-        case "warning": return resolved(NSColor(ConsoleTheme.warningText))
-        case "debug": return resolved(NSColor(ConsoleTheme.verbose))
-        default: return nil
+        case "error":
+            return resolved(NSColor(ConsoleTheme.errorText))
+        case "warning":
+            return resolved(NSColor(ConsoleTheme.warningText))
+        case "debug":
+            return resolved(NSColor(ConsoleTheme.verbose))
+        default:
+            return nil
         }
     }
 
@@ -105,7 +124,9 @@ enum ConsoleStyledCopy {
         let text = attributed(rows)
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        if let rtf = rtf(text) { pasteboard.setData(rtf, forType: .rtf) }
+        if let rtf = rtf(text) {
+            pasteboard.setData(rtf, forType: .rtf)
+        }
         pasteboard.setString(text.string, forType: .string)
     }
 }

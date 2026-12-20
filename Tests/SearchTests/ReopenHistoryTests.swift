@@ -37,7 +37,9 @@ final class ReopenHistoryTests: XCTestCase {
         }
 
         for number in 1...2 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://key\(number).example")!, title: "Key \(number)")
         }
         browser.closeTab(browser.tabs[0])

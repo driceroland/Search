@@ -33,11 +33,15 @@ final class ExtensionFolderLinkTests: XCTestCase {
         func present(_ name: String) -> Bool {
             (try? files.attributesOfItem(atPath: package.appendingPathComponent(name).path)) != nil
         }
-        for kept in ["a.js", "in.js", "chain.js", "sub/up.js"] { XCTAssertTrue(present(kept), "\(kept) was taken out") }
-        for gone in ["out.js", "sub/escape.js", "folder", "nowhere.js", "via.js"] { XCTAssertFalse(
-            present(gone),
-            "\(gone) was kept"
-        ) }
+        for kept in ["a.js", "in.js", "chain.js", "sub/up.js"] {
+            XCTAssertTrue(present(kept), "\(kept) was taken out")
+        }
+        for gone in ["out.js", "sub/escape.js", "folder", "nowhere.js", "via.js"] {
+            XCTAssertFalse(
+                present(gone),
+                "\(gone) was kept"
+            )
+        }
         XCTAssertEqual(try String(contentsOf: secret, encoding: .utf8), "secret", "a file outside was touched")
     }
 }

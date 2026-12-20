@@ -32,10 +32,16 @@ extension Browser {
             : "Your bookmarks as a bookmarks file (.html) any browser can import."
         let id = profileID
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] answer in
-            guard answer == .OK, let file = panel.url, let self else { return }
+            guard answer == .OK, let file = panel.url, let self else {
+                return
+            }
             self.announce(self.exportBookmarks(id, to: file), file: file)
         }
-        if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
+        if let window {
+            panel.beginSheetModal(for: window, completionHandler: save)
+        } else {
+            save(panel.runModal())
+        }
     }
 
     /// The file's name: the profile's in it once there are several, so

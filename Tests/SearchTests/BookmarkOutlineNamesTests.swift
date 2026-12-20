@@ -17,7 +17,9 @@ final class BookmarkOutlineNamesTests: XCTestCase {
     }
 
     private func site(_ title: String)
-        -> Bookmark { .site(title, URL(string: "https://\(title.lowercased()).example/")!) }
+        -> Bookmark {
+        .site(title, URL(string: "https://\(title.lowercased()).example/")!)
+    }
 
     private func show(_ list: Bookmarks, editable: Bool) {
         let all = Set(list.roots.filter(\.isFolder).map(\.id))
@@ -38,7 +40,9 @@ final class BookmarkOutlineNamesTests: XCTestCase {
         window.contentView = NSHostingView(rootView: outline.frame(width: 400, height: 400))
         window.contentView?.layoutSubtreeIfNeeded()
         // The rows' first onChange runs as they show; give it its turns.
-        for _ in 0..<5 { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        for _ in 0..<5 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
         window.contentView = nil
         window.close()
     }

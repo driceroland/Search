@@ -21,7 +21,8 @@ final class HistoryClickTests: XCTestCase {
 
     override func tearDown() async throws {
         TabClick.forget()
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         for browser in browsers {
@@ -29,7 +30,9 @@ final class HistoryClickTests: XCTestCase {
             browser.cancelTabEdit()
             browser.closeAll()
         }
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await super.tearDown()
@@ -88,7 +91,9 @@ final class HistoryClickTests: XCTestCase {
         // loads is kept until it has been: the panel's onAppear must find
         // them there, or it opens on a list with no rows.
         for _ in 0..<100 {
-            if browser.history.everything().count == 2 { break }
+            if browser.history.everything().count == 2 {
+                break
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTAssertEqual(browser.history.everything().count, 2, "both pages are listed")
@@ -138,7 +143,9 @@ final class HistoryClickTests: XCTestCase {
                 let tab = try XCTUnwrap(browser.tabs.last { tab in tab.address == first }, "the row's page")
                 return (tab.id, tab.address)
             }
-            if !command, let active = browser.active, active.address == first { return (active.id, active.address) }
+            if !command, let active = browser.active, active.address == first {
+                return (active.id, active.address)
+            }
         }
         XCTFail("no history row was under the clicks")
         throw CocoaError(.fileNoSuchFile)
@@ -148,10 +155,16 @@ final class HistoryClickTests: XCTestCase {
     /// field's own scroll view, a line high, is not it.
     private func listBounds(in window: NSWindow) -> NSRect? {
         func all(_ view: NSView, _ into: inout [NSScrollView]) {
-            if let scroll = view as? NSScrollView { into.append(scroll) }
-            for sub in view.subviews { all(sub, &into) }
+            if let scroll = view as? NSScrollView {
+                into.append(scroll)
+            }
+            for sub in view.subviews {
+                all(sub, &into)
+            }
         }
-        guard let host = window.contentView else { return nil }
+        guard let host = window.contentView else {
+            return nil
+        }
         var scrolls: [NSScrollView] = []
         all(host, &scrolls)
         return scrolls

@@ -14,9 +14,13 @@ enum DeveloperPerformanceFind {
     /// its data carries.
     static func haystack(_ event: DeveloperPerformanceEvent) -> [String] {
         var fields = [event.title, event.type]
-        if let detail = event.detail { fields.append(detail) }
+        if let detail = event.detail {
+            fields.append(detail)
+        }
         for key in ["url", "scriptName", "name", "functionName", "type", "message"] {
-            if let value = event.data[key], !value.isEmpty { fields.append(value) }
+            if let value = event.data[key], !value.isEmpty {
+                fields.append(value)
+            }
         }
         return fields
     }
@@ -30,11 +34,15 @@ enum DeveloperPerformanceFind {
     /// is laid out); hidden ones left out, as the flame chart doesn't draw them.
     static func matches(_ query: String, in events: [DeveloperPerformanceEvent]) -> [Int] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty else {
+            return []
+        }
         var found: [Int] = []
         for event in events where !event.isHidden && matches(event, query) {
             found.append(event.id)
-            if found.count >= limit { break }
+            if found.count >= limit {
+                break
+            }
         }
         return found
     }
@@ -42,14 +50,20 @@ enum DeveloperPerformanceFind {
     /// The match after (or, `backwards`, before) `current`, round the ends;
     /// the first (or last) when none is current yet.
     static func step(_ current: Int?, count: Int, backwards: Bool) -> Int? {
-        guard count > 0 else { return nil }
-        guard let current, current >= 0, current < count else { return backwards ? count - 1 : 0 }
+        guard count > 0 else {
+            return nil
+        }
+        guard let current, current >= 0, current < count else {
+            return backwards ? count - 1 : 0
+        }
         return backwards ? (current - 1 + count) % count : (current + 1) % count
     }
 
     /// Chrome's count beside the field: "3 of 12", or "No matches".
     static func status(_ current: Int?, count: Int) -> String {
-        guard count > 0 else { return "No matches" }
+        guard count > 0 else {
+            return "No matches"
+        }
         return "\(((current ?? -1) + 1).formatted()) of \(count.formatted())"
     }
 }

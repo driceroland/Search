@@ -59,7 +59,9 @@ struct TypedPasswordBox: View {
     /// No proof asked either way: see above. The caret stays in the box.
     func toggle() {
         shown.toggle()
-        if !shown { focus.wrappedValue = tag }
+        if !shown {
+            focus.wrappedValue = tag
+        }
     }
 }
 
@@ -73,7 +75,9 @@ struct ClearPassword: NSViewRepresentable {
     @Binding var text: String
     var submit: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
 
     func makeNSView(context: Context) -> NSTextField {
         let field = Field(string: text)
@@ -92,7 +96,9 @@ struct ClearPassword: NSViewRepresentable {
         field.delegate = context.coordinator
         // The caret goes with the eye: from the dots to here, at the end.
         DispatchQueue.main.async { [weak field] in
-            guard let field, let window = field.window else { return }
+            guard let field, let window = field.window else {
+                return
+            }
             window.makeFirstResponder(field)
             field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
         }
@@ -103,20 +109,28 @@ struct ClearPassword: NSViewRepresentable {
         context.coordinator.parent = self
         // Scalar for scalar: Swift's == takes é and e + ◌́ for the same, and
         // the box would keep the other spelling.
-        if !field.stringValue.unicodeScalars.elementsEqual(text.unicodeScalars) { field.stringValue = text }
+        if !field.stringValue.unicodeScalars.elementsEqual(text.unicodeScalars) {
+            field.stringValue = text
+        }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: ClearPassword
-        init(_ parent: ClearPassword) { self.parent = parent }
+        init(_ parent: ClearPassword) {
+            self.parent = parent
+        }
 
         func controlTextDidChange(_ note: Notification) {
-            guard let field = note.object as? NSTextField else { return }
+            guard let field = note.object as? NSTextField else {
+                return
+            }
             parent.text = field.stringValue
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            guard selector == #selector(NSResponder.insertNewline(_:)) else {
+                return false
+            }
             parent.text = control.stringValue
             parent.submit()
             return true
@@ -141,21 +155,53 @@ struct ClearPassword: NSViewRepresentable {
             return editor
         }()
 
-        override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+        override func fieldEditor(for controlView: NSView) -> NSTextView? {
+            editor
+        }
     }
 
     /// Held off for good: AppKit sets a field editor up again each time it
     /// takes a field, from the Mac's own settings.
     final class Editor: NSTextView {
-        override var isAutomaticTextReplacementEnabled: Bool { get { false } set {} }
-        override var isAutomaticQuoteSubstitutionEnabled: Bool { get { false } set {} }
-        override var isAutomaticDashSubstitutionEnabled: Bool { get { false } set {} }
-        override var isAutomaticSpellingCorrectionEnabled: Bool { get { false } set {} }
-        override var isContinuousSpellCheckingEnabled: Bool { get { false } set {} }
-        override var isGrammarCheckingEnabled: Bool { get { false } set {} }
-        override var isAutomaticTextCompletionEnabled: Bool { get { false } set {} }
-        override var isAutomaticDataDetectionEnabled: Bool { get { false } set {} }
-        override var isAutomaticLinkDetectionEnabled: Bool { get { false } set {} }
-        override var smartInsertDeleteEnabled: Bool { get { false } set {} }
+        override var isAutomaticTextReplacementEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticQuoteSubstitutionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticDashSubstitutionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticSpellingCorrectionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isContinuousSpellCheckingEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isGrammarCheckingEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticTextCompletionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticDataDetectionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var isAutomaticLinkDetectionEnabled: Bool {
+            get { false }
+            set {}
+        }
+        override var smartInsertDeleteEnabled: Bool {
+            get { false }
+            set {}
+        }
     }
 }

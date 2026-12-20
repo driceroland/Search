@@ -9,7 +9,9 @@ import SwiftUI
 @MainActor
 enum DeveloperOverrideSheet {
     static func present<Content: View>(_ content: (_ close: @escaping () -> Void) -> Content) {
-        guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else {
+            return
+        }
         let sheet = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
             styleMask: [.titled, .resizable],
@@ -18,8 +20,14 @@ enum DeveloperOverrideSheet {
         )
         sheet.isReleasedWhenClosed = false
         let close = { [weak parent, weak sheet] in
-            guard let sheet else { return }
-            if let parent { parent.endSheet(sheet) } else { sheet.close() }
+            guard let sheet else {
+                return
+            }
+            if let parent {
+                parent.endSheet(sheet)
+            } else {
+                sheet.close()
+            }
         }
         sheet.contentViewController = NSHostingController(rootView: content(close))
         sheet.setContentSize(NSSize(width: 560, height: 420))
@@ -33,12 +41,16 @@ extension DeveloperHeaderOverridesEditor {
     /// The request's context menu: its headers as received, then the editor.
     static func open(for request: DeveloperToolsSession.Request, session: DeveloperToolsSession) {
         Task { @MainActor [weak session] in
-            guard let session else { return }
+            guard let session else {
+                return
+            }
             let details = await session.requestDetails(request.id)
-            let response = (details?.responseHeaders ?? []).map { DeveloperHeaderOverrides.Header(
-                name: $0.name,
-                value: $0.value
-            ) }
+            let response = (details?.responseHeaders ?? []).map {
+                DeveloperHeaderOverrides.Header(
+                    name: $0.name,
+                    value: $0.value
+                )
+            }
             DeveloperLocalOverrides.shared.overrideHeaders(
                 url: details?.url ?? request.url,
                 response: response,
@@ -51,7 +63,9 @@ extension DeveloperHeaderOverridesEditor {
     /// overrides folder (chosen first when there is none), then shown in Sources.
     static func overrideContent(of request: DeveloperToolsSession.Request, session: DeveloperToolsSession) {
         Task { @MainActor [weak session] in
-            guard let session else { return }
+            guard let session else {
+                return
+            }
             guard let details = await session.requestDetails(request.id), let body = details.body else {
                 session.message = "The response isn’t available to override."
                 return
@@ -63,19 +77,29 @@ extension DeveloperHeaderOverridesEditor {
             let url = details.url.isEmpty ? request.url : details.url
             let overrides = DeveloperLocalOverrides.shared
             let reveal = { [weak session] in
-                guard let session, overrides.isOverridden(url) else { return }
-                if session.resources.contains(where: { $0.url == url }) { session.revealSource(url: url, line: 1) }
+                guard let session, overrides.isOverridden(url) else {
+                    return
+                }
+                if session.resources.contains(where: { $0.url == url }) {
+                    session.revealSource(url: url, line: 1)
+                }
             }
             if overrides.folder == nil {
                 overrides.chooseFolder {
-                    do { try overrides.save(url: url, content: body)
+                    do {
+                        try overrides.save(url: url, content: body)
                         reveal()
-                    } catch { session.message = error.localizedDescription }
+                    } catch {
+                        session.message = error.localizedDescription
+                    }
                 }
             } else {
-                do { try overrides.save(url: url, content: body)
+                do {
+                    try overrides.save(url: url, content: body)
                     reveal()
-                } catch { session.message = error.localizedDescription }
+                } catch {
+                    session.message = error.localizedDescription
+                }
             }
         }
     }
@@ -109,8 +133,12 @@ extension DeveloperHeaderOverridesEditor {
         own: [DeveloperHeaderOverrides.Header],
         effective: [DeveloperHeaderOverrides.Header]
     ) -> [Row] {
-        func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
-        func cookie(_ name: String) -> Bool { same(name, "set-cookie") }
+        func same(_ a: String, _ b: String) -> Bool {
+            a.caseInsensitiveCompare(b) == .orderedSame
+        }
+        func cookie(_ name: String) -> Bool {
+            same(name, "set-cookie")
+        }
         var rows: [Row] = []
         var placed = Set<String>()
         for header in response {
@@ -125,7 +153,9 @@ extension DeveloperHeaderOverridesEditor {
                 ))
                 continue
             }
-            if placed.contains(key) { continue }
+            if placed.contains(key) {
+                continue
+            }
             let mine = own.filter { same($0.name, header.name) }
             let theirs = effective.filter { same($0.name, header.name) }
             if !mine.isEmpty {
@@ -255,7 +285,9 @@ struct DeveloperHeaderOverridesEditor: View {
             }
             .frame(width: 180, alignment: .leading)
             TextField("header-value", text: Binding(get: { row.wrappedValue.value }, set: { value in
-                guard value != row.wrappedValue.value else { return }
+                guard value != row.wrappedValue.value else {
+                    return
+                }
                 row.wrappedValue.value = value
                 // Editing a header makes it this address's override.
                 row.wrappedValue.kind = .own
@@ -282,7 +314,8 @@ struct DeveloperHeaderOverridesEditor: View {
 
     private func save() {
         let headers = rows.filter { $0.kind == .own }
-            .map { DeveloperHeaderOverrides.Header(name: $0.name.trimmingCharacters(in: .whitespaces), value: $0.value)
+            .map {
+                DeveloperHeaderOverrides.Header(name: $0.name.trimmingCharacters(in: .whitespaces), value: $0.value)
             }
             .filter { !$0.name.isEmpty }
         if let bad = headers.first(where: { $0.name.contains(where: { $0 == ":" || $0.isWhitespace }) }) {

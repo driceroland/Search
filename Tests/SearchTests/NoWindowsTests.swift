@@ -15,7 +15,9 @@ final class NoWindowsTests: XCTestCase {
     private func serverAlpha(_ window: NSWindow) -> Double? {
         let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(window.windowNumber))
             as? [[String: Any]] ?? []
-        guard let entry = list.first, entry[kCGWindowIsOnscreen as String] as? Bool == true else { return nil }
+        guard let entry = list.first, entry[kCGWindowIsOnscreen as String] as? Bool == true else {
+            return nil
+        }
         return entry[kCGWindowAlpha as String] as? Double
     }
 
@@ -36,7 +38,8 @@ final class NoWindowsTests: XCTestCase {
         popover.animates = false
         popover.contentViewController = NSViewController()
         popover.contentViewController?.view = NSView(frame: NSRect(x: 0, y: 0, width: 80, height: 60))
-        defer { popover.close()
+        defer {
+            popover.close()
             window.orderOut(nil)
             panel.orderOut(nil)
         }

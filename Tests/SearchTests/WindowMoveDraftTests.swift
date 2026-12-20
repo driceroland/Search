@@ -24,7 +24,9 @@ final class WindowMoveDraftTests: XCTestCase {
     override func tearDown() {
         Ask.testing = answer
         source.closeAll()
-        if !destination.retired { destination.closeAll() }
+        if !destination.retired {
+            destination.closeAll()
+        }
         source = nil
         destination = nil
     }

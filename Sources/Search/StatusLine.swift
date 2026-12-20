@@ -62,9 +62,13 @@ final class HoveredLink: NSObject, WKScriptMessageHandler {
     weak var tab: Tab?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let address = message.body as? String else { return }
+        guard let address = message.body as? String else {
+            return
+        }
         MainActor.assumeIsolated {
-            guard let tab, message.webView === tab.built else { return }
+            guard let tab, message.webView === tab.built else {
+                return
+            }
             tab.onLink?(tab, address.isEmpty ? nil : address)
         }
     }
@@ -90,29 +94,41 @@ final class LinkStatus: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
             return
         }
-        if destination != address { destination = address }
+        if destination != address {
+            destination = address
+        }
         let id = page.map(ObjectIdentifier.init)
-        if self.page != id { self.page = id }
-        if let page { place(over: page) }
+        if self.page != id {
+            self.page = id
+        }
+        if let page {
+            place(over: page)
+        }
     }
 
     /// A tab change or navigation clears the old destination without waiting.
     func dismiss() {
         hiding?.cancel()
         hiding = nil
-        if destination != nil { destination = nil }
+        if destination != nil {
+            destination = nil
+        }
     }
 
     /// A link under the bubble's corner gets the bubble in the other one.
     /// The pointer is asked where it is once, as the link under it changes,
     /// rather than followed on every move.
     private func place(over page: NSView) {
-        guard let window = page.window else { return }
+        guard let window = page.window else {
+            return
+        }
         let point = page.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         let size = page.bounds.size
         let fromBottom = page.isFlipped ? size.height - point.y : point.y
         let right = fromBottom < 50 && point.x < min(size.width * 0.6, 640) + 22
-        if onRight != right { onRight = right }
+        if onRight != right {
+            onRight = right
+        }
     }
 }
 
@@ -134,7 +150,9 @@ struct LinkBubble: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     HStack(spacing: 0) {
-                        if status.onRight { Spacer(minLength: 0) }
+                        if status.onRight {
+                            Spacer(minLength: 0)
+                        }
                         Text(address)
                             .font(.system(size: 12))
                             .foregroundStyle(Palette.ink)
@@ -149,7 +167,9 @@ struct LinkBubble: View {
                                 maxWidth: min(space.size.width * 0.6, 640),
                                 alignment: status.onRight ? .trailing : .leading
                             )
-                        if !status.onRight { Spacer(minLength: 0) }
+                        if !status.onRight {
+                            Spacer(minLength: 0)
+                        }
                     }
                     .padding(.leading, 10 + leadingRoom)
                     .padding(.trailing, 10 + trailingRoom)

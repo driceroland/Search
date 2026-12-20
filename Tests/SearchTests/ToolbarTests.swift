@@ -8,7 +8,8 @@ import XCTest
 /// gives up back, forward, reload and the extensions, so each is drawn once.
 @MainActor
 final class ToolbarTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 

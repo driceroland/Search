@@ -20,7 +20,9 @@ final class DuskSwitchTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        for (key, value) in saved {
+            Store.settings.set(value, forKey: key)
+        }
         Dusk.shared.on = Store.settings.bool(forKey: "pages.dusk")
     }
 

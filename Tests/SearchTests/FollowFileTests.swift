@@ -164,7 +164,8 @@ final class FollowFileTests: XCTestCase {
         let prefs = Preferences()
         var sets = 0
         let watching = prefs.objectWillChange.sink { sets += 1 }
-        defer { watching.cancel()
+        defer {
+            watching.cancel()
             Store.settings.removeObject(forKey: "sidebar.position")
         }
         prefs.reread()

@@ -9,9 +9,12 @@ enum DeveloperVitalRating: String {
 
     var color: Color {
         switch self {
-        case .good: Color(red: 0.05, green: 0.56, blue: 0.27)
-        case .needsImprovement: Color(red: 0.84, green: 0.48, blue: 0.0)
-        case .poor: Color(red: 0.85, green: 0.19, blue: 0.15)
+        case .good:
+            Color(red: 0.05, green: 0.56, blue: 0.27)
+        case .needsImprovement:
+            Color(red: 0.84, green: 0.48, blue: 0.0)
+        case .poor:
+            Color(red: 0.85, green: 0.19, blue: 0.15)
         }
     }
 }
@@ -23,13 +26,18 @@ enum DeveloperWebVital: String, CaseIterable, Identifiable {
     case cls = "CLS"
     case inp = "INP"
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .lcp: "Largest Contentful Paint (LCP)"
-        case .cls: "Cumulative Layout Shift (CLS)"
-        case .inp: "Interaction to Next Paint (INP)"
+        case .lcp:
+            "Largest Contentful Paint (LCP)"
+        case .cls:
+            "Cumulative Layout Shift (CLS)"
+        case .inp:
+            "Interaction to Next Paint (INP)"
         }
     }
 
@@ -37,24 +45,34 @@ enum DeveloperWebVital: String, CaseIterable, Identifiable {
     /// can be; above that it is poor. Milliseconds, or a score for CLS.
     var thresholds: (good: Double, poor: Double) {
         switch self {
-        case .lcp: (2_500, 4_000)
-        case .cls: (0.1, 0.25)
-        case .inp: (200, 500)
+        case .lcp:
+            (2_500, 4_000)
+        case .cls:
+            (0.1, 0.25)
+        case .inp:
+            (200, 500)
         }
     }
 
     func rating(_ value: Double) -> DeveloperVitalRating {
-        if value <= thresholds.good { return .good }
-        if value <= thresholds.poor { return .needsImprovement }
+        if value <= thresholds.good {
+            return .good
+        }
+        if value <= thresholds.poor {
+            return .needsImprovement
+        }
         return .poor
     }
 
     /// "1.23 s" or "850 ms" for LCP, "0.05" for CLS, "120 ms" for INP.
     func format(_ value: Double) -> String {
         switch self {
-        case .lcp: value >= 1_000 ? String(format: "%.2f s", value / 1_000) : "\(Int(value.rounded())) ms"
-        case .cls: String(format: "%.2f", value)
-        case .inp: "\(Int(value.rounded())) ms"
+        case .lcp:
+            value >= 1_000 ? String(format: "%.2f s", value / 1_000) : "\(Int(value.rounded())) ms"
+        case .cls:
+            String(format: "%.2f", value)
+        case .inp:
+            "\(Int(value.rounded())) ms"
         }
     }
 }
@@ -102,7 +120,9 @@ struct DeveloperLiveMetrics: Equatable {
     init() {}
 
     init?(raw: Any?) {
-        guard let raw = raw as? [String: Any] else { return nil }
+        guard let raw = raw as? [String: Any] else {
+            return nil
+        }
         let number = DeveloperProtocolValue.measure
         url = raw["url"] as? String
         lcpSupported = raw["lcpSupported"] as? Bool ?? false
@@ -118,14 +138,17 @@ struct DeveloperLiveMetrics: Equatable {
         }
         interactions = (raw["interactions"] as? NSNumber)?.intValue ?? 0
         interactionLog = (raw["interactionLog"] as? [[String: Any]] ?? []).suffix(50).compactMap { item in
-            guard
-                let duration = number(item["duration"]),
-                let time = number(item["time"]),
-                let name = item["name"] as? String else { return nil }
+            guard let duration = number(item["duration"]),
+                  let time = number(item["time"]),
+                  let name = item["name"] as? String else {
+                return nil
+            }
             return Interaction(name: name, target: item["target"] as? String, duration: duration, time: time)
         }
         shiftLog = (raw["shiftLog"] as? [[String: Any]] ?? []).suffix(50).compactMap { item in
-            guard let value = number(item["value"]), let time = number(item["time"]) else { return nil }
+            guard let value = number(item["value"]), let time = number(item["time"]) else {
+                return nil
+            }
             return Shift(time: time, value: value, elements: item["elements"] as? [String] ?? [])
         }
     }
@@ -133,13 +156,17 @@ struct DeveloperLiveMetrics: Equatable {
     func reading(_ vital: DeveloperWebVital) -> Reading {
         switch vital {
         case .lcp:
-            guard lcpSupported else { return Reading.unavailable }
+            guard lcpSupported else {
+                return Reading.unavailable
+            }
             return lcp.map { Reading.value($0) } ?? Reading.waiting
         // Measured from layout-shift entries, or estimated without them.
         case .cls:
             return Reading.value(cls ?? 0)
         case .inp:
-            guard inpSupported else { return Reading.unavailable }
+            guard inpSupported else {
+                return Reading.unavailable
+            }
             return inp.map { Reading.value($0) } ?? Reading.waiting
         }
     }
@@ -175,9 +202,13 @@ final class DeveloperLiveMetricsModel: ObservableObject {
             models[key] = nil
         }
         let key = ObjectIdentifier(session)
-        if let found = models[key], found.session.value === session { return found.model }
+        if let found = models[key], found.session.value === session {
+            return found.model
+        }
         let model = DeveloperLiveMetricsModel(session: session)
-        if !session.isClosed { models[key] = (WeakSession(value: session), model) }
+        if !session.isClosed {
+            models[key] = (WeakSession(value: session), model)
+        }
         return model
     }
 
@@ -195,7 +226,9 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         self.session = session
     }
 
-    static var world: WKContentWorld { FullPlugin.current?.world ?? .defaultClient }
+    static var world: WKContentWorld {
+        FullPlugin.current?.world ?? .defaultClient
+    }
 
     // MARK: The script in the tab
 
@@ -203,9 +236,15 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     /// host asks the session's pageScripts at each document) and into the
     /// page already loaded.
     func attach() {
-        guard let session, let web = session.web else { return }
-        if observedWeb !== web { removeScript() }
-        guard userScript == nil else { return }
+        guard let session, let web = session.web else {
+            return
+        }
+        if observedWeb !== web {
+            removeScript()
+        }
+        guard userScript == nil else {
+            return
+        }
         userScript = WKUserScript(
             source: Self.script,
             injectionTime: .atDocumentStart,
@@ -239,18 +278,24 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         let web = observedWeb
         userScript = nil
         observedWeb = nil
-        if let web { FullPlugin.current?.host?.rearm(web) }
+        if let web {
+            FullPlugin.current?.host?.rearm(web)
+        }
     }
 
     // MARK: Reading
 
     /// While the landing view is shown: a reading a second.
     func startPolling() {
-        guard poll == nil else { return }
+        guard poll == nil else {
+            return
+        }
         poll = Task { [weak self] in
             // Ends with the model, should it go without stopPolling().
             while !Task.isCancelled {
-                guard let model = self else { return }
+                guard let model = self else {
+                    return
+                }
                 await model.tick()
                 try? await Task.sleep(for: Self.interval)
             }
@@ -263,28 +308,37 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     }
 
     func clearLogs() {
-        guard let session, let web = session.web, !session.paused, !session.recordingTimeline else { return }
+        guard let session, let web = session.web, !session.paused, !session.recordingTimeline else {
+            return
+        }
         metrics?.interactionLog = []
         metrics?.shiftLog = []
-        Task { _ = await Self.call(web, "api.clearLogs()") }
+        Task {
+            _ = await Self.call(web, "api.clearLogs()")
+        }
     }
 
     private func tick() async {
         // Not while recording (the reads would be in the recording), nor
         // while the debugger holds the page, which wouldn't answer.
-        guard
-            let session,
-            session.ready,
-            !session.paused,
-            !session.recordingTimeline,
-            let web = session.web else { return }
+        guard let session,
+              session.ready,
+              !session.paused,
+              !session.recordingTimeline,
+              let web = session.web else {
+            return
+        }
         if session.address != address {
             metrics = nil
             address = session.address
         }
         let read = DeveloperLiveMetrics(raw: await Self.call(web, "api.read()"))
-        guard !Task.isCancelled else { return }
-        if read != metrics { metrics = read }
+        guard !Task.isCancelled else {
+            return
+        }
+        if read != metrics {
+            metrics = read
+        }
     }
 
     /// `call` on the page's metrics script, put there first if it isn't.
@@ -440,7 +494,9 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     /// marks, measures, milestones and shifts (DeveloperPerformancePageTimings), and
     /// what pageInfo says.
     static func recording(_ web: WKWebView) async -> [String: Any]? {
-        guard var page = await call(web, "api.recording()") as? [String: Any] else { return nil }
+        guard var page = await call(web, "api.recording()") as? [String: Any] else {
+            return nil
+        }
         let info = try? await web.callAsyncJavaScript(
             "return \(pageInfo);",
             arguments: [:],
@@ -449,16 +505,15 @@ final class DeveloperLiveMetricsModel: ObservableObject {
         )
         if var info = info as? [String: Any] {
             // WebKit's naturalWidth of a scaled-down image is its decoded size.
-            if
-                let text = info["pageImages"] as? String,
-                let data = text.data(using: .utf8),
-                let images = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-            {
+            if let text = info["pageImages"] as? String,
+               let data = text.data(using: .utf8),
+               let images = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
                 let ratio = Double(info["devicePixelRatio"] as? String ?? "") ?? 1
                 let corrected = await DeveloperImageNaturalSize.correct(images, ratio: ratio, in: web)
-                if
-                    let json = try? JSONSerialization.data(withJSONObject: corrected),
-                    let string = String(data: json, encoding: .utf8) { info["pageImages"] = string }
+                if let json = try? JSONSerialization.data(withJSONObject: corrected),
+                   let string = String(data: json, encoding: .utf8) {
+                    info["pageImages"] = string
+                }
             }
             page.merge(info) { current, _ in current }
         }
@@ -483,7 +538,9 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     /// Shows the element in the Elements panel, once Elements has read the
     /// document afresh (as the Media tool's reveal does).
     private func reveal(_ call: String, missing: String) {
-        guard let session, let web = session.web else { return }
+        guard let session, let web = session.web else {
+            return
+        }
         session.hideHighlight()
         let switching = session.panel != .elements
         let before = session.root
@@ -503,7 +560,9 @@ final class DeveloperLiveMetricsModel: ObservableObject {
             }
             let expression = "[\(path.map(String.init).joined(separator: ","))].reduce((node, index) => node && node.children[index - 1], document.documentElement) || null"
             for _ in 0..<40 where switching {
-                guard session.root == before || session.root == nil else { break }
+                guard session.root == before || session.root == nil else {
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             guard let node = await Self.node(session, expression) else {
@@ -521,18 +580,21 @@ final class DeveloperLiveMetricsModel: ObservableObject {
     /// inspector node.
     static func node(_ session: DeveloperToolsSession, _ expression: String) async -> Int? {
         let target = session.runtimeTargetID
-        guard
-            let reply = try? await session.command("Runtime.evaluate", [
-                "expression": expression,
-                "objectGroup": objectGroup,
-                "doNotPauseOnExceptionsAndMuteConsole": true,
-                "includeCommandLineAPI": false,
-            ], targetID: target),
-            reply["wasThrown"] as? Bool != true,
-            let object = (reply["result"] as? [String: Any])?["objectId"] as? String else { return nil }
+        guard let reply = try? await session.command("Runtime.evaluate", [
+            "expression": expression,
+            "objectGroup": objectGroup,
+            "doNotPauseOnExceptionsAndMuteConsole": true,
+            "includeCommandLineAPI": false,
+        ], targetID: target),
+        reply["wasThrown"] as? Bool != true,
+        let object = (reply["result"] as? [String: Any])?["objectId"] as? String else {
+            return nil
+        }
         let node = try? await session.command("DOM.requestNode", ["objectId": object], targetID: session.domTargetID)
         _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: target)
-        guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else { return nil }
+        guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else {
+            return nil
+        }
         return id
     }
 }

@@ -8,7 +8,8 @@ import XCTest
 /// Played in a stand-in full-screen window; nothing reaches the screen.
 @MainActor
 final class ColumnCarryTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 

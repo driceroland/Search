@@ -25,13 +25,16 @@ enum ScrollFrames {
     }
 
     static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
-        guard NSApp.isHidden else { answer(["error": "scrollframes needs a probe started hidden"])
+        guard NSApp.isHidden else {
+            answer(["error": "scrollframes needs a probe started hidden"])
             return
         }
-        guard let window = browser.window else { answer(["error": "no window"])
+        guard let window = browser.window else {
+            answer(["error": "no window"])
             return
         }
-        guard FoldFrames.stage(window) else { answer(["error": "the window would have shown"])
+        guard FoldFrames.stage(window) else {
+            answer(["error": "the window would have shown"])
             return
         }
         switch request["action"] as? String ?? "scroll" {
@@ -45,11 +48,11 @@ enum ScrollFrames {
             answer(out)
         case "bare":
             makeBare(like: window)
-            guard
-                let bare,
-                let text = request["url"] as? String,
-                let url = URL(string: text)
-            else { answer(["error": "bare needs a url"])
+            guard let bare,
+                  let text = request["url"] as? String,
+                  let url = URL(string: text)
+            else {
+                answer(["error": "bare needs a url"])
                 return
             }
             // The size of the page in front, so both lay the page out alike.
@@ -61,7 +64,8 @@ enum ScrollFrames {
         case "load":
             load(browser, request, answer)
         default:
-            guard let web = target(browser, request), let host = web.window else { answer(["error": "no page"])
+            guard let web = target(browser, request), let host = web.window else {
+                answer(["error": "no page"])
                 return
             }
             Muter.set(true, on: web)
@@ -74,7 +78,9 @@ enum ScrollFrames {
     /// holding a WKWebView with nothing of Search's in it: its own process
     /// pool, a store that keeps nothing, media waiting for a click and muted.
     private static func makeBare(like window: NSWindow) {
-        guard bareWindow == nil else { return }
+        guard bareWindow == nil else {
+            return
+        }
         let size = window.contentView?.bounds.size ?? NSSize(width: 1400, height: 900)
         let far = NSRect(x: -20000, y: -26000, width: size.width, height: size.height)
         let host = NSWindow(contentRect: far, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -89,7 +95,8 @@ enum ScrollFrames {
         web.autoresizingMask = [.width, .height]
         host.contentView = web
         host.orderBack(nil)
-        if NSScreen.screens.contains(where: { $0.frame.intersects(host.frame) }) { host.orderOut(nil)
+        if NSScreen.screens.contains(where: { $0.frame.intersects(host.frame) }) {
+            host.orderOut(nil)
             return
         }
         host.alphaValue = 1
@@ -111,26 +118,37 @@ enum ScrollFrames {
         _ request: [String: Any],
         _ answer: @escaping ([String: Any]) -> Void
     ) {
-        guard
-            let text = request["url"] as? String,
-            let url = URL(string: text)
-        else { answer(["error": "load needs a url"])
+        guard let text = request["url"] as? String,
+              let url = URL(string: text)
+        else {
+            answer(["error": "load needs a url"])
             return
         }
         let bareOne = request["bare"] as? Bool == true
-        if bareOne, let window = browser.window { makeBare(like: window) }
-        if !bareOne, let tab = browser.active, !tab.muted { tab.toggleMute() }
+        if bareOne, let window = browser.window {
+            makeBare(like: window)
+        }
+        if !bareOne, let tab = browser.active, !tab.muted {
+            tab.toggleMute()
+        }
         let start = CACurrentMediaTime()
-        if bareOne { bare?.load(URLRequest(url: url)) } else { browser.active?.go(to: url) }
+        if bareOne {
+            bare?.load(URLRequest(url: url))
+        } else {
+            browser.active?.go(to: url)
+        }
         let limit = request["limit"] as? Double ?? 30
         var sawLoading = false
         @MainActor func poll() {
-            guard let web = target(browser, request) else { answer(["error": "no page"])
+            guard let web = target(browser, request) else {
+                answer(["error": "no page"])
                 return
             }
             Muter.set(true, on: web)
             uncover(web)
-            if web.isLoading { sawLoading = true }
+            if web.isLoading {
+                sawLoading = true
+            }
             let waited = CACurrentMediaTime() - start
             if (sawLoading || waited > 2) && !web.isLoading || waited > limit {
                 let wall = waited * 1000
@@ -142,10 +160,8 @@ enum ScrollFrames {
                 """
                 web.evaluateJavaScript(js) { value, _ in
                     var out: [String: Any] = ["wallMs": (wall * 10).rounded() / 10, "timedOut": waited > limit]
-                    if
-                        let s = value as? String,
-                        let d = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any]
-                    {
+                    if let s = value as? String,
+                       let d = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] {
                         out.merge(d) { a, _ in a }
                     }
                     answer(out)
@@ -161,14 +177,18 @@ enum ScrollFrames {
     /// covered, and a covered page's frames and timers are held back.
     private static func uncover(_ web: WKWebView) {
         let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        guard web.responds(to: occlusion) else { return }
+        guard web.responds(to: occlusion) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(web.method(for: occlusion), to: Setter.self)(web, occlusion, false)
     }
 
     private final class Ticker: NSObject {
         var tick: (CFTimeInterval) -> Void = { _ in }
-        @objc func fire(_ link: CADisplayLink) { tick(link.timestamp) }
+        @objc func fire(_ link: CADisplayLink) {
+            tick(link.timestamp)
+        }
     }
 
     /// One fling's events, one a display frame: the fingers down, `drag`
@@ -179,7 +199,9 @@ enum ScrollFrames {
         dy: Double
     )] {
         var events: [(Int64, Int64, Double)] = [(1, 0, 0)]
-        for _ in 0..<drag { events.append((2, 0, sign * step)) }
+        for _ in 0..<drag {
+            events.append((2, 0, sign * step))
+        }
         events.append((4, 0, 0))
         for n in 0..<glide {
             events.append((0, n == 0 ? 1 : 2, sign * step * 1.3 * pow(0.94, Double(n))))
@@ -214,14 +236,18 @@ enum ScrollFrames {
                 wheel1: Int32(dy.rounded()),
                 wheel2: 0,
                 wheel3: 0
-            ) else { return }
+            ) else {
+                return
+            }
             cg.location = over
             cg.setIntegerValueField(CGEventField(rawValue: 88)!, value: 1) // continuous
             cg.setIntegerValueField(CGEventField(rawValue: 99)!, value: phase)
             cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
             cg.setIntegerValueField(CGEventField(rawValue: 96)!, value: Int64(dy.rounded()))
             cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: dy)
-            if let event = NSEvent(cgEvent: cg) { web.scrollWheel(with: event) }
+            if let event = NSEvent(cgEvent: cg) {
+                web.scrollWheel(with: event)
+            }
         }
         // The page's own frames: each requestAnimationFrame and scrollY.
         web.evaluateJavaScript("""
@@ -230,14 +256,20 @@ enum ScrollFrames {
         // Where the page stands as the window has it, from its layers in
         // this process (WebKit composites in the app's process on macOS).
         func signature() -> Double {
-            guard let top = web.layer else { return 0 }
+            guard let top = web.layer else {
+                return 0
+            }
             var sum = 0.0
             var count = 0
             func walk(_ layer: CALayer) {
                 count += 1
-                guard count < 4000 else { return }
+                guard count < 4000 else {
+                    return
+                }
                 sum += Double(layer.bounds.origin.y) + Double(layer.position.y) * 0.001
-                for sub in layer.sublayers ?? [] { walk(sub) }
+                for sub in layer.sublayers ?? [] {
+                    walk(sub)
+                }
             }
             walk(top)
             return sum
@@ -248,11 +280,15 @@ enum ScrollFrames {
         var churn = 0, churnFrames = 0
         var redrawers: [String: Int] = [:]
         func lookOutside() {
-            guard let top = window.contentView?.superview?.layer else { return }
+            guard let top = window.contentView?.superview?.layer else {
+                return
+            }
             var now: [ObjectIdentifier: [Double]] = [:]
             var here = 0
             func walk(_ layer: CALayer) {
-                if layer === web.layer { return }
+                if layer === web.layer {
+                    return
+                }
                 let contents = layer.contents
                     .map { Double(UInt(bitPattern: Unmanaged.passUnretained($0 as AnyObject).toOpaque())) } ?? 0
                 let state = [
@@ -270,17 +306,22 @@ enum ScrollFrames {
                     here += 1
                     var owner = "-"
                     var l: CALayer? = layer
-                    while let at = l { if let d = at.delegate { owner = String(describing: type(of: d))
-                        break
-                    }
-                    l = at.superlayer
+                    while let at = l {
+                        if let d = at.delegate {
+                            owner = String(describing: type(of: d))
+                            break
+                        }
+                        l = at.superlayer
                     }
                     redrawers[owner, default: 0] += 1
                 }
-                for sub in layer.sublayers ?? [] { walk(sub) }
+                for sub in layer.sublayers ?? [] {
+                    walk(sub)
+                }
             }
             walk(top)
-            if !last.isEmpty, here > 0 { churn += here
+            if !last.isEmpty, here > 0 {
+                churn += here
                 churnFrames += 1
             }
             last = now
@@ -305,7 +346,9 @@ enum ScrollFrames {
             true,
             CFIndex.max
         ) { _, _ in
-            guard woke > 0 else { return }
+            guard woke > 0 else {
+                return
+            }
             passes.append((CFAbsoluteTimeGetCurrent() - woke) * 1000)
             woke = 0
         }
@@ -320,22 +363,32 @@ enum ScrollFrames {
         var finished = false
         ticker.tick = { at in
             MainActor.assumeIsolated {
-                guard !finished else { return }
+                guard !finished else {
+                    return
+                }
                 ticks.append(at)
                 sigs.append(signature())
-                if request["churn"] as? Bool != false { lookOutside() }
+                if request["churn"] as? Bool != false {
+                    lookOutside()
+                }
                 if index < script.count {
                     let e = script[index]
-                    if e.phase >= 0 { send(e.phase, e.momentum, e.dy) }
+                    if e.phase >= 0 {
+                        send(e.phase, e.momentum, e.dy)
+                    }
                     sentAt.append(ticks.count - 1)
                     index += 1
                     return
                 }
                 after += 1
-                guard after > 40 else { return }
+                guard after > 40 else {
+                    return
+                }
                 finished = true
                 link.invalidate()
-                for observer in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
+                for observer in observers {
+                    CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+                }
                 let cpu1 = cpu()
                 finish(
                     web: web,
@@ -350,7 +403,9 @@ enum ScrollFrames {
                 )
             }
         }
-        for observer in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        for observer in observers {
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
         // Half a second for the page to settle where it is, then the flings.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { link.add(to: .main, forMode: .common) }
     }
@@ -374,7 +429,9 @@ enum ScrollFrames {
         // The frames the page moved on, as the window has it, and the gaps
         // between them while it was moving (from its first move to its last).
         var moves: [CFTimeInterval] = []
-        for i in 1..<max(1, sigs.count) where sigs[i] != sigs[i - 1] { moves.append(ticks[i]) }
+        for i in 1..<max(1, sigs.count) where sigs[i] != sigs[i - 1] {
+            moves.append(ticks[i])
+        }
         let gaps = zip(moves, moves.dropFirst()).map { ($1 - $0) * 1000 }.filter { $0 < 150 }
         let tickGaps = zip(ticks, ticks.dropFirst()).map { ($1 - $0) * 1000 }
         let frameMs = pct(tickGaps, 0.5)
@@ -387,15 +444,15 @@ enum ScrollFrames {
             ) { value, _ in
                 MainActor.assumeIsolated {
                     var page: [String: Any] = [:]
-                    if
-                        let text = value as? String,
-                        let d = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-                        let t = d["t"] as? [Double],
-                        let y = d["y"] as? [Double],
-                        t.count > 2
-                    {
+                    if let text = value as? String,
+                       let d = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                       let t = d["t"] as? [Double],
+                       let y = d["y"] as? [Double],
+                       t.count > 2 {
                         var moved: [Double] = []
-                        for i in 1..<y.count where y[i] != y[i - 1] { moved.append(t[i]) }
+                        for i in 1..<y.count where y[i] != y[i - 1] {
+                            moved.append(t[i])
+                        }
                         let g = zip(moved, moved.dropFirst()).map { $1 - $0 }.filter { $0 < 150 }
                         let m = pct(g, 0.5)
                         page = [

@@ -80,12 +80,16 @@ enum ExtensionSocket {
         }
 
         private func take(_ message: Any?) {
-            guard let message = message as? [String: Any] else { return }
+            guard let message = message as? [String: Any] else {
+                return
+            }
             // The worker's shim asks every port to an app whether it has
             // arrived before sending on it (see ExtensionNative): this one
             // answers too, so the socket is never held waiting.
             if let word = message["__searchNative"] {
-                if (word as? String) == "here?" { post(["__searchNative": "here"]) }
+                if (word as? String) == "here?" {
+                    post(["__searchNative": "here"])
+                }
                 return
             }
             if let address = message["open"] as? String {
@@ -94,7 +98,9 @@ enum ExtensionSocket {
                 // worker says "open" until it hears back, so a repeat is
                 // only answered.
                 post(["ready": true])
-                guard task == nil, !ended else { return }
+                guard task == nil, !ended else {
+                    return
+                }
                 start(
                     address,
                     protocols: message["protocols"] as? [String] ?? [],
@@ -110,7 +116,9 @@ enum ExtensionSocket {
                 let reason = (message["reason"] as? String).map { Data($0.utf8) }
                 // Closed before the opening arrived: a WebSocket closed while
                 // connecting fails, and this one is never started.
-                guard let task else { return fail() }
+                guard let task else {
+                    return fail()
+                }
                 task.cancel(with: code, reason: reason)
             }
         }
@@ -122,7 +130,9 @@ enum ExtensionSocket {
             }
             var request = URLRequest(url: url)
             request.setValue(origin, forHTTPHeaderField: "Origin")
-            if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+            if let userAgent {
+                request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            }
             if !protocols.isEmpty {
                 request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
             }
@@ -137,18 +147,25 @@ enum ExtensionSocket {
         private func receive(from task: URLSessionWebSocketTask) {
             Task { [weak self] in
                 while let message = try? await task.receive() {
-                    guard let self, !self.ended else { return }
+                    guard let self, !self.ended else {
+                        return
+                    }
                     switch message {
-                    case .string(let text): self.post(["text": text])
-                    case .data(let data): self.post(["binary": data.base64EncodedString()])
-                    @unknown default: break
+                    case .string(let text):
+                        self.post(["text": text])
+                    case .data(let data):
+                        self.post(["binary": data.base64EncodedString()])
+                    @unknown default:
+                        break
                     }
                 }
             }
         }
 
         private func post(_ message: [String: Any]) {
-            guard !port.isDisconnected else { return }
+            guard !port.isDisconnected else {
+                return
+            }
             port.sendMessage(message, completionHandler: nil)
         }
 
@@ -159,10 +176,14 @@ enum ExtensionSocket {
         }
 
         private func end(tellingPort: Bool) {
-            guard !ended else { return }
+            guard !ended else {
+                return
+            }
             ended = true
             task?.cancel(with: .goingAway, reason: nil)
-            if tellingPort, !port.isDisconnected { port.disconnect() }
+            if tellingPort, !port.isDisconnected {
+                port.disconnect()
+            }
             onEnd?()
         }
 
@@ -195,7 +216,9 @@ enum ExtensionSocket {
 
         nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             MainActor.assumeIsolated {
-                guard !ended else { return }
+                guard !ended else {
+                    return
+                }
                 if error != nil {
                     fail()
                 } else {

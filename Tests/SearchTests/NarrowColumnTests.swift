@@ -22,12 +22,17 @@ final class NarrowColumnTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -99,7 +104,9 @@ final class NarrowColumnTests: XCTestCase {
             url: URL(string: "about:blank#one")!,
             title: "A rather long title for a row of the column"
         )
-        for name in ["Work", "Home", "Read", "Code"] { browser.addSpace(named: name) }
+        for name in ["Work", "Home", "Read", "Code"] {
+            browser.addSpace(named: name)
+        }
         browser.switchSpace(index: 0)
 
         let held = Held()
@@ -333,9 +340,10 @@ final class NarrowColumnTests: XCTestCase {
             for y in stride(from: 58.0 + down, through: 74.0 + down, by: 0.5) {
                 for x in Int((pill.lowerBound + 30) * shot.scale)..<Int((pill.upperBound - 1) * shot.scale) {
                     let c = shot.colour(x, CGFloat(y))
-                    if
-                        abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
-                        + abs(c.blueComponent - ground.blueComponent) > 0.9 { last = max(last, x) }
+                    if abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
+                        + abs(c.blueComponent - ground.blueComponent) > 0.9 {
+                        last = max(last, x)
+                    }
                 }
             }
             XCTAssertGreaterThan(last, 0, "width \(Int(width)): the title is drawn")
@@ -656,7 +664,9 @@ final class NarrowColumnTests: XCTestCase {
             while Date().timeIntervalSince(start) < 0.6 {
                 try await Task.sleep(for: .milliseconds(16))
                 let middles = try picture(host, width: width).middles(band)
-                if middles.count == 3, let reload = middles.last { seen.append(reload) }
+                if middles.count == 3, let reload = middles.last {
+                    seen.append(reload)
+                }
             }
             return seen
         }
@@ -860,7 +870,9 @@ final class NarrowColumnTests: XCTestCase {
             let now = try picture(host, width: width).middles(band)
             still = now == last ? still + 1 : 0
             last = now
-            if still == 2 { return now }
+            if still == 2 {
+                return now
+            }
         }
         XCTFail("width \(Int(width)): the doors never stood still")
         return last
@@ -884,7 +896,9 @@ final class NarrowColumnTests: XCTestCase {
     /// rows (the lights' row and the row under it), held so none can go and
     /// another take its place unseen.
     private func doorCatchers(_ host: NSView) -> [NSView] {
-        func all(_ view: NSView) -> [NSView] { (view is RightClick.Catcher ? [view] : []) + view.subviews.flatMap(all) }
+        func all(_ view: NSView) -> [NSView] {
+            (view is RightClick.Catcher ? [view] : []) + view.subviews.flatMap(all)
+        }
         return all(host).filter { view in
             let frame = host.convert(view.bounds, from: view)
             let top = host.isFlipped ? frame.minY : host.bounds.height - frame.maxY
@@ -908,9 +922,10 @@ final class NarrowColumnTests: XCTestCase {
         )
         titled.isReleasedWhenClosed = false
         defer { titled.close() }
-        guard
-            let close = titled.standardWindowButton(.closeButton)?.frame,
-            let zoom = titled.standardWindowButton(.zoomButton)?.frame else { return 79 }
+        guard let close = titled.standardWindowButton(.closeButton)?.frame,
+              let zoom = titled.standardWindowButton(.zoomButton)?.frame else {
+            return 79
+        }
         return Lights.centre.x - close.width / 2 + (zoom.minX - close.minX) + zoom.width
     }
 
@@ -930,7 +945,9 @@ final class NarrowColumnTests: XCTestCase {
                 return abs(c.redComponent - ground.redComponent) + abs(c.greenComponent - ground.greenComponent)
                     + abs(c.blueComponent - ground.blueComponent) > 0.02
             }
-            guard let first = xs.first, let last = xs.last else { return nil }
+            guard let first = xs.first, let last = xs.last else {
+                return nil
+            }
             return CGFloat(first) / scale...CGFloat(last + 1) / scale
         }
         /// The middle of each run of ink across a band of lines, short of

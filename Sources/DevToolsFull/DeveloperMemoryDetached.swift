@@ -27,7 +27,9 @@ struct DeveloperHeapDOMProbe: Equatable, Sendable {
     /// The value `function` returns by value, or nil when it said the
     /// object isn't a node.
     init?(_ value: Any?) {
-        guard let value = value as? [String: Any], let connected = value["connected"] as? Bool else { return nil }
+        guard let value = value as? [String: Any], let connected = value["connected"] as? Bool else {
+            return nil
+        }
         self.init(
             connected: connected,
             nodeName: value["name"] as? String ?? "",
@@ -55,7 +57,9 @@ struct DeveloperHeapDOMProbe: Equatable, Sendable {
     }
     """
 
-    var description: String { Self.describe(nodeName: nodeName, id: elementID, classes: classes) }
+    var description: String {
+        Self.describe(nodeName: nodeName, id: elementID, classes: classes)
+    }
 
     /// Chrome's way of naming a node: tag#id.class1.class2, the tag in
     /// lower case (an HTML element's nodeName is upper case), and
@@ -64,8 +68,12 @@ struct DeveloperHeapDOMProbe: Equatable, Sendable {
         let name = nodeName.isEmpty ? "(node)" : nodeName.hasPrefix("#") ? nodeName : nodeName.lowercased()
         var text = name
         let id = id.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !id.isEmpty { text += "#" + id }
-        for name in classes.split(whereSeparator: { $0.isWhitespace }) { text += "." + name }
+        if !id.isEmpty {
+            text += "#" + id
+        }
+        for name in classes.split(whereSeparator: { $0.isWhitespace }) {
+            text += "." + name
+        }
         return text
     }
 }
@@ -79,8 +87,12 @@ struct DeveloperHeapDetachedGroup: Identifiable, Equatable, Sendable {
     /// detached node already does (a detached subtree's children are
     /// dominated by its root), so nothing is counted twice.
     let retainedSize: Int
-    var id: String { description }
-    var count: Int { nodes.count }
+    var id: String {
+        description
+    }
+    var count: Int {
+        nodes.count
+    }
 }
 
 /// A Detached elements profile: the groups, and how many nodes were asked.
@@ -91,8 +103,12 @@ struct DeveloperHeapDetachedReport: Sendable {
     /// DOM nodes the snapshot had; more than `checked` when capped.
     let candidates: Int
 
-    var detachedCount: Int { groups.reduce(0) { $0 + $1.count } }
-    var truncated: Bool { checked < candidates }
+    var detachedCount: Int {
+        groups.reduce(0) { $0 + $1.count }
+    }
+    var truncated: Bool {
+        checked < candidates
+    }
 
     /// The detached nodes, by node index with their description, grouped
     /// by description: the most nodes first, then the largest retained.
@@ -103,16 +119,26 @@ struct DeveloperHeapDetachedReport: Sendable {
         root: Int
     ) -> [DeveloperHeapDetachedGroup] {
         var byDescription: [String: [Int]] = [:]
-        for (node, description) in descriptions { byDescription[description, default: []].append(node) }
-        func retainedSize(_ node: Int) -> Int { retained.indices.contains(node) ? retained[node] : 0 }
+        for (node, description) in descriptions {
+            byDescription[description, default: []].append(node)
+        }
+        func retainedSize(_ node: Int) -> Int {
+            retained.indices.contains(node) ? retained[node] : 0
+        }
         // A node another detached node dominates is inside what that one retains.
         func covered(_ node: Int) -> Bool {
-            guard dominators.indices.contains(node) else { return false }
+            guard dominators.indices.contains(node) else {
+                return false
+            }
             var current = dominators[node], steps = 0
             while current >= 0, current != root, dominators.indices.contains(current), steps < dominators.count {
-                if descriptions[current] != nil { return true }
+                if descriptions[current] != nil {
+                    return true
+                }
                 let next = dominators[current]
-                if next == current { break }
+                if next == current {
+                    break
+                }
                 current = next
                 steps += 1
             }
@@ -125,8 +151,12 @@ struct DeveloperHeapDetachedReport: Sendable {
             return DeveloperHeapDetachedGroup(description: description, nodes: sorted, retainedSize: size)
         }
         return groups.sorted { a, b in
-            if a.count != b.count { return a.count > b.count }
-            if a.retainedSize != b.retainedSize { return a.retainedSize > b.retainedSize }
+            if a.count != b.count {
+                return a.count > b.count
+            }
+            if a.retainedSize != b.retainedSize {
+                return a.retainedSize > b.retainedSize
+            }
             return a.description.localizedStandardCompare(b.description) == .orderedAscending
         }
     }
@@ -147,14 +177,19 @@ extension DeveloperHeapSnapshot {
     /// comments, fragments and shadow roots. Documents are never detached.
     static func isDOMWrapperClassName(_ raw: String) -> Bool {
         let name = raw.hasPrefix("JS") && raw.count > 2 ? String(raw.dropFirst(2)) : raw
-        if name == "Element" { return true }
-        if
-            name.hasSuffix("Element"),
-            name.count > "Element".count,
-            name.hasPrefix("HTML") || name.hasPrefix("SVG") || name.hasPrefix("MathML") { return true }
+        if name == "Element" {
+            return true
+        }
+        if name.hasSuffix("Element"),
+           name.count > "Element".count,
+           name.hasPrefix("HTML") || name.hasPrefix("SVG") || name.hasPrefix("MathML") {
+            return true
+        }
         switch name {
-        case "Text", "Comment", "CDATASection", "ProcessingInstruction", "DocumentFragment", "ShadowRoot": return true
-        default: return false
+        case "Text", "Comment", "CDATASection", "ProcessingInstruction", "DocumentFragment", "ShadowRoot":
+            return true
+        default:
+            return false
         }
     }
 
@@ -163,10 +198,16 @@ extension DeveloperHeapSnapshot {
     /// "HTMLDivElement" there is the prototype and is skipped; older
     /// snapshots go by class name and the page sorts out prototypes.
     func isDetachedCandidate(_ node: Int) -> Bool {
-        guard ids.indices.contains(node), node != root else { return false }
-        if flags[node] & Self.elementSubtypeFlag != 0 { return true }
+        guard ids.indices.contains(node), node != root else {
+            return false
+        }
+        if flags[node] & Self.elementSubtypeFlag != 0 {
+            return true
+        }
         let raw = classNames[classIndexes[node]]
-        guard Self.isDOMWrapperClassName(raw) else { return false }
+        guard Self.isDOMWrapperClassName(raw) else {
+            return false
+        }
         return !(hasElementSubtypes && raw.hasSuffix("Element"))
     }
 

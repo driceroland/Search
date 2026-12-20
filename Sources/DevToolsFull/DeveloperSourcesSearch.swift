@@ -71,19 +71,26 @@ enum SourceSearch {
         regex: Bool,
         limit: Int = 1_000
     ) throws -> [Match] {
-        guard !query.isEmpty else { return [] }
+        guard !query.isEmpty else {
+            return []
+        }
         let expression = try expression(query, caseSensitive: caseSensitive, regex: regex)
         let string = text as NSString
         let starts = SourceLexing.lineStarts(text)
         var byLine: [(line: Int, ranges: [NSRange])] = []
         var lineIndex = 0
         expression.enumerateMatches(in: text, range: NSRange(location: 0, length: string.length)) { result, _, halt in
-            guard let range = result?.range, range.length > 0 else { return }
-            while lineIndex + 1 < starts.count, starts[lineIndex + 1] <= range.location { lineIndex += 1 }
+            guard let range = result?.range, range.length > 0 else {
+                return
+            }
+            while lineIndex + 1 < starts.count, starts[lineIndex + 1] <= range.location {
+                lineIndex += 1
+            }
             if byLine.last?.line == lineIndex {
                 byLine[byLine.count - 1].ranges.append(range)
             } else {
-                if byLine.count >= limit { halt.pointee = true
+                if byLine.count >= limit {
+                    halt.pointee = true
                     return
                 }
                 byLine.append((lineIndex, [range]))
@@ -92,20 +99,25 @@ enum SourceSearch {
         return byLine.map { item in
             let start = starts[item.line]
             var end = item.line + 1 < starts.count ? starts[item.line + 1] : string.length
-            while
-                end > start,
-                let scalar = UnicodeScalar(string.character(at: end - 1)),
-                CharacterSet.newlines.contains(scalar) { end -= 1 }
+            while end > start,
+                  let scalar = UnicodeScalar(string.character(at: end - 1)),
+                  CharacterSet.newlines.contains(scalar) {
+                end -= 1
+            }
             let line = string.substring(with: NSRange(location: start, length: end - start)) as NSString
             var lead = 0
-            while lead < line.length, line.character(at: lead) == 32 || line.character(at: lead) == 9 { lead += 1 }
+            while lead < line.length, line.character(at: lead) == 32 || line.character(at: lead) == 9 {
+                lead += 1
+            }
             let first = item.ranges[0].location - start
             var low = lead, high = line.length
             var prefix = ""
             if high - low > window {
                 low = max(lead, min(first - 60, line.length - window))
                 high = min(line.length, low + window)
-                if low > lead { prefix = "…" }
+                if low > lead {
+                    prefix = "…"
+                }
             }
             let shown = prefix + line.substring(with: NSRange(location: low, length: max(0, high - low)))
             let shift = (prefix as NSString).length - low
@@ -126,7 +138,9 @@ final class DeveloperSourcesSearchModel: ObservableObject {
 
     static func of(_ session: DeveloperToolsSession) -> DeveloperSourcesSearchModel {
         let key = ObjectIdentifier(session)
-        if let model = models[key], model.session === session { return model }
+        if let model = models[key], model.session === session {
+            return model
+        }
         models = models.filter { $0.value.session != nil }
         let model = DeveloperSourcesSearchModel(session: session)
         models[key] = model
@@ -136,7 +150,9 @@ final class DeveloperSourcesSearchModel: ObservableObject {
     struct FileResult: Identifiable {
         let resource: SourceResource
         let matches: [SourceSearch.Match]
-        var id: String { resource.id }
+        var id: String {
+            resource.id
+        }
     }
 
     private(set) weak var session: DeveloperToolsSession?
@@ -164,7 +180,9 @@ final class DeveloperSourcesSearchModel: ObservableObject {
     /// extensions' content scripts, and the authored files the loaded
     /// source maps name (only while source maps are on).
     private var files: [SourceResource] {
-        guard let session else { return [] }
+        guard let session else {
+            return []
+        }
         return SourceSearch.files(
             resources: session.resources,
             contentScripts: session.contentScripts,
@@ -200,15 +218,21 @@ final class DeveloperSourcesSearchModel: ObservableObject {
             var found: [FileResult] = []
             var lines = 0
             for resource in files {
-                guard let self, !Task.isCancelled else { return }
-                guard let text = await self.content(of: resource), !Task.isCancelled else { continue }
+                guard let self, !Task.isCancelled else {
+                    return
+                }
+                guard let text = await self.content(of: resource), !Task.isCancelled else {
+                    continue
+                }
                 let outcome = await Task.detached(priority: .userInitiated) { () -> Result<
                     [SourceSearch.Match],
                     Error
                 > in
                     Result { try SourceSearch.find(query, in: text, caseSensitive: caseSensitive, regex: regex) }
                 }.value
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 switch outcome {
                 case let .failure(error):
                     self.searching = false
@@ -222,7 +246,9 @@ final class DeveloperSourcesSearchModel: ObservableObject {
                     break
                 }
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled else {
+                return
+            }
             self.searching = false
             self.status = found.isEmpty ? "No matches found."
                 : "Search finished. Found \(lines) matching line\(lines == 1 ? "" : "s") in \(found.count) file\(found.count == 1 ? "" : "s")."
@@ -242,12 +268,18 @@ final class DeveloperSourcesSearchModel: ObservableObject {
     func refresh() {
         contents = [:]
         listed = []
-        if !query.isEmpty { search() }
+        if !query.isEmpty {
+            search()
+        }
     }
 
     private func content(of resource: SourceResource) async -> String? {
-        if let text = contents[resource.id] { return text }
-        guard let session else { return nil }
+        if let text = contents[resource.id] {
+            return text
+        }
+        guard let session else {
+            return nil
+        }
         var text: String?
         if resource.type == DeveloperSourceMaps.authoredType {
             // The map's sourcesContent, else the file read from its address.
@@ -265,7 +297,9 @@ final class DeveloperSourcesSearchModel: ObservableObject {
             return result.base64Encoded ? null : (result.content ?? "").slice(0, 10000000);
             """, ["resource": ["frameId": resource.frame, "url": resource.url]])) as? String
         }
-        if let text { contents[resource.id] = text }
+        if let text {
+            contents[resource.id] = text
+        }
         return text
     }
 }
@@ -301,7 +335,9 @@ struct DeveloperSourcesSearchView: View {
             results
             Divider()
             HStack(spacing: 6) {
-                if model.searching { ProgressView().controlSize(.mini) }
+                if model.searching {
+                    ProgressView().controlSize(.mini)
+                }
                 Text(model.status ?? "").foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -332,7 +368,9 @@ struct DeveloperSourcesSearchView: View {
     private func option(_ label: String, _ title: String, isOn: Binding<Bool>) -> some View {
         Button {
             isOn.wrappedValue.toggle()
-            if !model.query.isEmpty { model.search() }
+            if !model.query.isEmpty {
+                model.search()
+            }
         } label: {
             Text(label).font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(isOn.wrappedValue ? Palette.ink : .secondary)
@@ -369,7 +407,11 @@ struct DeveloperSourcesSearchView: View {
 
     private func fileRow(_ file: DeveloperSourcesSearchModel.FileResult, open: Bool) -> some View {
         Button {
-            if open { model.collapsed.insert(file.id) } else { model.collapsed.remove(file.id) }
+            if open {
+                model.collapsed.insert(file.id)
+            } else {
+                model.collapsed.remove(file.id)
+            }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: open ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
@@ -412,7 +454,9 @@ struct DeveloperSourcesSearchView: View {
     static func highlighted(_ match: SourceSearch.Match) -> AttributedString {
         var text = AttributedString(match.text)
         for range in match.ranges {
-            guard let found = Range(range, in: match.text), let marked = Range(found, in: text) else { continue }
+            guard let found = Range(range, in: match.text), let marked = Range(found, in: text) else {
+                continue
+            }
             text[marked].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.55)
         }
         return text

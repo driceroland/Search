@@ -239,7 +239,9 @@ final class ExtensionProxyTests: XCTestCase {
             listener.newConnectionHandler = { [weak self] connection in
                 self?.connections.append(connection)
                 connection.start(queue: self?.queue ?? .main)
-                Task { await handle(connection) }
+                Task {
+                    await handle(connection)
+                }
             }
         }
 
@@ -248,9 +250,12 @@ final class ExtensionProxyTests: XCTestCase {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
                 listener.stateUpdateHandler = { state in
                     switch state {
-                    case .ready: ready.run { done.resume() }
-                    case .failed(let error): ready.run { done.resume(throwing: error) }
-                    default: break
+                    case .ready:
+                        ready.run { done.resume() }
+                    case .failed(let error):
+                        ready.run { done.resume(throwing: error) }
+                    default:
+                        break
                     }
                 }
                 listener.start(queue: queue)
@@ -258,7 +263,8 @@ final class ExtensionProxyTests: XCTestCase {
             port = listener.port?.rawValue ?? 0
         }
 
-        deinit { listener.cancel()
+        deinit {
+            listener.cancel()
             connections.forEach { $0.cancel() }
         }
     }
@@ -278,7 +284,9 @@ final class ExtensionProxyTests: XCTestCase {
     /// the echo server whatever is asked for.
     private func signedProxy(to echo: UInt16, seen: Counter) async throws -> Server {
         let server = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
+            guard let (head, _) = try? await connection.readHead() else {
+                return
+            }
             let text = String(decoding: head, as: UTF8.self)
             seen.add(text)
             let expected = "Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString()
@@ -294,12 +302,19 @@ final class ExtensionProxyTests: XCTestCase {
                 return
             }
             let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo)!), using: .tcp)
-            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel()
+            guard (try? await onward.ready(on: .global())) != nil else {
+                connection.cancel()
                 return
             }
             try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
-            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
+            Task {
+                while let d = try? await connection.receiveSome(), !d.isEmpty {
+                    try? await onward.sendAll(d)
+                }
+            }
+            while let d = try? await onward.receiveSome(), !d.isEmpty {
+                try? await connection.sendAll(d)
+            }
         }
         try await server.start()
         return server
@@ -308,8 +323,12 @@ final class ExtensionProxyTests: XCTestCase {
     final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var heads: [String] = []
-        func add(_ head: String) { lock.withLock { heads.append(head) } }
-        var all: [String] { lock.withLock { heads } }
+        func add(_ head: String) {
+            lock.withLock { heads.append(head) }
+        }
+        var all: [String] {
+            lock.withLock { heads }
+        }
     }
 
     private func start(_ relay: ExtensionProxyRelay) async throws -> UInt16 {
@@ -333,7 +352,9 @@ final class ExtensionProxyTests: XCTestCase {
         try await client.sendAll(Data("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\(signIn)\r\n".utf8))
         let (head, _) = try await client.readHead()
         let status = String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
-        guard status.contains(" 200 ") else { return (status, "") }
+        guard status.contains(" 200 ") else {
+            return (status, "")
+        }
         try await client.sendAll(Data("ping".utf8))
         let back = try await client.readExactly(4)
         return (status, String(decoding: back, as: UTF8.self))
@@ -457,7 +478,9 @@ final class ExtensionProxyTests: XCTestCase {
     func testPlainHTTPGoesToTheProxyInAbsoluteForm() async throws {
         let seen = Counter()
         let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
+            guard let (head, _) = try? await connection.readHead() else {
+                return
+            }
             let text = String(decoding: head, as: UTF8.self)
             seen.add(text.components(separatedBy: "\r\n").first ?? "")
             try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
@@ -499,7 +522,9 @@ final class ExtensionProxyTests: XCTestCase {
     func testThePACScriptIsGivenAPlainPagesWholeAddress() async throws {
         let seen = Counter()
         let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
+            guard let (head, _) = try? await connection.readHead() else {
+                return
+            }
             seen.add(String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? "")
             try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
             connection.cancel()
@@ -564,7 +589,9 @@ final class ExtensionProxyTests: XCTestCase {
     func testASilentTunnelToPort80IsLetGo() async throws {
         let seen = Counter()
         let proxy = try Server { connection in
-            if let (head, _) = try? await connection.readHead() { seen.add(String(decoding: head, as: UTF8.self)) }
+            if let (head, _) = try? await connection.readHead() {
+                seen.add(String(decoding: head, as: UTF8.self))
+            }
             connection.cancel()
         }
         try await proxy.start()
@@ -606,7 +633,9 @@ final class ExtensionProxyTests: XCTestCase {
     func testAPlainRequestSentStraightIsAnsweredClosing() async throws {
         let seen = Counter()
         let origin = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
+            guard let (head, _) = try? await connection.readHead() else {
+                return
+            }
             seen.add(String(decoding: head, as: UTF8.self))
             try? await connection
                 .sendAll(
@@ -616,10 +645,12 @@ final class ExtensionProxyTests: XCTestCase {
                     )
                 )
             // Kept open, as a server that ignores "Connection: close" would.
-            while let more = try? await connection.receiveSome(), !more.isEmpty { seen.add(String(
-                decoding: more,
-                as: UTF8.self
-            )) }
+            while let more = try? await connection.receiveSome(), !more.isEmpty {
+                seen.add(String(
+                    decoding: more,
+                    as: UTF8.self
+                ))
+            }
         }
         try await origin.start()
         let relay = ExtensionProxyRelay()
@@ -643,10 +674,11 @@ final class ExtensionProxyTests: XCTestCase {
         let (interim, after) = try await client.readHead()
         XCTAssertTrue(String(decoding: interim, as: UTF8.self).hasPrefix("HTTP/1.1 100"))
         var rest = after
-        while
-            rest.range(of: Data("\r\n\r\n".utf8)) == nil,
-            let more = try await client.receiveSome(),
-            !more.isEmpty { rest.append(more) }
+        while rest.range(of: Data("\r\n\r\n".utf8)) == nil,
+              let more = try await client.receiveSome(),
+              !more.isEmpty {
+            rest.append(more)
+        }
         let answer = String(decoding: rest, as: UTF8.self)
         XCTAssertTrue(answer.hasPrefix("HTTP/1.1 200 OK\r\n"), answer)
         XCTAssertTrue(answer.contains("Connection: close\r\n"), answer)
@@ -659,17 +691,28 @@ final class ExtensionProxyTests: XCTestCase {
         let echo = try await echo()
         // A SOCKS5 server without sign-in that joins every request to echo.
         let socks = try Server { connection in
-            guard let hello = try? await connection.readExactly(3), hello == Data([5, 1, 0]) else { return }
+            guard let hello = try? await connection.readExactly(3), hello == Data([5, 1, 0]) else {
+                return
+            }
             try? await connection.sendAll(Data([5, 0]))
-            guard let head = try? await connection.readExactly(5) else { return }
+            guard let head = try? await connection.readExactly(5) else {
+                return
+            }
             _ = try? await connection.readExactly(Int(head[4]) + 2)
             let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo.port)!), using: .tcp)
-            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel()
+            guard (try? await onward.ready(on: .global())) != nil else {
+                connection.cancel()
                 return
             }
             try? await connection.sendAll(Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]))
-            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
-            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
+            Task {
+                while let d = try? await connection.receiveSome(), !d.isEmpty {
+                    try? await onward.sendAll(d)
+                }
+            }
+            while let d = try? await onward.receiveSome(), !d.isEmpty {
+                try? await connection.sendAll(d)
+            }
         }
         try await socks.start()
         let relay = ExtensionProxyRelay()
@@ -714,9 +757,13 @@ final class ExtensionProxyTests: XCTestCase {
         let client = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), using: .tcp)
         defer { client.cancel() }
         try await client.ready(on: .global())
-        if !bytes.isEmpty { try await client.sendAll(bytes) }
+        if !bytes.isEmpty {
+            try await client.sendAll(bytes)
+        }
         var back = Data()
-        while let more = try? await client.receiveSome(), !more.isEmpty { back.append(more) }
+        while let more = try? await client.receiveSome(), !more.isEmpty {
+            back.append(more)
+        }
         return String(decoding: back, as: UTF8.self)
     }
 
@@ -777,7 +824,9 @@ final class ExtensionProxyTests: XCTestCase {
                     }
             }
             var count = 0
-            for await ok in group where ok { count += 1 }
+            for await ok in group where ok {
+                count += 1
+            }
             return count
         }
         XCTAssertEqual(through, 150)
@@ -809,7 +858,9 @@ final class ExtensionProxyTests: XCTestCase {
         }
         let quiet = try await silent(20)
         defer { quiet.forEach { $0.cancel() } }
-        for _ in 0..<100 where relay.waitingCount < 12 { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<100 where relay.waitingCount < 12 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         XCTAssertEqual(relay.waitingCount, 12, "the ceiling")
         try await Task.sleep(nanoseconds: 300_000_000)
         let (_, back) = try await ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: signIn(relay))
@@ -846,7 +897,9 @@ final class ExtensionProxyTests: XCTestCase {
     /// and saying yes to one doesn't turn the proxy on: the proxy question
     /// alone does.
     func testAnUpdateIsntHeldForTheProxyQuestion() throws {
-        guard #available(macOS 15.4, *) else { throw XCTSkip("extensions need macOS 15.4") }
+        guard #available(macOS 15.4, *) else {
+            throw XCTSkip("extensions need macOS 15.4")
+        }
         let wants = ["proxy", "search:proxy", "site:<all_urls>"]
         XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "site:<all_urls>"]), ["proxy", "site:<all_urls>"])
         XCTAssertEqual(Extensions.unasked(wants, had: ["proxy", "search:proxy", "site:<all_urls>"]), wants)

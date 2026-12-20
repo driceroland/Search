@@ -32,7 +32,9 @@ final class GeckoTabsTests: XCTestCase {
                 "index": index,
                 "pinned": pinned,
             ]
-            if let group { out["groupId"] = group }
+            if let group {
+                out["groupId"] = group
+            }
             return out
         }
         return ["windows": [

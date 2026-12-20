@@ -22,8 +22,12 @@ final class TabShareTests: XCTestCase {
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
-        for window in windows { window.close() }
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        for window in windows {
+            window.close()
+        }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         browsers.removeAll()
         windows.removeAll()
         try await super.tearDown()

@@ -17,9 +17,13 @@ enum Scrollbars {
     /// Settings › Appearance › Window › Fade scroll bars when scrolling stops.
     static var fade = false {
         didSet {
-            guard fade != oldValue else { return }
+            guard fade != oldValue else {
+                return
+            }
             overlay = fade
-            if fade { install() }
+            if fade {
+                install()
+            }
             // WebKit hears this and tells every page's process (see
             // WebProcessPool's scroller style observer); a page already up
             // changes at once.
@@ -33,9 +37,13 @@ enum Scrollbars {
 
     /// Once, the first time it is turned on: AppKit's answer, looked at first.
     private static func install() {
-        guard !installed else { return }
+        guard !installed else {
+            return
+        }
         let pick = #selector(getter: NSScroller.preferredScrollerStyle)
-        guard let method = class_getClassMethod(NSScroller.self, pick) else { return }
+        guard let method = class_getClassMethod(NSScroller.self, pick) else {
+            return
+        }
         installed = true
         typealias Style = @convention(c) (AnyClass, Selector) -> Int
         let original = unsafeBitCast(method_getImplementation(method), to: Style.self)

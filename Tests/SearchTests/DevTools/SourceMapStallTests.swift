@@ -30,7 +30,9 @@ final class SourceMapStallTests: XCTestCase {
     private var tab: PageTab?
     private var scratch: URL!
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages {
+        .shared
+    }
 
     override func setUp() async throws {
         guard ProcessInfo.processInfo.environment["SEARCH_TEST_DEVTOOLS"] != nil else {
@@ -54,21 +56,29 @@ final class SourceMapStallTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        guard let server, let window, let browser else { return try await super.tearDown() }
+        guard let server, let window, let browser else {
+            return try await super.tearDown()
+        }
         packages.remove("full")
         packages.offered = []
-        if let tab { browser.close(tab) }
+        if let tab {
+            browser.close(tab)
+        }
         server.stop()
         window.orderOut(nil)
         window.close()
-        if let scratch { try? FileManager.default.removeItem(at: scratch) }
+        if let scratch {
+            try? FileManager.default.removeItem(at: scratch)
+        }
         try await super.tearDown()
     }
 
     func testTheLongestStallWhileALargeMapLoads() async throws {
         let full = try XCTUnwrap(try localPackage("DevToolsFull"))
         packages.offered = [full]
-        if packages.installed["full"] == nil { packages.install("full") }
+        if packages.installed["full"] == nil {
+            packages.install("full")
+        }
         try await waitUntil(timeout: 60) {
             self.packages.states["full"] == .idle && self.packages.installed["full"] != nil
         }
@@ -105,7 +115,8 @@ final class SourceMapStallTests: XCTestCase {
                 loaded = false
                 while ContinuousClock.now - started < .seconds(120) {
                     let files = try await perform("sources.list", [:], tab)["authored"] as? [String] ?? []
-                    if files.contains(authored) { loaded = true
+                    if files.contains(authored) {
+                        loaded = true
                         break
                     }
                     try await Task.sleep(for: .milliseconds(50))
@@ -170,7 +181,9 @@ final class SourceMapStallTests: XCTestCase {
     ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTFail("timed out", file: file, line: line)

@@ -19,7 +19,9 @@ struct PinIconHome: ViewModifier {
 
     /// A pinned row away from its page.
     static func wandered(_ tab: Tab) -> Bool {
-        guard tab.pin != nil, tab.listed, let home = tab.home, let address = tab.address else { return false }
+        guard tab.pin != nil, tab.listed, let home = tab.home, let address = tab.address else {
+            return false
+        }
         return !Browser.samePage(home, address)
     }
 
@@ -28,9 +30,13 @@ struct PinIconHome: ViewModifier {
     /// whose icon is the row's like any other.
     @discardableResult
     static func clicked(_ tab: Tab, in browser: Browser) -> Bool {
-        guard wandered(tab) else { return false }
+        guard wandered(tab) else {
+            return false
+        }
         browser.clearTabSelection()
-        if browser.activeID != tab.id { browser.select(tab, taking: true) }
+        if browser.activeID != tab.id {
+            browser.select(tab, taking: true)
+        }
         browser.goHome(tab)
         return true
     }
@@ -54,10 +60,16 @@ struct PinIconHome: ViewModifier {
                 // Before the row's own click: a gesture on the icon is asked
                 // first, so the row's click doesn't also open the address.
                 .onTapGesture {
-                    guard TabClick.flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
+                    guard TabClick.flags.intersection([.command, .shift, .option, .control]).isEmpty else {
+                        return
+                    }
                     PinIconHome.clicked(tab, in: browser)
                 }
-                .background { if Store.testing { Spot(id: tab.id) } }
+                .background {
+                    if Store.testing {
+                        Spot(id: tab.id)
+                    }
+                }
         } else {
             content
         }
@@ -70,7 +82,9 @@ struct PinIconHome: ViewModifier {
 
     /// The icon's centre, in the window's points from its top left corner.
     static func centre(of id: Tab.ID) -> [Double]? {
-        guard let view = spots.object(forKey: id.uuidString as NSString), let window = view.window else { return nil }
+        guard let view = spots.object(forKey: id.uuidString as NSString), let window = view.window else {
+            return nil
+        }
         let rect = view.convert(view.bounds, to: nil)
         return [Double(rect.midX), Double(window.frame.height - rect.midY)]
     }
@@ -86,7 +100,9 @@ struct PinIconHome: ViewModifier {
             PinIconHome.spots.setObject(view, forKey: id.uuidString as NSString)
         }
         private final class Blind: NSView {
-            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
         }
     }
 }
@@ -100,14 +116,18 @@ enum PinDouble {
     /// Whether the double-click goes to Browser.goHome. `opened`: its first
     /// click made the pin the one on screen; `live`: it is now.
     static func goesHome(clicks: Int, live: Bool, opened: Bool, wandered: Bool) -> Bool {
-        guard clicks == 2 else { return false }
+        guard clicks == 2 else {
+            return false
+        }
         return opened ? wandered : live
     }
 
     /// A pin away from the page it was pinned at, square or row.
     @MainActor
     static func wandered(_ tab: Tab) -> Bool {
-        guard tab.pin != nil, let home = tab.home else { return false }
+        guard tab.pin != nil, let home = tab.home else {
+            return false
+        }
         return !Browser.samePage(home, tab.address)
     }
 }

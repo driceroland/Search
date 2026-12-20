@@ -124,7 +124,9 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                     (
                         try? await evaluate("document.querySelector('#frame')?.contentDocument?.body?.textContent")
                     ) as? String
-                if frameReady?.contains("frameword") == true { return }
+                if frameReady?.contains("frameword") == true {
+                    return
+                }
             }
             try await Task.sleep(for: .milliseconds(25))
         }
@@ -292,11 +294,12 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         </body>
         """, baseURL: URL(string: "https://find-tests.invalid/sealed")!)
         for _ in 0..<200 {
-            if
-                (
-                    try? await evaluate("document.readyState === 'complete' && !!document.querySelector('iframe')")
-                ) as? Bool ==
-                true { break }
+            if (
+                try? await evaluate("document.readyState === 'complete' && !!document.querySelector('iframe')")
+            ) as? Bool ==
+                true {
+                break
+            }
             try? await Task.sleep(for: .milliseconds(25))
         }
         try? await Task.sleep(for: .milliseconds(300))
@@ -318,13 +321,14 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             baseURL: URL(string: "https://find-tests.invalid/big")!
         )
         for _ in 0..<200 {
-            if
-                (
-                    try? await evaluate(
-                        "document.readyState === 'complete' && document.body.lastElementChild?.textContent === 'pastbudgetword'"
-                    )
-                ) as? Bool ==
-                true { break }
+            if (
+                try? await evaluate(
+                    "document.readyState === 'complete' && document.body.lastElementChild?.textContent === 'pastbudgetword'"
+                )
+            ) as? Bool ==
+                true {
+                break
+            }
             try? await Task.sleep(for: .milliseconds(25))
         }
         let early = await update("startword")
@@ -496,7 +500,9 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             do {
                 let before = try await controlSnapshot(selector)
                 var hit = await update(".word")
-                if selector == "#area" { hit = await update(".word") }
+                if selector == "#area" {
+                    hit = await update(".word")
+                }
                 expect(
                     hit,
                     count: 2,
@@ -532,11 +538,15 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         (() => { const r = document.querySelector('\(selector)').getBoundingClientRect();
         return [r.x, r.y, r.width, r.height]; })()
         """)
-        guard let box = value as? [Double], box.count == 4 else { throw CocoaError(.coderInvalidValue) }
+        guard let box = value as? [Double], box.count == 4 else {
+            throw CocoaError(.coderInvalidValue)
+        }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
         let image = try await web.takeSnapshot(configuration: configuration)
-        guard let pixels = image.tiffRepresentation else { throw CocoaError(.coderInvalidValue) }
+        guard let pixels = image.tiffRepresentation else {
+            throw CocoaError(.coderInvalidValue)
+        }
         return pixels
     }
 
@@ -760,7 +770,9 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             _ = try? await evaluate("document.querySelector('#card').scrollIntoView({block:'center'})")
             var shadow = try highlightPixels(await controlSnapshot("#card"))
             for _ in 0..<5 {
-                if shadow.yellow > 100 { break }
+                if shadow.yellow > 100 {
+                    break
+                }
                 shadow = try highlightPixels(await controlSnapshot("#card"))
             }
             check(shadow.yellow > 100, "A field inside an open shadow tree has a yellow match")
@@ -771,9 +783,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
             document.querySelector('#frame').srcdoc = '<input value="nestedpaint"><script>window.framePaintReady=true;window.frameTicks=0;setInterval(()=>frameTicks++,20);</script>';
             """)
             for _ in 0..<100 {
-                if
-                    (try? await evaluate("document.querySelector('#frame').contentWindow.framePaintReady")) as? Bool ==
-                    true { break }
+                if (try? await evaluate("document.querySelector('#frame').contentWindow.framePaintReady")) as? Bool ==
+                    true {
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(25))
             }
             expect(
@@ -791,9 +804,10 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                     "document.querySelector('#frame').removeAttribute('srcdoc'); document.querySelector('#frame').src = 'data:text/html,<input value=nestedpaint>'"
                 )
             for _ in 0..<100 {
-                if
-                    (try? await evaluate("document.querySelector('#frame').contentDocument === null")) as? Bool ==
-                    true { break }
+                if (try? await evaluate("document.querySelector('#frame').contentDocument === null")) as? Bool ==
+                    true {
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(25))
             }
             expect(
@@ -899,18 +913,25 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     }
 
     private func highlightPixels(_ data: Data) throws -> (yellow: Int, orange: Int, ink: Set<Int>) {
-        guard let bitmap = NSBitmapImageRep(data: data) else { throw CocoaError(.coderInvalidValue) }
+        guard let bitmap = NSBitmapImageRep(data: data) else {
+            throw CocoaError(.coderInvalidValue)
+        }
         var yellow = 0, orange = 0
         var ink = Set<Int>()
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+                    continue
+                }
                 if max(color.redComponent, color.greenComponent, color.blueComponent) < 0.4 {
                     ink.insert(y * bitmap.pixelsWide + x)
                 }
                 if color.redComponent > 0.9 && color.blueComponent < 0.3 {
-                    if color.greenComponent > 0.9 { yellow += 1 }
-                    else if color.greenComponent > 0.5 && color.greenComponent < 0.7 { orange += 1 }
+                    if color.greenComponent > 0.9 {
+                        yellow += 1
+                    } else if color.greenComponent > 0.5 && color.greenComponent < 0.7 {
+                        orange += 1
+                    }
                 }
             }
         }
@@ -1223,8 +1244,11 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     private func evaluate(_ script: String) async throws -> Any? {
         try await withCheckedThrowingContinuation { continuation in
             web.evaluateJavaScript(script) { value, error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: value) }
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: value)
+                }
             }
         }
     }
@@ -1233,7 +1257,8 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
 private enum HarnessError: Error, CustomStringConvertible {
     case timeout(String)
     var description: String {
-        switch self { case let .timeout(message): return message }
+        switch self { case let .timeout(message):
+            return message }
     }
 }
 

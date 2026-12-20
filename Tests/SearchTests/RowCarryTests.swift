@@ -27,12 +27,17 @@ final class RowCarryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -93,7 +98,9 @@ final class RowCarryTests: XCTestCase {
     /// at by eye: only when ROW_CARRY_SHOTS names a folder. "five" is
     /// carried up past "four", the pair and "one", and back down.
     func testLooks() async throws {
-        guard let folder = ProcessInfo.processInfo.environment["ROW_CARRY_SHOTS"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["ROW_CARRY_SHOTS"] else {
+            return
+        }
         let browser = makeBrowser()
         let t = browser.tabs
         browser.pair(t[2], with: t[1], onLeft: false)
@@ -110,10 +117,11 @@ final class RowCarryTests: XCTestCase {
         for (n, y) in path.enumerated() {
             try await send(.leftMouseDragged, at: point(y: y, in: window), in: window)
             try await Task.sleep(for: .milliseconds(20))
-            guard
-                n % 3 == 0,
-                let view = window.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+            guard n % 3 == 0,
+                  let view = window.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                continue
+            }
             view.cacheDisplay(in: view.bounds, to: rep)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -418,7 +426,9 @@ final class RowCarryTests: XCTestCase {
         return (window, y)
     }
 
-    private var floating: Bool { TabLift.shared.content?.window?.isVisible == true }
+    private var floating: Bool {
+        TabLift.shared.content?.window?.isVisible == true
+    }
 
     private func makeTopRow(_ browser: Browser) throws -> NSWindow {
         browser.prefs.sidebar = false
@@ -485,7 +495,9 @@ final class RowCarryTests: XCTestCase {
     }
 
     private func shoot(_ view: NSView?, _ folder: String?, _ name: String) throws {
-        guard let view, let folder, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        guard let view, let folder, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])?
             .write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -510,7 +522,9 @@ final class RowCarryTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.roomyTabs = false
         for word in ["one", "two", "three", "four", "five"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         return browser

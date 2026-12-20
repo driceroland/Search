@@ -65,11 +65,15 @@ final class DownloadLifecycleTests: XCTestCase {
     override func tearDown() async throws {
         try? nothingShown()
         if let browser {
-            for entry in browser.fetches.entries { browser.cancelDownload(entry) }
+            for entry in browser.fetches.entries {
+                browser.cancelDownload(entry)
+            }
             try? await waitUntil {
                 browser.fetches.entries.isEmpty && browser.downloading.isEmpty
             }
-            if let page { browser.close(page) }
+            if let page {
+                browser.close(page)
+            }
             browser.loot.forgetAll()
             browser.history.forget()
         }
@@ -81,7 +85,9 @@ final class DownloadLifecycleTests: XCTestCase {
         try? nothingShown()
         window?.orderOut(nil)
         window?.close()
-        if let downloadFolder { try? FileManager.default.removeItem(at: downloadFolder) }
+        if let downloadFolder {
+            try? FileManager.default.removeItem(at: downloadFolder)
+        }
         try await super.tearDown()
     }
 
@@ -155,7 +161,11 @@ final class DownloadLifecycleTests: XCTestCase {
         // not from nothing: the first measure after the resume already
         // counts the bytes on disk.
         var ring: Double?
-        let watching = browser.gauge.$fraction.sink { if let value = $0, ring == nil { ring = value } }
+        let watching = browser.gauge.$fraction.sink {
+            if let value = $0, ring == nil {
+                ring = value
+            }
+        }
         try await waitUntil {
             entry.completedBytes > 0 && ring != nil || browser.loot.kept.contains { $0.path == destination.path }
         }
@@ -219,7 +229,8 @@ final class DownloadLifecycleTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: refused.path)
         Browser.checksFolderForTest = { _ in true }
         var asked = 0
-        Browser.picksForTest = { name in asked += 1
+        Browser.picksForTest = { name in
+            asked += 1
             return picked.appendingPathComponent(name)
         }
         // The stand-ins are cleared in tearDown, after its downloads are
@@ -553,7 +564,8 @@ final class DownloadLifecycleTests: XCTestCase {
                 // destination or failure callback can be lost on a cold runner.
                 self.browser.keep(download, from: webView)
                 let entry = self.browser.fetches.entry(for: download)
-                guard once.claim() else { download.cancel { _ in }
+                guard once.claim() else {
+                    download.cancel { _ in }
                     return
                 }
                 continuation.resume(returning: (download, entry))
@@ -561,7 +573,9 @@ final class DownloadLifecycleTests: XCTestCase {
             // Off the main queue: a timer waiting there changed WebKit's
             // timing enough to lose a refused download's failure.
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                if once.claim() { continuation.resume(returning: nil) }
+                if once.claim() {
+                    continuation.resume(returning: nil)
+                }
             }
         }
     }
@@ -620,8 +634,11 @@ final class DownloadLifecycleTests: XCTestCase {
     /// everything is put away at once.
     private func nothingShown(file: StaticString = #filePath, line: UInt = #line) throws {
         let shown = NSApp.windows.filter(\.isVisible)
-        guard !shown.isEmpty || NSApp.isActive else { return }
-        for window in NSApp.windows { window.orderOut(nil)
+        guard !shown.isEmpty || NSApp.isActive else {
+            return
+        }
+        for window in NSApp.windows {
+            window.orderOut(nil)
             window.close()
         }
         NSApp.hide(nil)
@@ -640,7 +657,9 @@ final class DownloadLifecycleTests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             try nothingShown(file: file, line: line)
-            if condition() { return }
+            if condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let entries = browser.fetches.entries.map { "\($0.name): \($0.state), \($0.completedBytes) bytes" }
@@ -653,10 +672,11 @@ final class DownloadLifecycleTests: XCTestCase {
     }
 
     private static func rangeOffset(_ header: String?) -> Int {
-        guard
-            let header,
-            let equals = header.firstIndex(of: "="),
-            let dash = header.firstIndex(of: "-") else { return 0 }
+        guard let header,
+              let equals = header.firstIndex(of: "="),
+              let dash = header.firstIndex(of: "-") else {
+            return 0
+        }
         return Int(header[header.index(after: equals)..<dash]) ?? 0
     }
 
@@ -667,7 +687,9 @@ final class DownloadLifecycleTests: XCTestCase {
         func claim() -> Bool {
             lock.lock()
             defer { lock.unlock() }
-            if done { return false }
+            if done {
+                return false
+            }
             done = true
             return true
         }

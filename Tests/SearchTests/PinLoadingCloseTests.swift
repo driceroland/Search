@@ -28,7 +28,9 @@ final class PinLoadingCloseTests: XCTestCase {
 
     override func tearDown() {
         listener?.cancel()
-        for connection in held { connection.cancel() }
+        for connection in held {
+            connection.cancel()
+        }
         held = []
     }
 
@@ -41,7 +43,9 @@ final class PinLoadingCloseTests: XCTestCase {
             MainActor.assumeIsolated { self?.held.append(connection) }
         }
         listener.start(queue: .main)
-        for _ in 0..<50 where listener.port == nil { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<50 where listener.port == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         let port = try XCTUnwrap(listener.port?.rawValue)
         return URL(string: "http://127.0.0.1:\(port)/slow")!
     }
@@ -53,7 +57,9 @@ final class PinLoadingCloseTests: XCTestCase {
         let tab = Tab(configuration: configuration)
         tab.pin = "P"
         tab.go(to: url)
-        for _ in 0..<100 where !tab.loading { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<100 where !tab.loading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertTrue(tab.loading, "the page is loading")
         return tab
     }
@@ -82,7 +88,9 @@ final class PinLoadingCloseTests: XCTestCase {
         browser.pin(tab, listed: true)
         browser.newTab()
         tab.go(to: url)
-        for _ in 0..<100 where !tab.loading { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<100 where !tab.loading {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         XCTAssertTrue(tab.loading)
         browser.close(tab)
         XCTAssertNotNil(tab.pin, "a pin is put down, not closed")

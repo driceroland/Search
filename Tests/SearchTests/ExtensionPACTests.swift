@@ -82,7 +82,9 @@ final class ExtensionPACTests: XCTestCase {
             .answer("false,true,true,false,2,true,false,string,true,true")
         )
         let plain = await script.ask(url: "http://www/", host: "www")
-        guard case .answer(let text) = plain else { return XCTFail("no answer") }
+        guard case .answer(let text) = plain else {
+            return XCTFail("no answer")
+        }
         XCTAssertEqual(text.prefix(5), "true,")
         let broken = await PACScript("not javascript (").ask(url: "https://a/", host: "a")
         XCTAssertEqual(broken, .failed)
@@ -122,7 +124,9 @@ final class ExtensionPACTests: XCTestCase {
         let first = await script.process
         // Only a web content process is ever killed: never Search, nor a
         // number some other process took after the page's ended.
-        if let first { XCTAssertTrue(PACPage.isWebContent(first)) }
+        if let first {
+            XCTAssertTrue(PACPage.isWebContent(first))
+        }
         XCTAssertFalse(PACPage.isWebContent(getpid()))
         XCTAssertFalse(PACPage.isWebContent(1))
         let started = Date()
@@ -161,7 +165,8 @@ final class ExtensionPACTests: XCTestCase {
           return "DIRECT";
         }
         """)
-        script.lookUp = { _ in Thread.sleep(forTimeInterval: 10)
+        script.lookUp = { _ in
+            Thread.sleep(forTimeInterval: 10)
             return "10.0.0.1"
         }
         let started = Date()

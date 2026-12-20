@@ -69,13 +69,11 @@ final class DeveloperNetworkRowsCache {
         page: String
     ) -> [Request] {
         let filters = Filters(options)
-        if
-            let key = shownKey,
-            key.extras == extrasRevision,
-            key.page == page,
-            key.filters == filters,
-            key.requests == requests
-        {
+        if let key = shownKey,
+           key.extras == extrasRevision,
+           key.page == page,
+           key.filters == filters,
+           key.requests == requests {
             return shownValue
         }
         shownValue = compute(requests, filters: filters, extras: extras, page: page)
@@ -87,7 +85,9 @@ final class DeveloperNetworkRowsCache {
 
     /// The shown requests within the span chosen on the overview.
     func rows(_ shown: [Request], window: ClosedRange<Double>?) -> [Request] {
-        if let key = rowsKey, key.shown == shownGeneration, key.window == window { return rowsValue }
+        if let key = rowsKey, key.shown == shownGeneration, key.window == window {
+            return rowsValue
+        }
         rowsValue = window.map { window in shown.filter { DeveloperNetworkTiming.overlaps($0, window) } } ?? shown
         rowsKey = (shownGeneration, window)
         rowsGeneration &+= 1
@@ -96,7 +96,9 @@ final class DeveloperNetworkRowsCache {
 
     /// The whole recording's ruler.
     func timing(_ requests: [Request], marks: [Double]) -> DeveloperNetworkTiming {
-        if let key = timingKey, key.marks == marks, key.requests == requests { return timingValue }
+        if let key = timingKey, key.marks == marks, key.requests == requests {
+            return timingValue
+        }
         timingValue = DeveloperNetworkTiming(requests, marks: marks)
         timingKey = (requests, marks)
         return timingValue
@@ -104,8 +106,12 @@ final class DeveloperNetworkRowsCache {
 
     /// The chosen request among the rows last returned by `rows`.
     func selected(_ id: String?, in rows: [Request]) -> Request? {
-        guard let id else { return nil }
-        if let key = selectionKey, key.rows == rowsGeneration, key.id == id { return selectionValue }
+        guard let id else {
+            return nil
+        }
+        if let key = selectionKey, key.rows == rowsGeneration, key.id == id {
+            return selectionValue
+        }
         selectionValue = rows.first { $0.id == id }
         selectionKey = (rowsGeneration, id)
         return selectionValue
@@ -120,18 +126,30 @@ final class DeveloperNetworkRowsCache {
         let filter = DeveloperNetworkFilter(filters.query, invert: filters.invert)
         let pageSite = filters.thirdPartyOnly ? Self.site(page) : ""
         let rows = requests.filter { row in
-            if !filters.kinds.isEmpty && !filters.kinds.contains(DeveloperRequestKind(row)) { return false }
+            if !filters.kinds.isEmpty && !filters.kinds.contains(DeveloperRequestKind(row)) {
+                return false
+            }
             let needsURL = filters.hideDataURLs || filters.hideExtensionURLs || filters.thirdPartyOnly
             if needsURL {
                 let url = parse(row)
-                if filters.hideDataURLs && (url.scheme == "data" || url.scheme == "blob") { return false }
-                if filters.hideExtensionURLs && url.scheme.contains("extension") { return false }
-                if filters.thirdPartyOnly && url.site == pageSite { return false }
+                if filters.hideDataURLs && (url.scheme == "data" || url.scheme == "blob") {
+                    return false
+                }
+                if filters.hideExtensionURLs && url.scheme.contains("extension") {
+                    return false
+                }
+                if filters.thirdPartyOnly && url.site == pageSite {
+                    return false
+                }
             }
-            if filters.blockedOnly && extras[row.id]?.blocked != true && row.failure == nil { return false }
+            if filters.blockedOnly && extras[row.id]?.blocked != true && row.failure == nil {
+                return false
+            }
             return filter.isEmpty || filter.matches(row, extra: extras[row.id])
         }
-        guard let sort = filters.sort else { return rows }
+        guard let sort = filters.sort else {
+            return rows
+        }
         return DeveloperNetworkListColumn.sort(
             rows,
             by: sort,
@@ -142,7 +160,9 @@ final class DeveloperNetworkRowsCache {
     }
 
     private func parse(_ row: Request) -> Parsed {
-        if let known = parsed[row.id], known.url == row.url { return known }
+        if let known = parsed[row.id], known.url == row.url {
+            return known
+        }
         let scheme = URL(string: row.url)?.scheme?.lowercased() ?? row.url.prefix { $0 != ":" }.lowercased()
         let entry = Parsed(url: row.url, scheme: scheme, site: Self.site(row.url))
         parsed[row.id] = entry
@@ -151,7 +171,9 @@ final class DeveloperNetworkRowsCache {
 
     /// Forgets parsed URLs of requests no longer recorded.
     private func prune(_ requests: [Request]) {
-        guard parsed.count > max(64, requests.count * 2) else { return }
+        guard parsed.count > max(64, requests.count * 2) else {
+            return
+        }
         let live = Set(requests.map(\.id))
         parsed = parsed.filter { live.contains($0.key) }
     }

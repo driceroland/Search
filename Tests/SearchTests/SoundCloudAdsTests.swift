@@ -54,7 +54,9 @@ final class SoundCloudAdsTests: XCTestCase {
             XCTAssertEqual(trigger(rule)["if-domain"] as? [String], ["*soundcloud.com"])
         }
         let filters = scoped.filter(blocks).compactMap { trigger($0)["url-filter"] as? String }
-        func blocked(_ url: String) throws -> Bool { try filters.contains { try matches($0, url) } }
+        func blocked(_ url: String) throws -> Bool {
+            try filters.contains { try matches($0, url) }
+        }
         for url in [
             "https://synchrobox.adswizz.com/register2.php",
             "https://cdn.adswizz.com/adswizz/js/SynchroClient2.js",

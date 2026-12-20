@@ -3,20 +3,25 @@ import SwiftUI
 enum PullRequestStatus: String {
     case open, draft, merged, closed
 
-    var label: String { "Pull request \(rawValue)" }
+    var label: String {
+        "Pull request \(rawValue)"
+    }
 
     /// The conversation path identifies the PR across GitHub's tabbed views.
     static func path(for url: URL?) -> String? {
-        guard
-            let url,
-            url.scheme?.lowercased() == "https",
-            url.host()?.lowercased() == "github.com",
-            url.port == nil || url.port == 443,
-            url.user == nil,
-            url.password == nil else { return nil }
+        guard let url,
+              url.scheme?.lowercased() == "https",
+              url.host()?.lowercased() == "github.com",
+              url.port == nil || url.port == 443,
+              url.user == nil,
+              url.password == nil else {
+            return nil
+        }
         let path = url.path(percentEncoded: true)
         let route = #/(?<pr>/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/pull/[1-9][0-9]*)(?:/(?:checks|(?:files|changes|commits)(?:/[0-9a-fA-F]{40})?))?/?/#
-        guard let match = path.wholeMatch(of: route) else { return nil }
+        guard let match = path.wholeMatch(of: route) else {
+            return nil
+        }
         return match.pr.lowercased()
     }
 
@@ -109,7 +114,9 @@ struct PullRequestSign: View {
     @Environment(\.colorScheme) private var scheme
 
     private static let images: [PullRequestStatus: NSImage] = Octicons.svg.compactMapValues { svg in
-        guard let image = NSImage(data: Data(svg.utf8)) else { return nil }
+        guard let image = NSImage(data: Data(svg.utf8)) else {
+            return nil
+        }
         image.size = NSSize(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
         return image
     }
@@ -117,10 +124,14 @@ struct PullRequestSign: View {
     private var colour: Color {
         let dark = scheme == .dark
         switch state {
-        case .open: return Color(hex: dark ? "#3fb950" : "#1a7f37")
-        case .merged: return Color(hex: dark ? "#ab7df8" : "#8250df")
-        case .closed: return Color(hex: dark ? "#f85149" : "#d1242f")
-        case .draft: return Color(hex: dark ? "#9198a1" : "#59636e")
+        case .open:
+            return Color(hex: dark ? "#3fb950" : "#1a7f37")
+        case .merged:
+            return Color(hex: dark ? "#ab7df8" : "#8250df")
+        case .closed:
+            return Color(hex: dark ? "#f85149" : "#d1242f")
+        case .draft:
+            return Color(hex: dark ? "#9198a1" : "#59636e")
         }
     }
 

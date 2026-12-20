@@ -838,7 +838,8 @@ final class YouTubeAdsTests: XCTestCase {
         let shield = Shield.shared
         let was = shield.enabled
         let paused = shield.isPaused(on: "youtube.com")
-        defer { shield.enabled = was
+        defer {
+            shield.enabled = was
             shield.pause("youtube.com", paused)
         }
         shield.enabled = true

@@ -39,7 +39,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     private var bytesPerSecond: Double?
 
     var speedLabel: String? {
-        guard let bytesPerSecond else { return nil }
+        guard let bytesPerSecond else {
+            return nil
+        }
         let megabytes = bytesPerSecond >= 1_000_000
         let rate = bytesPerSecond / (megabytes ? 1_000_000 : 1_000)
         let number = max(rate, 0.1).formatted(.number.precision(.fractionLength(0...1)))
@@ -60,7 +62,9 @@ final class FetchEntry: ObservableObject, Identifiable {
             return
         }
         let elapsed = time - sample.time
-        guard elapsed >= 0.5 else { return }
+        guard elapsed >= 0.5 else {
+            return
+        }
         bytesPerSecond = Double(completed - sample.bytes) / elapsed
         speedSample = (completed, time)
     }
@@ -73,15 +77,21 @@ final class FetchEntry: ObservableObject, Identifiable {
     }
 
     /// What the row says while WebKit is stopping it.
-    var stopping: String { pendingStop == .cancel ? "Cancelling…" : "Pausing…" }
-    var canPause: Bool { state == .downloading && request.map(Self.replayable) == true }
+    var stopping: String {
+        pendingStop == .cancel ? "Cancelling…" : "Pausing…"
+    }
+    var canPause: Bool {
+        state == .downloading && request.map(Self.replayable) == true
+    }
     var canResume: Bool {
         (state == .paused || state == .failed) && resumeData != nil && store != nil
             && request.map(Self.replayable) != false
     }
     /// Asked again from the start: only a plain GET or HEAD. A download a
     /// form sent (a POST, a body) would send the form again.
-    var canRetry: Bool { state == .failed && store != nil && request.map(Self.replayable) == true }
+    var canRetry: Bool {
+        state == .failed && store != nil && request.map(Self.replayable) == true
+    }
 
     static func replayable(_ request: URLRequest) -> Bool {
         ["GET", "HEAD"].contains((request.httpMethod ?? "GET").uppercased())
@@ -103,7 +113,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// addresses of the ones asked for in its range only.
     let began = Date()
     /// For Copy Address on the row.
-    var address: String? { addressForgotten ? nil : Keep.address(of: request?.url) }
+    var address: String? {
+        addressForgotten ? nil : Keep.address(of: request?.url)
+    }
     /// The page's own view while it is there; the row never keeps it, nor
     /// its web process, alive once its tab has closed.
     weak var webView: WKWebView?
@@ -134,7 +146,9 @@ final class FetchEntry: ObservableObject, Identifiable {
     }
 
     func began(_ download: WKDownload, operationID: UUID? = nil) {
-        if let operationID, self.operationID != operationID { return }
+        if let operationID, self.operationID != operationID {
+            return
+        }
         self.download = download
         pendingStop = nil
         resumeData = nil
@@ -147,11 +161,15 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// Starts the count again from now; each byte that comes in calls it.
     private func watchForStall() {
         stallWatch?.cancel()
-        if stalled { stalled = false }
+        if stalled {
+            stalled = false
+        }
         let wait = stallAfter
         stallWatch = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
-            guard !Task.isCancelled, let self, self.state == .downloading else { return }
+            guard !Task.isCancelled, let self, self.state == .downloading else {
+                return
+            }
             self.resetSpeed()
             self.stalled = true
         }
@@ -172,12 +190,20 @@ final class FetchEntry: ObservableObject, Identifiable {
         }
         if completedBytes != completed {
             completedBytes = completed
-            if state == .downloading { watchForStall() }
+            if state == .downloading {
+                watchForStall()
+            }
         }
-        if totalBytes != total { totalBytes = total }
+        if totalBytes != total {
+            totalBytes = total
+        }
         let now = total > 0 ? min(1, max(0, Double(completed) / Double(total))) : nil
-        if fraction != now { fraction = now }
-        if trackFile { trackPartialFile() }
+        if fraction != now {
+            fraction = now
+        }
+        if trackFile {
+            trackPartialFile()
+        }
     }
 
     /// At a terminal callback progress can be ahead of the last queued KVO
@@ -185,13 +211,14 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// claimed during active progress; never claim an unknown path here.
     func recordTerminal(_ progress: Progress) {
         record(progress, trackFile: false)
-        guard
-            destinationWasAbsent == true,
-            let destination,
-            let expected = partialFileVersion,
-            let current = Self.partialFileVersion(at: destination),
-            current.volume == expected.volume,
-            current.inode == expected.inode else { return }
+        guard destinationWasAbsent == true,
+              let destination,
+              let expected = partialFileVersion,
+              let current = Self.partialFileVersion(at: destination),
+              current.volume == expected.volume,
+              current.inode == expected.inode else {
+            return
+        }
         partialFileVersion = current
     }
 
@@ -211,11 +238,12 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// observed during that transfer. Discard paths only while that identity,
     /// size and modification time still match.
     func discardOwnedPartialFile() {
-        guard
-            destinationWasAbsent == true,
-            let destination,
-            let expected = partialFileVersion,
-            Self.partialFileVersion(at: destination) == expected else { return }
+        guard destinationWasAbsent == true,
+              let destination,
+              let expected = partialFileVersion,
+              Self.partialFileVersion(at: destination) == expected else {
+            return
+        }
         try? FileManager.default.removeItem(at: destination)
     }
 
@@ -223,9 +251,13 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// nothing else: WebKit appends to whatever is at the path. A file put
     /// there meanwhile, or the partial one changed, and it starts over instead.
     var partialFileIsOurs: Bool {
-        guard let destination else { return true }
+        guard let destination else {
+            return true
+        }
         let current = Self.partialFileVersion(at: destination)
-        guard let expected = partialFileVersion else { return current == nil }
+        guard let expected = partialFileVersion else {
+            return current == nil
+        }
         return destinationWasAbsent == true && current == expected
     }
 
@@ -316,7 +348,9 @@ final class FetchEntry: ObservableObject, Identifiable {
 
     static func failedWritingFile(_ error: Error) -> Bool {
         let error = error as NSError
-        guard error.domain == NSURLErrorDomain else { return false }
+        guard error.domain == NSURLErrorDomain else {
+            return false
+        }
         return [
             NSURLErrorCannotCreateFile,
             NSURLErrorCannotOpenFile,
@@ -363,27 +397,27 @@ final class FetchEntry: ObservableObject, Identifiable {
     }
 
     private func trackPartialFile() {
-        guard
-            completedBytes > 0,
-            destinationWasAbsent == true,
-            let destination,
-            let current = Self.partialFileVersion(at: destination) else { return }
-        if
-            let previous = partialFileVersion,
-            (previous.volume != current.volume || previous.inode != current.inode)
-        {
+        guard completedBytes > 0,
+              destinationWasAbsent == true,
+              let destination,
+              let current = Self.partialFileVersion(at: destination) else {
+            return
+        }
+        if let previous = partialFileVersion,
+           (previous.volume != current.volume || previous.inode != current.inode) {
             return
         }
         partialFileVersion = current
     }
 
     private static func partialFileVersion(at url: URL) -> PartialFileVersion? {
-        guard
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            let volume = (attributes[.systemNumber] as? NSNumber)?.uint64Value,
-            let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
-            let size = (attributes[.size] as? NSNumber)?.uint64Value,
-            let modified = attributes[.modificationDate] as? Date else { return nil }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let volume = (attributes[.systemNumber] as? NSNumber)?.uint64Value,
+              let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
+              let size = (attributes[.size] as? NSNumber)?.uint64Value,
+              let modified = attributes[.modificationDate] as? Date else {
+            return nil
+        }
         return PartialFileVersion(volume: volume, inode: inode, size: size, modified: modified)
     }
 }
@@ -419,12 +453,16 @@ final class Fetches: ObservableObject {
 
     /// A profile's button, made the first time it is asked for.
     func gauge(of profile: UUID) -> FetchGauge {
-        if let made = gauges[profile] { return made }
+        if let made = gauges[profile] {
+            return made
+        }
         let made = FetchGauge()
         made.listed = entries.contains { $0.profile == profile }
         // A download can still report progress after its window and
         // profile have gone (#2118). Don't put its button back.
-        if !Loot.wasDeleted(profile) { gauges[profile] = made }
+        if !Loot.wasDeleted(profile) {
+            gauges[profile] = made
+        }
         return made
     }
 
@@ -435,7 +473,9 @@ final class Fetches: ObservableObject {
     private func relist() {
         for (profile, gauge) in gauges {
             let listed = entries.contains { $0.profile == profile }
-            if gauge.listed != listed { gauge.listed = listed }
+            if gauge.listed != listed {
+                gauge.listed = listed
+            }
         }
     }
 
@@ -475,7 +515,9 @@ final class Fetches: ObservableObject {
         let helper: WKWebView?
         let listed: Bool
         /// Whose button shows it: the profile of the window it was asked from.
-        var profile: UUID { owner.profileID }
+        var profile: UUID {
+            owner.profileID
+        }
         var watch: NSKeyValueObservation?
         var shown: Progress?
         var stopAction: FetchEntry.StopAction?
@@ -511,7 +553,9 @@ final class Fetches: ObservableObject {
         kept: [Keep],
         exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Twice? {
-        guard let address = Keep.address(of: url) else { return nil }
+        guard let address = Keep.address(of: url) else {
+            return nil
+        }
         if let going = entries.first(where: { entry in
             entry !== own && entry.profile == profile && !entry.addressForgotten && entry.state != .failed
                 && Keep.address(of: entry.request?.url) == address
@@ -526,7 +570,9 @@ final class Fetches: ObservableObject {
 
     /// How many downloads are actively transferring right now, private ones
     /// included, so Quit can warn before stopping them (#1528, idea 1154).
-    var activeCount: Int { running.count }
+    var activeCount: Int {
+        running.count
+    }
 
     /// A download has begun. Private downloads are tracked for cleanup and
     /// aggregate progress, but never become entries in the shared panel.
@@ -540,7 +586,9 @@ final class Fetches: ObservableObject {
         operationID: UUID? = nil,
         helper: WKWebView? = nil
     ) -> Bool {
-        if let continuing, let operationID, continuing.operationID != operationID { return false }
+        if let continuing, let operationID, continuing.operationID != operationID {
+            return false
+        }
 
         let entry: FetchEntry?
         if let continuing {
@@ -554,7 +602,9 @@ final class Fetches: ObservableObject {
             let made = FetchEntry(name: name, request: request, webView: webView)
             made.download = download
             made.profile = owner.profileID
-            if listed { entries.append(made) }
+            if listed {
+                entries.append(made)
+            }
             entry = made
             gauge(of: owner.profileID).started += 1
         }
@@ -581,7 +631,9 @@ final class Fetches: ObservableObject {
     /// Where the file is going, known: its progress is put on it, for the
     /// Finder's bar under the file and the Dock's Downloads stack.
     func going(_ download: WKDownload, to file: URL, cancel: @escaping @Sendable () -> Void) {
-        guard let item = running[ObjectIdentifier(download)] else { return }
+        guard let item = running[ObjectIdentifier(download)] else {
+            return
+        }
         if let shown = item.shown, shown.fileURL == file {
             shown.completedUnitCount = download.progress.completedUnitCount
             item.entry?.record(download.progress)
@@ -607,11 +659,12 @@ final class Fetches: ObservableObject {
     }
 
     func beginStop(_ entry: FetchEntry, action: FetchEntry.StopAction) -> StopOperation? {
-        guard
-            entry.state == .downloading,
-            let download = entry.download,
-            let item = running[ObjectIdentifier(download)],
-            item.entry === entry else { return nil }
+        guard entry.state == .downloading,
+              let download = entry.download,
+              let item = running[ObjectIdentifier(download)],
+              item.entry === entry else {
+            return nil
+        }
         let token = entry.preparingToStop(action)
         item.stopAction = action
         item.operationID = token
@@ -621,7 +674,9 @@ final class Fetches: ObservableObject {
     /// The Finder can cancel a private download too, so this overload works
     /// from the active WebKit download rather than requiring a visible row.
     func beginFinderStop(_ download: WKDownload) -> StopOperation? {
-        guard let item = running[ObjectIdentifier(download)] else { return nil }
+        guard let item = running[ObjectIdentifier(download)] else {
+            return nil
+        }
         if let entry = item.entry {
             if entry.state == .pausing {
                 _ = upgradeStopToCancel(entry)
@@ -640,27 +695,37 @@ final class Fetches: ObservableObject {
     /// attempt after the user has already resumed or retried it.
     func stopped(_ operation: StopOperation, resumeData: Data?) -> Ended? {
         let key = ObjectIdentifier(operation.download)
-        guard
-            let item = running[key],
-            item.operationID == operation.operationID,
-            let action = item.stopAction else { return nil }
+        guard let item = running[key],
+              item.operationID == operation.operationID,
+              let action = item.stopAction else {
+            return nil
+        }
         if let entry = operation.entry {
-            guard
-                entry.operationID == operation.operationID,
-                entry.pendingStop == action else { return nil }
+            guard entry.operationID == operation.operationID,
+                  entry.pendingStop == action else {
+                return nil
+            }
             catchUp()
             entry.recordTerminal(operation.download.progress)
-            if action == .cancel { entry.discardOwnedPartialFile() }
+            if action == .cancel {
+                entry.discardOwnedPartialFile()
+            }
             entry.stopped(action, data: resumeData)
-            if action == .cancel { remove(entry) }
+            if action == .cancel {
+                remove(entry)
+            }
         }
-        guard let ended = take(operation.download) else { return nil }
+        guard let ended = take(operation.download) else {
+            return nil
+        }
         settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: false)
     }
 
     func beginResume(_ entry: FetchEntry) -> StartOperation? {
-        guard entry.canResume, let data = entry.resumeData, let store = entry.store else { return nil }
+        guard entry.canResume, let data = entry.resumeData, let store = entry.store else {
+            return nil
+        }
         guard entry.partialFileIsOurs else {
             entry.lostPartialFile()
             return nil
@@ -680,7 +745,9 @@ final class Fetches: ObservableObject {
     /// `destination` is asked for once the partial file is let go, so a
     /// retry can have the name back.
     func beginRetry(_ entry: FetchEntry, destination: () -> URL) -> StartOperation? {
-        guard entry.canRetry, let request = entry.request, let store = entry.store else { return nil }
+        guard entry.canRetry, let request = entry.request, let store = entry.store else {
+            return nil
+        }
         entry.discardOwnedPartialFile()
         let (webView, helper) = Self.view(for: entry, store: store)
         let token = entry.preparingToStart(destination: destination())
@@ -700,7 +767,9 @@ final class Fetches: ObservableObject {
     /// the attempt's own on the same store, so the same cookies go with it
     /// and no others. It shows no page and runs no extension.
     private static func view(for entry: FetchEntry, store: WKWebsiteDataStore) -> (WKWebView, Bool) {
-        if let page = entry.webView, page.configuration.websiteDataStore === store { return (page, false) }
+        if let page = entry.webView, page.configuration.websiteDataStore === store {
+            return (page, false)
+        }
         Store.network()
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
@@ -719,7 +788,9 @@ final class Fetches: ObservableObject {
     /// but before it returned the new WKDownload. Invalidating this token
     /// makes that callback cancel its download instead of reviving this row.
     func removeStarting(_ entry: FetchEntry) {
-        guard entry.state == .resuming else { return }
+        guard entry.state == .resuming else {
+            return
+        }
         entry.discardOwnedPartialFile()
         remove(entry)
     }
@@ -727,11 +798,12 @@ final class Fetches: ObservableObject {
     /// Turn an in-flight pause into a discard while keeping the original
     /// cancel completion token, which is the reliable cleanup callback.
     func upgradeStopToCancel(_ entry: FetchEntry) -> Bool {
-        guard
-            entry.state == .pausing,
-            let download = entry.download,
-            let item = running[ObjectIdentifier(download)],
-            item.entry === entry else { return false }
+        guard entry.state == .pausing,
+              let download = entry.download,
+              let item = running[ObjectIdentifier(download)],
+              item.entry === entry else {
+            return false
+        }
         entry.pendingStop = .cancel
         item.stopAction = .cancel
         return true
@@ -740,9 +812,15 @@ final class Fetches: ObservableObject {
     /// Arrived. The Dock's Downloads stack is told, as Safari tells it, and
     /// bounces. Successful files move to Loot and no longer remain as entries.
     func finish(_ download: WKDownload, file: URL?) -> Ended? {
-        guard let item = running[ObjectIdentifier(download)] else { return nil }
-        if let entry = item.entry { remove(entry) }
-        guard let ended = take(download) else { return nil }
+        guard let item = running[ObjectIdentifier(download)] else {
+            return nil
+        }
+        if let entry = item.entry {
+            remove(entry)
+        }
+        guard let ended = take(download) else {
+            return nil
+        }
         if let file {
             DistributedNotificationCenter.default().post(
                 name: Notification.Name("com.apple.DownloadFileFinished"),
@@ -756,20 +834,28 @@ final class Fetches: ObservableObject {
     /// Failed or canceled. Preserve resume data and the real WebKit error for
     /// visible entries, while intentional pause/cancel callbacks stay quiet.
     func fail(_ download: WKDownload, error: Error, resumeData: Data?) -> Ended? {
-        guard let item = running[ObjectIdentifier(download)] else { return nil }
+        guard let item = running[ObjectIdentifier(download)] else {
+            return nil
+        }
         // The cancel completion provides authoritative resume data. A
         // delegate failure may arrive first with nil, so keep tracking until
         // that completion decides whether this was a pause or a discard.
-        if item.stopAction != nil { return nil }
+        if item.stopAction != nil {
+            return nil
+        }
         if let entry = item.entry {
             catchUp()
             entry.recordTerminal(download.progress)
             entry.failed(error, resumeData: resumeData)
             // A private download has no row to resume it from: what it
             // left half-written goes.
-            if !item.listed { entry.discardOwnedPartialFile() }
+            if !item.listed {
+                entry.discardOwnedPartialFile()
+            }
         }
-        guard let ended = take(download) else { return nil }
+        guard let ended = take(download) else {
+            return nil
+        }
         settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: true)
     }
@@ -777,16 +863,24 @@ final class Fetches: ObservableObject {
     /// Destination selection canceled, so remove the provisional row and all
     /// active bookkeeping without presenting an error.
     func destinationCancelled(_ download: WKDownload) -> Ended? {
-        guard let item = running[ObjectIdentifier(download)] else { return nil }
-        if let entry = item.entry { remove(entry) }
-        guard let ended = take(download) else { return nil }
+        guard let item = running[ObjectIdentifier(download)] else {
+            return nil
+        }
+        if let entry = item.entry {
+            remove(entry)
+        }
+        guard let ended = take(download) else {
+            return nil
+        }
         settle(ended.profile, succeeded: false)
         return Ended(owner: ended.owner, announceFailure: false)
     }
 
     /// Remove a paused or failed row, discarding its in-memory resume state.
     func removeStopped(_ entry: FetchEntry) {
-        guard entry.state == .paused || entry.state == .failed else { return }
+        guard entry.state == .paused || entry.state == .failed else {
+            return
+        }
         entry.discardOwnedPartialFile()
         remove(entry)
     }
@@ -797,7 +891,9 @@ final class Fetches: ObservableObject {
     }
 
     private func take(_ download: WKDownload) -> Running? {
-        guard let item = running.removeValue(forKey: ObjectIdentifier(download)) else { return nil }
+        guard let item = running.removeValue(forKey: ObjectIdentifier(download)) else {
+            return nil
+        }
         item.watch?.invalidate()
         item.shown?.unpublish()
         item.entry?.download = nil
@@ -809,8 +905,12 @@ final class Fetches: ObservableObject {
     /// away at once. Stopped entries do not count as activity and cannot
     /// leave a spinning ring behind.
     private func settle(_ profile: UUID, succeeded: Bool) {
-        guard !running.values.contains(where: { $0.profile == profile }) else { return measure() }
-        guard let gauge = gauges[profile] else { return }
+        guard !running.values.contains(where: { $0.profile == profile }) else {
+            return measure()
+        }
+        guard let gauge = gauges[profile] else {
+            return
+        }
         guard succeeded else {
             gauge.showing = false
             gauge.done = false
@@ -820,7 +920,9 @@ final class Fetches: ObservableObject {
         gauge.fraction = 1
         gauge.done = true
         let work = DispatchWorkItem { [weak self, weak gauge] in
-            guard let self, let gauge, !running.values.contains(where: { $0.profile == profile }) else { return }
+            guard let self, let gauge, !running.values.contains(where: { $0.profile == profile }) else {
+                return
+            }
             gauge.showing = false
             gauge.done = false
             gauge.fraction = nil
@@ -836,7 +938,9 @@ final class Fetches: ObservableObject {
     /// download that fails in its first moments is resumed from that file.
     private var measuring = false
     private func measureSoon() {
-        guard !measuring else { return }
+        guard !measuring else {
+            return
+        }
         measure()
         measuring = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -848,7 +952,9 @@ final class Fetches: ObservableObject {
     /// Anything a download did since the last measuring, before its end is
     /// taken down: the end reads what was last measured.
     private func catchUp() {
-        if measuring { measure() }
+        if measuring {
+            measure()
+        }
     }
 
     /// Each profile's running downloads, together, in whole percents; each
@@ -876,8 +982,12 @@ final class Fetches: ObservableObject {
         for (profile, sum) in sums {
             let now: Double? = sum.sized && sum.total > 0
                 ? (Double(sum.completed) / Double(sum.total) * 100).rounded() / 100 : nil
-            guard let gauge = gauges[profile] else { continue }
-            if now != gauge.fraction { gauge.fraction = now }
+            guard let gauge = gauges[profile] else {
+                continue
+            }
+            if now != gauge.fraction {
+                gauge.fraction = now
+            }
         }
     }
 }
@@ -935,12 +1045,20 @@ struct FetchDoor: View {
         gauge.showing || gauge.listed || prefs.alwaysShowsDownloads || hanging
     }
 
-    private var wantsCheck: Bool { prefs.animatesDownloads && !Motion.reduced }
-    private var checking: Bool { gauge.done && wantsCheck && !checkGone }
+    private var wantsCheck: Bool {
+        prefs.animatesDownloads && !Motion.reduced
+    }
+    private var checking: Bool {
+        gauge.done && wantsCheck && !checkGone
+    }
 
     private func float(_ on: Bool) {
-        guard on else { return DownloadsFloat.hide(for: browser, animated: true) }
-        guard live, let view = spot.view, view.window != nil else { return }
+        guard on else {
+            return DownloadsFloat.hide(for: browser, animated: true)
+        }
+        guard live, let view = spot.view, view.window != nil else {
+            return
+        }
         DownloadsFloat.show(browser, from: view, edge: arrowEdge)
     }
 
@@ -982,17 +1100,25 @@ struct FetchDoor: View {
             .shortcutHelp("Downloads", "history.downloads")
             .background(ButtonSpot { view in
                 spot.view = view
-                if live { browser.doorSpot.view = view }
-                if browser.downloadsHanging { float(true) }
+                if live {
+                    browser.doorSpot.view = view
+                }
+                if browser.downloadsHanging {
+                    float(true)
+                }
             })
             // Every button of the profile's windows pulses as one of its downloads begins;
             // the window a flight is coming to waits for it to land.
             .onChange(of: gauge.started) { _, _ in
-                if live, browser.flight == nil { browser.doorBeat += 1 }
+                if live, browser.flight == nil {
+                    browser.doorBeat += 1
+                }
             }
             .onChange(of: gauge.done) { _, done in
                 checkGone = false
-                guard done, wantsCheck else { return }
+                guard done, wantsCheck else {
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + DownloadFlight.check) {
                     withAnimation(.easeOut(duration: DownloadFlight.checkFade)) { checkGone = true }
                 }
@@ -1001,11 +1127,15 @@ struct FetchDoor: View {
             // The doors moving while the list hangs: it follows them.
             .onChange(of: live) { _, live in
                 float(browser.downloadsHanging)
-                if live { browser.doorSpot.view = spot.view }
+                if live {
+                    browser.doorSpot.view = spot.view
+                }
             }
             .onDisappear {
                 DownloadsFloat.hide(for: browser)
-                if browser.doorSpot.view === spot.view { browser.doorSpot.view = nil }
+                if browser.doorSpot.view === spot.view {
+                    browser.doorSpot.view = nil
+                }
             }
             .transition(.scale(scale: 0.6).combined(with: .opacity))
             .animation(Motion.quick, value: gauge.done)

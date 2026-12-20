@@ -33,7 +33,11 @@ final class Dusk: ObservableObject {
 
     /// Settings › Appearance. Off, pages get nothing at all.
     var on = false {
-        didSet { if on != oldValue { revision += 1 } }
+        didSet {
+            if on != oldValue {
+                revision += 1
+            }
+        }
     }
 
     /// For now, not for good: forgotten when Search quits.
@@ -54,7 +58,9 @@ final class Dusk: ObservableObject {
     /// site visited, outside History and its Clear.
     private var seen: [String: Bool] = [:]
 
-    var active: Bool { on && !paused }
+    var active: Bool {
+        on && !paused
+    }
 
     /// Pages take the window's appearance, and the window the app's.
     static var frameIsDark: Bool {
@@ -63,16 +69,19 @@ final class Dusk: ObservableObject {
 
     /// The same host the hidden elements are kept by: no www.
     static func host(of url: URL?) -> String? {
-        guard
-            let url,
-            ["http", "https"].contains(url.scheme?.lowercased()),
-            let host = url.host()?.lowercased(),
-            !host.isEmpty else { return nil }
+        guard let url,
+              ["http", "https"].contains(url.scheme?.lowercased()),
+              let host = url.host()?.lowercased(),
+              !host.isEmpty else {
+            return nil
+        }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     func pause(_ paused: Bool) {
-        guard self.paused != paused else { return }
+        guard self.paused != paused else {
+            return
+        }
         self.paused = paused
         revision += 1
     }
@@ -82,7 +91,11 @@ final class Dusk: ObservableObject {
     /// gets it darkened).
     func choose(_ darkened: Bool, for host: String, native: Bool?) {
         let measured = !Dusk.leftAlone(host) && !(native ?? false)
-        if darkened == measured { sites[host] = nil } else { sites[host] = darkened }
+        if darkened == measured {
+            sites[host] = nil
+        } else {
+            sites[host] = darkened
+        }
         Store.settings.set(sites, forKey: "dusk.sites")
         revision += 1
     }
@@ -92,31 +105,40 @@ final class Dusk: ObservableObject {
     }
 
     /// A page's darkening changed; the View menu's line says so.
-    func heard() { objectWillChange.send() }
+    func heard() {
+        objectWillChange.send()
+    }
 
     /// Whether a page on `host` is darkened from its first frame: on, not
     /// paused, Search dark, and the site switched on by hand or measured
     /// light already this session. Nothing goes into any other page.
     func wanted(_ host: String?) -> Bool {
-        guard active, Dusk.frameIsDark, let host else { return false }
-        if let chosen = sites[host] { return chosen }
+        guard active, Dusk.frameIsDark, let host else {
+            return false
+        }
+        if let chosen = sites[host] {
+            return chosen
+        }
         return !Dusk.leftAlone(host) && seen[host] == false
     }
 
     /// Whether a page on `host` is still to be looked at, from outside it
     /// (see look): on, Search dark, and neither switched nor known light.
     func unsure(_ host: String?) -> Bool {
-        guard active, Dusk.frameIsDark, let host, sites[host] == nil, !Dusk.leftAlone(host) else { return false }
+        guard active, Dusk.frameIsDark, let host, sites[host] == nil, !Dusk.leftAlone(host) else {
+            return false
+        }
         return seen[host] != false
     }
 
     /// For each new document on `host`, or nil. `light`: what the page up
     /// now was just seen to be, for a private tab, which keeps nothing.
     func script(for host: String?, light: Bool = false) -> String? {
-        guard
-            let host,
-            wanted(host) || light && active && Dusk.frameIsDark && sites[host] != false && !Dusk.leftAlone(host)
-        else { return nil }
+        guard let host,
+              wanted(host) || light && active && Dusk.frameIsDark && sites[host] != false && !Dusk.leftAlone(host)
+        else {
+            return nil
+        }
         return Dusk.page(config(for: host, light: light))
     }
 
@@ -156,9 +178,10 @@ final class Dusk: ObservableObject {
             "choice": (chosen ?? sites[host]).map { $0 as Any } ?? NSNull(),
             "known": known.map { $0 as Any } ?? NSNull(),
         ]
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: config),
-            let json = String(data: data, encoding: .utf8) else { return "{\"on\":false}" }
+        guard let data = try? JSONSerialization.data(withJSONObject: config),
+              let json = String(data: data, encoding: .utf8) else {
+            return "{\"on\":false}"
+        }
         return json
     }
 
@@ -189,9 +212,10 @@ final class Dusk: ObservableObject {
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 48
         web.takeSnapshot(with: config) { image, _ in
-            guard
-                let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return answer(nil) }
+            guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
+                return answer(nil)
+            }
             let w = cg.width, h = cg.height
             var pixels = [UInt8](repeating: 0, count: w * h * 4)
             let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
@@ -204,11 +228,15 @@ final class Dusk: ObservableObject {
                     space: srgb,
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                 )
-                else { return false }
+                else {
+                    return false
+                }
                 context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
                 return true
             }
-            guard drawn, w * h > 0 else { return answer(nil) }
+            guard drawn, w * h > 0 else {
+                return answer(nil)
+            }
             func linear(_ c: UInt8) -> Double {
                 let v = Double(c) / 255
                 return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
@@ -216,8 +244,7 @@ final class Dusk: ObservableObject {
             var lit = 0
             for i in stride(from: 0, to: pixels.count, by: 4)
                 where 0.2126 * linear(pixels[i]) + 0.7152 * linear(pixels[i + 1]) + 0.0722 * linear(pixels[i + 2]) >
-                0.35
-            {
+                0.35 {
                 lit += 1
             }
             answer(lit * 2 < w * h)
@@ -780,17 +807,28 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
     weak var tab: Tab?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let said = message.body as? [String: Any] else { return }
+        guard let said = message.body as? [String: Any] else {
+            return
+        }
         let frame = message.frameInfo
         MainActor.assumeIsolated {
-            guard let tab, let web = tab.built, web === message.webView else { return }
+            guard let tab, let web = tab.built, web === message.webView else {
+                return
+            }
             // A frame asking whether its page is darkened: kept, to be told
             // again whenever that changes, and told now.
             guard frame.isMainFrame else {
-                guard said["frame"] as? Bool == true else { return }
+                guard said["frame"] as? Bool == true else {
+                    return
+                }
                 tab.duskFrames.append(frame)
                 DuskRelay
-                    .tell(frame, tab.dusked, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
+                    .tell(frame, tab.dusked, in: web) {
+                        gone in
+                        if gone {
+                            tab.duskFrames.removeAll { $0 === frame }
+                        }
+                    }
                 return
             }
             let on = said["on"] as? Bool ?? false
@@ -798,14 +836,21 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
             if said["known"] as? Bool == true {
                 tab.duskNative = dark
                 // A private tab remembers nothing, not even this.
-                if !tab.shy, let host = Dusk.host(of: web.url) { Dusk.shared.saw(host, dark: dark) }
+                if !tab.shy, let host = Dusk.host(of: web.url) {
+                    Dusk.shared.saw(host, dark: dark)
+                }
             }
             if tab.dusked != on {
                 tab.dusked = on
                 Dusk.shared.heard()
                 // Every frame on the page follows it.
                 for frame in tab.duskFrames {
-                    DuskRelay.tell(frame, on, in: web) { gone in if gone { tab.duskFrames.removeAll { $0 === frame } } }
+                    DuskRelay.tell(frame, on, in: web) {
+                        gone in
+                        if gone {
+                            tab.duskFrames.removeAll { $0 === frame }
+                        }
+                    }
                 }
             }
             // On the glass the shade under the page stays clear (ClearPages).
@@ -823,7 +868,9 @@ final class DuskRelay: NSObject, WKScriptMessageHandler {
                 in: frame,
                 in: Web.world
             ) { result in
-                if case .failure = result { gone(true) }
+                if case .failure = result {
+                    gone(true)
+                }
             }
     }
 }

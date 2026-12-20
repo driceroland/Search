@@ -29,7 +29,8 @@ final class PeekStackTests: XCTestCase {
         ])
         defer { server.stop() }
         let browser = Browser(record: WindowRecord())
-        defer { browser.window = nil
+        defer {
+            browser.window = nil
             browser.closeAllPeeks()
             browser.closeAll()
         }
@@ -139,7 +140,8 @@ final class PeekStackTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
@@ -192,7 +194,8 @@ final class PeekStackTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAllPeeks()
+        defer {
+            browser.closeAllPeeks()
             browser.closeAll()
         }
         let tab = browser.benchOpen(URL(string: "about:blank")!)
@@ -210,12 +213,13 @@ final class PeekStackTests: XCTestCase {
 
     private func settle(_ tab: Search.Tab, at path: String) async throws {
         for _ in 0..<600 {
-            if
-                !tab.loading,
-                !tab.web.isLoading,
-                let done = try? await tab.web
-                    .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
-                done as? Bool == true { return }
+            if !tab.loading,
+               !tab.web.isLoading,
+               let done = try? await tab.web
+                   .evaluateJavaScript("location.pathname === '\(path)' && document.readyState === 'complete'"),
+               done as? Bool == true {
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTFail("the page at \(path) did not finish loading")

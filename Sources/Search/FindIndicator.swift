@@ -11,23 +11,31 @@ final class FindIndicator {
 
     deinit {
         presentation?.cancel()
-        if let input { NSEvent.removeMonitor(input) }
+        if let input {
+            NSEvent.removeMonitor(input)
+        }
     }
 
     func dismiss() {
         presentation?.cancel()
         presentation = nil
         bubble?.removeFromSuperview()
-        if let input { NSEvent.removeMonitor(input) }
+        if let input {
+            NSEvent.removeMonitor(input)
+        }
         input = nil
     }
 
     func show(_ target: PageFind.Indicator, on web: WKWebView) {
         dismiss()
-        guard let window = web.window else { return }
+        guard let window = web.window else {
+            return
+        }
         input = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown, .magnify]) {
             [weak self, weak web, weak window] event in
-            guard let web, let window, event.window === window else { return event }
+            guard let web, let window, event.window === window else {
+                return event
+            }
             if event.type == .keyDown {
                 let scrollKeys = [
                     kVK_Space,
@@ -40,11 +48,9 @@ final class FindIndicator {
                     kVK_UpArrow,
                     kVK_DownArrow,
                 ]
-                if
-                    scrollKeys.contains(Int(event.keyCode)),
-                    let responder = window.firstResponder as? NSView,
-                    responder.isDescendant(of: web)
-                {
+                if scrollKeys.contains(Int(event.keyCode)),
+                   let responder = window.firstResponder as? NSView,
+                   responder.isDescendant(of: web) {
                     self?.dismiss()
                 }
             } else if web.bounds.contains(web.convert(event.locationInWindow, from: nil)) {
@@ -55,31 +61,43 @@ final class FindIndicator {
 
         let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         presentation = Task { [weak self, weak web, weak window] in
-            defer { if !Task.isCancelled { self?.dismiss() } }
+            defer {
+                if !Task.isCancelled {
+                    self?.dismiss()
+                }
+            }
             // Give the last animation frame time to put the page in place.
-            if target.gliding && !reducesMotion { try? await Task.sleep(for: .milliseconds(267)) }
-            guard
-                !Task.isCancelled,
-                let web,
-                let window,
-                web.window === window,
-                !web.isHiddenOrHasHiddenAncestor else { return }
+            if target.gliding && !reducesMotion {
+                try? await Task.sleep(for: .milliseconds(267))
+            }
+            guard !Task.isCancelled,
+                  let web,
+                  let window,
+                  web.window === window,
+                  !web.isHiddenOrHasHiddenAncestor else {
+                return
+            }
 
             let choice = SnapGeometry.Choice(kind: .area, offset: target.viewportOffset, scale: target.viewportScale)
             let match = SnapGeometry.view(target.rect, choice, zoom: web.pageZoom)
             let viewport = CGRect(origin: .zero, size: web.bounds.size)
-            guard !match.intersection(viewport).isEmpty else { return }
+            guard !match.intersection(viewport).isEmpty else {
+                return
+            }
             let shot = WKSnapshotConfiguration()
             shot.rect = match.insetBy(dx: -3, dy: -2).intersection(viewport).integral
             shot.afterScreenUpdates = true
-            guard
-                let image = try? await web.takeSnapshot(configuration: shot),
-                !Task.isCancelled,
-                web.window === window,
-                !web.isHiddenOrHasHiddenAncestor else { return }
+            guard let image = try? await web.takeSnapshot(configuration: shot),
+                  !Task.isCancelled,
+                  web.window === window,
+                  !web.isHiddenOrHasHiddenAncestor else {
+                return
+            }
 
             var frame = shot.rect.insetBy(dx: -3, dy: -2)
-            if !web.isFlipped { frame.origin.y = web.bounds.height - frame.maxY }
+            if !web.isFlipped {
+                frame.origin.y = web.bounds.height - frame.maxY
+            }
             frame.origin.x += web.bounds.minX
             frame.origin.y += web.bounds.minY
             let bubble = Bubble(image: image, frame: frame)
@@ -107,7 +125,9 @@ final class FindIndicator {
             }
 
             try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.15
                 bubble.animator().alphaValue = 0
@@ -130,9 +150,13 @@ final class FindIndicator {
             layer?.shadowOffset = CGSize(width: 0, height: -1)
         }
 
-        required init?(coder: NSCoder) { nil }
+        required init?(coder: NSCoder) {
+            nil
+        }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func draw(_ dirtyRect: NSRect) {
             let picture = bounds.insetBy(dx: 3, dy: 2)

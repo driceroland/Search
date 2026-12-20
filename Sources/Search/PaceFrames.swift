@@ -19,7 +19,8 @@ enum PaceFrames {
         var ticks: [CFTimeInterval] = []
         var offsets: [Double] = []
         var probe: () -> Double = { .nan }
-        @objc func tick(_ link: CADisplayLink) { ticks.append(link.timestamp)
+        @objc func tick(_ link: CADisplayLink) {
+            ticks.append(link.timestamp)
             offsets.append(probe())
         }
     }
@@ -31,20 +32,26 @@ enum PaceFrames {
     static var slotMeasured = 0
     private static var countsSlotMeasures = false
     private static func countSlotMeasures() {
-        guard !countsSlotMeasures else { return }
+        guard !countsSlotMeasures else {
+            return
+        }
         countsSlotMeasures = true
         let pick =
             NSSelectorFromString("systemLayoutSizeFittingSize:withHorizontalFittingPriority:verticalFittingPriority:")
-        guard let method = class_getInstanceMethod(NSView.self, pick) else { return }
+        guard let method = class_getInstanceMethod(NSView.self, pick) else {
+            return
+        }
         typealias Fit = @convention(c) (AnyObject, Selector, NSSize, Swift.Float, Swift.Float) -> NSSize
         let original = unsafeBitCast(method_getImplementation(method), to: Fit.self)
         let block: @convention(block) (AnyObject, NSSize, Swift.Float, Swift.Float)
             -> NSSize = { view, size, wide, tall in
                 if Thread.isMainThread {
                     MainActor
-                        .assumeIsolated { if
-                            let view = view as? NSView,
-                            view.subviews.contains(where: { $0 is WindowSlot }) { slotMeasured += 1 }
+                        .assumeIsolated {
+                            if let view = view as? NSView,
+                               view.subviews.contains(where: { $0 is WindowSlot }) {
+                                slotMeasured += 1
+                            }
                         }
                 }
                 return original(view, pick, size, wide, tall)
@@ -53,13 +60,16 @@ enum PaceFrames {
     }
 
     static func run(_ browser: Browser, _ request: [String: Any], _ answer: @escaping ([String: Any]) -> Void) {
-        guard NSApp.isHidden else { answer(["error": "needs a hidden probe"])
+        guard NSApp.isHidden else {
+            answer(["error": "needs a hidden probe"])
             return
         }
-        guard let window = browser.window else { answer(["error": "no window"])
+        guard let window = browser.window else {
+            answer(["error": "no window"])
             return
         }
-        if request["stage"] as? Bool ?? true, !FoldFrames.stage(window) { answer(["error": "not staged"])
+        if request["stage"] as? Bool ?? true, !FoldFrames.stage(window) {
+            answer(["error": "not staged"])
             return
         }
         let kind = request["kind"] as? String ?? "swipe"
@@ -86,12 +96,16 @@ enum PaceFrames {
                 true,
                 CFIndex.max
             ) { _, _ in
-                guard woke > 0 else { return }
+                guard woke > 0 else {
+                    return
+                }
                 passes.append((CFAbsoluteTimeGetCurrent() - woke) * 1000)
                 woke = 0
             }
             let observers = [wake, sleep].compactMap { $0 }
-            for o in observers { CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes) }
+            for o in observers {
+                CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+            }
             let link = (NSScreen.main ?? NSScreen.screens[0]).displayLink(
                 target: ticker,
                 selector: #selector(Ticker.tick(_:))
@@ -110,7 +124,9 @@ enum PaceFrames {
                 later(tail) {
                     link.invalidate()
                     let cpu1 = cpu()
-                    for o in observers { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
+                    for o in observers {
+                        CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes)
+                    }
                     let ticks = ticker.ticks.filter { $0 >= started - 0.001 }
                     let gaps = zip(ticks, ticks.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
                     func pct(_ xs: [Double], _ p: Double) -> Double {
@@ -156,11 +172,14 @@ enum PaceFrames {
                 let size = request["to"] as? [Double] ?? [1700, 1050]
                 let target = NSRect(x: start.minX, y: start.maxY - size[1], width: size[0], height: size[1])
                 @MainActor func step(_ n: Int) {
-                    guard n <= steps else { finish()
+                    guard n <= steps else {
+                        finish()
                         return
                     }
                     let f = 1 - pow(1 - Double(n) / Double(steps), 2)
-                    func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { (a + (b - a) * f).rounded() }
+                    func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+                        (a + (b - a) * f).rounded()
+                    }
                     let t = CFAbsoluteTimeGetCurrent()
                     window.setFrame(NSRect(
                         x: mix(start.minX, target.minX),
@@ -195,24 +214,29 @@ enum PaceFrames {
                 step(0)
             } else {
                 // Two fingers down the column, as a trackpad sends them, then their glide.
-                guard let frame = window.contentView?.superview else { answer(["error": "no frame"])
+                guard let frame = window.contentView?.superview else {
+                    answer(["error": "no frame"])
                     return
                 }
                 let width = Double(browser.prefs.columnWidth)
                 let point = NSPoint(x: width / 2, y: Double(window.frame.height) / 2)
-                guard let hit = frame.hitTest(frame.convert(point, from: nil)) else { answer(["error": "nothing under"])
+                guard let hit = frame.hitTest(frame.convert(point, from: nil)) else {
+                    answer(["error": "nothing under"])
                     return
                 }
-                func scrolls(in view: NSView) -> [NSScrollView] { (view as? NSScrollView).map { [$0] } ?? view.subviews
-                    .flatMap(scrolls)
+                func scrolls(in view: NSView) -> [NSScrollView] {
+                    (view as? NSScrollView).map { [$0] } ?? view.subviews
+                        .flatMap(scrolls)
                 }
-                let column = scrolls(in: frame).first { v in let r = v.convert(v.bounds, to: nil)
+                let column = scrolls(in: frame).first { v in
+                    let r = v.convert(v.bounds, to: nil)
                     return r.height > 60 && Double(r.maxX) <= width + 1
                 }
                 let under: NSView = request["direct"] as? Bool == true ? (column ?? hit) : hit
                 var hitChain: [String] = []
                 var v: NSView? = hit
-                while let at = v, hitChain.count < 12 { hitChain.append(String(describing: type(of: at)))
+                while let at = v, hitChain.count < 12 {
+                    hitChain.append(String(describing: type(of: at)))
                     v = at.superview
                 }
                 hitNames = hitChain
@@ -225,17 +249,22 @@ enum PaceFrames {
                 } else {
                     events.append((128, 0, 0))
                     events.append((1, 0, dy))
-                    for _ in 0..<steps { events.append((2, 0, dy)) }
+                    for _ in 0..<steps {
+                        events.append((2, 0, dy))
+                    }
                     events.append((4, 0, 0))
-                    for g in 0..<glide { events.append((
-                        0,
-                        g == 0 ? 1 : (g == glide - 1 ? 3 : 2),
-                        dy * pow(0.95, Double(g))
-                    )) }
+                    for g in 0..<glide {
+                        events.append((
+                            0,
+                            g == 0 ? 1 : (g == glide - 1 ? 3 : 2),
+                            dy * pow(0.95, Double(g))
+                        ))
+                    }
                 }
                 let clip = request["clip"] as? Bool ?? true
                 @MainActor func send(_ n: Int) {
-                    guard n < events.count else { finish()
+                    guard n < events.count else {
+                        finish()
                         return
                     }
                     let (phase, momentum, y) = events[n]
@@ -263,7 +292,9 @@ enum PaceFrames {
                             cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
                             cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
                         }
-                        if let event = NSEvent(cgEvent: cg) { under.scrollWheel(with: event) }
+                        if let event = NSEvent(cgEvent: cg) {
+                            under.scrollWheel(with: event)
+                        }
                     }
                     stepMs.append((CFAbsoluteTimeGetCurrent() - t) * 1000)
                     later(every) { send(n + 1) }

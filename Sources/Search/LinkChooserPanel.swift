@@ -53,60 +53,90 @@ final class LinkChooserPanel: ObservableObject {
     }
 
     /// The link asked about now; nil while none waits.
-    var link: URL? { queue.current?.url }
+    var link: URL? {
+        queue.current?.url
+    }
     /// The links that came after it.
-    var queued: Int { queue.behind }
+    var queued: Int {
+        queue.behind
+    }
 
     func ask(_ url: URL, sender: String?, pid: pid_t? = nil) {
         let waiting = link != nil
         queue.add(url, sender: sender, pid: pid)
-        guard waiting else { return start() }
+        guard waiting else {
+            return start()
+        }
         // Still on the one before: back on screen if ⌘H took it away.
-        if panel?.isVisible != true { present() }
+        if panel?.isVisible != true {
+            present()
+        }
     }
 
     /// The link the app was launched with, on screen now the launch is
     /// over (see present).
     func launched() {
-        if link != nil { present() }
+        if link != nil {
+            present()
+        }
     }
 
     /// A key pressed on the panel. Held down, only an arrow goes on, as it
     /// walks the Launcher's list: any other would open the next link
     /// waiting too.
     func key(_ event: NSEvent) {
-        guard !event.isARepeat || [125, 126].contains(event.keyCode) else { return }
+        guard !event.isARepeat || [125, 126].contains(event.keyCode) else {
+            return
+        }
         // Only these: an arrow's event has .numericPad and .function on.
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         // ⌘W by what it types, as the Launcher reads it: on AZERTY the key
         // where W is types Z.
-        if held == .command, event.shortcutCharacters == "w" { return cancel() }
-        guard held.isEmpty else { return }
+        if held == .command, event.shortcutCharacters == "w" {
+            return cancel()
+        }
+        guard held.isEmpty else {
+            return
+        }
         let code = event.keyCode
         if let digit = LinkChooser.digit(keyCode: code) {
-            if let row = LinkChooser.row(forDigit: digit, in: rows) { open(row) }
+            if let row = LinkChooser.row(forDigit: digit, in: rows) {
+                open(row)
+            }
             return
         }
         switch code {
-        case 36, 76: choose(row: marked)
-        case 125: mark(by: 1)
-        case 126: mark(by: -1)
-        case 49: if alwaysShown { always.toggle() }
-        case 53: cancel()
-        default: break
+        case 36, 76:
+            choose(row: marked)
+        case 125:
+            mark(by: 1)
+        case 126:
+            mark(by: -1)
+        case 49:
+            if alwaysShown {
+                always.toggle()
+            }
+        case 53:
+            cancel()
+        default:
+            break
         }
     }
 
     /// A row clicked, or the marked one on Return.
     func choose(row index: Int) {
-        guard rows.indices.contains(index) else { return }
+        guard rows.indices.contains(index) else {
+            return
+        }
         open(rows[index])
     }
 
     /// The link goes unopened, and the next one is asked about: Esc, ⌘W,
     /// or a click beside the panel.
     func cancel() {
-        guard link != nil else { return }
+        guard link != nil else {
+            return
+        }
         next(handingBack: true)
     }
 
@@ -114,13 +144,17 @@ final class LinkChooserPanel: ObservableObject {
 
     /// The link at the head of the queue, with the rows as they are now.
     private func start() {
-        guard let current = queue.current else { return }
+        guard let current = queue.current else {
+            return
+        }
         if batch == nil {
             batch = Batch(pid: current.pid, hidden: Links.cameWhileHidden, forward: Links.broughtForward)
         }
         let prefs = Shared.prefs
         let pruned = LinkChooser.pruned(prefs.linkChoices, known: Set(Spaces.known.keys))
-        if pruned != prefs.linkChoices { prefs.linkChoices = pruned }
+        if pruned != prefs.linkChoices {
+            prefs.linkChoices = pruned
+        }
         title = LinkChooser.title(sender: current.sender)
         address = Address.pretty(current.url)
         site = SpaceRoutes.site(of: current.url)
@@ -150,14 +184,20 @@ final class LinkChooserPanel: ObservableObject {
 
     /// The arrows reach every row, those with no number too.
     private func mark(by step: Int) {
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty else {
+            return
+        }
         marked = min(max(marked + step, 0), rows.count - 1)
     }
 
     /// The next link, or, with none left, the panel goes.
     private func next(handingBack: Bool = false) {
         queue.finishCurrent()
-        if queue.current == nil { finish(handingBack: handingBack) } else { start() }
+        if queue.current == nil {
+            finish(handingBack: handingBack)
+        } else {
+            start()
+        }
     }
 
     /// None left. If none of them opened, Search is left as the first found
@@ -174,21 +214,28 @@ final class LinkChooserPanel: ObservableObject {
             window.isVisible && window !== panel && NSScreen.screens.contains { $0.frame.intersects(window.frame) }
         }
         putAway()
-        guard let batch, !batch.opened else { return }
-        if handingBack, batch.forward, NSApp.isActive { Self.handBack(to: batch.pid) }
-        if batch.hidden, alone, Browsers.keptAway, !NSApp.isHidden { Browsers.hideAgain() }
+        guard let batch, !batch.opened else {
+            return
+        }
+        if handingBack, batch.forward, NSApp.isActive {
+            Self.handBack(to: batch.pid)
+        }
+        if batch.hidden, alone, Browsers.keptAway, !NSApp.isHidden {
+            Browsers.hideAgain()
+        }
     }
 
     /// The app the links came from in front again: while it runs, an app
     /// with windows, never Search itself. Unknown or gone, Search stays.
     private static func handBack(to pid: pid_t?) {
-        guard
-            let pid,
-            pid != getpid(),
-            let app = NSRunningApplication(processIdentifier: pid),
-            !app.isTerminated,
-            app.activationPolicy == .regular
-        else { return }
+        guard let pid,
+              pid != getpid(),
+              let app = NSRunningApplication(processIdentifier: pid),
+              !app.isTerminated,
+              app.activationPolicy == .regular
+        else {
+            return
+        }
         app.activate()
     }
 
@@ -198,7 +245,9 @@ final class LinkChooserPanel: ObservableObject {
     /// before the app has finished launching: SwiftUI's window, which comes
     /// then and is put away, would take the keys from it.
     private func present() {
-        guard !Launcher.benchDriven, Links.launched else { return }
+        guard !Launcher.benchDriven, Links.launched else {
+            return
+        }
         room = LauncherPanel.room
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -206,7 +255,9 @@ final class LinkChooserPanel: ObservableObject {
         // (⌘H), and a hidden app shows none of its windows, this one neither.
         // Shown again without coming forward; the browser's windows that come
         // back with it go again (see Browsers.keepAway).
-        if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        if NSApp.isHidden {
+            NSApp.unhideWithoutActivation()
+        }
         panel.present()
         watch()
     }
@@ -228,15 +279,21 @@ final class LinkChooserPanel: ObservableObject {
     /// another app's window, which it never sees, or in one of Search's,
     /// which still gets the click.
     private func watch() {
-        guard watching.isEmpty else { return }
+        guard watching.isEmpty else {
+            return
+        }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.window === self.panel else { return event }
+            guard let self, event.window === self.panel else {
+                return event
+            }
             self.key(event)
             return nil
         }
         let here = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-            if let self, event.window !== self.panel { self.clickedOutside() }
+            if let self, event.window !== self.panel {
+                self.clickedOutside()
+            }
             return event
         }
         let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
@@ -249,7 +306,9 @@ final class LinkChooserPanel: ObservableObject {
     /// nothing, and the link waits for the panel to be back. Never back to
     /// the app the link came from: the click chose where to go.
     private func clickedOutside() {
-        guard panel?.isVisible == true, link != nil else { return }
+        guard panel?.isVisible == true, link != nil else {
+            return
+        }
         next(handingBack: false)
     }
 
@@ -259,22 +318,32 @@ final class LinkChooserPanel: ObservableObject {
     /// now on; otherwise where links from other apps open. Remembered only
     /// once it opened: a space that went must not be kept for the site.
     private func open(_ row: LinkChooser.Row) {
-        guard let url = link else { return }
-        guard Links.open(url, in: row.space, little: !makesRule && Shared.prefs.littleLinks) else { return lost() }
+        guard let url = link else {
+            return
+        }
+        guard Links.open(url, in: row.space, little: !makesRule && Shared.prefs.littleLinks) else {
+            return lost()
+        }
         remember(row.space)
         batch?.opened = true
         next()
     }
 
     /// Always on, while it is offered.
-    private var makesRule: Bool { always && alwaysShown }
+    private var makesRule: Bool {
+        always && alwaysShown
+    }
 
     /// Where the site went, for the mark next time; with Always, its rule.
     private func remember(_ space: UUID) {
-        guard let site else { return }
+        guard let site else {
+            return
+        }
         let prefs = Shared.prefs
         prefs.linkChoices = LinkChooser.remembered(prefs.linkChoices, site: site, space: space)
-        if makesRule { SpaceRoutes.set(site, to: space) }
+        if makesRule {
+            SpaceRoutes.set(site, to: space)
+        }
     }
 
     /// Never opened somewhere else instead: the panel says the space is
@@ -359,7 +428,9 @@ private struct LinkChooserView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: chooser.marked, initial: true) { _, marked in
-                if chooser.rows.indices.contains(marked) { scroller.scrollTo(chooser.rows[marked].space) }
+                if chooser.rows.indices.contains(marked) {
+                    scroller.scrollTo(chooser.rows[marked].space)
+                }
             }
         }
     }

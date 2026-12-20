@@ -7,7 +7,8 @@ struct CaptureQuestion: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { question
+            HStack(spacing: 12) {
+                question
                 actions
             }.fixedSize()
             VStack(alignment: .leading, spacing: 12) {
@@ -147,7 +148,8 @@ struct PasswordOffer: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { question
+            HStack(spacing: 12) {
+                question
                 actions
             }.fixedSize()
             VStack(alignment: .leading, spacing: 12) {
@@ -200,7 +202,9 @@ struct PasswordOffer: View {
         offer.needsUsername && username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var actions: some View { HStack(spacing: 12) { buttons } }
+    private var actions: some View {
+        HStack(spacing: 12) { buttons }
+    }
 
     @ViewBuilder
     private var saveButton: some View {

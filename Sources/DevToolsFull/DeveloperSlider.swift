@@ -19,13 +19,17 @@ struct DeveloperSlider: View {
 
     /// Whether a slider over `range` in `step`s shows its ticks.
     static func showsTicks(range: ClosedRange<Double>, step: Double?) -> Bool {
-        guard let step, step > 0 else { return false }
+        guard let step, step > 0 else {
+            return false
+        }
         return ((range.upperBound - range.lowerBound) / step).rounded() <= Double(maximumTicks)
     }
 
     /// `value` snapped to the nearest step from the range's start, kept in range.
     static func snap(_ value: Double, range: ClosedRange<Double>, step: Double?) -> Double {
-        guard let step, step > 0 else { return value }
+        guard let step, step > 0 else {
+            return value
+        }
         let snapped = range.lowerBound + ((value - range.lowerBound) / step).rounded() * step
         return min(max(snapped, range.lowerBound), range.upperBound)
     }

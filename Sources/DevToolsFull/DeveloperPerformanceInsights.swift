@@ -37,7 +37,9 @@ struct DeveloperPerformanceInsight: Identifiable, Equatable {
     var ranges: [ClosedRange<Double>] = []
     var events: [Int] = []
 
-    var id: String { kind.rawValue }
+    var id: String {
+        kind.rawValue
+    }
 
     /// The part of the recording the card is about: all of its ranges and records.
     func span(in profile: DeveloperPerformanceProfile) -> ClosedRange<Double>? {
@@ -50,7 +52,9 @@ struct DeveloperPerformanceInsight: Identifiable, Equatable {
             lower = min(lower, profile.events[id].start)
             upper = max(upper, profile.events[id].end)
         }
-        guard lower.isFinite, upper.isFinite else { return nil }
+        guard lower.isFinite, upper.isFinite else {
+            return nil
+        }
         return lower...max(lower, upper)
     }
 }
@@ -104,25 +108,36 @@ enum DeveloperPerformanceInsights {
         let order = Dictionary(uniqueKeysWithValues: Insight.Kind.allCases.enumerated().map { ($0.element, $0.offset) })
         func rank(_ verdict: Insight.Verdict) -> Int {
             switch verdict {
-            case .fail: 0
-            case .info: 1
-            case .pass: 2
+            case .fail:
+                0
+            case .info:
+                1
+            case .pass:
+                2
             }
         }
         return found.enumerated().sorted { a, b in
             let x = rank(a.element.verdict), y = rank(b.element.verdict)
-            if x != y { return x < y }
+            if x != y {
+                return x < y
+            }
             let p = order[a.element.kind] ?? 0, q = order[b.element.kind] ?? 0
             return p != q ? p < q : a.offset < b.offset
         }.map(\.element)
     }
 
-    static func time(_ value: Double) -> String { DeveloperPerformanceRuler.label(value) }
+    static func time(_ value: Double) -> String {
+        DeveloperPerformanceRuler.label(value)
+    }
 
     static func file(_ url: String) -> String {
-        guard let parsed = URL(string: url) else { return url }
+        guard let parsed = URL(string: url) else {
+            return url
+        }
         let last = parsed.lastPathComponent
-        if last.isEmpty || last == "/" { return parsed.host ?? url }
+        if last.isEmpty || last == "/" {
+            return parsed.host ?? url
+        }
         return last
     }
 
@@ -138,7 +153,9 @@ enum DeveloperPerformanceInsights {
         let documents = profile.network.filter { $0.resourceType == "Document" && !$0.isRedirect }
             .sorted { $0.start < $1.start }
         let address = profile.pageInfo["url"] ?? page?.absoluteString
-        if let address, let match = documents.first(where: { stripped($0.url) == stripped(address) }) { return match }
+        if let address, let match = documents.first(where: { stripped($0.url) == stripped(address) }) {
+            return match
+        }
         return documents.first
     }
 
@@ -150,7 +167,9 @@ enum DeveloperPerformanceInsights {
     // MARK: LCP breakdown
 
     static func lcpBreakdown(_ profile: Profile, page: URL? = nil) -> Insight? {
-        guard let lcp = profile.markers.last(where: { $0.kind == "LCP" }) else { return nil }
+        guard let lcp = profile.markers.last(where: { $0.kind == "LCP" }) else {
+            return nil
+        }
         let explanation = "Each phase has specific improvement strategies. Ideally, most of the LCP time should be spent "
             + "on loading the resources, not within delays."
         guard let document = mainDocument(profile, page: page), navigationStart(document) <= lcp.start else {
@@ -197,7 +216,9 @@ enum DeveloperPerformanceInsights {
     // MARK: INP breakdown
 
     static func inpBreakdown(_ profile: Profile) -> Insight? {
-        guard let slowest = profile.interactions.max(by: { $0.duration < $1.duration }) else { return nil }
+        guard let slowest = profile.interactions.max(by: { $0.duration < $1.duration }) else {
+            return nil
+        }
         let phases: [(String, ClosedRange<Double>)] = [
             ("Input delay", slowest.start...slowest.processingStart),
             ("Processing duration", slowest.processingStart...slowest.processingEnd),
@@ -235,7 +256,9 @@ enum DeveloperPerformanceInsights {
     }
 
     static func isRenderBlockingType(type: String, mimeType: String?) -> Bool {
-        if ["Stylesheet", "StyleSheet", "Script"].contains(type) { return true }
+        if ["Stylesheet", "StyleSheet", "Script"].contains(type) {
+            return true
+        }
         let mime = (mimeType ?? "").lowercased()
         return mime.contains("css") || mime.contains("javascript") || mime.contains("ecmascript")
     }
@@ -243,7 +266,9 @@ enum DeveloperPerformanceInsights {
     /// Stylesheets and scripts begun and done before the first contentful
     /// paint: the page waited for them to paint.
     static func renderBlocking(_ profile: Profile) -> Insight? {
-        guard let fcp = profile.markers.first(where: { $0.kind == "FCP" }) else { return nil }
+        guard let fcp = profile.markers.first(where: { $0.kind == "FCP" }) else {
+            return nil
+        }
         let blocking = profile.network.filter {
             !$0.isRedirect && isRenderBlockingType($0) && $0.start < fcp.start && $0.end <= fcp.start
         }
@@ -274,7 +299,9 @@ enum DeveloperPerformanceInsights {
     // MARK: Document request latency
 
     static func documentLatency(_ profile: Profile, page: URL? = nil) -> Insight? {
-        guard let document = mainDocument(profile, page: page) else { return nil }
+        guard let document = mainDocument(profile, page: page) else {
+            return nil
+        }
         let start = navigationStart(document)
         var rows: [Row] = []
         let redirected = document.redirects > 0
@@ -327,7 +354,9 @@ enum DeveloperPerformanceInsights {
             + "of layout shifts, such as elements being added, removed, or their fonts changing as the page loads."
         guard let worst = profile.shiftClusters.max(by: { $0.score < $1.score }) else {
             // Only when the page's shifts were watched for.
-            guard !profile.markers.isEmpty || !profile.pageInfo.isEmpty else { return nil }
+            guard !profile.markers.isEmpty || !profile.pageInfo.isEmpty else {
+                return nil
+            }
             return Insight(
                 kind: .layoutShifts,
                 title: "Layout shift culprits",
@@ -361,10 +390,14 @@ enum DeveloperPerformanceInsights {
 
     /// The distinct elements the worst cluster moved, as Chrome lists its culprits.
     static func culprits(_ profile: Profile) -> [String] {
-        guard let worst = profile.shiftClusters.max(by: { $0.score < $1.score }) else { return [] }
+        guard let worst = profile.shiftClusters.max(by: { $0.score < $1.score }) else {
+            return []
+        }
         var seen: [String] = []
         for index in worst.shifts where profile.layoutShifts.indices.contains(index) {
-            for node in profile.layoutShifts[index].nodes where !seen.contains(node) { seen.append(node) }
+            for node in profile.layoutShifts[index].nodes where !seen.contains(node) {
+                seen.append(node)
+            }
         }
         return seen
     }
@@ -383,14 +416,18 @@ enum DeveloperPerformanceInsights {
             var script: DeveloperPerformanceEvent?
             while let index = parent, profile.events.indices.contains(index) {
                 let outer = profile.events[index]
-                if frame == nil, outer.type == "JavaScriptFrame" { frame = outer }
+                if frame == nil, outer.type == "JavaScriptFrame" {
+                    frame = outer
+                }
                 if Self.scriptTypes.contains(outer.type) {
                     script = outer
                     break
                 }
                 parent = outer.parent
             }
-            guard let script else { continue }
+            guard let script else {
+                continue
+            }
             let source = event.stack.first ?? frame?.activity ?? script.activity
             found.append((event.id, source))
         }
@@ -399,7 +436,9 @@ enum DeveloperPerformanceInsights {
 
     static func forcedReflow(_ profile: Profile) -> Insight? {
         let reflows = forcedReflows(profile)
-        guard !profile.events.isEmpty else { return nil }
+        guard !profile.events.isEmpty else {
+            return nil
+        }
         var groups: [String: (time: Double, events: [Int])] = [:]
         for reflow in reflows {
             var group = groups[reflow.source] ?? (time: 0, events: [])
@@ -443,12 +482,16 @@ enum DeveloperPerformanceInsights {
         var visited = 0
         while let id = stack.popLast(), visited < 20_000 {
             visited += 1
-            guard profile.events.indices.contains(id) else { continue }
+            guard profile.events.indices.contains(id) else {
+                continue
+            }
             let event = profile.events[id]
             totals[event.activity, default: 0] += event.selfTime
             stack += event.children
         }
-        if totals.isEmpty { return [task.activity] }
+        if totals.isEmpty {
+            return [task.activity]
+        }
         return totals.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .prefix(limit).map(\.key)
     }
@@ -458,7 +501,9 @@ enum DeveloperPerformanceInsights {
     }
 
     static func longTasks(_ profile: Profile) -> Insight? {
-        guard !profile.events.isEmpty else { return nil }
+        guard !profile.events.isEmpty else {
+            return nil
+        }
         let tasks = profile.longTasks.sorted { profile.events[$0].duration > profile.events[$1].duration }
         let blocking = totalBlockingTime(profile)
         let rows = tasks.prefix(5).enumerated().map { index, id in
@@ -493,15 +538,21 @@ enum DeveloperPerformanceInsights {
     /// ("example.co.uk").
     static func site(_ host: String) -> String {
         let labels = host.lowercased().split(separator: ".").map(String.init)
-        guard labels.count > 2 else { return labels.joined(separator: ".") }
-        if labels.allSatisfy({ Int($0) != nil }) { return labels.joined(separator: ".") }
+        guard labels.count > 2 else {
+            return labels.joined(separator: ".")
+        }
+        if labels.allSatisfy({ Int($0) != nil }) {
+            return labels.joined(separator: ".")
+        }
         let last = labels[labels.count - 1], second = labels[labels.count - 2]
         let take = last.count == 2 && second.count <= 3 ? 3 : 2
         return labels.suffix(take).joined(separator: ".")
     }
 
     static func site(of url: String) -> String? {
-        guard let host = URL(string: url)?.host, !host.isEmpty else { return nil }
+        guard let host = URL(string: url)?.host, !host.isEmpty else {
+            return nil
+        }
         return site(host)
     }
 
@@ -515,29 +566,40 @@ enum DeveloperPerformanceInsights {
     /// Requests and script time grouped by site, the page's own left out.
     static func thirdPartyUsage(_ profile: Profile, page: URL? = nil) -> [ThirdParty] {
         let address = profile.pageInfo["url"] ?? page?.absoluteString ?? mainDocument(profile)?.url
-        guard let address, let own = site(of: address) else { return [] }
+        guard let address, let own = site(of: address) else {
+            return []
+        }
         var parties: [String: ThirdParty] = [:]
         for bar in profile.network where !bar.isRedirect {
-            guard let name = site(of: bar.url), name != own else { continue }
+            guard let name = site(of: bar.url), name != own else {
+                continue
+            }
             parties[name, default: ThirdParty(site: name)].requests += 1
             parties[name, default: ThirdParty(site: name)].transferSize += bar.transferSize ?? 0
         }
         for event in profile.events where event.selfTime > 0 {
-            guard
-                let url = event.data["url"] ?? event.data["scriptName"],
-                let name = site(of: url),
-                name != own else { continue }
+            guard let url = event.data["url"] ?? event.data["scriptName"],
+                  let name = site(of: url),
+                  name != own else {
+                continue
+            }
             parties[name, default: ThirdParty(site: name)].mainThreadTime += event.selfTime
         }
         return parties.values.sorted {
-            if $0.mainThreadTime != $1.mainThreadTime { return $0.mainThreadTime > $1.mainThreadTime }
-            if $0.transferSize != $1.transferSize { return $0.transferSize > $1.transferSize }
+            if $0.mainThreadTime != $1.mainThreadTime {
+                return $0.mainThreadTime > $1.mainThreadTime
+            }
+            if $0.transferSize != $1.transferSize {
+                return $0.transferSize > $1.transferSize
+            }
             return $0.site < $1.site
         }
     }
 
     static func thirdParties(_ profile: Profile, page: URL? = nil) -> Insight? {
-        guard !profile.network.isEmpty else { return nil }
+        guard !profile.network.isEmpty else {
+            return nil
+        }
         let parties = thirdPartyUsage(profile, page: page)
         let rows = parties.prefix(10).enumerated().map { index, party in
             Row(
@@ -565,7 +627,9 @@ enum DeveloperPerformanceInsights {
     // MARK: DOM size
 
     static func domSize(_ profile: Profile) -> Insight? {
-        guard let elements = profile.pageInfo["domElements"].flatMap({ Int($0) }) else { return nil }
+        guard let elements = profile.pageInfo["domElements"].flatMap({ Int($0) }) else {
+            return nil
+        }
         let depth = profile.pageInfo["domDepth"].flatMap { Int($0) }
         let children = profile.pageInfo["domChildren"].flatMap { Int($0) }
         var rows = [Row(

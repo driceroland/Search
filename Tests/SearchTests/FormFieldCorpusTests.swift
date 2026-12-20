@@ -115,8 +115,12 @@ final class FormFieldCorpusTests: XCTestCase {
         ] {
             XCTAssertTrue(files.contains(needed), "\(needed).html is in the corpus")
         }
-        for fixture in all where fixture.file.hasPrefix("code-") { XCTAssertTrue(fixture.code, fixture.file) }
-        for fixture in all where fixture.file.hasPrefix("notcode-") { XCTAssertFalse(fixture.code, fixture.file) }
+        for fixture in all where fixture.file.hasPrefix("code-") {
+            XCTAssertTrue(fixture.code, fixture.file)
+        }
+        for fixture in all where fixture.file.hasPrefix("notcode-") {
+            XCTAssertFalse(fixture.code, fixture.file)
+        }
     }
 
     /// What the browser hears with the caret in a box: the box, and that it
@@ -326,7 +330,9 @@ final class FormFieldCorpusTests: XCTestCase {
             let html = try String(contentsOf: fixtures.appendingPathComponent(name), encoding: .utf8)
             let head = html.prefix(while: { $0 != "\n" })
             func field(_ key: String) -> String? {
-                guard let range = head.range(of: key + ": ") else { return nil }
+                guard let range = head.range(of: key + ": ") else {
+                    return nil
+                }
                 return head[range.upperBound...].split(separator: " ").first.map(String.init)
             }
             guard let address = field("url"), let url = URL(string: address), let expect = field("expect") else {
@@ -571,7 +577,8 @@ final class FormFieldCorpusTests: XCTestCase {
                 agent: false
             ))
             let denied = expectation(description: "Trust was checked")
-            web.updateMessageCodeHint(refocused, frame: frame, checkTrust: { _, _ in denied.fulfill()
+            web.updateMessageCodeHint(refocused, frame: frame, checkTrust: { _, _ in
+                denied.fulfill()
                 return false
             }, current: { true })
             await fulfillment(of: [denied], timeout: 2)
@@ -589,7 +596,9 @@ final class FormFieldCorpusTests: XCTestCase {
     // WKWebView, its first responder, input context and DOM events are real.
     private final class InlineTestWindow: NSWindow {
         var testKey = true
-        override var isKeyWindow: Bool { testKey }
+        override var isKeyWindow: Bool {
+            testKey
+        }
     }
 
     private func load(_ file: String) async throws -> WKWebView {
@@ -636,7 +645,9 @@ final class FormFieldCorpusTests: XCTestCase {
         if (!window.__officeForms) return 'no script';
         return { verdict: window.__officeForms.verdict(el), code: window.__officeForms.coded(el) };
         """)
-        if let text = answer as? String { XCTFail("\(fixture.file): \(text)") }
+        if let text = answer as? String {
+            XCTFail("\(fixture.file): \(text)")
+        }
         return answer as? [String: Any]
     }
 
@@ -655,7 +666,9 @@ final class FormFieldCorpusTests: XCTestCase {
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if let body = message.body as? [String: Any] {
                 heard.append(body)
-                if body["kind"] as? String == "focus" { focusFrame = message.frameInfo }
+                if body["kind"] as? String == "focus" {
+                    focusFrame = message.frameInfo
+                }
             }
         }
     }
@@ -665,7 +678,9 @@ final class FormFieldCorpusTests: XCTestCase {
         private var done = false
 
         func wait() async throws {
-            if done { return }
+            if done {
+                return
+            }
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 

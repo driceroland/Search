@@ -14,7 +14,9 @@ struct FullScreenLights: NSViewRepresentable {
     /// One above the other, as in the column of icons (Lights, vertical).
     var vertical: Bool
 
-    func makeNSView(context: Context) -> Row { Row(vertical: vertical) }
+    func makeNSView(context: Context) -> Row {
+        Row(vertical: vertical)
+    }
 
     func updateNSView(_ row: Row, context: Context) {
         if row.vertical != vertical {
@@ -25,12 +27,16 @@ struct FullScreenLights: NSViewRepresentable {
 
     final class Row: NSView {
         var vertical: Bool
-        var buttons: [NSButton] { controls.map(\.button) }
+        var buttons: [NSButton] {
+            controls.map(\.button)
+        }
         private let controls: [(button: NSButton, glyph: Glyph?)]
         private var hoverArea: NSTrackingArea?
 
         private final class Glyph: NSImageView {
-            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
         }
 
         /// Two corners pointing inward, as on the native Exit Full Screen button.
@@ -65,9 +71,15 @@ struct FullScreenLights: NSViewRepresentable {
                 (.zoomButton, Self.exitFullScreenGlyph),
             ]
             controls = symbols.compactMap { type, image in
-                guard let button = NSWindow.standardWindowButton(type, for: style) else { return nil }
-                if type == .miniaturizeButton { button.isEnabled = false }
-                guard let image else { return (button, nil) }
+                guard let button = NSWindow.standardWindowButton(type, for: style) else {
+                    return nil
+                }
+                if type == .miniaturizeButton {
+                    button.isEnabled = false
+                }
+                guard let image else {
+                    return (button, nil)
+                }
                 let glyph = Glyph(frame: .zero)
                 glyph.image = image
                 glyph.contentTintColor = .black.withAlphaComponent(0.7)
@@ -79,13 +91,19 @@ struct FullScreenLights: NSViewRepresentable {
             super.init(frame: .zero)
             for (button, glyph) in controls {
                 addSubview(button)
-                if let glyph { addSubview(glyph, positioned: .above, relativeTo: button) }
+                if let glyph {
+                    addSubview(glyph, positioned: .above, relativeTo: button)
+                }
             }
         }
 
-        required init?(coder: NSCoder) { fatalError() }
+        required init?(coder: NSCoder) {
+            fatalError()
+        }
 
-        override var isFlipped: Bool { true }
+        override var isFlipped: Bool {
+            true
+        }
 
         /// AppKit's spacing between the three, as Lights read it off the
         /// window's own at first layout. 20 if none. Not asked of the window
@@ -93,7 +111,9 @@ struct FullScreenLights: NSViewRepresentable {
         /// own 20, not macOS's 23 (macOS 27.2.1, #2135). Order: see
         /// Lights.spacing(in:).
         private var spacing: CGFloat {
-            guard let window, let spacing = Lights.spacing(in: window) else { return 20 }
+            guard let window, let spacing = Lights.spacing(in: window) else {
+                return 20
+            }
             return spacing
         }
 
@@ -113,14 +133,22 @@ struct FullScreenLights: NSViewRepresentable {
         private func updateHoverArea() {
             let rect = Lights.hoverRect(controls.map(\.button.frame))?.intersection(bounds)
             let group = rect.flatMap { $0.isEmpty ? nil : $0 }
-            guard group != hoverArea?.rect else { return }
-            if let hoverArea { removeTrackingArea(hoverArea) }
-            hoverArea = group.map { NSTrackingArea(
-                rect: $0,
-                options: [.mouseEnteredAndExited, .activeAlways],
-                owner: self
-            ) }
-            if let hoverArea { addTrackingArea(hoverArea) }
+            guard group != hoverArea?.rect else {
+                return
+            }
+            if let hoverArea {
+                removeTrackingArea(hoverArea)
+            }
+            hoverArea = group.map {
+                NSTrackingArea(
+                    rect: $0,
+                    options: [.mouseEnteredAndExited, .activeAlways],
+                    owner: self
+                )
+            }
+            if let hoverArea {
+                addTrackingArea(hoverArea)
+            }
             if let group, let window {
                 showGlyphs(group.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
             } else {
@@ -128,11 +156,17 @@ struct FullScreenLights: NSViewRepresentable {
             }
         }
 
-        override func mouseEntered(with event: NSEvent) { showGlyphs(true) }
-        override func mouseExited(with event: NSEvent) { showGlyphs(false) }
+        override func mouseEntered(with event: NSEvent) {
+            showGlyphs(true)
+        }
+        override func mouseExited(with event: NSEvent) {
+            showGlyphs(false)
+        }
 
         private func showGlyphs(_ shown: Bool) {
-            for (_, glyph) in controls { glyph?.isHidden = !shown }
+            for (_, glyph) in controls {
+                glyph?.isHidden = !shown
+            }
         }
 
         /// The close button's centre where Lights puts it in a window: 26

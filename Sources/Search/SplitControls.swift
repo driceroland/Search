@@ -52,7 +52,9 @@ struct PaneToolbar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if browser.prefs.helmDoors > 0 { Helm(browser: browser, tab: tab) }
+            if browser.prefs.helmDoors > 0 {
+                Helm(browser: browser, tab: tab)
+            }
             AddressLine(browser: browser, height: 28, cardAtEnd: true, tab: tab)
                 // Its suggestions hang over the page below.
                 .zIndex(1)

@@ -9,23 +9,28 @@ enum DeveloperStorageValuePreview {
     /// storage views do.
     static func decodes(_ section: DeveloperApplicationSection) -> Bool {
         switch section {
-        case .cookies, .local, .session: true
-        default: false
+        case .cookies, .local, .session:
+            true
+        default:
+            false
         }
     }
 
     /// The column holding the value, Chrome's "Value"; nil when there is none.
     static func valueColumn(_ columns: [String]) -> Int? {
-        if
-            let index = columns
-                .firstIndex(where: { $0.caseInsensitiveCompare("Value") == .orderedSame }) { return index }
+        if let index = columns
+            .firstIndex(where: { $0.caseInsensitiveCompare("Value") == .orderedSame }) {
+            return index
+        }
         return nil
     }
 
     /// decodeURIComponent, which Chrome's checkbox runs: `+` stays, and a
     /// malformed escape leaves the value as it was.
     static func urlDecoded(_ text: String) -> String {
-        guard text.contains("%") else { return text }
+        guard text.contains("%") else {
+            return text
+        }
         return text.removingPercentEncoding ?? text
     }
 
@@ -33,8 +38,12 @@ enum DeveloperStorageValuePreview {
     /// string, number or boolean stays text, as in Chrome.
     static func json(_ text: String) -> DeveloperJSONValue? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.first, first == "{" || first == "[" else { return nil }
-        guard let value = DeveloperJSONValue.parse(trimmed), value.isContainer else { return nil }
+        guard let first = trimmed.first, first == "{" || first == "[" else {
+            return nil
+        }
+        guard let value = DeveloperJSONValue.parse(trimmed), value.isContainer else {
+            return nil
+        }
         return value
     }
 }
@@ -92,7 +101,9 @@ struct DeveloperStorageValueDetails: View {
     }
 
     private var value: String? {
-        guard let valueIndex, fields.indices.contains(valueIndex) else { return nil }
+        guard let valueIndex, fields.indices.contains(valueIndex) else {
+            return nil
+        }
         return shown(fields[valueIndex].1)
     }
 

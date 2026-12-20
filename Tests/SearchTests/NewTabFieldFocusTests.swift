@@ -25,7 +25,9 @@ final class NewTabFieldFocusTests: XCTestCase {
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
         restorePrefs?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         browsers.removeAll()
         try await super.tearDown()
     }
@@ -366,7 +368,11 @@ final class NewTabFieldFocusTests: XCTestCase {
                 browser.prefs.fieldOnWindow = centred
                 for gesture in [false, true] {
                     try await until { findField(in: content) == nil }
-                    if gesture { stroke(-160) } else { browser.goToSpace(other) }
+                    if gesture {
+                        stroke(-160)
+                    } else {
+                        browser.goToSpace(other)
+                    }
                     // Drive the halfway callback without scheduling the column's
                     // delayed landing. Only the fade can then activate New Tab.
                     XCTAssertEqual(browser.spaceComing, other)
@@ -481,7 +487,9 @@ final class NewTabFieldFocusTests: XCTestCase {
                 // Hand focus off to another control before selecting the blank tab,
                 // as clicking a tab row or invoking a menu/shortcut can leave the
                 // previous field unfocused while fieldShowing remains true -> true.
-                for current in findFields(in: content) { current.handedOff = true }
+                for current in findFields(in: content) {
+                    current.handedOff = true
+                }
                 window.makeFirstResponder(otherControl)
                 browser.select(blank1)
                 try await Task.sleep(for: .milliseconds(300))
@@ -491,7 +499,9 @@ final class NewTabFieldFocusTests: XCTestCase {
                 prefs.floatingNewTab = false
                 let blank2 = browser.newTab()
                 try await Task.sleep(for: .milliseconds(300))
-                for current in findFields(in: content) { current.handedOff = true }
+                for current in findFields(in: content) {
+                    current.handedOff = true
+                }
                 window.makeFirstResponder(otherControl)
                 try await Task.sleep(for: .milliseconds(50))
                 XCTAssertTrue(window.firstResponder === otherControl)
@@ -503,7 +513,9 @@ final class NewTabFieldFocusTests: XCTestCase {
                 prefs.addressLine = true
                 browser.edit(inAddressLine: true)
                 try await Task.sleep(for: .milliseconds(250))
-                for current in findFields(in: content) { current.handedOff = true }
+                for current in findFields(in: content) {
+                    current.handedOff = true
+                }
                 window.makeFirstResponder(otherControl)
                 browser.dismiss()
                 try await Task.sleep(for: .milliseconds(300))
@@ -591,7 +603,9 @@ final class NewTabFieldFocusTests: XCTestCase {
         line: UInt = #line
     ) async throws {
         let deadline = CACurrentMediaTime() + 5
-        while !ready(), CACurrentMediaTime() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        while !ready(), CACurrentMediaTime() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertTrue(ready(), file: file, line: line)
     }
 
@@ -667,7 +681,9 @@ final class NewTabFieldFocusTests: XCTestCase {
 
     private func findFields(in view: NSView) -> [AddressField.Field] {
         var found: [AddressField.Field] = []
-        if let f = view as? AddressField.Field { found.append(f) }
+        if let f = view as? AddressField.Field {
+            found.append(f)
+        }
         for sub in view.subviews {
             found.append(contentsOf: findFields(in: sub))
         }
@@ -676,5 +692,7 @@ final class NewTabFieldFocusTests: XCTestCase {
 }
 
 private final class FocusableView: NSView {
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool {
+        true
+    }
 }

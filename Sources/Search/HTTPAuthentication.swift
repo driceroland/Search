@@ -9,15 +9,16 @@ struct HTTPAuthSpace: Codable, Hashable {
 
     init?(_ space: URLProtectionSpace) {
         let scheme = space.protocol?.lowercased() ?? ""
-        guard
-            !space.isProxy(),
-            ["http", "https"].contains(scheme),
-            !space.host.isEmpty,
-            [
-                NSURLAuthenticationMethodHTTPBasic,
-                NSURLAuthenticationMethodHTTPDigest,
-                NSURLAuthenticationMethodNTLM,
-            ].contains(space.authenticationMethod) else { return nil }
+        guard !space.isProxy(),
+              ["http", "https"].contains(scheme),
+              !space.host.isEmpty,
+              [
+                  NSURLAuthenticationMethodHTTPBasic,
+                  NSURLAuthenticationMethodHTTPDigest,
+                  NSURLAuthenticationMethodNTLM,
+              ].contains(space.authenticationMethod) else {
+            return nil
+        }
         self.scheme = scheme
         host = space.host.lowercased()
         port = space.port == 0 ? (scheme == "https" ? 443 : 80) : space.port
@@ -42,7 +43,9 @@ struct HTTPAuthCredential: Codable, Hashable {
     let user: String
     let password: String
 
-    var credential: URLCredential { URLCredential(user: user, password: password, persistence: .forSession) }
+    var credential: URLCredential {
+        URLCredential(user: user, password: password, persistence: .forSession)
+    }
 }
 
 enum HTTPAuthentication {
@@ -51,7 +54,9 @@ enum HTTPAuthentication {
     /// picture, a script or a frame from another server gets the plain
     /// prompt, with Remember off.
     static func forPage(_ pageHost: String?, asking host: String) -> Bool {
-        guard let pageHost, !pageHost.isEmpty else { return false }
+        guard let pageHost, !pageHost.isEmpty else {
+            return false
+        }
         return pageHost.lowercased() == host.lowercased()
     }
 
@@ -64,7 +69,9 @@ enum HTTPAuthentication {
         remembered: String? = nil
     ) -> Bool {
         if remember {
-            guard !credential.password.isEmpty else { return true }
+            guard !credential.password.isEmpty else {
+                return true
+            }
             return Vault.save(
                 host: space.host,
                 user: credential.user,
@@ -90,7 +97,9 @@ final class HTTPAuthPrompt {
     init(space: URLProtectionSpace, failures: Int, canRemember: Bool) {
         alert.messageText = "\(HTTPAuthSpace(space)?.origin ?? space.host) asks you to sign in"
         alert.informativeText = space.realm.map { "“\($0)”" } ?? "The site wants a name and a password."
-        if failures > 0 { alert.informativeText += "\nThat wasn't accepted. Try again." }
+        if failures > 0 {
+            alert.informativeText += "\nThat wasn't accepted. Try again."
+        }
         alert.addButton(withTitle: "Sign In")
         alert.addButton(withTitle: "Cancel")
         name.placeholderString = "Name"
@@ -111,5 +120,7 @@ final class HTTPAuthPrompt {
         alert.window.initialFirstResponder = name
     }
 
-    var credential: HTTPAuthCredential { HTTPAuthCredential(user: name.stringValue, password: password.stringValue) }
+    var credential: HTTPAuthCredential {
+        HTTPAuthCredential(user: name.stringValue, password: password.stringValue)
+    }
 }

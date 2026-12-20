@@ -28,14 +28,15 @@ enum AppSites {
     /// still asking while the tab goes elsewhere) never rides the page's
     /// allowance, nor gets one of its own.
     static func site(top: URL?, frameScheme: String?, frameHost: String?) -> String? {
-        guard
-            let top,
-            secure(top.scheme, top.host()),
-            let frameScheme,
-            secure(frameScheme, frameHost),
-            let site = BlockedPopups.site(of: top),
-            let asker = BlockedPopups.site(scheme: frameScheme, host: frameHost ?? ""),
-            asker == site else { return nil }
+        guard let top,
+              secure(top.scheme, top.host()),
+              let frameScheme,
+              secure(frameScheme, frameHost),
+              let site = BlockedPopups.site(of: top),
+              let asker = BlockedPopups.site(scheme: frameScheme, host: frameHost ?? ""),
+              asker == site else {
+            return nil
+        }
         return site
     }
 
@@ -43,17 +44,21 @@ enum AppSites {
     /// the web as https).
     private static func secure(_ scheme: String?, _ host: String?) -> Bool {
         switch scheme?.lowercased() {
-        case "https": return true
+        case "https":
+            return true
         case "http":
             let host = (host ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
             return ["localhost", "127.0.0.1", "::1"].contains(host)
-        default: return false
+        default:
+            return false
         }
     }
 
     /// Whether `site` may open the app `app` without the question.
     static func allows(_ kept: [String: Set<String>], site: String?, app: String?) -> Bool {
-        guard let site, let app else { return false }
+        guard let site, let app else {
+            return false
+        }
         return kept[site]?.contains(app) ?? false
     }
 
@@ -72,7 +77,9 @@ enum AppSites {
     /// The app's name as Finder shows it, for Settings: the id when the app
     /// isn't on this Mac any more.
     static func name(of id: String) -> String {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+            return id
+        }
         return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 
@@ -90,7 +97,9 @@ enum AppSites {
     static func removing(_ app: String, for site: String, from kept: [String: Set<String>]) -> [String: Set<String>] {
         var kept = kept
         kept[site]?.remove(app)
-        if kept[site]?.isEmpty ?? false { kept[site] = nil }
+        if kept[site]?.isEmpty ?? false {
+            kept[site] = nil
+        }
         return kept
     }
 }
@@ -107,7 +116,9 @@ extension Browser {
     /// for that tab, until it closes, and written nowhere.
     func allowApp(_ app: String, site: String, in tab: Tab?, shy: Bool) {
         if shy {
-            guard let tab else { return }
+            guard let tab else {
+                return
+            }
             tab.appSites = AppSites.adding(app, for: site, to: tab.appSites)
         } else {
             prefs.appSites = AppSites.adding(app, for: site, to: prefs.appSites)
@@ -125,7 +136,9 @@ struct AppSiteList: View {
     private struct Pair: Identifiable {
         let site: String
         let app: String
-        var id: String { site + "\n" + app }
+        var id: String {
+            site + "\n" + app
+        }
     }
 
     private var pairs: [Pair] {

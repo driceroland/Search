@@ -8,11 +8,21 @@ enum DeveloperCookieRules {
     /// aside. Never a partitioned one: its partition is another site's top
     /// level, never this request's.
     nonisolated static func sends(_ cookie: HTTPCookie, to url: URL, at now: Date) -> Bool {
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
-        if partitioned(cookie) { return false }
-        if let expires = cookie.expiresDate, expires <= now { return false }
-        if cookie.isSecure && url.scheme?.lowercased() != "https" { return false }
-        guard domainMatches(host, cookie.domain) else { return false }
+        guard let host = url.host?.lowercased(), !host.isEmpty else {
+            return false
+        }
+        if partitioned(cookie) {
+            return false
+        }
+        if let expires = cookie.expiresDate, expires <= now {
+            return false
+        }
+        if cookie.isSecure && url.scheme?.lowercased() != "https" {
+            return false
+        }
+        guard domainMatches(host, cookie.domain) else {
+            return false
+        }
         return pathMatches(rawPath(url), cookie.path)
     }
 
@@ -26,7 +36,9 @@ enum DeveloperCookieRules {
     /// alone; a domain cookie its domain and every name under it.
     nonisolated static func domainMatches(_ host: String, _ cookieDomain: String) -> Bool {
         let domain = cookieDomain.lowercased()
-        guard domain.hasPrefix(".") else { return host == domain }
+        guard domain.hasPrefix(".") else {
+            return host == domain
+        }
         let bare = String(domain.dropFirst())
         return !bare.isEmpty && (host == bare || host.hasSuffix(domain))
     }
@@ -42,7 +54,9 @@ enum DeveloperCookieRules {
     /// partitioning): Foundation names its partition StoragePartition.
     nonisolated static func partitioned(_ cookie: HTTPCookie) -> Bool {
         for (key, value) in cookie.properties ?? [:] where key.rawValue.lowercased().contains("partition") {
-            if let text = value as? String, text.isEmpty { continue }
+            if let text = value as? String, text.isEmpty {
+                continue
+            }
             return true
         }
         return false

@@ -12,10 +12,11 @@ enum SecureInput {
     /// balances its own Secure Event Input state before the view is hidden or
     /// detached.
     static func resign(_ view: NSView) {
-        guard
-            let window = view.window,
-            let responder = window.firstResponder as? NSView,
-            responder === view || responder.isDescendant(of: view) else { return }
+        guard let window = view.window,
+              let responder = window.firstResponder as? NSView,
+              responder === view || responder.isDescendant(of: view) else {
+            return
+        }
         window.makeFirstResponder(nil)
     }
 
@@ -28,11 +29,12 @@ enum SecureInput {
         keyWindow: NSWindow? = nil
     ) -> Bool {
         let key = keyWindow ?? NSApp.keyWindow
-        guard
-            let window = key,
-            window.isVisible,
-            !window.isMiniaturized,
-            let responder = window.firstResponder else { return false }
+        guard let window = key,
+              window.isVisible,
+              !window.isMiniaturized,
+              let responder = window.firstResponder else {
+            return false
+        }
         if let view = responder as? NSView, let web = enclosingWebView(of: view) {
             // Never drain while any WKWebView is first responder in the key
             // window, regardless of alpha: StageView adds a not-yet-drawn page
@@ -44,8 +46,12 @@ enum SecureInput {
             return web.window === window
         }
         // A native secure field only needs it while Search is the active app.
-        guard appActive ?? NSApp.isActive else { return false }
-        if responder is NSSecureTextField { return true }
+        guard appActive ?? NSApp.isActive else {
+            return false
+        }
+        if responder is NSSecureTextField {
+            return true
+        }
         if let text = responder as? NSTextView {
             return text.delegate is NSSecureTextField || NSStringFromClass(type(of: text)).contains("Secure")
         }
@@ -55,7 +61,9 @@ enum SecureInput {
     private static func enclosingWebView(of view: NSView) -> WKWebView? {
         var current: NSView? = view
         while let node = current {
-            if let web = node as? WKWebView { return web }
+            if let web = node as? WKWebView {
+                return web
+            }
             current = node.superview
         }
         return nil
@@ -71,7 +79,9 @@ enum SecureInput {
         appActive: Bool? = nil,
         keyWindow: NSWindow? = nil
     ) -> Int {
-        guard !mayNeedSecureInput(appActive: appActive, keyWindow: keyWindow) else { return 0 }
+        guard !mayNeedSecureInput(appActive: appActive, keyWindow: keyWindow) else {
+            return 0
+        }
         return drain()
     }
 

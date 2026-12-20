@@ -42,7 +42,9 @@ struct DeveloperNetworkOverviewWindow: View {
             .gesture(dragGesture(width: width))
             .simultaneousGesture(TapGesture(count: 2).onEnded { window = nil })
             .onContinuousHover { phase in
-                guard drag == nil else { return }
+                guard drag == nil else {
+                    return
+                }
                 switch phase {
                 case .active(let point):
                     if let span, Self.handle(at: point.x - inset, span: span) != nil {
@@ -112,14 +114,20 @@ struct DeveloperNetworkOverviewWindow: View {
                         drag = .choose(from: min(width, max(0, start)))
                     }
                 }
-                guard let drag else { return }
+                guard let drag else {
+                    return
+                }
                 let moved = abs(value.location.x - value.startLocation.x)
                 switch drag {
                 case .choose(let from):
-                    guard moved >= Self.least else { return }
+                    guard moved >= Self.least else {
+                        return
+                    }
                     window = range(min(from, x), max(from, x), width: width)
                 case .lower, .upper:
-                    guard let current = window.map({ positions($0, width: width) }) else { return }
+                    guard let current = window.map({ positions($0, width: width) }) else {
+                        return
+                    }
                     let other = drag == .lower ? current.upperBound : current.lowerBound
                     window = range(min(other, x), max(other, x), width: width)
                 case .slide(let start, let from):
@@ -146,7 +154,9 @@ struct DeveloperNetworkOverviewWindow: View {
     static func handle(at x: CGFloat, span: ClosedRange<CGFloat>) -> Drag? {
         let low = abs(x - span.lowerBound)
         let high = abs(x - span.upperBound)
-        guard min(low, high) <= grip else { return nil }
+        guard min(low, high) <= grip else {
+            return nil
+        }
         return low <= high ? .lower : .upper
     }
 }

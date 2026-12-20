@@ -21,22 +21,25 @@ struct OtherBrowsers {
         enabled: Bool,
         installed: @MainActor () -> [App] = { OtherBrowsers.installedApps() }
     ) {
-        guard
-            enabled,
-            let tab,
-            !tab.shy,
-            tab.store.isPersistent,
-            let url,
-            ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-            url.host?.isEmpty == false,
-            url.user == nil,
-            url.password == nil else { return nil }
+        guard enabled,
+              let tab,
+              !tab.shy,
+              tab.store.isPersistent,
+              let url,
+              ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.isEmpty == false,
+              url.user == nil,
+              url.password == nil else {
+            return nil
+        }
         var seen = Set<String>()
         let choices = installed().filter {
             $0.id != Bundle.main.bundleIdentifier && !$0.id.hasPrefix("com.officecommun.search")
                 && seen.insert($0.id).inserted
         }
-        guard !choices.isEmpty else { return nil }
+        guard !choices.isEmpty else {
+            return nil
+        }
         self.url = url
         apps = choices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -44,7 +47,9 @@ struct OtherBrowsers {
     static func installedApps() -> [App] {
         let probe = URL(string: "https://example.com")!
         return NSWorkspace.shared.urlsForApplications(toOpen: probe).compactMap { path in
-            guard let id = Bundle(url: path)?.bundleIdentifier else { return nil }
+            guard let id = Bundle(url: path)?.bundleIdentifier else {
+                return nil
+            }
             let name = FileManager.default.displayName(atPath: path.path).replacingOccurrences(of: ".app", with: "")
             return App(id: id, name: name, path: path)
         }
@@ -86,8 +91,12 @@ struct OtherBrowsers {
             target = self
         }
 
-        required init(coder: NSCoder) { fatalError() }
+        required init(coder: NSCoder) {
+            fatalError()
+        }
 
-        @objc private func pick() { run() }
+        @objc private func pick() {
+            run()
+        }
     }
 }

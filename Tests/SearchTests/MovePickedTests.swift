@@ -21,13 +21,17 @@ final class MovePickedTests: XCTestCase {
 
     override func tearDown() async throws {
         for browser in browsers {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             PinFolders.set(browser.spaceID, [], from: browser)
             browser.closeAll()
             Session.write(now: true, space: browser.spaceID, Session.Shape(tabs: [], active: -1))
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         Browser.lastMove = nil
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(100))
@@ -43,7 +47,9 @@ final class MovePickedTests: XCTestCase {
         browser.editingGroupID = nil
         browser.select(t[3])
         let five = [t[1], t[2], t[4], t[5], t[6]]
-        for tab in five { browser.extendTabSelection(to: tab, modifiers: .command) }
+        for tab in five {
+            browser.extendTabSelection(to: tab, modifiers: .command)
+        }
         // The first ⌘-click picked the tab in front too: let it go.
         browser.extendTabSelection(to: t[3], modifiers: .command)
         XCTAssertEqual(browser.pickedTabs.map(\.id), five.map(\.id))
@@ -77,7 +83,9 @@ final class MovePickedTests: XCTestCase {
     func testNewGroupHoldsThemInOrderAndUndoTakesItAway() {
         let (browser, _, work, five) = setUpPicked()
         let before = state(browser)
-        guard let fresh = browser.addTabGroup(containing: browser.pickedTabs) else { return XCTFail("no group") }
+        guard let fresh = browser.addTabGroup(containing: browser.pickedTabs) else {
+            return XCTFail("no group")
+        }
         XCTAssertEqual(browser.tabs(in: fresh).map(\.id), five.map(\.id))
         XCTAssertEqual(browser.tabGroups.map(\.id), [work, fresh])
         browser.undoMove()
@@ -143,7 +151,9 @@ final class MovePickedTests: XCTestCase {
         }
         browser.select(t[0])
         let picked = [t[1], t[2], t[4]]
-        for tab in picked { browser.extendTabSelection(to: tab, modifiers: .command) }
+        for tab in picked {
+            browser.extendTabSelection(to: tab, modifiers: .command)
+        }
         browser.extendTabSelection(to: t[0], modifiers: .command)
         XCTAssertEqual(browser.pickedTabs.map(\.id), picked.map(\.id))
 
@@ -198,7 +208,9 @@ final class MovePickedTests: XCTestCase {
         browser.prefs.splitView = false
         browser.prefs.listsPins = false
         for word in ["one", "two", "three", "four", "five", "six", "seven"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         return browser

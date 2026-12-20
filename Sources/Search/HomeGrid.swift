@@ -25,10 +25,16 @@ struct HomeGrid: View {
     static func height(_ browser: Browser) -> CGFloat {
         // Settings › Site tiles on a new tab: the same folder, drawn as
         // tiles with icons that can be changed there (HomeTiles.swift).
-        if browser.prefs.homeTiles { return HomeTiles.height(browser) }
-        guard browser.prefs.homeGrid, showsSites(browser) else { return 0 }
+        if browser.prefs.homeTiles {
+            return HomeTiles.height(browser)
+        }
+        guard browser.prefs.homeGrid, showsSites(browser) else {
+            return 0
+        }
         let count = browser.bookmarks.homeSites.count
-        guard count > 0 else { return 0 }
+        guard count > 0 else {
+            return 0
+        }
         let rows = CGFloat((count + 3) / 4)
         return rows * 50 + (rows - 1) * 8
     }
@@ -37,12 +43,10 @@ struct HomeGrid: View {
         // The switches first: off, the bookmarks aren't walked at each key.
         if prefs.homeTiles {
             HomeTiles(browser: browser)
-        } else if
-            prefs.homeGrid,
-            Self.showsSites(browser, preview: preview),
-            case let sites = browser.bookmarks.homeSites,
-            !sites.isEmpty
-        {
+        } else if prefs.homeGrid,
+                  Self.showsSites(browser, preview: preview),
+                  case let sites = browser.bookmarks.homeSites,
+                  !sites.isEmpty {
             // Hang the grid under the field at its width.
             GeometryReader { page in
                 let tuning = Omnibox.themedTuning(prefs, high: !prefs.splitView && prefs.newTabFieldHigh)

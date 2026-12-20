@@ -17,13 +17,17 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
     let panel: DeveloperPanel
     let drawer: Bool
 
-    func makeNSView(context: Context) -> Probe { Probe() }
+    func makeNSView(context: Context) -> Probe {
+        Probe()
+    }
 
     func updateNSView(_ view: Probe, context: Context) {
         view.update(key: "\(panel)|\(drawer)")
     }
 
-    static func dismantleNSView(_ view: Probe, coordinator: ()) { view.stop() }
+    static func dismantleNSView(_ view: Probe, coordinator: ()) {
+        view.stop()
+    }
 
     final class Probe: NSView {
         private var observer: NSObjectProtocol?
@@ -32,12 +36,16 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
         /// A coalesced pass is already queued.
         private var pending = false
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stop()
-            guard window != nil else { return }
+            guard window != nil else {
+                return
+            }
             burst()
             observer = NotificationCenter.default.addObserver(
                 forName: NSScroller.preferredScrollerStyleDidChangeNotification,
@@ -51,11 +59,15 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
         override func setFrameSize(_ newSize: NSSize) {
             let changed = newSize != frame.size
             super.setFrameSize(newSize)
-            if changed { coalesce() }
+            if changed {
+                coalesce()
+            }
         }
 
         func stop() {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
+            if let observer {
+                NotificationCenter.default.removeObserver(observer)
+            }
             observer = nil
         }
 
@@ -85,22 +97,32 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
 
         /// One pass shortly after layout settles, however many ask for it.
         private func coalesce() {
-            guard !pending else { return }
+            guard !pending else {
+                return
+            }
             pending = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 self.pending = false
                 self.apply()
             }
         }
 
         private func apply() {
-            guard let window, window.contentView != nil, !isHiddenOrHasHiddenAncestor else { return }
+            guard let window, window.contentView != nil, !isHiddenOrHasHiddenAncestor else {
+                return
+            }
             let area = convert(bounds, to: nil).insetBy(dx: -1, dy: -1)
-            guard area.width > 1, area.height > 1, let root = searchRoot(area) else { return }
+            guard area.width > 1, area.height > 1, let root = searchRoot(area) else {
+                return
+            }
             Self.walk(root, area: area) { scroll in
                 let frame = scroll.convert(scroll.bounds, to: nil)
-                guard area.contains(frame) else { return }
+                guard area.contains(frame) else {
+                    return
+                }
                 Self.compact(scroll)
             }
         }
@@ -113,27 +135,40 @@ struct DeveloperCompactScrollers: NSViewRepresentable {
             var root: NSView? = superview
             while let view = root, let parent = view.superview {
                 let frame = view.convert(view.bounds, to: nil)
-                guard area.contains(frame) else { break }
+                guard area.contains(frame) else {
+                    break
+                }
                 root = parent
             }
             return root ?? window?.contentView
         }
 
         private static func walk(_ view: NSView, area: NSRect, _ body: (NSScrollView) -> Void) {
-            if view is WKWebView { return }
+            if view is WKWebView {
+                return
+            }
             let frame = view.convert(view.bounds, to: nil)
             // An empty frame says nothing about where its children lie.
-            if !frame.isEmpty && !frame.intersects(area) { return }
-            if let scroll = view as? NSScrollView { body(scroll) }
-            for child in view.subviews { walk(child, area: area, body) }
+            if !frame.isEmpty && !frame.intersects(area) {
+                return
+            }
+            if let scroll = view as? NSScrollView {
+                body(scroll)
+            }
+            for child in view.subviews {
+                walk(child, area: area, body)
+            }
         }
 
         static func compact(_ scroll: NSScrollView) {
-            if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
-            if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
+            if scroll.scrollerStyle != .overlay {
+                scroll.scrollerStyle = .overlay
+            }
+            if !scroll.autohidesScrollers {
+                scroll.autohidesScrollers = true
+            }
             for scroller in [scroll.verticalScroller, scroll.horizontalScroller].compactMap({ $0 })
-                where scroller.controlSize != .small
-            {
+                where scroller.controlSize != .small {
                 scroller.controlSize = .small
             }
         }

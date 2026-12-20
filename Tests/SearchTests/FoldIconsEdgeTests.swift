@@ -178,15 +178,21 @@ final class FoldIconsEdgeTests: XCTestCase {
         prefs.bookmarksBar = true
         prefs.bookmarksInSidebar = true
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            for root in browser.bookmarks.roots { browser.bookmarks.remove(root.id) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
+            for root in browser.bookmarks.roots {
+                browser.bookmarks.remove(root.id)
+            }
             prefs.listsPins = false
             prefs.splitView = false
             prefs.bookmarksBar = false
             prefs.bookmarksInSidebar = false
         }
         for word in ["one", "two", "three", "four"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(word)")!, title: word)
         }
         browser.pin(browser.tabs[0])
@@ -225,9 +231,10 @@ final class FoldIconsEdgeTests: XCTestCase {
 
     /// The column as it is drawn, for the eye: `SEARCH_ICONS_OPEN_PNG`.
     private func dumpIfAsked(_ window: NSWindow, _ name: String) throws {
-        guard
-            let folder = ProcessInfo.processInfo.environment["SEARCH_ICONS_OPEN_PNG"],
-            let host = window.contentView else { return }
+        guard let folder = ProcessInfo.processInfo.environment["SEARCH_ICONS_OPEN_PNG"],
+              let host = window.contentView else {
+            return
+        }
         for _ in 0..<4 {
             host.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))

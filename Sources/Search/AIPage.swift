@@ -39,18 +39,21 @@ enum AIPage {
     /// The page on screen in `tab`, read. Nil when there is nothing to read.
     @MainActor
     static func read(_ tab: Tab) async -> Read? {
-        guard let web = tab.built else { return nil }
+        guard let web = tab.built else {
+            return nil
+        }
         let value: Any? = await withCheckedContinuation { done in
             web
                 .evaluateJavaScript(script, in: nil, in: Web.world) { result in
                     done.resume(returning: try? result.get())
                 }
         }
-        guard
-            let found = value as? [String: Any],
-            let text = found["text"] as? String,
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return nil }
+        guard let found = value as? [String: Any],
+              let text = found["text"] as? String,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
+        }
         let title = String((found["title"] as? String ?? "").prefix(300))
         let links = Array((found["links"] as? [String] ?? []).prefix(400))
         return shaped(title: title, url: tab.pageAddress, text: text, links: links)
@@ -167,41 +170,65 @@ enum AIPage {
         let pageText = normalized(read.text + "\n" + read.title)
         var pageEmails = Set<String>(), pageHosts = Set<String>(), pagePhones = Set<String>()
         for word in words(pageText) + read.links + [read.url?.absoluteString ?? ""] {
-            for email in matches(emailExpression, in: word) { pageEmails.insert(email.lowercased()) }
-            for place in matches(placeExpression, in: word) { if let host = host(of: place) { pageHosts.insert(host) } }
+            for email in matches(emailExpression, in: word) {
+                pageEmails.insert(email.lowercased())
+            }
+            for place in matches(placeExpression, in: word) {
+                if let host = host(of: place) {
+                    pageHosts.insert(host)
+                }
+            }
         }
         for line in lines(pageText) {
-            for phone in matches(phoneExpression, in: line) { pagePhones.insert(phone.filter(\.isNumber)) }
+            for phone in matches(phoneExpression, in: line) {
+                pagePhones.insert(phone.filter(\.isNumber))
+            }
         }
-        if
-            let host = read.url?.host()?
-                .lowercased() { pageHosts.insert(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) }
+        if let host = read.url?.host()?
+            .lowercased() {
+            pageHosts.insert(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
+        }
 
         var found: [String] = []
-        func note(_ item: String) { if !found.contains(item) { found.append(item) } }
+        func note(_ item: String) {
+            if !found.contains(item) {
+                found.append(item)
+            }
+        }
         for word in words(said) {
             let emails = matches(emailExpression, in: word)
-            for email in emails where !pageEmails.contains(email.lowercased()) { note(email) }
+            for email in emails where !pageEmails.contains(email.lowercased()) {
+                note(email)
+            }
             for place in matches(placeExpression, in: word) {
                 var shown = place
-                while let last = shown.last, ".,;:!?".contains(last) { shown.removeLast() }
+                while let last = shown.last, ".,;:!?".contains(last) {
+                    shown.removeLast()
+                }
                 let written = shown.lowercased().hasPrefix("http") || shown.lowercased().hasPrefix("www.")
-                guard
-                    let host = host(of: shown),
-                    host.contains("."),
-                    host.rangeOfCharacter(from: .letters) != nil,
-                    !emails.contains(where: { $0.lowercased().hasSuffix("@" + host) })
-                else { continue }
+                guard let host = host(of: shown),
+                      host.contains("."),
+                      host.rangeOfCharacter(from: .letters) != nil,
+                      !emails.contains(where: { $0.lowercased().hasSuffix("@" + host) })
+                else {
+                    continue
+                }
                 // A file's name ("config.json") is not a place to go.
                 let ending = host.split(separator: ".").last.map(String.init) ?? ""
-                guard written || !fileEndings.contains(ending) else { continue }
-                if !pageHosts.contains(host) { note(shown) }
+                guard written || !fileEndings.contains(ending) else {
+                    continue
+                }
+                if !pageHosts.contains(host) {
+                    note(shown)
+                }
             }
         }
         for line in lines(said) {
             for phone in matches(phoneExpression, in: line) {
                 let digits = phone.filter(\.isNumber)
-                guard digits.count >= 7, !pagePhones.contains(where: { $0.contains(digits) }) else { continue }
+                guard digits.count >= 7, !pagePhones.contains(where: { $0.contains(digits) }) else {
+                    continue
+                }
                 note(phone.trimmingCharacters(in: .whitespaces))
             }
         }
@@ -235,10 +262,16 @@ enum AIPage {
     /// The site a web address or bare name is for, without www.
     private static func host(of place: String) -> String? {
         var text = place.lowercased()
-        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
+        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) {
+            text.removeFirst(prefix.count)
+        }
         var host = String(text.split(whereSeparator: { "/?#:".contains($0) }).first ?? "")
-        while let last = host.last, ".,;:!?)]}'\"".contains(last) { host.removeLast() }
-        if host.hasPrefix("www.") { host.removeFirst(4) }
+        while let last = host.last, ".,;:!?)]}'\"".contains(last) {
+            host.removeLast()
+        }
+        if host.hasPrefix("www.") {
+            host.removeFirst(4)
+        }
         return host.isEmpty ? nil : host
     }
 

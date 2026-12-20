@@ -18,7 +18,9 @@ final class TabKeysPinsTests: XCTestCase {
         let oldPrefs = (prefs.tabKeyPins, prefs.sidebar, prefs.listsPins, prefs.showsTabShortcuts)
         let keys = [TabKeyPins.key, "sidebar", "pins.list", "tabs.shortcuts"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+        for tab in browser.tabs where tab.pin != nil {
+            browser.unpin(tab)
+        }
         defer {
             Pins.set(browser.spaceID, pinsBefore, from: browser)
             browser.closeAll()
@@ -26,7 +28,9 @@ final class TabKeysPinsTests: XCTestCase {
             prefs.sidebar = oldPrefs.1
             prefs.listsPins = oldPrefs.2
             prefs.showsTabShortcuts = oldPrefs.3
-            for (key, value) in saved { Store.settings.set(value, forKey: key) }
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
         }
         prefs.sidebar = true
         prefs.listsPins = true
@@ -36,7 +40,9 @@ final class TabKeysPinsTests: XCTestCase {
             tab.pin = "P\(n)"
             tab.home = URL(string: "https://pin\(n).example")
             tab.listed = n != 0
-            if n == 2 { tab.pinFolder = UUID() }
+            if n == 2 {
+                tab.pinFolder = UUID()
+            }
             return tab
         }
         let loose = (0..<3).map { n -> Tab in
@@ -44,9 +50,13 @@ final class TabKeysPinsTests: XCTestCase {
             tab.setAddressOptimistically(URL(string: "https://tab\(n).example")!)
             return tab
         }
-        for tab in pins + loose { browser.insert(tab, at: browser.tabs.count) }
+        for tab in pins + loose {
+            browser.insert(tab, at: browser.tabs.count)
+        }
         let mine = Set((pins + loose).map(\.id))
-        for tab in browser.tabs where !mine.contains(tab.id) { browser.close(tab) }
+        for tab in browser.tabs where !mine.contains(tab.id) {
+            browser.close(tab)
+        }
         XCTAssertEqual(browser.tabs.map(\.id), (pins + loose).map(\.id), "only this test's tabs")
 
         prefs.tabKeyPins = .all
@@ -104,7 +114,11 @@ final class TabKeysPinsTests: XCTestCase {
         let store = Store.settings
         let keys = [TabKeyPins.key, TabKeyPins.legacyKey]
         let saved = keys.map { ($0, store.object(forKey: $0)) }
-        defer { for (key, value) in saved { store.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                store.set(value, forKey: key)
+            }
+        }
         keys.forEach(store.removeObject(forKey:))
 
         XCTAssertEqual(Preferences().tabKeyPins, .all)

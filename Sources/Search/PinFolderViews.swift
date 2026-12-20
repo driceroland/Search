@@ -35,29 +35,55 @@ struct PinFolderHeading: View {
     }
 
     /// The width a tab row gives its site's icon (SideRow's Mark).
-    private var mark: CGFloat { prefs.roomyTabs ? 17 : 15 }
+    private var mark: CGFloat {
+        prefs.roomyTabs ? 17 : 15
+    }
 
-    private var editing: Bool { interactive && browser.editingPinFolder == folder.id }
+    private var editing: Bool {
+        interactive && browser.editingPinFolder == folder.id
+    }
 
     var body: some View {
         Group {
-            if compact { short } else { long }
+            if compact {
+                short
+            } else {
+                long
+            }
         }
         .background(
             RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous)
                 .fill(target ? greys.wash : (hovering ? greys.hover : (compact ? greys.tile : .clear)))
         )
         .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : (prefs.usesArcSidebar ? 10 : 9), style: .continuous))
-        .onTapGesture { if interactive && !editing { browser.togglePinFolder(folder.id) } }
+        .onTapGesture {
+            if interactive && !editing {
+                browser.togglePinFolder(folder.id)
+            }
+        }
         .onHover { on in
             hovering = interactive && on
             // A look inside, folded, when it is asked for (FolderPeek.swift).
-            if measured { FolderPeek.hover(on, folder: folder.id, view: spot.view, in: browser) }
+            if measured {
+                FolderPeek.hover(on, folder: folder.id, view: spot.view, in: browser)
+            }
         }
         // Only while it can open: off, the heading is what it always was.
-        .background { if measured { FolderPeek.Holder(spot: spot) } }
-        .onDisappear { if measured { FolderPeek.gone(folder.id, from: browser) } }
-        .contextMenu { if interactive { menu } }
+        .background {
+            if measured {
+                FolderPeek.Holder(spot: spot)
+            }
+        }
+        .onDisappear {
+            if measured {
+                FolderPeek.gone(folder.id, from: browser)
+            }
+        }
+        .contextMenu {
+            if interactive {
+                menu
+            }
+        }
         .popover(
             isPresented: $choosingColor,
             hangingFrom: prefs.sidePosition == .right ? .leading : .trailing
@@ -89,7 +115,11 @@ struct PinFolderHeading: View {
                 .collapsed ? "\(folder.name) — folded" : (tip.isEmpty ? folder.name : "\(folder.name) — \(tip)")
         )
         .popover(
-            isPresented: Binding(get: { editing }, set: { if !$0 { browser.editingPinFolder = nil } }),
+            isPresented: Binding(get: { editing }, set: {
+                if !$0 {
+                    browser.editingPinFolder = nil
+                }
+            }),
             hangingFrom: browser.prefs.sidePosition == .right ? .leading : .trailing
         ) {
             field
@@ -169,29 +199,43 @@ struct PinFolderHeading: View {
 
     /// Peek into folded folders on, for a heading that is pressed: where it
     /// is, for its list (FolderPeek.swift).
-    private var measured: Bool { interactive && prefs.pinFolderPeek }
+    private var measured: Bool {
+        interactive && prefs.pinFolderPeek
+    }
 
     /// Its list can open, folded with pages of its own: the list names it.
-    private var peeks: Bool { measured && !browser.folderPeek(folder.id).isEmpty }
+    private var peeks: Bool {
+        measured && !browser.folderPeek(folder.id).isEmpty
+    }
 
     /// A live folder's mark is the feed's, open or folded alike.
     private var glyph: String {
-        if folder.isLive { return "dot.radiowaves.up.forward" }
+        if folder.isLive {
+            return "dot.radiowaves.up.forward"
+        }
         return folder.collapsed ? "folder" : "folder.fill"
     }
 
     /// Soft grey by default; full ink with Settings › Appearance › Tabs ›
     /// High contrast text, as a tab's title is.
     private func titleColour(hovering: Bool) -> Color {
-        if prefs.highContrastText { return Palette.ink }
-        if prefs.usesArcSidebar { return hovering ? Palette.ink.opacity(0.92) : Palette.ink.opacity(0.76) }
+        if prefs.highContrastText {
+            return Palette.ink
+        }
+        if prefs.usesArcSidebar {
+            return hovering ? Palette.ink.opacity(0.92) : Palette.ink.opacity(0.76)
+        }
         return hovering ? Palette.ink.opacity(0.7) : Palette.muted
     }
 
     /// A live folder's feed, or that its last fetch failed: nothing louder.
     private var tip: String {
-        guard let feed = folder.feed else { return "" }
-        if LiveFolders.failed.contains(folder.id) { return "Couldn’t refresh" }
+        guard let feed = folder.feed else {
+            return ""
+        }
+        if LiveFolders.failed.contains(folder.id) {
+            return "Couldn’t refresh"
+        }
         return feed.host() ?? feed.absoluteString
     }
 
@@ -227,7 +271,9 @@ struct PinFolderHeading: View {
             Button("Top of Pinned Rows") { browser.movePinFolder(folder.id, into: nil) }
                 .disabled(folder.parent == nil)
             let others = PinFolderMenu.entries(folders).filter { $0.folder.id != folder.id }
-            if !others.isEmpty { Divider() }
+            if !others.isEmpty {
+                Divider()
+            }
             ForEach(others, id: \.folder.id) { entry in
                 Button(entry.title) { browser.movePinFolder(folder.id, into: entry.folder.id) }
                     .disabled(folder.parent == entry.folder.id || !PinTree.canMove(
@@ -246,7 +292,9 @@ struct PinFolderHeading: View {
                         Label(space.name, systemImage: space.symbol)
                     }
                 }
-                if browser.spaces.count > 1 { Divider() }
+                if browser.spaces.count > 1 {
+                    Divider()
+                }
                 Button("New Space…") {
                     browser.askForSpace { space in
                         browser.move(pinFolder: folder.id, toSpace: space.id) {
@@ -268,7 +316,9 @@ struct PinFolderHeading: View {
 extension PinFolder {
     /// An index from a newer palette stays in the file but draws as None.
     var paletteIndex: Int? {
-        guard let color, color > 0, Spaces.colours.indices.contains(color) else { return nil }
+        guard let color, color > 0, Spaces.colours.indices.contains(color) else {
+            return nil
+        }
         return color
     }
 }
@@ -307,15 +357,20 @@ struct PinFolderBand: Equatable {
         var pieces: [UUID: Self] = [:]
         var previous: UUID?
         for line in lines {
-            while let top = stack.last, top.depth >= line.depth { stack.removeLast() }
+            while let top = stack.last, top.depth >= line.depth {
+                stack.removeLast()
+            }
             if case .folder(let folder, let depth) = line, let color = folder.paletteIndex {
                 stack.append((depth, folder.id, color))
             }
-            guard let top = stack.last else { previous = nil
+            guard let top = stack.last else {
+                previous = nil
                 continue
             }
             let joins = previous.flatMap { pieces[$0]?.folder } == top.folder
-            if joins, let previous { pieces[previous]?.last = false }
+            if joins, let previous {
+                pieces[previous]?.last = false
+            }
             pieces[line.id] = Self(folder: top.folder, color: top.color, first: !joins)
             previous = line.id
         }
@@ -381,7 +436,11 @@ struct FeedItemRow: View {
         .foregroundStyle(prefs.highContrastText || hovering ? Palette.ink : Palette.ink.opacity(0.75))
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovering ? greys.hover : .clear))
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .onTapGesture { if interactive { browser.openFeedItem(item) } }
+        .onTapGesture {
+            if interactive {
+                browser.openFeedItem(item)
+            }
+        }
         .onHover { hovering = interactive && $0 }
         .help(compact ? item.title : item.link.absoluteString)
         .accessibilityElement(children: .ignore)
@@ -405,7 +464,9 @@ enum PinFolderMenu {
             return folder
         }
         return PinTree.lines(pins: [], folders: open).compactMap { line in
-            guard case .folder(let folder, let depth) = line else { return nil }
+            guard case .folder(let folder, let depth) = line else {
+                return nil
+            }
             return Entry(folder: folder, title: String(repeating: "    ", count: depth) + folder.name)
         }
     }

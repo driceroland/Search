@@ -33,7 +33,9 @@ struct EmulatedDevice: Identifiable, Hashable {
     let scale: Double
     let userAgent: String
 
-    var id: String { title }
+    var id: String {
+        title
+    }
 
     static let iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
     static let iPad = "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
@@ -52,32 +54,47 @@ struct EmulatedDevice: Identifiable, Hashable {
         .init(title: "iPad Air", width: 820, height: 1180, scale: 2, userAgent: iPad),
     ]
 
-    static func named(_ title: String) -> EmulatedDevice? { all.first { $0.title == title } }
+    static func named(_ title: String) -> EmulatedDevice? {
+        all.first { $0.title == title }
+    }
 }
 
 enum ColorSchemeEmulation: String, CaseIterable, Identifiable {
     case none, light, dark
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     var title: String {
         switch self {
-        case .none: "No emulation"
-        case .light: "prefers-color-scheme: light"
-        case .dark: "prefers-color-scheme: dark"
+        case .none:
+            "No emulation"
+        case .light:
+            "prefers-color-scheme: light"
+        case .dark:
+            "prefers-color-scheme: dark"
         }
     }
 }
 
 enum VisionDeficiency: String, CaseIterable, Identifiable {
     case none, blurred, protanopia, deuteranopia, tritanopia, achromatopsia
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     var title: String {
         switch self {
-        case .none: "No emulation"
-        case .blurred: "Blurred vision"
-        case .protanopia: "Protanopia (no red)"
-        case .deuteranopia: "Deuteranopia (no green)"
-        case .tritanopia: "Tritanopia (no blue)"
-        case .achromatopsia: "Achromatopsia (no colour)"
+        case .none:
+            "No emulation"
+        case .blurred:
+            "Blurred vision"
+        case .protanopia:
+            "Protanopia (no red)"
+        case .deuteranopia:
+            "Deuteranopia (no green)"
+        case .tritanopia:
+            "Tritanopia (no blue)"
+        case .achromatopsia:
+            "Achromatopsia (no colour)"
         }
     }
 
@@ -85,19 +102,27 @@ enum VisionDeficiency: String, CaseIterable, Identifiable {
     /// Machado, Oliveira and Fernandes's (2009) at full severity.
     var filter: String? {
         switch self {
-        case .none: nil
-        case .blurred: "blur(2px)"
-        case .achromatopsia: "grayscale(1)"
-        case .protanopia, .deuteranopia, .tritanopia: "url(#search-developer-vision)"
+        case .none:
+            nil
+        case .blurred:
+            "blur(2px)"
+        case .achromatopsia:
+            "grayscale(1)"
+        case .protanopia, .deuteranopia, .tritanopia:
+            "url(#search-developer-vision)"
         }
     }
 
     var matrix: String? {
         switch self {
-        case .protanopia: "0.152286 1.052583 -0.204868 0 0 0.114503 0.786281 0.099216 0 0 -0.003882 -0.048116 1.051998 0 0 0 0 0 1 0"
-        case .deuteranopia: "0.367322 0.860646 -0.227968 0 0 0.280085 0.672501 0.047413 0 0 -0.011820 0.042940 0.968881 0 0 0 0 0 1 0"
-        case .tritanopia: "1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.303900 0 0 0 0 0 1 0"
-        default: nil
+        case .protanopia:
+            "0.152286 1.052583 -0.204868 0 0 0.114503 0.786281 0.099216 0 0 -0.003882 -0.048116 1.051998 0 0 0 0 0 1 0"
+        case .deuteranopia:
+            "0.367322 0.860646 -0.227968 0 0 0.280085 0.672501 0.047413 0 0 -0.011820 0.042940 0.968881 0 0 0 0 0 1 0"
+        case .tritanopia:
+            "1.255528 -0.076749 -0.178779 0 0 -0.078411 0.930809 0.147602 0 0 0.004733 0.691367 0.303900 0 0 0 0 0 1 0"
+        default:
+            nil
         }
     }
 }
@@ -108,7 +133,9 @@ struct SensorLocation: Hashable, Identifiable {
     let latitude: Double
     let longitude: Double
     var accuracy: Double = 150
-    var id: String { title }
+    var id: String {
+        title
+    }
 
     static let presets: [SensorLocation] = [
         .init(title: "Berlin", latitude: 52.520007, longitude: 13.404954),
@@ -127,7 +154,9 @@ struct SensorOrientation: Hashable, Identifiable {
     let alpha: Double
     let beta: Double
     let gamma: Double
-    var id: String { title }
+    var id: String {
+        title
+    }
 
     static let presets: [SensorOrientation] = [
         .init(title: "Portrait", alpha: 0, beta: 90, gamma: 0),
@@ -147,56 +176,154 @@ final class DeviceEmulation: ObservableObject {
 
     weak var session: DevToolsSession?
 
-    @Published var on = false { didSet { if on != oldValue { changed(reload: true) } } }
+    @Published var on = false {
+        didSet {
+            if on != oldValue {
+                changed(reload: true)
+            }
+        }
+    }
     /// A device's title, or nil for a size of your own.
-    @Published var device: String? { didSet { if device != oldValue { save()
-        changed(reload: true)
-    } } }
-    @Published var width = 390 { didSet { if width != oldValue { save()
-        session?.invalidate()
-    } } }
-    @Published var height = 844 { didSet { if height != oldValue { save()
-        session?.invalidate()
-    } } }
-    @Published var landscape = false { didSet { if landscape != oldValue { session?.invalidate() } } }
-    @Published var colorScheme = ColorSchemeEmulation.none { didSet { if colorScheme != oldValue { changed() } } }
-    @Published var reducedMotion = false { didSet { if reducedMotion != oldValue { changed() } } }
-    @Published var autoDark = false { didSet { if autoDark != oldValue { changed() } } }
-    @Published var noLocalFonts = false { didSet { if noLocalFonts != oldValue { changed() } } }
-    @Published var vision = VisionDeficiency.none { didSet { if vision != oldValue { changed() } } }
-    @Published var location: SensorLocation? { didSet { if location != oldValue { sensorsChanged() } } }
+    @Published var device: String? {
+        didSet {
+            if device != oldValue {
+                save()
+                changed(reload: true)
+            }
+        }
+    }
+    @Published var width = 390 {
+        didSet {
+            if width != oldValue {
+                save()
+                session?.invalidate()
+            }
+        }
+    }
+    @Published var height = 844 {
+        didSet {
+            if height != oldValue {
+                save()
+                session?.invalidate()
+            }
+        }
+    }
+    @Published var landscape = false {
+        didSet {
+            if landscape != oldValue {
+                session?.invalidate()
+            }
+        }
+    }
+    @Published var colorScheme = ColorSchemeEmulation.none {
+        didSet {
+            if colorScheme != oldValue {
+                changed()
+            }
+        }
+    }
+    @Published var reducedMotion = false {
+        didSet {
+            if reducedMotion != oldValue {
+                changed()
+            }
+        }
+    }
+    @Published var autoDark = false {
+        didSet {
+            if autoDark != oldValue {
+                changed()
+            }
+        }
+    }
+    @Published var noLocalFonts = false {
+        didSet {
+            if noLocalFonts != oldValue {
+                changed()
+            }
+        }
+    }
+    @Published var vision = VisionDeficiency.none {
+        didSet {
+            if vision != oldValue {
+                changed()
+            }
+        }
+    }
+    @Published var location: SensorLocation? {
+        didSet {
+            if location != oldValue {
+                sensorsChanged()
+            }
+        }
+    }
     /// The page is told its position can't be found.
-    @Published var locationUnavailable = false { didSet { if locationUnavailable != oldValue { sensorsChanged() } } }
-    @Published var orientation: SensorOrientation? { didSet { if orientation != oldValue { sensorsChanged() } } }
+    @Published var locationUnavailable = false {
+        didSet {
+            if locationUnavailable != oldValue {
+                sensorsChanged()
+            }
+        }
+    }
+    @Published var orientation: SensorOrientation? {
+        didSet {
+            if orientation != oldValue {
+                sensorsChanged()
+            }
+        }
+    }
 
     static let key = "device"
 
     /// From automation (Plugin.swift): only the keys given change.
     func set(_ values: [String: Any]) {
-        if let on = values["on"] as? Bool { self.on = on }
-        if
-            values.keys
-                .contains("device") { device = (values["device"] as? String).flatMap { EmulatedDevice.named($0)?.title } }
-        if let w = values["width"] as? Int { width = Self.clamp(w) }
-        if let h = values["height"] as? Int { height = Self.clamp(h) }
-        if let turned = values["landscape"] as? Bool { landscape = turned }
-        if let scheme = (values["colorScheme"] as? String).flatMap(ColorSchemeEmulation.init) { colorScheme = scheme }
-        if let motion = values["reducedMotion"] as? Bool { reducedMotion = motion }
-        if let dark = values["autoDark"] as? Bool { autoDark = dark }
-        if let disabled = values["noLocalFonts"] as? Bool { noLocalFonts = disabled }
-        if let seen = (values["vision"] as? String).flatMap(VisionDeficiency.init) { vision = seen }
+        if let on = values["on"] as? Bool {
+            self.on = on
+        }
+        if values.keys
+            .contains("device") {
+            device = (values["device"] as? String).flatMap { EmulatedDevice.named($0)?.title }
+        }
+        if let w = values["width"] as? Int {
+            width = Self.clamp(w)
+        }
+        if let h = values["height"] as? Int {
+            height = Self.clamp(h)
+        }
+        if let turned = values["landscape"] as? Bool {
+            landscape = turned
+        }
+        if let scheme = (values["colorScheme"] as? String).flatMap(ColorSchemeEmulation.init) {
+            colorScheme = scheme
+        }
+        if let motion = values["reducedMotion"] as? Bool {
+            reducedMotion = motion
+        }
+        if let dark = values["autoDark"] as? Bool {
+            autoDark = dark
+        }
+        if let disabled = values["noLocalFonts"] as? Bool {
+            noLocalFonts = disabled
+        }
+        if let seen = (values["vision"] as? String).flatMap(VisionDeficiency.init) {
+            vision = seen
+        }
         if values.keys.contains("location") {
             location = (values["location"] as? String)
                 .flatMap { name in SensorLocation.presets.first { $0.title == name } }
         }
-        if let unavailable = values["locationUnavailable"] as? Bool { locationUnavailable = unavailable }
+        if let unavailable = values["locationUnavailable"] as? Bool {
+            locationUnavailable = unavailable
+        }
         if values.keys.contains("orientation") {
             orientation = (values["orientation"] as? String)
                 .flatMap { name in SensorOrientation.presets.first { $0.title == name } }
         }
     }
 
-    var emulated: EmulatedDevice? { device.flatMap(EmulatedDevice.named) }
+    var emulated: EmulatedDevice? {
+        device.flatMap(EmulatedDevice.named)
+    }
 
     /// The page's viewport, in CSS pixels.
     var size: CGSize {
@@ -205,25 +332,39 @@ final class DeviceEmulation: ObservableObject {
         return landscape ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
     }
 
-    var userAgent: String? { on ? emulated?.userAgent : nil }
+    var userAgent: String? {
+        on ? emulated?.userAgent : nil
+    }
 
-    var sensing: Bool { on && (location != nil || locationUnavailable || orientation != nil) }
+    var sensing: Bool {
+        on && (location != nil || locationUnavailable || orientation != nil)
+    }
 
     /// The last choice of device, from a normal tab's toolbar.
     func restore() {
-        guard let kept = session?.setting(Self.key) as? [String: Any] else { return }
+        guard let kept = session?.setting(Self.key) as? [String: Any] else {
+            return
+        }
         device = (kept["device"] as? String).flatMap { EmulatedDevice.named($0)?.title }
-        if let w = kept["width"] as? Int { width = Self.clamp(w) }
-        if let h = kept["height"] as? Int { height = Self.clamp(h) }
+        if let w = kept["width"] as? Int {
+            width = Self.clamp(w)
+        }
+        if let h = kept["height"] as? Int {
+            height = Self.clamp(h)
+        }
     }
 
     private func save() {
         var kept: [String: Any] = ["width": width, "height": height]
-        if let device { kept["device"] = device }
+        if let device {
+            kept["device"] = device
+        }
         session?.keep(kept, Self.key)
     }
 
-    static func clamp(_ value: Int) -> Int { min(4096, max(50, value)) }
+    static func clamp(_ value: Int) -> Int {
+        min(4096, max(50, value))
+    }
 
     /// What the page view gets: its user agent and appearance, now; the
     /// scripts for its next document, and the same done to this one.
@@ -234,23 +375,34 @@ final class DeviceEmulation: ObservableObject {
     private var applied = false
 
     private func changed(reload: Bool = false) {
-        guard let session, let web = session.web, on || applied else { return }
+        guard let session, let web = session.web, on || applied else {
+            return
+        }
         applied = on
         let scheme = on ? (autoDark ? ColorSchemeEmulation.dark : colorScheme) : .none
         switch scheme {
-        case .dark: web.appearance = NSAppearance(named: .darkAqua)
-        case .light: web.appearance = NSAppearance(named: .aqua)
-        case .none: web.appearance = nil
+        case .dark:
+            web.appearance = NSAppearance(named: .darkAqua)
+        case .light:
+            web.appearance = NSAppearance(named: .aqua)
+        case .none:
+            web.appearance = nil
         }
         session.rearm()
-        Task { await live(session) }
+        Task {
+            await live(session)
+        }
         let agent = userAgent
         if agent != agentSet {
             agentSet = agent
             web.customUserAgent = agent
-            if reload, web.url != nil { web.reload() }
+            if reload, web.url != nil {
+                web.reload()
+            }
         }
-        if !on, sensorsSet { sensorsChanged() }
+        if !on, sensorsSet {
+            sensorsChanged()
+        }
         session.objectWillChange.send()
         session.invalidate()
     }
@@ -259,7 +411,9 @@ final class DeviceEmulation: ObservableObject {
     /// documents; cleared, the page is loaded again without it, since what
     /// the page's own world was given can't be taken back from it.
     private func sensorsChanged() {
-        guard let session, let web = session.web else { return }
+        guard let session, let web = session.web else {
+            return
+        }
         let was = sensorsSet
         sensorsSet = sensing
         session.rearm()
@@ -294,7 +448,9 @@ final class DeviceEmulation: ObservableObject {
     }
 
     func scripts() -> [WKUserScript] {
-        guard on, let session else { return [] }
+        guard on, let session else {
+            return []
+        }
         var out: [WKUserScript] = []
         if reducedMotion || autoDark || noLocalFonts || vision != .none {
             let values = Self.json(renderingValues)
@@ -323,35 +479,48 @@ final class DeviceEmulation: ObservableObject {
 
     /// `reloading`: false when the page view is going anyway.
     func end(reloading allowed: Bool = true) {
-        guard on || applied || agentSet != nil || sensorsSet else { return }
+        guard on || applied || agentSet != nil || sensorsSet else {
+            return
+        }
         let reloading = allowed && (agentSet != nil || sensorsSet)
         applied = false
         if let web = session?.web {
             web.appearance = nil
             web.customUserAgent = nil
-            if let session { Task { await live(session) } }
-            if reloading, web.url != nil { web.reload() }
+            if let session {
+                Task {
+                    await live(session)
+                }
+            }
+            if reloading, web.url != nil {
+                web.reload()
+            }
         }
         agentSet = nil
         sensorsSet = false
     }
 
     static func json(_ value: Any) -> String {
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
-            let text = String(data: data, encoding: .utf8) else { return "null" }
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+              let text = String(data: data, encoding: .utf8) else {
+            return "null"
+        }
         return text
     }
 
     /// The page-world script, with nothing in it but the values set here.
     func sensorScript() -> String? {
-        guard sensing else { return nil }
+        guard sensing else {
+            return nil
+        }
         var position: Any = NSNull()
         if let location {
             position = ["latitude": location.latitude, "longitude": location.longitude, "accuracy": location.accuracy]
         }
         var turn: Any = NSNull()
-        if let orientation { turn = ["alpha": orientation.alpha, "beta": orientation.beta, "gamma": orientation.gamma] }
+        if let orientation {
+            turn = ["alpha": orientation.alpha, "beta": orientation.beta, "gamma": orientation.gamma]
+        }
         let values = Self.json(["position": position, "unavailable": locationUnavailable, "orientation": turn])
         return "(function(v) {\(Self.sensorsBody)\n})(\(values));"
     }
@@ -669,7 +838,8 @@ struct DeviceBar: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
 
-            IconButton(icon: "xmark", help: "Close the device toolbar") { device.on = false
+            IconButton(icon: "xmark", help: "Close the device toolbar") {
+                device.on = false
                 device.session.map(closeIfIdle)
             }
         }
@@ -681,7 +851,9 @@ struct DeviceBar: View {
     }
 
     private func closeIfIdle(_ session: DevToolsSession) {
-        if session.idle, let web = session.web { session.plugin?.toolsIdle(webView: web) }
+        if session.idle, let web = session.web {
+            session.plugin?.toolsIdle(webView: web)
+        }
     }
 }
 
@@ -700,7 +872,9 @@ private struct SizeField: View {
             .onAppear { text = String(value) }
             .onChange(of: value) { _, now in text = String(now) }
             .onSubmit {
-                if let number = Int(text) { value = DeviceEmulation.clamp(number) }
+                if let number = Int(text) {
+                    value = DeviceEmulation.clamp(number)
+                }
                 text = String(value)
             }
     }

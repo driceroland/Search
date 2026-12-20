@@ -93,12 +93,16 @@ struct Greys {
     /// step above it, short of `pinLive`. The plain `hover` is no darker
     /// than `tile` on the white (0.035 against 0.035), so a pin under the
     /// pointer didn't change at all.
-    var tileHover: Color { wash }
+    var tileHover: Color {
+        wash
+    }
     /// A line between things (a Split View tab's halves, its edge): black
     /// or white thinly, as Palette.hairline lands on the plain ground, so on
     /// Liquid Glass or a space's colour it stays a faint line rather than
     /// the opaque near-white stroke it was there (#2463).
-    var hairline: Color { bold ? Self.boldHairline : Self.plainHairline }
+    var hairline: Color {
+        bold ? Self.boldHairline : Self.plainHairline
+    }
     private static let plainHairline = shade(0.09, 0.10)
     private static let boldHairline = shade(0.14, 0.24)
 
@@ -201,7 +205,9 @@ final class IncreasedContrast: ObservableObject {
 
     func refresh() {
         let now = Self.system
-        if now != on { on = now }
+        if now != on {
+            on = now
+        }
     }
 }
 
@@ -229,13 +235,18 @@ struct LiveContrastEdge: View {
 enum Look: String, CaseIterable, Identifiable {
     case light, dark, system
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .light: return "Light"
-        case .dark: return "Dark"
-        case .system: return "System"
+        case .light:
+            return "Light"
+        case .dark:
+            return "Dark"
+        case .system:
+            return "System"
         }
     }
 
@@ -243,9 +254,12 @@ enum Look: String, CaseIterable, Identifiable {
     /// follows the Mac, and changes with it.
     var appearance: NSAppearance? {
         switch self {
-        case .light: return NSAppearance(named: .aqua)
-        case .dark: return NSAppearance(named: .darkAqua)
-        case .system: return nil
+        case .light:
+            return NSAppearance(named: .aqua)
+        case .dark:
+            return NSAppearance(named: .darkAqua)
+        case .system:
+            return nil
         }
     }
 
@@ -260,7 +274,9 @@ enum Look: String, CaseIterable, Identifiable {
     func apply() {
         let wanted = appearance
         DispatchQueue.main.async {
-            guard NSApp.appearance !== wanted, NSApp.appearance?.name != wanted?.name else { return }
+            guard NSApp.appearance !== wanted, NSApp.appearance?.name != wanted?.name else {
+                return
+            }
             NSApp.appearance = wanted
         }
     }
@@ -366,7 +382,9 @@ enum Metrics {
     static let tabMinWidth: CGFloat = 36
     /// A tab down to its mark, this wide or wider, keeps its cross at its
     /// right, apart from the mark in its middle (#2493).
-    static func tabCrossBeside(span: CGFloat) -> Bool { span >= 60 }
+    static func tabCrossBeside(span: CGFloat) -> Bool {
+        span >= 60
+    }
     static let tabGap: CGFloat = 2
     /// A pinned tab is a square the height of the row, holding one letter.
     static let pinWidth: CGFloat = 30
@@ -409,13 +427,17 @@ enum OwnPageMetrics {
     static func listWidth(card: CGFloat, in total: CGFloat) -> CGFloat {
         let target = min(listTabCap, card + listTabLift)
         let room = max(0, total - edgeMargin * 2)
-        guard room > 0 else { return card }
+        guard room > 0 else {
+            return card
+        }
         return min(target, room)
     }
 
     static func settingsWidth(in pane: CGFloat) -> CGFloat {
         let room = max(0, pane - edgeMargin * 2)
-        guard room > 0 else { return settingsColumn }
+        guard room > 0 else {
+            return settingsColumn
+        }
         return min(settingsTabCap, max(settingsColumn, min(room, settingsTabCap)))
     }
 }
@@ -461,7 +483,9 @@ struct EdgeGrip: View {
 /// `ContentView.body`; the column by Fold). It lets clicks through, so the
 /// surface's own fields, links and edge keep their cursors.
 struct CursorGround: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { CursorGroundView() }
+    func makeNSView(context: Context) -> NSView {
+        CursorGroundView()
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
@@ -469,7 +493,9 @@ final class CursorGroundView: NSView {
     private var lastCursorBounds: NSRect = .zero
     private var cursorResetTicket = 0
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .arrow)
@@ -506,13 +532,17 @@ final class CursorGroundView: NSView {
 
     override func layout() {
         super.layout()
-        guard bounds != lastCursorBounds else { return }
+        guard bounds != lastCursorBounds else {
+            return
+        }
         lastCursorBounds = bounds
         if window?.inLiveResize == true {
             cursorResetTicket += 1
             let ticket = cursorResetTicket
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-                guard let self, ticket == self.cursorResetTicket, let window = self.window else { return }
+                guard let self, ticket == self.cursorResetTicket, let window = self.window else {
+                    return
+                }
                 window.invalidateCursorRects(for: self)
             }
         } else {
@@ -559,11 +589,15 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         /// Whether the pointer is on the edge, from where it really is
         /// (`pointer`, in the window's own space, is for tests).
         func resync(pointer: NSPoint? = nil) {
-            guard let window else { return set(false) }
+            guard let window else {
+                return set(false)
+            }
             let spot = convert(pointer ?? window.mouseLocationOutsideOfEventStream, from: nil)
             let on = bounds.contains(spot)
             set(on)
-            if !on { letCursorGo() }
+            if !on {
+                letCursorGo()
+            }
         }
 
         /// Whether a mouse button is down (a hook for tests).
@@ -577,11 +611,15 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         /// button is down, as the pull holds the cursor itself; and only
         /// over our own cursor, so a page's cursor is left alone.
         func letCursorGo() {
-            guard !Self.buttonsDown(), NSCursor.current == NSCursor.resizeLeftRight else { return }
+            guard !Self.buttonsDown(), NSCursor.current == NSCursor.resizeLeftRight else {
+                return
+            }
             NSCursor.arrow.set()
         }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         override func resetCursorRects() {
             addCursorRect(bounds, cursor: .resizeLeftRight)
@@ -599,8 +637,12 @@ struct ResizeEdgeCursor: NSViewRepresentable {
             window?.invalidateCursorRects(for: self)
         }
 
-        override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
-        override func mouseMoved(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
+        override func mouseMoved(with event: NSEvent) {
+            NSCursor.resizeLeftRight.set()
+        }
 
         override func mouseEntered(with event: NSEvent) {
             NSCursor.resizeLeftRight.set()
@@ -622,7 +664,9 @@ struct ResizeEdgeCursor: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if inside { resync() }
+            if inside {
+                resync()
+            }
         }
 
         override func viewDidHide() {
@@ -632,7 +676,9 @@ struct ResizeEdgeCursor: NSViewRepresentable {
         }
 
         private func set(_ on: Bool) {
-            guard on != inside else { return }
+            guard on != inside else {
+                return
+            }
             inside = on
             watch?.invalidate()
             watch = nil
@@ -705,7 +751,9 @@ enum Motion {
     /// Read at the moment something moves, so it follows the switch at once.
     /// Unless it is turned off in Settings › General (Preferences.lightMotion).
     static var light: Bool {
-        guard lightOn else { return false }
+        guard lightOn else {
+            return false
+        }
         return lowPowerMode || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious
             .rawValue
     }
@@ -775,13 +823,19 @@ enum Motion {
     /// is still over the page: the spring's response (Motion.fold) runs a
     /// little past it.
     static var columnAway: TimeInterval {
-        if reduced { return 0 }
-        if fadesColumn { return fade }
+        if reduced {
+            return 0
+        }
+        if fadesColumn {
+            return fade
+        }
         return slide(out: false) ?? 0.2
     }
 
     static func folding(out: Bool) -> Animation? {
-        if reduced { return nil }
+        if reduced {
+            return nil
+        }
         if let slide = slide(out: out) {
             return out ? .easeOut(duration: slide) : .easeIn(duration: slide)
         }
@@ -794,7 +848,9 @@ enum Motion {
     /// Arc's does, rather than on the short springs above. Nil when off.
     /// Read at the moment it moves, as `light` is.
     static func slide(out: Bool) -> TimeInterval? {
-        guard Store.settings.bool(forKey: slidesKey) else { return nil }
+        guard Store.settings.bool(forKey: slidesKey) else {
+            return nil
+        }
         return out ? 0.26 : 0.22
     }
 
@@ -837,20 +893,26 @@ struct Logomark: Shape {
         let scale = min(rect.width / Logomark.canvas.width, rect.height / Logomark.canvas.height)
         let ox = rect.midX - Logomark.canvas.width * scale / 2
         let oy = rect.midY - Logomark.canvas.height * scale / 2
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * scale, y: oy + y * scale) }
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: ox + x * scale, y: oy + y * scale)
+        }
         var path = Path()
         var last = CGPoint.zero
         var start = CGPoint.zero
         for (c, n) in Logomark.commands {
             switch c {
-            case "M": last = CGPoint(x: n[0], y: n[1])
+            case "M":
+                last = CGPoint(x: n[0], y: n[1])
                 start = last
                 path.move(to: pt(n[0], n[1]))
-            case "L": last = CGPoint(x: n[0], y: n[1])
+            case "L":
+                last = CGPoint(x: n[0], y: n[1])
                 path.addLine(to: pt(n[0], n[1]))
-            case "H": last.x = n[0]
+            case "H":
+                last.x = n[0]
                 path.addLine(to: pt(last.x, last.y))
-            case "V": last.y = n[0]
+            case "V":
+                last.y = n[0]
                 path.addLine(to: pt(last.x, last.y))
             case "C":
                 var k = 0
@@ -863,9 +925,11 @@ struct Logomark: Shape {
                     last = CGPoint(x: n[k + 4], y: n[k + 5])
                     k += 6
                 }
-            case "Z": path.closeSubpath()
+            case "Z":
+                path.closeSubpath()
                 last = start
-            default: break
+            default:
+                break
             }
         }
         return path
@@ -879,13 +943,17 @@ struct Logomark: Shape {
         var numbers: [CGFloat] = []
         var token = ""
         func flush() {
-            if !token.isEmpty, let v = Double(token) { numbers.append(CGFloat(v)) }
+            if !token.isEmpty, let v = Double(token) {
+                numbers.append(CGFloat(v))
+            }
             token = ""
         }
         for ch in data {
             if "MLHVCZ".contains(ch) {
                 flush()
-                if let current { out.append((current, numbers)) }
+                if let current {
+                    out.append((current, numbers))
+                }
                 current = ch
                 numbers = []
             } else if ch == " " || ch == "," {
@@ -898,7 +966,9 @@ struct Logomark: Shape {
             }
         }
         flush()
-        if let current { out.append((current, numbers)) }
+        if let current {
+            out.append((current, numbers))
+        }
         return out
     }()
 }
@@ -913,7 +983,9 @@ struct Shake: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        guard !Motion.reduced else { return ProjectionTransform(.identity) }
+        guard !Motion.reduced else {
+            return ProjectionTransform(.identity)
+        }
         // Three there-and-backs, tapering to nothing, so it settles rather than
         // stopping mid-swing.
         let decay = 1 - travel
@@ -1042,8 +1114,12 @@ private struct CardShape: InsettableShape {
     }
 
     func path(in rect: CGRect) -> Path {
-        guard on else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
-        func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
+        guard on else {
+            return Path(rect.insetBy(dx: -10_000, dy: -10_000))
+        }
+        func pixel(_ x: CGFloat) -> CGFloat {
+            scale > 0 ? (x * scale).rounded() / scale : x
+        }
         let card = CGRect(
             x: pixel(rect.minX + insets.leading),
             y: pixel(rect.minY + insets.top),
@@ -1073,7 +1149,9 @@ struct PixelOffset: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
+        func pixel(_ x: CGFloat) -> CGFloat {
+            scale > 0 ? (x * scale).rounded() / scale : x
+        }
         return ProjectionTransform(CGAffineTransform(translationX: pixel(offset.width), y: pixel(offset.height)))
     }
 }
@@ -1108,7 +1186,9 @@ struct CardClip: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        func pixel(_ x: CGFloat) -> CGFloat { scale > 0 ? (x * scale).rounded() / scale : x }
+        func pixel(_ x: CGFloat) -> CGFloat {
+            scale > 0 ? (x * scale).rounded() / scale : x
+        }
         let across = CGSize(width: pixel(card.leading + card.trailing), height: pixel(card.top + card.bottom))
         return content.background(Rider(
             across: on ? across : nil,
@@ -1126,17 +1206,23 @@ struct CardClip: ViewModifier, Animatable {
         let corner: CGFloat
         let squareTop: Bool
 
-        func makeNSView(context: Context) -> NSView { Unseen() }
+        func makeNSView(context: Context) -> NSView {
+            Unseen()
+        }
 
         func updateNSView(_ view: NSView, context: Context) {
-            guard let unseen = view as? Unseen, let window = view.window else { return }
+            guard let unseen = view as? Unseen, let window = view.window else {
+                return
+            }
             // The window's stage: two pages' (PaneStage), or the one page's.
             if unseen.stage?.window !== window {
                 unseen.stage = Self.find(in: window.contentView)
             }
             let card: (() -> CGSize)? = across.map { across in
                 { [weak unseen] in
-                    guard let unseen else { return .zero }
+                    guard let unseen else {
+                        return .zero
+                    }
                     return CGSize(
                         width: unseen.bounds.width - across.width,
                         height: unseen.bounds.height - across.height
@@ -1144,22 +1230,35 @@ struct CardClip: ViewModifier, Animatable {
                 }
             }
             switch unseen.stage {
-            case let panes as PaneStage: panes.clip(card: card, corner: corner)
-            case let one as StageView: one.clip(card: card, corner: corner, squareTop: squareTop)
-            default: break
+            case let panes as PaneStage:
+                panes.clip(card: card, corner: corner)
+            case let one as StageView:
+                one.clip(card: card, corner: corner, squareTop: squareTop)
+            default:
+                break
             }
         }
 
         private static func find(in view: NSView?) -> NSView? {
-            guard let view else { return nil }
-            if view is PaneStage || view is StageView { return view }
-            for sub in view.subviews { if let found = find(in: sub) { return found } }
+            guard let view else {
+                return nil
+            }
+            if view is PaneStage || view is StageView {
+                return view
+            }
+            for sub in view.subviews {
+                if let found = find(in: sub) {
+                    return found
+                }
+            }
             return nil
         }
 
         private final class Unseen: NSView {
             weak var stage: NSView?
-            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
             override func viewDidMoveToWindow() {
                 super.viewDidMoveToWindow()
                 // The first frame's update may come before the window does.

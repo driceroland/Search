@@ -11,8 +11,9 @@ final class ExtensionRuleRedirectTests: XCTestCase {
     ]
 
     func testEscapedFragmentAndQueryComeBackAsChromeReadsThem() {
-        func target(_ path: String) -> String { ExtensionRedirectPolicy.ruleTarget(URL(string: base + path)!)
-            .absoluteString
+        func target(_ path: String) -> String {
+            ExtensionRedirectPolicy.ruleTarget(URL(string: base + path)!)
+                .absoluteString
         }
         XCTAssertEqual(target("/blocked.html%23instagram.com"), base + "/blocked.html#instagram.com")
         XCTAssertEqual(target("/blocked.html%3Fsite=x%23top"), base + "/blocked.html?site=x#top")
@@ -300,7 +301,9 @@ final class ExtensionMisreadRulesTests: XCTestCase {
     /// and only redirects and blocks.
     func testOwnAudioMatchesSpotifyNamesExactly() {
         let audio: [String: Any] = ["resourceTypes": ["media"], "urlFilter": "||scdn.co/audio/"]
-        func on(_ sites: [String]) -> [String: Any] { audio.merging(["initiatorDomains": sites]) { $1 } }
+        func on(_ sites: [String]) -> [String: Any] {
+            audio.merging(["initiatorDomains": sites]) { $1 }
+        }
         XCTAssertFalse(ExtensionShims.misreadByWebKit(rule("redirect", on(["evil-open.spotify.com"]))))
         XCTAssertFalse(ExtensionShims.misreadByWebKit(rule("redirect", on(["notspotify.com"]))))
         XCTAssertFalse(ExtensionShims.misreadByWebKit(rule("redirect", on(["sub.open.spotify.com"]))))

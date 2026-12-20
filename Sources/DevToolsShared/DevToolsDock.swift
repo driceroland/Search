@@ -20,15 +20,19 @@ struct DevToolsDock: View {
                 Spacer(minLength: 0)
                 IconButton(icon: "xmark", help: "Close") {
                     session.panel = nil
-                    if session.idle { close() }
+                    if session.idle {
+                        close()
+                    }
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             Rectangle().fill(Look.hairline).frame(height: 1)
             switch session.panel {
-            case .recorder: RecorderPanel(recorder: session.recorder)
-            default: LighthousePanel(model: session.lighthouse)
+            case .recorder:
+                RecorderPanel(recorder: session.recorder)
+            default:
+                LighthousePanel(model: session.lighthouse)
             }
         }
         .font(.system(size: 12))
@@ -65,7 +69,11 @@ struct LighthousePanel: View {
                         Toggle(category.title, isOn: Binding(
                             get: { model.categories.contains(category) },
                             set: { on in
-                                if on { model.categories.insert(category) } else { model.categories.remove(category) }
+                                if on {
+                                    model.categories.insert(category)
+                                } else {
+                                    model.categories.remove(category)
+                                }
                             }
                         ))
                         .toggleStyle(.checkbox)
@@ -211,7 +219,9 @@ private struct AuditRow: View {
         DisclosureGroup(isExpanded: $open) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(audit.entry?.description ?? "").foregroundStyle(Look.muted)
-                if let explanation = audit.explanation { Text(explanation).foregroundStyle(Look.muted) }
+                if let explanation = audit.explanation {
+                    Text(explanation).foregroundStyle(Look.muted)
+                }
                 ForEach(Array(audit.items.prefix(20).enumerated()), id: \.offset) { _, item in
                     VStack(alignment: .leading, spacing: 1) {
                         if let node = item.node {
@@ -219,10 +229,13 @@ private struct AuditRow: View {
                             Text(node.snippet).font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(Look.muted).lineLimit(2)
                         }
-                        if
-                            let url = item
-                                .url { Text(url).font(.system(size: 10.5)).lineLimit(1).truncationMode(.middle) }
-                        if let text = item.text { Text(text).font(.system(size: 10.5)).foregroundStyle(Look.muted) }
+                        if let url = item
+                            .url {
+                            Text(url).font(.system(size: 10.5)).lineLimit(1).truncationMode(.middle)
+                        }
+                        if let text = item.text {
+                            Text(text).font(.system(size: 10.5)).foregroundStyle(Look.muted)
+                        }
                     }
                     .textSelection(.enabled)
                 }
@@ -243,7 +256,9 @@ private struct AuditRow: View {
     }
 
     private var dot: Color {
-        guard let score = audit.score else { return Look.faint }
+        guard let score = audit.score else {
+            return Look.faint
+        }
         return color(score)
     }
 }
@@ -331,9 +346,12 @@ struct RecorderPanel: View {
 
     private func highlight(_ index: Int) -> Color {
         switch recorder.state {
-        case .playing(let at) where at == index: Look.wash
-        case .failed(let at, _) where at == index: Look.unsafe.opacity(0.15)
-        default: .clear
+        case .playing(let at) where at == index:
+            Look.wash
+        case .failed(let at, _) where at == index:
+            Look.unsafe.opacity(0.15)
+        default:
+            .clear
         }
     }
 }

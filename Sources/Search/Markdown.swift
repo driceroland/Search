@@ -44,10 +44,14 @@ enum Markdown {
         // The first heading of the top level is the title, if it comes
         // before any section does. It may sit below a skip link or a note to
         // agents; it still names the page.
-        if
-            let first = blocks.firstIndex(where: { if case .heading = $0 { return true } else { return false } }),
-            case .heading(1, let text) = blocks[first]
-        {
+        if let first = blocks.firstIndex(where: {
+               if case .heading = $0 {
+                   return true
+               } else {
+                   return false
+               }
+           }),
+           case .heading(1, let text) = blocks[first] {
             if local == nil {
                 title = plain(text)
                 blocks.remove(at: first)
@@ -68,21 +72,24 @@ enum Markdown {
             // Inline uses these two to hold its place; nobody writes them.
             .replacingOccurrences(of: "\u{E000}", with: "")
             .replacingOccurrences(of: "\u{E001}", with: "")
-        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        if text.hasPrefix("\u{FEFF}") {
+            text.removeFirst()
+        }
         return text.split(separator: "\n", omittingEmptySubsequences: false)
     }
 
     /// YAML at the very top, between two lines of dashes: what the site
     /// publishes about the page. Only its title is of any use here.
     private static func frontMatter(_ lines: inout [Substring]) -> String? {
-        guard
-            lines.first?.trimmingCharacters(in: .whitespaces) == "---",
-            lines.count > 1,
-            lines[1].contains(":"),
-            let end = lines.dropFirst().firstIndex(where: {
-                let line = $0.trimmingCharacters(in: .whitespaces)
-                return line == "---" || line == "..."
-            }) else { return nil }
+        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
+              lines.count > 1,
+              lines[1].contains(":"),
+              let end = lines.dropFirst().firstIndex(where: {
+                  let line = $0.trimmingCharacters(in: .whitespaces)
+                  return line == "---" || line == "..."
+              }) else {
+            return nil
+        }
         let head = lines[1..<end]
         lines.removeSubrange(0...end)
         for line in head where line.hasPrefix("title:") {
@@ -101,30 +108,38 @@ enum Markdown {
         var found: [String: (String, String?)] = [:]
         var fence: String?
         lines.removeAll { line in
-            if
-                local &&
-                (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    "))
-            {
+            if local &&
+                (Task.isCancelled || line.utf8.count > LocalRendering.maxInlineBytes || line.hasPrefix("    ")) {
                 return false
             }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if local {
                 // A README can quote a fenced example inside a longer fence.
                 if let opening = fence {
-                    if Parser.closesFence(trimmed, opening) { fence = nil }
+                    if Parser.closesFence(trimmed, opening) {
+                        fence = nil
+                    }
                     return false
                 }
                 fence = Parser.fence(trimmed)?.0
             } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 fence = fence == nil ? "```" : nil
             }
-            guard fence == nil, trimmed.hasPrefix("["), let close = trimmed.range(of: "]:") else { return false }
+            guard fence == nil, trimmed.hasPrefix("["), let close = trimmed.range(of: "]:") else {
+                return false
+            }
             let name = trimmed[trimmed.index(after: trimmed.startIndex)..<close.lowerBound]
-            guard !name.isEmpty, !name.contains("]") else { return false }
+            guard !name.isEmpty, !name.contains("]") else {
+                return false
+            }
             var scanner = Inline.Scanner(Array(trimmed[close.upperBound...]))
-            guard let (address, title) = scanner.destination(closing: nil) else { return false }
+            guard let (address, title) = scanner.destination(closing: nil) else {
+                return false
+            }
             let key = label(String(name))
-            if found[key] == nil { found[key] = (address, title) }
+            if found[key] == nil {
+                found[key] = (address, title)
+            }
             return true
         }
         return found
@@ -150,19 +165,27 @@ enum Markdown {
         // follows one; a Swift Character can contain both.
         for scalar in text.unicodeScalars {
             switch scalar {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"": out += "&quot;"
-            case "'": out += "&#39;"
-            default: out.unicodeScalars.append(scalar)
+            case "&":
+                out += "&amp;"
+            case "<":
+                out += "&lt;"
+            case ">":
+                out += "&gt;"
+            case "\"":
+                out += "&quot;"
+            case "'":
+                out += "&#39;"
+            default:
+                out.unicodeScalars.append(scalar)
             }
         }
         return out
     }
 
     fileprivate static func unescape(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.contains("&") else {
+            return text
+        }
         return text.replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&quot;", with: "\"")
@@ -175,15 +198,20 @@ enum Markdown {
     /// place on this page. `javascript:` and its kind never get through.
     static func address(_ raw: String, base: URL?) -> String? {
         let raw = raw.trimmingCharacters(in: .whitespaces)
-        guard !raw.isEmpty else { return nil }
-        if raw.hasPrefix("#") { return raw }
+        guard !raw.isEmpty else {
+            return nil
+        }
+        if raw.hasPrefix("#") {
+            return raw
+        }
         let url = URL(string: raw, relativeTo: base)
             ?? raw.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["#", "%"]))
             .flatMap { URL(string: $0, relativeTo: base) }
-        guard
-            let url = url?.absoluteURL,
-            let scheme = url.scheme?.lowercased(),
-            ["http", "https", "mailto"].contains(scheme) else { return nil }
+        guard let url = url?.absoluteURL,
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https", "mailto"].contains(scheme) else {
+            return nil
+        }
         return url.absoluteString
     }
 
@@ -215,7 +243,9 @@ private struct Parser {
     let base: URL?
     var references: [String: (String, String?)]
     let local: Markdown.LocalRendering?
-    private var stopped: Bool { local != nil && Task.isCancelled }
+    private var stopped: Bool {
+        local != nil && Task.isCancelled
+    }
     /// Ids already given, so two headings of the same name don't share one.
     var ids: [String: Int] = [:]
 
@@ -228,11 +258,15 @@ private struct Parser {
     // MARK: reading lines into blocks
 
     func blocks(_ lines: ArraySlice<Substring>, depth: Int = 0) -> [Block] {
-        if local != nil, depth >= 32 { return [.code(nil, lines.joined(separator: "\n"))] }
+        if local != nil, depth >= 32 {
+            return [.code(nil, lines.joined(separator: "\n"))]
+        }
         var out: [Block] = []
         var i = lines.startIndex
         while i < lines.endIndex {
-            if stopped { break }
+            if stopped {
+                break
+            }
             let line = lines[i]
             if local != nil, line.utf8.count > Markdown.LocalRendering.maxInlineBytes {
                 out.append(.paragraph(String(line)))
@@ -249,13 +283,21 @@ private struct Parser {
             if local != nil, line.hasPrefix("    ") {
                 var body: [Substring] = []
                 while i < lines.endIndex {
-                    if stopped { return out }
-                    if lines[i].hasPrefix("    ") { body.append(lines[i].dropFirst(4)) }
-                    else if lines[i].trimmingCharacters(in: .whitespaces).isEmpty { body.append("") }
-                    else { break }
+                    if stopped {
+                        return out
+                    }
+                    if lines[i].hasPrefix("    ") {
+                        body.append(lines[i].dropFirst(4))
+                    } else if lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
+                        body.append("")
+                    } else {
+                        break
+                    }
                     i += 1
                 }
-                while body.last?.isEmpty == true { body.removeLast() }
+                while body.last?.isEmpty == true {
+                    body.removeLast()
+                }
                 out.append(.code(nil, body.joined(separator: "\n")))
                 continue
             }
@@ -264,7 +306,9 @@ private struct Parser {
                 var body: [String] = []
                 i += 1
                 while i < lines.endIndex {
-                    if stopped { return out }
+                    if stopped {
+                        return out
+                    }
                     let inner = lines[i]
                     let bare = inner.trimmingCharacters(in: .whitespaces)
                     if Self.closesFence(bare, fence) {
@@ -286,7 +330,9 @@ private struct Parser {
                 continue
             }
             if local == nil, trimmed.hasPrefix("<!--") {
-                while i < lines.endIndex, !lines[i].contains("-->") { i += 1 }
+                while i < lines.endIndex, !lines[i].contains("-->") {
+                    i += 1
+                }
                 i += 1
                 continue
             }
@@ -303,18 +349,20 @@ private struct Parser {
             if trimmed.hasPrefix(">") {
                 var inner: [Substring] = []
                 while i < lines.endIndex {
-                    if stopped { return out }
+                    if stopped {
+                        return out
+                    }
                     let bare = lines[i].trimmingCharacters(in: .whitespaces)
                     if bare.hasPrefix(">") {
                         var rest = bare.dropFirst()
-                        if rest.first == " " { rest = rest.dropFirst() }
+                        if rest.first == " " {
+                            rest = rest.dropFirst()
+                        }
                         inner.append(Substring(rest))
-                    } else if
-                        !bare.isEmpty,
-                        let last = inner.last,
-                        !last.trimmingCharacters(in: .whitespaces).isEmpty,
-                        !Self.starts(bare)
-                    {
+                    } else if !bare.isEmpty,
+                              let last = inner.last,
+                              !last.trimmingCharacters(in: .whitespaces).isEmpty,
+                              !Self.starts(bare) {
                         // A paragraph carried on without its marker.
                         inner.append(Substring(bare))
                     } else {
@@ -325,7 +373,9 @@ private struct Parser {
                 // A note left at the top for agents — where to find the
                 // site's index for language models — says nothing to a
                 // person reading.
-                if local == nil, inner.contains(where: { $0.contains("llms.txt") }) { continue }
+                if local == nil, inner.contains(where: { $0.contains("llms.txt") }) {
+                    continue
+                }
                 out.append(.quote(blocks(inner[...], depth: depth + 1)))
                 continue
             }
@@ -352,7 +402,9 @@ private struct Parser {
                 var reach = 0
                 while !tag.contains(">"), i + 1 < lines.endIndex, reach < 20 {
                     let next = lines[i + 1].trimmingCharacters(in: .whitespaces)
-                    if next.isEmpty { break }
+                    if next.isEmpty {
+                        break
+                    }
                     tag += " " + next
                     i += 1
                     reach += 1
@@ -366,21 +418,33 @@ private struct Parser {
             i += 1
             var setext: Int?
             while i < lines.endIndex {
-                if stopped { return out }
+                if stopped {
+                    return out
+                }
                 let next = lines[i]
-                if local != nil, next.utf8.count > Markdown.LocalRendering.maxInlineBytes { break }
+                if local != nil, next.utf8.count > Markdown.LocalRendering.maxInlineBytes {
+                    break
+                }
                 let bare = next.trimmingCharacters(in: .whitespaces)
-                if bare.isEmpty { break }
-                if !bare.isEmpty, bare.allSatisfy({ $0 == "=" }) { setext = 1
+                if bare.isEmpty {
+                    break
+                }
+                if !bare.isEmpty, bare.allSatisfy({ $0 == "=" }) {
+                    setext = 1
                     i += 1
                     break
                 }
-                if bare.count >= 2, bare.allSatisfy({ $0 == "-" }) { setext = 2
+                if bare.count >= 2, bare.allSatisfy({ $0 == "-" }) {
+                    setext = 2
                     i += 1
                     break
                 }
-                if Self.starts(bare) || Self.interrupts(next) { break }
-                if bare.contains("|"), i + 1 < lines.endIndex, Self.delimiters(lines[i + 1]) != nil { break }
+                if Self.starts(bare) || Self.interrupts(next) {
+                    break
+                }
+                if bare.contains("|"), i + 1 < lines.endIndex, Self.delimiters(lines[i + 1]) != nil {
+                    break
+                }
                 text.append(String(next.drop(while: { $0 == " " })))
                 i += 1
             }
@@ -404,7 +468,9 @@ private struct Parser {
     /// counts from one, so that a sentence ending "in 1984." on a new line
     /// stays a sentence.
     static func interrupts(_ line: Substring) -> Bool {
-        guard let item = marker(line) else { return false }
+        guard let item = marker(line) else {
+            return false
+        }
         return !item.ordered || item.start == 1
     }
 
@@ -416,7 +482,9 @@ private struct Parser {
         for mark in ["```", "~~~"] where bare.hasPrefix(mark) {
             let run = bare.prefix(while: { $0 == mark.first })
             let info = bare.dropFirst(run.count).trimmingCharacters(in: .whitespaces)
-            if mark == "```", info.contains("`") { return nil }
+            if mark == "```", info.contains("`") {
+                return nil
+            }
             return (String(run), info)
         }
         return nil
@@ -424,9 +492,13 @@ private struct Parser {
 
     static func atx(_ bare: String) -> Block? {
         let hashes = bare.prefix(while: { $0 == "#" }).count
-        guard (1...6).contains(hashes) else { return nil }
+        guard (1...6).contains(hashes) else {
+            return nil
+        }
         let rest = bare.dropFirst(hashes)
-        guard rest.isEmpty || rest.first == " " else { return nil }
+        guard rest.isEmpty || rest.first == " " else {
+            return nil
+        }
         var text = rest.trimmingCharacters(in: .whitespaces)
         // A closing run of #s is decoration, when it stands apart.
         if let range = text.range(of: #"(^|\s)#+$"#, options: .regularExpression) {
@@ -436,7 +508,9 @@ private struct Parser {
     }
 
     static func isRule(_ bare: String) -> Bool {
-        guard let mark = bare.first, "-*_".contains(mark) else { return false }
+        guard let mark = bare.first, "-*_".contains(mark) else {
+            return false
+        }
         let marks = bare.filter { $0 != " " }
         return marks.count >= 3 && marks.allSatisfy { $0 == mark }
     }
@@ -444,11 +518,19 @@ private struct Parser {
     /// A line that is nothing but tags: `<Note>`, `</Steps>`, `<img … />`,
     /// or the start of a tag that carries on below. An autolink is not one.
     static func isTagLine(_ bare: String) -> Bool {
-        guard bare.hasPrefix("<"), bare.count > 2 else { return false }
+        guard bare.hasPrefix("<"), bare.count > 2 else {
+            return false
+        }
         let second = bare[bare.index(after: bare.startIndex)]
-        guard second.isLetter || second == "/" else { return false }
-        if bare.range(of: #"^<[A-Za-z][A-Za-z0-9+.-]*:[^\s<>]*>$"#, options: .regularExpression) != nil { return false }
-        if bare.range(of: #"^<[^\s<>@]+@[^\s<>@]+>$"#, options: .regularExpression) != nil { return false }
+        guard second.isLetter || second == "/" else {
+            return false
+        }
+        if bare.range(of: #"^<[A-Za-z][A-Za-z0-9+.-]*:[^\s<>]*>$"#, options: .regularExpression) != nil {
+            return false
+        }
+        if bare.range(of: #"^<[^\s<>@]+@[^\s<>@]+>$"#, options: .regularExpression) != nil {
+            return false
+        }
         return bare.hasSuffix(">") || !bare.contains(">")
     }
 
@@ -465,7 +547,9 @@ private struct Parser {
     static func marker(_ line: Substring) -> Marker? {
         let indent = line.prefix(while: { $0 == " " }).count
         var rest = line.dropFirst(indent)
-        guard let first = rest.first else { return nil }
+        guard let first = rest.first else {
+            return nil
+        }
         var width: Int
         var ordered = false
         var start = 1
@@ -475,9 +559,13 @@ private struct Parser {
             rest = rest.dropFirst()
         } else {
             let digits = rest.prefix(while: \.isASCII).prefix(while: \.isNumber)
-            guard (1...9).contains(digits.count), let number = Int(digits) else { return nil }
+            guard (1...9).contains(digits.count), let number = Int(digits) else {
+                return nil
+            }
             rest = rest.dropFirst(digits.count)
-            guard let delimiter = rest.first, delimiter == "." || delimiter == ")" else { return nil }
+            guard let delimiter = rest.first, delimiter == "." || delimiter == ")" else {
+                return nil
+            }
             rest = rest.dropFirst()
             ordered = true
             start = number
@@ -487,13 +575,17 @@ private struct Parser {
         let spaces = rest.prefix(while: { $0 == " " }).count
         // A marker with nothing after it on the line is still an item; one
         // run straight into the text ("-not", "3.14") is not.
-        guard spaces > 0 || rest.isEmpty else { return nil }
+        guard spaces > 0 || rest.isEmpty else {
+            return nil
+        }
         width += (spaces > 4 || rest.dropFirst(spaces).isEmpty) ? 1 : spaces
         return Marker(indent: indent, ordered: ordered, start: start, sign: sign, content: indent + width)
     }
 
     func list(_ lines: ArraySlice<Substring>, from begin: Int, depth: Int) -> (Block, Int) {
-        guard let first = Self.marker(lines[begin]) else { return (.paragraph(String(lines[begin])), begin + 1) }
+        guard let first = Self.marker(lines[begin]) else {
+            return (.paragraph(String(lines[begin])), begin + 1)
+        }
         var items: [[Substring]] = []
         var current: [Substring] = []
         var content = first.content
@@ -501,7 +593,9 @@ private struct Parser {
         var loose = false
         var i = begin
         while i < lines.endIndex {
-            if stopped { break }
+            if stopped {
+                break
+            }
             let line = lines[i]
             let bare = line.trimmingCharacters(in: .whitespaces)
             if bare.isEmpty {
@@ -511,15 +605,15 @@ private struct Parser {
                 continue
             }
             let indent = line.prefix(while: { $0 == " " }).count
-            if
-                let item = Self.marker(line),
-                item.ordered == first.ordered,
-                item.sign == first.sign,
-                indent < content,
-                !Self.isRule(bare)
-            {
+            if let item = Self.marker(line),
+               item.ordered == first.ordered,
+               item.sign == first.sign,
+               indent < content,
+               !Self.isRule(bare) {
                 if !items.isEmpty || !current.isEmpty {
-                    if blank { loose = true }
+                    if blank {
+                        loose = true
+                    }
                     items.append(current)
                 }
                 // The text begins after the marker; dropping the item's
@@ -531,7 +625,9 @@ private struct Parser {
                 continue
             }
             if indent >= content {
-                if blank, current.contains(where: { !$0.isEmpty }) { loose = true }
+                if blank, current.contains(where: { !$0.isEmpty }) {
+                    loose = true
+                }
                 current.append(line.dropFirst(content))
                 blank = false
                 i += 1
@@ -551,8 +647,12 @@ private struct Parser {
         var parsed: [[Block]] = []
         var checks: [Bool?] = []
         for var item in items {
-            if stopped { break }
-            while item.last?.isEmpty == true { item.removeLast() }
+            if stopped {
+                break
+            }
+            while item.last?.isEmpty == true {
+                item.removeLast()
+            }
             var check: Bool?
             if let head = item.first {
                 for (box, state) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] where head.hasPrefix(box) {
@@ -567,18 +667,28 @@ private struct Parser {
     }
 
     static func delimiters(_ line: Substring) -> [String?]? {
-        guard line.contains("|") else { return nil }
+        guard line.contains("|") else {
+            return nil
+        }
         let cells = row(String(line))
-        guard !cells.isEmpty else { return nil }
+        guard !cells.isEmpty else {
+            return nil
+        }
         var aligns: [String?] = []
         for cell in cells {
             let bare = cell.trimmingCharacters(in: .whitespaces)
-            guard bare.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil else { return nil }
+            guard bare.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil else {
+                return nil
+            }
             switch (bare.hasPrefix(":"), bare.hasSuffix(":")) {
-            case (true, true): aligns.append("center")
-            case (false, true): aligns.append("right")
-            case (true, false): aligns.append("left")
-            default: aligns.append(nil)
+            case (true, true):
+                aligns.append("center")
+            case (false, true):
+                aligns.append("right")
+            case (true, false):
+                aligns.append("left")
+            default:
+                aligns.append(nil)
             }
         }
         return aligns
@@ -587,15 +697,21 @@ private struct Parser {
     /// A table row's cells. A pipe inside code, or escaped, stays in its cell.
     static func row(_ line: String) -> [String] {
         var bare = line.trimmingCharacters(in: .whitespaces)
-        if bare.hasPrefix("|") { bare.removeFirst() }
-        if bare.hasSuffix("|"), !bare.hasSuffix("\\|") { bare.removeLast() }
+        if bare.hasPrefix("|") {
+            bare.removeFirst()
+        }
+        if bare.hasSuffix("|"), !bare.hasSuffix("\\|") {
+            bare.removeLast()
+        }
         var cells: [String] = []
         var cell = ""
         var code = false
         var escaped = false
         for character in bare {
             if escaped {
-                if character != "|" { cell.append("\\") }
+                if character != "|" {
+                    cell.append("\\")
+                }
                 cell.append(character)
                 escaped = false
             } else if character == "\\" {
@@ -610,7 +726,9 @@ private struct Parser {
                 cell.append(character)
             }
         }
-        if escaped { cell.append("\\") }
+        if escaped {
+            cell.append("\\")
+        }
         cells.append(cell.trimmingCharacters(in: .whitespaces))
         return cells
     }
@@ -621,9 +739,13 @@ private struct Parser {
         var rows: [[String]] = []
         var i = begin + 2
         while i < lines.endIndex {
-            if stopped { break }
+            if stopped {
+                break
+            }
             let bare = lines[i].trimmingCharacters(in: .whitespaces)
-            if bare.isEmpty || Self.starts(bare) { break }
+            if bare.isEmpty || Self.starts(bare) {
+                break
+            }
             rows.append(Self.row(bare))
             i += 1
         }
@@ -641,9 +763,13 @@ private struct Parser {
     mutating func render(_ blocks: [Block], tight: Bool) -> String {
         var parts: [String] = []
         for block in blocks {
-            if stopped { break }
+            if stopped {
+                break
+            }
             let html = render(block, tight: tight)
-            if !html.isEmpty { parts.append(html) }
+            if !html.isEmpty {
+                parts.append(html)
+            }
         }
         return parts.joined(separator: "\n")
     }
@@ -665,10 +791,14 @@ private struct Parser {
             return "<h\(level)\(attribute)>\(inline(text))</h\(level)>"
         case .paragraph(let text):
             let html = inline(text)
-            if html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "" }
+            if html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return ""
+            }
             return tight ? html : "<p>\(html)</p>"
         case .code(let language, let text):
-            if let local { return local.code(language, text) }
+            if let local {
+                return local.code(language, text)
+            }
             let kind = language.map { " class=\"language-\(Markdown.escape($0))\"" } ?? ""
             return "<pre><code\(kind)>\(Markdown.escape(text))</code></pre>"
         case .quote(let blocks):
@@ -678,7 +808,9 @@ private struct Parser {
             let from = ordered && start != 1 ? " start=\"\(start)\"" : ""
             var html = "<\(tag)\(from)>"
             for (item, check) in zip(items, checks) {
-                if stopped { break }
+                if stopped {
+                    break
+                }
                 var box = ""
                 if let check {
                     box = check ? "<input type=\"checkbox\" checked disabled> " : "<input type=\"checkbox\" disabled> "
@@ -698,13 +830,17 @@ private struct Parser {
             }
             var body = ""
             for row in rows {
-                if stopped { break }
+                if stopped {
+                    break
+                }
                 body += "<tr>\(cells(row, "td"))</tr>"
             }
             // Wide tables scroll inside their own box, not the page.
             return "<div class=\"office-wide\"><table><thead><tr>\(cells(head, "th"))</tr></thead><tbody>\(body)</tbody></table></div>"
         case .html(let text):
-            if local != nil { return "<p>\(Markdown.escape(text))</p>" }
+            if local != nil {
+                return "<p>\(Markdown.escape(text))</p>"
+            }
             return Inline.tags(text, base: base, standing: true)
         }
     }
@@ -745,7 +881,9 @@ private struct Inline {
         }
 
         while let character = scanner.peek() {
-            if bounded, Task.isCancelled { return "" }
+            if bounded, Task.isCancelled {
+                return ""
+            }
             switch character {
             case "\\":
                 scanner.advance()
@@ -778,8 +916,11 @@ private struct Inline {
                     flush()
                     // A picture with nowhere to come from — `![]()` — is left out.
                     let source: String?
-                    if let local { source = local.image(address) }
-                    else { source = Markdown.address(address, base: base) }
+                    if let local {
+                        source = local.image(address)
+                    } else {
+                        source = Markdown.address(address, base: base)
+                    }
                     if let source {
                         let plain = Markdown.plain(alt, depth: depth + 1, bounded: bounded)
                         let caption = title.map { " title=\"\(Markdown.escape($0))\"" } ?? ""
@@ -832,11 +973,15 @@ private struct Inline {
             case "\n":
                 // Two spaces at the end of a line break it.
                 if pending.hasSuffix("  ") {
-                    while pending.hasSuffix(" ") { pending.removeLast() }
+                    while pending.hasSuffix(" ") {
+                        pending.removeLast()
+                    }
                     flush()
                     out += keep("<br>")
                 } else {
-                    while pending.hasSuffix(" ") { pending.removeLast() }
+                    while pending.hasSuffix(" ") {
+                        pending.removeLast()
+                    }
                     pending.append("\n")
                 }
                 scanner.advance()
@@ -844,14 +989,12 @@ private struct Inline {
                 // An entity written into the text is already HTML: &amp;,
                 // &copy;, &#8212; go through as they are.
                 let window = scanner.rest.prefix(12)
-                if
-                    let end = window.firstIndex(of: ";"),
-                    case let entity = String(window[...end]),
-                    entity.range(
-                        of: #"^&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});$"#,
-                        options: .regularExpression
-                    ) != nil
-                {
+                if let end = window.firstIndex(of: ";"),
+                   case let entity = String(window[...end]),
+                   entity.range(
+                       of: #"^&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,10});$"#,
+                       options: .regularExpression
+                   ) != nil {
                     flush()
                     out += keep(entity)
                     scanner.position += entity.count
@@ -864,13 +1007,17 @@ private struct Inline {
                 scanner.advance()
             }
         }
-        if scanner.exhausted { return Markdown.escape(text) }
+        if scanner.exhausted {
+            return Markdown.escape(text)
+        }
         flush()
 
         out = Self.emphasis(out)
         // Placeholders can hold placeholders of their own (a link's text).
         for (index, html) in kept.enumerated().reversed() {
-            if bounded, Task.isCancelled { return "" }
+            if bounded, Task.isCancelled {
+                return ""
+            }
             out = out.replacingOccurrences(of: "\u{E000}\(index)\u{E001}", with: html)
         }
         return out
@@ -887,7 +1034,9 @@ private struct Inline {
     }
 
     private static func emphasis(_ text: String) -> String {
-        guard text.contains(where: { $0 == "*" || $0 == "_" || $0 == "~" }) else { return text }
+        guard text.contains(where: { $0 == "*" || $0 == "_" || $0 == "~" }) else {
+            return text
+        }
         var text = text
         for (pattern, template) in emphases {
             text = pattern.stringByReplacingMatches(
@@ -904,7 +1053,9 @@ private struct Inline {
     /// where it goes and its title, and leaves the scanner after it.
     private func link(_ scanner: inout Scanner) -> (String, String, String?)? {
         let save = scanner.position
-        guard scanner.peek() == "[" else { return nil }
+        guard scanner.peek() == "[" else {
+            return nil
+        }
         scanner.advance()
         var depth = 1
         var label = ""
@@ -922,14 +1073,20 @@ private struct Inline {
                 while let inner = scanner.peek() {
                     scanner.advance()
                     label.append(inner)
-                    if inner == "`" { break }
+                    if inner == "`" {
+                        break
+                    }
                 }
                 continue
             }
-            if character == "[" { depth += 1 }
+            if character == "[" {
+                depth += 1
+            }
             if character == "]" {
                 depth -= 1
-                if depth == 0 { break }
+                if depth == 0 {
+                    break
+                }
             }
             label.append(character)
         }
@@ -956,7 +1113,9 @@ private struct Inline {
             }
             if scanner.peek() == "]" {
                 scanner.advance()
-                if !written.isEmpty { name = written }
+                if !written.isEmpty {
+                    name = written
+                }
             } else {
                 scanner.position = back
             }
@@ -973,10 +1132,12 @@ private struct Inline {
         let text = String(rest.prefix(2000))
         if let range = text.range(of: #"^<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*)>"#, options: .regularExpression) {
             let inner = String(text[range].dropFirst().dropLast())
-            guard let target = Markdown.address(inner, base: base) else { return (
-                Markdown.escape(inner),
-                text[range].count
-            ) }
+            guard let target = Markdown.address(inner, base: base) else {
+                return (
+                    Markdown.escape(inner),
+                    text[range].count
+                )
+            }
             return ("<a href=\"\(Markdown.escape(target))\">\(Markdown.escape(inner))</a>", text[range].count)
         }
         if let range = text.range(
@@ -993,7 +1154,9 @@ private struct Inline {
             )
         }
         if let range = text.range(of: Self.tagPattern, options: .regularExpression) {
-            if local != nil { return (Markdown.escape(text[range]), text[range].count) }
+            if local != nil {
+                return (Markdown.escape(text[range]), text[range].count)
+            }
             return (Self.tags(String(text[range]), base: base, standing: false), text[range].count)
         }
         return nil
@@ -1004,19 +1167,23 @@ private struct Inline {
     private func bare(_ rest: [Character]) -> (String, Int)? {
         let text = String(rest.prefix(2000))
         guard let range = text.range(of: #"^(https?://|www\.)[^\s<>]+"#, options: .regularExpression)
-        else { return nil }
+        else {
+            return nil
+        }
         var found = String(text[range])
-        while
-            let last = found.last,
-            ".,:;!?\"'*_~"
-                .contains(last) ||
-                (last == ")" && found.filter({ $0 == "(" }).count < found.filter({ $0 == ")" }).count)
-        {
+        while let last = found.last,
+              ".,:;!?\"'*_~"
+                  .contains(last) ||
+                  (last == ")" && found.filter({ $0 == "(" }).count < found.filter({ $0 == ")" }).count) {
             found.removeLast()
         }
-        guard found.count > 7 else { return nil }
+        guard found.count > 7 else {
+            return nil
+        }
         let raw = found.hasPrefix("www.") ? "https://" + found : found
-        guard let target = Markdown.address(raw, base: nil) else { return nil }
+        guard let target = Markdown.address(raw, base: nil) else {
+            return nil
+        }
         return ("<a href=\"\(Markdown.escape(target))\">\(Markdown.escape(found))</a>", found.count)
     }
 
@@ -1091,12 +1258,16 @@ private struct Inline {
     /// linked, if it goes somewhere — or to nothing. Standing tags are on a
     /// line of their own, where a title can be a paragraph.
     static func tags(_ text: String, base: URL?, standing: Bool) -> String {
-        guard let expression = tagExpression else { return Markdown.escape(text) }
+        guard let expression = tagExpression else {
+            return Markdown.escape(text)
+        }
         var out = ""
         let range = NSRange(text.startIndex..., in: text)
         var last = text.startIndex
         for match in expression.matches(in: text, range: range) {
-            guard let span = Range(match.range, in: text) else { continue }
+            guard let span = Range(match.range, in: text) else {
+                continue
+            }
             out += Markdown.escape(text[last..<span.lowerBound])
             last = span.upperBound
             out += tag(String(text[span]), base: base, standing: standing)
@@ -1115,20 +1286,28 @@ private struct Inline {
         let attributes = closing ? [:] : Self.attributes(source)
         // Lowercase is HTML; a capital is a component. A <Table> is not a <table>.
         guard name == name.lowercased(), let allowed = kept[lower] else {
-            guard !closing, let title = attributes["title"].flatMap({ $0.isEmpty ? nil : $0 }) else { return "" }
+            guard !closing, let title = attributes["title"].flatMap({ $0.isEmpty ? nil : $0 }) else {
+                return ""
+            }
             var html = "<strong>\(Markdown.escape(title))</strong>"
             if let href = attributes["href"], let target = Markdown.address(href, base: base) {
                 html = "<a href=\"\(Markdown.escape(target))\">\(html)</a>"
             }
             return standing ? "<p class=\"office-part\">\(html)</p>" : html
         }
-        if closing { return "</\(lower)>" }
+        if closing {
+            return "</\(lower)>"
+        }
         var html = "<\(lower)"
         for key in allowed.sorted() {
-            guard var value = attributes[key] else { continue }
+            guard var value = attributes[key] else {
+                continue
+            }
             if key == "href" || key == "src" {
                 guard let target = Markdown.address(value, base: base) else {
-                    if key == "src" { return "" }
+                    if key == "src" {
+                        return ""
+                    }
                     continue
                 }
                 value = target
@@ -1136,7 +1315,9 @@ private struct Inline {
             html += " \(key)=\"\(Markdown.escape(value))\""
         }
         if lower == "img" {
-            guard attributes["src"] != nil else { return "" }
+            guard attributes["src"] != nil else {
+                return ""
+            }
             html += " loading=\"lazy\""
         }
         return html + ">"
@@ -1149,7 +1330,9 @@ private struct Inline {
         var found: [String: String] = [:]
         let range = NSRange(source.startIndex..., in: source)
         for match in attributeExpression.matches(in: source, range: range) {
-            guard let key = Range(match.range(at: 1), in: source) else { continue }
+            guard let key = Range(match.range(at: 1), in: source) else {
+                continue
+            }
             let value = [3, 4, 5].lazy.compactMap { Range(match.range(at: $0), in: source) }.first
             found[source[key].lowercased()] = value.map { Markdown.unescape(String(source[$0])) } ?? ""
         }
@@ -1162,14 +1345,18 @@ private struct Inline {
         let characters: [Character]
         var position = 0
         private var remainingSteps: Int
-        var exhausted: Bool { remainingSteps <= 0 }
+        var exhausted: Bool {
+            remainingSteps <= 0
+        }
 
         init(_ characters: [Character], bounded: Bool = false) {
             self.characters = characters
             remainingSteps = bounded ? characters.count * 12 + 128 : Int.max
         }
 
-        var rest: ArraySlice<Character> { characters[position...] }
+        var rest: ArraySlice<Character> {
+            characters[position...]
+        }
 
         func peek(_ ahead: Int = 0) -> Character? {
             !exhausted && position + ahead < characters.count ? characters[position + ahead] : nil
@@ -1198,7 +1385,9 @@ private struct Inline {
             while let character = peek() {
                 if character == "`" {
                     let run = self.run(of: "`")
-                    if run.count == mark.count { return text }
+                    if run.count == mark.count {
+                        return text
+                    }
                     text += run
                 } else {
                     text.append(character)
@@ -1220,14 +1409,20 @@ private struct Inline {
                     address.append(character)
                     advance()
                 }
-                guard peek() == ">" else { return nil }
+                guard peek() == ">" else {
+                    return nil
+                }
                 advance()
             } else {
                 var depth = 0
                 while let character = peek(), !character.isWhitespace {
-                    if character == "(" { depth += 1 }
+                    if character == "(" {
+                        depth += 1
+                    }
                     if character == ")" {
-                        if depth == 0 { break }
+                        if depth == 0 {
+                            break
+                        }
                         depth -= 1
                     }
                     if character == "\\", let next = peek(1), next.isPunctuation {
@@ -1249,13 +1444,17 @@ private struct Inline {
                     text.append(character)
                     advance()
                 }
-                guard peek() == close else { return nil }
+                guard peek() == close else {
+                    return nil
+                }
                 advance()
                 title = text
                 skipSpaces()
             }
             if let closing {
-                guard peek() == closing else { return nil }
+                guard peek() == closing else {
+                    return nil
+                }
                 advance()
             } else if position < characters.count {
                 return nil
@@ -1264,7 +1463,9 @@ private struct Inline {
         }
 
         mutating func skipSpaces() {
-            while let character = peek(), character == " " || character == "\n" { advance() }
+            while let character = peek(), character == " " || character == "\n" {
+                advance()
+            }
         }
     }
 }

@@ -16,10 +16,14 @@ enum SourceEditing {
     /// What ⌘/ wraps code in: a line comment ("//") or a block's two ends.
     static func commentMarkers(_ language: SourceLanguage) -> (open: String, close: String)? {
         switch language {
-        case .javascript: return (open: "//", close: "")
-        case .css: return (open: "/*", close: "*/")
-        case .html: return (open: "<!--", close: "-->")
-        case .json, .plain: return nil
+        case .javascript:
+            return (open: "//", close: "")
+        case .css:
+            return (open: "/*", close: "*/")
+        case .html:
+            return (open: "<!--", close: "-->")
+        case .json, .plain:
+            return nil
         }
     }
 
@@ -30,18 +34,24 @@ enum SourceEditing {
     /// Line comments go in at the lines' shared indent, as CodeMirror puts
     /// them; a language with only block comments wraps the lines in one.
     static func toggleComment(_ text: String, selection: NSRange, language: SourceLanguage) -> Edit? {
-        guard let markers = commentMarkers(language) else { return nil }
+        guard let markers = commentMarkers(language) else {
+            return nil
+        }
         let string = text as NSString
         let length = string.length
         let location = min(max(0, selection.location), length)
         var endPoint = min(length, max(location, NSMaxRange(selection)))
         // A selection ending at the very start of a line leaves that line out.
-        if selection.length > 0, endPoint > location, string.character(at: endPoint - 1) == 10 { endPoint -= 1 }
+        if selection.length > 0, endPoint > location, string.character(at: endPoint - 1) == 10 {
+            endPoint -= 1
+        }
         let first = string.lineRange(for: NSRange(location: location, length: 0))
         let last = string.lineRange(for: NSRange(location: endPoint, length: 0))
         let start = first.location
         var end = max(start, NSMaxRange(last))
-        while end > start, string.character(at: end - 1) == 10 || string.character(at: end - 1) == 13 { end -= 1 }
+        while end > start, string.character(at: end - 1) == 10 || string.character(at: end - 1) == 13 {
+            end -= 1
+        }
         let original = NSRange(location: start, length: end - start)
         let block = string.substring(with: original)
         let lines = block.components(separatedBy: "\n")
@@ -60,9 +70,10 @@ enum SourceEditing {
     static func indent(_ line: String) -> Int {
         let string = line as NSString
         var count = 0
-        while
-            count < string.length,
-            string.character(at: count) == 32 || string.character(at: count) == 9 { count += 1 }
+        while count < string.length,
+              string.character(at: count) == 32 || string.character(at: count) == 9 {
+            count += 1
+        }
         return count
     }
 
@@ -73,7 +84,9 @@ enum SourceEditing {
         selection: NSRange
     ) -> Edit? {
         let filled = lines.filter { !isBlank($0) }
-        guard !filled.isEmpty else { return nil }
+        guard !filled.isEmpty else {
+            return nil
+        }
         let markerLength = (marker as NSString).length
         let commented = filled.allSatisfy { line in
             let string = line as NSString
@@ -92,7 +105,9 @@ enum SourceEditing {
             if commented {
                 let at = indent(line)
                 var cut = markerLength
-                if at + cut < string.length, string.character(at: at + cut) == 32 { cut += 1 }
+                if at + cut < string.length, string.character(at: at + cut) == 32 {
+                    cut += 1
+                }
                 out.append(string.replacingCharacters(in: NSRange(location: at, length: cut), with: ""))
                 changeAt = at
                 change = -cut
@@ -126,18 +141,16 @@ enum SourceEditing {
     private static func toggleBlockComment(_ block: String, open: String, close: String, original: NSRange) -> Edit? {
         let string = block as NSString
         var lead = 0
-        while
-            lead < string.length,
-            CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: lead)) ?? " ")
-        {
+        while lead < string.length,
+              CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: lead)) ?? " ") {
             lead += 1
         }
-        guard lead < string.length else { return nil }
+        guard lead < string.length else {
+            return nil
+        }
         var trail = string.length
-        while
-            trail > lead,
-            CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: trail - 1)) ?? " ")
-        {
+        while trail > lead,
+              CharacterSet.whitespacesAndNewlines.contains(UnicodeScalar(string.character(at: trail - 1)) ?? " ") {
             trail -= 1
         }
         let prefix = string.substring(to: lead)
@@ -151,8 +164,12 @@ enum SourceEditing {
                 location: openLength,
                 length: codeString.length - openLength - closeLength
             ))
-            if inner.hasPrefix(" ") { inner.removeFirst() }
-            if inner.hasSuffix(" ") { inner.removeLast() }
+            if inner.hasPrefix(" ") {
+                inner.removeFirst()
+            }
+            if inner.hasSuffix(" ") {
+                inner.removeLast()
+            }
             replacement = prefix + inner + suffix
         } else {
             replacement = prefix + open + " " + code + " " + close + suffix
@@ -167,7 +184,9 @@ enum SourceEditing {
     // MARK: ⌘D, ⌘U
 
     private static func isWordUnit(_ unit: unichar) -> Bool {
-        guard let scalar = UnicodeScalar(unit) else { return false }
+        guard let scalar = UnicodeScalar(unit) else {
+            return false
+        }
         return CharacterSet.alphanumerics.contains(scalar) || unit == 95 || unit == 36 // _ and $
     }
 
@@ -176,8 +195,12 @@ enum SourceEditing {
         let string = text as NSString
         let length = string.length
         var start = min(max(0, offset), length), end = start
-        while start > 0, isWordUnit(string.character(at: start - 1)) { start -= 1 }
-        while end < length, isWordUnit(string.character(at: end)) { end += 1 }
+        while start > 0, isWordUnit(string.character(at: start - 1)) {
+            start -= 1
+        }
+        while end < length, isWordUnit(string.character(at: end)) {
+            end += 1
+        }
         return end > start ? NSRange(location: start, length: end - start) : nil
     }
 
@@ -186,12 +209,16 @@ enum SourceEditing {
     /// already made and round to the top. Nil when there is none left.
     static func addNextOccurrence(_ text: String, selections: [NSRange]) -> [NSRange]? {
         let chosen = selections.sorted { $0.location < $1.location }
-        guard let last = chosen.last else { return nil }
+        guard let last = chosen.last else {
+            return nil
+        }
         if chosen.count == 1, last.length == 0 {
             return wordRange(text, at: last.location).map { [$0] }
         }
         let string = text as NSString
-        guard last.length > 0, NSMaxRange(last) <= string.length else { return nil }
+        guard last.length > 0, NSMaxRange(last) <= string.length else {
+            return nil
+        }
         let needle = string.substring(with: last)
         let taken: (NSRange) -> Bool = { found in chosen.contains { NSIntersectionRange($0, found).length > 0 } }
         let after = chosen.map { NSMaxRange($0) }.max() ?? NSMaxRange(last)
@@ -200,8 +227,12 @@ enum SourceEditing {
             var range = NSRange(location: from, length: to - from)
             while range.length > 0 {
                 let found = string.range(of: needle, options: .literal, range: range)
-                guard found.location != NSNotFound else { break }
-                if !taken(found) { return chosen + [found] }
+                guard found.location != NSNotFound else {
+                    break
+                }
+                if !taken(found) {
+                    return chosen + [found]
+                }
                 let next = NSMaxRange(found)
                 range = NSRange(location: next, length: max(0, to - next))
             }
@@ -226,9 +257,13 @@ enum SourceEditing {
                 var index = at
                 while index < length {
                     let current = string.character(at: index)
-                    if current == unit { depth += 1 } else if current == closer {
+                    if current == unit {
+                        depth += 1
+                    } else if current == closer {
                         depth -= 1
-                        if depth == 0 { return index }
+                        if depth == 0 {
+                            return index
+                        }
                     }
                     index += 1
                 }
@@ -239,9 +274,13 @@ enum SourceEditing {
                 var index = at
                 while index >= 0 {
                     let current = string.character(at: index)
-                    if current == unit { depth += 1 } else if current == opener {
+                    if current == unit {
+                        depth += 1
+                    } else if current == opener {
                         depth -= 1
-                        if depth == 0 { return index }
+                        if depth == 0 {
+                            return index
+                        }
                     }
                     index -= 1
                 }

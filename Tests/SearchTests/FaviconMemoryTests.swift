@@ -38,7 +38,9 @@ final class FaviconMemoryTests: XCTestCase {
             .prefix(16).map { String(format: "%02x", $0) }.joined()
         func cachedImage() -> NSImage? {
             let cache = Mirror(reflecting: icons).children.first { $0.label == "memory" }?.value
-            if let cache = cache as? [String: NSImage] { return cache[ident] }
+            if let cache = cache as? [String: NSImage] {
+                return cache[ident]
+            }
             return (cache as? NSCache<NSString, NSImage>)?.object(forKey: ident as NSString)
         }
         XCTAssertNotNil(cachedImage())

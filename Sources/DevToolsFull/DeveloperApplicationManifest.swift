@@ -14,7 +14,9 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
     /// A PNG of at most 64 points a side, when the page may read the image's pixels.
     let thumbnail: Data?
 
-    var id: String { url + "\n" + sizes + "\n" + purpose }
+    var id: String {
+        url + "\n" + sizes + "\n" + purpose
+    }
 
     init(
         url: String,
@@ -37,13 +39,13 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
     }
 
     init?(_ raw: [String: Any]) {
-        guard let url = raw["src"] as? String else { return nil }
+        guard let url = raw["src"] as? String else {
+            return nil
+        }
         var thumbnail: Data?
-        if
-            let text = raw["thumbnail"] as? String,
-            let comma = text.firstIndex(of: ","),
-            text.hasPrefix("data:image/png;base64")
-        {
+        if let text = raw["thumbnail"] as? String,
+           let comma = text.firstIndex(of: ","),
+           text.hasPrefix("data:image/png;base64") {
             thumbnail = Data(base64Encoded: String(text[text.index(after: comma)...]))
         }
         let width = (raw["width"] as? NSNumber)?.intValue
@@ -63,9 +65,13 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
     /// The sizes the manifest declares: pixels across and down, or nil for "any".
     var declared: [(width: Int, height: Int)?] {
         sizes.lowercased().split(whereSeparator: \.isWhitespace).compactMap { token -> (width: Int, height: Int)?? in
-            if token == "any" { return .some(nil) }
+            if token == "any" {
+                return .some(nil)
+            }
             let parts = token.split(separator: "x")
-            guard parts.count == 2, let width = Int(parts[0]), let height = Int(parts[1]) else { return nil }
+            guard parts.count == 2, let width = Int(parts[0]), let height = Int(parts[1]) else {
+                return nil
+            }
             return .some((width: width, height: height))
         }
     }
@@ -73,12 +79,16 @@ struct DeveloperManifestIcon: Equatable, Identifiable {
     /// PNG, SVG or WebP, from the declared type or else the address's extension.
     var supportedFormat: Bool {
         let type = type.lowercased()
-        if !type.isEmpty { return ["image/png", "image/svg+xml", "image/webp"].contains(type) }
+        if !type.isEmpty {
+            return ["image/png", "image/svg+xml", "image/webp"].contains(type)
+        }
         let path = URL(string: url)?.pathExtension.lowercased() ?? ""
         return ["png", "svg", "webp"].contains(path)
     }
 
-    var purposes: [String] { purpose.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
+    var purposes: [String] {
+        purpose.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+    }
 }
 
 /// A colour a manifest names, as the page's canvas resolved it.
@@ -91,11 +101,17 @@ struct DeveloperManifestColour: Equatable {
     /// Reads what a canvas's `fillStyle` gives back: `#rrggbb`, or
     /// `rgba(r, g, b, a)` for a colour that isn't opaque.
     init?(canvas text: String?) {
-        guard var text = text?.trimmingCharacters(in: .whitespaces).lowercased(), !text.isEmpty else { return nil }
+        guard var text = text?.trimmingCharacters(in: .whitespaces).lowercased(), !text.isEmpty else {
+            return nil
+        }
         if text.hasPrefix("#") {
             text.removeFirst()
-            if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
-            guard text.count == 6 || text.count == 8, let value = UInt64(text, radix: 16) else { return nil }
+            if text.count == 3 {
+                text = text.map { "\($0)\($0)" }.joined()
+            }
+            guard text.count == 6 || text.count == 8, let value = UInt64(text, radix: 16) else {
+                return nil
+            }
             let hasAlpha = text.count == 8
             let shift: UInt64 = hasAlpha ? 8 : 0
             red = Double((value >> (16 + shift)) & 0xff) / 255
@@ -104,10 +120,14 @@ struct DeveloperManifestColour: Equatable {
             alpha = hasAlpha ? Double(value & 0xff) / 255 : 1
             return
         }
-        guard text.hasPrefix("rgb"), text.hasSuffix(")"), let opener = text.firstIndex(of: "(") else { return nil }
+        guard text.hasPrefix("rgb"), text.hasSuffix(")"), let opener = text.firstIndex(of: "(") else {
+            return nil
+        }
         let inside = text[text.index(after: opener)..<text.index(before: text.endIndex)]
         let parts = inside.split(whereSeparator: { $0 == "," || $0 == "/" || $0 == " " }).compactMap { Double($0) }
-        guard parts.count == 3 || parts.count == 4 else { return nil }
+        guard parts.count == 3 || parts.count == 4 else {
+            return nil
+        }
         red = min(max(parts[0] / 255, 0), 1)
         green = min(max(parts[1] / 255, 0), 1)
         blue = min(max(parts[2] / 255, 0), 1)
@@ -120,14 +140,18 @@ struct DeveloperManifestProtocolHandler: Equatable, Identifiable {
     let protocolName: String
     let url: String
 
-    var id: String { protocolName + "\n" + url }
+    var id: String {
+        protocolName + "\n" + url
+    }
 
     /// The address Chrome opens when a link uses this protocol: `%s` in the
     /// handler's URL replaced by the whole link, escaped as
     /// `encodeURIComponent` escapes it. `input` may leave out the scheme.
     func open(_ input: String) -> String {
         var link = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !link.lowercased().hasPrefix(protocolName.lowercased() + ":") { link = protocolName + ":" + link }
+        if !link.lowercased().hasPrefix(protocolName.lowercased() + ":") {
+            link = protocolName + ":" + link
+        }
         var allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
         allowed.insert(charactersIn: "-_.!~*'()")
         let escaped = link.addingPercentEncoding(withAllowedCharacters: allowed) ?? link
@@ -143,7 +167,9 @@ struct DeveloperManifestShortcut: Equatable, Identifiable {
     let url: String
     let icons: [DeveloperManifestIcon]
 
-    var id: String { name + "\n" + url }
+    var id: String {
+        name + "\n" + url
+    }
 }
 
 /// One of the screenshots a manifest offers for its install dialog.
@@ -153,7 +179,9 @@ struct DeveloperManifestScreenshot: Equatable, Identifiable {
     let label: String
     let platform: String
 
-    var id: String { image.id }
+    var id: String {
+        image.id
+    }
 }
 
 /// Chrome's Manifest view checks: "Errors and warnings" for what the
@@ -190,7 +218,9 @@ struct DeveloperManifestReport: Equatable {
     var screenshots: [DeveloperManifestScreenshot] = []
 
     /// Whether `display_override` asks for the Window Controls Overlay.
-    var windowControlsOverlay: Bool { displayOverride.contains("window-controls-overlay") }
+    var windowControlsOverlay: Bool {
+        displayOverride.contains("window-controls-overlay")
+    }
 
     /// Chrome's smallest installable icon: 144 pixels square.
     static let smallestIcon = 144
@@ -272,14 +302,20 @@ struct DeveloperManifestReport: Equatable {
         if let start {
             let id = raw["id"] as? String
             report.appID = appID(id: id, start: start)
-            if id?.isEmpty != false { report.recommendedID = recommendedID(start) }
+            if id?.isEmpty != false {
+                report.recommendedID = recommendedID(start)
+            }
         }
         report.protocolHandlers = (raw["protocol_handlers"] as? [[String: Any]] ?? []).compactMap { handler in
-            guard let name = handler["protocol"] as? String, let url = handler["url"] as? String else { return nil }
+            guard let name = handler["protocol"] as? String, let url = handler["url"] as? String else {
+                return nil
+            }
             return DeveloperManifestProtocolHandler(protocolName: name, url: url)
         }
         report.shortcuts = (raw["shortcuts"] as? [[String: Any]] ?? []).compactMap { shortcut in
-            guard let url = shortcut["url"] as? String else { return nil }
+            guard let url = shortcut["url"] as? String else {
+                return nil
+            }
             return DeveloperManifestShortcut(
                 name: shortcut["name"] as? String ?? "",
                 shortName: shortcut["short_name"] as? String ?? "",
@@ -289,7 +325,9 @@ struct DeveloperManifestReport: Equatable {
             )
         }
         report.screenshots = (raw["screenshots"] as? [[String: Any]] ?? []).compactMap { shot in
-            guard let image = DeveloperManifestIcon(shot) else { return nil }
+            guard let image = DeveloperManifestIcon(shot) else {
+                return nil
+            }
             return DeveloperManifestScreenshot(
                 image: image,
                 formFactor: shot["form_factor"] as? String ?? "",
@@ -306,12 +344,10 @@ struct DeveloperManifestReport: Equatable {
                     "Error while trying to use the following icon from the Manifest: \(icon.url) "
                         + "(Download error or resource isn't a valid image)"
                 )
-            } else if
-                let width = icon.width,
-                let height = icon.height,
-                !icon.declared.isEmpty,
-                !icon.declared.contains(where: { $0 == nil || ($0?.width == width && $0?.height == height) })
-            {
+            } else if let width = icon.width,
+                      let height = icon.height,
+                      !icon.declared.isEmpty,
+                      !icon.declared.contains(where: { $0 == nil || ($0?.width == width && $0?.height == height) }) {
                 let declared = icon.declared.compactMap { $0 }.map { "\($0.width)×\($0.height)" }
                     .joined(separator: ", ")
                 report.errors
@@ -355,11 +391,17 @@ struct DeveloperManifestReport: Equatable {
     /// An icon Chrome would install the app with: a supported format, at
     /// least 144 pixels square or "any" size, and meant for "any" purpose.
     static func suitable(_ icon: DeveloperManifestIcon) -> Bool {
-        guard !icon.failed, icon.supportedFormat else { return false }
+        guard !icon.failed, icon.supportedFormat else {
+            return false
+        }
         let purposes = icon.purposes
-        guard purposes.isEmpty || purposes.contains("any") else { return false }
+        guard purposes.isEmpty || purposes.contains("any") else {
+            return false
+        }
         return icon.declared.contains { size in
-            guard let size else { return true }
+            guard let size else {
+                return true
+            }
             return size.width == size.height && size.width >= smallestIcon
         }
     }
@@ -369,17 +411,17 @@ struct DeveloperManifestReport: Equatable {
     /// empty, unparsable or on another origin; without a fragment either way.
     static func appID(id: String?, start: URL) -> String {
         var result = start
-        if
-            let id,
-            !id.isEmpty,
-            let origin = DeveloperApplication.origin(of: start),
-            let resolved = URL(string: id, relativeTo: origin)?.absoluteURL,
-            DeveloperApplication.origin(of: resolved) == origin
-        {
+        if let id,
+           !id.isEmpty,
+           let origin = DeveloperApplication.origin(of: start),
+           let resolved = URL(string: id, relativeTo: origin)?.absoluteURL,
+           DeveloperApplication.origin(of: resolved) == origin {
             result = resolved
         }
         guard var parts = URLComponents(url: result, resolvingAgainstBaseURL: true)
-        else { return result.absoluteString }
+        else {
+            return result.absoluteString
+        }
         parts.fragment = nil
         return parts.url?.absoluteString ?? result.absoluteString
     }
@@ -387,23 +429,33 @@ struct DeveloperManifestReport: Equatable {
     /// What Chrome suggests putting in `id` to keep the App Id the start URL
     /// gives today: the start URL's path and query.
     static func recommendedID(_ start: URL) -> String {
-        guard let parts = URLComponents(url: start, resolvingAgainstBaseURL: true) else { return "/" }
+        guard let parts = URLComponents(url: start, resolvingAgainstBaseURL: true) else {
+            return "/"
+        }
         var path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
-        if let query = parts.percentEncodedQuery { path += "?" + query }
+        if let query = parts.percentEncodedQuery {
+            path += "?" + query
+        }
         return path
     }
 
     private static func sameOrigin(_ url: URL, _ document: URL?) -> Bool {
-        guard let document else { return true }
+        guard let document else {
+            return true
+        }
         return DeveloperApplication.origin(of: url) == DeveloperApplication.origin(of: document)
     }
 
     /// Whether `url` is inside `scope`: the same origin, and its path starts with the scope's.
     static func within(_ url: URL, scope: URL) -> Bool {
-        guard DeveloperApplication.origin(of: url) == DeveloperApplication.origin(of: scope) else { return false }
+        guard DeveloperApplication.origin(of: url) == DeveloperApplication.origin(of: scope) else {
+            return false
+        }
         let path = url.path.isEmpty ? "/" : url.path
         var prefix = scope.path.isEmpty ? "/" : scope.path
-        if scope.absoluteString.hasSuffix("/"), !prefix.hasSuffix("/") { prefix += "/" }
+        if scope.absoluteString.hasSuffix("/"), !prefix.hasSuffix("/") {
+            prefix += "/"
+        }
         return path.hasPrefix(prefix) || path + "/" == prefix
     }
 }
@@ -521,7 +573,9 @@ struct DeveloperManifestView: View {
             }
         }
         .onAppear {
-            if testedProtocol.isEmpty { testedProtocol = report.protocolHandlers.first?.protocolName ?? "" }
+            if testedProtocol.isEmpty {
+                testedProtocol = report.protocolHandlers.first?.protocolName ?? ""
+            }
         }
     }
 
@@ -632,7 +686,9 @@ struct DeveloperManifestView: View {
                 field("Description", report.description)
                 field("Computed App Id", report.appID)
             }
-            if let recommended = report.recommendedID { recommendedNote(recommended) }
+            if let recommended = report.recommendedID {
+                recommendedNote(recommended)
+            }
         }
     }
 
@@ -778,7 +834,9 @@ struct DeveloperManifestView: View {
             } else if icon.failed {
                 Text("Didn’t load").foregroundStyle(.secondary)
             }
-            if !icon.purpose.isEmpty { Text(icon.purpose).foregroundStyle(.secondary) }
+            if !icon.purpose.isEmpty {
+                Text(icon.purpose).foregroundStyle(.secondary)
+            }
             Text(URL(string: icon.url)?.lastPathComponent ?? icon.url)
                 .font(.system(size: 10)).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)

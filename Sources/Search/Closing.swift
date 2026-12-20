@@ -29,7 +29,9 @@ extension Browser {
     /// How long a tab is left before it closes, nil when tabs never do.
     /// `close.after` in seconds stands in for the chosen time, for the tests.
     var closeAfter: TimeInterval? {
-        guard let chosen = prefs.tabLife.interval else { return nil }
+        guard let chosen = prefs.tabLife.interval else {
+            return nil
+        }
         let set = Store.settings.double(forKey: "close.after")
         return set > 0 ? set : chosen
     }
@@ -37,23 +39,41 @@ extension Browser {
     /// Why a tab stays open however long it is left, nil when nothing keeps
     /// it. The clock is the caller's business, as with `awake(because:)`.
     func stays(because tab: Tab) -> String? {
-        if visibleTabIDs.contains(tab.id) { return "on screen" }
-        if twinOnScreen(tab) { return "on screen in another window" }
-        if tab.pin != nil { return "pinned" }
-        if tab.name != nil { return "named" }
-        if tab.groupID != nil { return "in a group" }
-        if tab.shy { return "private" }
-        if tab.bench { return "a bench tab" }
+        if visibleTabIDs.contains(tab.id) {
+            return "on screen"
+        }
+        if twinOnScreen(tab) {
+            return "on screen in another window"
+        }
+        if tab.pin != nil {
+            return "pinned"
+        }
+        if tab.name != nil {
+            return "named"
+        }
+        if tab.groupID != nil {
+            return "in a group"
+        }
+        if tab.shy {
+            return "private"
+        }
+        if tab.bench {
+            return "a bench tab"
+        }
         // Holds nothing and costs nothing; closing the last one would close
         // the window.
-        if tab.isBlank { return "blank" }
+        if tab.isBlank {
+            return "blank"
+        }
         return busy(tab)
     }
 
     /// Every tab left alone past its time, in this space's row and the
     /// others'. At launch, and then with each look for tabs to sleep.
     func closeLeftAlone() {
-        guard let wait = closeAfter else { return }
+        guard let wait = closeAfter else {
+            return
+        }
         let since = Date().addingTimeInterval(-wait)
         let due = (tabs + parkedTabs).filter { lastLeft($0) <= since && stays(because: $0) == nil }
         let going = Set(due.map(\.id))
@@ -62,7 +82,9 @@ extension Browser {
         for tab in due where !taken.contains(tab.id) {
             // A pair is one: both halves due, or neither goes.
             let pair = pairs.first { $0.contains(tab.id) }
-            guard pair?.tabs.allSatisfy(going.contains) ?? true else { continue }
+            guard pair?.tabs.allSatisfy(going.contains) ?? true else {
+                continue
+            }
             let together = pair.map { pair in due.filter { pair.contains($0.id) } } ?? [tab]
             taken.formUnion(together.map(\.id))
             retire(together, since: since)
@@ -75,14 +97,17 @@ extension Browser {
     private func retire(_ together: [Tab], since: Date, asked: Int = 0) {
         guard asked == together.count else {
             together[asked].unsaved { [weak self] typed in
-                guard let self, !typed else { return }
+                guard let self, !typed else {
+                    return
+                }
                 self.retire(together, since: since, asked: asked + 1)
             }
             return
         }
-        guard
-            closeAfter != nil,
-            together.allSatisfy({ lastLeft($0) <= since && stays(because: $0) == nil }) else { return }
+        guard closeAfter != nil,
+              together.allSatisfy({ lastLeft($0) <= since && stays(because: $0) == nil }) else {
+            return
+        }
         for tab in together {
             archive(tab)
             if tabs.contains(where: { $0 === tab }) {
@@ -97,9 +122,10 @@ extension Browser {
     /// It isn't offered to ⇧⌘T, which would reopen it in the space on screen
     /// with that space's sign-ins; History still has it.
     private func closeParked(_ tab: Tab) {
-        guard
-            let space = parked.first(where: { $0.value.tabs.contains { $0 === tab } })?.key,
-            var row = parked[space] else { return }
+        guard let space = parked.first(where: { $0.value.tabs.contains { $0 === tab } })?.key,
+              var row = parked[space] else {
+            return
+        }
         row.tabs.removeAll { $0 === tab }
         row.splits = row.splits.filter { Browser.holds($0, in: row.tabs) }
         if row.active == tab.id {

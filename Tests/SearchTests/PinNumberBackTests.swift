@@ -34,7 +34,9 @@ final class PinNumberBackTests: XCTestCase {
         }
         prefs.usesTabGroups = false
         for number in 1...4 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         let pin = browser.tabs[0]
@@ -85,7 +87,9 @@ final class PinNumberBackTests: XCTestCase {
         }
         prefs.usesTabGroups = false
         for number in 1...3 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         let pin = browser.tabs[0]

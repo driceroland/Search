@@ -14,7 +14,9 @@ enum ColumnCarry {
     /// The column's clip with the picture in it, under way, if one is.
     private static var overlay: CALayer?
     /// A picture on its way out, for the tests.
-    static var sliding: Bool { overlay != nil }
+    static var sliding: Bool {
+        overlay != nil
+    }
     /// The space shown as a picture set off, until the switch under it a
     /// turn later (afterTurn): meanwhile another go to a space acted on
     /// rows already parked and a switch not yet made, and does nothing.
@@ -28,7 +30,9 @@ enum ColumnCarry {
             let before = pending
             pending = nil
             guard !browser.tucked, browser.spaceID == before else {
-                if let overlay { remove(overlay) }
+                if let overlay {
+                    remove(overlay)
+                }
                 var still = Transaction()
                 still.disablesAnimations = true
                 // Not while a trade still shows its view (SpaceSwipe.rowsStayOut).
@@ -49,16 +53,17 @@ enum ColumnCarry {
     /// carries the rows as before.
     static func start(_ browser: Browser, step: Int, speed: CGFloat?) -> Bool {
         let prefs = browser.prefs
-        guard
-            let window = browser.window,
-            window.styleMask.contains(.fullScreen),
-            prefs.sidebar,
-            !browser.folded,
-            !browser.peeking,
-            !Motion.reduced,
-            let slot = Browsers.slot(of: window),
-            let layer = slot.layer,
-            let view = slot.shown.first(where: { $0.browser === browser }) else { return false }
+        guard let window = browser.window,
+              window.styleMask.contains(.fullScreen),
+              prefs.sidebar,
+              !browser.folded,
+              !browser.peeking,
+              !Motion.reduced,
+              let slot = Browsers.slot(of: window),
+              let layer = slot.layer,
+              let view = slot.shown.first(where: { $0.browser === browser }) else {
+            return false
+        }
         let width = prefs.columnWidth
         // Only the rows move, in full screen too (SwipeShift): the strip with
         // ‹ › ↻ above them and the foot below stand still, and pictured with
@@ -66,7 +71,9 @@ enum ColumnCarry {
         var band = (y: CGFloat(0), height: slot.bounds.height)
         if let rows = browser.columnRows, rows.height > 0 {
             let seen = slot.convert(rows, from: view).intersection(slot.bounds)
-            if !seen.isNull, seen.height > 0 { band = (seen.minY, seen.height) }
+            if !seen.isNull, seen.height > 0 {
+                band = (seen.minY, seen.height)
+            }
         }
         // Less the hairline on the column's inner edge (Side): it stays put
         // under the picture, and taken along it slid across the column as a line.
@@ -77,10 +84,16 @@ enum ColumnCarry {
             height: band.height
         )
         let within = view.convert(rect, from: slot)
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: within) else { return false }
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: within) else {
+            return false
+        }
         view.cacheDisplay(in: within, to: rep)
-        guard let image = rep.cgImage else { return false }
-        if let old = overlay { remove(old) }
+        guard let image = rep.cgImage else {
+            return false
+        }
+        if let old = overlay {
+            remove(old)
+        }
 
         // Clipped to the column: out of it, the picture slid over the page.
         let clip = CALayer()
@@ -110,7 +123,9 @@ enum ColumnCarry {
         spring.toValue = from - CGFloat(step) * width
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {
-                if overlay === clip { remove(clip) }
+                if overlay === clip {
+                    remove(clip)
+                }
             }
         }
         picture.position.x = from - CGFloat(step) * width
@@ -132,7 +147,9 @@ enum ColumnCarry {
     /// The picture taken down if it is in `slot`: its window closing, or
     /// leaving full screen.
     static func cancel(in slot: WindowSlot) {
-        guard let overlay, overlay.superlayer === slot.layer else { return }
+        guard let overlay, overlay.superlayer === slot.layer else {
+            return
+        }
         remove(overlay)
     }
 
@@ -141,6 +158,8 @@ enum ColumnCarry {
         CATransaction.setDisableActions(true)
         layer.removeFromSuperlayer()
         CATransaction.commit()
-        if overlay === layer { overlay = nil }
+        if overlay === layer {
+            overlay = nil
+        }
     }
 }

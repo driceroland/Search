@@ -231,7 +231,9 @@ final class FrameZoomTests: XCTestCase {
         /// on an error too: a page still loading drops what it was asked.
         private func waitFor(_ js: String) async throws {
             for _ in 0..<200 {
-                if (try? await web.evaluateJavaScript(js) as? Bool) == true { return }
+                if (try? await web.evaluateJavaScript(js) as? Bool) == true {
+                    return
+                }
                 try await Task.sleep(nanoseconds: 25_000_000)
             }
         }
@@ -280,7 +282,9 @@ final class FrameZoomTests: XCTestCase {
             let until = Date().addingTimeInterval(Page.wait)
             repeat {
                 last = try await boxes().filter { ids.contains($0.key) }
-                if Page.right(last, all: ids) { break }
+                if Page.right(last, all: ids) {
+                    break
+                }
             } while Date() < until
             return last
         }
@@ -299,25 +303,32 @@ final class FrameZoomTests: XCTestCase {
             ) as? String ??
                 "[]"
             let at = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Double] ?? []
-            guard at.count == 2 else { throw XCTSkip("no place for \(id)") }
+            guard at.count == 2 else {
+                throw XCTSkip("no place for \(id)")
+            }
             let image: NSImage = try await withCheckedThrowingContinuation { done in
                 web.takeSnapshot(with: nil) { image, error in
-                    if let image { done.resume(returning: image) }
-                    else { done.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
+                    if let image {
+                        done.resume(returning: image)
+                    } else {
+                        done.resume(throwing: error ?? CocoaError(.fileReadUnknown))
+                    }
                 }
             }
-            guard
-                let tiff = image.tiffRepresentation,
-                let rep = NSBitmapImageRep(data: tiff) else { throw XCTSkip("no picture") }
+            guard let tiff = image.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff) else {
+                throw XCTSkip("no picture")
+            }
             let zoom = Double(web.pageZoom), scale = Double(rep.pixelsWide) / Double(web.bounds.width)
             let y = min(rep.pixelsHigh - 1, Int(at[1] * zoom * scale))
             var green = 0
             for x in Int(at[0] * zoom * scale)..<rep.pixelsWide {
-                guard
-                    let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                    c.greenComponent > 0.5,
-                    c.redComponent < 0.25,
-                    c.blueComponent < 0.25 else { break }
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      c.greenComponent > 0.5,
+                      c.redComponent < 0.25,
+                      c.blueComponent < 0.25 else {
+                    break
+                }
                 green += 1
             }
             return Double(green) / scale

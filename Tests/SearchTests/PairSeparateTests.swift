@@ -30,14 +30,18 @@ final class PairSeparateTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.window = nil
+        for browser in browsers {
+            browser.window = nil
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -114,12 +118,15 @@ final class PairSeparateTests: XCTestCase {
     /// The column with a separation shown, for looking at by eye: only when
     /// PAIR_SEPARATE_SHOTS names a folder.
     func testLooks() async throws {
-        guard let folder = ProcessInfo.processInfo.environment["PAIR_SEPARATE_SHOTS"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["PAIR_SEPARATE_SHOTS"] else {
+            return
+        }
         let (_, _, window) = try await setUpColumn()
         func shoot(_ name: String) throws {
-            guard
-                let view = window.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            guard let view = window.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                return
+            }
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -152,7 +159,9 @@ final class PairSeparateTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.roomyTabs = false
         for word in ["one", "two", "three", "four", "five"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         let t = browser.tabs

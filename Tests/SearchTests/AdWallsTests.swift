@@ -20,7 +20,9 @@ final class AdWallsTests: XCTestCase {
         return context
     }
 
-    private func run(_ context: JSContext, _ js: String) -> JSValue { context.evaluateScript(js)! }
+    private func run(_ context: JSContext, _ js: String) -> JSValue {
+        context.evaluateScript(js)!
+    }
 
     /// heymatic's test, as hey_ngine.js writes it once its two script tags
     /// are in: true is the wall.
@@ -88,7 +90,9 @@ final class AdWallsTests: XCTestCase {
             let after = Set(run(c, "Object.getOwnPropertyNames(this)").toArray().compactMap { $0 as? String })
             XCTAssertEqual(after.subtracting(before), ["googletag", "adsbygoogle"], host)
             let source = AdWalls.page(site)
-            for word in ["eval", "Function(", "webkit", "postMessage"] { XCTAssertFalse(source.contains(word), word) }
+            for word in ["eval", "Function(", "webkit", "postMessage"] {
+                XCTAssertFalse(source.contains(word), word)
+            }
         }
     }
 
@@ -111,7 +115,8 @@ final class AdWallsTests: XCTestCase {
         let shield = Shield.shared
         let was = shield.enabled
         let paused = shield.isPaused(on: "youmath.it")
-        defer { shield.enabled = was
+        defer {
+            shield.enabled = was
             shield.pause("youmath.it", paused)
         }
         shield.enabled = true

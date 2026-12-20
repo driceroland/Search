@@ -65,12 +65,16 @@ final class ScriptProfilesTests: XCTestCase {
     /// (build.sh puts it there). The loader for an sdef isn't public: the
     /// check is skipped where it is gone.
     private static func loadDictionary() throws {
-        guard NSScriptClassDescription(for: ScriptProfile.self) == nil else { return }
+        guard NSScriptClassDescription(for: ScriptProfile.self) == nil else {
+            return
+        }
         let sdef = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Search.sdef").standardized
         let registry = NSScriptSuiteRegistry.shared()
         let load = NSSelectorFromString("_loadSuitesFromSDEFData:bundle:")
-        guard registry.responds(to: load) else { throw XCTSkip("no sdef loader in this macOS") }
+        guard registry.responds(to: load) else {
+            throw XCTSkip("no sdef loader in this macOS")
+        }
         registry.perform(load, with: try Data(contentsOf: sdef) as NSData, with: Bundle.main)
     }
 
@@ -128,5 +132,7 @@ final class ScriptProfilesTests: XCTestCase {
 }
 
 private extension FourCharCode {
-    init(_ code: String) { self = code.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
+    init(_ code: String) {
+        self = code.utf8.reduce(0) { $0 << 8 | FourCharCode($1) }
+    }
 }

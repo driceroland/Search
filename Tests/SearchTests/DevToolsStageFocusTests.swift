@@ -87,7 +87,9 @@ final class DevToolsStageFocusTests: XCTestCase {
     }
 
     private func fieldHasTheKeys(_ window: NSWindow) -> Bool {
-        guard let editor = window.firstResponder as? NSTextView else { return false }
+        guard let editor = window.firstResponder as? NSTextView else {
+            return false
+        }
         return editor.delegate is AddressField.Field
     }
 }
@@ -95,23 +97,43 @@ final class DevToolsStageFocusTests: XCTestCase {
 /// A package as Search sees one, doing nothing but put up a panel when told.
 @MainActor
 private final class StandInPackage: NSObject, SearchDevToolsPlugin {
-    static var apiVersion: Int { SearchDevToolsAPI.version }
+    static var apiVersion: Int {
+        SearchDevToolsAPI.version
+    }
     override init() {}
     var dock: NSView?
     func start(host: SearchDevToolsHost) {}
     func shutdown() {}
-    func menuItems() -> [[String: String]] { [] }
+    func menuItems() -> [[String: String]] {
+        []
+    }
     func open(_ item: String, webView: WKWebView) {}
     func close(webView: WKWebView) {}
-    func isOpen(webView: WKWebView) -> Bool { dock != nil }
-    func keyDown(_ event: NSEvent, webView: WKWebView) -> Bool { false }
-    func inspect(at point: NSPoint, webView: WKWebView) -> Bool { false }
-    func dockView(webView: WKWebView) -> NSView? { dock }
-    func dockPlacement(webView: WKWebView) -> [String: Any]? { ["edge": "bottom", "size": 300] }
+    func isOpen(webView: WKWebView) -> Bool {
+        dock != nil
+    }
+    func keyDown(_ event: NSEvent, webView: WKWebView) -> Bool {
+        false
+    }
+    func inspect(at point: NSPoint, webView: WKWebView) -> Bool {
+        false
+    }
+    func dockView(webView: WKWebView) -> NSView? {
+        dock
+    }
+    func dockPlacement(webView: WKWebView) -> [String: Any]? {
+        ["edge": "bottom", "size": 300]
+    }
     func setDockSize(_ size: Double, webView: WKWebView) {}
-    func barView(webView: WKWebView) -> NSView? { nil }
-    func viewportSize(webView: WKWebView) -> NSValue? { nil }
-    func scripts(webView: WKWebView) -> [WKUserScript] { [] }
+    func barView(webView: WKWebView) -> NSView? {
+        nil
+    }
+    func viewportSize(webView: WKWebView) -> NSValue? {
+        nil
+    }
+    func scripts(webView: WKWebView) -> [WKUserScript] {
+        []
+    }
     func didReceiveResponse(_ response: URLResponse, webView: WKWebView) {}
     func tabWillUnload(webView: WKWebView) {}
     func perform(
@@ -119,5 +141,7 @@ private final class StandInPackage: NSObject, SearchDevToolsPlugin {
         arguments: [String: Any],
         webView: WKWebView?,
         completion: @escaping ([String: Any]) -> Void
-    ) { completion([:]) }
+    ) {
+        completion([:])
+    }
 }

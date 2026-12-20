@@ -84,7 +84,9 @@ enum DeveloperPerformanceExtensions {
     /// The palette name for what the page gave: Chrome's names, any case;
     /// anything else is "primary".
     static func colorName(_ raw: Any?) -> String {
-        guard let text = raw as? String else { return defaultColor }
+        guard let text = raw as? String else {
+            return defaultColor
+        }
         let name = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return palette[name] == nil ? defaultColor : name
     }
@@ -104,20 +106,30 @@ enum DeveloperPerformanceExtensions {
     /// Chrome would draw (a measure's dataType is "track-entry", with a
     /// track; a mark's "marker") or it says too much.
     static func detail(_ raw: Any?, for kind: String) -> Detail? {
-        guard let raw = raw as? [String: Any], raw["oversized"] as? Bool != true else { return nil }
+        guard let raw = raw as? [String: Any], raw["oversized"] as? Bool != true else {
+            return nil
+        }
         var oversized = false
         var size = 0
         func text(_ value: Any?, limit: Int) -> String? {
-            guard let value = value as? String else { return nil }
+            guard let value = value as? String else {
+                return nil
+            }
             size += value.count
-            if value.count > limit { oversized = true }
+            if value.count > limit {
+                oversized = true
+            }
             return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
         let typeName = raw["dataType"] as? String ?? (kind == "measure" ? DataType.trackEntry.rawValue : "")
-        guard let dataType = DataType(rawValue: typeName) else { return nil }
+        guard let dataType = DataType(rawValue: typeName) else {
+            return nil
+        }
         switch (kind, dataType) {
-        case ("measure", .trackEntry), ("mark", .marker): break
-        default: return nil
+        case ("measure", .trackEntry), ("mark", .marker):
+            break
+        default:
+            return nil
         }
         let track = text(raw["track"], limit: textLimit)
         let group = text(raw["trackGroup"], limit: textLimit)
@@ -125,22 +137,35 @@ enum DeveloperPerformanceExtensions {
         let tooltip = text(raw["tooltipText"], limit: tooltipLimit)
         var properties: [Property] = []
         if let pairs = raw["properties"] as? [Any] {
-            if pairs.count > propertyLimit { oversized = true }
+            if pairs.count > propertyLimit {
+                oversized = true
+            }
             for pair in pairs.prefix(propertyLimit) {
-                guard
-                    let pair = pair as? [Any],
-                    pair.count >= 2,
-                    let key = text(pair[0], limit: textLimit) else { continue }
+                guard let pair = pair as? [Any],
+                      pair.count >= 2,
+                      let key = text(pair[0], limit: textLimit) else {
+                    continue
+                }
                 let value: String?
-                if let number = pair[1] as? NSNumber { value = number.stringValue } else { value = text(
-                    pair[1],
-                    limit: propertyValueLimit
-                ) }
-                if let value { properties.append(Property(key: key, value: value)) }
+                if let number = pair[1] as? NSNumber {
+                    value = number.stringValue
+                } else {
+                    value = text(
+                        pair[1],
+                        limit: propertyValueLimit
+                    )
+                }
+                if let value {
+                    properties.append(Property(key: key, value: value))
+                }
             }
         }
-        guard !oversized, size <= sizeLimit else { return nil }
-        if dataType == .trackEntry, track == nil { return nil }
+        guard !oversized, size <= sizeLimit else {
+            return nil
+        }
+        if dataType == .trackEntry, track == nil {
+            return nil
+        }
         return Detail(
             dataType: dataType,
             track: dataType == .trackEntry ? track : nil,
@@ -162,10 +187,11 @@ enum DeveloperPerformanceExtensions {
     /// A mark or measure the page gave a detail.devtools: an extension
     /// record, or, if Chrome wouldn't draw it so, a plain Timings one.
     static func pageRecord(_ raw: [String: Any]) -> PageRecord? {
-        guard
-            let kind = raw["kind"] as? String,
-            kind == "mark" || kind == "measure",
-            let start = DeveloperMeasure.finite(raw["start"]) else { return nil }
+        guard let kind = raw["kind"] as? String,
+              kind == "mark" || kind == "measure",
+              let start = DeveloperMeasure.finite(raw["start"]) else {
+            return nil
+        }
         let end = kind == "mark" ? start : max(start, DeveloperMeasure.finite(raw["end"]) ?? start)
         let name = (raw["name"] as? String).map { String($0.prefix(textLimit)) } ?? kind
         guard let checked = Self.detail(raw["devtools"], for: kind) else {
@@ -177,10 +203,18 @@ enum DeveloperPerformanceExtensions {
             "source": "performance.\(kind)",
             "color": checked.color,
         ]
-        if let track = checked.track { data["track"] = track }
-        if let group = checked.group { data["trackGroup"] = group }
-        if let tooltip = checked.tooltip { data["tooltip"] = tooltip }
-        if !checked.properties.isEmpty { data["properties"] = encode(checked.properties) }
+        if let track = checked.track {
+            data["track"] = track
+        }
+        if let group = checked.group {
+            data["trackGroup"] = group
+        }
+        if let tooltip = checked.tooltip {
+            data["tooltip"] = tooltip
+        }
+        if !checked.properties.isEmpty {
+            data["properties"] = encode(checked.properties)
+        }
         return PageRecord(type: type, start: start, end: end, data: data)
     }
 
@@ -189,7 +223,9 @@ enum DeveloperPerformanceExtensions {
     /// the page found it when called (`names`); anything else, or a name
     /// not found, is the time of the call.
     static func resolve(_ value: Any?, at: Double, names: [String: Any]) -> Double {
-        if let name = value as? String { return DeveloperMeasure.finite(names[name]) ?? at }
+        if let name = value as? String {
+            return DeveloperMeasure.finite(names[name]) ?? at
+        }
         return DeveloperMeasure.finite(value) ?? at
     }
 
@@ -197,22 +233,27 @@ enum DeveloperPerformanceExtensions {
     /// its track, or in Timings (a measure, or a mark when it has no length)
     /// when it named no track.
     static func timeStamp(_ raw: [String: Any]) -> PageRecord? {
-        guard let label = raw["label"] as? String, let at = DeveloperMeasure.finite(raw["at"]) else { return nil }
+        guard let label = raw["label"] as? String, let at = DeveloperMeasure.finite(raw["at"]) else {
+            return nil
+        }
         let names = raw["names"] as? [String: Any] ?? [:]
         let first = resolve(raw["start"], at: at, names: names)
         let second = resolve(raw["end"], at: at, names: names)
         let start = min(first, second), end = max(first, second)
         let name = String(label.prefix(textLimit))
         func text(_ key: String) -> String? {
-            guard
-                let value = raw[key] as? String,
-                value.count <= textLimit,
-                !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            guard let value = raw[key] as? String,
+                  value.count <= textLimit,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
             return value
         }
         guard let track = text("track") else {
             var data = ["kind": end > start ? "measure" : "mark", "name": name]
-            if text("color") != nil { data["color"] = colorName(raw["color"]) }
+            if text("color") != nil {
+                data["color"] = colorName(raw["color"])
+            }
             return PageRecord(type: "PageTiming", start: start, end: end, data: data)
         }
         var data = [
@@ -222,7 +263,9 @@ enum DeveloperPerformanceExtensions {
             "track": track,
             "color": colorName(raw["color"]),
         ]
-        if let group = text("trackGroup") { data["trackGroup"] = group }
+        if let group = text("trackGroup") {
+            data["trackGroup"] = group
+        }
         return PageRecord(type: type, start: start, end: end, data: data)
     }
 
@@ -237,21 +280,29 @@ enum DeveloperPerformanceExtensions {
 
     static func encode(_ properties: [Property]) -> String {
         let pairs = properties.map { [$0.key, $0.value] }
-        guard
-            let data = try? JSONSerialization.data(withJSONObject: pairs),
-            let text = String(data: data, encoding: .utf8) else { return "[]" }
+        guard let data = try? JSONSerialization.data(withJSONObject: pairs),
+              let text = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
         return text
     }
 
     static func decode(_ text: String?) -> [Property] {
-        guard
-            let text,
-            let data = text.data(using: .utf8),
-            let pairs = (try? JSONSerialization.jsonObject(with: data)) as? [[Any]] else { return [] }
+        guard let text,
+              let data = text.data(using: .utf8),
+              let pairs = (try? JSONSerialization.jsonObject(with: data)) as? [[Any]] else {
+            return []
+        }
         return pairs.prefix(propertyLimit).compactMap { pair in
-            guard pair.count >= 2, let key = pair[0] as? String else { return nil }
-            if let value = pair[1] as? String { return Property(key: key, value: value) }
-            if let value = pair[1] as? NSNumber { return Property(key: key, value: value.stringValue) }
+            guard pair.count >= 2, let key = pair[0] as? String else {
+                return nil
+            }
+            if let value = pair[1] as? String {
+                return Property(key: key, value: value)
+            }
+            if let value = pair[1] as? NSNumber {
+                return Property(key: key, value: value.stringValue)
+            }
             return nil
         }
     }
@@ -270,7 +321,9 @@ enum DeveloperPerformanceExtensions {
         let properties: [Property]
         var row = 0
 
-        var duration: Double { end - start }
+        var duration: Double {
+            end - start
+        }
     }
 
     /// A marker down the timeline, named in the Timings track.
@@ -319,10 +372,11 @@ enum DeveloperPerformanceExtensions {
         start: Double,
         end: Double
     ) -> (track: String, group: String?, entry: Entry)? {
-        guard
-            data["kind"] == DataType.trackEntry.rawValue,
-            let track = data["track"],
-            !track.isEmpty else { return nil }
+        guard data["kind"] == DataType.trackEntry.rawValue,
+              let track = data["track"],
+              !track.isEmpty else {
+            return nil
+        }
         let entry = Entry(
             name: data["name"] ?? track,
             source: data["source"] ?? "performance.measure",
@@ -336,7 +390,9 @@ enum DeveloperPerformanceExtensions {
     }
 
     static func marker(_ data: [String: String], at time: Double) -> Marker? {
-        guard data["kind"] == DataType.marker.rawValue else { return nil }
+        guard data["kind"] == DataType.marker.rawValue else {
+            return nil
+        }
         return Marker(
             name: data["name"] ?? "Marker",
             time: time,
@@ -369,7 +425,9 @@ enum DeveloperPerformanceExtensions {
                 order.append(key)
             }
             found[key]?.track.entries.append(item.entry)
-            if let first = found[key]?.first, item.entry.start < first { found[key]?.first = item.entry.start }
+            if let first = found[key]?.first, item.entry.start < first {
+                found[key]?.first = item.entry.start
+            }
         }
         struct Section {
             var first: Double
@@ -379,16 +437,22 @@ enum DeveloperPerformanceExtensions {
         var sections: [Section] = []
         var groups: [String: Int] = [:]
         for key in order {
-            guard let track = found[key] else { continue }
+            guard let track = found[key] else {
+                continue
+            }
             if let group = track.track.group, let index = groups[group] {
                 sections[index].tracks.append(track)
                 sections[index].first = min(sections[index].first, track.first)
             } else {
-                if let group = track.track.group { groups[group] = sections.count }
+                if let group = track.track.group {
+                    groups[group] = sections.count
+                }
                 sections.append(Section(first: track.first, position: track.position, tracks: [track]))
             }
         }
-        func before(_ a: Double, _ x: Int, _ b: Double, _ y: Int) -> Bool { a != b ? a < b : x < y }
+        func before(_ a: Double, _ x: Int, _ b: Double, _ y: Int) -> Bool {
+            a != b ? a < b : x < y
+        }
         sections.sort { before($0.first, $0.position, $1.first, $1.position) }
         var result: [Track] = []
         for section in sections {
@@ -412,7 +476,9 @@ enum DeveloperPerformanceExtensions {
 extension DeveloperPerformanceProfile {
     /// The entry of custom track `track` at `time` in `row`.
     func customEntry(track: Int, at time: Double, row: Int, tolerance: Double = 0) -> Int? {
-        guard customTracks.indices.contains(track) else { return nil }
+        guard customTracks.indices.contains(track) else {
+            return nil
+        }
         let entries = customTracks[track].entries
         return entries.indices.last {
             entries[$0].row == row && entries[$0].start - tolerance <= time && time <= entries[$0].end + tolerance
@@ -427,12 +493,10 @@ extension DeveloperPerformanceProfile {
     }
 
     func customSummary(_ selection: DeveloperPerformanceExtensions.Selection) -> DeveloperPerformanceExtensions
-        .Summary?
-    {
+        .Summary? {
         if let index = selection.track {
-            guard
-                customTracks.indices.contains(index),
-                customTracks[index].entries.indices.contains(selection.index)
+            guard customTracks.indices.contains(index),
+                  customTracks[index].entries.indices.contains(selection.index)
             else {
                 return nil
             }
@@ -451,7 +515,9 @@ extension DeveloperPerformanceProfile {
                 properties: entry.properties
             )
         }
-        guard extensionMarkers.indices.contains(selection.index) else { return nil }
+        guard extensionMarkers.indices.contains(selection.index) else {
+            return nil
+        }
         let marker = extensionMarkers[selection.index]
         return DeveloperPerformanceExtensions.Summary(
             title: marker.name,

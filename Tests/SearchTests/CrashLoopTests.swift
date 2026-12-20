@@ -110,7 +110,8 @@ final class CrashLoopTests: XCTestCase {
     /// went unnoticed, and the window stayed white for good.
     func testASmallWindowsPageComesBackAndThenSaysSo() async throws {
         let (server, browser) = try start()
-        defer { server.stop()
+        defer {
+            server.stop()
             browser.closeAll()
         }
         LittleWindow.show(server.url("/"), for: browser, front: false)
@@ -122,7 +123,8 @@ final class CrashLoopTests: XCTestCase {
     /// A peek's page, the same: back by itself, then Try again.
     func testAPeeksPageComesBackAndThenSaysSo() async throws {
         let (server, browser) = try start()
-        defer { server.stop()
+        defer {
+            server.stop()
             browser.closeAll()
         }
         let source = browser.benchOpen(server.url("/"))
@@ -137,7 +139,8 @@ final class CrashLoopTests: XCTestCase {
     func testASmallWindowMovedToAnotherWindowStillComesBack() async throws {
         let (server, leaving) = try start()
         let heir = Browser(record: WindowRecord())
-        defer { server.stop()
+        defer {
+            server.stop()
             leaving.closeAll()
             heir.closeAll()
         }
@@ -153,7 +156,8 @@ final class CrashLoopTests: XCTestCase {
     /// loaded again (nor heard); it is the moment it's in front again.
     func testAHiddenPeekLoadsAgainWhenShown() async throws {
         let (server, browser) = try start()
-        defer { server.stop()
+        defer {
+            server.stop()
             browser.closeAll()
         }
         let peekStays = browser.prefs.peekStays
@@ -184,7 +188,8 @@ final class CrashLoopTests: XCTestCase {
     /// with the page: shown later, it would come up over the page reloaded.
     func testAHeldQuestionGoesWithItsPage() async throws {
         let (server, browser) = try start()
-        defer { server.stop()
+        defer {
+            server.stop()
             browser.closeAll()
         }
         browser.newTab()
@@ -206,7 +211,8 @@ final class CrashLoopTests: XCTestCase {
     /// again when you come back, as a tab behind another in this space does.
     func testATabInAnotherSpaceLoadsAgainWhenShown() async throws {
         let (server, browser) = try start()
-        defer { server.stop()
+        defer {
+            server.stop()
             browser.closeAll()
         }
         let usesSpaces = browser.prefs.usesSpaces
@@ -223,8 +229,11 @@ final class CrashLoopTests: XCTestCase {
         browser.addSpace(named: "Elsewhere \(UUID().uuidString.prefix(4))")
         let elsewhere = browser.spaceID
         // Never the home space deleted, should making one not go there.
-        guard elsewhere != home else { return XCTFail("addSpace didn't go to the new space") }
-        defer { browser.switchSpace(to: home)
+        guard elsewhere != home else {
+            return XCTFail("addSpace didn't go to the new space")
+        }
+        defer {
+            browser.switchSpace(to: home)
             browser.deleteSpace(elsewhere)
         }
         XCTAssertTrue(browser.parkedTabs.contains { $0 === tab })
@@ -330,7 +339,9 @@ final class CrashLoopTests: XCTestCase {
         await withCheckedContinuation { continuation in
             var answered = false
             let answer = { (live: Bool) in
-                guard !answered else { return }
+                guard !answered else {
+                    return
+                }
                 answered = true
                 continuation.resume(returning: live)
             }
@@ -344,7 +355,9 @@ final class CrashLoopTests: XCTestCase {
     private func until(_ what: String, timeout: TimeInterval = 15, _ check: () async -> Bool) async throws {
         let end = Date().addingTimeInterval(timeout)
         while Date() < end {
-            if await check() { return }
+            if await check() {
+                return
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTFail("timed out waiting: \(what)")

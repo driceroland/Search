@@ -7,14 +7,19 @@ enum DeveloperBinaryMode: String, CaseIterable, Identifiable {
     case hex = "Hex viewer"
     case utf8 = "UTF-8"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     /// The format name in "Copy as …".
     var copyName: String {
         switch self {
-        case .base64: return "Base64"
-        case .hex: return "Hex"
-        case .utf8: return "UTF-8"
+        case .base64:
+            return "Base64"
+        case .hex:
+            return "Hex"
+        case .utf8:
+            return "UTF-8"
         }
     }
 }
@@ -37,7 +42,9 @@ enum DeveloperBinaryFormat {
         out.reserveCapacity((bytes.count / bytesPerRow + 1) * 78)
         var start = 0
         while start < bytes.count {
-            if start > 0 { out.append(0x0A) }
+            if start > 0 {
+                out.append(0x0A)
+            }
             let end = min(start + bytesPerRow, bytes.count)
             for shift in stride(from: 28, through: 0, by: -4) {
                 out.append(digits[(start >> shift) & 0xF])
@@ -45,7 +52,9 @@ enum DeveloperBinaryFormat {
             out.append(0x20)
             out.append(0x20)
             for column in 0..<bytesPerRow {
-                if column == bytesPerRow / 2 { out.append(0x20) }
+                if column == bytesPerRow / 2 {
+                    out.append(0x20)
+                }
                 if start + column < end {
                     let byte = bytes[start + column]
                     out.append(digits[Int(byte >> 4)])
@@ -78,9 +87,12 @@ enum DeveloperBinaryFormat {
 
     static func text(_ data: Data, mode: DeveloperBinaryMode, limit: Int = Int.max) -> String {
         switch mode {
-        case .base64: return base64(data, limit: limit)
-        case .hex: return hexDump(data, limit: limit)
-        case .utf8: return utf8(data, limit: limit)
+        case .base64:
+            return base64(data, limit: limit)
+        case .hex:
+            return hexDump(data, limit: limit)
+        case .utf8:
+            return utf8(data, limit: limit)
         }
     }
 }
@@ -170,7 +182,9 @@ struct DeveloperPlainTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
+        guard let view = scroll.documentView as? NSTextView, view.string != text else {
+            return
+        }
         view.string = text
         view.font = Self.font
         view.textColor = .labelColor

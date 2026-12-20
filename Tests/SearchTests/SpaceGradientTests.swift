@@ -175,10 +175,14 @@ final class SpaceGradientTests: XCTestCase {
     /// light and the dark, on the column's ground and on the white.
     func testTheGreysAndTheInkKeepTheirContrast() {
         func luminance(_ c: (Double, Double, Double)) -> Double {
-            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            func lin(_ v: Double) -> Double {
+                v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
             return 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
         }
-        func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        func ratio(_ a: Double, _ b: Double) -> Double {
+            (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
         func over(_ grey: Double, _ colour: (Double, Double, Double), _ alpha: Double) -> (Double, Double, Double) {
             (
                 grey * (1 - alpha) + colour.0 * alpha,
@@ -192,10 +196,14 @@ final class SpaceGradientTests: XCTestCase {
         }
         let picked = ["#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00"]
             .map { OKLab(hex: $0)!.held.srgb }
-            + SpaceGradient.presets.flatMap { preset in (0...10).map { OKLab.along(
-                preset.gradient.drawn,
-                at: Double($0) / 10
-            ).srgb } }
+            + SpaceGradient.presets.flatMap { preset in
+                (0...10).map {
+                    OKLab.along(
+                        preset.gradient.drawn,
+                        at: Double($0) / 10
+                    ).srgb
+                }
+            }
         // (ground, live tab, pointer, ink, wash strength), light then dark,
         // the column's ground then the white.
         let grounds: [(Double, Double, Double, Double, Double)] = [
@@ -325,11 +333,16 @@ final class SpaceGradientTests: XCTestCase {
     /// with alpha, keeps about the step it has on the plain ground; and the
     /// live tab's and the pointer's greys keep theirs.
     func testRichAndVividKeepTheChromeLegible() {
-        func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
-            lin(c.2)
+        func lin(_ v: Double) -> Double {
+            v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
         }
-        func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        func luminance(_ c: (Double, Double, Double)) -> Double {
+            0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
+                lin(c.2)
+        }
+        func ratio(_ a: Double, _ b: Double) -> Double {
+            (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
         func over(
             _ base: (Double, Double, Double),
             _ top: (Double, Double, Double),
@@ -423,11 +436,16 @@ final class SpaceGradientTests: XCTestCase {
     /// offer, toned and laid on over the column's ground, keeps the window's
     /// ink at AA and Bold's quiet ink at 3:1, in the light and the dark.
     func testBoldIsStrongestAndKeepsTheChromeLegible() {
-        func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-        func luminance(_ c: (Double, Double, Double)) -> Double { 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
-            lin(c.2)
+        func lin(_ v: Double) -> Double {
+            v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
         }
-        func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        func luminance(_ c: (Double, Double, Double)) -> Double {
+            0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 *
+                lin(c.2)
+        }
+        func ratio(_ a: Double, _ b: Double) -> Double {
+            (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
         func over(
             _ base: (Double, Double, Double),
             _ top: (Double, Double, Double),
@@ -490,8 +508,9 @@ final class SpaceGradientTests: XCTestCase {
         let start = CGPoint(x: diagonal.start.x * room.width, y: diagonal.start.y * room.height)
         let end = CGPoint(x: diagonal.end.x * room.width, y: diagonal.end.y * room.height)
         let along = CGPoint(x: end.x - start.x, y: end.y - start.y)
-        func t(_ p: CGPoint) -> Double { ((p.x - start.x) * along.x + (p.y - start.y) * along.y) /
-            (along.x * along.x + along.y * along.y)
+        func t(_ p: CGPoint) -> Double {
+            ((p.x - start.x) * along.x + (p.y - start.y) * along.y) /
+                (along.x * along.x + along.y * along.y)
         }
         XCTAssertEqual(t(.zero), 0, accuracy: 1e-9)
         XCTAssertEqual(t(CGPoint(x: room.width, y: room.height)), 1, accuracy: 1e-9)
@@ -578,7 +597,8 @@ final class SpaceGradientTests: XCTestCase {
         XCTAssertEqual(browser.space.lookChoice, .custom)
         XCTAssertEqual(browser.space.colour, 2, "the colour kept beside it")
 
-        browser.editGradient(id) { $0.angle = 270
+        browser.editGradient(id) {
+            $0.angle = 270
             $0.grain = true
         }
         browser.chooseLook(id, .preset(3))

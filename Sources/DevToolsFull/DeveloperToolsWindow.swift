@@ -16,7 +16,9 @@ final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
 
     /// The host, when the window is this one's.
     func host(in window: NSWindow?) -> DeveloperToolsHostView? {
-        guard let window, window === self.window else { return nil }
+        guard let window, window === self.window else {
+            return nil
+        }
         return host
     }
 
@@ -26,11 +28,15 @@ final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
         let window = self.window ?? make()
         let session = context.session
         window.title = "DevTools - " + (session.address?.absoluteString ?? session.host)
-        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        if !window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     func dismiss() {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         dismissing = true
         window.close()
         dismissing = false
@@ -61,7 +67,9 @@ final class DeveloperToolsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard !dismissing, let session = host.context?.session else { return }
+        guard !dismissing, let session = host.context?.session else {
+            return
+        }
         host.context = nil
         // After the close is done, so the dock's anchor going away finds
         // the window already shut.

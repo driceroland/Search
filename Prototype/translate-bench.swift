@@ -12,7 +12,8 @@ import Translation
 
 @main struct Bench { static func main() async throws {
     let args = CommandLine.arguments
-    guard args.count == 4 else { print("usage: trbench strings.json SOURCE TARGET")
+    guard args.count == 4 else {
+        print("usage: trbench strings.json SOURCE TARGET")
         exit(2)
     }
     let strings = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
@@ -28,10 +29,12 @@ import Translation
         "status",
         status
     )
-    guard #available(macOS 26, *) else { print("needs macOS 26")
+    guard #available(macOS 26, *) else {
+        print("needs macOS 26")
         exit(1)
     }
-    guard status == .installed else { print("download \(args[2]) and \(args[3]) first")
+    guard status == .installed else {
+        print("download \(args[2]) and \(args[3]) first")
         exit(1)
     }
     let session = TranslationSession(installedSource: from, target: to)
@@ -52,21 +55,28 @@ import Translation
         size = 160
         let out = try await session.translations(from: part.map { TranslationSession.Request(sourceText: $0) })
         done += out.count
-        if first == nil { first = Date().timeIntervalSince(start)
+        if first == nil {
+            first = Date().timeIntervalSince(start)
             print("first slice:", Int(first! * 1000), "ms —", out.prefix(3).map(\.targetText))
         }
         for response in out where !count(response.sourceText).isEmpty {
             marked += 1
-            if count(response.targetText) == count(response.sourceText) { intact += 1 } else { lost.append((
-                response.sourceText,
-                response.targetText
-            )) }
+            if count(response.targetText) == count(response.sourceText) {
+                intact += 1
+            } else {
+                lost.append((
+                    response.sourceText,
+                    response.targetText
+                ))
+            }
         }
     }
     let total = Date().timeIntervalSince(start)
     print("all \(done) unique strings:", Int(total * 1000), "ms")
     if marked > 0 {
         print("marks intact, in order: \(intact) of \(marked)")
-        for (a, b) in lost.prefix(8) { print("  lost:", a, "→", b) }
+        for (a, b) in lost.prefix(8) {
+            print("  lost:", a, "→", b)
+        }
     }
 }}

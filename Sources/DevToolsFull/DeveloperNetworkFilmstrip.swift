@@ -15,7 +15,9 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
         let time: Double
         let image: NSImage
 
-        static func == (left: Frame, right: Frame) -> Bool { left.id == right.id && left.time == right.time }
+        static func == (left: Frame, right: Frame) -> Bool {
+            left.id == right.id && left.time == right.time
+        }
     }
 
     /// Chrome keeps a recording's screenshots to about this many.
@@ -35,8 +37,12 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
     /// Whether another screenshot is due: something is loading, the last
     /// one was a moment ago, and the recording has room.
     nonisolated static func shouldCapture(count: Int, last: Double?, now: Double, loading: Bool) -> Bool {
-        guard loading, count < limit else { return false }
-        guard let last else { return true }
+        guard loading, count < limit else {
+            return false
+        }
+        guard let last else {
+            return true
+        }
         // A little early is fine: the timer that asks isn't exact.
         return now - last >= interval * 0.9
     }
@@ -44,7 +50,9 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
     /// Whether a request is still loading, started within `staleAfter`.
     nonisolated static func loading(_ requests: [Request], now: Double) -> Bool {
         requests.suffix(300).contains { request in
-            guard request.ended == nil, request.failure == nil, let started = request.started else { return false }
+            guard request.ended == nil, request.failure == nil, let started = request.started else {
+                return false
+            }
             return now - started <= staleAfter
         }
     }
@@ -53,7 +61,9 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
     /// that has both; nil before any request.
     nonisolated static func clockOffset(_ requests: [Request]) -> Double? {
         for request in requests where request.originalURL == nil {
-            if let wall = request.wallStarted, let started = request.started { return wall - started }
+            if let wall = request.wallStarted, let started = request.started {
+                return wall - started
+            }
         }
         return nil
     }
@@ -62,34 +72,46 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
     /// click on it lists, as in Chrome.
     nonisolated static func finished(by time: Double, _ rows: [Request]) -> [Request] {
         rows.filter { request in
-            guard let ended = request.ended else { return false }
+            guard let ended = request.ended else {
+                return false
+            }
             return ended <= time
         }
     }
 
     /// Adds a screenshot, unless the recording is full.
     func append(_ image: NSImage, at time: Double) {
-        guard frames.count < Self.limit else { return }
+        guard frames.count < Self.limit else {
+            return
+        }
         frames.append(Frame(id: nextID, time: time, image: image))
         nextID += 1
     }
 
     func clear() {
-        if !frames.isEmpty { frames = [] }
+        if !frames.isEmpty {
+            frames = []
+        }
     }
 
     /// Takes a screenshot of the inspected page when one is due.
     func captureIfDue(_ session: DeveloperToolsSession) async {
-        guard !capturing, frames.count < Self.limit, let web = session.web else { return }
+        guard !capturing, frames.count < Self.limit, let web = session.web else {
+            return
+        }
         let requests = session.requests
-        guard let offset = Self.clockOffset(requests) else { return }
+        guard let offset = Self.clockOffset(requests) else {
+            return
+        }
         let now = Date().timeIntervalSince1970 - offset
         guard Self.shouldCapture(
             count: frames.count,
             last: frames.last?.time,
             now: now,
             loading: Self.loading(requests, now: now)
-        ) else { return }
+        ) else {
+            return
+        }
         capturing = true
         defer { capturing = false }
         let configuration = WKSnapshotConfiguration()
@@ -98,7 +120,9 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
         let image: NSImage? = await withCheckedContinuation { continuation in
             web.takeSnapshot(with: configuration) { image, _ in continuation.resume(returning: image) }
         }
-        guard let image else { return }
+        guard let image else {
+            return
+        }
         append(Self.scaled(image, width: Self.pixelWidth), at: now)
     }
 
@@ -106,22 +130,25 @@ final class DeveloperNetworkFilmstrip: ObservableObject {
     /// doesn't keep four times the memory.
     static func scaled(_ image: NSImage, width: Int) -> NSImage {
         let size = image.size
-        guard size.width > 0, size.height > 0 else { return image }
+        guard size.width > 0, size.height > 0 else {
+            return image
+        }
         let height = max(1, Int((size.height / size.width * CGFloat(width)).rounded()))
-        guard
-            let bitmap = NSBitmapImageRep(
-                bitmapDataPlanes: nil,
-                pixelsWide: width,
-                pixelsHigh: height,
-                bitsPerSample: 8,
-                samplesPerPixel: 4,
-                hasAlpha: true,
-                isPlanar: false,
-                colorSpaceName: .deviceRGB,
-                bytesPerRow: 0,
-                bitsPerPixel: 0
-            ),
-            let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return image }
+        guard let bitmap = NSBitmapImageRep(
+                  bitmapDataPlanes: nil,
+                  pixelsWide: width,
+                  pixelsHigh: height,
+                  bitsPerSample: 8,
+                  samplesPerPixel: 4,
+                  hasAlpha: true,
+                  isPlanar: false,
+                  colorSpaceName: .deviceRGB,
+                  bytesPerRow: 0,
+                  bitsPerPixel: 0
+              ),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            return image
+        }
         bitmap.size = NSSize(width: width, height: height)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
@@ -196,10 +223,16 @@ struct DeveloperNetworkFilmstripView: View {
         .contentShape(Rectangle())
         .onTapGesture { selected = chosen ? nil : frame.time }
         .onHover { inside in
-            if inside { hovered = frame.id } else if hovered == frame.id { hovered = nil }
+            if inside {
+                hovered = frame.id
+            } else if hovered == frame.id {
+                hovered = nil
+            }
         }
         .popover(isPresented: Binding(get: { hovered == frame.id }, set: { shown in
-            if !shown && hovered == frame.id { hovered = nil }
+            if !shown && hovered == frame.id {
+                hovered = nil
+            }
         }), arrowEdge: .bottom) {
             VStack(spacing: 4) {
                 Image(nsImage: frame.image)

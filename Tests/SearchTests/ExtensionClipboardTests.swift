@@ -83,7 +83,9 @@ final class ExtensionClipboardTests: XCTestCase {
           (e) => { out = "err:" + (e && e.name || "") + ":" + (e && e.message || e); }
         );
         """#)
-        for _ in 0..<80 { js.evaluateScript("void 0") }
+        for _ in 0..<80 {
+            js.evaluateScript("void 0")
+        }
         XCTAssertNil(js.exception?.toString())
         return js.evaluateScript("out")?.toString()
     }
@@ -327,7 +329,8 @@ final class ExtensionClipboardTests: XCTestCase {
                 owner: owner,
                 from: board,
                 claimInWeb: { _, token, _ in token == "hud-token" }
-            ) { prompts += 1
+            ) {
+                prompts += 1
                 return true
             }
             XCTFail("Hidden page must not read clipboard using pageTouched")
@@ -347,7 +350,8 @@ final class ExtensionClipboardTests: XCTestCase {
                 owner: owner,
                 from: board,
                 claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token" && embeddedOnly }
-            ) { prompts += 1
+            ) {
+                prompts += 1
                 return false
             }
             XCTFail("Expected refusal when user denies")
@@ -371,7 +375,8 @@ final class ExtensionClipboardTests: XCTestCase {
             owner: owner,
             from: board,
             claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token-1" && embeddedOnly }
-        ) { prompts += 1
+        ) {
+            prompts += 1
             return true
         }
         XCTAssertEqual(first, "https://pasted.example")
@@ -391,7 +396,8 @@ final class ExtensionClipboardTests: XCTestCase {
                 owner: owner,
                 from: board,
                 claimInWeb: { _, _, _ in true }
-            ) { prompts += 1
+            ) {
+                prompts += 1
                 return true
             }
             XCTFail("Second read without a fresh gesture must be refused")
@@ -411,7 +417,8 @@ final class ExtensionClipboardTests: XCTestCase {
             owner: owner,
             from: board,
             claimInWeb: { web, token, embeddedOnly in web === tabA && token == "hud-token-3" && embeddedOnly }
-        ) { prompts += 1
+        ) {
+            prompts += 1
             return false
         }
         XCTAssertEqual(second, "https://pasted.example")
@@ -432,7 +439,8 @@ final class ExtensionClipboardTests: XCTestCase {
             owner: owner,
             from: board,
             claimInWeb: { _, _, _ in false }
-        ) { prompts += 1
+        ) {
+            prompts += 1
             return false
         }
         XCTAssertEqual(approved, "https://pasted.example")
@@ -472,7 +480,9 @@ final class ExtensionClipboardTests: XCTestCase {
         for _ in 0..<30 {
             try await Task.sleep(for: .milliseconds(50))
             frames = await ExtensionShims.childFrames(of: wv, matchingExtension: nil)
-            if !frames.isEmpty { break }
+            if !frames.isEmpty {
+                break
+            }
         }
         XCTAssertEqual(frames.count, 1)
         // Extension-only filter rejects ordinary http child frames.

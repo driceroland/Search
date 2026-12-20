@@ -14,13 +14,27 @@ struct ShortcutsPage: View {
 
     /// By name, or by key as the menus write it: "tab" and "⌘T" both find New Tab.
     private func shown(_ command: Command) -> Bool {
-        if command.section == .spaces, !prefs.usesSpaces { return false }
-        if command.section == .profiles, !Profiles.shared.several { return false }
-        if Command.ai.contains(command.id), !browser.prefs.ai { return false }
-        if Command.dusk.contains(command.id), !browser.prefs.darkensPages { return false }
-        if Command.archive.contains(command.id), prefs.tabLife == .never { return false }
-        if Command.capture.contains(command.id), !prefs.capturesPages { return false }
-        if Command.styles.contains(command.id), !prefs.sitesStyles { return false }
+        if command.section == .spaces, !prefs.usesSpaces {
+            return false
+        }
+        if command.section == .profiles, !Profiles.shared.several {
+            return false
+        }
+        if Command.ai.contains(command.id), !browser.prefs.ai {
+            return false
+        }
+        if Command.dusk.contains(command.id), !browser.prefs.darkensPages {
+            return false
+        }
+        if Command.archive.contains(command.id), prefs.tabLife == .never {
+            return false
+        }
+        if Command.capture.contains(command.id), !prefs.capturesPages {
+            return false
+        }
+        if Command.styles.contains(command.id), !prefs.sitesStyles {
+            return false
+        }
         return command.found(by: hunt, key: store.key(for: command.id))
     }
 
@@ -29,7 +43,9 @@ struct ShortcutsPage: View {
     /// switch that hands ⌘1–⌘9 to the spaces.
     private var numbersShown: Bool {
         let words = hunt.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty else { return true }
+        guard !words.isEmpty else {
+            return true
+        }
         let key = words.replacingOccurrences(of: " ", with: "")
         return "Tab 1 to 9".localizedCaseInsensitiveContains(words) || "numbers".localizedCaseInsensitiveContains(words)
             || KeyCombo.tabNumbers.localizedCaseInsensitiveContains(key)
@@ -46,11 +62,15 @@ struct ShortcutsPage: View {
     }
 
     func singleKeys(matching query: String) -> [ModernKeys.Binding] {
-        guard prefs.singleKeyNavigation else { return [] }
+        guard prefs.singleKeyNavigation else {
+            return []
+        }
         let available = ModernKeys.availableKeys(in: browser)
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return ModernKeys.bindings.filter { binding in
-            guard binding.keys.contains(where: { available.contains($0.lowercased()) }) else { return false }
+            guard binding.keys.contains(where: { available.contains($0.lowercased()) }) else {
+                return false
+            }
             return words.isEmpty || binding.title.localizedCaseInsensitiveContains(words)
                 || binding.keys.contains { $0.localizedCaseInsensitiveContains(words) }
         }
@@ -73,7 +93,9 @@ struct ShortcutsPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                     Card {
                         ForEach(Array(singleKeys.enumerated()), id: \.element.keys) { index, binding in
-                            if index > 0 { Rule() }
+                            if index > 0 {
+                                Rule()
+                            }
                             Line(binding.title) {
                                 FixedKey(text: binding.keys.joined(separator: " or "))
                             }
@@ -84,7 +106,9 @@ struct ShortcutsPage: View {
             }
             let found = Command.all.filter(shown)
             let numbers = numbersShown
-            if found.isEmpty, !numbers, singleKeys.isEmpty { Nothing("No command called that, or on that key") }
+            if found.isEmpty, !numbers, singleKeys.isEmpty {
+                Nothing("No command called that, or on that key")
+            }
             ForEach(Command.Section.allCases, id: \.self) { section in
                 let commands = found.filter { $0.section == section }
                 let numbered = section == .tabs && numbers
@@ -93,7 +117,9 @@ struct ShortcutsPage: View {
                         Caption(section.rawValue)
                         Card {
                             ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                                if index > 0 { Rule() }
+                                if index > 0 {
+                                    Rule()
+                                }
                                 Line(command.title) {
                                     KeyBox(browser: browser, store: store, id: command.id)
                                 }
@@ -105,7 +131,9 @@ struct ShortcutsPage: View {
                                 }
                             }
                             if numbered {
-                                if !commands.isEmpty { Rule() }
+                                if !commands.isEmpty {
+                                    Rule()
+                                }
                                 Line("Tab 1 to 9", numbersNote) {
                                     FixedKey(text: KeyCombo.tabNumbers)
                                         .help("Set in Settings › Spaces & Pins")
@@ -115,7 +143,9 @@ struct ShortcutsPage: View {
                     }
                 }
             }
-            if #available(macOS 15.4, *) { extensionCommands }
+            if #available(macOS 15.4, *) {
+                extensionCommands
+            }
             if store.anyChanged || prefs.peekClick != .shift, hunt.isEmpty {
                 Pill("Reset All to Defaults") {
                     store.resetAll()
@@ -145,7 +175,9 @@ extension ShortcutsPage {
                 Caption("Extensions")
                 Card {
                     ForEach(Array(commands.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { Rule() }
+                        if index > 0 {
+                            Rule()
+                        }
                         Line(item.command.title, item.extensionName) {
                             KeyBox(browser: browser, store: store, id: item.id)
                         }
@@ -225,13 +257,19 @@ private struct KeyBox: View {
         if let taking, let other = store.owner(of: taking, except: id) {
             return "Used by \(other.title) — press again"
         }
-        if let note { return note }
-        if listening { return "Type a shortcut" }
+        if let note {
+            return note
+        }
+        if listening {
+            return "Type a shortcut"
+        }
         return store.key(for: id)?.display ?? "None"
     }
 
     private func listen() {
-        guard !listening else { return stop() }
+        guard !listening else {
+            return stop()
+        }
         listening = true
         note = nil
         taking = nil
@@ -244,26 +282,40 @@ private struct KeyBox: View {
 
     private func take(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if event.keyCode == 53, flags.isEmpty { return stop() }
+        if event.keyCode == 53, flags.isEmpty {
+            return stop()
+        }
         if [51, 117].contains(event.keyCode), flags.isEmpty {
             store.clear(id)
             return stop()
         }
-        guard let combo = KeyCombo(event: event) else { return }
-        guard combo.isUsable else { return say("Add ⌘, ⌥ or ⌃") }
+        guard let combo = KeyCombo(event: event) else {
+            return
+        }
+        guard combo.isUsable else {
+            return say("Add ⌘, ⌥ or ⌃")
+        }
         // ⌘1–⌘9 (or ⌃1–⌃9) pick tabs: the whole set moves, with its switch.
         guard !combo.isTabNumber else {
             return say(browser.prefs.usesSpaces ? "Picks a tab — see Spaces & Pins" : "Picks a tab")
         }
-        guard !KeyCombo.isReserved(combo) else { return say("Can’t be changed") }
+        guard !KeyCombo.isReserved(combo) else {
+            return say("Can’t be changed")
+        }
         // The switcher stays up while its key's ⌃, ⌥ or ⌘ is held, and
         // takes the tab picked when it is let go of: a key needs one.
         guard id != Command.recentTabs || combo.control || combo.option || combo.command
-        else { return say("Hold ⌃, ⌥ or ⌘ with it") }
+        else {
+            return say("Hold ⌃, ⌥ or ⌘ with it")
+        }
         // An extension's command takes a key as its manifest would: one
         // that types a character, not an arrow or a function key.
-        guard !id.hasPrefix("ext:") || combo.key.count == 1 else { return say("Not for an extension") }
-        guard !id.hasPrefix("ext:") || !KeyCombo.isBrowserOnly(combo) else { return say("Not for an extension") }
+        guard !id.hasPrefix("ext:") || combo.key.count == 1 else {
+            return say("Not for an extension")
+        }
+        guard !id.hasPrefix("ext:") || !KeyCombo.isBrowserOnly(combo) else {
+            return say("Not for an extension")
+        }
         if store.owner(of: combo, except: id) != nil, taking != combo {
             taking = combo
             return
@@ -271,7 +323,9 @@ private struct KeyBox: View {
         let other = store.owner(of: combo, except: id)
         store.assign(combo, to: id)
         stop()
-        if let other { browser.announce("\(combo.display) moved from \(other.title)") }
+        if let other {
+            browser.announce("\(combo.display) moved from \(other.title)")
+        }
         // A key macOS keeps for itself, as Spotlight's ⌘Space, reaches
         // Search only while macOS lets go of it (#1956): said, not refused.
         if HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) {
@@ -287,11 +341,17 @@ private struct KeyBox: View {
     /// Why that key won't do, for a moment, still listening.
     private func say(_ text: String) {
         note = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if note == text { note = nil } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if note == text {
+                note = nil
+            }
+        }
     }
 
     private func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
         listening = false
         note = nil

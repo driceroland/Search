@@ -107,16 +107,20 @@ final class SpaceWheelTests: XCTestCase {
                 wheel2: -3,
                 wheel3: 0
             ))
-            if units == .pixel { cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1) }
+            if units == .pixel {
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            }
             cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
             cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
             return try XCTUnwrap(NSEvent(cgEvent: cg))
         }
-        func wheel(_ e: NSEvent) -> Bool { WheelSteps.isWheel(
-            precise: e.hasPreciseScrollingDeltas,
-            phase: e.phase,
-            momentum: e.momentumPhase
-        ) }
+        func wheel(_ e: NSEvent) -> Bool {
+            WheelSteps.isWheel(
+                precise: e.hasPreciseScrollingDeltas,
+                phase: e.phase,
+                momentum: e.momentumPhase
+            )
+        }
         XCTAssertTrue(wheel(try event(units: .line)), "a notched wheel")
         XCTAssertTrue(wheel(try event(units: .pixel)), "a smoothed wheel: points, no phase")
         XCTAssertFalse(wheel(try event(units: .pixel, phase: 1)), "a trackpad stroke beginning")
@@ -137,8 +141,12 @@ final class SpaceWheelTests: XCTestCase {
             wheel2: dx,
             wheel3: 0
         ))
-        if points { cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1) }
-        if inverted { cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 137)), value: 1) }
+        if points {
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        }
+        if inverted {
+            cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 137)), value: 1)
+        }
         let event = try XCTUnwrap(NSEvent(cgEvent: cg))
         XCTAssertEqual(event.isDirectionInvertedFromDevice, inverted)
         return event
@@ -154,12 +162,14 @@ final class SpaceWheelTests: XCTestCase {
     ) -> [Int] {
         let along = WheelSteps.along(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, sidebar: sidebar, pen: pen)
         var wheel = WheelSteps()
-        return (0..<count).map { wheel.feed(
-            along,
-            notched: !event.hasPreciseScrollingDeltas,
-            pen: pen,
-            at: 100 + Double($0) * every
-        ) }.filter { $0 != 0 }
+        return (0..<count).map {
+            wheel.feed(
+                along,
+                notched: !event.hasPreciseScrollingDeltas,
+                pen: pen,
+                at: 100 + Double($0) * every
+            )
+        }.filter { $0 != 0 }
     }
 
     func testPenPanMovesSpacesTheWayThePageMoves() throws {

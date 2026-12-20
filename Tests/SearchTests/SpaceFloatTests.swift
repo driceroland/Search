@@ -66,7 +66,9 @@ final class SpaceFloatTests: XCTestCase {
         browser.switchSpace(to: UUID())
         XCTAssertEqual(browser.spaceID, first)
         XCTAssertEqual(browser.spaceFloat.pending, pending)
-        if let pending { browser.spaceFloat.finish(pending) }
+        if let pending {
+            browser.spaceFloat.finish(pending)
+        }
     }
 
     func testPictureReturnFindsTheTabInAnotherSpace() {

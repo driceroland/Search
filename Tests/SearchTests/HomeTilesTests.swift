@@ -14,12 +14,16 @@ final class HomeTilesTests: XCTestCase {
     }
 
     private func refused(_ typed: String, file: StaticString = #filePath, line: UInt = #line) -> TileAddress.Problem? {
-        if case let .failure(problem) = TileAddress.read(typed) { return problem }
+        if case let .failure(problem) = TileAddress.read(typed) {
+            return problem
+        }
         return nil
     }
 
     private func read(_ typed: String) -> URL? {
-        if case let .success(url) = TileAddress.read(typed) { return url }
+        if case let .success(url) = TileAddress.read(typed) {
+            return url
+        }
         return nil
     }
 
@@ -123,7 +127,9 @@ final class HomeTilesTests: XCTestCase {
 
     // MARK: kept
 
-    private func url(_ s: String) -> URL { URL(string: s)! }
+    private func url(_ s: String) -> URL {
+        URL(string: s)!
+    }
 
     func testTilesAreKeptInTheHomeFolderAndComeBack() {
         _ = NSApplication.shared
@@ -133,10 +139,14 @@ final class HomeTilesTests: XCTestCase {
         XCTAssertTrue(list.tiles.isEmpty)
 
         guard case .success = list.addTile(name: "  News\n", url: url("https://news.example/"))
-        else { return XCTFail() }
+        else {
+            return XCTFail()
+        }
         XCTAssertNotNil(list.homeFolder, "the folder is made")
         XCTAssertEqual(list.tiles.map(\.title), ["News"])
-        guard case .success = list.addTile(name: "", url: url("https://www.mail.example/")) else { return XCTFail() }
+        guard case .success = list.addTile(name: "", url: url("https://www.mail.example/")) else {
+            return XCTFail()
+        }
         XCTAssertEqual(list.tiles.last?.title, "mail.example", "no name, the site's")
         Disk.drain()
 
@@ -180,7 +190,9 @@ final class HomeTilesTests: XCTestCase {
         defer { list.retire() }
         for n in 0..<HomeTiles.most {
             guard case .success = list.addTile(name: "S\(n)", url: url("https://s\(n).example/"))
-            else { return XCTFail("\(n)") }
+            else {
+                return XCTFail("\(n)")
+            }
         }
         XCTAssertEqual(list.addTile(name: "One more", url: url("https://more.example/")).failure, .full)
         XCTAssertEqual(list.tiles.count, 12)
@@ -220,8 +232,12 @@ final class HomeTilesTests: XCTestCase {
             .site("C", url("https://c.example/")),
             .site("D", url("https://d.example/")),
         ])])
-        func names() -> [String] { list.tiles.map(\.title) }
-        func folder() -> [String] { list.homeFolder?.children?.map(\.title) ?? [] }
+        func names() -> [String] {
+            list.tiles.map(\.title)
+        }
+        func folder() -> [String] {
+            list.homeFolder?.children?.map(\.title) ?? []
+        }
 
         list.moveTile(list.tiles[0].id, to: 3)
         XCTAssertEqual(names(), ["B", "C", "D", "A"])
@@ -248,7 +264,8 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was
+        defer {
+            browser.prefs.homeTiles = was
             browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
@@ -285,7 +302,8 @@ final class HomeTilesTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was
+        defer {
+            browser.prefs.homeTiles = was
             browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
@@ -315,7 +333,8 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was
+        defer {
+            browser.prefs.homeTiles = was
             browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
@@ -462,7 +481,8 @@ final class HomeTilesTests: XCTestCase {
         _ = browser.newTab()
         let saved = browser.bookmarks.roots
         let was = browser.prefs.homeTiles
-        defer { browser.prefs.homeTiles = was
+        defer {
+            browser.prefs.homeTiles = was
             browser.bookmarks.adopt(saved)
             browser.closeAll()
         }
@@ -534,14 +554,17 @@ final class HomeTilesTests: XCTestCase {
             ZStack {
                 Palette.ground
                 HomeTiles(browser: browser, editorForTest: editing)
-                if field { Omnibox(browser: browser, over: false) }
+                if field {
+                    Omnibox(browser: browser, over: false)
+                }
             }
         }
     }
 
     private func await_(_ work: @escaping @MainActor () async -> Void) {
         let done = expectation(description: "adopted")
-        Task { await work()
+        Task {
+            await work()
             done.fulfill()
         }
         wait(for: [done], timeout: 5)
@@ -587,7 +610,9 @@ final class HomeTilesTests: XCTestCase {
 
 private extension Result {
     var failure: Failure? {
-        if case let .failure(f) = self { return f }
+        if case let .failure(f) = self {
+            return f
+        }
         return nil
     }
 }

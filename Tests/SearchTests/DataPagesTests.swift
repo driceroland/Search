@@ -46,8 +46,12 @@ final class DataPagesTests: XCTestCase {
 
     private final class Done: NSObject, WKNavigationDelegate {
         let done: () -> Void
-        init(_ done: @escaping () -> Void) { self.done = done }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done() }
+        init(_ done: @escaping () -> Void) {
+            self.done = done
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            done()
+        }
     }
 
     private let feed = """
@@ -180,5 +184,7 @@ final class DataPagesTests: XCTestCase {
 }
 
 private extension Array {
-    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+    subscript(safe i: Int) -> Element? {
+        indices.contains(i) ? self[i] : nil
+    }
 }

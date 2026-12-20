@@ -135,7 +135,8 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     func testClickingTurnsItOnAndPairs() async throws {
         let browser = browser()
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.prefs.applePasswords = false
@@ -155,7 +156,8 @@ final class ApplePasswordsOfferTests: XCTestCase {
 
     func testAClickTooSoonIsNotAChoice() {
         let browser = browser()
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.prefs.applePasswords = false
@@ -193,7 +195,9 @@ final class ApplePasswordsOfferTests: XCTestCase {
     }
 
     private func settle(_ done: () -> Bool) async throws {
-        for _ in 0..<100 where !done() { try await Task.sleep(nanoseconds: 20_000_000) }
+        for _ in 0..<100 where !done() {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         XCTAssertTrue(done())
     }
 }

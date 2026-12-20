@@ -19,9 +19,13 @@ final class ScreenPermissionTests: XCTestCase {
             browser.shareScreen() // Clickjacking guard still applies.
             XCTAssertTrue(replies.isEmpty)
             try await Task.sleep(nanoseconds: 550_000_000)
-            if choice == "screen" { browser.shareScreen() }
-            else if choice == "window" { browser.shareWindow() }
-            else { browser.denyShare() }
+            if choice == "screen" {
+                browser.shareScreen()
+            } else if choice == "window" {
+                browser.shareWindow()
+            } else {
+                browser.denyShare()
+            }
             browser.denyShare()
             XCTAssertEqual(replies, [0], choice)
             XCTAssertEqual(Browser.displayAnswered, choice == "screen" ? 1 : choice == "window" ? 2 : 0)
@@ -77,18 +81,24 @@ final class ScreenPermissionTests: XCTestCase {
             var replies: [Int] = []
             ask(browser, tab, frame) { replies.append($0) }
             switch event {
-            case "switch": browser.newTab()
+            case "switch":
+                browser.newTab()
             case "navigate":
                 tab.web.loadHTMLString(
                     "<p>A different document</p>",
                     baseURL: URL(string: "https://screen.example/next")
                 )
                 try await Task.sleep(nanoseconds: 200_000_000)
-            case "close": browser.close(tab)
-            case "window": browser.closeAll()
-            case "crash": browser.webViewWebContentProcessDidTerminate(tab.web)
-            case "discard": tab.rest()
-            default: browser.replace(tab, going: URL(string: "about:blank")!)
+            case "close":
+                browser.close(tab)
+            case "window":
+                browser.closeAll()
+            case "crash":
+                browser.webViewWebContentProcessDidTerminate(tab.web)
+            case "discard":
+                tab.rest()
+            default:
+                browser.replace(tab, going: URL(string: "about:blank")!)
             }
             XCTAssertEqual(replies, [0], event)
             XCTAssertNil(browser.asking, event)
@@ -107,14 +117,18 @@ final class ScreenPermissionTests: XCTestCase {
             ask(browser, tab, frame) { replies.append($0) }
             XCTAssertNil(browser.asking)
             switch event {
-            case "select": browser.select(tab)
-            case "navigate": tab.web.loadHTMLString("<p>Next</p>", baseURL: URL(string: "https://screen.example/next"))
-            case "close": browser.close(tab)
+            case "select":
+                browser.select(tab)
+            case "navigate":
+                tab.web.loadHTMLString("<p>Next</p>", baseURL: URL(string: "https://screen.example/next"))
+            case "close":
+                browser.close(tab)
             case "move":
                 let destination = Browser(record: WindowRecord())
                 browser.moveToWindow(tab, destination)
                 destination.closeAll()
-            default: browser.select(tab)
+            default:
+                browser.select(tab)
                 browser.select(other)
             }
             try await Task.sleep(nanoseconds: 200_000_000)
@@ -141,14 +155,16 @@ final class ScreenPermissionTests: XCTestCase {
                 }
             XCTAssertEqual(browser.asking?.wants, "camera", event)
             switch event {
-            case "switch": browser.newTab()
+            case "switch":
+                browser.newTab()
             case "navigate":
                 tab.web.loadHTMLString(
                     "<p>A different document</p>",
                     baseURL: URL(string: "https://screen.example/next")
                 )
                 try await Task.sleep(nanoseconds: 200_000_000)
-            default: browser.close(tab)
+            default:
+                browser.close(tab)
             }
             XCTAssertEqual(replies, [.deny], event)
             XCTAssertNil(browser.asking, event)
@@ -217,7 +233,8 @@ final class ScreenPermissionTests: XCTestCase {
         let window = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         browser.window = window
         Browsers.register(browser)
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.window = nil
         }
         var replies: [Int] = []
@@ -262,7 +279,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testCombinedRequestCannotBypassIndividualRefusal() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
@@ -280,7 +298,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testPrivatePeekDoesNotUseSavedCombinedPermission() async throws {
         let (browser, _, frame) = try await fixture(shy: true)
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closePeek()
             browser.closeAll()
         }
@@ -311,7 +330,8 @@ final class ScreenPermissionTests: XCTestCase {
     /// Meet said to look for a setting that isn't there.
     func testPeekAsksToShareTheScreen() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.closePeek()
+        defer {
+            browser.closePeek()
             browser.closeAll()
         }
         let peek = Tab()
@@ -350,7 +370,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testIndividualPromptsUpdateBothAliasesAndAllowCombinedRequest() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
@@ -375,7 +396,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testCombinedRequestUsesBothIndividualAllows() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
@@ -393,7 +415,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testCombinedGrantIsRememberedForEachDevice() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
@@ -412,12 +435,15 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testLegacyCombinedGrantDoesNotBypassIndividualAsk() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
         CaptureChoices.set(true, for: .camera, origin: origin)
-        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(true, forKey: key) }
+        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) {
+            Store.settings.set(true, forKey: key)
+        }
         var answer: WKPermissionDecision?
         browser
             .askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) {
@@ -430,7 +456,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testCombinedRefusalPreservesPreviouslyAllowedDevice() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
@@ -450,11 +477,14 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testLegacyCombinedRefusalDoesNotHideIndividualChoices() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         let origin = "https://screen.example"
-        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) { Store.settings.set(false, forKey: key) }
+        for key in CaptureChoices.keys(.cameraAndMicrophone, origin: origin) {
+            Store.settings.set(false, forKey: key)
+        }
         var answer: WKPermissionDecision?
         browser
             .askedForCapture(tab.web, origin: frame.securityOrigin, frame: frame, type: .cameraAndMicrophone) {
@@ -474,7 +504,8 @@ final class ScreenPermissionTests: XCTestCase {
         let (second, tab, frame) = try await fixture()
         Browsers.register(first)
         Browsers.register(second)
-        defer { first.forgetCaptureChoices()
+        defer {
+            first.forgetCaptureChoices()
             first.closeAll()
             second.closeAll()
         }
@@ -493,7 +524,8 @@ final class ScreenPermissionTests: XCTestCase {
         let (second, secondTab, secondFrame) = try await fixture()
         Browsers.register(first)
         Browsers.register(second)
-        defer { first.forgetCaptureChoices()
+        defer {
+            first.forgetCaptureChoices()
             first.closeAll()
             second.closeAll()
         }
@@ -521,7 +553,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testStaleVisiblePromptCannotOverrideNewAnswer() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         var replies: [WKPermissionDecision] = []
@@ -542,7 +575,8 @@ final class ScreenPermissionTests: XCTestCase {
         let (second, secondTab, secondFrame) = try await fixture()
         Browsers.register(first)
         Browsers.register(second)
-        defer { first.forgetCaptureChoices()
+        defer {
+            first.forgetCaptureChoices()
             first.closeAll()
             second.closeAll()
         }
@@ -567,14 +601,16 @@ final class ScreenPermissionTests: XCTestCase {
         let (second, secondTab, secondFrame) = try await fixture()
         Browsers.register(first)
         Browsers.register(second)
-        defer { first.forgetCaptureChoices()
+        defer {
+            first.forgetCaptureChoices()
             first.closeAll()
             second.closeAll()
         }
         var other: [WKPermissionDecision] = []
         first.askedForLocation(firstTab.web, origin: firstFrame.securityOrigin, frame: firstFrame) { _ in }
         second
-            .askedForLocation(secondTab.web, origin: secondFrame.securityOrigin, frame: secondFrame) { other.append($0)
+            .askedForLocation(secondTab.web, origin: secondFrame.securityOrigin, frame: secondFrame) {
+                other.append($0)
             }
         try await Task.sleep(for: .milliseconds(550))
         first.denyCapture()
@@ -586,7 +622,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testChangingSettingInvalidatesQueuedRequest() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         browser.newTab()
@@ -604,7 +641,8 @@ final class ScreenPermissionTests: XCTestCase {
 
     func testChangingNotificationInvalidatesQueuedRequest() async throws {
         let (browser, tab, frame) = try await fixture()
-        defer { browser.forgetCaptureChoices()
+        defer {
+            browser.forgetCaptureChoices()
             browser.closeAll()
         }
         browser.prefs.siteNotifications = true
@@ -649,7 +687,9 @@ final class ScreenPermissionTests: XCTestCase {
             baseURL: URL(string: "https://screen.example/")
         )
         for _ in 0..<200 {
-            if let frame = receiver.frame { return (browser, tab, frame) }
+            if let frame = receiver.frame {
+                return (browser, tab, frame)
+            }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTFail("WebKit fixture did not load")

@@ -24,33 +24,48 @@ enum TabOffersPanel {
     static func follow(_ browser: Browser, anchor field: NSView) {
         anchor = field
         let key = ObjectIdentifier(browser)
-        guard watching[key] == nil else { return }
+        guard watching[key] == nil else {
+            return
+        }
         watching[key] = browser.$tabOffers
             .map(\.isEmpty)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak browser] empty in
                 MainActor.assumeIsolated {
-                    guard let browser else { return }
-                    if empty || browser.editingTab == nil { hide() } else { show(browser, tries: 0) }
+                    guard let browser else {
+                        return
+                    }
+                    if empty || browser.editingTab == nil {
+                        hide()
+                    } else {
+                        show(browser, tries: 0)
+                    }
                 }
             }
     }
 
-    static var isShown: Bool { panel != nil }
+    static var isShown: Bool {
+        panel != nil
+    }
 
     /// The list as drawn, for the bench: never on a screen it wasn't already on.
     static func picture(to path: String) -> Bool {
-        guard
-            let view = panel?.contentView,
-            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        guard let view = panel?.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return false
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
-        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            return false
+        }
         return (try? data.write(to: URL(fileURLWithPath: path))) != nil
     }
 
     private static func show(_ browser: Browser, tries: Int) {
-        guard panel == nil, !browser.tabOffers.isEmpty, browser.editingTab != nil else { return }
+        guard panel == nil, !browser.tabOffers.isEmpty, browser.editingTab != nil else {
+            return
+        }
         // The field with the caret in it is the one on screen; failing that,
         // the latest one made, once it is in its window.
         let focused = (browser.window?.firstResponder as? NSTextView)?.delegate as? NSTextField
@@ -93,9 +108,13 @@ enum TabOffersPanel {
         panel.setFrameOrigin(origin)
         // Fewer rows or more as you type, the edge nearest the field kept.
         host.onResize = { [weak panel] fitted in
-            guard let panel, fitted.height > 0, panel.frame.size != fitted else { return }
+            guard let panel, fitted.height > 0, panel.frame.size != fitted else {
+                return
+            }
             var frame = panel.frame
-            if !above { frame.origin.y += frame.height - fitted.height }
+            if !above {
+                frame.origin.y += frame.height - fitted.height
+            }
             frame.size = fitted
             panel.setFrame(frame, display: true)
         }
@@ -105,7 +124,9 @@ enum TabOffersPanel {
     }
 
     static func hide() {
-        guard let panel else { return }
+        guard let panel else {
+            return
+        }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
         self.panel = nil
@@ -113,20 +134,28 @@ enum TabOffersPanel {
     }
 
     private final class Panel: NSPanel {
-        override var canBecomeKey: Bool { false }
-        override var canBecomeMain: Bool { false }
+        override var canBecomeKey: Bool {
+            false
+        }
+        override var canBecomeMain: Bool {
+            false
+        }
     }
 
     /// Takes the first click though its window never becomes key, and says
     /// when the list changes size.
     private final class Host: NSHostingView<AnyView> {
         var onResize: ((NSSize) -> Void)?
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
         override func layout() {
             super.layout()
             let fitted = fittingSize
             let size = NSSize(width: ceil(fitted.width), height: ceil(fitted.height))
-            guard size != frame.size else { return }
+            guard size != frame.size else {
+                return
+            }
             DispatchQueue.main.async { [weak self] in self?.onResize?(size) }
         }
     }

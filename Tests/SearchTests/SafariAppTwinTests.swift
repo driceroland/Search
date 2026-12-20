@@ -39,7 +39,9 @@ final class SafariAppTwinTests: XCTestCase {
             ("Web", "Web Developer"),
             ("", "Grammarly"),
         ]
-        for (a, b) in pairs { XCTAssertFalse(SafariApps.same(a, b), "\(a) / \(b)") }
+        for (a, b) in pairs {
+            XCTAssertFalse(SafariApps.same(a, b), "\(a) / \(b)")
+        }
     }
 
     func testBrandLeavesOffWhatOnlyOneStoreSays() {

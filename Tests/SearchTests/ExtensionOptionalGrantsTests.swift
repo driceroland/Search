@@ -43,7 +43,9 @@ final class ExtensionOptionalGrantsTests: XCTestCase {
     }
 
     private func pattern(_ text: String) throws -> WKWebExtension
-        .MatchPattern { try WKWebExtension.MatchPattern(string: text) }
+        .MatchPattern {
+        try WKWebExtension.MatchPattern(string: text)
+    }
 
     func testOnlyOptionalGrantsAreKeptAndComeBack() async throws {
         let (folder, ext) = try await fixture()

@@ -22,11 +22,19 @@ final class StoreRelay: NSObject, WKScriptMessageHandler {
         _ controller: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard let body = message.body as? [String: Any] else { return }
+        guard let body = message.body as? [String: Any] else {
+            return
+        }
         MainActor.assumeIsolated {
-            guard let tab else { return }
-            if body["add"] != nil { tab.onStoreAdd?(tab) }
-            if let placed = body["placed"] as? String { tab.storePlaced = placed }
+            guard let tab else {
+                return
+            }
+            if body["add"] != nil {
+                tab.onStoreAdd?(tab)
+            }
+            if let placed = body["placed"] as? String {
+                tab.storePlaced = placed
+            }
         }
     }
 
@@ -167,14 +175,18 @@ extension Browser {
 
     /// The page's "Add to Search" was pressed: the extension this tab is showing.
     func addFromStore(_ tab: Tab) {
-        guard #available(macOS 15.4, *), let url = tab.address, let id = Crx.storeID(of: url) else { return }
+        guard #available(macOS 15.4, *), let url = tab.address, let id = Crx.storeID(of: url) else {
+            return
+        }
         Extensions.of(profileID).install(from: id)
     }
 
     /// Tells a store page what is installed and what is on its way, so its
     /// button can say "Added to Search" or "Adding…".
     func tellStore(_ tab: Tab) {
-        guard #available(macOS 15.4, *), let url = tab.address, StoreOffer.isStorePage(url) else { return }
+        guard #available(macOS 15.4, *), let url = tab.address, StoreOffer.isStorePage(url) else {
+            return
+        }
         tab.tellStore(
             installed: Extensions.of(profileID).installed.map(\.id),
             busy: Extensions.of(profileID).busy.sorted()
@@ -183,14 +195,20 @@ extension Browser {
 
     /// And tells every store page again whenever either changes.
     func followStore() {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let extensions = Extensions.of(profileID)
         storeWatch = extensions.$installed.map { _ in () }
             .merge(with: extensions.$busy.map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
-                guard let self else { return }
-                for tab in tabs where tab.built != nil { tellStore(tab) }
+                guard let self else {
+                    return
+                }
+                for tab in tabs where tab.built != nil {
+                    tellStore(tab)
+                }
             }
     }
 }

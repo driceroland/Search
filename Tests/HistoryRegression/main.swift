@@ -13,22 +13,27 @@ private enum Checks {
     static var failures: [String] = []
 
     static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-        guard !condition() else { return }
+        guard !condition() else {
+            return
+        }
         failures.append(message)
         fputs("FAIL: \(message)\n", stderr)
     }
 }
 
 private func url(_ string: String) -> URL {
-    guard let url = URL(string: string) else { fatalError("Invalid test URL: \(string)") }
+    guard let url = URL(string: string) else {
+        fatalError("Invalid test URL: \(string)")
+    }
     return url
 }
 
 private func sameRouteIgnoringFragment(_ leftURL: URL, _ rightURL: URL) -> Bool {
-    guard
-        let left = URLComponents(url: leftURL, resolvingAgainstBaseURL: false),
-        let right = URLComponents(url: rightURL, resolvingAgainstBaseURL: false)
-    else { return false }
+    guard let left = URLComponents(url: leftURL, resolvingAgainstBaseURL: false),
+          let right = URLComponents(url: rightURL, resolvingAgainstBaseURL: false)
+    else {
+        return false
+    }
     return left.scheme?.lowercased() == right.scheme?.lowercased()
         && left.host?.lowercased() == right.host?.lowercased()
         && left.port == right.port
@@ -115,7 +120,9 @@ private func testRetitleAndForgetUseIndependentIdentities() {
     Checks.expect(httpTrace?.title == "Retitled HTTP", "retitle should change only the matching scheme")
     Checks.expect(httpsTrace?.title == "Secure title", "retitle should leave the other scheme unchanged")
 
-    if let httpTrace { history.forget(httpTrace.key) }
+    if let httpTrace {
+        history.forget(httpTrace.key)
+    }
     pages = traces(history, host: "titles.example.test").filter { $0.url.path() == "/A" }
     Checks.expect(
         pages.count == 1 && pages.first?.url.scheme == "https",
@@ -284,7 +291,10 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
     let knownHistory = History()
     knownHistory.record(url("https://github.com/"), title: "GitHub home")
     let github = knownHistory.suggestions(for: "github", limit: 50)
-    Checks.expect(!github.contains { if case .known = $0.kind { return true }
+    Checks.expect(!github.contains {
+        if case .known = $0.kind {
+            return true
+        }
         return false
     }, "a visited known site should not also appear as a known-site suggestion")
 }
@@ -327,7 +337,11 @@ private func testCredentialsNeverReachTheFile() {
         count: 4,
         last: Date()
     )]
-    do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
+    do {
+        try JSONEncoder().encode(legacy).write(to: Store.file("history.json"))
+    } catch {
+        fatalError("\(error)")
+    }
     let loaded = History()
     Checks.expect(
         traces(loaded, host: "oldcred.example.test").first?.count == 4,
@@ -357,7 +371,11 @@ private func testCredentialsNeverReachTheFile() {
         ),
         LegacyVisit(url: "https://neg.example.test/", key: "neg.example.test", title: "Neg", count: -5, last: Date()),
     ]
-    do { try JSONEncoder().encode(huge).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
+    do {
+        try JSONEncoder().encode(huge).write(to: Store.file("history.json"))
+    } catch {
+        fatalError("\(error)")
+    }
     let big = History()
     big.record(url("https://big.example.test/"), title: "Big")
     Checks.expect(
@@ -413,7 +431,11 @@ private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
             last: now
         ),
     ]
-    do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
+    do {
+        try JSONEncoder().encode(legacy).write(to: Store.file("history.json"))
+    } catch {
+        fatalError("\(error)")
+    }
     let history = History()
 
     let site = history.suggestions(for: "site.example", limit: 50).filter { $0.url.path() == "/" }
@@ -480,7 +502,9 @@ private func testCompletionFinishesWWWSitesWithoutTheirWWW() {
 private func testOneLetterCompletesOnlyTheTopVisitedSite() {
     Store.use("one-letter")
     let history = History()
-    for _ in 0..<5 { history.record(url("https://x.com/"), title: "X") }
+    for _ in 0..<5 {
+        history.record(url("https://x.com/"), title: "X")
+    }
     history.record(url("https://x.com/home"), title: "Home")
     let options = history.suggestions(for: "x", limit: 3)
     Checks.expect(options.first?.key == "x.com", "x.com should be the top row for x, got \(options.map(\.key))")
@@ -515,7 +539,9 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     let history = History()
     history.record(url("https://news.example-test.org/"), title: "Hacker Daily")
     history.record(url("https://docs.example-test.org/guide/concurrency"), title: "Swift Guide")
-    for _ in 0..<3 { history.record(url("https://hackerspace.example/"), title: "Space") }
+    for _ in 0..<3 {
+        history.record(url("https://hackerspace.example/"), title: "Space")
+    }
 
     let byTitle = history.suggestions(for: "daily", limit: 5)
     Checks.expect(
@@ -564,7 +590,9 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     Store.use("score-slip")
     let slip = History()
     slip.record(url("https://wiki.example/notes"), title: "Pipline notes")
-    for _ in 0..<40 { slip.record(url("https://git.example/team/api/-/pipelines"), title: "Pipelines") }
+    for _ in 0..<40 {
+        slip.record(url("https://git.example/team/api/-/pipelines"), title: "Pipelines")
+    }
     let often = slip.suggestions(for: "pipline", limit: 5).map(\.key)
     Checks.expect(
         often.first == "git.example/team/api/-/pipelines",
@@ -580,19 +608,31 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
 
     Store.use("score-many")
     let many = History()
-    for _ in 0..<50 { many.record(url("https://git.example/old/api"), title: "") }
-    for _ in 0..<500 { many.record(url("https://git.example/team/api"), title: "") }
+    for _ in 0..<50 {
+        many.record(url("https://git.example/old/api"), title: "")
+    }
+    for _ in 0..<500 {
+        many.record(url("https://git.example/team/api"), title: "")
+    }
     let more = many.suggestions(for: "api", limit: 5).map(\.key)
     Checks.expect(more.first == "git.example/team/api", "500 visits should lead 50, got \(more)")
 
     // A page counts the visits to every page under it.
     Store.use("score-under")
     let under = History()
-    for _ in 0..<5 { under.record(url("https://git.example/team/api"), title: "team / api") }
-    for _ in 0..<40 { under.record(url("https://git.example/team/api/-/merge_requests/1"), title: "Fix api") }
-    for _ in 0..<20 { under.record(url("https://git.example/team/api/-/pipelines/2"), title: "Pipeline · api") }
+    for _ in 0..<5 {
+        under.record(url("https://git.example/team/api"), title: "team / api")
+    }
+    for _ in 0..<40 {
+        under.record(url("https://git.example/team/api/-/merge_requests/1"), title: "Fix api")
+    }
+    for _ in 0..<20 {
+        under.record(url("https://git.example/team/api/-/pipelines/2"), title: "Pipeline · api")
+    }
     under.record(url("https://git.example/team/api-old/-/merge_requests/9"), title: "Old api")
-    for _ in 0..<5 { under.record(url("https://rapid.example/"), title: "Rapid") }
+    for _ in 0..<5 {
+        under.record(url("https://rapid.example/"), title: "Rapid")
+    }
     let repo = under.suggestions(for: "api", limit: 3).map(\.key)
     Checks.expect(repo.first == "git.example/team/api", "a repository should lead its merge requests, got \(repo)")
     Checks.expect(

@@ -4,16 +4,19 @@ import Foundation
 /// NetworkLogView generates each format.
 enum DeveloperRequestCopy {
     static func validURL(_ url: String) -> String? {
-        guard
-            let scheme = URL(string: url)?.scheme?.lowercased(),
-            ["http", "https", "ws", "wss", "data", "file", "about", "javascript"].contains(scheme) else { return nil }
+        guard let scheme = URL(string: url)?.scheme?.lowercased(),
+              ["http", "https", "ws", "wss", "data", "file", "about", "javascript"].contains(scheme) else {
+            return nil
+        }
         return url
     }
 
     // MARK: cURL (bash)
 
     static func curl(_ request: DeveloperRequestDetails) -> String {
-        guard let url = validURL(request.url) else { return "# Unsupported URL scheme" }
+        guard let url = validURL(request.url) else {
+            return "# Unsupported URL scheme"
+        }
         var ignored: Set<String> = [
             "accept-encoding",
             "host",
@@ -36,10 +39,14 @@ enum DeveloperRequestCopy {
             ignored.insert("content-length")
             inferredMethod = "POST"
         }
-        if request.method != inferredMethod { command.append("-X " + escapePosix(request.method)) }
+        if request.method != inferredMethod {
+            command.append("-X " + escapePosix(request.method))
+        }
         for header in request.requestHeaders {
             let name = header.name.hasPrefix(":") ? String(header.name.dropFirst()) : header.name
-            if ignored.contains(name.lowercased()) { continue }
+            if ignored.contains(name.lowercased()) {
+                continue
+            }
             let value = header.value
             if value.trimmingCharacters(in: .whitespaces).isEmpty {
                 command.append("-H " + escapePosix(name + ";"))
@@ -58,14 +65,20 @@ enum DeveloperRequestCopy {
         func special(_ scalar: Unicode.Scalar) -> Bool {
             scalar.value <= 0x1F || (0x7F...0x9F).contains(scalar.value) || scalar == "!"
         }
-        guard text.unicodeScalars.contains(where: { special($0) || $0 == "'" }) else { return "'" + text + "'" }
+        guard text.unicodeScalars.contains(where: { special($0) || $0 == "'" }) else {
+            return "'" + text + "'"
+        }
         var result = "$'"
         for scalar in text.unicodeScalars {
             switch scalar {
-            case "\\": result += "\\\\"
-            case "'": result += "\\'"
-            case "\n": result += "\\n"
-            case "\r": result += "\\r"
+            case "\\":
+                result += "\\\\"
+            case "'":
+                result += "\\'"
+            case "\n":
+                result += "\\n"
+            case "\r":
+                result += "\\r"
             default:
                 if special(scalar) {
                     result += String(format: "\\u%04x", scalar.value)
@@ -86,7 +99,9 @@ enum DeveloperRequestCopy {
             if unit < 0x20 || unit > 0x7E {
                 result += "$([char]\(unit))"
             } else {
-                if "`$\"".contains(character) { result += "`" }
+                if "`$\"".contains(character) {
+                    result += "`"
+                }
                 result.append(character)
             }
         }
@@ -94,7 +109,9 @@ enum DeveloperRequestCopy {
     }
 
     static func powerShell(_ request: DeveloperRequestDetails) -> String {
-        guard let url = validURL(request.url) else { return "# Unsupported URL scheme" }
+        guard let url = validURL(request.url) else {
+            return "# Unsupported URL scheme"
+        }
         let ignored: Set<String> = [
             "host",
             "connection",
@@ -107,7 +124,9 @@ enum DeveloperRequestCopy {
             "cookie",
         ]
         var command = ["-Uri " + escapePowerShell(url)]
-        if request.method != "GET" { command.append("-Method " + escapePowerShell(request.method)) }
+        if request.method != "GET" {
+            command.append("-Method " + escapePowerShell(request.method))
+        }
         var session: [String] = []
         if let agent = request.requestHeaders.first(where: { $0.name.lowercased() == "user-agent" }) {
             session.append("$session.UserAgent = " + escapePowerShell(agent.value))
@@ -119,14 +138,20 @@ enum DeveloperRequestCopy {
                     + "\(escapePowerShell(cookie.value)), \"/\", \(escapePowerShell(domain)))))"
             )
         }
-        if !session.isEmpty { command.append("-WebSession $session") }
+        if !session.isEmpty {
+            command.append("-WebSession $session")
+        }
         let headers = request.requestHeaders.compactMap { header -> String? in
             let name = header.name.hasPrefix(":") ? String(header.name.dropFirst()) : header.name
             return ignored
                 .contains(name.lowercased()) ? nil : escapePowerShell(name) + "=" + escapePowerShell(header.value)
         }
-        if !headers.isEmpty { command.append("-Headers @{\n" + headers.joined(separator: "\n  ") + "\n}") }
-        if let type = request.requestContentType { command.append("-ContentType " + escapePowerShell(type)) }
+        if !headers.isEmpty {
+            command.append("-Headers @{\n" + headers.joined(separator: "\n  ") + "\n}")
+        }
+        if let type = request.requestContentType {
+            command.append("-ContentType " + escapePowerShell(type))
+        }
         if let body = request.postData {
             let escaped = escapePowerShell(body)
             command.append(
@@ -170,7 +195,9 @@ enum DeveloperRequestCopy {
     /// The fetch spec's forbidden request headers, as Chromium lists them.
     static func isForbiddenHeader(_ name: String, value: String) -> Bool {
         let name = name.lowercased()
-        if name.hasPrefix("sec-") || name.hasPrefix("proxy-") || forbidden.contains(name) { return true }
+        if name.hasPrefix("sec-") || name.hasPrefix("proxy-") || forbidden.contains(name) {
+            return true
+        }
         if ["x-http-method", "x-http-method-override", "x-method-override"].contains(name) {
             return value.split(separator: ",").contains {
                 ["CONNECT", "TRACE", "TRACK"].contains($0.trimmingCharacters(in: .whitespaces).uppercased())
@@ -180,14 +207,20 @@ enum DeveloperRequestCopy {
     }
 
     static func fetch(_ request: DeveloperRequestDetails, node: Bool = false) -> String {
-        guard let url = validURL(request.url) else { return "// Unsupported URL scheme" }
+        guard let url = validURL(request.url) else {
+            return "// Unsupported URL scheme"
+        }
         // As a Headers object holds them: lower-case names, sorted, with
         // repeated names joined.
         var headers: [String: String] = [:]
         for header in request.requestHeaders {
             let name = header.name.lowercased()
-            if internalHeaders.contains(name) || header.name.contains(":") { continue }
-            if name == "user-agent" || isForbiddenHeader(header.name, value: header.value) { continue }
+            if internalHeaders.contains(name) || header.name.contains(":") {
+                continue
+            }
+            if name == "user-agent" || isForbiddenHeader(header.name, value: header.value) {
+                continue
+            }
             headers[name] = headers[name].map { $0 + ", " + header.value } ?? header.value
         }
         var headerList: [(String, String)] = headers.keys.sorted().map { ($0, headers[$0]!) }
@@ -201,17 +234,28 @@ enum DeveloperRequestCopy {
             if let cookie = request.requestHeaders.first(where: { $0.name.lowercased() == "cookie" }) {
                 extra.append(("cookie", cookie.value))
             }
-            if let referrer { extra.append(("Referer", referrer)) }
-            for (name, value) in extra {
-                if let index = headerList.firstIndex(where: { $0.0 == name }) { headerList[index].1 = value }
-                else { headerList.append((name, value)) }
+            if let referrer {
+                extra.append(("Referer", referrer))
             }
-            if !headerList.isEmpty { fields.append(("headers", .object(headerList.map { ($0.0, .string($0.1)) }))) }
+            for (name, value) in extra {
+                if let index = headerList.firstIndex(where: { $0.0 == name }) {
+                    headerList[index].1 = value
+                } else {
+                    headerList.append((name, value))
+                }
+            }
+            if !headerList.isEmpty {
+                fields.append(("headers", .object(headerList.map { ($0.0, .string($0.1)) })))
+            }
             fields.append(("body", request.postData.map(DeveloperJSON.string) ?? .null))
             fields.append(("method", .string(request.method)))
         } else {
-            if !headerList.isEmpty { fields.append(("headers", .object(headerList.map { ($0.0, .string($0.1)) }))) }
-            if let referrer { fields.append(("referrer", .string(referrer))) }
+            if !headerList.isEmpty {
+                fields.append(("headers", .object(headerList.map { ($0.0, .string($0.1)) })))
+            }
+            if let referrer {
+                fields.append(("referrer", .string(referrer)))
+            }
             fields.append(("body", request.postData.map(DeveloperJSON.string) ?? .null))
             fields.append(("method", .string(request.method)))
             fields.append(("mode", .string("cors")))
@@ -224,8 +268,7 @@ enum DeveloperRequestCopy {
     static func replayOptions(_ request: DeveloperRequestDetails) -> [String: Any] {
         var headers: [String: String] = [:]
         for header in request.requestHeaders where !header.name.contains(":")
-            && header.name.lowercased() != "user-agent" && !isForbiddenHeader(header.name, value: header.value)
-        {
+            && header.name.lowercased() != "user-agent" && !isForbiddenHeader(header.name, value: header.value) {
             headers[header.name] = header.value
         }
         var options: [String: Any] = [
@@ -234,9 +277,10 @@ enum DeveloperRequestCopy {
             "credentials": "include",
             "cache": "no-store",
         ]
-        if
-            let body = request.postData,
-            !["GET", "HEAD"].contains(request.method.uppercased()) { options["body"] = body }
+        if let body = request.postData,
+           !["GET", "HEAD"].contains(request.method.uppercased()) {
+            options["body"] = body
+        }
         return options
     }
 
@@ -244,8 +288,9 @@ enum DeveloperRequestCopy {
 
     static func requestHeaders(_ request: DeveloperRequestDetails) -> String {
         let path = URLComponents(string: request.url)
-            .map { ($0.percentEncodedPath.isEmpty ? "/" : $0.percentEncodedPath)
-                + ($0.percentEncodedQuery.map { "?" + $0 } ?? "")
+            .map {
+                ($0.percentEncodedPath.isEmpty ? "/" : $0.percentEncodedPath)
+                    + ($0.percentEncodedQuery.map { "?" + $0 } ?? "")
             } ?? request.url
         return ([request.method + " " + path + " HTTP/1.1"] + request.requestHeaders.map { $0.name + ": " + $0.value })
             .joined(separator: "\r\n") + "\r\n"
@@ -264,10 +309,14 @@ indirect enum DeveloperJSON {
 
     func json(indent: Int) -> String {
         switch self {
-        case .string(let text): return Self.quote(text)
-        case .null: return "null"
+        case .string(let text):
+            return Self.quote(text)
+        case .null:
+            return "null"
         case .object(let fields):
-            if fields.isEmpty { return "{}" }
+            if fields.isEmpty {
+                return "{}"
+            }
             let inner = String(repeating: " ", count: indent + 2)
             let body = fields.map { inner + Self.quote($0.0) + ": " + $0.1.json(indent: indent + 2) }
             return "{\n" + body.joined(separator: ",\n") + "\n" + String(repeating: " ", count: indent) + "}"
@@ -278,16 +327,26 @@ indirect enum DeveloperJSON {
         var result = "\""
         for unit in text.unicodeScalars {
             switch unit {
-            case "\"": result += "\\\""
-            case "\\": result += "\\\\"
-            case "\n": result += "\\n"
-            case "\r": result += "\\r"
-            case "\t": result += "\\t"
-            case "\u{08}": result += "\\b"
-            case "\u{0C}": result += "\\f"
+            case "\"":
+                result += "\\\""
+            case "\\":
+                result += "\\\\"
+            case "\n":
+                result += "\\n"
+            case "\r":
+                result += "\\r"
+            case "\t":
+                result += "\\t"
+            case "\u{08}":
+                result += "\\b"
+            case "\u{0C}":
+                result += "\\f"
             default:
-                if unit.value < 0x20 { result += String(format: "\\u%04x", unit.value) }
-                else { result.unicodeScalars.append(unit) }
+                if unit.value < 0x20 {
+                    result += String(format: "\\u%04x", unit.value)
+                } else {
+                    result.unicodeScalars.append(unit)
+                }
             }
         }
         return result + "\""
@@ -325,7 +384,9 @@ enum DeveloperHAR {
         var content: [String: Any] = ["size": details.bodyData?.count ?? 0, "mimeType": details.mimeType ?? "x-unknown"]
         if let body = details.body {
             content["text"] = body
-            if details.base64Encoded { content["encoding"] = "base64" }
+            if details.base64Encoded {
+                content["encoding"] = "base64"
+            }
         }
         var requestEntry: [String: Any] = [
             "method": details.method,
@@ -351,8 +412,12 @@ enum DeveloperHAR {
             "headersSize": -1,
             "bodySize": -1,
         ]
-        if let bytes = request.bytes { response["_transferSize"] = bytes }
-        if let failure = request.failure { response["_error"] = failure }
+        if let bytes = request.bytes {
+            response["_transferSize"] = bytes
+        }
+        if let failure = request.failure {
+            response["_error"] = failure
+        }
         let segments = DeveloperNetworkTiming.segments(for: request)
         func phase(_ phase: DeveloperNetworkTiming.Phase) -> Double {
             segments.first { $0.phase == phase }?.milliseconds ?? 0
@@ -374,7 +439,9 @@ enum DeveloperHAR {
             ],
             "_resourceType": request.type.lowercased(),
         ]
-        if let address = details.remoteAddress { entry["serverIPAddress"] = address }
+        if let address = details.remoteAddress {
+            entry["serverIPAddress"] = address
+        }
         return entry
     }
 
@@ -417,7 +484,9 @@ enum DeveloperHAR {
         entry.removeValue(forKey: "_webSocketMessages")
         entry.removeValue(forKey: "_eventSourceMessages")
         for side in ["request", "response"] {
-            guard var part = entry[side] as? [String: Any] else { continue }
+            guard var part = entry[side] as? [String: Any] else {
+                continue
+            }
             if let headers = part["headers"] as? [[String: Any]] {
                 part["headers"] = headers.filter { !sensitive.contains(($0["name"] as? String ?? "").lowercased()) }
             }
@@ -428,32 +497,37 @@ enum DeveloperHAR {
     }
 
     static func read(_ data: Data) throws -> [Imported] {
-        guard
-            let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let log = root["log"] as? [String: Any],
-            let entries = log["entries"] as? [[String: Any]]
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let log = root["log"] as? [String: Any],
+              let entries = log["entries"] as? [[String: Any]]
         else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let batch = UUID().uuidString.prefix(8)
         return entries.enumerated().compactMap { index, entry in
-            guard
-                let request = entry["request"] as? [String: Any],
-                let url = request["url"] as? String else { return nil }
+            guard let request = entry["request"] as? [String: Any],
+                  let url = request["url"] as? String else {
+                return nil
+            }
             let response = entry["response"] as? [String: Any] ?? [:]
             let content = response["content"] as? [String: Any] ?? [:]
             func pairs(_ value: Any?) -> [[String]] {
                 (value as? [[String: Any]] ?? []).compactMap { item in
-                    guard let name = item["name"] as? String, let value = item["value"] as? String else { return nil }
+                    guard let name = item["name"] as? String, let value = item["value"] as? String else {
+                        return nil
+                    }
                     return [name, value]
                 }
             }
             func number(_ value: Any?) -> Double? {
-                guard let value = value as? Double, value >= 0 else { return nil }
+                guard let value = value as? Double, value >= 0 else {
+                    return nil
+                }
                 return value
             }
-            let started = (entry["startedDateTime"] as? String).flatMap { dates.date(from: $0)
-                ?? plainDates.date(from: $0)
+            let started = (entry["startedDateTime"] as? String).flatMap {
+                dates.date(from: $0)
+                    ?? plainDates.date(from: $0)
             }?.timeIntervalSince1970 ?? 0
             let mime = content["mimeType"] as? String ?? ""
             let method = request["method"] as? String ?? "GET"
@@ -481,11 +555,15 @@ enum DeveloperHAR {
                 ?? (response["bodySize"] as? Int).map { $0 + max(0, response["headersSize"] as? Int ?? 0) }
             row.bytes = transfer.flatMap { $0 >= 0 ? $0 : nil }
             row.failure = (response["_error"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            if status == 0 && row.failure == nil { row.failure = "Failed" }
+            if status == 0 && row.failure == nil {
+                row.failure = "Failed"
+            }
             row.cached = ((entry["_fetchType"] as? String) ?? "").localizedCaseInsensitiveContains("cache")
             let protocolName = response["httpVersion"] as? String
             var address = entry["serverIPAddress"] as? String
-            if let address0 = address, let port = entry["_serverPort"] as? Int { address = address0 + ":\(port)" }
+            if let address0 = address, let port = entry["_serverPort"] as? Int {
+                address = address0 + ":\(port)"
+            }
             var raw: [String: Any] = [
                 "url": url,
                 "method": method,
@@ -498,12 +576,16 @@ enum DeveloperHAR {
                 ],
                 "metrics": ["protocol": protocolName as Any, "remoteAddress": address as Any],
             ]
-            if let post = (request["postData"] as? [String: Any])?["text"] as? String { raw["postData"] = post }
+            if let post = (request["postData"] as? [String: Any])?["text"] as? String {
+                raw["postData"] = post
+            }
             if let text = content["text"] as? String {
                 raw["body"] = text
                 raw["base64Encoded"] = (content["encoding"] as? String) == "base64"
             }
-            if let failure = row.failure { raw["failure"] = failure }
+            if let failure = row.failure {
+                raw["failure"] = failure
+            }
             let details = DeveloperRequestDetails(raw)
             var extra = DeveloperNetworkTools.Extra()
             extra.networkProtocol = protocolName
@@ -520,24 +602,44 @@ enum DeveloperHAR {
 
     private static func webKitType(_ type: String) -> String {
         switch type.lowercased() {
-        case "xhr": "XHR"
-        case "fetch": "Fetch"
-        case "websocket": "WebSocket"
-        case "eventsource": "EventSource"
-        case "stylesheet": "StyleSheet"
-        default: type.prefix(1).uppercased() + type.dropFirst()
+        case "xhr":
+            "XHR"
+        case "fetch":
+            "Fetch"
+        case "websocket":
+            "WebSocket"
+        case "eventsource":
+            "EventSource"
+        case "stylesheet":
+            "StyleSheet"
+        default:
+            type.prefix(1).uppercased() + type.dropFirst()
         }
     }
 
     private static func type(forMIME mime: String) -> String {
         let mime = mime.lowercased()
-        if mime.contains("html") { return "Document" }
-        if mime.contains("css") { return "StyleSheet" }
-        if mime.contains("javascript") || mime.contains("ecmascript") { return "Script" }
-        if mime.hasPrefix("image/") { return "Image" }
-        if mime.hasPrefix("font/") || mime.contains("woff") { return "Font" }
-        if mime.hasPrefix("audio/") || mime.hasPrefix("video/") { return "Media" }
-        if mime.contains("json") || mime.contains("xml") { return "Fetch" }
+        if mime.contains("html") {
+            return "Document"
+        }
+        if mime.contains("css") {
+            return "StyleSheet"
+        }
+        if mime.contains("javascript") || mime.contains("ecmascript") {
+            return "Script"
+        }
+        if mime.hasPrefix("image/") {
+            return "Image"
+        }
+        if mime.hasPrefix("font/") || mime.contains("woff") {
+            return "Font"
+        }
+        if mime.hasPrefix("audio/") || mime.hasPrefix("video/") {
+            return "Media"
+        }
+        if mime.contains("json") || mime.contains("xml") {
+            return "Fetch"
+        }
         return "Other"
     }
 }

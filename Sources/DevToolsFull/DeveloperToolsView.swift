@@ -67,18 +67,20 @@ struct DeveloperToolsView: View {
     private var context: DeveloperToolsContext {
         DeveloperToolsContext(session: session, tools: tools, shell: shell)
     }
-    private var viewportEnabled: Bool { context.viewportEnabled }
-    private func toggleViewport() { context.toggleViewport() }
+    private var viewportEnabled: Bool {
+        context.viewportEnabled
+    }
+    private func toggleViewport() {
+        context.toggleViewport()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
             // Lighthouse and the Recorder don't need WebKit's inspector.
-            if
-                extensionPanels.selection != nil || session.ready || session.panel == .lighthouse || session
-                    .panel == .recorder
-            {
+            if extensionPanels.selection != nil || session.ready || session.panel == .lighthouse || session
+                .panel == .recorder {
                 GeometryReader { space in
                     VStack(spacing: 0) {
                         Panels(owner: self)
@@ -144,7 +146,9 @@ struct DeveloperToolsView: View {
         .onDisappear { shell.commandMenu = nil }
         // An Issues resource's request link.
         .onReceive(NotificationCenter.default.publisher(for: DeveloperIssuesModel.revealRequestNotification)) { note in
-            guard note.object as AnyObject? === session, let id = note.userInfo?["id"] as? String else { return }
+            guard note.object as AnyObject? === session, let id = note.userInfo?["id"] as? String else {
+                return
+            }
             networkOptions.selection = id
         }
     }
@@ -199,7 +203,9 @@ struct DeveloperToolsView: View {
             Button(shell.drawerOpen ? "Hide console drawer  Esc" : "Show console drawer  Esc") { shell.toggleDrawer() }
             Button("Search") { context.perform(.searchAllFiles) }
             Button("Focus page") {
-                guard let web = session.web, let window = web.window else { return }
+                guard let web = session.web, let window = web.window else {
+                    return
+                }
                 window.makeKeyAndOrderFront(nil)
                 window.makeFirstResponder(web)
             }
@@ -212,7 +218,8 @@ struct DeveloperToolsView: View {
                 if !closed.isEmpty {
                     Divider()
                     ForEach(closed) { panel in
-                        Button { shell.panels.closed.remove(panel)
+                        Button {
+                            shell.panels.closed.remove(panel)
                             session.select(panel)
                         } label: {
                             Label(panel.rawValue, systemImage: panel.icon)
@@ -221,15 +228,19 @@ struct DeveloperToolsView: View {
                 }
             }
             Divider()
-            Button("Settings  F1") { shell.settingsSection = .preferences
+            Button("Settings  F1") {
+                shell.settingsSection = .preferences
                 shell.settingsShown = true
             }
-            Button("Shortcuts") { shell.settingsSection = .shortcuts
+            Button("Shortcuts") {
+                shell.settingsSection = .shortcuts
                 shell.settingsShown = true
             }
             Menu("Help") {
                 Button("Documentation") {
-                    if let url = URL(string: "https://developer.chrome.com/docs/devtools/") { DevHost.open(url) }
+                    if let url = URL(string: "https://developer.chrome.com/docs/devtools/") {
+                        DevHost.open(url)
+                    }
                 }
             }
         } label: {
@@ -263,7 +274,9 @@ struct DeveloperToolsView: View {
         )
         return HStack(spacing: 2) {
             ForEach(split.shown.sorted().map { tabs[$0] }, id: \.self) { tab in tabButton(tab) }
-            if !split.hidden.isEmpty { overflowMenu(split.hidden.map { tabs[$0] }) }
+            if !split.hidden.isEmpty {
+                overflowMenu(split.hidden.map { tabs[$0] })
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -307,17 +320,23 @@ struct DeveloperToolsView: View {
                 .contextMenu {
                     if panel.closeable {
                         Button("Close") {
-                            if context.currentTab == tab { session.select(.elements) }
+                            if context.currentTab == tab {
+                                session.select(.elements)
+                            }
                             shell.closePanel(panel)
                         }
                         Button("Move to bottom") {
-                            if context.currentTab == tab { session.select(.elements) }
+                            if context.currentTab == tab {
+                                session.select(.elements)
+                            }
                             shell.movePanelToDrawer(panel)
                         }
                     }
                 }
         case .extensionPanel(let id):
-            if let item = extensionPanels.item(id) { stripButton(tab, title: item.title) }
+            if let item = extensionPanels.item(id) {
+                stripButton(tab, title: item.title)
+            }
         }
     }
 
@@ -451,12 +470,18 @@ struct DeveloperToolsView: View {
                 .frame(height: 5)
                 .contentShape(Rectangle())
                 .onHover { over in
-                    if over { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+                    if over {
+                        NSCursor.resizeUpDown.push()
+                    } else {
+                        NSCursor.pop()
+                    }
                 }
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .global)
                         .onChanged { value in
-                            if drawerDragStart == nil { drawerDragStart = height }
+                            if drawerDragStart == nil {
+                                drawerDragStart = height
+                            }
                             shell.drawerHeight = DeveloperDrawerLayout.height(
                                 (drawerDragStart ?? height) - value.translation.height,
                                 in: available
@@ -491,7 +516,9 @@ struct DeveloperToolsView: View {
             tools = owner.tools
         }
 
-        var body: some View { owner.panels }
+        var body: some View {
+            owner.panels
+        }
     }
 
     @ViewBuilder
@@ -514,25 +541,36 @@ struct DeveloperToolsView: View {
     /// A switch between panels gives them fresh state either way.
     private func builtInPanel(_ panel: DeveloperPanel) -> AnyView {
         switch panel {
-        case .elements: return AnyView(DeveloperElementsView(session: session))
-        case .console: return AnyView(DeveloperConsoleView(session: session))
-        case .network: return AnyView(DeveloperNetworkView(session: session, options: $networkOptions))
-        case .sources: return AnyView(sources)
-        case .storage: return AnyView(DeveloperApplicationView(session: session))
-        case .performance: return AnyView(DeveloperPerformanceView(session: session))
-        case .memory: return AnyView(DeveloperMemoryView(session: session, memory: .store(for: session)))
+        case .elements:
+            return AnyView(DeveloperElementsView(session: session))
+        case .console:
+            return AnyView(DeveloperConsoleView(session: session))
+        case .network:
+            return AnyView(DeveloperNetworkView(session: session, options: $networkOptions))
+        case .sources:
+            return AnyView(sources)
+        case .storage:
+            return AnyView(DeveloperApplicationView(session: session))
+        case .performance:
+            return AnyView(DeveloperPerformanceView(session: session))
+        case .memory:
+            return AnyView(DeveloperMemoryView(session: session, memory: .store(for: session)))
         // Lite's, the same code in both packages (Shared/).
         case .lighthouse:
             guard let web = session.web, let tools = FullPlugin.current?.sharedSession(
                 web,
                 making: DeveloperTools.shared.session === session
-            ) else { return AnyView(EmptyView()) }
+            ) else {
+                return AnyView(EmptyView())
+            }
             return AnyView(LighthousePanel(model: tools.lighthouse))
         case .recorder:
             guard let web = session.web, let tools = FullPlugin.current?.sharedSession(
                 web,
                 making: DeveloperTools.shared.session === session
-            ) else { return AnyView(EmptyView()) }
+            ) else {
+                return AnyView(EmptyView())
+            }
             return AnyView(RecorderPanel(recorder: tools.recorder))
         }
     }
@@ -566,7 +604,9 @@ struct DeveloperToolsView: View {
                 icon("arrow.right.to.line", "Step (F9)") { session.debug("stepNext") }.disabled(!session.paused)
                 DeveloperDeactivateBreakpointsButton(debugger: session.debugger)
                 Spacer()
-                if session.paused { Text("Paused").foregroundStyle(DeveloperToolsStyle.tint) }
+                if session.paused {
+                    Text("Paused").foregroundStyle(DeveloperToolsStyle.tint)
+                }
                 icon(
                     "sidebar.right",
                     shell.sourcesDebuggerHidden ? "Show debugger (⇧⌘H)" : "Hide debugger (⇧⌘H)",
@@ -689,7 +729,9 @@ struct DeveloperToolsView: View {
     private func empty(_ label: String, action: (String, () -> Void)? = nil) -> some View {
         VStack(spacing: 7) {
             Text(label).foregroundStyle(.secondary)
-            if let (name, perform) = action { Button(name, action: perform) }
+            if let (name, perform) = action {
+                Button(name, action: perform)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -723,8 +765,12 @@ private struct DeveloperExtensionPanelView: NSViewRepresentable {
     }
 
     func updateNSView(_ container: NSView, context: Context) {
-        guard panel.superview !== container else { return }
-        for old in container.subviews { old.removeFromSuperview() }
+        guard panel.superview !== container else {
+            return
+        }
+        for old in container.subviews {
+            old.removeFromSuperview()
+        }
         panel.removeFromSuperview()
         panel.frame = container.bounds
         panel.autoresizingMask = [.width, .height]
@@ -733,7 +779,9 @@ private struct DeveloperExtensionPanelView: NSViewRepresentable {
 
     static func dismantleNSView(_ container: NSView, coordinator: ()) {
         // The panel may already have moved to another container.
-        for panel in container.subviews { panel.removeFromSuperview() }
+        for panel in container.subviews {
+            panel.removeFromSuperview()
+        }
     }
 }
 
@@ -744,11 +792,15 @@ private struct DeveloperTabDrop: DropDelegate {
     let shell: DeveloperToolsShell
 
     func dropEntered(info: DropInfo) {
-        guard let dragging, dragging != target else { return }
+        guard let dragging, dragging != target else {
+            return
+        }
         withAnimation(.easeOut(duration: 0.15)) { shell.panels.move(dragging, to: target) }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
 
     func performDrop(info: DropInfo) -> Bool {
         dragging = nil

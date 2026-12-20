@@ -39,7 +39,9 @@ final class LoadTurns {
         var watch: NSKeyValueObservation?
         var started = false
         var ends: [DispatchWorkItem] = []
-        init(_ view: PageView) { self.view = view }
+        init(_ view: PageView) {
+            self.view = view
+        }
     }
 
     private struct Waiting {
@@ -52,14 +54,20 @@ final class LoadTurns {
 
     /// How many pages out of sight are loading in their turn, and waiting
     /// for one, for the bench.
-    var loadingCount: Int { turns.count }
-    var waitingCount: Int { waiting.count }
+    var loadingCount: Int {
+        turns.count
+    }
+    var waitingCount: Int {
+        waiting.count
+    }
 
     /// In a window that shows: not out of every window, nor in the room off
     /// every screen where a script's or an agent's tabs are laid out
     /// (PageRoom).
     static func inSight(_ view: PageView) -> Bool {
-        guard let window = view.window else { return false }
+        guard let window = view.window else {
+            return false
+        }
         return window !== PageRoom.shared.window
     }
 
@@ -83,7 +91,9 @@ final class LoadTurns {
     /// held given to another.
     func shown(_ view: PageView) {
         finish(ObjectIdentifier(view))
-        guard let index = waiting.firstIndex(where: { $0.view === view }) else { return }
+        guard let index = waiting.firstIndex(where: { $0.view === view }) else {
+            return
+        }
         let load = waiting.remove(at: index).load
         _ = load()
     }
@@ -95,18 +105,25 @@ final class LoadTurns {
         let key = ObjectIdentifier(turn)
         turn.watch = view.observe(\.isLoading, options: [.new]) { [weak self] view, _ in
             MainActor.assumeIsolated {
-                guard let self, let turn = self.turns[id], ObjectIdentifier(turn) == key else { return }
-                if view.isLoading { turn.started = true } else if turn.started { self.finish(id) }
+                guard let self, let turn = self.turns[id], ObjectIdentifier(turn) == key else {
+                    return
+                }
+                if view.isLoading {
+                    turn.started = true
+                } else if turn.started {
+                    self.finish(id)
+                }
             }
         }
         for (after, unless) in [(2.0, true), (20.0, false)] {
             let end = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
-                    guard
-                        let self,
-                        let turn = self.turns[id],
-                        ObjectIdentifier(turn) == key,
-                        !(unless && turn.started) else { return }
+                    guard let self,
+                          let turn = self.turns[id],
+                          ObjectIdentifier(turn) == key,
+                          !(unless && turn.started) else {
+                        return
+                    }
                     self.finish(id)
                 }
             }
@@ -115,22 +132,34 @@ final class LoadTurns {
         }
         // Asked again while still loading, it may never stop loading in
         // between to say it started.
-        if !load() { finish(id) } else if view.isLoading { turn.started = true }
+        if !load() {
+            finish(id)
+        } else if view.isLoading {
+            turn.started = true
+        }
     }
 
     private func finish(_ id: ObjectIdentifier, next more: Bool = true) {
-        guard let turn = turns.removeValue(forKey: id) else { return }
+        guard let turn = turns.removeValue(forKey: id) else {
+            return
+        }
         turn.watch?.invalidate()
         turn.ends.forEach { $0.cancel() }
-        if more { next() }
+        if more {
+            next()
+        }
     }
 
     private func next() {
         // Views gone since they took their turn give it back.
-        for (id, turn) in turns where turn.view == nil { finish(id, next: false) }
+        for (id, turn) in turns where turn.view == nil {
+            finish(id, next: false)
+        }
         while turns.count < Self.at, !waiting.isEmpty {
             let first = waiting.removeFirst()
-            guard let view = first.view else { continue }
+            guard let view = first.view else {
+                continue
+            }
             if Self.inSight(view) {
                 _ = first.load()
             } else {

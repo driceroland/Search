@@ -35,12 +35,16 @@ struct DeveloperDebuggerSidebar: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if let pause = debugger.pause { pausedMessage(pause) }
+                if let pause = debugger.pause {
+                    pausedMessage(pause)
+                }
                 PaneView(sidebar: self, pane: .watch)
                 PaneView(sidebar: self, pane: .breakpoints)
                 PaneView(sidebar: self, pane: .scope)
                 // Chrome shows Threads once the page has a worker.
-                if !session.workers.isEmpty { PaneView(sidebar: self, pane: .threads) }
+                if !session.workers.isEmpty {
+                    PaneView(sidebar: self, pane: .threads)
+                }
                 PaneView(sidebar: self, pane: .callStack)
                 PaneView(sidebar: self, pane: .xhr)
                 PaneView(sidebar: self, pane: .dom)
@@ -52,7 +56,9 @@ struct DeveloperDebuggerSidebar: View {
         .background(DeveloperDebuggerShortcuts(session: session, debugger: debugger))
         .onChange(of: debugger.pause != nil) { _, paused in
             // Chrome brings Scope and Call Stack forward on a pause.
-            if paused { collapsed.subtract([.scope, .threads, .callStack]) }
+            if paused {
+                collapsed.subtract([.scope, .threads, .callStack])
+            }
         }
     }
 
@@ -75,16 +81,26 @@ struct DeveloperDebuggerSidebar: View {
 
         var body: some View {
             switch pane {
-            case .watch: sidebar.pane(.watch, actions: { sidebar.watchActions }) { sidebar.watchPane }
-            case .breakpoints: sidebar.pane(.breakpoints) { sidebar.breakpointsPane }
-            case .scope: sidebar.pane(.scope) { sidebar.scopePane }
-            case .threads: sidebar.pane(.threads) { sidebar.threadsPane }
-            case .callStack: sidebar.pane(.callStack) { sidebar.callStackPane }
-            case .xhr: sidebar.pane(.xhr, actions: { sidebar.xhrActions }) { sidebar.xhrPane }
-            case .dom: sidebar.pane(.dom) { sidebar.domPane }
-            case .events: sidebar.pane(.events) { sidebar.eventsPane }
-            case .globals: sidebar.pane(.globals) { DeveloperGlobalListenersPane(session: session) }
-            case .csp: sidebar.pane(.csp) { sidebar.cspPane }
+            case .watch:
+                sidebar.pane(.watch, actions: { sidebar.watchActions }) { sidebar.watchPane }
+            case .breakpoints:
+                sidebar.pane(.breakpoints) { sidebar.breakpointsPane }
+            case .scope:
+                sidebar.pane(.scope) { sidebar.scopePane }
+            case .threads:
+                sidebar.pane(.threads) { sidebar.threadsPane }
+            case .callStack:
+                sidebar.pane(.callStack) { sidebar.callStackPane }
+            case .xhr:
+                sidebar.pane(.xhr, actions: { sidebar.xhrActions }) { sidebar.xhrPane }
+            case .dom:
+                sidebar.pane(.dom) { sidebar.domPane }
+            case .events:
+                sidebar.pane(.events) { sidebar.eventsPane }
+            case .globals:
+                sidebar.pane(.globals) { DeveloperGlobalListenersPane(session: session) }
+            case .csp:
+                sidebar.pane(.csp) { sidebar.cspPane }
             }
         }
     }
@@ -102,7 +118,9 @@ struct DeveloperDebuggerSidebar: View {
                     Text(detail).font(DeveloperToolsStyle.code).lineLimit(2).foregroundStyle(.secondary).help(detail)
                         .textSelection(.enabled)
                 }
-                if debugger.recurring { escapeActions }
+                if debugger.recurring {
+                    escapeActions
+                }
             }
             Spacer(minLength: 0)
         }
@@ -138,7 +156,11 @@ struct DeveloperDebuggerSidebar: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                 Button {
-                    if open { collapsed.insert(pane) } else { collapsed.remove(pane) }
+                    if open {
+                        collapsed.insert(pane)
+                    } else {
+                        collapsed.remove(pane)
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: open ? "chevron.down" : "chevron.right")
@@ -151,7 +173,9 @@ struct DeveloperDebuggerSidebar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(pane.rawValue)
                 .accessibilityValue(open ? "expanded" : "collapsed")
-                if open { actions() }
+                if open {
+                    actions()
+                }
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
             .background(DeveloperToolsStyle.chrome)
@@ -185,7 +209,9 @@ struct DeveloperDebuggerSidebar: View {
     }
 
     @ViewBuilder private var watchPane: some View {
-        if debugger.watches.isEmpty && !addingWatch { placeholder("No watch expressions") }
+        if debugger.watches.isEmpty && !addingWatch {
+            placeholder("No watch expressions")
+        }
         ForEach(debugger.watches) { watch in
             if editingWatch == watch.id {
                 expressionField($editedWatch) {
@@ -204,9 +230,12 @@ struct DeveloperDebuggerSidebar: View {
                 )) { row in
                     objectRow(row)
                         .onTapGesture(count: 2) {
-                            if row.depth == 0 { editedWatch = watch.expression
+                            if row.depth == 0 {
+                                editedWatch = watch.expression
                                 editingWatch = watch.id
-                            } else { startEditing(row) }
+                            } else {
+                                startEditing(row)
+                            }
                         }
                         .contextMenu {
                             if row.depth == 0 {
@@ -328,7 +357,11 @@ struct DeveloperDebuggerSidebar: View {
         .help(item.hover ?? item.url)
         .popover(isPresented: Binding(
             get: { editingBreakpoint == item.id },
-            set: { if !$0 { editingBreakpoint = nil } }
+            set: {
+                if !$0 {
+                    editingBreakpoint = nil
+                }
+            }
         ), arrowEdge: .leading) {
             DeveloperBreakpointEditor(
                 debugger: debugger,
@@ -361,7 +394,9 @@ struct DeveloperDebuggerSidebar: View {
                 }
                 if open {
                     if let items = debugger.properties[path] {
-                        if items.isEmpty { placeholder("No variables") }
+                        if items.isEmpty {
+                            placeholder("No variables")
+                        }
                         ForEach(items) { property in
                             ForEach(debugger.objectRows(
                                 path: path + "/" + property.name,
@@ -429,8 +464,12 @@ struct DeveloperDebuggerSidebar: View {
     /// Double-click on a variable while paused, or on a property: edit it,
     /// starting from the value as written.
     private func startEditing(_ row: DeveloperDebugger.ObjectRow) {
-        guard row.editable else { return }
-        if case .scope = row.root, debugger.pause == nil { return }
+        guard row.editable else {
+            return
+        }
+        if case .scope = row.root, debugger.pause == nil {
+            return
+        }
         editedValue = row.value.flatMap(DeveloperDebugger.literal) ?? ""
         editingValue = row.id
     }
@@ -494,7 +533,9 @@ struct DeveloperDebuggerSidebar: View {
                     .padding(.horizontal, DeveloperToolsStyle.gutter)
                     .frame(maxWidth: .infinity, minHeight: DeveloperToolsStyle.rowHeight, alignment: .leading)
             }
-            if pause.frames.isEmpty && pause.asyncStacks.isEmpty { placeholder("Not paused") }
+            if pause.frames.isEmpty && pause.asyncStacks.isEmpty {
+                placeholder("Not paused")
+            }
             if hasHiddenFrames {
                 Toggle("Show ignore-listed frames", isOn: $debugger.showIgnoreListed)
                     .toggleStyle(.developerCheckbox)
@@ -622,7 +663,9 @@ struct DeveloperDebuggerSidebar: View {
             .padding(.leading, DeveloperToolsStyle.paneInset).padding(.trailing, DeveloperToolsStyle.gutter)
             .padding(.vertical, DeveloperToolsStyle.stackSpacing)
         }
-        if debugger.urlBreakpoints.isEmpty && !addingURL { placeholder("No breakpoints") }
+        if debugger.urlBreakpoints.isEmpty && !addingURL {
+            placeholder("No breakpoints")
+        }
         ForEach(debugger.urlBreakpoints) { item in
             let hit = debugger.pause?.reason == "URL" && (debugger.pause?.detail ?? "").contains(item.url)
             Toggle(
@@ -637,7 +680,9 @@ struct DeveloperDebuggerSidebar: View {
             .contextMenu {
                 Button("Remove breakpoint") { debugger.removeURLBreakpoint(item.id) }
                 Button("Remove all breakpoints") {
-                    for each in debugger.urlBreakpoints { debugger.removeURLBreakpoint(each.id) }
+                    for each in debugger.urlBreakpoints {
+                        debugger.removeURLBreakpoint(each.id)
+                    }
                 }
             }
         }
@@ -673,7 +718,9 @@ struct DeveloperDebuggerSidebar: View {
                 }
                 Button("Remove breakpoint") { debugger.removeDOMBreakpoint(item.id) }
                 Button("Remove all DOM breakpoints") {
-                    for each in debugger.domBreakpoints { debugger.removeDOMBreakpoint(each.id) }
+                    for each in debugger.domBreakpoints {
+                        debugger.removeDOMBreakpoint(each.id)
+                    }
                 }
             }
         }
@@ -695,8 +742,11 @@ struct DeveloperDebuggerSidebar: View {
             let on = usable.filter { debugger.eventBreakpoints.contains($0.id) }.count
             HStack(spacing: 4) {
                 Button {
-                    if openCategories.contains(category.name) { openCategories.remove(category.name) }
-                    else { openCategories.insert(category.name) }
+                    if openCategories.contains(category.name) {
+                        openCategories.remove(category.name)
+                    } else {
+                        openCategories.insert(category.name)
+                    }
                 } label: {
                     Image(systemName: open ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
                         .font(.system(size: 7)).foregroundStyle(.secondary).frame(width: 10, height: 16)
@@ -710,7 +760,9 @@ struct DeveloperDebuggerSidebar: View {
                     enabled: !usable.isEmpty
                 ) {
                     let enable = on != usable.count
-                    for item in usable { debugger.setEventBreakpoint(item, enable) }
+                    for item in usable {
+                        debugger.setEventBreakpoint(item, enable)
+                    }
                 }
                 .help(usable.isEmpty ? "WebKit can’t break on these." : "")
                 Spacer(minLength: 0)
@@ -761,22 +813,33 @@ struct DeveloperDebuggerSidebar: View {
     }
 
     private var eventCategories: [DeveloperDebugger.EventBreakpoint.Category] {
-        guard !eventFilter.isEmpty else { return DeveloperDebugger.EventBreakpoint.categories }
+        guard !eventFilter.isEmpty else {
+            return DeveloperDebugger.EventBreakpoint.categories
+        }
         return DeveloperDebugger.EventBreakpoint.categories.compactMap { category in
-            if category.name.localizedCaseInsensitiveContains(eventFilter) { return category }
+            if category.name.localizedCaseInsensitiveContains(eventFilter) {
+                return category
+            }
             let items = category.items.filter { $0.title.localizedCaseInsensitiveContains(eventFilter) }
             return items.isEmpty ? nil : .init(name: category.name, items: items)
         }
     }
 
     private func isHit(_ item: DeveloperDebugger.EventBreakpoint) -> Bool {
-        guard let pause = debugger.pause else { return false }
+        guard let pause = debugger.pause else {
+            return false
+        }
         switch pause.reason {
-        case "Listener": return item.type == "listener" && item.eventName == pause.detail
-        case "Timeout": return item.type == "timeout"
-        case "Interval": return item.type == "interval"
-        case "AnimationFrame": return item.type == "animation-frame"
-        default: return false
+        case "Listener":
+            return item.type == "listener" && item.eventName == pause.detail
+        case "Timeout":
+            return item.type == "timeout"
+        case "Interval":
+            return item.type == "interval"
+        case "AnimationFrame":
+            return item.type == "animation-frame"
+        default:
+            return false
         }
     }
 
@@ -816,21 +879,30 @@ struct DeveloperObjectRowView: View {
         .frame(height: DeveloperToolsStyle.rowHeight - 4)
         .contentShape(Rectangle())
         .onTapGesture {
-            if row.value?.expandable == true { debugger.toggleExpanded(row.id, objectID: row.value?.objectID) }
+            if row.value?.expandable == true {
+                debugger.toggleExpanded(row.id, objectID: row.value?.objectID)
+            }
         }
         .help(row.value.map { $0.primitive ?? $0.description } ?? "")
         .accessibilityElement(children: .combine)
     }
 
     static func valueText(_ value: DeveloperDebugger.RemoteValue?, missing: String?) -> Text {
-        guard let value else { return Text(missing ?? "").foregroundColor(.secondary) }
+        guard let value else {
+            return Text(missing ?? "").foregroundColor(.secondary)
+        }
         let text = Text(value.display.replacingOccurrences(of: "\n", with: "↵"))
         switch value.style {
-        case .string: return text.foregroundColor(Color(nsColor: .systemRed))
-        case .number: return text.foregroundColor(Color(nsColor: .systemBlue))
-        case .null: return text.foregroundColor(.secondary)
-        case .function: return text.italic()
-        case .object: return text
+        case .string:
+            return text.foregroundColor(Color(nsColor: .systemRed))
+        case .number:
+            return text.foregroundColor(Color(nsColor: .systemBlue))
+        case .null:
+            return text.foregroundColor(.secondary)
+        case .function:
+            return text.italic()
+        case .object:
+            return text
         }
     }
 }
@@ -918,9 +990,12 @@ struct DeveloperBreakpointMarker: View {
 
     var body: some View {
         let color: Color = switch kind {
-        case .regular: Color(nsColor: .systemBlue)
-        case .conditional: Color(nsColor: .systemOrange)
-        case .logpoint: Color(nsColor: .systemPink)
+        case .regular:
+            Color(nsColor: .systemBlue)
+        case .conditional:
+            Color(nsColor: .systemOrange)
+        case .logpoint:
+            Color(nsColor: .systemPink)
         }
         Image(
             systemName: kind == .regular ? "arrowshape.right.fill" : kind == .conditional ?
@@ -974,7 +1049,9 @@ struct DeveloperBreakpointEditor: View {
                 .labelsHidden().fixedSize().help(kind.help)
                 .onChange(of: kind) { _, kind in
                     // Choosing a plain breakpoint saves and closes, as in Chrome.
-                    if kind == .regular { save() }
+                    if kind == .regular {
+                        save()
+                    }
                 }
                 Spacer(minLength: 0)
                 DeveloperPanelIcon(symbol: "xmark", title: "Close edit dialog and save changes", size: 18, action: save)
@@ -1108,11 +1185,17 @@ private struct DeveloperMixedCheckbox: NSViewRepresentable {
         button.state = state == .on ? .on : state == .off ? .off : .mixed
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
 
     final class Coordinator: NSObject {
         var action: () -> Void
-        init(action: @escaping () -> Void) { self.action = action }
-        @objc func click() { action() }
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+        @objc func click() {
+            action()
+        }
     }
 }

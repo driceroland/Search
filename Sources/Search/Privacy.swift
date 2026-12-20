@@ -51,7 +51,9 @@ enum PrivacySignal {
     private static let setter = NSSelectorFromString("setGlobalPrivacyControlEnabled:")
 
     private static func set(_ on: Bool, in preferences: WKWebpagePreferences) {
-        guard preferences.responds(to: setter) else { return }
+        guard preferences.responds(to: setter) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(preferences.method(for: setter), to: Setter.self)(preferences, setter, on)
     }
@@ -63,7 +65,9 @@ enum ClickIDs {
     /// on each navigation, so a switch moved reaches their next load.
     @MainActor static var on = true {
         didSet {
-            guard on != oldValue else { return }
+            guard on != oldValue else {
+                return
+            }
             for page in Web.pages.allObjects {
                 apply(to: page.configuration.preferences, shy: !page.configuration.websiteDataStore.isPersistent)
             }
@@ -74,8 +78,12 @@ enum ClickIDs {
     /// was seen to take the IDs off (27.2). macOS 26 has the flag too, but
     /// whether its WebPrivacy list strips anything there is unchecked.
     static var possible: Bool {
-        guard flag != nil else { return false }
-        if #available(macOS 27, *) { return true }
+        guard flag != nil else {
+            return false
+        }
+        if #available(macOS 27, *) {
+            return true
+        }
         return false
     }
 
@@ -93,16 +101,19 @@ enum ClickIDs {
     private static let flag: NSObject? = {
         let list = NSSelectorFromString("_features")
         let type: AnyObject = WKPreferences.self
-        guard
-            type.responds(to: list),
-            let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
-        else { return nil }
+        guard type.responds(to: list),
+              let all = type.perform(list)?.takeUnretainedValue() as? [NSObject]
+        else {
+            return nil
+        }
         return all.first { $0.value(forKey: "key") as? String == "FilterLinkDecorationByDefaultEnabled" }
     }()
 
     private static func set(_ on: Bool, in preferences: WKPreferences) {
         let set = NSSelectorFromString("_setEnabled:forFeature:")
-        guard let flag, preferences.responds(to: set) else { return }
+        guard let flag, preferences.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, on, flag)
     }
@@ -129,30 +140,40 @@ enum HTTPSFirst {
 
     /// Whether to offer the switch: WebKit's policy is there from 15.2.
     static var possible: Bool {
-        if #available(macOS 15.2, *) { return true }
+        if #available(macOS 15.2, *) {
+            return true
+        }
         return false
     }
 
     /// Every view's starting policy, from Web.configuration, so pages whose
     /// navigations no Browser decides (the side panel's) get it too.
     static func apply(to configuration: WKWebViewConfiguration) {
-        guard on, #available(macOS 15.2, *) else { return }
+        guard on, #available(macOS 15.2, *) else {
+            return
+        }
         configuration.defaultWebpagePreferences.preferredHTTPSNavigationPolicy = .automaticFallbackToHTTP
     }
 
     /// For one top-level navigation, from Browser's policy decision.
     static func apply(to preferences: WKWebpagePreferences, for url: URL) {
-        guard #available(macOS 15.2, *) else { return }
+        guard #available(macOS 15.2, *) else {
+            return
+        }
         preferences.preferredHTTPSNavigationPolicy = on && !local(url) ? .automaticFallbackToHTTP : .keepAsRequested
     }
 
     static func local(_ url: URL) -> Bool {
-        guard let host = url.host()?.lowercased() else { return true }
+        guard let host = url.host()?.lowercased() else {
+            return true
+        }
         if host == "localhost" || host.hasSuffix(".localhost") || host.hasSuffix(".test") || Address.lanName(host) {
             return true
         }
         // An IP address, v4 or v6: no certificate would name it.
-        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) { return true }
+        if host.contains(":") || host.allSatisfy({ $0.isNumber || $0 == "." }) {
+            return true
+        }
         return !host.contains(".")
     }
 }
@@ -166,15 +187,16 @@ enum HTTPSFirst {
 /// with Continue Anyway, and a link or bookmark to https:// never falls back.
 enum HTTPSGuess {
     static func fallback(failing: URL?, guess: URL, domain: String, code: Int) -> URL? {
-        guard
-            domain == NSURLErrorDomain,
-            [NSURLErrorSecureConnectionFailed, NSURLErrorCannotConnectToHost].contains(code),
-            let failing,
-            failing.scheme?.lowercased() == "https",
-            guess.scheme?.lowercased() == "https",
-            failing.host()?.lowercased() == guess.host()?.lowercased(),
-            failing.port == guess.port,
-            var parts = URLComponents(url: failing, resolvingAgainstBaseURL: false) else { return nil }
+        guard domain == NSURLErrorDomain,
+              [NSURLErrorSecureConnectionFailed, NSURLErrorCannotConnectToHost].contains(code),
+              let failing,
+              failing.scheme?.lowercased() == "https",
+              guess.scheme?.lowercased() == "https",
+              failing.host()?.lowercased() == guess.host()?.lowercased(),
+              failing.port == guess.port,
+              var parts = URLComponents(url: failing, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
         parts.scheme = "http"
         return parts.url
     }

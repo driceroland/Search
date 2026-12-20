@@ -158,7 +158,9 @@ final class FloatUnseenTests: XCTestCase {
         let previous = (browser.prefs.floatStyle, browser.prefs.floatsAway)
         let away = Float.benchAway
         let hosts = Players.benchHosts
-        if listed { Players.benchHosts.insert("float-unseen.invalid") }
+        if listed {
+            Players.benchHosts.insert("float-unseen.invalid")
+        }
         Float.benchAway = NSPoint(x: -30000, y: -30000)
         defer {
             Float.benchAway = away
@@ -230,7 +232,9 @@ final class FloatUnseenTests: XCTestCase {
             """)
             // Until WebKit says the page is making sound, it takes the video
             // for a silent one, and pauses it out of sight.
-            for _ in 0..<250 where !tab.noisy { try await Task.sleep(nanoseconds: 20_000_000) }
+            for _ in 0..<250 where !tab.noisy {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
             XCTAssertTrue(tab.noisy, "the video plays with sound")
         }
         let playing = try await paused(tab) == false
@@ -266,10 +270,12 @@ final class FloatUnseenTests: XCTestCase {
     /// page needs), then off again once the page has noted it.
     private func hearThenMute(_ tab: Tab) async throws {
         _ = try await inPage(tab, "document.querySelector('video').muted = false; true;")
-        try await waitFor { try await self.inPage(
-            tab,
-            "var v = document.querySelector('video'); !v.paused && !v.muted"
-        ) as? Bool == true }
+        try await waitFor {
+            try await self.inPage(
+                tab,
+                "var v = document.querySelector('video'); !v.paused && !v.muted"
+            ) as? Bool == true
+        }
         try await Task.sleep(nanoseconds: 200_000_000)
         _ = try await inPage(tab, "document.querySelector('video').muted = true; true;")
         try await waitFor { try await self.paused(tab) == false }
@@ -303,7 +309,9 @@ final class FloatUnseenTests: XCTestCase {
     /// Asked again on an error too: a page still loading drops what it was asked.
     private func waitFor(_ condition: () async throws -> Bool) async throws {
         for _ in 0..<100 {
-            if (try? await condition()) == true { return }
+            if (try? await condition()) == true {
+                return
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
     }

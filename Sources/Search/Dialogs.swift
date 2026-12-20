@@ -30,7 +30,9 @@ final class HeldQuestion {
 
     func present() {
         // A dismissed or already presented question must not be shown again.
-        guard drop != nil else { return }
+        guard drop != nil else {
+            return
+        }
         drop = nil
         show()
     }
@@ -86,10 +88,11 @@ extension Browser {
     /// The tab asking, when it is a page of the pair on screen: its question
     /// goes over it, not over the window.
     private func paneAsking(_ webView: WKWebView) -> Tab? {
-        guard
-            let pair = activeSplit,
-            let tab = tabs.first(where: { $0.built === webView }),
-            pair.contains(tab.id) else { return nil }
+        guard let pair = activeSplit,
+              let tab = tabs.first(where: { $0.built === webView }),
+              pair.contains(tab.id) else {
+            return nil
+        }
         return tab
     }
 
@@ -114,9 +117,13 @@ extension Browser {
     /// asked is answered as dismissed.
     func dropQuestions(for tab: Tab.ID? = nil) {
         let dropping = paneQuestions.filter { tab == nil || $0.tab == tab }
-        guard !dropping.isEmpty else { return }
+        guard !dropping.isEmpty else {
+            return
+        }
         paneQuestions.removeAll { question in dropping.contains { $0.id == question.id } }
-        for question in dropping { question.answer(ok: false) }
+        for question in dropping {
+            question.answer(ok: false)
+        }
     }
 
     // MARK: - alert, confirm, prompt
@@ -140,10 +147,9 @@ extension Browser {
         for id in heldDialogs.keys where !known.contains(where: { $0.id == id }) {
             heldDialogs.removeValue(forKey: id)?.forEach { $0.dismiss() }
         }
-        guard
-            let tab = known.first(where: { $0.built === webView }),
-            tab.id != activeID,
-            tab.id != peekTab?.id || !peekInFront
+        guard let tab = known.first(where: { $0.built === webView }),
+              tab.id != activeID,
+              tab.id != peekTab?.id || !peekInFront
         else {
             show()
             return nil
@@ -162,15 +168,21 @@ extension Browser {
     /// again where it is.
     func handOverQuestions(for id: Tab.ID) -> [HeldQuestion] {
         let held = heldDialogs.removeValue(forKey: id) ?? []
-        for question in held where !question.travels { question.dismiss() }
+        for question in held where !question.travels {
+            question.dismiss()
+        }
         return held.filter(\.travels)
     }
 
     /// Questions handed over with a page come to (handOverQuestions), held
     /// here until its tab is in front, or asked at once if it is.
     func takeQuestions(_ held: [HeldQuestion], for id: Tab.ID) {
-        guard !held.isEmpty else { return }
-        if activeID == id { return held.forEach { $0.present() } }
+        guard !held.isEmpty else {
+            return
+        }
+        if activeID == id {
+            return held.forEach { $0.present() }
+        }
         heldDialogs[id, default: []] += held
     }
 
@@ -187,7 +199,9 @@ extension Browser {
         // alert has no answer to give, so with a call in its process the
         // page goes on at once; its message is still shown as before.
         let answered = Dialogs.stopsCall(process: WebProcess.id(of: webView), calls: Self.callProcesses)
-        if answered { completionHandler() }
+        if answered {
+            completionHandler()
+        }
         let done: () -> Void = answered ? {} : completionHandler
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
@@ -338,8 +352,12 @@ extension Browser {
         // like Gmail or YouTube opens dozens of connections as it loads, each
         // one asking. On the main thread every wait was the window's.
         Dialogs.evaluate(trust) { [weak self] trusted in
-            if trusted { return completionHandler(.performDefaultHandling, nil) }
-            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+            if trusted {
+                return completionHandler(.performDefaultHandling, nil)
+            }
+            guard let self else {
+                return completionHandler(.cancelAuthenticationChallenge, nil)
+            }
             self.untrusted(webView, challenge, trust, completionHandler)
         }
     }
@@ -361,9 +379,8 @@ extension Browser {
         }
         // A picture, a script, a font from a site with a bad certificate is
         // simply not loaded. Only the page you asked for is worth a question.
-        guard
-            let tab = tab(for: webView),
-            (tab.address?.host() ?? tab.pending?.host())?.lowercased() == host
+        guard let tab = tab(for: webView),
+              (tab.address?.host() ?? tab.pending?.host())?.lowercased() == host
         else {
             completionHandler(.performDefaultHandling, nil)
             return
@@ -379,7 +396,9 @@ extension Browser {
                 completionHandler(.cancelAuthenticationChallenge, nil)
             }
         }
-        guard asks else { return }
+        guard asks else {
+            return
+        }
         // Over its own tab only, as a page's own questions are (see ask).
         // Always the same question, whatever the network: a name it could
         // be told to soften the wording for is a name a network in the
@@ -437,7 +456,9 @@ extension Browser {
         // question over the page you are looking at, where it would pass for
         // that page's. It waits for its own tab, as a page's questions do.
         ask(from: webView, show: { [weak self] in
-            guard let self else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+            guard let self else {
+                return completionHandler(.cancelAuthenticationChallenge, nil)
+            }
             let key = self.httpAuthSpace(for: webView, challenge: challenge)
             let kept = key.flatMap { Vault.kept(forHTTP: $0).first }
             let fill: (Bool) -> Void = { [weak self] allowed in
@@ -459,16 +480,17 @@ extension Browser {
         // Filled and remembered only for the page you asked for, as trust()
         // judges it: a picture or a frame from another server asking gets
         // the plain prompt, with Remember off.
-        guard
-            webView.configuration.websiteDataStore.isPersistent,
-            let tab = popupTab(for: webView),
-            !tab.shy,
-            !tab.agent,
-            HTTPAuthentication.forPage(
-                tab.address?.host() ?? tab.pending?.host(),
-                asking: challenge.protectionSpace.host
-            )
-        else { return nil }
+        guard webView.configuration.websiteDataStore.isPersistent,
+              let tab = popupTab(for: webView),
+              !tab.shy,
+              !tab.agent,
+              HTTPAuthentication.forPage(
+                  tab.address?.host() ?? tab.pending?.host(),
+                  asking: challenge.protectionSpace.host
+              )
+        else {
+            return nil
+        }
         return HTTPAuthSpace(challenge.protectionSpace)
     }
 
@@ -488,7 +510,9 @@ extension Browser {
         prompt.name.stringValue = challenge.proposedCredential?.user ?? ""
         if let rememberedUser {
             prompt.remember.state = .on
-            if prompt.name.stringValue.isEmpty { prompt.name.stringValue = rememberedUser }
+            if prompt.name.stringValue.isEmpty {
+                prompt.name.stringValue = rememberedUser
+            }
         }
         if let saved {
             prompt.name.stringValue = saved.user
@@ -547,11 +571,17 @@ extension Browser {
 
     private func pageProcessEnded(_ webView: WKWebView, _ end: PageEnd) {
         cancelDisplay(for: webView)
-        if let asking = certificateTab(for: webView) { dropCertificateAsks(for: asking.id) }
-        if let any = anyTab(for: webView) { clearPictureInPicture(for: any) }
+        if let asking = certificateTab(for: webView) {
+            dropCertificateAsks(for: asking.id)
+        }
+        if let any = anyTab(for: webView) {
+            clearPictureInPicture(for: any)
+        }
         // A peek's, a small window's and another space's page too
         // (popupTab), not only this space's row, or those stayed white.
-        guard let tab = popupTab(for: webView) else { return }
+        guard let tab = popupTab(for: webView) else {
+            return
+        }
         dropQuestions(for: tab.id)
         // Questions held for when it's shown went with the page; shown later,
         // a dead page's confirm() would come up over the reloaded one.
@@ -590,7 +620,9 @@ enum Dialogs {
     /// pages on a call runs in its WebKit process. A page with no process to
     /// name stops nothing that can be told.
     static func stopsCall(process: pid_t?, calls: [pid_t]) -> Bool {
-        guard let process else { return false }
+        guard let process else {
+            return false
+        }
         return calls.contains(process)
     }
 
@@ -671,9 +703,13 @@ enum Dialogs {
     /// loopback addresses written as addresses — four numbers and nothing
     /// more, so 127.0.0.1.example.com is a website like any other.
     static func isLoopback(_ host: String) -> Bool {
-        if host == "localhost" || host == "::1" || host == "[::1]" { return true }
+        if host == "localhost" || host == "::1" || host == "[::1]" {
+            return true
+        }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) else { return false }
+        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) else {
+            return false
+        }
         return parts[0] == "127"
     }
 }

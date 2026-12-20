@@ -43,8 +43,12 @@ struct WheelSteps {
     /// toward the next space, it sends the sign a stroke toward the one
     /// before would.
     static func along(dx: CGFloat, dy: CGFloat, sidebar: Bool, pen: Bool) -> CGFloat {
-        guard sidebar else { return dy }
-        guard abs(dx) > abs(dy) else { return 0 }
+        guard sidebar else {
+            return dy
+        }
+        guard abs(dx) > abs(dy) else {
+            return 0
+        }
         return pen ? dx : -dx
     }
 
@@ -103,32 +107,47 @@ struct WheelSteps {
     /// space, and nothing more until it has rested. Read as a wheel's notches
     /// it ran across every space there is in one drag.
     mutating func feed(_ along: CGFloat, notched: Bool, pen: Bool = false, at now: TimeInterval) -> Int {
-        guard along != 0 else { return 0 }
+        guard along != 0 else {
+            return 0
+        }
         let way: CGFloat = along < 0 ? 1 : -1
         let rested = now - lastAt > Self.turn
         if pen {
-            if rested { spent = false
+            if rested {
+                spent = false
                 gathered = 0
             }
             lastAt = now
-            guard !spent else { return 0 }
-            if gathered * way < 0 { gathered = 0 }
+            guard !spent else {
+                return 0
+            }
+            if gathered * way < 0 {
+                gathered = 0
+            }
             gathered += way * abs(along) / (notched ? 1 : Self.smooth)
-            guard abs(gathered) >= 1 - 1e-9 else { return 0 }
+            guard abs(gathered) >= 1 - 1e-9 else {
+                return 0
+            }
             spent = true
             gathered = 0
             return Int(way)
         }
         // A new turn, or the wheel turned back: start counting afresh.
-        if rested || gathered * way < 0 { gathered = 0 }
+        if rested || gathered * way < 0 {
+            gathered = 0
+        }
         lastAt = now
         gathered += notched ? way : way * abs(along) / Self.smooth
-        guard abs(gathered) >= 1 - 1e-9 else { return 0 }
+        guard abs(gathered) >= 1 - 1e-9 else {
+            return 0
+        }
         // One step an event at most, and what's left over is kept for the
         // next, short of a whole one.
         gathered = way * min(abs(gathered) - 1, 0.99)
         if notched {
-            guard now - steppedAt >= Self.pace else { return 0 }
+            guard now - steppedAt >= Self.pace else {
+                return 0
+            }
             steppedAt = now
         }
         return Int(way)
@@ -167,8 +186,12 @@ enum PenPan {
 
     /// A scroll event of the pen's pan.
     static func isPen(_ event: NSEvent) -> Bool {
-        if near { return true }
-        guard let cg = event.cgEvent else { return false }
+        if near {
+            return true
+        }
+        guard let cg = event.cgEvent else {
+            return false
+        }
         return fromTabletDriver(pid: pid_t(cg.getIntegerValueField(.eventSourceUnixProcessID)))
     }
 
@@ -177,8 +200,12 @@ enum PenPan {
     /// The process that posted an event is a tablet's driver (Wacom's
     /// TabletDriver, WacomTabletDriver and the like).
     static func fromTabletDriver(pid: pid_t) -> Bool {
-        guard pid > 0, pid != getpid() else { return false }
-        if let known, known.pid == pid { return known.tablet }
+        guard pid > 0, pid != getpid() else {
+            return false
+        }
+        if let known, known.pid == pid {
+            return known.tablet
+        }
         var buffer = [CChar](repeating: 0, count: 256)
         let name = proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
         let tablet = isTabletDriver(name)

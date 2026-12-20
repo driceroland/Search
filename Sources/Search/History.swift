@@ -39,14 +39,19 @@ struct Suggestion: Identifiable, Equatable {
         /// Not a place either: something the app itself does.
         case command(AddressCommand)
 
-        var isCommand: Bool { if case .command = self { return true }
+        var isCommand: Bool {
+            if case .command = self {
+                return true
+            }
             return false
         }
         /// A page to go to, rather than words to search for or a command.
         var isPlace: Bool {
             switch self {
-            case .open, .visited, .bookmark, .known, .searched, .elsewhere: return true
-            case .search, .suggested, .command: return false
+            case .open, .visited, .bookmark, .known, .searched, .elsewhere:
+                return true
+            case .search, .suggested, .command:
+                return false
             }
         }
     }
@@ -58,13 +63,25 @@ struct Suggestion: Identifiable, Equatable {
     /// A command's row can read the same as the search for the same word
     /// ("Settings" typed with its capital), and two rows can't share a name.
     var id: String {
-        if kind.isCommand { return "command " + key }
-        if case .suggested = kind { return "suggested " + key }
+        if kind.isCommand {
+            return "command " + key
+        }
+        if case .suggested = kind {
+            return "suggested " + key
+        }
         // By the page: the same words searched on two sites are two rows.
-        if case .searched = kind { return "searched " + History.identity(for: url) }
-        if case .visited = kind { return History.identity(for: url) }
-        if case .bookmark = kind { return History.identity(for: url) }
-        if case .elsewhere = kind { return "elsewhere " + History.identity(for: url) }
+        if case .searched = kind {
+            return "searched " + History.identity(for: url)
+        }
+        if case .visited = kind {
+            return History.identity(for: url)
+        }
+        if case .bookmark = kind {
+            return History.identity(for: url)
+        }
+        if case .elsewhere = kind {
+            return "elsewhere " + History.identity(for: url)
+        }
         return key
     }
 
@@ -111,7 +128,9 @@ private final class HistoryLoad: @unchecked Sendable {
     private let lock = NSLock()
     private var loaded = LoadedHistory()
 
-    init() { group.enter() }
+    init() {
+        group.enter()
+    }
 
     func finish(_ result: LoadedHistory) {
         lock.lock()
@@ -133,7 +152,9 @@ final class History: ObservableObject {
     private var visits: [String: Visit] = [:] {
         didSet {
             recentCache = nil
-            guard !publishingLoad else { return }
+            guard !publishingLoad else {
+                return
+            }
             objectWillChange.send()
             noteRecent()
         }
@@ -154,13 +175,19 @@ final class History: ObservableObject {
     private var recentShown: [Shown]?
     private var recentQueued = false
     private func noteRecent() {
-        guard !recentQueued else { return }
+        guard !recentQueued else {
+            return
+        }
         recentQueued = true
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             recentQueued = false
             let now = recent().map { Shown(key: $0.key, titled: !$0.title.isEmpty) }
-            guard now != recentShown else { return }
+            guard now != recentShown else {
+                return
+            }
             recentShown = now
             recentChanges.send()
         }
@@ -233,7 +260,9 @@ final class History: ObservableObject {
         parts.password = nil
         parts.fragment = nil
         // An absent path and a lone slash have always meant the same home page.
-        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        if parts.percentEncodedPath.isEmpty {
+            parts.percentEncodedPath = "/"
+        }
         return parts.string ?? url.absoluteString
     }
 
@@ -241,8 +270,12 @@ final class History: ObservableObject {
     /// address. They were never part of which page it is, and the history
     /// file is no place for a password. Nil if they can't be taken off.
     nonisolated static func kept(_ url: URL) -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        guard parts.user != nil || parts.password != nil else { return url }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        guard parts.user != nil || parts.password != nil else {
+            return url
+        }
         parts.user = nil
         parts.password = nil
         return parts.url
@@ -277,7 +310,9 @@ final class History: ObservableObject {
         let own = searchable.hasSuffix("/") ? String(searchable.dropLast()) : searchable
         let path = own.prefix { $0 != "?" && $0 != "#" }
         var trail = path.indices.filter { path[$0] == "/" }.map { String(path[..<$0]) }
-        if path.endIndex < own.endIndex { trail.append(String(path)) }
+        if path.endIndex < own.endIndex {
+            trail.append(String(path))
+        }
         return trail + [own]
     }
 
@@ -286,18 +321,26 @@ final class History: ObservableObject {
         for scheme in ["https://", "http://"] where text.hasPrefix(scheme) {
             text = String(text.dropFirst(scheme.count))
         }
-        if text.hasPrefix("www.") { text = String(text.dropFirst(4)) }
+        if text.hasPrefix("www.") {
+            text = String(text.dropFirst(4))
+        }
         return text
     }
 
     private func remember(_ visit: Visit, url: URL? = nil) {
-        guard let page = url ?? URL(string: visit.url) else { return }
+        guard let page = url ?? URL(string: visit.url) else {
+            return
+        }
         var text = History.pageText(for: page, title: visit.title)
         text.weight = weight(of: visit)
-        if let old = pageText[visit.key] { credit(old, by: -old.weight) }
+        if let old = pageText[visit.key] {
+            credit(old, by: -old.weight)
+        }
         credit(text, by: text.weight)
         pageText[visit.key] = text
-        if !text.host.isEmpty { visitedHosts.insert(text.host) }
+        if !text.host.isEmpty {
+            visitedHosts.insert(text.host)
+        }
     }
 
     private func weight(of visit: Visit) -> Double {
@@ -316,18 +359,23 @@ final class History: ObservableObject {
     }
 
     private func forgetText(for key: String) {
-        if let old = pageText[key] { credit(old, by: -old.weight) }
+        if let old = pageText[key] {
+            credit(old, by: -old.weight)
+        }
         let host = pageText.removeValue(forKey: key)?.host
-        guard
-            let host,
-            !host.isEmpty,
-            !pageText.values.contains(where: { $0.host == host })
-        else { return }
+        guard let host,
+              !host.isEmpty,
+              !pageText.values.contains(where: { $0.host == host })
+        else {
+            return
+        }
         visitedHosts.remove(host)
     }
 
     private nonisolated static func homepage(of url: URL) -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
         parts.user = nil
         parts.password = nil
         parts.percentEncodedPath = "/"
@@ -339,10 +387,16 @@ final class History: ObservableObject {
     // MARK: - writing
 
     func record(_ url: URL, title: String, at now: Date = Date()) {
-        if loading != nil { duringLoad.append { $0.record(url, title: title, at: now) } }
-        guard History.isWeb(url), let url = History.kept(url) else { return }
+        if loading != nil {
+            duringLoad.append { $0.record(url, title: title, at: now) }
+        }
+        guard History.isWeb(url), let url = History.kept(url) else {
+            return
+        }
         let key = History.identity(for: url)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty else {
+            return
+        }
         let text = History.pageText(for: url)
 
         // Reading a deep page is also, in the way that matters here, another
@@ -368,7 +422,9 @@ final class History: ObservableObject {
             seen.count = min(History.mostVisits, seen.count + 1)
             seen.last = now
             seen.url = url.absoluteString
-            if !title.isEmpty { seen.title = title }
+            if !title.isEmpty {
+                seen.title = title
+            }
             visits[key] = seen
         } else {
             visits[key] = Visit(
@@ -379,7 +435,9 @@ final class History: ObservableObject {
                 last: now
             )
         }
-        if let seen = visits[key] { remember(seen, url: url) }
+        if let seen = visits[key] {
+            remember(seen, url: url)
+        }
         prune()
         save()
     }
@@ -394,7 +452,9 @@ final class History: ObservableObject {
     /// holds the file to the top `cap` alone). What goes takes its text and
     /// its share of every prefix with it.
     private func prune() {
-        guard visits.count > History.cap + History.slack else { return }
+        guard visits.count > History.cap + History.slack else {
+            return
+        }
         let now = Date()
         let newest = visits.values.sorted { $0.last > $1.last }.prefix(History.slack)
         var kept = Set(newest.map(\.key))
@@ -406,7 +466,9 @@ final class History: ObservableObject {
         let dropped = Set(visits.keys).subtracting(kept)
         visits = visits.filter { kept.contains($0.key) }
         for key in dropped {
-            if let old = pageText.removeValue(forKey: key) { credit(old, by: -old.weight) }
+            if let old = pageText.removeValue(forKey: key) {
+                credit(old, by: -old.weight)
+            }
         }
         // Once, not as each page goes: asking whether another page still has
         // the host, for each of a few hundred, would scan the rest each time.
@@ -417,16 +479,26 @@ final class History: ObservableObject {
     /// so a site visited daily for a year outranks one seen once — the day
     /// you switch, the field already knows you.
     func take(_ url: URL, title: String, count: Int, last: Date) {
-        if loading != nil { duringLoad.append { $0.take(url, title: title, count: count, last: last) } }
-        guard History.isWeb(url), let url = History.kept(url) else { return }
+        if loading != nil {
+            duringLoad.append { $0.take(url, title: title, count: count, last: last) }
+        }
+        guard History.isWeb(url), let url = History.kept(url) else {
+            return
+        }
         let key = History.identity(for: url)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty else {
+            return
+        }
         if var seen = visits[key] {
             // The larger of the two, not their sum: the same browser brought
             // in again must not count every visit twice.
             seen.count = min(History.mostVisits, max(seen.count, count))
-            if last > seen.last { seen.last = last }
-            if seen.title.isEmpty { seen.title = title }
+            if last > seen.last {
+                seen.last = last
+            }
+            if seen.title.isEmpty {
+                seen.title = title
+            }
             visits[key] = seen
             remember(seen, url: url)
         } else {
@@ -444,11 +516,17 @@ final class History: ObservableObject {
     }
 
     /// After a batch of `take`s.
-    func settle() { save() }
+    func settle() {
+        save()
+    }
 
     /// `run` once this history is read from its file: now, if it is.
     private func whenLoaded(_ run: @escaping (History) -> Void) {
-        if loading != nil { duringLoad.append(run) } else { run(self) }
+        if loading != nil {
+            duringLoad.append(run)
+        } else {
+            run(self)
+        }
     }
 
     /// Every visit `other` keeps, taken in as an import takes them, once
@@ -458,7 +536,9 @@ final class History: ObservableObject {
             let visits = Array(source.visits.values)
             self.whenLoaded { history in
                 for visit in visits {
-                    guard let url = URL(string: visit.url) else { continue }
+                    guard let url = URL(string: visit.url) else {
+                        continue
+                    }
                     history.take(url, title: visit.title, count: visit.count, last: visit.last)
                 }
                 history.settle()
@@ -468,9 +548,13 @@ final class History: ObservableObject {
 
     /// A page's title usually lands a beat after the page does.
     func retitle(_ url: URL, _ title: String) {
-        if loading != nil { duringLoad.append { $0.retitle(url, title) } }
+        if loading != nil {
+            duringLoad.append { $0.retitle(url, title) }
+        }
         let key = History.identity(for: url)
-        guard !title.isEmpty, var seen = visits[key], seen.title != title else { return }
+        guard !title.isEmpty, var seen = visits[key], seen.title != title else {
+            return
+        }
         // The last few places stay worked out: only this one's title changed.
         // Unless it was a front door with no title, which the list leaves
         // out until it has one: then it may belong in it now.
@@ -496,7 +580,11 @@ final class History: ObservableObject {
         // changing after it — an inbox counting its mail — would rewrite the
         // whole file each time, so it waits for the next visit's write, or
         // for quitting.
-        if first { save() } else { owed = true }
+        if first {
+            save()
+        } else {
+            owed = true
+        }
     }
 
     /// How far back Clear History reaches: Safari's choices (#1835), then Brave's, and a custom start.
@@ -510,18 +598,28 @@ final class History: ObservableObject {
         case all
         case custom
 
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
 
         var title: String {
             switch self {
-            case .lastHour: return "The last hour"
-            case .today: return "Today"
-            case .todayAndYesterday: return "Today and yesterday"
-            case .lastDay: return "Last 24 hours"
-            case .lastWeek: return "Last 7 days"
-            case .lastMonth: return "Last 30 days"
-            case .all: return "All history"
-            case .custom: return "Custom…"
+            case .lastHour:
+                return "The last hour"
+            case .today:
+                return "Today"
+            case .todayAndYesterday:
+                return "Today and yesterday"
+            case .lastDay:
+                return "Last 24 hours"
+            case .lastWeek:
+                return "Last 7 days"
+            case .lastMonth:
+                return "Last 30 days"
+            case .all:
+                return "All history"
+            case .custom:
+                return "Custom…"
             }
         }
 
@@ -551,7 +649,9 @@ final class History: ObservableObject {
     }
 
     func forget() {
-        if loading != nil { duringLoad.append { $0.forget() } }
+        if loading != nil {
+            duringLoad.append { $0.forget() }
+        }
         visits = [:]
         pageText = [:]
         weights = [:]
@@ -566,12 +666,20 @@ final class History: ObservableObject {
             forget()
             return
         }
-        if loading != nil { duringLoad.append { $0.forget(since: cutoff) } }
+        if loading != nil {
+            duringLoad.append { $0.forget(since: cutoff) }
+        }
         let doomed = visits.values.filter { $0.last >= cutoff }
-        guard !doomed.isEmpty else { return }
+        guard !doomed.isEmpty else {
+            return
+        }
         for visit in doomed {
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
-            if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
+            if let url = URL(string: visit.url) {
+                Favicons.shared.forget(url)
+            }
+            if let old = pageText.removeValue(forKey: visit.key) {
+                credit(old, by: -old.weight)
+            }
         }
         // As in prune(), rebuild the host set once. Publish the completed change
         // after the remaining pages and their address field weights agree.
@@ -591,7 +699,9 @@ final class History: ObservableObject {
         let last: Date
         let count: Int
 
-        var id: String { key }
+        var id: String {
+            key
+        }
     }
 
     func everything(matching typed: String = "") -> [Trace] {
@@ -629,10 +739,16 @@ final class History: ObservableObject {
     }
 
     func forget(keys: Set<String>) {
-        if keys.isEmpty { return }
-        if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
+        if keys.isEmpty {
+            return
+        }
+        if loading != nil {
+            duringLoad.append { $0.forget(keys: keys) }
+        }
         for key in keys {
-            if let url = visits[key].flatMap({ URL(string: $0.url) }) { Favicons.shared.forget(url) }
+            if let url = visits[key].flatMap({ URL(string: $0.url) }) {
+                Favicons.shared.forget(url)
+            }
             visits[key] = nil
             forgetText(for: key)
         }
@@ -642,17 +758,25 @@ final class History: ObservableObject {
     /// The last eight places, newest first; worked out again only once the
     /// history has changed.
     func recent() -> [Trace] {
-        if let recentCache { return recentCache }
+        if let recentCache {
+            return recentCache
+        }
         // One pass keeping the newest eight, as `everything()` would list
         // them, rather than sorting the whole history and making a Trace of
         // every visit for the first eight of them.
         var newest: [(visit: Visit, url: URL)] = []
         for visit in visits.values where !(visit.title.isEmpty && pageText[visit.key]?.homepage == true) {
-            if newest.count == 8, let last = newest.last, visit.last <= last.visit.last { continue }
-            guard let url = URL(string: visit.url) else { continue }
+            if newest.count == 8, let last = newest.last, visit.last <= last.visit.last {
+                continue
+            }
+            guard let url = URL(string: visit.url) else {
+                continue
+            }
             let at = newest.firstIndex { visit.last > $0.visit.last } ?? newest.count
             newest.insert((visit, url), at: at)
-            if newest.count > 8 { newest.removeLast() }
+            if newest.count > 8 {
+                newest.removeLast()
+            }
         }
         let made = newest.map { visit, url in
             Trace(
@@ -676,7 +800,9 @@ final class History: ObservableObject {
         // An empty field proposes nothing. A list of guesses in front of
         // someone who has not yet said what they want is noise, and it is in
         // the way of the one thing they came here to do.
-        guard !needle.isEmpty else { return [] }
+        guard !needle.isEmpty else {
+            return []
+        }
 
         let bytes = Array(needle.utf8)
         let words = needle.split(whereSeparator: \.isWhitespace).map { Array($0.utf8) }
@@ -691,10 +817,16 @@ final class History: ObservableObject {
             score == other.1 ? key.utf8.count < other.0.key.utf8.count : score > other.1
         }
         func offer(_ key: String, _ score: Double, _ make: () -> Suggestion?) {
-            if best.count == limit, let last = best.last, !ahead(score, key, of: last) { return }
-            guard let made = make() else { return }
+            if best.count == limit, let last = best.last, !ahead(score, key, of: last) {
+                return
+            }
+            guard let made = make() else {
+                return
+            }
             best.insert((made, score), at: best.firstIndex { ahead(score, key, of: $0) } ?? best.endIndex)
-            if best.count > limit { best.removeLast() }
+            if best.count > limit {
+                best.removeLast()
+            }
         }
         func visited(_ visit: Visit, _ text: PageText, _ fit: Double) {
             let popularity = max(0, (text.trail.last.flatMap { weights[$0] } ?? 0) * fade)
@@ -705,40 +837,50 @@ final class History: ObservableObject {
         }
         func known(_ site: (host: String, title: String, findable: String), _ fit: Double) {
             offer(site.host, fit * History.knownWeight) {
-                URL(string: "https://" + site.host).map { Suggestion(
-                    key: site.host,
-                    title: site.title,
-                    url: $0,
-                    kind: .known
-                ) }
+                URL(string: "https://" + site.host).map {
+                    Suggestion(
+                        key: site.host,
+                        title: site.title,
+                        url: $0,
+                        kind: .known
+                    )
+                }
             }
         }
 
         for (key, text) in pageText {
-            guard
-                History.holds(words, text.findable),
-                let fit = History.fit(bytes, words, address: text.searchable, findable: text.findable),
-                let visit = visits[key]
-            else { continue }
+            guard History.holds(words, text.findable),
+                  let fit = History.fit(bytes, words, address: text.searchable, findable: text.findable),
+                  let visit = visits[key]
+            else {
+                continue
+            }
             visited(visit, text, fit)
         }
         for site in History.knownText where !visitedHosts.contains(site.host) {
-            guard
-                History.holds(words, site.findable),
-                let fit = History.fit(bytes, words, address: site.host, findable: site.findable)
-            else { continue }
+            guard History.holds(words, site.findable),
+                  let fit = History.fit(bytes, words, address: site.host, findable: site.findable)
+            else {
+                continue
+            }
             known(site, fit)
         }
 
         // Room left: a typo (#762), fit 1. Slowest, so only then, from three letters.
-        guard best.count < limit, needle.count >= 3 else { return best.map(\.0) }
+        guard best.count < limit, needle.count >= 3 else {
+            return best.map(\.0)
+        }
         let fuzzy = words.map(Fuzzy.Word.init)
         for (key, text) in pageText {
-            guard Fuzzy.match(fuzzy, in: text.findable) == 0, let visit = visits[key] else { continue }
+            guard Fuzzy.match(fuzzy, in: text.findable) == 0, let visit = visits[key] else {
+                continue
+            }
             visited(visit, text, 1)
         }
         for site in History.knownText where !visitedHosts.contains(site.host) {
-            guard Fuzzy.match(fuzzy, in: site.findable) == 0 else { continue }
+            guard Fuzzy.match(fuzzy, in: site.findable) == 0 else {
+                continue
+            }
             known(site, 1)
         }
 
@@ -762,14 +904,18 @@ final class History: ObservableObject {
     ) -> Double? {
         var address = address, findable = findable
         if let named = address.withUTF8({ text -> Double? in
-            if text.starts(with: needle) { return 4 }
+            if text.starts(with: needle) {
+                return 4
+            }
             let end = text.firstIndex { [UInt8(ascii: "/"), UInt8(ascii: "?"), UInt8(ascii: "#")].contains($0) } ?? text
                 .endIndex
             return Fuzzy.startsWord(needle, in: UnsafeBufferPointer(rebasing: text[..<end])) ? 3 : nil
         }) {
             return named
         }
-        guard needle.count >= 3 else { return nil }
+        guard needle.count >= 3 else {
+            return nil
+        }
         return findable.withUTF8 { text in words.allSatisfy { Fuzzy.startsWord($0, in: text) } ? 2 : 1 }
     }
 
@@ -785,12 +931,18 @@ final class History: ObservableObject {
         }
         var counts: [String: Int] = [:]
         for visit in visits.values {
-            guard let text = pageText[visit.key] else { continue }
+            guard let text = pageText[visit.key] else {
+                continue
+            }
             for one in wanted where text.host == one.host || text.host.hasSuffix("." + one.host) {
                 if !one.path.isEmpty {
-                    guard text.searchable.hasPrefix(one.host + one.path) else { continue }
+                    guard text.searchable.hasPrefix(one.host + one.path) else {
+                        continue
+                    }
                     let rest = text.searchable.dropFirst(one.host.count + one.path.count)
-                    guard rest.first.map({ "/?#".contains($0) }) ?? true else { continue }
+                    guard rest.first.map({ "/?#".contains($0) }) ?? true else {
+                        continue
+                    }
                 }
                 counts[one.site, default: 0] = min(History.mostVisits, counts[one.site, default: 0] + visit.count)
             }
@@ -801,24 +953,35 @@ final class History: ObservableObject {
     /// What the field should draw greyed out after the caret: the rest of the
     /// best match, or nothing if it doesn't carry on from what was typed.
     func completion(for typed: String, among options: [Suggestion]) -> String? {
-        guard !typed.isEmpty else { return nil }
+        guard !typed.isEmpty else {
+            return nil
+        }
         // One letter finishes only the top row, and only when it is the
         // front door of a site you have been to: "x" becomes x.com, as in
         // Safari and Chrome (#696). A room inside a site, a name the app
         // merely knows, or a lower row waits for a second letter.
         let single = typed.count == 1
-        if single, let first = options.first?.kind, first != .visited { return nil }
+        if single, let first = options.first?.kind, first != .visited {
+            return nil
+        }
         for option in single ? Array(options.prefix(1)) : options {
             for (key, target) in History.endings(of: option) {
-                guard key.count >= typed.count else { continue }
-                if single, key.contains("/") || key.contains("?") || key.contains("#") { continue }
+                guard key.count >= typed.count else {
+                    continue
+                }
+                if single, key.contains("/") || key.contains("?") || key.contains("#") {
+                    continue
+                }
                 let prefix = String(key.prefix(typed.count))
-                guard prefix.caseInsensitiveCompare(typed) == .orderedSame else { continue }
+                guard prefix.caseInsensitiveCompare(typed) == .orderedSame else {
+                    continue
+                }
                 let rest = String(key.dropFirst(typed.count))
-                guard
-                    let completed = Address.url(from: typed + rest),
-                    History.identity(for: completed) == target
-                else { continue }
+                guard let completed = Address.url(from: typed + rest),
+                      History.identity(for: completed) == target
+                else {
+                    continue
+                }
                 return rest.isEmpty ? nil : rest
             }
         }
@@ -834,12 +997,16 @@ final class History: ObservableObject {
     /// the field does, and the words are taken as an address as before.
     static func finishedPlace(_ completed: String, among options: [Suggestion]) -> URL? {
         let text = completed.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return nil }
+        guard !text.isEmpty else {
+            return nil
+        }
         let places = options.filter { $0.kind != .open && $0.kind != .elsewhere && !$0.kind.isCommand && $0.tab == nil }
         // The order the ending was looked for in: history, then bookmarks.
         for option in places.filter({ $0.kind != .bookmark }) + places.filter({ $0.kind == .bookmark }) {
             for (key, target) in endings(of: option) where key.caseInsensitiveCompare(text) == .orderedSame {
-                guard let typed = Address.url(from: key), identity(for: typed) == target else { continue }
+                guard let typed = Address.url(from: key), identity(for: typed) == target else {
+                    continue
+                }
                 return option.url
             }
         }
@@ -853,14 +1020,14 @@ final class History: ObservableObject {
     /// scheme, the port and the path's case still have to come out the same.
     private static func endings(of option: Suggestion) -> [(String, String)] {
         var found = [(option.key, identity(for: option.url))]
-        if
-            option.key.lowercased().hasPrefix("www."),
-            var parts = URLComponents(url: option.url, resolvingAgainstBaseURL: false),
-            let host = parts.host,
-            host.lowercased().hasPrefix("www.")
-        {
+        if option.key.lowercased().hasPrefix("www."),
+           var parts = URLComponents(url: option.url, resolvingAgainstBaseURL: false),
+           let host = parts.host,
+           host.lowercased().hasPrefix("www.") {
             parts.host = String(host.dropFirst(4))
-            if let bare = parts.url { found.append((String(option.key.dropFirst(4)), identity(for: bare))) }
+            if let bare = parts.url {
+                found.append((String(option.key.dropFirst(4)), identity(for: bare)))
+            }
         }
         return found
     }
@@ -870,11 +1037,15 @@ final class History: ObservableObject {
         return Double(visit.count) * exp(-days / 30)
     }
 
-    private func strip(_ typed: String) -> String { History.stripped(typed) }
+    private func strip(_ typed: String) -> String {
+        History.stripped(typed)
+    }
 
     // MARK: - the file
 
-    private var file: URL { Store.file(fileName).standardizedFileURL }
+    private var file: URL {
+        Store.file(fileName).standardizedFileURL
+    }
 
     private func load(read: @escaping @Sendable (URL) -> Data?) {
         let job = HistoryLoad()
@@ -893,7 +1064,9 @@ final class History: ObservableObject {
         read: (URL) -> Data?
     ) -> LoadedHistory {
         var result = LoadedHistory()
-        guard let data = read(file) else { return result }
+        guard let data = read(file) else {
+            return result
+        }
         guard let list = try? JSONDecoder().decode([Visit].self, from: data) else {
             result.corrupt = true
             return result
@@ -919,24 +1092,35 @@ final class History: ObservableObject {
         History.rehomeCredits(&loaded, mostVisits: mostVisits)
         result.visits = loaded
         for visit in loaded.values {
-            guard let url = URL(string: visit.url) else { continue }
+            guard let url = URL(string: visit.url) else {
+                continue
+            }
             var text = History.pageText(for: url, title: visit.title)
             text.weight = Double(visit.count) * exp(visit.last.timeIntervalSince(epoch) / History.fading)
-            for prefix in text.trail { result.weights[prefix, default: 0] += text.weight }
+            for prefix in text.trail {
+                result.weights[prefix, default: 0] += text.weight
+            }
             result.pageText[visit.key] = text
-            if !text.host.isEmpty { result.visitedHosts.insert(text.host) }
+            if !text.host.isEmpty {
+                result.visitedHosts.insert(text.host)
+            }
         }
         return result
     }
 
     private func loaded(_ job: HistoryLoad) {
-        guard loading === job else { return }
-        let result = job.result()
-        loading = nil
-        guard !retired else { duringLoad = []
+        guard loading === job else {
             return
         }
-        if result.corrupt { Store.quarantine(file) }
+        let result = job.result()
+        loading = nil
+        guard !retired else {
+            duringLoad = []
+            return
+        }
+        if result.corrupt {
+            Store.quarantine(file)
+        }
         publishingLoad = true
         pageText = result.pageText
         weights = result.weights
@@ -946,12 +1130,16 @@ final class History: ObservableObject {
         // file keeps their order, including a clear followed by a new visit.
         let pending = duringLoad
         duringLoad = []
-        for change in pending { change(self) }
+        for change in pending {
+            change(self)
+        }
         publishingLoad = false
         objectWillChange.send()
         noteRecent()
         // And written without them now, not at the next visit (Security).
-        if result.cleaned || owed { save() }
+        if result.cleaned || owed {
+            save()
+        }
     }
 
     /// The same page twice: its visits added up, the latest date, and a
@@ -959,7 +1147,9 @@ final class History: ObservableObject {
     private nonisolated static func merged(_ a: Visit, _ b: Visit, mostVisits: Int) -> Visit {
         var kept = a.last >= b.last ? a : b
         kept.count = min(mostVisits, a.count.addingReportingOverflow(b.count).overflow ? mostVisits : a.count + b.count)
-        if kept.title.isEmpty { kept.title = a.last >= b.last ? b.title : a.title }
+        if kept.title.isEmpty {
+            kept.title = a.last >= b.last ? b.title : a.title
+        }
         return kept
     }
 
@@ -972,30 +1162,32 @@ final class History: ObservableObject {
         // Visits per front door, by host without www, from the deeper pages.
         var doors: [String: [String: Int]] = [:]
         for visit in visits.values {
-            guard
-                let url = URL(string: visit.url),
-                let host = url.host()?.lowercased(),
-                !(url.path().isEmpty || url.path() == "/"),
-                let home = homepage(of: url)
-            else { continue }
+            guard let url = URL(string: visit.url),
+                  let host = url.host()?.lowercased(),
+                  !(url.path().isEmpty || url.path() == "/"),
+                  let home = homepage(of: url)
+            else {
+                continue
+            }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             doors[bare, default: [:]][identity(for: home), default: 0] += visit.count
         }
         for (key, credit) in visits {
-            guard
-                credit.title.isEmpty,
-                let url = URL(string: credit.url),
-                url.scheme == "https",
-                url.port == nil,
-                url.query() == nil,
-                url.path().isEmpty || url.path() == "/",
-                let host = url.host()?.lowercased(),
-                !host.hasPrefix("www."),
-                let used = doors[host],
-                used[key] == nil,
-                let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
-                let doorURL = URL(string: door)
-            else { continue }
+            guard credit.title.isEmpty,
+                  let url = URL(string: credit.url),
+                  url.scheme == "https",
+                  url.port == nil,
+                  url.query() == nil,
+                  url.path().isEmpty || url.path() == "/",
+                  let host = url.host()?.lowercased(),
+                  !host.hasPrefix("www."),
+                  let used = doors[host],
+                  used[key] == nil,
+                  let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
+                  let doorURL = URL(string: door)
+            else {
+                continue
+            }
             visits[key] = nil
             let moved = Visit(url: doorURL.absoluteString, key: door, title: "", count: credit.count, last: credit.last)
             visits[door] = visits[door].map { merged($0, moved, mostVisits: mostVisits) } ?? moved
@@ -1006,7 +1198,9 @@ final class History: ObservableObject {
     /// times, and never on the main thread.
     private func save() {
         owed = true
-        guard !pausing, !retired else { return }
+        guard !pausing, !retired else {
+            return
+        }
         pausing = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             self?.pausing = false
@@ -1018,7 +1212,9 @@ final class History: ObservableObject {
     /// out `save`'s pause, a title that changed since — made before the
     /// process ends rather than never.
     func flush() {
-        if let loading { loaded(loading) }
+        if let loading {
+            loaded(loading)
+        }
         write(now: true)
     }
 
@@ -1026,14 +1222,22 @@ final class History: ObservableObject {
     /// an export, which must not save a space's history half-loaded (or
     /// empty, the first time it is asked for).
     func settleLoad() {
-        if let loading { loaded(loading) }
+        if let loading {
+            loaded(loading)
+        }
     }
 
     private func write(now: Bool) {
-        guard loading == nil else { return }
-        guard owed else { return }
+        guard loading == nil else {
+            return
+        }
+        guard owed else {
+            return
+        }
         owed = false
-        guard !retired else { return }
+        guard !retired else {
+            return
+        }
         let date = Date()
         // A cap, so the file can't grow without end. What goes is what has
         // been visited least and longest ago. Memory also keeps its newest

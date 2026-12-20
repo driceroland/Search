@@ -21,12 +21,16 @@ final class TabGroupDropTests: XCTestCase {
         }
         browser.prefs.usesTabGroups = true
         for number in 0..<6 {
-            if number > 0 { browser.newTab() }
+            if number > 0 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://\(number).example/")!, title: "\(number)")
         }
         let tabs = browser.tabs
         let group = browser.addTabGroup(containing: tabs[0])
-        for tab in tabs[1...2] { browser.move(tab, toGroup: group) }
+        for tab in tabs[1...2] {
+            browser.move(tab, toGroup: group)
+        }
         browser.move(tabs[3], toGroup: GroupDropTarget(group: group, member: tabs[0].id))
         browser.move(tabs[4], toGroup: GroupDropTarget(group: group, member: tabs[1].id))
         let source = browser.addTabGroup(containing: tabs[5])

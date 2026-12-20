@@ -81,11 +81,15 @@ final class EmptyHalfOpenTabsTests: XCTestCase {
         prefs.splitView = true
         let titles = (1...8).map { "Page \($0)" } + ["Notes"]
         for (number, title) in titles.enumerated() {
-            if number > 0 { browser.newTab() }
+            if number > 0 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.invalid/\(number + 1)")!, title: title)
         }
         // Looked at from the last to the first: "Notes" longest ago.
-        for tab in browser.tabs.reversed() { browser.select(tab) }
+        for tab in browser.tabs.reversed() {
+            browser.select(tab)
+        }
         try body(browser, browser.tabs)
     }
 }

@@ -30,9 +30,15 @@ struct DeveloperResponseSourceView: View {
     /// response's MIME type, for a URL whose path doesn't say.
     static func resourceType(mimeType: String?) -> String {
         let mime = mimeType?.lowercased() ?? ""
-        if mime.contains("javascript") || mime.contains("ecmascript") { return "Script" }
-        if mime.contains("css") { return "Stylesheet" }
-        if mime.contains("html") || mime.contains("xml") || mime.contains("svg") { return "Document" }
+        if mime.contains("javascript") || mime.contains("ecmascript") {
+            return "Script"
+        }
+        if mime.contains("css") {
+            return "Stylesheet"
+        }
+        if mime.contains("html") || mime.contains("xml") || mime.contains("svg") {
+            return "Document"
+        }
         return ""
     }
 
@@ -43,7 +49,8 @@ struct DeveloperResponseSourceView: View {
                 markers: [:],
                 editable: false,
                 actions: currentActions,
-                moved: { position = $0
+                moved: {
+                    position = $0
                     document.caret = $0.offset
                 }
             )

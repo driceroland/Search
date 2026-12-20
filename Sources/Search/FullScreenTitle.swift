@@ -13,17 +13,20 @@ enum FullScreenTitle {
     /// `page`'s full-screen window named after the page, once WebKit has it
     /// there. A browser's own window is never renamed.
     static func follow(_ page: WKWebView) {
-        guard
-            page.fullscreenState == .inFullscreen,
-            let window = page.window,
-            !Browsers.all.contains(where: { $0.window === window }) else { return }
+        guard page.fullscreenState == .inFullscreen,
+              let window = page.window,
+              !Browsers.all.contains(where: { $0.window === window }) else {
+            return
+        }
         name(window, title: page.title, url: page.url)
     }
 
     /// What a picker shows for the page: its title, or its site while it has none.
     static func label(title: String?, url: URL?) -> String {
         let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !title.isEmpty { return title }
+        if !title.isEmpty {
+            return title
+        }
         return url?.host ?? "Search"
     }
 
@@ -31,6 +34,8 @@ enum FullScreenTitle {
         // A titled window would join the Window menu: this one stays out.
         window.isExcludedFromWindowsMenu = true
         let wanted = label(title: title, url: url)
-        if window.title != wanted { window.title = wanted }
+        if window.title != wanted {
+            window.title = wanted
+        }
     }
 }

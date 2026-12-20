@@ -117,7 +117,8 @@ final class LittleWindowFrameTests: XCTestCase {
         window.isReleasedWhenClosed = false
         browser.window = window
         Browsers.register(browser)
-        defer { Browsers.discard(browser)
+        defer {
+            Browsers.discard(browser)
             browser.window = nil
         }
 

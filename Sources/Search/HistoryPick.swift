@@ -10,7 +10,9 @@ enum HistoryPick {
         picked: inout Set<String>,
         anchor: inout String?
     ) {
-        guard let end = order.firstIndex(of: key) else { return }
+        guard let end = order.firstIndex(of: key) else {
+            return
+        }
         if shift {
             picking = true
             let startKey = anchor ?? picked
@@ -18,22 +20,32 @@ enum HistoryPick {
             let start = order.firstIndex(of: startKey) ?? end
             let span = Set(order[min(start, end)...max(start, end)])
             picked = command ? picked.union(span) : span
-            if anchor == nil { anchor = order[min(start, end)] }
+            if anchor == nil {
+                anchor = order[min(start, end)]
+            }
             return
         }
         if command {
             picking = true
-            if picked.contains(key) { picked.remove(key) } else { picked.insert(key) }
+            if picked.contains(key) {
+                picked.remove(key)
+            } else {
+                picked.insert(key)
+            }
             anchor = key
             return
         }
-        guard picking else { return }
+        guard picking else {
+            return
+        }
         picked = [key]
         anchor = key
     }
 
     static func searchFieldFocused(in window: NSWindow?) -> Bool {
-        guard let view = window?.firstResponder as? NSView else { return false }
+        guard let view = window?.firstResponder as? NSView else {
+            return false
+        }
         return view is NSTextView || view is NSTextField
     }
 }
@@ -54,18 +66,22 @@ enum HistoryPickKeys {
 
     static func began() {
         depth += 1
-        guard depth == 1, monitor == nil else { return }
+        guard depth == 1, monitor == nil else {
+            return
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard handlers.active() else { return event }
-            if handlers.searchFocused() || HistoryPick.searchFieldFocused(in: event.window) { return event }
+            guard handlers.active() else {
+                return event
+            }
+            if handlers.searchFocused() || HistoryPick.searchFieldFocused(in: event.window) {
+                return event
+            }
             if event.keyCode == 53 {
                 handlers.cancel()
                 return nil
             }
-            if
-                event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
-                event.charactersIgnoringModifiers?.lowercased() == "a"
-            {
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.command),
+               event.charactersIgnoringModifiers?.lowercased() == "a" {
                 handlers.selectAll()
                 return nil
             }
@@ -79,7 +95,9 @@ enum HistoryPickKeys {
 
     static func ended() {
         depth = max(0, depth - 1)
-        guard depth == 0, let monitor else { return }
+        guard depth == 0, let monitor else {
+            return
+        }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
         handlers = Handlers()

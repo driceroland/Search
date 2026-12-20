@@ -19,7 +19,9 @@ final class PasskeyDelegationTests: XCTestCase {
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
         web.loadHTMLString("<html><body>\(frames)</body></html>", baseURL: URL(string: "https://business.example/"))
         let deadline = Date().addingTimeInterval(10)
-        while web.isLoading || web.url == nil, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        while web.isLoading || web.url == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         return web
     }
 
@@ -74,7 +76,9 @@ final class PasskeyDelegationTests: XCTestCase {
         var nested: Int?
         while nested == nil, Date() < deadline {
             nested = try await place("window.frames[1] && window.frames[1].frames[0]")
-            if nested == nil { try await Task.sleep(for: .milliseconds(50)) }
+            if nested == nil {
+                try await Task.sleep(for: .milliseconds(50))
+            }
         }
         XCTAssertEqual(nested, -1, "a frame inside a frame")
         let page = try await place("window")

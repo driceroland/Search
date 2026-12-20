@@ -19,12 +19,16 @@ enum DeveloperFlameChartNavigation: String, CaseIterable, Identifiable {
         DevDefaults.store.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .modern
     }
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var title: String {
         switch self {
-        case .modern: "Modern"
-        case .classic: "Classic"
+        case .modern:
+            "Modern"
+        case .classic:
+            "Classic"
         }
     }
 
@@ -40,13 +44,19 @@ enum DeveloperFlameChartNavigation: String, CaseIterable, Identifiable {
     /// or Control held. A mouse wheel with Shift held comes in from macOS
     /// as a sideways scroll, so either axis counts for Shift.
     func move(dx: CGFloat, dy: CGFloat, zoomKey: Bool, shift: Bool) -> Move {
-        if zoomKey { return Move(zoom: dy) }
+        if zoomKey {
+            return Move(zoom: dy)
+        }
         switch self {
         case .modern:
-            if shift, dx == 0 { return Move(pan: dy) }
+            if shift, dx == 0 {
+                return Move(pan: dy)
+            }
             return Move(pan: dx, scroll: dy)
         case .classic:
-            if shift { return Move(scroll: dy != 0 ? dy : dx) }
+            if shift {
+                return Move(scroll: dy != 0 ? dy : dx)
+            }
             return Move(zoom: dy, pan: dx)
         }
     }

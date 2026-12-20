@@ -27,12 +27,17 @@ final class IconColumnTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -128,13 +133,17 @@ final class IconColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         try await click(corner(frame), in: window)
         XCTAssertTrue(browser.tabs.contains { $0.id == tab.id }, "no cross before the dwell")
-        if browser.editing { browser.edit() }
+        if browser.editing {
+            browser.edit()
+        }
         try await Task.sleep(for: .milliseconds(700))
         // Long after the dwell, a click in the middle is still the tab's.
         try await click(frame, in: window)
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(browser.tabs.contains { $0.id == tab.id }, "a click in the middle never closes")
-        if browser.editing { browser.edit() }
+        if browser.editing {
+            browser.edit()
+        }
         // ⌘L (Open Address…): the field over the page, with the address in it.
         browser.edit()
         XCTAssertTrue(browser.editing)
@@ -168,7 +177,9 @@ final class IconColumnTests: XCTestCase {
         // Picked, its cross waits the dwell again.
         try await click(corner(frame), in: window)
         XCTAssertEqual(browser.tabs.count, 3, "no cross the instant it is picked")
-        if browser.editing { browser.edit() }
+        if browser.editing {
+            browser.edit()
+        }
         try await Task.sleep(for: .milliseconds(700))
         try await click(corner(frame), in: window)
         XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
@@ -193,7 +204,9 @@ final class IconColumnTests: XCTestCase {
         try await click(try XCTUnwrap(IconTiles.frames[other.id]), in: window)
         XCTAssertEqual(browser.activeID, other.id)
         XCTAssertEqual(browser.tabs.count, 3, "the selecting click must not also close the tab")
-        if browser.editing { browser.edit() }
+        if browser.editing {
+            browser.edit()
+        }
         Bench.hoverRows[other.id]?(false)
         browser.select(tab)
         try await settle()
@@ -202,7 +215,9 @@ final class IconColumnTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(700))
         try await click(corner(frame), in: window)
         XCTAssertTrue(browser.tabs.contains { $0.id == tab.id }, "no corner cross")
-        if browser.editing { browser.edit() }
+        if browser.editing {
+            browser.edit()
+        }
         // The middle closes at once, with no dwell, and no field opens.
         Bench.hoverRows[tab.id]?(false)
         Bench.hoverRows[tab.id]?(true)
@@ -276,8 +291,7 @@ final class IconColumnTests: XCTestCase {
         // whole suite another class's window still held the files.
         Disk.drain()
         for name in (try? FileManager.default.contentsOfDirectory(atPath: Store.folder.path)) ?? []
-            where name.hasPrefix("session") && name.hasSuffix(".json")
-        {
+            where name.hasPrefix("session") && name.hasSuffix(".json") {
             try? FileManager.default.removeItem(at: Store.folder.appendingPathComponent(name))
         }
         let browser = Browser(record: WindowRecord())
@@ -288,7 +302,9 @@ final class IconColumnTests: XCTestCase {
         browser.prefs.listsPins = false
         browser.prefs.sharesPins = false
         for word in ["one", "two", "three", "four", "five", "six"].prefix(count) {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(word)")!, title: word)
         }
         return browser

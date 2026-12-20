@@ -13,7 +13,8 @@ import XCTest
 /// switching that has been watched on a trackpad.
 @MainActor
 final class OneWindowSwipeTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 

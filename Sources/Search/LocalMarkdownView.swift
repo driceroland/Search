@@ -14,7 +14,9 @@ extension Tab {
     /// document before the panel runs; neither action follows the active tab.
     @discardableResult
     func saveMarkdown(as copy: Bool = false) -> Bool {
-        guard let document = markdown else { return false }
+        guard let document = markdown else {
+            return false
+        }
         do {
             if copy {
                 let panel = NSSavePanel()
@@ -22,7 +24,9 @@ extension Tab {
                 panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
                 panel.directoryURL = document.url.deletingLastPathComponent()
                 panel.nameFieldStringValue = document.url.lastPathComponent
-                guard panel.runModal() == .OK, let destination = panel.url else { return false }
+                guard panel.runModal() == .OK, let destination = panel.url else {
+                    return false
+                }
                 try saveMarkdownCopy(document, to: destination)
             } else {
                 try document.save()
@@ -45,7 +49,9 @@ extension Tab {
         // A later Cancel must not erase the draft in a tab that stays open.
         var discard: [(Tab, MarkdownDocument)] = []
         for tab in tabs {
-            guard tab.reviewMarkdownChanges(discarding: &discard) else { return false }
+            guard tab.reviewMarkdownChanges(discarding: &discard) else {
+                return false
+            }
         }
         for (tab, document) in discard where tab.markdown === document {
             document.discardChanges()
@@ -55,12 +61,12 @@ extension Tab {
     }
 
     private func reviewMarkdownChanges(discarding discard: inout [(Tab, MarkdownDocument)]) -> Bool {
-        guard let document = markdown, document.isDirty else { return true }
-        if
-            let browser = delegate as? Browser,
-            browser.active !== self,
-            browser.tabs.contains(where: { $0 === self })
-        {
+        guard let document = markdown, document.isDirty else {
+            return true
+        }
+        if let browser = delegate as? Browser,
+           browser.active !== self,
+           browser.tabs.contains(where: { $0 === self }) {
             browser.select(self, taking: true)
         }
         let alert = NSAlert()
@@ -70,11 +76,13 @@ extension Tab {
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
         switch alert.runModal() {
-        case .alertFirstButtonReturn: return saveMarkdown()
+        case .alertFirstButtonReturn:
+            return saveMarkdown()
         case .alertThirdButtonReturn:
             discard.append((self, document))
             return true
-        default: return false
+        default:
+            return false
         }
     }
 }
@@ -174,7 +182,9 @@ final class MarkdownEditor: NSObject, NSTextViewDelegate {
     init(document: MarkdownDocument) {
         self.document = document
         super.init()
-        guard let view = scroll.documentView as? NSTextView else { return }
+        guard let view = scroll.documentView as? NSTextView else {
+            return
+        }
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
@@ -199,7 +209,9 @@ final class MarkdownEditor: NSObject, NSTextViewDelegate {
         }
     }
 
-    func undoManager(for view: NSTextView) -> UndoManager? { history }
+    func undoManager(for view: NSTextView) -> UndoManager? {
+        history
+    }
 
     func reset() {
         (scroll.documentView as? NSTextView)?.string = document.text
@@ -207,9 +219,10 @@ final class MarkdownEditor: NSObject, NSTextViewDelegate {
     }
 
     @objc private func storageChanged(_ notification: Notification) {
-        guard
-            let storage = notification.object as? NSTextStorage,
-            storage.editedMask.contains(.editedCharacters) else { return }
+        guard let storage = notification.object as? NSTextStorage,
+              storage.editedMask.contains(.editedCharacters) else {
+            return
+        }
         document.text = storage.string
     }
 }
@@ -219,18 +232,21 @@ private final class MarkdownTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         DispatchQueue.main.async { [weak self, weak window] in
-            guard
-                let self,
-                let window,
-                self.window === window,
-                let tab,
-                tab.markdown?.isEditing == true,
-                let browser = tab.delegate as? Browser,
-                browser.active === tab,
-                !browser.fieldShowing,
-                !browser.peekInFront else { return }
+            guard let self,
+                  let window,
+                  self.window === window,
+                  let tab,
+                  tab.markdown?.isEditing == true,
+                  let browser = tab.delegate as? Browser,
+                  browser.active === tab,
+                  !browser.fieldShowing,
+                  !browser.peekInFront else {
+                return
+            }
             window.makeFirstResponder(self)
         }
     }

@@ -21,21 +21,26 @@ import WebKit
 extension Browser {
     /// ⌥⌘I: the inspector, or put away if it is up.
     func toggleInspector() {
-        if DevToolsPackages.shared.take("devtools", in: self) { return }
+        if DevToolsPackages.shared.take("devtools", in: self) {
+            return
+        }
         toggleWebInspector()
     }
 
     /// Web Inspector itself, even with a developer tools package that
     /// inspects taking ⌥⌘I (View › Web Inspector).
     func toggleWebInspector() {
-        guard let tab = active, tab.isWeb else { return }
+        guard let tab = active, tab.isWeb else {
+            return
+        }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard
-                let self,
-                let tab,
-                tab === self.active,
-                tab.isWeb,
-                let inspector = Self.inspector(of: tab.web) else { return }
+            guard let self,
+                  let tab,
+                  tab === self.active,
+                  tab.isWeb,
+                  let inspector = Self.inspector(of: tab.web) else {
+                return
+            }
             if Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "close")
             } else {
@@ -48,7 +53,9 @@ extension Browser {
     /// Opens Web Inspector on a page, leaving it up if it is already there.
     func showWebInspector(on web: WKWebView) {
         DevToolsPackages.yieldInspector(web) { [weak self, weak web] in
-            guard let self, let web, let inspector = Self.inspector(of: web) else { return }
+            guard let self, let web, let inspector = Self.inspector(of: web) else {
+                return
+            }
             if !Self.asks(inspector, "isVisible") {
                 Self.send(inspector, "show")
                 self.watch(inspector, tries: 12)
@@ -58,19 +65,24 @@ extension Browser {
 
     /// ⌥⌘J: the inspector, at its console.
     func showConsole() {
-        if DevToolsPackages.shared.take("console", in: self) { return }
+        if DevToolsPackages.shared.take("console", in: self) {
+            return
+        }
         showWebConsole()
     }
 
     func showWebConsole() {
-        guard let tab = active, tab.isWeb else { return }
+        guard let tab = active, tab.isWeb else {
+            return
+        }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard
-                let self,
-                let tab,
-                tab === self.active,
-                tab.isWeb,
-                let inspector = Self.inspector(of: tab.web) else { return }
+            guard let self,
+                  let tab,
+                  tab === self.active,
+                  tab.isWeb,
+                  let inspector = Self.inspector(of: tab.web) else {
+                return
+            }
             Self.send(inspector, "showConsole")
             self.watch(inspector, tries: 12)
         }
@@ -79,20 +91,27 @@ extension Browser {
     /// ⌥⌘C: the inspector, and the next click on the page picks what it
     /// shows. Again, and the picking stops.
     func inspectElement() {
-        if DevToolsPackages.shared.take("pick", in: self) { return }
+        if DevToolsPackages.shared.take("pick", in: self) {
+            return
+        }
         inspectWebElement()
     }
 
     func inspectWebElement() {
-        guard let tab = active, tab.isWeb else { return }
+        guard let tab = active, tab.isWeb else {
+            return
+        }
         DevToolsPackages.yieldInspector(tab.web) { [weak self, weak tab] in
-            guard
-                let self,
-                let tab,
-                tab === self.active,
-                tab.isWeb,
-                let inspector = Self.inspector(of: tab.web) else { return }
-            if !Self.asks(inspector, "isVisible") { Self.send(inspector, "show") }
+            guard let self,
+                  let tab,
+                  tab === self.active,
+                  tab.isWeb,
+                  let inspector = Self.inspector(of: tab.web) else {
+                return
+            }
+            if !Self.asks(inspector, "isVisible") {
+                Self.send(inspector, "show")
+            }
             Self.send(inspector, "toggleElementSelection")
             self.watch(inspector, tries: 12)
         }
@@ -102,14 +121,20 @@ extension Browser {
     /// this only puts the coat on, the same as the View menu. The inspector
     /// can arrive a moment after the menu item runs.
     func dressInspector(of web: WKWebView, tries: Int = 12) {
-        guard Shared.prefs.inspectorChrome || Shared.prefs.inspectorDark || Self.touched else { return }
+        guard Shared.prefs.inspectorChrome || Shared.prefs.inspectorDark || Self.touched else {
+            return
+        }
         if let inspector = Self.inspector(of: web) {
             watch(inspector, tries: tries)
             return
         }
-        guard tries > 1 else { return }
+        guard tries > 1 else {
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak web] in
-            guard let self, let web else { return }
+            guard let self, let web else {
+                return
+            }
             self.dressInspector(of: web, tries: tries - 1)
         }
     }
@@ -118,19 +143,25 @@ extension Browser {
     /// page to look at.
     private static func inspector(of web: WKWebView) -> NSObject? {
         let get = NSSelectorFromString("_inspector")
-        guard web.responds(to: get) else { return nil }
+        guard web.responds(to: get) else {
+            return nil
+        }
         return web.perform(get)?.takeUnretainedValue() as? NSObject
     }
 
     private static func send(_ inspector: NSObject, _ name: String) {
         let selector = NSSelectorFromString(name)
-        guard inspector.responds(to: selector) else { return }
+        guard inspector.responds(to: selector) else {
+            return
+        }
         inspector.perform(selector)
     }
 
     private static func asks(_ inspector: NSObject, _ name: String) -> Bool {
         let selector = NSSelectorFromString(name)
-        guard inspector.responds(to: selector) else { return false }
+        guard inspector.responds(to: selector) else {
+            return false
+        }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(inspector.method(for: selector), to: Getter.self)(inspector, selector)
     }
@@ -145,10 +176,11 @@ extension Browser {
     static func closeWebInspectors() {
         for browser in Browsers.all {
             for tab in browser.tabs {
-                guard
-                    let web = tab.built,
-                    let inspector = Self.inspector(of: web),
-                    Self.asks(inspector, "isVisible") else { continue }
+                guard let web = tab.built,
+                      let inspector = Self.inspector(of: web),
+                      Self.asks(inspector, "isVisible") else {
+                    continue
+                }
                 Self.send(inspector, "close")
             }
         }
@@ -157,12 +189,16 @@ extension Browser {
     /// A change of either switch, on every inspector already open. A tab
     /// with no page yet is left alone: asking for its page would build it.
     static func coatOpenInspectors() {
-        for browser in Browsers.all { browser.coatInspectors() }
+        for browser in Browsers.all {
+            browser.coatInspectors()
+        }
     }
 
     private func coatInspectors() {
         for tab in tabs {
-            guard let web = tab.built, let inspector = Self.inspector(of: web) else { continue }
+            guard let web = tab.built, let inspector = Self.inspector(of: web) else {
+                continue
+            }
             if Self.inspectorPage(inspector) != nil || Self.asks(inspector, "isVisible") {
                 watch(inspector, tries: 12)
             }
@@ -177,7 +213,9 @@ extension Browser {
     /// The inspector's own page, once WebKit has made it. Nil until then.
     private static func inspectorPage(_ inspector: NSObject) -> WKWebView? {
         let get = NSSelectorFromString("inspectorWebView")
-        guard inspector.responds(to: get) else { return nil }
+        guard inspector.responds(to: get) else {
+            return nil
+        }
         return inspector.perform(get)?.takeUnretainedValue() as? WKWebView
     }
 
@@ -190,8 +228,12 @@ extension Browser {
     /// switches off, and nothing put on yet, it does not ask at all.
     private func watch(_ inspector: NSObject, tries: Int) {
         let on = Shared.prefs.inspectorChrome || Shared.prefs.inspectorDark
-        guard on || Self.touched else { return }
-        if on { Self.touched = true }
+        guard on || Self.touched else {
+            return
+        }
+        if on {
+            Self.touched = true
+        }
         if let page = Self.inspectorPage(inspector) {
             apply(page, inspector: inspector, tries: tries)
             return
@@ -200,9 +242,13 @@ extension Browser {
     }
 
     private func later(_ inspector: NSObject, tries: Int) {
-        guard tries > 1 else { return }
+        guard tries > 1 else {
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak inspector] in
-            guard let self, let inspector else { return }
+            guard let self, let inspector else {
+                return
+            }
             self.watch(inspector, tries: tries - 1)
         }
     }
@@ -211,7 +257,9 @@ extension Browser {
         page.appearance = Self.inspectorAppearance
         let script = Shared.prefs.inspectorChrome ? Self.paintScript : Self.clearScript
         page.evaluateJavaScript(script) { [weak self, weak inspector] result, _ in
-            guard let self, let inspector, (result as? String) != "ok" else { return }
+            guard let self, let inspector, (result as? String) != "ok" else {
+                return
+            }
             self.later(inspector, tries: tries)
         }
     }

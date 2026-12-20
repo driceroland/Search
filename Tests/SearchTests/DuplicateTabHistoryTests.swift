@@ -76,7 +76,9 @@ final class DuplicateTabHistoryTests: XCTestCase {
         let forward = duplicate.pages(back: false).map(\.url)
         XCTAssertEqual(back, [a])
         XCTAssertEqual(forward, [c])
-        guard back == [a], forward == [c] else { return }
+        guard back == [a], forward == [c] else {
+            return
+        }
 
         duplicate.forward()
         try await waitFor(c, in: duplicate)
@@ -99,7 +101,9 @@ final class DuplicateTabHistoryTests: XCTestCase {
         line: UInt = #line
     ) async throws {
         for _ in 0..<200 {
-            if tab.committed == url, !tab.web.isLoading { return }
+            if tab.committed == url, !tab.web.isLoading {
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertEqual(tab.committed, url, file: file, line: line)

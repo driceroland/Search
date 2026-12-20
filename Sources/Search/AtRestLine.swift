@@ -20,11 +20,17 @@ struct AtRestLine: View {
     /// and its space, the port. Measured once a port.
     static func besideName(_ rest: AtRest, size: CGFloat) -> CGFloat {
         var beside: CGFloat = rest.kind == .notSecure ? size + 2 : 0
-        guard !rest.tail.isEmpty else { return beside }
+        guard !rest.tail.isEmpty else {
+            return beside
+        }
         let key = "\(size) \(rest.tail)"
-        if let known = measured[key] { return beside + known }
+        if let known = measured[key] {
+            return beside + known
+        }
         let width = ceil((rest.tail as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width)
-        if measured.count > 200 { measured.removeAll() }
+        if measured.count > 200 {
+            measured.removeAll()
+        }
         measured[key] = width
         beside += width
         return beside
@@ -110,11 +116,17 @@ struct TitleAtRest: View {
     var badgeSpacing: CGFloat = Metrics.tabSpacing
     var badgeClearance: CGFloat = 0
 
-    private var on: Bool { shown && rest != nil }
+    private var on: Bool {
+        shown && rest != nil
+    }
     /// The number takes the line while it is shown, whatever the address
     /// rule would say.
-    private var titleHidden: Bool { memory != nil || (on && !hovering) }
-    private var restHidden: Bool { memory != nil || hovering }
+    private var titleHidden: Bool {
+        memory != nil || (on && !hovering)
+    }
+    private var restHidden: Bool {
+        memory != nil || hovering
+    }
 
     var body: some View {
         ZStack(alignment: .leading) {

@@ -12,7 +12,9 @@ struct SharedSignInsSite: Identifiable, Equatable {
     let places: Set<String>
     var shared: Bool
 
-    var id: String { name }
+    var id: String {
+        name
+    }
 
     var detail: String {
         guard cookies > 0 else {
@@ -41,7 +43,9 @@ enum SharedSignInsListing {
         var found: [String: Found] = [:]
         for (label, cookies) in stores {
             for cookie in cookies {
-                guard let held = SharedSignIns.Cookie(cookie) else { continue }
+                guard let held = SharedSignIns.Cookie(cookie) else {
+                    continue
+                }
                 let site = SharedSignIns.site(ofCookieDomain: cookie.domain)
                 var mine = found[site] ?? Found()
                 mine.keys.insert(held.id)
@@ -100,17 +104,27 @@ struct SharedSignInsSettings: View {
     /// can't be turned back on until the answer is in.
     @State private var asking: String?
 
-    private var profile: Profile { profiles.profile(browser.profileID) }
+    private var profile: Profile {
+        profiles.profile(browser.profileID)
+    }
     private var ownSpaces: [Space] {
         browser.spaces.filter { Spaces.ownsStore($0.id) }
     }
-    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var sharedRows: [SharedSignInsSite] { filtered(sites.filter(\.shared)) }
-    private var unsharedRows: [SharedSignInsSite] { filtered(sites.filter { !$0.shared && $0.cookies > 0 }) }
+    private var searching: Bool {
+        !query.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    private var sharedRows: [SharedSignInsSite] {
+        filtered(sites.filter(\.shared))
+    }
+    private var unsharedRows: [SharedSignInsSite] {
+        filtered(sites.filter { !$0.shared && $0.cookies > 0 })
+    }
 
     private func filtered(_ rows: [SharedSignInsSite]) -> [SharedSignInsSite] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return rows }
+        guard !words.isEmpty else {
+            return rows
+        }
         return rows.filter { site in
             let text = site.name + " " + site.places.joined(separator: " ")
             return words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
@@ -125,7 +139,9 @@ struct SharedSignInsSettings: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 12)
-                if prefs.usesSpaces { refreshButton }
+                if prefs.usesSpaces {
+                    refreshButton
+                }
             }
 
             if prefs.usesSpaces {
@@ -193,12 +209,18 @@ struct SharedSignInsSettings: View {
         }
         .task(id: reload) { await read() }
         .onReceive(NotificationCenter.default.publisher(for: SharedSignIns.changed)) { note in
-            guard (note.object as? UUID) == browser.profileID else { return }
+            guard (note.object as? UUID) == browser.profileID else {
+                return
+            }
             let names = Set(SharedSignIns.sites(of: browser.profileID))
             let changes = sites.indices.filter { sites[$0].shared != names.contains(sites[$0].name) }
-            guard let first = changes.first else { return }
+            guard let first = changes.first else {
+                return
+            }
             settle(moving: sites[first].id, to: names.contains(sites[first].name)) {
-                for at in sites.indices { sites[at].shared = names.contains(sites[at].name) }
+                for at in sites.indices {
+                    sites[at].shared = names.contains(sites[at].name)
+                }
             }
         }
     }
@@ -246,7 +268,9 @@ struct SharedSignInsSettings: View {
     @ViewBuilder
     private func rows(_ rows: [SharedSignInsSite]) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, site in
-            if index > 0 { Rule() }
+            if index > 0 {
+                Rule()
+            }
             row(site)
         }
     }
@@ -300,10 +324,14 @@ struct SharedSignInsSettings: View {
 
     private func setShared(_ shared: Bool, for site: SharedSignInsSite) {
         if shared {
-            guard asking == nil else { return }
+            guard asking == nil else {
+                return
+            }
             share(site)
         } else {
-            guard asking == nil else { return }
+            guard asking == nil else {
+                return
+            }
             asking = site.id
             // The row goes at once, as the switch does. The question decides
             // what happens to the cookies; put away, the row comes back.
@@ -318,7 +346,9 @@ struct SharedSignInsSettings: View {
                 }
             ) { separated in
                 asking = nil
-                if separated { reloadAfterMove() }
+                if separated {
+                    reloadAfterMove()
+                }
             }
         }
     }
@@ -326,14 +356,18 @@ struct SharedSignInsSettings: View {
     /// The row leaves the shared section now; the dialog's answer decides
     /// what happens to the cookies behind it.
     private func settleOff(_ site: SharedSignInsSite) {
-        guard let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else { return }
+        guard let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else {
+            return
+        }
         settle(moving: site.id, to: false) { sites[at].shared = false }
     }
 
     /// The question was put away: the site is shared again, and its row goes
     /// back up as it was.
     private func settleOn(_ site: SharedSignInsSite) {
-        guard let at = sites.firstIndex(where: { $0.id == site.id }), !sites[at].shared else { return }
+        guard let at = sites.firstIndex(where: { $0.id == site.id }), !sites[at].shared else {
+            return
+        }
         settle(moving: site.id, to: true) { sites[at].shared = true }
     }
 
@@ -346,10 +380,11 @@ struct SharedSignInsSettings: View {
     }
 
     private func share(_ site: SharedSignInsSite) {
-        guard
-            asking == nil,
-            let at = sites.firstIndex(where: { $0.id == site.id }),
-            !sites[at].shared else { return }
+        guard asking == nil,
+              let at = sites.firstIndex(where: { $0.id == site.id }),
+              !sites[at].shared else {
+            return
+        }
         settle(moving: site.id, to: true) { sites[at].shared = true }
         // The sign-in in the space the window is in is the one shared, as
         // the site card does. The profile's store may hold an older,
@@ -359,10 +394,11 @@ struct SharedSignInsSettings: View {
     }
 
     private func stopSharing(_ site: SharedSignInsSite) {
-        guard
-            asking == nil,
-            let at = sites.firstIndex(where: { $0.id == site.id }),
-            sites[at].shared else { return }
+        guard asking == nil,
+              let at = sites.firstIndex(where: { $0.id == site.id }),
+              sites[at].shared else {
+            return
+        }
         settle(moving: site.id, to: false) { sites[at].shared = false }
         SharedSignIns.unshare(site.name, profile: browser.profileID)
     }
@@ -393,7 +429,9 @@ struct SharedSignInsSettings: View {
             change()
             order()
         } completion: {
-            guard turn == moveTurn else { return }
+            guard turn == moveTurn else {
+                return
+            }
             withAnimation(Motion.quick) {
                 moving = nil
                 movingTo = nil
@@ -402,7 +440,9 @@ struct SharedSignInsSettings: View {
     }
 
     private func askToSeparate(_ site: SharedSignInsSite) {
-        guard asking == nil else { return }
+        guard asking == nil else {
+            return
+        }
         Task { @MainActor in
             guard let keeper = await SharedSignIns.keeperName(
                 for: site.name,
@@ -429,7 +469,9 @@ struct SharedSignInsSettings: View {
     /// The kept space keeps its cookies; every other store is cleared. The
     /// page reads again after it, to show where the site is now.
     private func separate(_ site: SharedSignInsSite) {
-        guard let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else { return }
+        guard let at = sites.firstIndex(where: { $0.id == site.id }), sites[at].shared else {
+            return
+        }
         settle(moving: site.id, to: false) { sites[at].shared = false }
         Task { @MainActor in
             await SharedSignIns.separate(site.name, of: browser.profileID, preferring: browser.spaceID)
@@ -457,7 +499,9 @@ struct SharedSignInsSettings: View {
         // enough to notice does the list's border come up.
         let cue = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(140))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             withAnimation(Motion.quick) { showsLoading = true }
         }
         defer {
@@ -478,20 +522,30 @@ struct SharedSignInsSettings: View {
         let canonical = Profiles.store(profile)
         var stores: [(label: String, cookies: [HTTPCookie])] = []
         await restored(canonical)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         let shared = await canonical.httpCookieStore.allCookies()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         stores.append(("Signed-in spaces", shared))
         for space in browser.spaces where Spaces.ownsStore(space.id) {
             let store = Spaces.store(for: space.id)
             await restored(store)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             let cookies = await store.httpCookieStore.allCookies()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             stores.append((space.name, cookies))
         }
         let rows = SharedSignInsListing.rows(stores: stores, shared: SharedSignIns.sites(of: profile))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         sites = rows
     }
 

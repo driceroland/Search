@@ -42,7 +42,9 @@ final class PinKeyTests: XCTestCase {
 
     /// As a key of your own runs it, through its command.
     private func press(_ id: String, _ browser: Browser) {
-        guard let command = Command.named(id) else { return XCTFail("no \(id) command") }
+        guard let command = Command.named(id) else {
+            return XCTFail("no \(id) command")
+        }
         command.run(browser)
     }
 
@@ -53,7 +55,9 @@ final class PinKeyTests: XCTestCase {
         let prefs = browser.prefs
         let saved = (prefs.sidebar, prefs.usesTabGroups, prefs.listsPins)
         defer {
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
             (prefs.sidebar, prefs.usesTabGroups, prefs.listsPins) = saved
         }

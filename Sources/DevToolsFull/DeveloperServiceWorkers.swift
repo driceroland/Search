@@ -21,20 +21,31 @@ struct DeveloperWorkerRegistration: Identifiable, Equatable {
     let updateViaCache: String
     let subscribed: Bool
     let syncSupported: Bool
-    var id: String { scope }
+    var id: String {
+        scope
+    }
 
-    var active: Worker? { workers.first { $0.role == "active" } }
-    var waiting: Worker? { workers.first { $0.role == "waiting" } }
-    var installing: Worker? { workers.first { $0.role == "installing" } }
+    var active: Worker? {
+        workers.first { $0.role == "active" }
+    }
+    var waiting: Worker? {
+        workers.first { $0.role == "waiting" }
+    }
+    var installing: Worker? {
+        workers.first { $0.role == "installing" }
+    }
 
     init?(_ raw: [String: Any]) {
-        guard let scope = raw["scope"] as? String else { return nil }
+        guard let scope = raw["scope"] as? String else {
+            return nil
+        }
         self.scope = scope
         workers = (raw["workers"] as? [[String: Any]] ?? []).compactMap { item in
-            guard
-                let role = item["role"] as? String,
-                let state = item["state"] as? String,
-                let script = item["scriptURL"] as? String else { return nil }
+            guard let role = item["role"] as? String,
+                  let state = item["state"] as? String,
+                  let script = item["scriptURL"] as? String else {
+                return nil
+            }
             return Worker(role: role, state: state, scriptURL: script)
         }
         controlsPage = raw["controlsPage"] as? Bool == true
@@ -62,8 +73,10 @@ extension DeveloperServiceWorkers {
         case pageChanged, failed(String)
         var errorDescription: String? {
             switch self {
-            case .pageChanged: "Wait for the current website to finish loading, then refresh."
-            case .failed(let text): text
+            case .pageChanged:
+                "Wait for the current website to finish loading, then refresh."
+            case .failed(let text):
+                text
             }
         }
     }
@@ -74,7 +87,9 @@ extension DeveloperServiceWorkers {
         scope: String? = nil,
         tag: String? = nil
     ) async throws -> [String: Any] {
-        guard let url = web.url, let origin = DeveloperApplication.origin(of: url) else { throw Problem.pageChanged }
+        guard let url = web.url, let origin = DeveloperApplication.origin(of: url) else {
+            throw Problem.pageChanged
+        }
         let arguments: [String: Any] = [
             "origin": origin.absoluteString.hasSuffix("/") ? String(origin.absoluteString.dropLast()) : origin
                 .absoluteString,
@@ -93,9 +108,15 @@ extension DeveloperServiceWorkers {
         } catch {
             throw Problem.failed(error.localizedDescription)
         }
-        guard let result = reply as? [String: Any] else { throw Problem.failed("The page could not answer.") }
-        if result["changed"] as? Bool == true { throw Problem.pageChanged }
-        if let issue = result["issue"] as? String { throw Problem.failed(issue) }
+        guard let result = reply as? [String: Any] else {
+            throw Problem.failed("The page could not answer.")
+        }
+        if result["changed"] as? Bool == true {
+            throw Problem.pageChanged
+        }
+        if let issue = result["issue"] as? String {
+            throw Problem.failed(issue)
+        }
         return result
     }
 
@@ -136,18 +157,28 @@ final class DeveloperServiceWorkerReloads: ObservableObject {
 
     /// Follows the loads of the page DevTools inspects.
     func watch(_ web: WKWebView?) {
-        guard web !== self.web || observation == nil else { return }
+        guard web !== self.web || observation == nil else {
+            return
+        }
         observation = nil
         self.web = web
-        guard let web else { return }
+        guard let web else {
+            return
+        }
         observation = web.observe(\.isLoading, options: [.new]) { [weak self] _, change in
-            guard change.newValue == false else { return }
+            guard change.newValue == false else {
+                return
+            }
             MainActor.assumeIsolated { self?.loaded() }
         }
     }
 
     private func loaded() {
-        guard enabled, let web, DeveloperTools.shared.session?.web === web else { return }
-        Task { try? await DeveloperServiceWorkers.updateAll(in: web) }
+        guard enabled, let web, DeveloperTools.shared.session?.web === web else {
+            return
+        }
+        Task {
+            try? await DeveloperServiceWorkers.updateAll(in: web)
+        }
     }
 }

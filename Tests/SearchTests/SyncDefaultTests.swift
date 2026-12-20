@@ -144,7 +144,8 @@ final class SyncDefaultTests: XCTestCase {
 
         let prefs = Shared.prefs
         let handoff = prefs.handoff
-        defer { prefs.handoff = handoff
+        defer {
+            prefs.handoff = handoff
             icloud.turnOff()
         }
         prefs.handoff = false

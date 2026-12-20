@@ -74,14 +74,20 @@ struct CaptureSign: View {
     static func words(_ tab: Tab) -> [String] {
         var said: [String] = []
         switch tab.capture.camera {
-        case .active: said.append("Using the camera")
-        case .muted: said.append("Camera paused")
-        default: break
+        case .active:
+            said.append("Using the camera")
+        case .muted:
+            said.append("Camera paused")
+        default:
+            break
         }
         switch tab.capture.microphone {
-        case .active: said.append("Using the microphone")
-        case .muted: said.append("Microphone paused")
-        default: break
+        case .active:
+            said.append("Using the microphone")
+        case .muted:
+            said.append("Microphone paused")
+        default:
+            break
         }
         return said
     }

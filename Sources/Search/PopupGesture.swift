@@ -24,9 +24,13 @@ struct PopupGesture {
     private(set) var shift = false
     /// The window this interaction grants goes behind: for the middle
     /// button or ⌘, as a link's tab would, unless ⇧ brings it forward.
-    var behind: Bool { (middle || command) && !shift }
+    var behind: Bool {
+        (middle || command) && !shift
+    }
     /// A key was held: not a plain click.
-    var held: Bool { command || shift }
+    var held: Bool {
+        command || shift
+    }
     /// The interaction was a press of the mouse, not a key or a menu, and
     /// the link it was on, if any (see PopUnders).
     private(set) var pointer = false
@@ -54,10 +58,13 @@ struct PopupGesture {
         // grant a second window after the first event already opened one,
         // even when the button was held for most of the activation window.
         if kind != "input", input, self.origin == origin, now >= time, now - time <= 5 {
-            if kind == "menu" { menu = true
+            if kind == "menu" {
+                menu = true
                 self.pointer = false
             }
-            if self.link == nil { self.link = link }
+            if self.link == nil {
+                self.link = link
+            }
             return
         }
         self.origin = origin
@@ -85,12 +92,13 @@ struct PopupGesture {
         // It does not activate an unrelated third-party sibling frame.
         // Opaque origins have no tuple to compare. They can activate the
         // top-level document, never another opaque (or named) subframe.
-        guard
-            recorded,
-            (mainFrame || (origin != nil && self.origin == origin)),
-            !consumed,
-            now >= time,
-            now - time <= 5 else { return false }
+        guard recorded,
+              (mainFrame || (origin != nil && self.origin == origin)),
+              !consumed,
+              now >= time,
+              now - time <= 5 else {
+            return false
+        }
         consumed = true
         return true
     }
@@ -120,13 +128,14 @@ struct PopupGesture {
     /// click in another of the page's frames. Once per interaction, and
     /// apart from the one window it grants (take()).
     mutating func takeHandOff(origin: String?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        guard
-            recorded,
-            origin != nil,
-            self.origin == origin || onPage,
-            !handed,
-            now >= time,
-            now - time <= 5 else { return false }
+        guard recorded,
+              origin != nil,
+              self.origin == origin || onPage,
+              !handed,
+              now >= time,
+              now - time <= 5 else {
+            return false
+        }
         handed = true
         return true
     }
@@ -149,8 +158,12 @@ struct PopupGesture {
     /// already became for this interaction, if it came first; otherwise the
     /// interaction is spent, so a window.open after this is refused.
     mutating func claim(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> UUID? {
-        guard recorded, now >= time, now - time <= 5 else { return nil }
-        if consumed, let made, made.serial == serial { return made.tab }
+        guard recorded, now >= time, now - time <= 5 else {
+            return nil
+        }
+        if consumed, let made, made.serial == serial {
+            return made.tab
+        }
         consumed = true
         return nil
     }
@@ -158,9 +171,13 @@ struct PopupGesture {
     /// A native menu can remain open beyond the activation window. Keep the
     /// recorded frame and one-use limit when its action finally reaches WebKit.
     mutating func menuClosed(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard menu else { return }
+        guard menu else {
+            return
+        }
         menu = false
-        guard recorded, !consumed, now >= time else { return }
+        guard recorded, !consumed, now >= time else {
+            return
+        }
         time = now
     }
 
@@ -171,35 +188,44 @@ struct PopupGesture {
     /// the window refused (idea 1200, Teams' "sign in again" banner did
     /// nothing). A reload or a POST to the same address is a new document.
     nonisolated static func leavesDocument(to url: URL?, from current: URL?, reload: Bool, method: String?) -> Bool {
-        guard
-            !reload,
-            (method ?? "GET").uppercased() == "GET",
-            let url,
-            let current,
-            url.fragment != nil else { return true }
+        guard !reload,
+              (method ?? "GET").uppercased() == "GET",
+              let url,
+              let current,
+              url.fragment != nil else {
+            return true
+        }
         func bare(_ u: URL) -> String? {
             var parts = URLComponents(url: u, resolvingAgainstBaseURL: false)
             parts?.fragment = nil
             return parts?.string
         }
-        guard let to = bare(url), let from = bare(current) else { return true }
+        guard let to = bare(url), let from = bare(current) else {
+            return true
+        }
         return to != from
     }
 
     static func origin(_ info: WKFrameInfo) -> String? {
         let origin = info.securityOrigin
-        if let key = originKey(scheme: origin.protocol, host: origin.host, port: origin.port) { return key }
+        if let key = originKey(scheme: origin.protocol, host: origin.host, port: origin.port) {
+            return key
+        }
         // A sandboxed frame has an opaque origin: no tuple, so its own click
         // never matched the link it was on, and every target=_blank link in
         // it did nothing (answers some AI chats draw in a sandbox). It is
         // keyed by its own document instead, never matching a frame with a
         // tuple, nor an opaque top-level page (that one goes by mainFrame).
-        guard !info.isMainFrame, let url = info.request.url?.absoluteString, !url.isEmpty else { return nil }
+        guard !info.isMainFrame, let url = info.request.url?.absoluteString, !url.isEmpty else {
+            return nil
+        }
         return "opaque " + url
     }
 
     static func originKey(scheme: String, host: String, port: Int) -> String? {
-        guard !scheme.isEmpty, !host.isEmpty else { return nil }
+        guard !scheme.isEmpty, !host.isEmpty else {
+            return nil
+        }
         return "\(scheme)://\(host):\(port)"
     }
 }
@@ -271,22 +297,26 @@ final class PopupGestureRelay: NSObject, WKScriptMessageHandler {
     /// "input", or "input+cmd+shift" with the keys held (#1888), "+mouse"
     /// for a press of the mouse, and the link it was on after a line break.
     nonisolated static func read(_ body: String)
-        -> (kind: String, command: Bool, shift: Bool, mouse: Bool, link: URL?)?
-    {
+        -> (kind: String, command: Bool, shift: Bool, mouse: Bool, link: URL?)? {
         let lines = body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         let parts = (lines.first.map(String.init) ?? "").split(separator: "+").map(String.init)
-        guard
-            let kind = parts.first,
-            ["input", "middle", "click", "menu"].contains(kind),
-            Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse"]) else { return nil }
+        guard let kind = parts.first,
+              ["input", "middle", "click", "menu"].contains(kind),
+              Set(parts.dropFirst()).isSubset(of: ["cmd", "shift", "mouse"]) else {
+            return nil
+        }
         let link = lines.count > 1 ? URL(string: String(lines[1])) : nil
         return (kind, parts.contains("cmd"), parts.contains("shift"), parts.contains("mouse"), link)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? String, let press = Self.read(body) else { return }
+        guard let body = message.body as? String, let press = Self.read(body) else {
+            return
+        }
         MainActor.assumeIsolated {
-            guard let webView = message.webView, let tab = Self.tab(for: webView) else { return }
+            guard let webView = message.webView, let tab = Self.tab(for: webView) else {
+                return
+            }
             if press.kind == "menu", let page = webView as? PageView {
                 page.menuLink = Shared.prefs.offersOtherBrowsers ? press.link.map { ($0, Date()) } : nil
             }

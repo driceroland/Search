@@ -229,7 +229,9 @@ final class ReaderGuessTests: XCTestCase {
         web.load(URLRequest(url: server.url(path)))
         try await loaded.wait()
         var arguments: [String: Any] = ["sheet": Reader.sheet]
-        if let look { arguments["readerLook"] = look }
+        if let look {
+            arguments["readerLook"] = look
+        }
         let answer = try await call(web, Reader.script, arguments, world: .page)
         XCTAssertEqual(answer as? String, "read")
         return web
@@ -253,7 +255,9 @@ final class ReaderGuessTests: XCTestCase {
         private var done = false
 
         func wait() async throws {
-            if done { return }
+            if done {
+                return
+            }
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 

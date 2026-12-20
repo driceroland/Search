@@ -30,10 +30,18 @@ final class SharedSignInsTests: XCTestCase {
             .domain: domain,
             .path: path,
         ]
-        if let expires { properties[.expires] = expires }
-        if secure { properties[.secure] = "TRUE" }
-        if httpOnly { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
-        if let partition { properties[HTTPCookiePropertyKey("StoragePartition")] = partition }
+        if let expires {
+            properties[.expires] = expires
+        }
+        if secure {
+            properties[.secure] = "TRUE"
+        }
+        if httpOnly {
+            properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE"
+        }
+        if let partition {
+            properties[HTTPCookiePropertyKey("StoragePartition")] = partition
+        }
         return HTTPCookie(properties: properties)!
     }
 
@@ -75,8 +83,12 @@ final class SharedSignInsTests: XCTestCase {
             cookie("stale", value: "old"),
             cookie("other", value: "keep", domain: "other.com"),
         ]
-        for cookie in wanted { await source.httpCookieStore.setCookie(cookie) }
-        for cookie in targetCookies { await target.httpCookieStore.setCookie(cookie) }
+        for cookie in wanted {
+            await source.httpCookieStore.setCookie(cookie)
+        }
+        for cookie in targetCookies {
+            await target.httpCookieStore.setCookie(cookie)
+        }
 
         let all = await source.httpCookieStore.allCookies()
         await SharedSignIns.copy(SharedSignIns.cookies(all, in: "example.com"), of: "example.com", into: target)
@@ -100,10 +112,16 @@ final class SharedSignInsTests: XCTestCase {
         let oldOne = Store.settings.object(forKey: oneKey)
         let oldTwo = Store.settings.object(forKey: twoKey)
         defer {
-            if let oldOne { Store.settings.set(oldOne, forKey: oneKey) }
-            else { Store.settings.removeObject(forKey: oneKey) }
-            if let oldTwo { Store.settings.set(oldTwo, forKey: twoKey) }
-            else { Store.settings.removeObject(forKey: twoKey) }
+            if let oldOne {
+                Store.settings.set(oldOne, forKey: oneKey)
+            } else {
+                Store.settings.removeObject(forKey: oneKey)
+            }
+            if let oldTwo {
+                Store.settings.set(oldTwo, forKey: twoKey)
+            } else {
+                Store.settings.removeObject(forKey: twoKey)
+            }
         }
         Store.settings.removeObject(forKey: oneKey)
         Store.settings.removeObject(forKey: twoKey)
@@ -385,7 +403,9 @@ final class SharedSignInsTests: XCTestCase {
 
     private func waitFor(_ what: String, _ condition: @escaping () async -> Bool) async throws {
         for _ in 0..<100 {
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTFail("Timed out waiting for \(what)")

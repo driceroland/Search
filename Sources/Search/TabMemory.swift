@@ -32,7 +32,9 @@ private struct TabMemoryTitle: ViewModifier {
 
     private func wait(_ over: Bool) {
         stop()
-        guard over, enabled else { return }
+        guard over, enabled else {
+            return
+        }
         // The work item is kept, so leaving the tab before the second is up
         // cancels the read rather than showing a number for a tab the
         // pointer has left.
@@ -42,7 +44,9 @@ private struct TabMemoryTitle: ViewModifier {
             MainActor.assumeIsolated {
                 // Asking for tab.web would wake a sleeping page just to
                 // measure it.
-                guard tab.isWeb, !tab.asleep, let web = tab.built else { return }
+                guard tab.isWeb, !tab.asleep, let web = tab.built else {
+                    return
+                }
                 memory.wrappedValue = WebProcess.memory(of: web)
             }
         }
@@ -56,6 +60,8 @@ private struct TabMemoryTitle: ViewModifier {
     private func stop() {
         waiting?.cancel()
         waiting = nil
-        if memory != nil { memory = nil }
+        if memory != nil {
+            memory = nil
+        }
     }
 }

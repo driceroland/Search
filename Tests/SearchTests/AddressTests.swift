@@ -142,7 +142,9 @@ final class AddressTests: XCTestCase {
         ]
         for name in lookalikes {
             let ascii = Hosts.ascii(name)
-            guard ascii.contains("xn--"), let page = URL(string: "https://\(ascii)/") else { continue }
+            guard ascii.contains("xn--"), let page = URL(string: "https://\(ascii)/") else {
+                continue
+            }
             XCTAssertEqual(Address.displayed(page), page.absoluteString, name)
             XCTAssertEqual(Address.displayed(page, siteOnly: true), ascii, name)
         }

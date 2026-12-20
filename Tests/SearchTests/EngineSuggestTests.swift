@@ -193,7 +193,9 @@ final class EngineSuggestTests: XCTestCase {
     }
 
     func testEmptyIsNeverSent() {
-        for blank in ["", " ", "\n", "\t "] { XCTAssertFalse(EngineSuggest.sendable(blank)) }
+        for blank in ["", " ", "\n", "\t "] {
+            XCTAssertFalse(EngineSuggest.sendable(blank))
+        }
     }
 
     // MARK: - when the field asks

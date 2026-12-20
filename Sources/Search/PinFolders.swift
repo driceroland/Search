@@ -34,7 +34,9 @@ struct PinFolder: Codable, Equatable, Identifiable {
     /// Index in the tab group palette. None is omitted, as in an older file.
     var color: Int? = nil
 
-    var isLive: Bool { feed != nil }
+    var isLive: Bool {
+        feed != nil
+    }
 }
 
 /// One post of a live folder's feed: opened as a bookmark is, never a pin.
@@ -88,10 +90,8 @@ enum PinTree {
         let ids = Set(out.map(\.id))
         let live = Set(out.filter(\.isLive).map(\.id))
         for index in out.indices {
-            if
-                let parent = out[index].parent,
-                !ids.contains(parent) || parent == out[index].id || live.contains(parent)
-            {
+            if let parent = out[index].parent,
+               !ids.contains(parent) || parent == out[index].id || live.contains(parent) {
                 out[index].parent = nil
             }
         }
@@ -100,7 +100,8 @@ enum PinTree {
             var visited: Set<UUID> = [out[index].id]
             var current = out[index].parent
             while let id = current, let at = out.firstIndex(where: { $0.id == id }) {
-                guard visited.insert(id).inserted else { out[index].parent = nil
+                guard visited.insert(id).inserted else {
+                    out[index].parent = nil
                     break
                 }
                 current = out[at].parent
@@ -140,9 +141,13 @@ enum PinTree {
         var stack: [(UUID, Int)] = [(id, 1)]
         var seen = Set<UUID>()
         while let (current, level) = stack.popLast() {
-            guard seen.insert(current).inserted else { continue }
+            guard seen.insert(current).inserted else {
+                continue
+            }
             best = max(best, level)
-            for child in folders where child.parent == current { stack.append((child.id, level + 1)) }
+            for child in folders where child.parent == current {
+                stack.append((child.id, level + 1))
+            }
         }
         return best
     }
@@ -150,37 +155,53 @@ enum PinTree {
     /// Whether a folder may go into another (nil: the top), staying within
     /// maxDepth and never inside itself.
     static func canMove(_ id: UUID, into parent: UUID?, in folders: [PinFolder]) -> Bool {
-        guard let parent else { return true }
-        if isLive(parent, in: folders) { return false }
-        if parent == id || ancestors(of: parent, in: folders).contains(id) { return false }
+        guard let parent else {
+            return true
+        }
+        if isLive(parent, in: folders) {
+            return false
+        }
+        if parent == id || ancestors(of: parent, in: folders).contains(id) {
+            return false
+        }
         return depth(of: parent, in: folders) + height(of: id, in: folders) <= maxDepth
     }
 
     /// Whether a new folder may be made inside `parent`.
     static func canMake(in parent: UUID?, in folders: [PinFolder]) -> Bool {
-        guard let parent else { return true }
+        guard let parent else {
+            return true
+        }
         return folders.contains { $0.id == parent } && !isLive(parent, in: folders)
             && depth(of: parent, in: folders) < maxDepth
     }
 
     /// Whether a folder is a live one: no pin and no folder goes in it.
     static func isLive(_ id: UUID?, in folders: [PinFolder]) -> Bool {
-        guard let id else { return false }
+        guard let id else {
+            return false
+        }
         return folders.contains { $0.id == id && $0.isLive }
     }
 
     /// A folder taken away: what it held, folders and pins, goes up into
     /// the folder that held it.
     static func removing(_ id: UUID, folders: [PinFolder], pins: [PinDef]) -> (folders: [PinFolder], pins: [PinDef]) {
-        guard let gone = folders.first(where: { $0.id == id }) else { return (folders, pins) }
+        guard let gone = folders.first(where: { $0.id == id }) else {
+            return (folders, pins)
+        }
         let kept = folders.filter { $0.id != id }.map { folder -> PinFolder in
             var folder = folder
-            if folder.parent == id { folder.parent = gone.parent }
+            if folder.parent == id {
+                folder.parent = gone.parent
+            }
             return folder
         }
         let moved = pins.map { pin -> PinDef in
             var pin = pin
-            if pin.folder == id { pin.folder = gone.parent }
+            if pin.folder == id {
+                pin.folder = gone.parent
+            }
             return pin
         }
         return (kept, moved)
@@ -188,7 +209,9 @@ enum PinTree {
 
     /// A folder and every folder inside it.
     static func subtree(_ id: UUID, in folders: [PinFolder]) -> Set<UUID> {
-        guard folders.contains(where: { $0.id == id }) else { return [] }
+        guard folders.contains(where: { $0.id == id }) else {
+            return []
+        }
         return Set(folders.map(\.id).filter { $0 == id || ancestors(of: $0, in: folders).contains(id) })
     }
 
@@ -197,14 +220,17 @@ enum PinTree {
     /// after its own folders, the folders inside it keeping their places
     /// under it. Unchanged when `id` isn't in `source`.
     static func carrying(_ id: UUID, from source: [PinFolder], onto target: [PinFolder])
-        -> (left: [PinFolder], there: [PinFolder])
-    {
+        -> (left: [PinFolder], there: [PinFolder]) {
         let carried = subtree(id, in: source)
-        guard !carried.isEmpty else { return (source, target) }
+        guard !carried.isEmpty else {
+            return (source, target)
+        }
         // The root lands at the top: the folder it sat in stays behind.
         let moved = source.filter { carried.contains($0.id) }.map { folder -> PinFolder in
             var folder = folder
-            if folder.id == id { folder.parent = nil }
+            if folder.id == id {
+                folder.parent = nil
+            }
             return folder
         }
         return (source.filter { !carried.contains($0.id) }, target.filter { !carried.contains($0.id) } + moved)
@@ -232,18 +258,21 @@ enum PinTree {
         // `heading`: the folder whose level this is has its heading drawn.
         func walk(_ parent: UUID?, depth: Int, folded: Bool, heading: Bool) {
             for folder in folders where folder.parent == parent {
-                if !folded { out.append(.folder(folder, depth: depth)) }
+                if !folded {
+                    out.append(.folder(folder, depth: depth))
+                }
                 if folder.isLive {
                     if !folded && !folder.collapsed {
-                        for item in folder.items ?? [] { out.append(.item(item, folder: folder.id, depth: depth + 1)) }
+                        for item in folder.items ?? [] {
+                            out.append(.item(item, folder: folder.id, depth: depth + 1))
+                        }
                     }
                     continue
                 }
                 walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed, heading: !folded)
             }
             for pin in pins where home(pin.folder) == parent
-                && (!folded || pin.id == showing || (heading && kept.contains(pin.id)))
-            {
+                && (!folded || pin.id == showing || (heading && kept.contains(pin.id))) {
                 out.append(.pin(pin.id, depth: depth))
             }
         }
@@ -266,7 +295,9 @@ enum PinTree {
             return folder
         }
         return lines(pins: pins, folders: open).compactMap { line in
-            if case .pin(let id, _) = line { return id }
+            if case .pin(let id, _) = line {
+                return id
+            }
             return nil
         }
     }
@@ -277,10 +308,11 @@ enum PinTree {
     /// every one that has, in the order given, the folder's. None for a
     /// folder that is open, live, or gone.
     static func peek(_ id: UUID, pins: [(id: UUID, folder: UUID?, looked: Date?)], folders: [PinFolder]) -> [UUID] {
-        guard
-            let folder = sanitized(folders).first(where: { $0.id == id }),
-            folder.collapsed,
-            !folder.isLive else { return [] }
+        guard let folder = sanitized(folders).first(where: { $0.id == id }),
+              folder.collapsed,
+              !folder.isLive else {
+            return []
+        }
         return lookedFirst(pins.filter { $0.folder == id }.map { ($0.id, $0.looked) })
     }
 
@@ -289,10 +321,14 @@ enum PinTree {
     static func lookedFirst(_ items: [(id: UUID, looked: Date?)]) -> [UUID] {
         items.enumerated().sorted { a, b in
             switch (a.element.looked, b.element.looked) {
-            case let (x?, y?) where x != y: return x > y
-            case (.some, nil): return true
-            case (nil, .some): return false
-            default: return a.offset < b.offset
+            case let (x?, y?) where x != y:
+                return x > y
+            case (.some, nil):
+                return true
+            case (nil, .some):
+                return false
+            default:
+                return a.offset < b.offset
             }
         }.map(\.element.id)
     }
@@ -323,19 +359,32 @@ enum PinTree {
         folders pinFolder: [UUID: UUID?],
         carrying: UUID
     ) -> Place? {
-        guard let first = lines.first, let last = lines.last else { return nil }
+        guard let first = lines.first, let last = lines.last else {
+            return nil
+        }
         if y < first.frame.minY {
-            let top = lines.first { if case .pin(let id, 0) = $0.line { return id != carrying }
+            let top = lines.first {
+                if case .pin(let id, 0) = $0.line {
+                    return id != carrying
+                }
                 return false
             }
-            if case .pin(let id, _)? = top?.line { return Place(folder: nil, anchor: id) }
+            if case .pin(let id, _)? = top?.line {
+                return Place(folder: nil, anchor: id)
+            }
             return Place(folder: nil)
         }
-        if y > last.frame.maxY { return Place(folder: nil) }
+        if y > last.frame.maxY {
+            return Place(folder: nil)
+        }
         guard let hit = lines.first(where: { line in
-            if case .pin(carrying, _) = line.line { return false }
+            if case .pin(carrying, _) = line.line {
+                return false
+            }
             return y >= line.frame.minY && y <= line.frame.maxY
-        }) else { return nil }
+        }) else {
+            return nil
+        }
         switch hit.line {
         case .folder(let folder, _):
             return folder.isLive ? nil : Place(folder: folder.id)
@@ -372,15 +421,21 @@ enum PinTree {
         carrying: UUID
     ) -> FolderPlace? {
         let folders = sanitized(folders)
-        let lines = lines.filter { if case .folder(let folder, _) = $0.line { return folder.id != carrying }
+        let lines = lines.filter {
+            if case .folder(let folder, _) = $0.line {
+                return folder.id != carrying
+            }
             return true
         }
-        guard
-            folders.contains(where: { $0.id == carrying }),
-            let first = lines.first,
-            let last = lines.last else { return nil }
+        guard folders.contains(where: { $0.id == carrying }),
+              let first = lines.first,
+              let last = lines.last else {
+            return nil
+        }
         func inside(_ id: UUID?) -> Bool {
-            guard let id else { return false }
+            guard let id else {
+                return false
+            }
             return id == carrying || ancestors(of: id, in: folders).contains(carrying)
         }
         func fits(_ place: FolderPlace) -> FolderPlace? {
@@ -389,18 +444,26 @@ enum PinTree {
         if y < first.frame.minY {
             return fits(FolderPlace(parent: nil, before: folders.first { $0.parent == nil && $0.id != carrying }?.id))
         }
-        if y > last.frame.maxY { return fits(FolderPlace(parent: nil)) }
-        guard let hit = lines.first(where: { y >= $0.frame.minY && y <= $0.frame.maxY }) else { return nil }
+        if y > last.frame.maxY {
+            return fits(FolderPlace(parent: nil))
+        }
+        guard let hit = lines.first(where: { y >= $0.frame.minY && y <= $0.frame.maxY }) else {
+            return nil
+        }
         switch hit.line {
         case .folder(let folder, _):
-            guard !inside(folder.id) else { return nil }
+            guard !inside(folder.id) else {
+                return nil
+            }
             if folder.isLive || y < hit.frame.minY + hit.frame.height / 3 {
                 return fits(FolderPlace(parent: folder.parent, before: folder.id))
             }
             return fits(FolderPlace(parent: folder.id))
         case .pin(let id, _):
             let parent = pinFolder[id] ?? nil
-            guard !inside(parent) else { return nil }
+            guard !inside(parent) else {
+                return nil
+            }
             return fits(FolderPlace(parent: parent))
         case .item:
             return nil
@@ -411,7 +474,9 @@ enum PinTree {
     /// before `place.before` or after the other folders of that level.
     static func moving(_ id: UUID, to place: FolderPlace, in folders: [PinFolder]) -> [PinFolder] {
         var folders = folders
-        guard let index = folders.firstIndex(where: { $0.id == id }), place.before != id else { return folders }
+        guard let index = folders.firstIndex(where: { $0.id == id }), place.before != id else {
+            return folders
+        }
         var folder = folders.remove(at: index)
         folder.parent = place.parent
         if let before = place.before, let at = folders.firstIndex(where: { $0.id == before }) {
@@ -444,8 +509,7 @@ enum PinTree {
     /// folder's pages go into the deepest one that may hold them. Returns
     /// the folders as they now are and each page with the folder it goes in.
     static func fromArc(_ nodes: [ArcSidebar.Node], into folders: [PinFolder], parent: UUID? = nil)
-        -> (folders: [PinFolder], pages: [(item: ArcSidebar.Item, folder: UUID?)])
-    {
+        -> (folders: [PinFolder], pages: [(item: ArcSidebar.Item, folder: UUID?)]) {
         var folders = folders
         var pages: [(item: ArcSidebar.Item, folder: UUID?)] = []
         func take(_ nodes: [ArcSidebar.Node], parent: UUID?, depth: Int) {
@@ -459,13 +523,11 @@ enum PinTree {
                         continue
                     }
                     let id: UUID
-                    if
-                        let same = folders
-                            .first(where: {
-                                $0.parent == parent && !$0.isLive && $0.name
-                                    .localizedCaseInsensitiveCompare(inner.title) == .orderedSame
-                            })
-                    {
+                    if let same = folders
+                        .first(where: {
+                            $0.parent == parent && !$0.isLive && $0.name
+                                .localizedCaseInsensitiveCompare(inner.title) == .orderedSame
+                        }) {
                         id = same.id
                     } else {
                         id = UUID()
@@ -487,7 +549,9 @@ enum PinFolders {
     private(set) static var bySpace: [UUID: [PinFolder]] = [:]
     private static var loaded = false
 
-    private static var file: URL { Store.file("pin-folders.json") }
+    private static var file: URL {
+        Store.file("pin-folders.json")
+    }
 
     static func folders(_ space: UUID) -> [PinFolder] {
         load()
@@ -495,7 +559,9 @@ enum PinFolders {
     }
 
     static func load() {
-        guard !loaded else { return }
+        guard !loaded else {
+            return
+        }
         loaded = true
         bySpace = read(file)
     }
@@ -509,10 +575,14 @@ enum PinFolders {
     static func read(_ file: URL) -> [UUID: [PinFolder]] {
         let object = { (data: Data) in (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) != nil }
         guard let data = try? Data(contentsOf: file) else {
-            guard !Backups.copies(of: file.lastPathComponent).isEmpty else { return [:] }
+            guard !Backups.copies(of: file.lastPathComponent).isEmpty else {
+                return [:]
+            }
             return Store.recover(file, reads: object).map(decode) ?? [:]
         }
-        if !object(data) { return Store.recover(file, reads: object).map(decode) ?? [:] }
+        if !object(data) {
+            return Store.recover(file, reads: object).map(decode) ?? [:]
+        }
         return decode(data)
     }
 
@@ -534,7 +604,9 @@ enum PinFolders {
     /// A space deleted: its folders go with it.
     static func forget(_ space: UUID) {
         load()
-        guard bySpace.removeValue(forKey: space) != nil else { return }
+        guard bySpace.removeValue(forKey: space) != nil else {
+            return
+        }
         save()
     }
 
@@ -546,15 +618,18 @@ enum PinFolders {
     /// Leniently: a space whose list won't read is a space with no folders,
     /// never a file that loses every other space's.
     nonisolated static func decode(_ data: Data) -> [UUID: [PinFolder]] {
-        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return [:]
+        }
         var out: [UUID: [PinFolder]] = [:]
         for (key, value) in top {
-            guard
-                let space = UUID(uuidString: key),
-                let raw = try? JSONSerialization.data(withJSONObject: value),
-                let folders = try? JSONDecoder().decode([PinFolder].self, from: raw),
-                !folders.isEmpty
-            else { continue }
+            guard let space = UUID(uuidString: key),
+                  let raw = try? JSONSerialization.data(withJSONObject: value),
+                  let folders = try? JSONDecoder().decode([PinFolder].self, from: raw),
+                  !folders.isEmpty
+            else {
+                continue
+            }
             out[space] = folders
         }
         return out
@@ -562,7 +637,9 @@ enum PinFolders {
 
     nonisolated static func encode(_ bySpace: [UUID: [PinFolder]]) -> Data? {
         var out: [String: [PinFolder]] = [:]
-        for (space, folders) in bySpace where !folders.isEmpty { out[space.uuidString] = folders }
+        for (space, folders) in bySpace where !folders.isEmpty {
+            out[space.uuidString] = folders
+        }
         return try? JSONEncoder().encode(out)
     }
 }

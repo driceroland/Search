@@ -197,7 +197,12 @@ enum WhatsNew {
             detail: "Under a checkout's boxes after Touch ID. The security code is never kept.",
             since: "1.0.25",
             get: { $0.fillsCards },
-            set: { prefs, on in if !on || CardKeeper.usable { prefs.fillsCards = on } },
+            set: {
+                prefs, on in
+                if !on || CardKeeper.usable {
+                    prefs.fillsCards = on
+                }
+            },
             settingsID: "cards.fill"
         ),
 
@@ -650,7 +655,9 @@ enum WhatsNew {
             since: "1.0.4",
             get: { $0.sidebar && $0.sidePosition == .right },
             set: { prefs, on in
-                if on { prefs.sidebar = true }
+                if on {
+                    prefs.sidebar = true
+                }
                 prefs.sidePosition = on ? .right : .left
             }
         ),
@@ -682,7 +689,9 @@ enum WhatsNew {
             since: "1.0.1",
             get: { $0.sidebar && $0.sideHides },
             set: { prefs, on in
-                if on { prefs.sidebar = true }
+                if on {
+                    prefs.sidebar = true
+                }
                 prefs.sideHides = on
             }
         ),
@@ -698,7 +707,14 @@ enum WhatsNew {
             detail: "A playing video follows you out into a small window.",
             since: "1.0.2",
             get: { $0.floatsAway },
-            set: { prefs, on in if on { prefs.floatOwn = .tabsOrApps } else { prefs.floatsAway = false } }
+            set: {
+                prefs, on in
+                if on {
+                    prefs.floatOwn = .tabsOrApps
+                } else {
+                    prefs.floatsAway = false
+                }
+            }
         ),
         Toggle(
             title: "Pages at 120 Hz",
@@ -1109,11 +1125,15 @@ enum WhatsNew {
     }
 
     /// This version's card, when it has one.
-    static var current: Release? { releases.first { $0.version == Updater.version } }
+    static var current: Release? {
+        releases.first { $0.version == Updater.version }
+    }
 
     /// What Settings › What's New shows: this version's release, or the
     /// newest one before it (a build between releases).
-    static var latest: Release? { latest(for: Updater.version) }
+    static var latest: Release? {
+        latest(for: Updater.version)
+    }
 
     static func latest(for version: String) -> Release? {
         releases.first { !older(version, than: $0.version) } ?? releases.first
@@ -1126,7 +1146,9 @@ enum WhatsNew {
             release.changes.map { "\($0) new \($0 == 1 ? "feature or change" : "features and changes")" },
             release.fixes.map { "\($0) \($0 == 1 ? "fix" : "fixes")" },
         ].compactMap { $0 }
-        guard !parts.isEmpty else { return "What's new in \(release.version)" }
+        guard !parts.isEmpty else {
+            return "What's new in \(release.version)"
+        }
         return parts.joined(separator: ", ") + " in \(release.version)"
     }
 
@@ -1152,7 +1174,9 @@ enum WhatsNew {
 
     /// Shown once: not offered again, whatever they are left at.
     static func sawWorth(_ ids: [String], _ store: UserDefaults = Store.settings) {
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            return
+        }
         let seen = store.stringArray(forKey: worthSeenKey) ?? []
         store.set(seen + ids.filter { !seen.contains($0) }, forKey: worthSeenKey)
     }
@@ -1162,7 +1186,9 @@ enum WhatsNew {
     static let dotKey = "whatsnew.dot"
 
     static func unopened(_ store: UserDefaults = Store.settings) -> Bool {
-        guard let latest, let dot = store.string(forKey: dotKey) else { return false }
+        guard let latest, let dot = store.string(forKey: dotKey) else {
+            return false
+        }
         return dot == latest.version
     }
 
@@ -1176,7 +1202,9 @@ enum WhatsNew {
         let b = other.split(separator: ".").compactMap { Int($0) }
         for i in 0..<max(a.count, b.count) {
             let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
-            if x != y { return x < y }
+            if x != y {
+                return x < y
+            }
         }
         return false
     }
@@ -1196,15 +1224,21 @@ enum WhatsNew {
         release: Release? = WhatsNew.current,
         testing: Bool = Store.testing
     ) -> Bool {
-        guard let current = release, !testing else { return false }
+        guard let current = release, !testing else {
+            return false
+        }
         if welcoming {
             store.set(current.version, forKey: seenKey)
             return false
         }
-        guard store.string(forKey: seenKey) != current.version else { return false }
+        guard store.string(forKey: seenKey) != current.version else {
+            return false
+        }
         // A card seen since the iPhone block came onto it (1.0.18) already
         // offered it, or the welcome did: not offered again (OptIn.shownKey).
-        if let before = store.string(forKey: seenKey), !older(before, than: OptIn.shownSince) { OptIn.markShown(store) }
+        if let before = store.string(forKey: seenKey), !older(before, than: OptIn.shownSince) {
+            OptIn.markShown(store)
+        }
         store.set(current.version, forKey: seenKey)
         store.set(current.version, forKey: dotKey)
         return prefs.updateNote
@@ -1214,7 +1248,9 @@ enum WhatsNew {
     /// version's card again, exactly as after an update, switches and all.
     /// Nothing is marked: the card was already seen once.
     @MainActor static func showAgain(in browser: Browser) {
-        guard current != nil else { return }
+        guard current != nil else {
+            return
+        }
         browser.newsShowing = true
     }
 
@@ -2117,9 +2153,13 @@ struct WhatsNewCard: View {
         }
         .onExitCommand(perform: close)
         .onAppear {
-            if offering == nil { offering = OptIn.cardOffers() }
+            if offering == nil {
+                offering = OptIn.cardOffers()
+            }
             // Seen once is enough: the next version's card leaves it out.
-            if optInForced == nil, showsOptIn { OptIn.markShown() }
+            if optInForced == nil, showsOptIn {
+                OptIn.markShown()
+            }
         }
     }
 }

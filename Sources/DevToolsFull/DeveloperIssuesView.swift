@@ -8,9 +8,12 @@ enum DeveloperIssueTheme {
 
     static func color(_ kind: DeveloperIssueKind) -> Color {
         switch kind {
-        case .pageError: ConsoleTheme.errorText
-        case .breakingChange: ConsoleTheme.warningIcon
-        case .improvement: improvement
+        case .pageError:
+            ConsoleTheme.errorText
+        case .breakingChange:
+            ConsoleTheme.warningIcon
+        case .improvement:
+            improvement
         }
     }
 }
@@ -69,7 +72,9 @@ struct DeveloperIssuesView: View {
     }
 
     private func scroll(_ reader: ScrollViewProxy) {
-        guard let id = model.revealed else { return }
+        guard let id = model.revealed else {
+            return
+        }
         DispatchQueue.main.async {
             reader.scrollTo(id, anchor: .top)
             model.revealed = nil
@@ -145,15 +150,23 @@ private struct DeveloperIssueSectionView: View {
     let section: DeveloperIssueSection
     let depth: Int
 
-    private var key: String { "section:" + section.id }
+    private var key: String {
+        "section:" + section.id
+    }
     /// Headings start open; a click folds one away.
-    private var open: Bool { !model.expanded.contains(key) }
+    private var open: Bool {
+        !model.expanded.contains(key)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !section.title.isEmpty {
                 Button {
-                    if open { model.expanded.insert(key) } else { model.expanded.remove(key) }
+                    if open {
+                        model.expanded.insert(key)
+                    } else {
+                        model.expanded.remove(key)
+                    }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: open ? "chevron.down" : "chevron.right")
@@ -196,13 +209,21 @@ private struct DeveloperIssueRow: View {
     let group: DeveloperIssueGroup
     let indent: Int
 
-    private var open: Bool { model.expanded.contains(group.id) }
-    private var leading: CGFloat { DeveloperToolsStyle.gutter + CGFloat(indent) * 14 }
+    private var open: Bool {
+        model.expanded.contains(group.id)
+    }
+    private var leading: CGFloat {
+        DeveloperToolsStyle.gutter + CGFloat(indent) * 14
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                if open { model.expanded.remove(group.id) } else { model.expanded.insert(group.id) }
+                if open {
+                    model.expanded.remove(group.id)
+                } else {
+                    model.expanded.insert(group.id)
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
@@ -235,7 +256,9 @@ private struct DeveloperIssueRow: View {
             .contextMenu {
                 Button("Copy issue title") { DeveloperToolsSession.copyToPasteboard(group.title) }
             }
-            if open { details }
+            if open {
+                details
+            }
             Divider()
         }
         .id(group.id)
@@ -263,7 +286,9 @@ private struct DeveloperIssueRow: View {
                     Text("Learn more").foregroundStyle(.secondary)
                     ForEach(group.code.links, id: \.self) { link in
                         Button {
-                            if let url = URL(string: link.url) { DevHost.open(url) }
+                            if let url = URL(string: link.url) {
+                                DevHost.open(url)
+                            }
                         } label: {
                             Label(link.title, systemImage: "arrow.up.forward.square")
                                 .foregroundStyle(ConsoleTheme.verbose)
@@ -288,15 +313,23 @@ private struct DeveloperIssueResources: View {
     let kind: DeveloperAffectedResource.Kind
     let items: [DeveloperAffectedResource]
 
-    private var key: String { groupID + "#" + kind.rawValue }
+    private var key: String {
+        groupID + "#" + kind.rawValue
+    }
     /// Resource folds start open, as Chrome's do once the issue is.
-    private var open: Bool { !model.expanded.contains(key) }
+    private var open: Bool {
+        !model.expanded.contains(key)
+    }
     private static let shownLimit = 200
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button {
-                if open { model.expanded.insert(key) } else { model.expanded.remove(key) }
+                if open {
+                    model.expanded.insert(key)
+                } else {
+                    model.expanded.remove(key)
+                }
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: open ? "chevron.down" : "chevron.right")
@@ -413,7 +446,11 @@ struct DeveloperIssuesCounter: View {
         let kinds = DeveloperIssueKind.allCases.filter { (counts[$0] ?? 0) > 0 }
         if !kinds.isEmpty {
             Button {
-                if let action { action() } else { DeveloperIssuesModel.show() }
+                if let action {
+                    action()
+                } else {
+                    DeveloperIssuesModel.show()
+                }
             } label: {
                 HStack(spacing: 5) {
                     ForEach(kinds) { kind in
@@ -435,7 +472,9 @@ struct DeveloperIssuesCounter: View {
         }
     }
 
-    static func number(_ count: Int) -> String { count > 999 ? "999+" : "\(count)" }
+    static func number(_ count: Int) -> String {
+        count > 999 ? "999+" : "\(count)"
+    }
 }
 
 /// The counter at the DevTools toolbar's right and in the Console's

@@ -47,7 +47,9 @@ extension DevToolsFullTests {
         for _ in 0..<30 {
             let log = try await perform("performance.liveMetrics", [:])
             moved = log["layoutShifts"] as? [[String]] ?? []
-            if moved.contains(where: { $0.contains(where: { $0.hasPrefix("h1#title") }) }) { break }
+            if moved.contains(where: { $0.contains(where: { $0.hasPrefix("h1#title") }) }) {
+                break
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertTrue(moved.contains { $0.contains(where: { $0.hasPrefix("h1#title") }) }, "\(moved)")

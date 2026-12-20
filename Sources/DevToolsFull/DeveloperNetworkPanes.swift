@@ -58,8 +58,12 @@ struct DeveloperNetworkSearchView: View {
     }
 
     private var summary: String {
-        if searching { return "Searching…" }
-        guard searched else { return "" }
+        if searching {
+            return "Searching…"
+        }
+        guard searched else {
+            return ""
+        }
         let files = Set(hits.map(\.request)).count
         return hits.isEmpty ? "No matches found." : "Search finished. Found \(hits.count) matching line\(hits.count == 1 ? "" : "s") in \(files) file\(files == 1 ? "" : "s")."
     }
@@ -107,7 +111,9 @@ struct DeveloperNetworkSearchView: View {
 
     private func run() {
         let text = query
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty else {
+            return
+        }
         searching = true
         Task {
             hits = await tools.search(text, in: requests, caseSensitive: caseSensitive, regex: regex)
@@ -288,7 +294,9 @@ struct DeveloperNetworkBlockingView: View {
     /// Close enough to the frontend's matcher to count the blocked rows.
     static func matches(_ pattern: String, _ url: String) -> Bool {
         var text = pattern
-        if text.hasPrefix("*://") { text = String(text.dropFirst(4)) }
+        if text.hasPrefix("*://") {
+            text = String(text.dropFirst(4))
+        }
         let parts = text.replacingOccurrences(of: "\\", with: "").components(separatedBy: "*")
         let expression = parts.map(NSRegularExpression.escapedPattern).joined(separator: ".*")
         return url.range(of: expression, options: .regularExpression) != nil
@@ -359,7 +367,9 @@ struct DeveloperNetworkMessagesView: View {
 
     enum Kind: String, CaseIterable, Identifiable {
         case all = "All", sent = "Send", received = "Receive"
-        var id: Self { self }
+        var id: Self {
+            self
+        }
     }
 
     @State private var frames: [DeveloperNetworkTools.Frame] = []
@@ -450,7 +460,9 @@ struct DeveloperNetworkMessagesView: View {
         .task(id: request.id) {
             while !Task.isCancelled {
                 let next = await tools.frames(for: request.id, after: count)
-                if request.isEventSource { dropped = tools.droppedMessages(for: request.id) }
+                if request.isEventSource {
+                    dropped = tools.droppedMessages(for: request.id)
+                }
                 if !next.frames.isEmpty {
                     frames += next.frames
                     count = next.count
@@ -469,13 +481,22 @@ struct DeveloperNetworkMessagesView: View {
         let expression = filter.isEmpty ? nil : try? NSRegularExpression(pattern: filter, options: .caseInsensitive)
         return frames.dropFirst(cleared).filter { frame in
             switch kind {
-            case .all: break
-            case .sent: if frame.kind != .sent { return false }
-            case .received: if frame.kind != .received { return false }
+            case .all:
+                break
+            case .sent:
+                if frame.kind != .sent {
+                    return false
+                }
+            case .received:
+                if frame.kind != .received {
+                    return false
+                }
             }
             let text = request.isEventSource
                 ? [frame.eventType, frame.eventID, frame.data].compactMap { $0 }.joined(separator: " ") : frame.data
-            guard let expression else { return filter.isEmpty || text.localizedCaseInsensitiveContains(filter) }
+            guard let expression else {
+                return filter.isEmpty || text.localizedCaseInsensitiveContains(filter)
+            }
             return expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
         }
     }
@@ -518,21 +539,29 @@ struct DeveloperNetworkMessagesView: View {
     /// Chrome's wording for frames without readable text.
     static func summary(_ frame: DeveloperNetworkTools.Frame) -> String {
         switch frame.opcode {
-        case 2: return "Binary Message"
-        case 8: return "Connection Close Message"
-        case 9: return "Ping Message"
-        case 10: return "Pong Message"
-        default: return frame.data
+        case 2:
+            return "Binary Message"
+        case 8:
+            return "Connection Close Message"
+        case 9:
+            return "Ping Message"
+        case 10:
+            return "Pong Message"
+        default:
+            return frame.data
         }
     }
 
     static func preview(_ frame: DeveloperNetworkTools.Frame) -> String {
         if frame.binary {
-            guard let data = Data(base64Encoded: frame.data) else { return frame.data }
+            guard let data = Data(base64Encoded: frame.data) else {
+                return frame.data
+            }
             return data.prefix(4_096).enumerated().reduce(into: "") { text, item in
-                if
-                    item
-                        .offset % 16 == 0 { text += (item.offset == 0 ? "" : "\n") + String(format: "%08x ", item.offset) }
+                if item
+                    .offset % 16 == 0 {
+                    text += (item.offset == 0 ? "" : "\n") + String(format: "%08x ", item.offset)
+                }
                 text += String(format: " %02x", item.element)
             }
         }
@@ -565,16 +594,23 @@ struct DeveloperNetworkFilterField: View {
             .textFieldStyle(.plain)
             .focused($focused)
             .onKeyPress(keys: [.upArrow, .downArrow, .tab, .return, .rightArrow], phases: [.down, .repeat]) { press in
-                guard !suggestions.isEmpty else { return .ignored }
+                guard !suggestions.isEmpty else {
+                    return .ignored
+                }
                 let count = suggestions.count
                 let current = min(chosen, count - 1)
                 switch press.key {
-                case .downArrow: chosen = (current + 1) % count
-                case .upArrow: chosen = (current - 1 + count) % count
+                case .downArrow:
+                    chosen = (current + 1) % count
+                case .upArrow:
+                    chosen = (current - 1 + count) % count
                 case .rightArrow:
-                    guard Self.caretAtEnd else { return .ignored }
+                    guard Self.caretAtEnd else {
+                        return .ignored
+                    }
                     accept(suggestions[current])
-                default: accept(suggestions[current])
+                default:
+                    accept(suggestions[current])
                 }
                 return .handled
             }
@@ -584,7 +620,9 @@ struct DeveloperNetworkFilterField: View {
                 dismissed = false
             }
             .overlay(alignment: .topLeading) {
-                if !suggestions.isEmpty { list(suggestions) }
+                if !suggestions.isEmpty {
+                    list(suggestions)
+                }
             }
             .help(
                 "e.g. /small[\\d]+/ url:a.com/b domain:*.example.com -method:GET status-code:404 larger-than:1k mime-type:text/html is:from-cache"
@@ -630,7 +668,9 @@ struct DeveloperNetworkFilterField: View {
     /// Whether the caret is at the end of the text being edited, so Right
     /// takes a suggestion only where Chrome's does.
     private static var caretAtEnd: Bool {
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return true }
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else {
+            return true
+        }
         let range = editor.selectedRange()
         return range.length == 0 && range.location == (editor.string as NSString).length
     }
@@ -702,7 +742,9 @@ struct DeveloperNetworkTimingPopover: View {
             : (milliseconds / 1_000).formatted(.number.precision(.fractionLength(2))) + " s"
     }
 
-    static func seconds(_ milliseconds: Double) -> String { DeveloperFormat.seconds(milliseconds) }
+    static func seconds(_ milliseconds: Double) -> String {
+        DeveloperFormat.seconds(milliseconds)
+    }
 }
 
 /// The Initiator column's hover card: the call stack that made the

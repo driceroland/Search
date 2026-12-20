@@ -64,7 +64,9 @@ final class LocalServersTests: XCTestCase {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:2024/runs")!)
         request.httpMethod = method
         request.setValue("https://studio.example.com", forHTTPHeaderField: "Origin")
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         return request
     }
 

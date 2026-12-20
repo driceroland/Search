@@ -118,7 +118,9 @@ final class DevModeTests: XCTestCase {
     /// The bar's address: the host it emphasises is the one the address
     /// really goes to, whole, and the three pieces are the copied address.
     func testBarAddressHost() {
-        func parts(_ raw: String) -> DevAddress { DevAddress(URL(string: raw)!) }
+        func parts(_ raw: String) -> DevAddress {
+            DevAddress(URL(string: raw)!)
+        }
         XCTAssertEqual(
             parts("https://paypal.com.evil.example/login?next=/#x"),
             DevAddress(lead: "https://", host: "paypal.com.evil.example", rest: "/login?next=/#x")

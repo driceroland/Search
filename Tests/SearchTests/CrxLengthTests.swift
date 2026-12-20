@@ -19,11 +19,12 @@ final class CrxLengthTests: XCTestCase {
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeySizeInBits as String: 2048,
         ]
-        guard
-            let secret = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
-            let open = SecKeyCopyPublicKey(secret),
-            let pkcs1 = SecKeyCopyExternalRepresentation(open, &error) as Data?
-        else { throw XCTSkip("no RSA key: \(String(describing: error))") }
+        guard let secret = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
+              let open = SecKeyCopyPublicKey(secret),
+              let pkcs1 = SecKeyCopyExternalRepresentation(open, &error) as Data?
+        else {
+            throw XCTSkip("no RSA key: \(String(describing: error))")
+        }
         let prefix: [UInt8] = [
             0x30,
             0x82,
@@ -87,7 +88,9 @@ final class CrxLengthTests: XCTestCase {
             message as CFData,
             &error
         ) as Data?
-        else { throw XCTSkip("no signature: \(String(describing: error))") }
+        else {
+            throw XCTSkip("no signature: \(String(describing: error))")
+        }
         let header = field(2, field(1, spki) + field(2, [UInt8](signature))) + field(10000, signedHeader)
         var size = UInt32(header.count).littleEndian
         var out = Data("Cr24".utf8)

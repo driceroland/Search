@@ -12,17 +12,24 @@ enum Unread {
     /// The count as the badge shows it, nil for none: "3", "12+", "99+".
     static func count(in title: String) -> String? {
         let title = title.trimmingCharacters(in: .whitespaces)
-        guard title.hasPrefix("("), let close = title.firstIndex(of: ")") else { return nil }
+        guard title.hasPrefix("("), let close = title.firstIndex(of: ")") else {
+            return nil
+        }
         var inside = title[title.index(after: title.startIndex)..<close].trimmingCharacters(in: .whitespaces)
         let more = inside.hasSuffix("+")
-        if more { inside.removeLast() }
-        guard
-            (1...5).contains(inside.count),
-            inside.allSatisfy({ $0.isASCII && $0.isNumber }),
-            let n = Int(inside),
-            n > 0
-        else { return nil }
-        if n > 99 { return "99+" }
+        if more {
+            inside.removeLast()
+        }
+        guard (1...5).contains(inside.count),
+              inside.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let n = Int(inside),
+              n > 0
+        else {
+            return nil
+        }
+        if n > 99 {
+            return "99+"
+        }
         return more ? "\(n)+" : "\(n)"
     }
 }
@@ -56,7 +63,9 @@ struct UnreadBadge: View {
             .fixedSize()
             .background(Capsule().fill(Color(red: 0.93, green: 0.24, blue: 0.21)))
             .background {
-                if let ring { Capsule().fill(ring).padding(-1.5) }
+                if let ring {
+                    Capsule().fill(ring).padding(-1.5)
+                }
             }
             .shadow(color: .black.opacity(ring == nil ? 0.2 : 0), radius: 1, y: 0.5)
             .allowsHitTesting(false)

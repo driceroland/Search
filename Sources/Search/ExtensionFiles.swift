@@ -7,7 +7,9 @@ enum ExtensionFiles {
     /// callers own cleaning up that old folder after releasing its consumers.
     static func replace(_ staged: URL, at target: URL) throws {
         if let error = renameError(staged, target, flags: RENAME_EXCL) {
-            guard error == EEXIST else { throw replacementError(error, staged: staged, target: target) }
+            guard error == EEXIST else {
+                throw replacementError(error, staged: staged, target: target)
+            }
             if let error = renameError(staged, target, flags: RENAME_SWAP) {
                 throw replacementError(error, staged: staged, target: target)
             }
@@ -19,8 +21,12 @@ enum ExtensionFiles {
     private static func renameError(_ staged: URL, _ target: URL, flags: Int32) -> Int32? {
         staged.withUnsafeFileSystemRepresentation { source in
             target.withUnsafeFileSystemRepresentation { destination in
-                guard let source, let destination else { return EINVAL }
-                guard renamex_np(source, destination, UInt32(flags)) != 0 else { return nil }
+                guard let source, let destination else {
+                    return EINVAL
+                }
+                guard renamex_np(source, destination, UInt32(flags)) != 0 else {
+                    return nil
+                }
                 let error = errno
                 return error
             }

@@ -20,19 +20,25 @@ import SwiftUI
 enum AddressWidth: String, CaseIterable, Identifiable {
     case small, medium
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .small: return "Small"
-        case .medium: return "Medium"
+        case .small:
+            return "Small"
+        case .medium:
+            return "Medium"
         }
     }
 
     var width: CGFloat {
         switch self {
-        case .small: return 220
-        case .medium: return 340
+        case .small:
+            return 220
+        case .medium:
+            return 340
         }
     }
 }
@@ -41,12 +47,16 @@ enum AddressWidth: String, CaseIterable, Identifiable {
 enum AddressPlace: String, CaseIterable, Identifiable {
     case side, page
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .side: return "Sidebar"
-        case .page: return "Above the page"
+        case .side:
+            return "Sidebar"
+        case .page:
+            return "Above the page"
         }
     }
 }
@@ -84,7 +94,9 @@ struct AddressLine: View {
     enum Look: String { case full, centred, pill }
 
     static func look(siteOnly: Bool, arc: Bool, inColumn: Bool) -> Look {
-        guard siteOnly else { return .full }
+        guard siteOnly else {
+            return .full
+        }
         return arc && inColumn ? .pill : .centred
     }
 
@@ -93,7 +105,9 @@ struct AddressLine: View {
     /// the part that says whose site it is, so in a narrow column
     /// paypal.com.evil.example reads "…evil.example", never "paypal.com…".
     /// A whole address keeps its middle cut.
-    static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
+    static func truncation(siteOnly: Bool) -> Text.TruncationMode {
+        siteOnly ? .head : .middle
+    }
 
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
@@ -136,8 +150,12 @@ struct AddressLine: View {
         @State private var line = ViewAnchor.Box()
         @State private var options = ViewAnchor.Box()
 
-        private var pageURL: URL? { tab.page?.url ?? tab.address }
-        private var address: String { pageURL?.absoluteString ?? "" }
+        private var pageURL: URL? {
+            tab.page?.url ?? tab.address
+        }
+        private var address: String {
+            pageURL?.absoluteString ?? ""
+        }
 
         /// With Show only the site: the host without www., for a web page;
         /// anything else as it is.
@@ -150,7 +168,9 @@ struct AddressLine: View {
         }
 
         /// Arc's line: only the site, with no field around it at rest.
-        private var bare: Bool { prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty }
+        private var bare: Bool {
+            prefs.siteOnlyAddress && tab.isWeb && !address.isEmpty
+        }
 
         private var look: AddressLine.Look {
             AddressLine.look(siteOnly: prefs.siteOnlyAddress, arc: prefs.usesArcSidebar, inColumn: !towardsWindow)
@@ -158,7 +178,9 @@ struct AddressLine: View {
 
         /// Arc's pill (see Look): only for a web page's site; an empty tab
         /// or Search's own page keeps the line it had.
-        private var pill: Bool { look == .pill && bare }
+        private var pill: Bool {
+            look == .pill && bare
+        }
 
         /// The words, and dragged out, the page's link (#2447). Nothing to
         /// drag on Search's own pages or in a tab with nothing in it.
@@ -205,16 +227,19 @@ struct AddressLine: View {
             // Read when the body is, so a stale answer stood until the
             // pointer came over the line and moved the site then (#2394):
             // in the column, no lean at all.
-            guard
-                towardsWindow,
-                let width = line.view?.window?.contentView?.bounds.width,
-                middle.width > 0 else { return 0 }
+            guard towardsWindow,
+                  let width = line.view?.window?.contentView?.bounds.width,
+                  middle.width > 0 else {
+                return 0
+            }
             let shift = width / 2 - middle.midX
             let most = min(middle.width / 4, max(0, (middle.width - site) / 2))
             return min(max(shift, -most), most)
         }
 
-        private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
+        private var editing: Bool {
+            browser.editingInline && (!pane || browser.activeID == tab.id)
+        }
 
         var body: some View {
             HStack(spacing: 6) {
@@ -223,7 +248,9 @@ struct AddressLine: View {
                 } else if pill {
                     label
                     Spacer(minLength: 0)
-                    if let trailing { trailing }
+                    if let trailing {
+                        trailing
+                    }
                     if hovered || copied {
                         button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") {
                             copyFromPill()
@@ -253,9 +280,13 @@ struct AddressLine: View {
                         label
                         Spacer(minLength: 0)
                     }
-                    if let trailing { trailing }
+                    if let trailing {
+                        trailing
+                    }
                     // The site card (#1240), for a page on the web.
-                    if tab.isWeb { siteCard }
+                    if tab.isWeb {
+                        siteCard
+                    }
                 }
             }
             .font(.system(size: 12))
@@ -280,7 +311,9 @@ struct AddressLine: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 // A split page's line edits that page's address.
-                if pane, browser.activeID != tab.id { browser.focusPane(tab) }
+                if pane, browser.activeID != tab.id {
+                    browser.focusPane(tab)
+                }
                 // Or over the page, as Arc's (Preferences.floatingAddressOnClick).
                 if !browser.editing {
                     let floating = prefs.floatingAddressOnClick
@@ -310,19 +343,27 @@ struct AddressLine: View {
         /// suggestions puts it away, as Escape does; the click goes on to
         /// whatever it was for.
         private func watch(_ on: Bool) {
-            if let clicks { NSEvent.removeMonitor(clicks) }
+            if let clicks {
+                NSEvent.removeMonitor(clicks)
+            }
             clicks = nil
-            guard on else { return }
+            guard on else {
+                return
+            }
             clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
                 MainActor.assumeIsolated {
-                    guard browser.editingInline, let view = event.window?.contentView else { return }
+                    guard browser.editingInline, let view = event.window?.contentView else {
+                        return
+                    }
                     let at = event.locationInWindow
                     let point = CGPoint(x: at.x, y: view.bounds.height - at.y)
                     // The line, and the room under it its suggestions take:
                     // a row is about 44 points, the list's edge 12 more.
                     let below = browser.offers.isEmpty ? 0 : CGFloat(browser.offers.count) * 44 + 16
                     let room = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height + below)
-                    guard !room.contains(point) else { return }
+                    guard !room.contains(point) else {
+                        return
+                    }
                     browser.dismiss()
                 }
                 return event
@@ -332,7 +373,9 @@ struct AddressLine: View {
         /// The site card's button (#1240).
         private var siteCard: some View {
             button("slider.horizontal.3", help: "Site Settings") {
-                guard let under = line.view, let from = options.view else { return }
+                guard let under = line.view, let from = options.view else {
+                    return
+                }
                 SiteCardPanel.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
             }
             .background(ViewAnchor(box: options))
@@ -346,7 +389,9 @@ struct AddressLine: View {
             copies += 1
             let copy = copies
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                if copy == copies { copied = false }
+                if copy == copies {
+                    copied = false
+                }
             }
         }
 
@@ -375,5 +420,7 @@ private struct ViewAnchor: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) { box.view = view }
+    func updateNSView(_ view: NSView, context: Context) {
+        box.view = view
+    }
 }

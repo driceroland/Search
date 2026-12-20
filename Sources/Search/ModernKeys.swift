@@ -29,7 +29,9 @@ enum ModernKeys {
 
     static func binding(for event: NSEvent, in browser: Browser) -> Binding? {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard flags.isEmpty, let character = event.characters else { return nil }
+        guard flags.isEmpty, let character = event.characters else {
+            return nil
+        }
         let key = character == " " ? "space" : character
         return binding(for: key, in: browser)
     }
@@ -43,17 +45,22 @@ enum ModernKeys {
 
         func allows(_ key: String) -> Bool {
             switch self {
-            case .off: return false
+            case .off:
+                return false
             case let .browsing(split):
                 return key == "v" ? split : true
             }
         }
 
-        @MainActor var keys: [String] { ModernKeys.byKey.keys.filter(allows) }
+        @MainActor var keys: [String] {
+            ModernKeys.byKey.keys.filter(allows)
+        }
     }
 
     static func binding(for key: String, in browser: Browser) -> Binding? {
-        guard let binding = byKey[key], Mode(browser).allows(key) else { return nil }
+        guard let binding = byKey[key], Mode(browser).allows(key) else {
+            return nil
+        }
         return binding
     }
 
@@ -62,30 +69,31 @@ enum ModernKeys {
     }
 
     static func browser(for page: PageView) -> Browser? {
-        guard
-            let window = page.window,
-            NSApp.keyWindow == nil || NSApp.keyWindow === window,
-            window.firstResponder === page,
-            window.sheetParent == nil,
-            window.attachedSheet == nil,
-            NSApp.modalWindow == nil,
-            !ShortcutStore.shared.recording,
-            let browser = Browsers.browser(for: window),
-            !browser.isPopup,
-            browser.prefs.singleKeyNavigation,
-            browser.allowsTabSwitcher,
-            !browser.tabSwitcher.active,
-            !browser.fieldShowing,
-            !browser.finding,
-            !browser.snapping,
-            !browser.newsShowing,
-            !browser.iphoneAsking,
-            browser.assisting == nil,
-            let tab = browser.active,
-            tab.built === page,
-            !tab.immersed,
-            PointerLock.shared.page !== page,
-            page.fullscreenState == .notInFullscreen else { return nil }
+        guard let window = page.window,
+              NSApp.keyWindow == nil || NSApp.keyWindow === window,
+              window.firstResponder === page,
+              window.sheetParent == nil,
+              window.attachedSheet == nil,
+              NSApp.modalWindow == nil,
+              !ShortcutStore.shared.recording,
+              let browser = Browsers.browser(for: window),
+              !browser.isPopup,
+              browser.prefs.singleKeyNavigation,
+              browser.allowsTabSwitcher,
+              !browser.tabSwitcher.active,
+              !browser.fieldShowing,
+              !browser.finding,
+              !browser.snapping,
+              !browser.newsShowing,
+              !browser.iphoneAsking,
+              browser.assisting == nil,
+              let tab = browser.active,
+              tab.built === page,
+              !tab.immersed,
+              PointerLock.shared.page !== page,
+              page.fullscreenState == .notInFullscreen else {
+            return nil
+        }
         return browser
     }
 

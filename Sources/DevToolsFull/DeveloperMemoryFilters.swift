@@ -18,7 +18,9 @@ struct DeveloperHeapStringScan: Sendable {
     let values: [Int: String]
     let checked: Int
     let total: Int
-    var truncated: Bool { checked < total }
+    var truncated: Bool {
+        checked < total
+    }
 }
 
 /// Summary's filters over a parsed snapshot. JavaScriptCore's snapshots
@@ -82,7 +84,9 @@ extension DeveloperHeapSnapshot {
     /// nodes, and every object the GC roots reach only through one of them.
     func retained(byDetached detached: Set<Int>) -> DeveloperHeapGrouping {
         var stop = [Bool](repeating: false, count: nodeCount)
-        for node in detached where stop.indices.contains(node) && node != root { stop[node] = true }
+        for node in detached where stop.indices.contains(node) && node != root {
+            stop[node] = true
+        }
         let reached = reachableFromRoot(stoppingAt: stop)
         return grouping { node in isReachable(node) && (stop[node] || !reached[node]) }
     }
@@ -91,7 +95,9 @@ extension DeveloperHeapSnapshot {
     /// maps of wrapped objects and saved results.
     func consoleHolders() -> [Int] {
         let scripts = Set(references(named: Self.consoleHolderNames[0]).map(\.from))
-        guard !scripts.isEmpty else { return [] }
+        guard !scripts.isEmpty else {
+            return []
+        }
         return Self.consoleHolderNames.flatMap { references(named: $0) }
             .filter { scripts.contains($0.from) }.map(\.to)
     }
@@ -100,8 +106,12 @@ extension DeveloperHeapSnapshot {
     /// roots reach only through the console's holders, not the holders.
     func retainedByConsole() -> DeveloperHeapGrouping {
         var stop = [Bool](repeating: false, count: nodeCount)
-        for node in consoleHolders() where stop.indices.contains(node) { stop[node] = true }
-        guard stop.contains(true) else { return DeveloperHeapGrouping(classes: [], instances: []) }
+        for node in consoleHolders() where stop.indices.contains(node) {
+            stop[node] = true
+        }
+        guard stop.contains(true) else {
+            return DeveloperHeapGrouping(classes: [], instances: [])
+        }
         let reached = reachableFromRoot(stoppingAt: stop)
         return grouping { node in isReachable(node) && !reached[node] }
     }

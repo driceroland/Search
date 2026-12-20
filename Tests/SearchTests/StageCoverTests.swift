@@ -17,7 +17,9 @@ final class StageCoverTests: XCTestCase {
 
     private final class Shown: ObservableObject {
         @Published var tab: Search.Tab
-        init(_ tab: Search.Tab) { self.tab = tab }
+        init(_ tab: Search.Tab) {
+            self.tab = tab
+        }
     }
 
     private struct Stage: View {
@@ -54,10 +56,14 @@ final class StageCoverTests: XCTestCase {
     }
 
     private func isRed(_ view: NSView) -> Bool {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return false
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let colour = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB)
-        else { return false }
+        else {
+            return false
+        }
         return colour.redComponent > 0.8 && colour.greenComponent < 0.3 && colour.alphaComponent > 0.5
     }
 }

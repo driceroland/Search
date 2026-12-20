@@ -7,10 +7,14 @@ enum YouTubePiPSkip {
     static let accessKey = "9"
     static let accessKeyCode = UInt16(kVK_ANSI_9)
 
-    static var enabled: Bool { Store.settings.bool(forKey: key) }
+    static var enabled: Bool {
+        Store.settings.bool(forKey: key)
+    }
 
     static func isYouTube(_ url: URL?) -> Bool {
-        guard let host = url?.host(percentEncoded: false)?.lowercased() else { return false }
+        guard let host = url?.host(percentEncoded: false)?.lowercased() else {
+            return false
+        }
         return YouTubeAds.hostsThisRun.contains(host)
     }
 
@@ -53,12 +57,13 @@ enum YouTubePiPSkip {
     }
 
     @MainActor static func activate(_ page: WKWebView, armed mode: Any?) {
-        guard
-            page.window != nil,
-            enabled,
-            isYouTube(page.url),
-            let mode = mode as? String,
-            mode == "control-option" || mode == "control" else { return }
+        guard page.window != nil,
+              enabled,
+              isYouTube(page.url),
+              let mode = mode as? String,
+              mode == "control-option" || mode == "control" else {
+            return
+        }
         let flags: NSEvent.ModifierFlags = mode == "control-option" ? [.control, .option] : .control
         if PageHands.key(page, code: accessKeyCode, characters: accessKey, flags: flags) != nil {
             Store.interacted(with: page)

@@ -8,12 +8,16 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
     static let shared = PageDrafts()
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let web = message.webView as? PageView, message.body as? Bool == true else { return }
+        guard let web = message.webView as? PageView, message.body as? Bool == true else {
+            return
+        }
         web.draftFrames.append(message.frameInfo)
     }
 
     static func unsaved(in web: PageView?, _ done: @escaping (Bool) -> Void) {
-        guard let web, !web.draftFrames.isEmpty else { return done(false) }
+        guard let web, !web.draftFrames.isEmpty else {
+            return done(false)
+        }
         let asked = DispatchGroup()
         let check = "globalThis.__officeDrafts ? globalThis.__officeDrafts() : false"
         var detached = Set<ObjectIdentifier>()
@@ -29,12 +33,16 @@ final class PageDrafts: NSObject, WKScriptMessageHandler {
                         detached.insert(ObjectIdentifier(frame))
                         return
                     }
-                    guard answer as? Bool == false else { return }
+                    guard answer as? Bool == false else {
+                        return
+                    }
                 case .failure(let error as WKError):
-                    guard
-                        [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated]
-                            .contains(error.code) else { return }
-                case .failure: return
+                    guard [.javaScriptInvalidFrameTarget, .webContentProcessTerminated, .webViewInvalidated]
+                        .contains(error.code) else {
+                        return
+                    }
+                case .failure:
+                    return
                 }
                 web.draftFrames.removeAll { $0 === frame }
             }

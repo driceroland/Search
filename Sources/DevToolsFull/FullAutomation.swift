@@ -14,8 +14,12 @@ enum FullAutomation {
         plugin: FullPlugin,
         completion: @escaping ([String: Any]) -> Void
     ) {
-        guard let web else { return completion(["error": "no page"]) }
-        Task { @MainActor in completion(await run(command, arguments, web, plugin: plugin)) }
+        guard let web else {
+            return completion(["error": "no page"])
+        }
+        Task { @MainActor in
+            completion(await run(command, arguments, web, plugin: plugin))
+        }
     }
 
     private static func run(
@@ -25,7 +29,9 @@ enum FullAutomation {
         plugin: FullPlugin
     ) async -> [String: Any] {
         let tools = DeveloperTools.shared
-        func session() -> DeveloperToolsSession? { tools.session?.web === web ? tools.session : nil }
+        func session() -> DeveloperToolsSession? {
+            tools.session?.web === web ? tools.session : nil
+        }
         switch command {
         case "open":
             plugin.open(arguments["item"] as? String ?? "devtools", webView: web)
@@ -45,7 +51,9 @@ enum FullAutomation {
                 "dock": plugin.dockView(webView: web) != nil,
             ]
         case "ready":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             let ready = await wait(10) { session.ready || session.connectionFailed }
             return ["ready": ready && session.ready, "message": session.message ?? ""]
         case "dock":
@@ -72,15 +80,16 @@ enum FullAutomation {
             }
             let drawn = DeveloperSheets.shared.drawn
             DeveloperToolsShell.shared.settingsShown = false
-            guard laid, let drawn else { return ["error": "not laid out"] }
+            guard laid, let drawn else {
+                return ["error": "not laid out"]
+            }
             return [
                 "card": [Double(drawn.card.width), Double(drawn.card.height)],
                 "room": [Double(drawn.room.width), Double(drawn.room.height)],
             ]
         case "select":
-            guard
-                let session = session(),
-                let panel = DeveloperPanel(rawValue: arguments["panel"] as? String ?? "")
+            guard let session = session(),
+                  let panel = DeveloperPanel(rawValue: arguments["panel"] as? String ?? "")
             else {
                 return ["error": "no such panel"]
             }
@@ -92,7 +101,9 @@ enum FullAutomation {
             return ["panels": items.map { ["id": $0.id, "title": $0.title] }]
         case "extension.select", "extension.state":
             let panels = session()?.extensionPanels
-            if command == "extension.select" { panels?.select(arguments["id"] as? String) }
+            if command == "extension.select" {
+                panels?.select(arguments["id"] as? String)
+            }
             let selection = panels?.selection
             return [
                 "selected": selection?.id ?? "",
@@ -102,28 +113,34 @@ enum FullAutomation {
 
         // Elements
         case "elements.tree":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.elements)
             _ = await wait(10) { session.root != nil && session.nodes.count > 3 }
-            return ["nodes": session.nodes.values.filter { $0.type == 1 }.map { [
-                "name": $0.name,
-                "attributes": $0.attributes,
-            ] }]
+            return ["nodes": session.nodes.values.filter { $0.type == 1 }.map {
+                [
+                    "name": $0.name,
+                    "attributes": $0.attributes,
+                ]
+            }]
         case "elements.select":
-            guard
-                let session = session(),
-                let selector = arguments["selector"] as? String else { return ["error": "not open"] }
+            guard let session = session(),
+                  let selector = arguments["selector"] as? String else {
+                return ["error": "not open"]
+            }
             session.select(.elements)
             _ = await wait(10) { session.root != nil }
-            guard
-                let document = session.root,
-                let found = try? await session.command(
-                    "DOM.querySelector",
-                    ["nodeId": document, "selector": selector],
-                    targetID: session.domTargetID
-                ),
-                let id = (found["nodeId"] as? NSNumber)?.intValue,
-                id > 0 else { return ["error": "no node"] }
+            guard let document = session.root,
+                  let found = try? await session.command(
+                      "DOM.querySelector",
+                      ["nodeId": document, "selector": selector],
+                      targetID: session.domTargetID
+                  ),
+                  let id = (found["nodeId"] as? NSNumber)?.intValue,
+                  id > 0 else {
+                return ["error": "no node"]
+            }
             _ = await wait(5) { session.nodes[id] != nil }
             session.selectNode(id)
             _ = await wait(10) { session.selectedNode == id && !session.matchedStyles.isEmpty }
@@ -133,9 +150,10 @@ enum FullAutomation {
 
         // Console
         case "console.evaluate":
-            guard
-                let session = session(),
-                let expression = arguments["expression"] as? String else { return ["error": "not open"] }
+            guard let session = session(),
+                  let expression = arguments["expression"] as? String else {
+                return ["error": "not open"]
+            }
             let before = session.console.count
             session.evaluateInConsole(expression)
             _ = await wait(10) { session.console.count >= before + 2 }
@@ -149,7 +167,9 @@ enum FullAutomation {
             let draft = cursor.move(1, from: "edited second", in: history)
             return ["values": [latest, first, edited, draft].compactMap { $0 }]
         case "console.messages":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.console)
             if let text = arguments["contains"] as? String {
                 _ = await wait(10) { session.console.contains { $0.text.contains(text) } }
@@ -158,7 +178,9 @@ enum FullAutomation {
 
         // Network
         case "network.requests":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.network)
             if let path = arguments["contains"] as? String {
                 _ = await wait(10) { session.requests.contains { $0.url.contains(path) && $0.status != nil } }
@@ -176,10 +198,11 @@ enum FullAutomation {
                 ]
             }]
         case "network.columns":
-            guard
-                let session = session(),
-                let id = arguments["id"] as? String,
-                let header = arguments["header"] as? String else { return ["error": "no request"] }
+            guard let session = session(),
+                  let id = arguments["id"] as? String,
+                  let header = arguments["header"] as? String else {
+                return ["error": "no request"]
+            }
             await session.networkTools.poll()
             return ["value": session.networkTools.extras[id]?.requestHeaderValues[header] ?? ""]
         case "network.harMessages":
@@ -197,7 +220,9 @@ enum FullAutomation {
                 "sanitized": DeveloperHAR.sanitized(entry)["_webSocketMessages"] == nil,
             ]
         case "network.interception":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             let network = session.networkTools
             if let encodings = arguments["encodings"] as? [String] {
                 network
@@ -215,10 +240,11 @@ enum FullAutomation {
             await network.waitForInterceptionSettings()
             return ["message": network.message ?? ""]
         case "network.headers":
-            guard
-                let session = session(),
-                let id = arguments["id"] as? String,
-                let details = await session.requestDetails(id) else { return ["error": "no request"] }
+            guard let session = session(),
+                  let id = arguments["id"] as? String,
+                  let details = await session.requestDetails(id) else {
+                return ["error": "no request"]
+            }
             return [
                 "request": details.requestHeaders.map { [$0.name, $0.value] },
                 "response": details.responseHeaders.map { [$0.name, $0.value] },
@@ -226,17 +252,20 @@ enum FullAutomation {
 
         // Sources
         case "sources.list":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.sources)
             _ = await wait(10) { !session.resources.isEmpty }
             // And the authored files of the maps loaded so far (SourceMapStallTests).
             return ["files": session.resources.map(\.url), "authored": session.sourceMaps.authoredResources.map(\.url)]
         case "sources.breakpoint":
-            guard
-                let session = session(),
-                let url = arguments["url"] as? String,
-                let line = arguments["line"] as? Int,
-                let resource = session.resources.first(where: { $0.url == url }) else { return ["error": "no file"] }
+            guard let session = session(),
+                  let url = arguments["url"] as? String,
+                  let line = arguments["line"] as? Int,
+                  let resource = session.resources.first(where: { $0.url == url }) else {
+                return ["error": "no file"]
+            }
             session.openSource(resource)
             _ = await wait(10) { session.sourceResource?.url == url && session.source != nil }
             session.setBreakpoint(line: line)
@@ -255,10 +284,9 @@ enum FullAutomation {
 
         // Application
         case "application.read":
-            guard
-                let session = session(),
-                let address = web.url,
-                let section = DeveloperApplicationSection(rawValue: arguments["section"] as? String ?? "")
+            guard let session = session(),
+                  let address = web.url,
+                  let section = DeveloperApplicationSection(rawValue: arguments["section"] as? String ?? "")
             else {
                 return ["error": "not open"]
             }
@@ -274,7 +302,9 @@ enum FullAutomation {
 
         // Performance
         case "performance.record":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.performance)
             let kept = DeveloperPerformanceCapture.jsSamplesDisabled
             defer { DeveloperPerformanceCapture.jsSamplesDisabled = kept }
@@ -299,7 +329,9 @@ enum FullAutomation {
 
         // Memory
         case "memory.snapshot":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             session.select(.memory)
             let memory = session.memory
             let before = memory.snapshots.count
@@ -323,12 +355,15 @@ enum FullAutomation {
             return ["initial": initial, "value": value]
         case "performance.parity", "performance.liveMetrics", "performance.clearLogs", "memory.total",
              "sources.globalListeners":
-            guard let session = session() else { return ["error": "not open"] }
+            guard let session = session() else {
+                return ["error": "not open"]
+            }
             return await DeveloperPerformanceAutomation.perform(command, arguments, session: session)
         default:
-            if
-                let session = session(),
-                let answer = await session.automateElements(command, arguments) { return answer }
+            if let session = session(),
+               let answer = await session.automateElements(command, arguments) {
+                return answer
+            }
             return ["error": "unknown command"]
         }
     }
@@ -337,7 +372,9 @@ enum FullAutomation {
     private static func wait(_ seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
-            if condition() { return true }
+            if condition() {
+                return true
+            }
             try? await Task.sleep(for: .milliseconds(50))
         }
         return condition()

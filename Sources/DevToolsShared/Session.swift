@@ -11,13 +11,18 @@ import WebKit
 enum DevTool: String, CaseIterable, Identifiable {
     case lighthouse, recorder, device
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var title: String {
         switch self {
-        case .lighthouse: "Lighthouse"
-        case .recorder: "Recorder"
-        case .device: "Device Toolbar"
+        case .lighthouse:
+            "Lighthouse"
+        case .recorder:
+            "Recorder"
+        case .device:
+            "Device Toolbar"
         }
     }
 }
@@ -43,7 +48,11 @@ final class DevToolsSession: ObservableObject {
 
     /// The panel beside the page, if one is up.
     @Published var panel: DevTool? {
-        didSet { if panel != oldValue { plugin?.host?.invalidate() } }
+        didSet {
+            if panel != oldValue {
+                plugin?.host?.invalidate()
+            }
+        }
     }
 
     let lighthouse: LighthouseModel
@@ -55,11 +64,15 @@ final class DevToolsSession: ObservableObject {
 
     /// A private tab keeps nothing, not even the tools' choices.
     var keeps: Bool {
-        guard let web, let host = plugin?.host else { return false }
+        guard let web, let host = plugin?.host else {
+            return false
+        }
         return !host.isPrivate(web)
     }
 
-    var world: WKContentWorld { plugin?.world ?? .defaultClient }
+    var world: WKContentWorld {
+        plugin?.world ?? .defaultClient
+    }
 
     private var relay: DevToolsRelay?
 
@@ -76,12 +89,18 @@ final class DevToolsSession: ObservableObject {
         device.restore()
     }
 
-    var idle: Bool { panel == nil && !device.on && !recorder.busy && !lighthouse.running }
+    var idle: Bool {
+        panel == nil && !device.on && !recorder.busy && !lighthouse.running
+    }
 
-    func setting(_ key: String) -> Any? { plugin?.host?.setting(forKey: key) }
+    func setting(_ key: String) -> Any? {
+        plugin?.host?.setting(forKey: key)
+    }
 
     func keep(_ value: Any?, _ key: String) {
-        guard keeps else { return }
+        guard keeps else {
+            return
+        }
         plugin?.host?.setSetting(value, forKey: key)
     }
 
@@ -92,14 +111,20 @@ final class DevToolsSession: ObservableObject {
 
     /// The tab's scripts again, now that a tool needs others.
     func rearm() {
-        if let web { plugin?.host?.rearm(web) }
+        if let web {
+            plugin?.host?.rearm(web)
+        }
     }
 
-    func invalidate() { plugin?.host?.invalidate() }
+    func invalidate() {
+        plugin?.host?.invalidate()
+    }
 
     /// The recorder's handler, on the package's world only, while it records.
     func listen(_ on: Bool) {
-        guard let controller = web?.configuration.userContentController else { return }
+        guard let controller = web?.configuration.userContentController else {
+            return
+        }
         if on, relay == nil {
             let made = DevToolsRelay(session: self)
             controller.removeScriptMessageHandler(forName: DevToolsSession.channel, contentWorld: world)
@@ -114,7 +139,9 @@ final class DevToolsSession: ObservableObject {
     /// Run in the package's world: a function body, its arguments passed as
     /// values, never written into the source.
     func call(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
-        guard let web else { return nil }
+        guard let web else {
+            return nil
+        }
         do {
             return try await web.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: world)
         } catch {
@@ -141,34 +168,44 @@ final class DevToolsSession: ObservableObject {
 private final class DevToolsRelay: NSObject, WKScriptMessageHandler {
     weak var session: DevToolsSession?
 
-    init(session: DevToolsSession) { self.session = session }
+    init(session: DevToolsSession) {
+        self.session = session
+    }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
-            guard
-                let session,
-                message.world == session.world,
-                message.frameInfo.isMainFrame,
-                let web = session.web,
-                message.webView === web,
-                let body = message.body as? [String: Any],
-                body.count <= 8,
-                DevToolsRelay.small(body, depth: 0) else { return }
+            guard let session,
+                  message.world == session.world,
+                  message.frameInfo.isMainFrame,
+                  let web = session.web,
+                  message.webView === web,
+                  let body = message.body as? [String: Any],
+                  body.count <= 8,
+                  DevToolsRelay.small(body, depth: 0) else {
+                return
+            }
             session.heard(body)
         }
     }
 
     /// Bounded: no deep nesting, no long strings, no huge lists.
     static func small(_ value: Any, depth: Int) -> Bool {
-        guard depth < 6 else { return false }
+        guard depth < 6 else {
+            return false
+        }
         switch value {
-        case let text as String: return text.utf16.count <= 20_000
-        case is NSNumber: return true
-        case let list as [Any]: return list.count <= 64 && list.allSatisfy { small($0, depth: depth + 1) }
+        case let text as String:
+            return text.utf16.count <= 20_000
+        case is NSNumber:
+            return true
+        case let list as [Any]:
+            return list.count <= 64 && list.allSatisfy { small($0, depth: depth + 1) }
         case let map as [String: Any]:
             return map.count <= 32 && map.allSatisfy { $0.key.utf16.count <= 64 && small($0.value, depth: depth + 1) }
-        case is NSNull: return true
-        default: return false
+        case is NSNull:
+            return true
+        default:
+            return false
         }
     }
 }

@@ -29,8 +29,12 @@ final class WhatsNewTests: XCTestCase {
                 heading = String(line.dropFirst(4)).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("- "), let version {
                 var count = counts[version] ?? (0, 0)
-                if heading == "Added" || heading == "Changed" { count.changes += 1 }
-                if heading == "Fixed" { count.fixes += 1 }
+                if heading == "Added" || heading == "Changed" {
+                    count.changes += 1
+                }
+                if heading == "Fixed" {
+                    count.fixes += 1
+                }
                 counts[version] = count
             }
         }
@@ -104,8 +108,12 @@ final class WhatsNewTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         func texts(_ view: NSView) -> [String] {
             var out: [String] = []
-            if let label = view.accessibilityLabel() { out.append(label) }
-            for sub in view.subviews { out += texts(sub) }
+            if let label = view.accessibilityLabel() {
+                out.append(label)
+            }
+            for sub in view.subviews {
+                out += texts(sub)
+            }
             return out
         }
         // Tall enough for the title, two lines and the whole email block.
@@ -199,7 +207,9 @@ final class WhatsNewTests: XCTestCase {
     func testDotUntilOpened() throws {
         let store = try XCTUnwrap(UserDefaults(suiteName: "whatsnew-dot-\(UUID().uuidString)"))
         XCTAssertFalse(WhatsNew.unopened(store), "no dot on a fresh install")
-        guard let latest = WhatsNew.latest else { return XCTFail("no release") }
+        guard let latest = WhatsNew.latest else {
+            return XCTFail("no release")
+        }
         store.set(latest.version, forKey: WhatsNew.dotKey)
         XCTAssertTrue(WhatsNew.unopened(store))
         WhatsNew.opened(store)
@@ -219,7 +229,9 @@ final class WhatsNewTests: XCTestCase {
         let first = WhatsNew.worthALook(prefs, store)
         XCTAssertTrue(first.contains("handoff"))
         XCTAssertEqual(first.contains("icloud"), !ICloudSync.shared.on && !Sync.shared.on)
-        for id in first { XCTAssertNotNil(SettingsIndex.item(id), id) }
+        for id in first {
+            XCTAssertNotNil(SettingsIndex.item(id), id)
+        }
         XCTAssertEqual(WhatsNew.toggles.filter(\.lead).compactMap(\.settingsID), ["icloud", "handoff"])
         // Turned on: not offered.
         prefs.handoff = true

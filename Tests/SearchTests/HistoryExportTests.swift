@@ -77,7 +77,8 @@ final class HistoryExportTests: XCTestCase {
 
     func testAPageSeenInTwoHistoriesIsKeptOnceAtItsLatestAndMostVisits() throws {
         let shared = fresh(), apart = fresh()
-        defer { shared.retire()
+        defer {
+            shared.retire()
             apart.retire()
         }
         let early = Date(timeIntervalSince1970: 1_700_000_000)

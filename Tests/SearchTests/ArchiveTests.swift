@@ -15,7 +15,9 @@ final class ArchiveTests: XCTestCase {
     private var files: [String] = []
 
     override func tearDown() {
-        for name in files { try? FileManager.default.removeItem(at: Store.file(name)) }
+        for name in files {
+            try? FileManager.default.removeItem(at: Store.file(name))
+        }
         files = []
         super.tearDown()
     }
@@ -27,7 +29,9 @@ final class ArchiveTests: XCTestCase {
         return Archive(file: name)
     }
 
-    private func site(_ i: Int) -> URL { URL(string: "https://site\(i).example/page")! }
+    private func site(_ i: Int) -> URL {
+        URL(string: "https://site\(i).example/page")!
+    }
 
     func testAddsNewestFirstAndMovesARepeatToTheTop() {
         let archive = fresh()

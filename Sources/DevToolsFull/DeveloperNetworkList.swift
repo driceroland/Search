@@ -12,23 +12,33 @@ enum DeveloperNetworkKeyboard {
     /// one at `index` (nil when none is chosen); `page` rows make a page.
     /// Nil when there is nothing to choose.
     static func index(after move: Move, from index: Int?, count: Int, page: Int) -> Int? {
-        guard count > 0 else { return nil }
+        guard count > 0 else {
+            return nil
+        }
         let page = max(1, page)
         let last = count - 1
         guard let index, index >= 0, index <= last else {
             // Nothing chosen yet: the keys start at the end they point to.
             switch move {
-            case .up, .pageUp, .end: return last
-            case .down, .pageDown, .home: return 0
+            case .up, .pageUp, .end:
+                return last
+            case .down, .pageDown, .home:
+                return 0
             }
         }
         switch move {
-        case .up: return max(0, index - 1)
-        case .down: return min(last, index + 1)
-        case .pageUp: return max(0, index - page)
-        case .pageDown: return min(last, index + page)
-        case .home: return 0
-        case .end: return last
+        case .up:
+            return max(0, index - 1)
+        case .down:
+            return min(last, index + 1)
+        case .pageUp:
+            return max(0, index - page)
+        case .pageDown:
+            return min(last, index + page)
+        case .home:
+            return 0
+        case .end:
+            return last
         }
     }
 }
@@ -83,7 +93,9 @@ enum DeveloperNetworkInitiators {
         var initiators = Set<String>()
         var initiated = Set<String>()
         for other in all where other.id != request.id {
-            if up.contains(other.url) { initiators.insert(other.id) }
+            if up.contains(other.url) {
+                initiators.insert(other.id)
+            }
             // Up from the other request: does its chain pass through this one?
             var next = other.initiatorURL
             var seen = Set<String>()

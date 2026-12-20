@@ -92,7 +92,9 @@ final class PopupGestureRelayTests: XCTestCase {
         // Message delivery is asynchronous; spending the grant is evidence
         // that the native handler routed it to this surviving view's tab.
         for _ in 0..<100 {
-            if tab.popupGesture.take(origin: nil, mainFrame: true) { return }
+            if tab.popupGesture.take(origin: nil, mainFrame: true) {
+                return
+            }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTFail("the surviving shared-controller view lost its popup handler")

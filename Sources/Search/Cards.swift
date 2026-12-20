@@ -39,27 +39,42 @@ enum CardBrand: String, Codable, CaseIterable, Sendable {
 
     var name: String {
         switch self {
-        case .visa: "Visa"
-        case .mastercard: "Mastercard"
-        case .amex: "American Express"
-        case .discover: "Discover"
-        case .diners: "Diners Club"
-        case .jcb: "JCB"
-        case .unionpay: "UnionPay"
-        case .maestro: "Maestro"
-        case .other: "Card"
+        case .visa:
+            "Visa"
+        case .mastercard:
+            "Mastercard"
+        case .amex:
+            "American Express"
+        case .discover:
+            "Discover"
+        case .diners:
+            "Diners Club"
+        case .jcb:
+            "JCB"
+        case .unionpay:
+            "UnionPay"
+        case .maestro:
+            "Maestro"
+        case .other:
+            "Card"
         }
     }
 
     /// The lengths a number of this brand comes in.
     var lengths: Set<Int> {
         switch self {
-        case .visa: [13, 16, 19]
-        case .mastercard: [16]
-        case .amex: [15]
-        case .discover, .jcb, .unionpay: Set(16...19)
-        case .diners: Set(14...19)
-        case .maestro, .other: Set(12...19)
+        case .visa:
+            [13, 16, 19]
+        case .mastercard:
+            [16]
+        case .amex:
+            [15]
+        case .discover, .jcb, .unionpay:
+            Set(16...19)
+        case .diners:
+            Set(14...19)
+        case .maestro, .other:
+            Set(12...19)
         }
     }
 }
@@ -70,17 +85,23 @@ enum CardNumber {
     static func clean(_ text: String) -> String? {
         let allowed = Set("0123456789 -")
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.allSatisfy(allowed.contains) else { return nil }
+        guard !trimmed.isEmpty, trimmed.allSatisfy(allowed.contains) else {
+            return nil
+        }
         let digits = trimmed.filter { $0 != " " && $0 != "-" }
         return (12...19).contains(digits.count) ? digits : nil
     }
 
     /// The Luhn check every card number carries in its last digit.
     static func luhn(_ digits: String) -> Bool {
-        guard (12...19).contains(digits.count) else { return false }
+        guard (12...19).contains(digits.count) else {
+            return false
+        }
         var sum = 0
         for (at, character) in digits.reversed().enumerated() {
-            guard let digit = character.wholeNumberValue, character.isASCII else { return false }
+            guard let digit = character.wholeNumberValue, character.isASCII else {
+                return false
+            }
             let doubled = at % 2 == 1 ? digit * 2 : digit
             sum += doubled > 9 ? doubled - 9 : doubled
         }
@@ -89,18 +110,42 @@ enum CardNumber {
 
     /// The brand, from the number's first digits (its IIN range).
     static func brand(_ digits: String) -> CardBrand {
-        func lead(_ count: Int) -> Int? { digits.count >= count ? Int(digits.prefix(count)) : nil }
-        if digits.hasPrefix("4") { return .visa }
-        if let two = lead(2), two == 34 || two == 37 { return .amex }
-        if let four = lead(4), (2221...2720).contains(four) { return .mastercard }
-        if let two = lead(2), (51...55).contains(two) { return .mastercard }
-        if digits.hasPrefix("6011") || digits.hasPrefix("65") { return .discover }
-        if let three = lead(3), (644...649).contains(three) { return .discover }
-        if let four = lead(4), (3528...3589).contains(four) { return .jcb }
-        if let three = lead(3), (300...305).contains(three) || three == 309 { return .diners }
-        if let two = lead(2), two == 36 || two == 38 || two == 39 { return .diners }
-        if digits.hasPrefix("62") { return .unionpay }
-        if let two = lead(2), [50, 56, 57, 58, 63, 67].contains(two) { return .maestro }
+        func lead(_ count: Int) -> Int? {
+            digits.count >= count ? Int(digits.prefix(count)) : nil
+        }
+        if digits.hasPrefix("4") {
+            return .visa
+        }
+        if let two = lead(2), two == 34 || two == 37 {
+            return .amex
+        }
+        if let four = lead(4), (2221...2720).contains(four) {
+            return .mastercard
+        }
+        if let two = lead(2), (51...55).contains(two) {
+            return .mastercard
+        }
+        if digits.hasPrefix("6011") || digits.hasPrefix("65") {
+            return .discover
+        }
+        if let three = lead(3), (644...649).contains(three) {
+            return .discover
+        }
+        if let four = lead(4), (3528...3589).contains(four) {
+            return .jcb
+        }
+        if let three = lead(3), (300...305).contains(three) || three == 309 {
+            return .diners
+        }
+        if let two = lead(2), two == 36 || two == 38 || two == 39 {
+            return .diners
+        }
+        if digits.hasPrefix("62") {
+            return .unionpay
+        }
+        if let two = lead(2), [50, 56, 57, 58, 63, 67].contains(two) {
+            return .maestro
+        }
         return .other
     }
 
@@ -110,7 +155,9 @@ enum CardNumber {
         luhn(digits) && brand(digits).lengths.contains(digits.count)
     }
 
-    static func masked(_ last4: String) -> String { "•••• " + last4 }
+    static func masked(_ last4: String) -> String {
+        "•••• " + last4
+    }
 }
 
 /// When a card runs out: a month and a four-digit year.
@@ -120,7 +167,9 @@ struct CardExpiry: Equatable, Hashable, Codable, Sendable {
 
     init?(month: Int, year: Int) {
         let full = year < 100 ? 2000 + year : year
-        guard (1...12).contains(month), (2000...2099).contains(full) else { return nil }
+        guard (1...12).contains(month), (2000...2099).contains(full) else {
+            return nil
+        }
         self.month = month
         self.year = full
     }
@@ -131,28 +180,46 @@ struct CardExpiry: Equatable, Hashable, Codable, Sendable {
         let parts = trimmed.split(whereSeparator: { !$0.isNumber }).map(String.init)
         if parts.count == 2, let a = Int(parts[0]), let b = Int(parts[1]) {
             // A year first only when written so: four digits, then a month.
-            if parts[0].count == 4 { return CardExpiry(month: b, year: a) }
-            guard parts[1].count == 2 || parts[1].count == 4 else { return nil }
+            if parts[0].count == 4 {
+                return CardExpiry(month: b, year: a)
+            }
+            guard parts[1].count == 2 || parts[1].count == 4 else {
+                return nil
+            }
             return CardExpiry(month: a, year: b)
         }
-        guard parts.count == 1, let only = parts.first else { return nil }
+        guard parts.count == 1, let only = parts.first else {
+            return nil
+        }
         switch only.count {
-        case 3: return CardExpiry(month: Int(only.prefix(1)) ?? 0, year: Int(only.suffix(2)) ?? 0)
-        case 4: return CardExpiry(month: Int(only.prefix(2)) ?? 0, year: Int(only.suffix(2)) ?? 0)
-        case 6: return CardExpiry(month: Int(only.prefix(2)) ?? 0, year: Int(only.suffix(4)) ?? 0)
-        default: return nil
+        case 3:
+            return CardExpiry(month: Int(only.prefix(1)) ?? 0, year: Int(only.suffix(2)) ?? 0)
+        case 4:
+            return CardExpiry(month: Int(only.prefix(2)) ?? 0, year: Int(only.suffix(2)) ?? 0)
+        case 6:
+            return CardExpiry(month: Int(only.prefix(2)) ?? 0, year: Int(only.suffix(4)) ?? 0)
+        default:
+            return nil
         }
     }
 
-    var monthText: String { month < 10 ? "0\(month)" : "\(month)" }
-    var yearText: String { "\(year)" }
+    var monthText: String {
+        month < 10 ? "0\(month)" : "\(month)"
+    }
+    var yearText: String {
+        "\(year)"
+    }
     /// "08/29".
-    var short: String { monthText + "/" + String(yearText.suffix(2)) }
+    var short: String {
+        monthText + "/" + String(yearText.suffix(2))
+    }
 
     /// Past its month's last day.
     func expired(at now: Date = Date(), calendar: Calendar = Calendar(identifier: .gregorian)) -> Bool {
         let today = calendar.dateComponents([.year, .month], from: now)
-        guard let y = today.year, let m = today.month else { return false }
+        guard let y = today.year, let m = today.month else {
+            return false
+        }
         return year < y || (year == y && month < m)
     }
 }
@@ -167,7 +234,9 @@ struct SavedCard: Identifiable, Equatable, Hashable, Codable, Sendable {
     var nickname: String = ""
 
     /// "Visa •••• 1234".
-    var title: String { brand.name + " " + CardNumber.masked(last4) }
+    var title: String {
+        brand.name + " " + CardNumber.masked(last4)
+    }
     /// "Expires 08/29", or what you called it.
     var detail: String {
         let when = expiry.expired() ? "Expired \(expiry.short)" : "Expires \(expiry.short)"
@@ -183,11 +252,19 @@ struct CardSecret: Equatable, Codable, Sendable, CustomStringConvertible, Custom
     var holder: String
     var expiry: CardExpiry
 
-    var description: String { "CardSecret(redacted)" }
-    var debugDescription: String { description }
+    var description: String {
+        "CardSecret(redacted)"
+    }
+    var debugDescription: String {
+        description
+    }
 
-    var brand: CardBrand { CardNumber.brand(number) }
-    var last4: String { String(number.suffix(4)) }
+    var brand: CardBrand {
+        CardNumber.brand(number)
+    }
+    var last4: String {
+        String(number.suffix(4))
+    }
 
     /// The details a form's boxes take, by autocomplete kind, for the kinds
     /// it actually has boxes for (`kinds`, from the page). The security code
@@ -195,15 +272,19 @@ struct CardSecret: Equatable, Codable, Sendable, CustomStringConvertible, Custom
     func fields(for kinds: Set<String>) -> [String: String] {
         let names = holder.split(separator: " ").map(String.init)
         var out: [String: String] = [:]
-        if kinds.contains("cc-number") { out["cc-number"] = number }
-        if kinds.contains("cc-name") { out["cc-name"] = holder }
-        if
-            kinds
-                .contains("cc-given-name")
-        {
+        if kinds.contains("cc-number") {
+            out["cc-number"] = number
+        }
+        if kinds.contains("cc-name") {
+            out["cc-name"] = holder
+        }
+        if kinds
+            .contains("cc-given-name") {
             out["cc-given-name"] = names.count > 1 ? names.dropLast().joined(separator: " ") : holder
         }
-        if kinds.contains("cc-family-name"), names.count > 1 { out["cc-family-name"] = names.last }
+        if kinds.contains("cc-family-name"), names.count > 1 {
+            out["cc-family-name"] = names.last
+        }
         if !kinds.isDisjoint(with: ["cc-exp", "cc-exp-month", "cc-exp-year"]) {
             out["cc-exp-month"] = expiry.monthText
             out["cc-exp-year"] = expiry.yearText
@@ -278,7 +359,9 @@ struct SavedAddress: Identifiable, Equatable, Hashable, Codable, Sendable {
             let fields = address.fields
             let shown = kind == "country" ? fields["country-name"] : kind == "street-address"
                 ? fields["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : fields[kind]
-            guard let title = shown, !title.isEmpty else { return nil }
+            guard let title = shown, !title.isEmpty else {
+                return nil
+            }
             let rest = [address.name, address.oneLine].filter { !$0.isEmpty && $0 != title }
             return MeCard.Offer(
                 id: "saved-" + address.id,
@@ -317,16 +400,22 @@ final class MemoryShelf: CardShelf {
     /// How many secrets were handed over, for the tests.
     private(set) var reads = 0
 
-    func cards() -> [SavedCard] { kept.map(\.card) }
+    func cards() -> [SavedCard] {
+        kept.map(\.card)
+    }
 
     func secret(of id: String, context: LAContext?) -> CardSecret? {
-        guard context != nil, let found = kept.first(where: { $0.card.id == id }) else { return nil }
+        guard context != nil, let found = kept.first(where: { $0.card.id == id }) else {
+            return nil
+        }
         reads += 1
         return found.secret
     }
 
     func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
-        guard CardNumber.valid(secret.number) else { return nil }
+        guard CardNumber.valid(secret.number) else {
+            return nil
+        }
         // A new id each time, as the keychain's (KeychainShelf.keep).
         let card = SavedCard(
             id: UUID().uuidString,
@@ -346,12 +435,19 @@ final class MemoryShelf: CardShelf {
         return kept.count < before
     }
 
-    func addresses() -> [SavedAddress] { places }
+    func addresses() -> [SavedAddress] {
+        places
+    }
 
     func keep(_ address: SavedAddress) -> Bool {
-        guard !address.isEmpty else { return false }
-        if let at = places.firstIndex(where: { $0.id == address.id }) { places[at] = address }
-        else { places.append(address) }
+        guard !address.isEmpty else {
+            return false
+        }
+        if let at = places.firstIndex(where: { $0.id == address.id }) {
+            places[at] = address
+        } else {
+            places.append(address)
+        }
         return true
     }
 
@@ -373,7 +469,9 @@ final class KeychainShelf: CardShelf {
 
     /// A copy built without Search's profile has no access group, and
     /// nowhere to keep a card.
-    static var usable: Bool { KeychainVault.group != nil }
+    static var usable: Bool {
+        KeychainVault.group != nil
+    }
 
     private func base(_ service: String) -> [String: Any] {
         var query: [String: Any] = [
@@ -382,7 +480,9 @@ final class KeychainShelf: CardShelf {
             kSecAttrService as String: service,
             kSecAttrSynchronizable as String: false,
         ]
-        if let group = KeychainVault.group { query[kSecAttrAccessGroup as String] = group }
+        if let group = KeychainVault.group {
+            query[kSecAttrAccessGroup as String] = group
+        }
         return query
     }
 
@@ -400,11 +500,14 @@ final class KeychainShelf: CardShelf {
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         query[kSecUseAuthenticationContext as String] = silent()
         var out: CFTypeRef?
-        guard
-            SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-            let rows = out as? [[String: Any]] else { return [] }
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+              let rows = out as? [[String: Any]] else {
+            return []
+        }
         return rows.compactMap { row in
-            guard let data = row[kSecAttrGeneric as String] as? Data else { return nil }
+            guard let data = row[kSecAttrGeneric as String] as? Data else {
+                return nil
+            }
             return try? JSONDecoder().decode(SavedCard.self, from: data)
         }
         .sorted { $0.title < $1.title }
@@ -415,16 +518,21 @@ final class KeychainShelf: CardShelf {
         query[kSecAttrAccount as String] = id
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        if let context { query[kSecUseAuthenticationContext as String] = context }
+        if let context {
+            query[kSecUseAuthenticationContext as String] = context
+        }
         var out: CFTypeRef?
-        guard
-            SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
-            let data = out as? Data else { return nil }
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess,
+              let data = out as? Data else {
+            return nil
+        }
         return try? JSONDecoder().decode(CardSecret.self, from: data)
     }
 
     func keep(_ secret: CardSecret, nickname: String, replacing id: String?) -> SavedCard? {
-        guard CardNumber.valid(secret.number), let data = try? JSONEncoder().encode(secret) else { return nil }
+        guard CardNumber.valid(secret.number), let data = try? JSONEncoder().encode(secret) else {
+            return nil
+        }
         let card = SavedCard(
             id: UUID().uuidString,
             brand: secret.brand,
@@ -432,7 +540,9 @@ final class KeychainShelf: CardShelf {
             expiry: secret.expiry,
             nickname: nickname
         )
-        guard let summary = try? JSONEncoder().encode(card) else { return nil }
+        guard let summary = try? JSONEncoder().encode(card) else {
+            return nil
+        }
         var item = base(cardService)
         item[kSecAttrAccount as String] = card.id
         item[kSecAttrLabel as String] = Store.world.map { "Search card (\($0))" } ?? "Search card"
@@ -447,12 +557,18 @@ final class KeychainShelf: CardShelf {
             .userPresence,
             nil
         )
-        else { return nil }
+        else {
+            return nil
+        }
         item[kSecAttrAccessControl as String] = access
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { return nil }
+        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
+            return nil
+        }
         // Kept under a new id, then the old one taken away: a refusal
         // leaves the card that was there.
-        if let id { _ = remove(card: id) }
+        if let id {
+            _ = remove(card: id)
+        }
         return card
     }
 
@@ -467,19 +583,27 @@ final class KeychainShelf: CardShelf {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var out: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else { return [] }
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess else {
+            return []
+        }
         let rows = (out as? [Data]) ?? (out as? Data).map { [$0] } ?? []
         return rows.compactMap { try? JSONDecoder().decode(SavedAddress.self, from: $0) }
             .sorted { $0.oneLine < $1.oneLine }
     }
 
     func keep(_ address: SavedAddress) -> Bool {
-        guard !address.isEmpty, let data = try? JSONEncoder().encode(address) else { return false }
+        guard !address.isEmpty, let data = try? JSONEncoder().encode(address) else {
+            return false
+        }
         var query = base(addressService)
         query[kSecAttrAccount as String] = address.id
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
+        if status == errSecSuccess {
+            return true
+        }
+        guard status == errSecItemNotFound else {
+            return false
+        }
         query[kSecValueData as String] = data
         query[kSecAttrLabel as String] = Store.world.map { "Search address (\($0))" } ?? "Search address"
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -498,7 +622,9 @@ enum CardKeeper {
     /// A test run keeps its cards in memory: never the real keychain.
     static var shelf: CardShelf = Store.testing ? MemoryShelf() : KeychainShelf()
     /// Whether this copy can keep cards at all.
-    static var usable: Bool { Store.testing || KeychainShelf.usable }
+    static var usable: Bool {
+        Store.testing || KeychainShelf.usable
+    }
 
     // Sites that asked not to be asked to save a card.
     private static let neverKey = "cards.never"
@@ -506,13 +632,17 @@ enum CardKeeper {
         get { Set(Store.settings.stringArray(forKey: neverKey) ?? []) }
         set { Store.settings.set(Array(newValue).sorted(), forKey: neverKey) }
     }
-    static func isNever(_ host: String) -> Bool { never.contains(Vault.registrable(host)) }
+    static func isNever(_ host: String) -> Bool {
+        never.contains(Vault.registrable(host))
+    }
 
     /// Whether this Mac has a password (or Touch ID) to ask for. Without
     /// one, no card can be kept behind it, and none is: saving says to set
     /// one. A test run counts as having one.
     static var macHasPassword: Bool {
-        if Store.testing { return true }
+        if Store.testing {
+            return true
+        }
         var trouble: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &trouble)
     }
@@ -554,7 +684,9 @@ enum CardGate {
 
     static func loopback(_ host: String?) -> Bool {
         guard let host = host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        else { return false }
+        else {
+            return false
+        }
         return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".localhost")
     }
 
@@ -593,7 +725,9 @@ enum CardGate {
         var scheme: String
         var host: String
         var port: Int
-        var origin: String { CardGate.origin(scheme: scheme, host: host, port: port) }
+        var origin: String {
+            CardGate.origin(scheme: scheme, host: host, port: port)
+        }
     }
 
     /// Whether a box on `page` (in `frame`, nil for the page itself or a
@@ -607,22 +741,32 @@ enum CardGate {
         extra: Set<String> = [],
         site: (String) -> String
     ) -> Bool {
-        guard
-            !privateTab,
-            !agent,
-            let page,
-            let pageHost = page.host()?.lowercased(),
-            !pageHost.isEmpty,
-            secure(scheme: page.scheme, host: pageHost)
-        else { return false }
-        guard let frame else { return true }
-        guard secure(scheme: frame.scheme, host: frame.host), !frame.host.isEmpty else { return false }
+        guard !privateTab,
+              !agent,
+              let page,
+              let pageHost = page.host()?.lowercased(),
+              !pageHost.isEmpty,
+              secure(scheme: page.scheme, host: pageHost)
+        else {
+            return false
+        }
+        guard let frame else {
+            return true
+        }
+        guard secure(scheme: frame.scheme, host: frame.host), !frame.host.isEmpty else {
+            return false
+        }
         // A frame over plain http in an https page: never.
-        if page.scheme?.lowercased() == "https", frame.scheme.lowercased() != "https" { return false }
-        if FormRelay.sameOrigin(scheme: frame.scheme, host: frame.host, port: frame.port, as: page) { return true }
-        if
-            frame.scheme.lowercased() == page.scheme?.lowercased(),
-            site(frame.host.lowercased()) == site(pageHost) { return true }
+        if page.scheme?.lowercased() == "https", frame.scheme.lowercased() != "https" {
+            return false
+        }
+        if FormRelay.sameOrigin(scheme: frame.scheme, host: frame.host, port: frame.port, as: page) {
+            return true
+        }
+        if frame.scheme.lowercased() == page.scheme?.lowercased(),
+           site(frame.host.lowercased()) == site(pageHost) {
+            return true
+        }
         return payment(frame.host) || extra.contains(frame.origin)
     }
 }
@@ -644,7 +788,9 @@ enum CardProof {
     private static var watching = false
 
     static func fresh(_ site: String, at now: Date = Date()) -> LAContext? {
-        guard let held = proven[site] else { return nil }
+        guard let held = proven[site] else {
+            return nil
+        }
         let age = now.timeIntervalSince(held.at)
         guard age >= 0, age < grace else {
             held.context.invalidate()
@@ -657,18 +803,24 @@ enum CardProof {
     /// `done(context)` once proven, for the keychain to read with; nil for a
     /// cancel, a failure or a question already up.
     static func ask(_ site: String, reason: String, _ done: @escaping (LAContext?) -> Void) {
-        if let context = fresh(site) { done(context)
+        if let context = fresh(site) {
+            done(context)
             return
         }
-        guard !asking else { done(nil)
+        guard !asking else {
+            done(nil)
             return
         }
         watch()
         asking = true
-        if Store.testing { asked += 1 }
+        if Store.testing {
+            asked += 1
+        }
         let answered: (LAContext?) -> Void = { context in
             asking = false
-            if let context { proven[site] = (context, Date()) }
+            if let context {
+                proven[site] = (context, Date())
+            }
             done(context)
         }
         // A test run never puts the Mac's question up: it answers as
@@ -698,12 +850,18 @@ enum CardProof {
 
     /// A test run's, to look past the grace without waiting for it.
     static func age(_ seconds: TimeInterval) {
-        guard Store.testing else { return }
-        for site in proven.keys { proven[site]?.at = Date().addingTimeInterval(-seconds) }
+        guard Store.testing else {
+            return
+        }
+        for site in proven.keys {
+            proven[site]?.at = Date().addingTimeInterval(-seconds)
+        }
     }
 
     private static func watch() {
-        guard !watching else { return }
+        guard !watching else {
+            return
+        }
         watching = true
         let spend: (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -735,17 +893,23 @@ final class CardRelay: NSObject, WKScriptMessageHandler {
     weak var tab: Tab?
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], body["kind"] as? String == "focus" else { return }
+        guard let body = message.body as? [String: Any], body["kind"] as? String == "focus" else {
+            return
+        }
         let frame = message.frameInfo
         MainActor.assumeIsolated {
-            guard let tab, !frame.isMainFrame else { return }
+            guard let tab, !frame.isMainFrame else {
+                return
+            }
             tab.cardFrameFocus(frame, body: body)
         }
     }
 
     /// Said to every frame, before its own scripts, with cards on.
     static let cardsOn = "window.__officeCards = true;"
-    static func cards(_ on: Bool) -> String { "window.__officeCards = \(on);" }
+    static func cards(_ on: Bool) -> String {
+        "window.__officeCards = \(on);"
+    }
 
     /// What finds a card's boxes, fills them and reads one typed in: the
     /// same in the form script (the page and its own frames) and in a

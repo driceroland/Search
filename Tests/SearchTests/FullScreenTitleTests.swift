@@ -42,7 +42,8 @@ final class FullScreenTitleTests: XCTestCase {
         // The window server takes the name a moment later, longer on a busy Mac.
         func listed() -> String? {
             (CGWindowListCopyWindowInfo([.optionAll], 0) as? [[String: Any]])?
-                .first { ($0[kCGWindowNumber as String] as? Int) == window.windowNumber
+                .first {
+                    ($0[kCGWindowNumber as String] as? Int) == window.windowNumber
                 }?[kCGWindowName as String] as? String
         }
         // Waited for, not timed: 3 s ran out in a loaded full run.

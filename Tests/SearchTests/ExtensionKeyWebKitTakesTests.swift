@@ -24,7 +24,9 @@ final class ExtensionKeyWebKitTakesTests: XCTestCase {
             XCTAssertNil(KeyCombo(key).webKitKey, key)
             XCTAssertFalse(KeyCombo(key).suitsExtensions, key)
         }
-        for key in ["a", "7", ",", "."] { XCTAssertEqual(KeyCombo(key).webKitKey, key) }
+        for key in ["a", "7", ",", "."] {
+            XCTAssertEqual(KeyCombo(key).webKitKey, key)
+        }
     }
 
     /// A manifest's key as WebKit read it ("Ctrl+Shift+Left", "Home") comes

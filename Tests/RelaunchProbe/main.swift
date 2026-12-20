@@ -41,7 +41,11 @@ final class Probe: NSObject, NSApplicationDelegate {
         var open = Relaunch.open(bundle: bundle.path, environment: ProcessInfo.processInfo.environment)
         open.insert(contentsOf: ["--env", "PROBE_LOG=\(log.path)"], at: 1)
         waiter.arguments = Relaunch.arguments(pid: getpid(), bundleIdentifier: Bundle.main.bundleIdentifier, open: open)
-        do { try waiter.run() } catch { note("waiter failed: \(error)") }
+        do {
+            try waiter.run()
+        } catch {
+            note("waiter failed: \(error)")
+        }
         NSApp.terminate(nil)
     }
 

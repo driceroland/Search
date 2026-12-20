@@ -83,10 +83,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A test run a script drives: the key is never asked of macOS and the
     /// panel never shown — the bench works the model (Bench.swift, "launcher").
-    static var benchDriven: Bool { Store.testing && Shared.prefs.bench }
+    static var benchDriven: Bool {
+        Store.testing && Shared.prefs.bench
+    }
 
     static func owns(_ window: NSWindow?) -> Bool {
-        guard let window, let panel = shared.panel else { return false }
+        guard let window, let panel = shared.panel else {
+            return false
+        }
         return window === panel
     }
 
@@ -105,7 +109,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// A browser window on screen, not in the Dock.
     static var windowShowing: Bool {
         Browsers.all.contains { browser in
-            guard browser.isOpen, !browser.isPopup, let window = browser.window else { return false }
+            guard browser.isOpen, !browser.isPopup, let window = browser.window else {
+                return false
+            }
             return window.isVisible && !window.isMiniaturized
         }
     }
@@ -114,7 +120,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// it puts the field away.
     var wants: Bool {
         let prefs = Shared.prefs
-        guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else { return false }
+        guard prefs.launcher, prefs.launcherKey != nil, !ShortcutStore.shared.recording else {
+            return false
+        }
         return up || !Self.standsAside(
             active: NSApp.isActive,
             windowShowing: Self.windowShowing,
@@ -125,7 +133,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// Once, at launch: the key follows the switch, the key chosen, and
     /// Search coming in front of other apps or going behind them.
     func start() {
-        guard !started else { return }
+        guard !started else {
+            return
+        }
         started = true
         HotKey.pressed = { [weak self] in self?.toggle() }
         let names: [Notification.Name] = [
@@ -166,7 +176,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     private func noticed(_ note: Notification) {
         // Search brought forward some other way — its Dock icon, a link —
         // with the field up over the app it left: the field goes too.
-        if note.name == NSApplication.didBecomeActiveNotification, up { dismiss(away: .searchCame) }
+        if note.name == NSApplication.didBecomeActiveNotification, up {
+            dismiss(away: .searchCame)
+        }
         // After a window closing has closed.
         DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
@@ -175,7 +187,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     func refresh() {
         let prefs = Shared.prefs
         if !prefs.launcher || prefs.launcherKey == nil {
-            if up { dismiss(keeping: false, away: .elsewhere) }
+            if up {
+                dismiss(keeping: false, away: .elsewhere)
+            }
             refusal = nil
         }
         guard wants, !Self.benchDriven, let key = prefs.launcherKey else {
@@ -190,9 +204,13 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// where the key would otherwise wait until Search goes behind.
     private func check() {
         let prefs = Shared.prefs
-        guard prefs.launcher, let key = prefs.launcherKey, !Self.benchDriven else { return refresh() }
+        guard prefs.launcher, let key = prefs.launcherKey, !Self.benchDriven else {
+            return refresh()
+        }
         say(HotKey.set(code: key.code, modifiers: HotKey.modifiers(of: key.combo)), for: key)
-        if !wants { HotKey.clear() }
+        if !wants {
+            HotKey.clear()
+        }
     }
 
     /// Asked again each time, as one of macOS's keys can be switched on
@@ -207,7 +225,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     // MARK: - up and away
 
-    func toggle() { up ? dismiss() : show() }
+    func toggle() {
+        up ? dismiss() : show()
+    }
 
     /// How the field went away.
     enum Away {
@@ -226,12 +246,16 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// wasn't Search. A click in another app goes to that app, and Search
     /// left in front stays (idea 1449).
     nonisolated static func handsBack(_ away: Away, previous: pid_t?, own: pid_t) -> Bool {
-        guard away == .put, let previous else { return false }
+        guard away == .put, let previous else {
+            return false
+        }
         return previous != own
     }
 
     func show() {
-        guard Shared.prefs.launcher, !up else { return }
+        guard Shared.prefs.launcher, !up else {
+            return
+        }
         target = Browsers.front.flatMap { $0.isPopup ? nil : $0 } ?? Browsers.primary ?? SceneSlot.shared.browser
         up = true
         typed = draft
@@ -239,14 +263,18 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         guess()
         focusRequest += 1
         watchKeys()
-        guard !Self.benchDriven else { return }
+        guard !Self.benchDriven else {
+            return
+        }
         present()
     }
 
     /// Put away. What was typed waits for the next time, unless it went
     /// somewhere.
     func dismiss(keeping: Bool = true, away: Away = .put) {
-        guard up else { return }
+        guard up else {
+            return
+        }
         let before = previous
         previous = nil
         draft = keeping ? typed : ""
@@ -259,15 +287,21 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
             Self.handBack(to: before)
         }
         panel?.orderOut(nil)
-        if let clicks { NSEvent.removeMonitor(clicks) }
+        if let clicks {
+            NSEvent.removeMonitor(clicks)
+        }
         clicks = nil
-        if let keys { NSEvent.removeMonitor(keys) }
+        if let keys {
+            NSEvent.removeMonitor(keys)
+        }
         keys = nil
         DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if up { dismiss(away: .elsewhere) }
+        if up {
+            dismiss(away: .elsewhere)
+        }
     }
 
     /// The panel takes the keys without making Search the active app, but
@@ -276,15 +310,18 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// the front as macOS 14 wants, and asked once more a moment later if
     /// Search is still the one in front.
     private static func handBack(to app: NSRunningApplication) {
-        guard !app.isTerminated else { return }
+        guard !app.isTerminated else {
+            return
+        }
         NSApp.yieldActivation(to: app)
         app.activate(from: .current, options: [])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard
-                !app.isTerminated,
-                !shared.up,
-                NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
-            else { return }
+            guard !app.isTerminated,
+                  !shared.up,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid()
+            else {
+                return
+            }
             app.activate()
         }
     }
@@ -319,9 +356,13 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// another app. Escape and ⌘W put it away; the keys every text field
     /// has are done here; anything else with ⌘ or ⌃ is nobody's.
     private func watchKeys() {
-        guard keys == nil else { return }
+        guard keys == nil else {
+            return
+        }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.up, Launcher.owns(event.window) else { return event }
+            guard let self, self.up, Launcher.owns(event.window) else {
+                return event
+            }
             return self.take(event) ? nil : event
         }
     }
@@ -338,7 +379,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         if event.keyCode == 36 || event.keyCode == 76, flags == .shift {
             return submitToShiftEngine()
         }
-        guard flags.contains(.command) || flags.contains(.control) else { return false }
+        guard flags.contains(.command) || flags.contains(.control) else {
+            return false
+        }
         let key = event.shortcutCharacters
         if flags == .command, key == "w" {
             dismiss()
@@ -346,13 +389,20 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         }
         let edit: Selector?
         switch (key, flags) {
-        case ("a", .command): edit = #selector(NSResponder.selectAll(_:))
-        case ("c", .command): edit = #selector(NSText.copy(_:))
-        case ("v", .command): edit = #selector(NSText.paste(_:))
-        case ("x", .command): edit = #selector(NSText.cut(_:))
-        case ("z", .command): edit = Selector(("undo:"))
-        case ("z", [.command, .shift]): edit = Selector(("redo:"))
-        default: edit = nil
+        case ("a", .command):
+            edit = #selector(NSResponder.selectAll(_:))
+        case ("c", .command):
+            edit = #selector(NSText.copy(_:))
+        case ("v", .command):
+            edit = #selector(NSText.paste(_:))
+        case ("x", .command):
+            edit = #selector(NSText.cut(_:))
+        case ("z", .command):
+            edit = Selector(("undo:"))
+        case ("z", [.command, .shift]):
+            edit = Selector(("redo:"))
+        default:
+            edit = nil
         }
         if let edit {
             NSApp.sendAction(edit, to: nil, from: nil)
@@ -360,8 +410,12 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         }
         // ⌘ or ⌥ with an arrow or ⌫ moves or deletes in the words, and ⌃
         // with a letter is the text system's own (⌃A, ⌃E, ⌃K).
-        if [123, 124, 125, 126, 51, 117].contains(event.keyCode) { return false }
-        if flags == .control, key.count == 1, key.first?.isLetter == true { return false }
+        if [123, 124, 125, 126, 51, 117].contains(event.keyCode) {
+            return false
+        }
+        if flags == .control, key.count == 1, key.first?.isLetter == true {
+            return false
+        }
         return true
     }
 
@@ -374,17 +428,24 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Typed plus whatever the field is finishing for you.
     var completed: String {
-        if !pickedByTyping, let picked, offers.indices.contains(picked) { return offers[picked].key }
+        if !pickedByTyping, let picked, offers.indices.contains(picked) {
+            return offers[picked].key
+        }
         return typed + (ending ?? "")
     }
 
-    func stopCompleting() { ending = nil }
+    func stopCompleting() {
+        ending = nil
+    }
 
     /// The arrow keys walk the list, and walking off either end lets go.
     func walk(_ step: Int) {
-        guard !offers.isEmpty else { return }
+        guard !offers.isEmpty else {
+            return
+        }
         switch picked {
-        case nil: picked = step > 0 ? 0 : offers.count - 1
+        case nil:
+            picked = step > 0 ? 0 : offers.count - 1
         case let here?:
             let next = here + step
             picked = (next < 0 || next >= offers.count) ? nil : next
@@ -424,13 +485,16 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         var found: [Suggestion] = []
         for browser in windows(for: target) {
             for offer in browser.openPages(matching: typed, front: true) {
-                guard
-                    let id = offer.tab,
-                    let tab = browser.tabs.first(where: { $0.id == id }),
-                    !tab.shy,
-                    !tab.bench else { continue }
+                guard let id = offer.tab,
+                      let tab = browser.tabs.first(where: { $0.id == id }),
+                      !tab.shy,
+                      !tab.bench else {
+                    continue
+                }
                 found.append(offer)
-                if found.count == 3 { return found }
+                if found.count == 3 {
+                    return found
+                }
             }
         }
         return found
@@ -441,10 +505,12 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// than opening the page a second time.
     private func openTab(for url: URL, in target: Browser) -> (owner: Browser, id: Tab.ID)? {
         for browser in windows(for: target) {
-            if let tab = browser.tabs.first(where: { !$0.shy && !$0.bench && !browser.hides($0) && Browser.samePage(
-                url,
-                $0.address
-            ) }) {
+            if let tab = browser.tabs.first(where: {
+                !$0.shy && !$0.bench && !browser.hides($0) && Browser.samePage(
+                    url,
+                    $0.address
+                )
+            }) {
                 return (browser, tab.id)
             }
         }
@@ -462,7 +528,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A row clicked, as Return on it.
     func take(_ offer: Suggestion) {
-        guard let index = offers.firstIndex(of: offer) else { return }
+        guard let index = offers.firstIndex(of: offer) else {
+            return
+        }
         picked = index
         submit()
     }
@@ -472,14 +540,14 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     /// if none is open — and Search in front of the app the field was
     /// raised over. The same order as Browser.submit.
     func submit(address: URL? = nil) {
-        guard up, let target = target ?? Browsers.front else { return }
+        guard up, let target = target ?? Browsers.front else {
+            return
+        }
         let chosen = address == nil ? picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil } : nil
 
-        if
-            let chosen,
-            let id = chosen.tab,
-            let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } })
-        {
+        if let chosen,
+           let id = chosen.tab,
+           let owner = Browsers.all.first(where: { browser in browser.tabs.contains { $0.id == id } }) {
             dismiss(keeping: false, away: .opened)
             go(to: id, in: owner)
             comeForward()
@@ -538,7 +606,9 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
     @discardableResult
     func submitToShiftEngine() -> Bool {
         let prefs = Shared.prefs
-        guard up, let engine = prefs.shiftEngine else { return false }
+        guard up, let engine = prefs.shiftEngine else {
+            return false
+        }
         guard let url = Engine.url(for: typed, template: engine.template(custom: prefs.shiftCustom)) else {
             refusals += 1
             return true
@@ -554,14 +624,18 @@ final class Launcher: NSObject, ObservableObject, NSWindowDelegate {
         Self.bringUp(owner)
     }
 
-    private func comeForward() { Links.comeForward(lookedAt: true) }
+    private func comeForward() {
+        Links.comeForward(lookedAt: true)
+    }
 
     /// The window what was asked for went to, on screen: out of the Dock
     /// first, since bringing a window to the front doesn't take it out
     /// (#95). With its only window there, Settings, Search's own pages and
     /// the commands opened in it and left nothing to see.
     static func bringUp(_ browser: Browser) {
-        if let window = browser.window, window.isMiniaturized { window.deminiaturize(nil) }
+        if let window = browser.window, window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
         Browsers.show(browser)
     }
 }
@@ -596,8 +670,12 @@ final class LauncherPanel: NSPanel {
         contentView = content
     }
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        true
+    }
+    override var canBecomeMain: Bool {
+        false
+    }
 
     /// On the screen with the pointer, a little above the middle, as
     /// Spotlight's: keys to it, while the app in front stays in front.
@@ -639,7 +717,9 @@ private struct LauncherView: View {
     var body: some View {
         VStack(spacing: 8) {
             field
-            if !launcher.offers.isEmpty { list }
+            if !launcher.offers.isEmpty {
+                list
+            }
         }
         .frame(width: Metrics.fieldWidth)
         .padding(LauncherPanel.margin)
@@ -701,7 +781,9 @@ private struct LauncherField: NSViewRepresentable {
 
     private static let font = NSFont.systemFont(ofSize: 15.5)
 
-    func makeCoordinator() -> Coordinator { Coordinator(launcher: launcher) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(launcher: launcher)
+    }
 
     func makeNSView(context: Context) -> NSTextField {
         let field = WebsiteAddressField()
@@ -761,13 +843,19 @@ private struct LauncherField: NSViewRepresentable {
         /// typing over them costs nothing. A field not in its panel yet is
         /// asked again a turn later.
         func focus(_ field: NSTextField, tries: Int = 0) {
-            guard launcher.up else { return }
+            guard launcher.up else {
+                return
+            }
             guard let window = field.window else {
-                if tries < 10 { DispatchQueue.main.async { self.focus(field, tries: tries + 1) } }
+                if tries < 10 {
+                    DispatchQueue.main.async { self.focus(field, tries: tries + 1) }
+                }
                 return
             }
             window.makeFirstResponder(field)
-            guard let editor = field.currentEditor() as? NSTextView else { return }
+            guard let editor = field.currentEditor() as? NSTextView else {
+                return
+            }
             editor.selectedTextAttributes = [
                 .backgroundColor: NSColor(Palette.ink.opacity(0.12)),
                 .foregroundColor: Palette.NS.ink,
@@ -776,11 +864,15 @@ private struct LauncherField: NSViewRepresentable {
         }
 
         func controlTextDidChange(_ note: Notification) {
-            guard let field = note.object as? NSTextField else { return }
+            guard let field = note.object as? NSTextField else {
+                return
+            }
             let text = field.stringValue
             launcher.type(text)
             guard !deleting, let ending = launcher.ending else {
-                if deleting { launcher.stopCompleting() }
+                if deleting {
+                    launcher.stopCompleting()
+                }
                 deleting = false
                 synced = launcher.completed
                 return
@@ -793,9 +885,13 @@ private struct LauncherField: NSViewRepresentable {
 
         /// The part after the caret, selected, so the next key replaces it.
         func select(from start: Int, in field: NSTextField) {
-            guard let editor = field.currentEditor() as? NSTextView else { return }
+            guard let editor = field.currentEditor() as? NSTextView else {
+                return
+            }
             let length = field.stringValue.count
-            guard start <= length else { return }
+            guard start <= length else {
+                return
+            }
             editor.selectedRange = NSRange(location: start, length: length - start)
             editor.scrollRangeToVisible(NSRange(location: 0, length: 0))
         }
@@ -823,11 +919,12 @@ private struct LauncherField: NSViewRepresentable {
                 // letter was taken with ⌫ (idea 1334).
                 deleting = true
                 let selected = textView.selectedRange()
-                guard
-                    launcher.ending != nil,
-                    selected.length > 0,
-                    NSMaxRange(selected) == (textView.string as NSString).length
-                else { return false }
+                guard launcher.ending != nil,
+                      selected.length > 0,
+                      NSMaxRange(selected) == (textView.string as NSString).length
+                else {
+                    return false
+                }
                 textView.delete(nil)
                 deleting = true
                 if command == #selector(NSResponder.deleteWordBackward(_:)) {
@@ -897,13 +994,19 @@ struct LauncherKeyBox: View {
     }
 
     private var label: String {
-        if let note { return note }
-        if listening { return "Type a shortcut" }
+        if let note {
+            return note
+        }
+        if listening {
+            return "Type a shortcut"
+        }
         return prefs.launcherKey?.combo.display ?? "None"
     }
 
     private func listen() {
-        guard !listening else { return stop() }
+        guard !listening else {
+            return stop()
+        }
         listening = true
         note = nil
         // Search's own keys stand aside while one is typed here, and so
@@ -917,14 +1020,22 @@ struct LauncherKeyBox: View {
 
     private func take(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        if event.keyCode == 53, flags.isEmpty { return stop() }
+        if event.keyCode == 53, flags.isEmpty {
+            return stop()
+        }
         if [51, 117].contains(event.keyCode), flags.isEmpty {
             prefs.launcherKey = nil
             return stop()
         }
-        guard let combo = KeyCombo(event: event) else { return }
-        guard combo.isUsable else { return say("Add ⌘, ⌥ or ⌃") }
-        guard LauncherKey.allows(combo) else { return say("Can’t be used") }
+        guard let combo = KeyCombo(event: event) else {
+            return
+        }
+        guard combo.isUsable else {
+            return say("Add ⌘, ⌥ or ⌃")
+        }
+        guard LauncherKey.allows(combo) else {
+            return say("Can’t be used")
+        }
         guard !HotKey.usedByMacOS(code: event.keyCode, modifiers: HotKey.modifiers(of: combo)) else {
             return say("Used by macOS")
         }
@@ -935,11 +1046,17 @@ struct LauncherKeyBox: View {
     /// Why that key won't do, for a moment, still listening.
     private func say(_ text: String) {
         note = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if note == text { note = nil } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if note == text {
+                note = nil
+            }
+        }
     }
 
     private func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
         listening = false
         note = nil

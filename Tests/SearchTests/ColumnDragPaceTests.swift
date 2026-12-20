@@ -25,12 +25,15 @@ final class ColumnDragPaceTests: XCTestCase {
 
     override func tearDown() async throws {
         bag.removeAll()
-        if let window { window.contentView = nil
+        if let window {
+            window.contentView = nil
             window.close()
         }
         browser?.closeAll()
         restore?()
-        if let activation { NSApp.setActivationPolicy(activation) }
+        if let activation {
+            NSApp.setActivationPolicy(activation)
+        }
         window = nil
         browser = nil
         try await Task.sleep(for: .milliseconds(300))
@@ -130,7 +133,9 @@ final class ColumnDragPaceTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         self.browser = browser
         for n in 0..<25 {
-            if browser.tabs.last?.isBlank == false || browser.tabs.isEmpty { browser.newTab() }
+            if browser.tabs.last?.isBlank == false || browser.tabs.isEmpty {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(n)")!, title: "tab\(n)")
         }
         browser.select(browser.tabs[0])

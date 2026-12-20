@@ -11,7 +11,8 @@ import XCTest
 /// the screen.
 @MainActor
 final class BrowserViewConstraintsTests: XCTestCase {
-    override class func setUp() { TestWorld.enter()
+    override class func setUp() {
+        TestWorld.enter()
         super.setUp()
     }
 

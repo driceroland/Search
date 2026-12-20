@@ -65,7 +65,8 @@ final class ActiveMarkDarkTests: XCTestCase {
         }
         browser.select(tabs[4])
         for dark in [false, true] {
-            let host = NSHostingView(rootView: ZStack { Palette.ground
+            let host = NSHostingView(rootView: ZStack {
+                Palette.ground
                 TabBar(browser: browser)
             })
             let window = NSWindow(
@@ -77,7 +78,8 @@ final class ActiveMarkDarkTests: XCTestCase {
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.contentView = host
-            defer { window.contentView = nil
+            defer {
+                window.contentView = nil
                 window.close()
             }
             try await Task.sleep(for: .milliseconds(450))

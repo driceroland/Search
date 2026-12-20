@@ -10,7 +10,9 @@ final class PuzzleListTests: XCTestCase {
     private final class Window {}
     private let window = Window()
     private let other = Window()
-    private var key: ObjectIdentifier { ObjectIdentifier(window) }
+    private var key: ObjectIdentifier {
+        ObjectIdentifier(window)
+    }
 
     func testOnlyTheCopyInSightShowsTheList() {
         XCTAssertTrue(PuzzleList.open(owner: key, key: key, live: true))

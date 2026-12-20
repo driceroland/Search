@@ -32,7 +32,8 @@ final class OtherBrowsersTests: XCTestCase {
     func testPrivateOrNonWebAddressesNeverLookUpApps() {
         let tab = Tab()
         let url = URL(string: "https://example.com/")
-        func unexpected() -> [OtherBrowsers.App] { XCTFail("No browser lookup expected")
+        func unexpected() -> [OtherBrowsers.App] {
+            XCTFail("No browser lookup expected")
             return []
         }
         XCTAssertNil(OtherBrowsers(url, from: tab, enabled: false, installed: unexpected))

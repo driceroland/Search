@@ -17,10 +17,14 @@ enum DeveloperNetworkToolbar {
                 ceil((string as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)]).width)
             }
             switch self {
-            case .keepLog: return text("Keep log", size: NSFont.smallSystemFontSize) + 24 + spacing
-            case .disableCache: return text("Disable cache", size: NSFont.smallSystemFontSize) + 24 + spacing
-            case .conditions: return text(conditionLabel, size: NSFont.systemFontSize) + 28 + spacing
-            case .files: return DeveloperToolsStyle.controlHeight * 3 + spacing * 4 + 5
+            case .keepLog:
+                return text("Keep log", size: NSFont.smallSystemFontSize) + 24 + spacing
+            case .disableCache:
+                return text("Disable cache", size: NSFont.smallSystemFontSize) + 24 + spacing
+            case .conditions:
+                return text(conditionLabel, size: NSFont.systemFontSize) + 28 + spacing
+            case .files:
+                return DeveloperToolsStyle.controlHeight * 3 + spacing * 4 + 5
             }
         }
     }
@@ -32,12 +36,16 @@ enum DeveloperNetworkToolbar {
         let fixed = DeveloperToolsStyle.gutter * 2 + DeveloperToolsStyle.controlHeight * 5 + spacing * 5 + 5
         let overflow = DeveloperToolsStyle.controlHeight + spacing
         let all = Item.allCases
-        if all.reduce(fixed, { $0 + $1.width(conditionLabel: conditionLabel) }) <= width { return all }
+        if all.reduce(fixed, { $0 + $1.width(conditionLabel: conditionLabel) }) <= width {
+            return all
+        }
         var shown: [Item] = []
         var used = fixed + overflow
         for item in all {
             let next = item.width(conditionLabel: conditionLabel)
-            guard used + next <= width else { break }
+            guard used + next <= width else {
+                break
+            }
             shown.append(item)
             used += next
         }
@@ -50,5 +58,7 @@ enum DeveloperNetworkToolbar {
     /// Wide enough for the filter box and the type chips on one line, as
     /// Chrome lays them out; narrower, the chips get a line of their own
     /// that scrolls sideways rather than wrapping.
-    static func chipsShareFilterRow(width: CGFloat) -> Bool { width >= 1_000 }
+    static func chipsShareFilterRow(width: CGFloat) -> Bool {
+        width >= 1_000
+    }
 }

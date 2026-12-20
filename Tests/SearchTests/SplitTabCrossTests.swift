@@ -20,7 +20,9 @@ final class SplitTabCrossTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         browsers.removeAll()
         try await super.tearDown()
     }
@@ -53,7 +55,9 @@ final class SplitTabCrossTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         browsers.append(browser)
         for word in ["a-rather-long-left-title", "a-rather-long-right-title"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://example.com/\(word)")!, title: word)
         }
         return (browser, Array(browser.tabs.suffix(2)))

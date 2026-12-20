@@ -22,7 +22,9 @@ enum AISignIn {
 
     /// openrouter.ai itself, where you sign in — in a test run, the stand-in.
     static var site: URL {
-        if Store.testing, let mock = AIProvider.mock { return mock.appendingPathComponent("openRouter-site/") }
+        if Store.testing, let mock = AIProvider.mock {
+            return mock.appendingPathComponent("openRouter-site/")
+        }
         return URL(string: "https://openrouter.ai/")!
     }
 
@@ -39,11 +41,15 @@ enum AISignIn {
     static var ended: ((Bool, String?) -> Void)?
 
     /// Whether one is under way, for Settings.
-    static var waiting: Bool { flow.map { Date().timeIntervalSince($0.started) < 600 } ?? false }
+    static var waiting: Bool {
+        flow.map { Date().timeIntervalSince($0.started) < 600 } ?? false
+    }
 
     static func start(in browser: Browser) {
         var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return }
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+            return
+        }
         let verifier = Passkeys.text(Data(bytes))
         let challenge = Passkeys.text(Data(SHA256.hash(data: Data(verifier.utf8))))
         var parts = URLComponents(url: site.appendingPathComponent("auth"), resolvingAgainstBaseURL: false)
@@ -53,7 +59,9 @@ enum AISignIn {
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "key_label", value: "Search"),
         ]
-        guard let url = parts?.url else { return }
+        guard let url = parts?.url else {
+            return
+        }
         let tab = browser.open(url, foreground: true)
         flow = Flow(tab: tab.id, verifier: verifier, started: Date())
     }
@@ -61,27 +69,30 @@ enum AISignIn {
     /// The callback, about to load in `tab`: taken — true — when it is the
     /// flow's. The tab is closed once the key is kept.
     static func intercept(_ url: URL, mainFrame: Bool, in tab: Tab?, browser: Browser) -> Bool {
-        guard
-            AI.shipped || Store.testing,
-            url.scheme?.lowercased() == "https",
-            url.host()?.lowercased() == callback.host(),
-            url.path == callback.path,
-            mainFrame,
-            let flow,
-            let tab,
-            tab.id == flow.tab
-        else { return false }
+        guard AI.shipped || Store.testing,
+              url.scheme?.lowercased() == "https",
+              url.host()?.lowercased() == callback.host(),
+              url.path == callback.path,
+              mainFrame,
+              let flow,
+              let tab,
+              tab.id == flow.tab
+        else {
+            return false
+        }
         self.flow = nil
         let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?
             .value ?? ""
         // Sent here by openrouter.ai, and not by a page the tab wandered to.
         let from = (tab.built?.url ?? tab.pageAddress)?.host()?.lowercased()
-        guard Date().timeIntervalSince(flow.started) < 600 else { return finish(
-            false,
-            "The sign-in took too long — try again.",
-            tab,
-            browser
-        ) }
+        guard Date().timeIntervalSince(flow.started) < 600 else {
+            return finish(
+                false,
+                "The sign-in took too long — try again.",
+                tab,
+                browser
+            )
+        }
         guard from == site.host()?.lowercased(), !code.isEmpty, code.count < 1024 else {
             return finish(false, "The sign-in didn't come back from OpenRouter.", tab, browser)
         }
@@ -89,14 +100,17 @@ enum AISignIn {
             do {
                 let key = try await AIClient.shared.exchange(code: code, verifier: flow.verifier)
                 switch AIKeys.save(key, for: .openRouter) {
-                case .kept: _ = finish(true, nil, tab, browser)
-                case .unavailable: _ = finish(
+                case .kept:
+                    _ = finish(true, nil, tab, browser)
+                case .unavailable:
+                    _ = finish(
                         false,
                         "This copy of Search can't keep keys (it isn't the signed release).",
                         tab,
                         browser
                     )
-                case .failed: _ = finish(false, "The keychain refused the key.", tab, browser)
+                case .failed:
+                    _ = finish(false, "The keychain refused the key.", tab, browser)
                 }
             } catch {
                 _ = finish(false, error.localizedDescription, tab, browser)
@@ -107,7 +121,9 @@ enum AISignIn {
 
     @discardableResult
     private static func finish(_ kept: Bool, _ why: String?, _ tab: Tab, _ browser: Browser) -> Bool {
-        if kept { browser.close(tab) }
+        if kept {
+            browser.close(tab)
+        }
         browser.announce(kept ? "Signed in with OpenRouter" : (why ?? "The sign-in didn't work"))
         ended?(kept, why)
         return true

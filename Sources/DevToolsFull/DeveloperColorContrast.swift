@@ -37,7 +37,9 @@ enum DeveloperContrastFix {
         }
         let textLuminance = luminance(text)
         let groundLuminance = luminance(ground)
-        guard abs(textLuminance - groundLuminance) >= 0.0005 else { return 0 }
+        guard abs(textLuminance - groundLuminance) >= 0.0005 else {
+            return 0
+        }
         let contrast: Double
         if groundLuminance > textLuminance {
             let raw = (pow(groundLuminance, 0.56) - pow(textLuminance, 0.57)) * 1.14
@@ -50,10 +52,14 @@ enum DeveloperContrastFix {
     }
 
     /// The preview's Lc targets for body text and large text.
-    static func apcaThreshold(large: Bool) -> Double { large ? 60 : 75 }
+    static func apcaThreshold(large: Bool) -> Double {
+        large ? 60 : 75
+    }
 
     /// "Lc 63.1".
-    static func apcaLabel(_ lc: Double) -> String { "Lc " + String(format: "%.1f", lc) }
+    static func apcaLabel(_ lc: Double) -> String {
+        "Lc " + String(format: "%.1f", lc)
+    }
 
     static func lines(
         foreground: DeveloperCSSColor,
@@ -106,9 +112,10 @@ enum DeveloperContrastFix {
         ratio: Double,
         measure: (DeveloperCSSColor, DeveloperCSSColor) -> Double = DeveloperCSSColor.contrast
     )
-        -> DeveloperCSSColor?
-    {
-        if measure(foreground, background) >= ratio { return foreground }
+        -> DeveloperCSSColor? {
+        if measure(foreground, background) >= ratio {
+            return foreground
+        }
         let (hue, saturation, lightness) = hsl(foreground)
         let back = background.isOpaque ? background : background.over(.white)
         func color(_ l: Double) -> DeveloperCSSColor {
@@ -126,24 +133,34 @@ enum DeveloperContrastFix {
         }
         func search(lighter: Bool) -> Double? {
             let end = lighter ? 1.0 : 0.0
-            guard passes(end, lighter: lighter) else { return nil }
+            guard passes(end, lighter: lighter) else {
+                return nil
+            }
             var near = lightness, far = end
             for _ in 0..<40 {
                 let middle = (near + far) / 2
-                if passes(middle, lighter: lighter) { far = middle } else { near = middle }
+                if passes(middle, lighter: lighter) {
+                    far = middle
+                } else {
+                    near = middle
+                }
             }
             return far
         }
         let found = [search(lighter: true), search(lighter: false)].compactMap { $0 }
             .min { abs($0 - lightness) < abs($1 - lightness) }
-        guard let found else { return nil }
+        guard let found else {
+            return nil
+        }
         // Rounded to whole channels, as the colour is written; a channel
         // lost in rounding is made up one step further on.
         let lighter = found > lightness
         var l = found
         for _ in 0..<64 {
             let candidate = rounded(color(l))
-            if measure(candidate, background) >= ratio { return candidate }
+            if measure(candidate, background) >= ratio {
+                return candidate
+            }
             l = lighter ? min(1, l + 1.0 / 512) : max(0, l - 1.0 / 512)
         }
         return nil
@@ -163,12 +180,19 @@ enum DeveloperContrastFix {
         let r = color.red / 255, g = color.green / 255, b = color.blue / 255
         let high = max(r, g, b), low = min(r, g, b)
         let l = (high + low) / 2
-        guard high > low else { return (0, 0, l) }
+        guard high > low else {
+            return (0, 0, l)
+        }
         let d = high - low
         let s = l > 0.5 ? d / (2 - high - low) : d / (high + low)
         var h: Double
-        if high == r { h = (g - b) / d + (g < b ? 6 : 0) } else if high == g { h = (b - r) / d + 2 }
-        else { h = (r - g) / d + 4 }
+        if high == r {
+            h = (g - b) / d + (g < b ? 6 : 0)
+        } else if high == g {
+            h = (b - r) / d + 2
+        } else {
+            h = (r - g) / d + 4
+        }
         h *= 60
         return (h, s, l)
     }
@@ -179,12 +203,19 @@ enum DeveloperContrastFix {
         let h = ((hue.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360) / 60
         let x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1))
         var r = 0.0, g = 0.0, b = 0.0
-        if h < 1 { (r, g, b) = (c, x, 0) }
-        else if h < 2 { (r, g, b) = (x, c, 0) }
-        else if h < 3 { (r, g, b) = (0, c, x) }
-        else if h < 4 { (r, g, b) = (0, x, c) }
-        else if h < 5 { (r, g, b) = (x, 0, c) }
-        else { (r, g, b) = (c, 0, x) }
+        if h < 1 {
+            (r, g, b) = (c, x, 0)
+        } else if h < 2 {
+            (r, g, b) = (x, c, 0)
+        } else if h < 3 {
+            (r, g, b) = (0, c, x)
+        } else if h < 4 {
+            (r, g, b) = (0, x, c)
+        } else if h < 5 {
+            (r, g, b) = (x, 0, c)
+        } else {
+            (r, g, b) = (c, 0, x)
+        }
         let m = l - c / 2
         return DeveloperCSSColor(red: (r + m) * 255, green: (g + m) * 255, blue: (b + m) * 255, alpha: alpha)
     }

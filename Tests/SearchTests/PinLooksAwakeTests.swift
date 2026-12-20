@@ -22,7 +22,9 @@ final class PinLooksAwakeTests: XCTestCase {
         _ = NSApplication.shared
         let tab = Tab()
         tab.restore(url: site, title: "Pinned")
-        if pinned { tab.pin = "P" }
+        if pinned {
+            tab.pin = "P"
+        }
         return tab
     }
 

@@ -34,7 +34,9 @@ final class GroupPeekTests: XCTestCase {
         browser.prefs.sidebar = true
         browser.prefs.usesTabGroups = true
         for word in ["one", "two", "three"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "https://\(word).example/")!, title: word)
         }
         return browser

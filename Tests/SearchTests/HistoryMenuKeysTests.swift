@@ -74,9 +74,13 @@ final class HistoryMenuKeysTests: XCTestCase {
             Rewind.show(tab, back: back, in: window) { menu, view, point in
                 shown = (menu.items.map(\.title), view, point)
             }
-            for _ in 0..<40 where shown == nil { try await Task.sleep(for: .milliseconds(25)) }
+            for _ in 0..<40 where shown == nil {
+                try await Task.sleep(for: .milliseconds(25))
+            }
         }
-        func spot() -> NSPoint? { shown.map { $0.view.convert($0.point, to: nil) } }
+        func spot() -> NSPoint? {
+            shown.map { $0.view.convert($0.point, to: nil) }
+        }
         try await show(back: true)
         XCTAssertEqual(shown?.titles, ["A"])
         XCTAssertTrue(shown?.view === content)
@@ -155,7 +159,9 @@ final class HistoryMenuKeysTests: XCTestCase {
         line: UInt = #line
     ) async throws {
         for _ in 0..<200 {
-            if tab.committed == url, !tab.web.isLoading { return }
+            if tab.committed == url, !tab.web.isLoading {
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertEqual(tab.committed, url, file: file, line: line)

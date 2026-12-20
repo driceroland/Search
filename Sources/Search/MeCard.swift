@@ -42,35 +42,48 @@ final class MeCard {
         watch = NotificationCenter.default
             .addObserver(forName: .CNContactStoreDidChange, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.read else { return }
-                    Task { await self.reload() }
+                    guard let self, self.read else {
+                        return
+                    }
+                    Task {
+                        await self.reload()
+                    }
                 }
             }
     }
 
-    static var allowed: Bool { CNContactStore.authorizationStatus(for: .contacts) == .authorized }
+    static var allowed: Bool {
+        CNContactStore.authorizationStatus(for: .contacts) == .authorized
+    }
 
     /// The colour the boxes it fills flash: the Mac's accent colour (System
     /// Settings › Appearance), as CSS, faint enough to read the text through.
     static var tint: String {
         let color = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
-        func byte(_ part: CGFloat) -> Int { Int((part * 255).rounded()) }
+        func byte(_ part: CGFloat) -> Int {
+            Int((part * 255).rounded())
+        }
         return "rgba(\(byte(color.redComponent)), \(byte(color.greenComponent)), \(byte(color.blueComponent)), 0.32)"
     }
 
     /// macOS's question, the first time; the answer it gave, after.
     func ask() async -> Bool {
-        if Self.allowed { return true }
+        if Self.allowed {
+            return true
+        }
         return (try? await store.requestAccess(for: .contacts)) ?? false
     }
 
     /// Reads your card again; whether there is one to fill in from.
     @discardableResult
     func reload() async -> Bool {
-        if let reading { return await reading.value }
+        if let reading {
+            return await reading.value
+        }
         let task = Task<Bool, Never> {
             defer { reading = nil }
-            guard Self.allowed else { card = nil
+            guard Self.allowed else {
+                card = nil
                 read = true
                 return false
             }
@@ -100,8 +113,14 @@ final class MeCard {
     /// The rows under a box of `kind`, from the card as last read. Not read
     /// yet: nothing this once, and it is read for the next box.
     func offers(for kind: String) -> [Offer] {
-        guard Self.allowed else { return [] }
-        if !read { Task { await reload() } }
+        guard Self.allowed else {
+            return []
+        }
+        if !read {
+            Task {
+                await reload()
+            }
+        }
         return card.map { Self.offers(from: $0, for: kind) } ?? []
     }
 
@@ -144,12 +163,16 @@ final class MeCard {
         // it so (tel-national): "+1 555 0100" is "555 0100". A number
         // written with no space after the code is left whole.
         func national(_ phone: String?) -> String {
-            guard let phone else { return "" }
+            guard let phone else {
+                return ""
+            }
             return phone.replacingOccurrences(of: #"^\s*\+\d{1,3}[\s.\-]+"#, with: "", options: .regularExpression)
         }
         // "home" as Contacts hands it over; "Home" as it shows it.
         func label(_ raw: String?) -> String? {
-            guard let raw, !raw.isEmpty else { return nil }
+            guard let raw, !raw.isEmpty else {
+                return nil
+            }
             let word = CNLabeledValue<NSString>.localizedString(forLabel: raw)
             return word.prefix(1).uppercased() + word.dropFirst()
         }
@@ -161,7 +184,9 @@ final class MeCard {
             // What the box itself takes; a country's box shows its name.
             let shown = kind == "country" ? all["country-name"] : kind == "street-address"
                 ? all["street-address"]?.replacingOccurrences(of: "\n", with: ", ") : all[kind]
-            guard let title = shown, !title.isEmpty else { return nil }
+            guard let title = shown, !title.isEmpty else {
+                return nil
+            }
             let rest = detail.compactMap { $0 }.filter { !$0.isEmpty && $0 != title }
             return Offer(
                 id: id,

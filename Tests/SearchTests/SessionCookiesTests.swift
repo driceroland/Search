@@ -22,10 +22,18 @@ final class SessionCookiesTests: XCTestCase {
         sameSite: String? = nil
     ) -> HTTPCookie {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "v-\(name)", .domain: domain, .path: path]
-        if let expires { properties[.expires] = expires }
-        if secure { properties[.secure] = "TRUE" }
-        if httpOnly { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
-        if let sameSite { properties[.sameSitePolicy] = sameSite }
+        if let expires {
+            properties[.expires] = expires
+        }
+        if secure {
+            properties[.secure] = "TRUE"
+        }
+        if httpOnly {
+            properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE"
+        }
+        if let sameSite {
+            properties[.sameSitePolicy] = sameSite
+        }
         return HTTPCookie(properties: properties)!
     }
 

@@ -13,7 +13,8 @@ final class FullScreenTransitionTests: XCTestCase {
 
     private final class Fake: NSObject, NSWindowDelegate {
         var askedToClose = 0
-        func windowShouldClose(_ sender: NSWindow) -> Bool { askedToClose += 1
+        func windowShouldClose(_ sender: NSWindow) -> Bool {
+            askedToClose += 1
             return false
         }
     }

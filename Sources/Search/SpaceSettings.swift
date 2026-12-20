@@ -129,10 +129,11 @@ private struct SpaceOrderDrop: DropDelegate {
     @Binding var dragging: UUID?
 
     func dropEntered(info: DropInfo) {
-        guard
-            let dragging,
-            dragging != target,
-            let to = browser.spaces.firstIndex(where: { $0.id == target }) else { return }
+        guard let dragging,
+              dragging != target,
+              let to = browser.spaces.firstIndex(where: { $0.id == target }) else {
+            return
+        }
         withAnimation(Motion.settle) {
             browser.moveSpace(dragging, to: to)
         }

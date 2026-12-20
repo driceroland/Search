@@ -87,8 +87,12 @@ enum SelectedAddress {
     /// network: never mailto:, javascript: or a file.
     static func url(in selection: String) -> URL? {
         let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 2048 else { return nil }
-        if let whole = whole(text) { return whole }
+        guard !text.isEmpty, text.count <= 2048 else {
+            return nil
+        }
+        if let whole = whole(text) {
+            return whole
+        }
         return within(text)
     }
 
@@ -97,24 +101,34 @@ enum SelectedAddress {
         // An address the page wrapped: no spaces, only the break.
         if candidate.contains(where: \.isNewline) {
             let lines = candidate.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard lines.allSatisfy({ !$0.contains(" ") }) else { return nil }
+            guard lines.allSatisfy({ !$0.contains(" ") }) else {
+                return nil
+            }
             candidate = lines.joined()
         }
         candidate = trimmed(candidate)
-        guard !candidate.isEmpty, !candidate.contains(where: \.isWhitespace) else { return nil }
+        guard !candidate.isEmpty, !candidate.contains(where: \.isWhitespace) else {
+            return nil
+        }
         return web(Address.url(from: candidate))
     }
 
     /// The one address among the words, found as Mail and Notes find them.
     private static func within(_ text: String) -> URL? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        else { return nil }
+        else {
+            return nil
+        }
         let range = NSRange(text.startIndex..., in: text)
         let found = detector.matches(in: text, options: [], range: range).compactMap { match -> URL? in
-            guard let url = match.url else { return nil }
+            guard let url = match.url else {
+                return nil
+            }
             // The detector makes "example.com" http://; the address field's
             // reading of the words it saw puts https first, as typing does.
-            if let span = Range(match.range, in: text), let typed = whole(String(text[span])) { return typed }
+            if let span = Range(match.range, in: text), let typed = whole(String(text[span])) {
+                return typed
+            }
             return web(url)
         }
         // What the detector leaves out: a word written with its scheme, and
@@ -126,12 +140,16 @@ enum SelectedAddress {
             let head = w.lowercased().prefix { $0 != "/" && $0 != ":" }
             let numbered = head.split(separator: ".", omittingEmptySubsequences: false).count == 4
                 && head.split(separator: ".").allSatisfy { UInt8($0) != nil }
-            guard w.contains("://") || head == "localhost" || numbered else { return nil }
+            guard w.contains("://") || head == "localhost" || numbered else {
+                return nil
+            }
             return whole(w)
         }
         let all = found + words
         let distinct = Set(all.map(\.absoluteString))
-        guard distinct.count == 1 else { return nil }
+        guard distinct.count == 1 else {
+            return nil
+        }
         return all.first
     }
 
@@ -168,19 +186,19 @@ enum SelectedAddress {
                 let open = pairs.first { $0.value == last }?.key
                 let opens = open.map { o in s.filter { $0 == o }.count } ?? 0
                 let closes = s.filter { $0 == last }.count
-                if open == last ? closes % 2 == 1 : closes > opens { s = s.dropLast()
+                if open == last ? closes % 2 == 1 : closes > opens {
+                    s = s.dropLast()
                     changed = true
                     continue
                 }
             }
-            if
-                let first = s.first,
-                ["(", "[", "<", "{", "\"", "'", "\u{201C}", "\u{2018}", "\u{00AB}"].contains(first)
-            {
+            if let first = s.first,
+               ["(", "[", "<", "{", "\"", "'", "\u{201C}", "\u{2018}", "\u{00AB}"].contains(first) {
                 let close = pairs[first]!
                 let opens = s.filter { $0 == first }.count
                 let closes = s.filter { $0 == close }.count
-                if close == first ? opens % 2 == 1 : opens > closes { s = s.dropFirst()
+                if close == first ? opens % 2 == 1 : opens > closes {
+                    s = s.dropFirst()
                     changed = true
                     continue
                 }
@@ -191,10 +209,11 @@ enum SelectedAddress {
 
     /// Only an address on the web or this Mac's network.
     private static func web(_ url: URL?) -> URL? {
-        guard
-            let url,
-            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-            url.host()?.isEmpty == false else { return nil }
+        guard let url,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host()?.isEmpty == false else {
+            return nil
+        }
         return url
     }
 
@@ -202,10 +221,16 @@ enum SelectedAddress {
     /// above Search with, or, on a link, whose menu has no Search with
     /// (#2532), after Copy Link and Copy Clean Link. Nil in any other menu.
     static func place(in identifiers: [String]) -> Int? {
-        if let search = identifiers.firstIndex(of: "WKMenuItemIdentifierSearchWeb") { return search }
-        guard let copy = identifiers.firstIndex(of: "WKMenuItemIdentifierCopyLink") else { return nil }
+        if let search = identifiers.firstIndex(of: "WKMenuItemIdentifierSearchWeb") {
+            return search
+        }
+        guard let copy = identifiers.firstIndex(of: "WKMenuItemIdentifierCopyLink") else {
+            return nil
+        }
         var at = copy + 1
-        if at < identifiers.count, identifiers[at] == "SearchCopyCleanLink" { at += 1 }
+        if at < identifiers.count, identifiers[at] == "SearchCopyCleanLink" {
+            at += 1
+        }
         return at
     }
 
@@ -213,8 +238,12 @@ enum SelectedAddress {
     /// a long one as Safari does, and without the scheme or a lone "/".
     static func title(for url: URL) -> String {
         var shown = url.absoluteString
-        if let range = shown.range(of: "://") { shown = String(shown[range.upperBound...]) }
-        if shown.hasSuffix("/"), shown.dropLast().firstIndex(of: "/") == nil { shown.removeLast() }
+        if let range = shown.range(of: "://") {
+            shown = String(shown[range.upperBound...])
+        }
+        if shown.hasSuffix("/"), shown.dropLast().firstIndex(of: "/") == nil {
+            shown.removeLast()
+        }
         let limit = 40
         if shown.count > limit {
             shown = String(shown.prefix(limit / 2)) + "\u{2026}" + String(shown.suffix(limit / 2 - 1))

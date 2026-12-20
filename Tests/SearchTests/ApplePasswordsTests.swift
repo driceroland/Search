@@ -26,7 +26,9 @@ final class ApplePasswordsTests: XCTestCase {
         try! JSONDecoder().decode(Vectors.self, from: Data(ApplePasswordsVectors.json.utf8))
     }
 
-    private func bytes(_ hex: String) -> [UInt8] { [UInt8](Data(hexString: hex)!) }
+    private func bytes(_ hex: String) -> [UInt8] {
+        [UInt8](Data(hexString: hex)!)
+    }
 
     // MARK: - numbers
 
@@ -114,7 +116,9 @@ final class ApplePasswordsTests: XCTestCase {
         let n = SRPClient.group
         for b in [SRPNumber(limbs: []), n, n + SRPNumber(1)] {
             XCTAssertThrowsError(try client.prove(serverKey: b.bytes, salt: [1, 2, 3], code: "123456")) {
-                guard case ApplePasswordsError.badHello = $0 else { return XCTFail("\($0)") }
+                guard case ApplePasswordsError.badHello = $0 else {
+                    return XCTFail("\($0)")
+                }
             }
         }
         XCTAssertThrowsError(try client.prove(serverKey: [2], salt: [], code: "123456"))
@@ -283,7 +287,9 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertEqual(numbered.map(\.user), ["a", "b"])
         // Counted as numbers: Entry_10 comes after Entry_9, not after Entry_1.
         var eleven: [String: Any] = ["STATUS": 0]
-        for n in 0...10 { eleven["Entry_\(n)"] = ["USR": "u\(n)", "sites": []] }
+        for n in 0...10 {
+            eleven["Entry_\(n)"] = ["USR": "u\(n)", "sites": []]
+        }
         XCTAssertEqual(try AppleMessages.readLoginNames(eleven).map(\.user), (0...10).map { "u\($0)" })
         XCTAssertEqual(try AppleMessages.readLoginNames(["STATUS": 3]), [])
         XCTAssertThrowsError(try AppleMessages.readLoginNames(["STATUS": 9])) {
@@ -412,14 +418,18 @@ final class ApplePasswordsTests: XCTestCase {
     func testAccountsMatchTheSiteAsSearchsOwnDo() {
         let registrable: (String) -> String = { host in
             let parts = host.split(separator: ".")
-            if host.hasSuffix(".co.uk") { return parts.suffix(3).joined(separator: ".") }
+            if host.hasSuffix(".co.uk") {
+                return parts.suffix(3).joined(separator: ".")
+            }
             return parts.suffix(2).joined(separator: ".")
         }
-        func belongs(_ sites: [String], _ host: String) -> Bool { ApplePasswords.belongs(
-            sites,
-            to: host,
-            registrable: registrable
-        ) }
+        func belongs(_ sites: [String], _ host: String) -> Bool {
+            ApplePasswords.belongs(
+                sites,
+                to: host,
+                registrable: registrable
+            )
+        }
         XCTAssertTrue(belongs(["example.com"], "accounts.example.com"))
         XCTAssertTrue(belongs(["www.example.com"], "example.com"))
         XCTAssertTrue(belongs(["https://login.example.com/"], "example.com"))
@@ -788,8 +798,12 @@ final class ApplePasswordsTests: XCTestCase {
         let fake = FakeHelper(code: "246810")
         let apple = ApplePasswords(makeLink: { fake })
         await apple.connect()
-        let stale = Task { await apple.enter("246810") }
-        while apple.state != .checking { await Task.yield() }
+        let stale = Task {
+            await apple.enter("246810")
+        }
+        while apple.state != .checking {
+            await Task.yield()
+        }
         // Nothing else runs on the main actor between these two: the old
         // code is still being worked out off it.
         apple.disconnect()
@@ -850,7 +864,8 @@ final class ApplePasswordsTests: XCTestCase {
         keepAliveEvery: TimeInterval = 3600,
         made: (() -> Void)? = nil
     ) async -> ApplePasswords {
-        let apple = ApplePasswords(makeLink: { made?()
+        let apple = ApplePasswords(makeLink: {
+            made?()
             return fake
         }, keepAliveEvery: keepAliveEvery)
         await apple.connect()
@@ -862,7 +877,9 @@ final class ApplePasswordsTests: XCTestCase {
     private func settle(_ seconds: TimeInterval = 3, until: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            if until() { return true }
+            if until() {
+                return true
+            }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         return until()
@@ -1016,13 +1033,19 @@ final class ApplePasswordsTests: XCTestCase {
         var kept: KeptPairing?
         /// False: as a copy built without Search's profile, nowhere to keep it.
         var keychain = true
-        func load() -> KeptPairing? { kept }
+        func load() -> KeptPairing? {
+            kept
+        }
         func save(_ pairing: KeptPairing) -> Bool {
-            guard keychain else { return false }
+            guard keychain else {
+                return false
+            }
             kept = pairing
             return true
         }
-        func clear() { kept = nil }
+        func clear() {
+            kept = nil
+        }
     }
 
     /// A keeper on a socket of its own, in this process, holding `fake`.
@@ -1031,7 +1054,9 @@ final class ApplePasswordsTests: XCTestCase {
     private final class Keeping {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("k-\(UUID().uuidString.prefix(8))")
-        var socket: URL { folder.appendingPathComponent("k.sock") }
+        var socket: URL {
+            folder.appendingPathComponent("k.sock")
+        }
         private(set) var ended = false
         var keeper: AppleKeeper!
 
@@ -1054,7 +1079,9 @@ final class ApplePasswordsTests: XCTestCase {
             )
         }
 
-        func link() -> KeeperLink { KeeperLink(socket: socket, admits: { _ in true }, launch: nil) }
+        func link() -> KeeperLink {
+            KeeperLink(socket: socket, admits: { _ in true }, launch: nil)
+        }
 
         /// `signed`: false as for a keeper whose program an update deleted.
         func found(signed: Bool = true) async -> KeptLink? {
@@ -1162,7 +1189,8 @@ final class ApplePasswordsTests: XCTestCase {
         let fake = FakeHelper(code: "246810")
         var there = true
         var asked = 0
-        let kept = Keeping(fake, nudgeEvery: 0.15, installed: { asked += 1
+        let kept = Keeping(fake, nudgeEvery: 0.15, installed: {
+            asked += 1
             return there
         })
         let started = await kept.keeper.start()
@@ -1227,7 +1255,9 @@ final class ApplePasswordsTests: XCTestCase {
         let kept = Keeping(fake)
         let started = await kept.keeper.start()
         XCTAssertTrue(started)
-        guard let link = await kept.found() else { return XCTFail("no keeper") }
+        guard let link = await kept.found() else {
+            return XCTFail("no keeper")
+        }
         link.keep(Data(repeating: 3, count: 32))
         link.detach()
         try? await Task.sleep(nanoseconds: 200_000_000)
@@ -1264,13 +1294,17 @@ final class ApplePasswordsTests: XCTestCase {
         _ = await kept.keeper.start()
         let old = Data(repeating: 1, count: 32), new = Data(repeating: 2, count: 32)
         for secret in [old, new] {
-            guard let link = await kept.found() else { return XCTFail("no keeper") }
+            guard let link = await kept.found() else {
+                return XCTFail("no keeper")
+            }
             link.keep(secret)
             try? await Task.sleep(nanoseconds: 100_000_000)
             link.detach()
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
-        guard let next = await kept.found() else { return XCTFail("no keeper") }
+        guard let next = await kept.found() else {
+            return XCTFail("no keeper")
+        }
         let holds = await next.identified(within: 3)
         XCTAssertEqual(holds, kept.keeper.helperID)
         XCTAssertTrue(next.proves(new))
@@ -1325,7 +1359,9 @@ final class ApplePasswordsTests: XCTestCase {
         await first.enter("246810")
         _ = await settle { kept.keeper.keeping }
         first.quitting()
-        guard let saved = pairings.kept else { return XCTFail("not kept") }
+        guard let saved = pairings.kept else {
+            return XCTFail("not kept")
+        }
         pairings.kept = KeptPairing(
             helper: saved.helper,
             tid: saved.tid,
@@ -1387,7 +1423,8 @@ final class ApplePasswordsTests: XCTestCase {
         let fresh = FakeHelper(code: "246810")
         var started: AppleKeeper?
         var asked = 0
-        let link = KeeperLink(socket: stale.socket, admits: { _ in asked += 1
+        let link = KeeperLink(socket: stale.socket, admits: { _ in
+            asked += 1
             return asked > 1
         }, launch: {
             let keeper = AppleKeeper(
@@ -1398,7 +1435,9 @@ final class ApplePasswordsTests: XCTestCase {
                 onEnd: {}
             )
             started = keeper
-            Task { @MainActor in _ = await keeper.start() }
+            Task { @MainActor in
+                _ = await keeper.start()
+            }
             return { true }
         })
         let apple = ApplePasswords(makeLink: { link })
@@ -1733,7 +1772,8 @@ final class ApplePasswordsTests: XCTestCase {
             let prefs = Preferences()
             prefs.applePasswords = true
             prefs.appleStaysConnected = true
-            defer { prefs.applePasswords = false
+            defer {
+                prefs.applePasswords = false
                 prefs.appleStaysConnected = false
             }
             let fake = FakeHelper(code: "246810")
@@ -1754,7 +1794,11 @@ final class ApplePasswordsTests: XCTestCase {
             async let picking: Void = second.resume()
             let pending = await settle { second.pickingUp }
             XCTAssertTrue(pending, which)
-            if which == "Apple Passwords" { prefs.applePasswords = false } else { prefs.appleStaysConnected = false }
+            if which == "Apple Passwords" {
+                prefs.applePasswords = false
+            } else {
+                prefs.appleStaysConnected = false
+            }
             await picking
             XCTAssertEqual(second.state, .idle, which)
             XCTAssertNil(pairings.kept, which)
@@ -1791,11 +1835,14 @@ final class ApplePasswordsTests: XCTestCase {
         var reading: DispatchSourceRead?
         accepting.setEventHandler {
             taken = accept(listener, nil, nil)
-            guard taken >= 0 else { return }
+            guard taken >= 0 else {
+                return
+            }
             let source = DispatchSource.makeReadSource(fileDescriptor: taken, queue: .main)
             source.setEventHandler {
                 var byte = [UInt8](repeating: 0, count: 4096)
-                if recv(taken, &byte, byte.count, 0) == 0 { closedByPeer = true
+                if recv(taken, &byte, byte.count, 0) == 0 {
+                    closedByPeer = true
                     source.cancel()
                 }
             }
@@ -1803,9 +1850,12 @@ final class ApplePasswordsTests: XCTestCase {
             reading = source
         }
         accepting.resume()
-        defer { accepting.cancel()
+        defer {
+            accepting.cancel()
             reading?.cancel()
-            if taken >= 0 { close(taken) }
+            if taken >= 0 {
+                close(taken)
+            }
         }
 
         var asked = 0
@@ -1841,7 +1891,8 @@ final class ApplePasswordsTests: XCTestCase {
             keeper: Data(repeating: 2, count: 32)
         )
         var made = 0
-        let apple = ApplePasswords(makeLink: { made += 1
+        let apple = ApplePasswords(makeLink: {
+            made += 1
             return FakeHelper(code: "246810")
         }, pairings: pairings, findKept: {
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -1943,10 +1994,11 @@ final class ApplePasswordsTests: XCTestCase {
 
     @available(macOS 15.4, *)
     func testOverAPipeAgainstAnIndependentHelper() async throws {
-        guard
-            let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
-                .first(where: { FileManager.default.isExecutableFile(atPath: $0) })
-        else { throw XCTSkip("node isn't installed") }
+        guard let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        else {
+            throw XCTSkip("node isn't installed")
+        }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("apw-node-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -1990,12 +2042,15 @@ final class ApplePairingTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() {
+        _ = NSApplication.shared
+    }
 
     func testNothingRunsUntilAsked() async {
         var made = 0
         let fake = FakeHelper(code: "246810")
-        let apple = ApplePasswords(makeLink: { made += 1
+        let apple = ApplePasswords(makeLink: {
+            made += 1
             return fake
         })
         // Asking for names unpaired, or a password, never starts a pairing.
@@ -2083,7 +2138,9 @@ final class ApplePairingTests: XCTestCase {
 
     // NoWindows prevents activation. Exercise the normal foreground-only lookup.
     private final class FormWindow: NSWindow {
-        override var isKeyWindow: Bool { true }
+        override var isKeyWindow: Bool {
+            true
+        }
     }
 
     private enum PasswordFlow { case signup, change, choose, autofill, enterNew, enterExisting }
@@ -2093,7 +2150,9 @@ final class ApplePairingTests: XCTestCase {
         let nameless = flow != .signup && flow != .change
         let picked = flow == .autofill
         let updating = changing || flow == .enterExisting
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (
@@ -2128,7 +2187,9 @@ final class ApplePairingTests: XCTestCase {
         let tab = browser.newTab(), web = tab.web
         web.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
         let window = FormWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
-        if nameless && changing { window.contentView = web }
+        if nameless && changing {
+            window.contentView = web
+        }
         defer { window.contentView = nil }
         let user = updating ? "ada@example.test" : "new@example.test"
         let current = changing ? "<input id=old type=password autocomplete=current-password value=original>" : ""
@@ -2142,7 +2203,9 @@ final class ApplePairingTests: XCTestCase {
         <button>Join</button></form>
         """, baseURL: URL(string: "https://example.test"))
         try await settle { !web.isLoading }
-        if nameless { tab.gaveName("other@example.test") }
+        if nameless {
+            tab.gaveName("other@example.test")
+        }
         if picked {
             _ = try await web.callAsyncJavaScript(
                 "document.getElementById('old').focus()",
@@ -2154,7 +2217,9 @@ final class ApplePairingTests: XCTestCase {
             let list = try XCTUnwrap(browser.suggestionShown)
             let account = try XCTUnwrap(list.apple.first { $0.user == user })
             let index = try XCTUnwrap(list.choices.firstIndex(of: .apple(account)))
-            for _ in 0...index { XCTAssertTrue(browser.moveChoice(by: 1)) }
+            for _ in 0...index {
+                XCTAssertTrue(browser.moveChoice(by: 1))
+            }
             XCTAssertTrue(browser.takeLitChoice())
             try await settle { tab.appleFill?.user == user }
         }
@@ -2216,7 +2281,9 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testAppleSaveOfferUsesTheSubmittedOriginAndRequiresAChoice() async throws {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let fake = FakeHelper(code: "246810")
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
@@ -2266,7 +2333,9 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testExistingAppleLoginAsksForAnUpdateEvenOnAnOrdinarySignIn() async throws {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
@@ -2313,7 +2382,9 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testWebKitPasswordChangeWaitsForConfirmation() async throws {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
@@ -2359,7 +2430,9 @@ final class ApplePairingTests: XCTestCase {
     }
 
     func testWebKitSignInAndSignUpOfferNewAccountsToApple() async throws {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.savesPasswords, prefs.applePasswords, prefs.savesToApplePasswords)
@@ -2404,7 +2477,9 @@ final class ApplePairingTests: XCTestCase {
                     in: nil,
                     contentWorld: Web.world
                 )) as? Bool == true
-                if !submitted { try await Task.sleep(for: .milliseconds(20)) }
+                if !submitted {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
             }
             XCTAssertTrue(submitted)
             try await settle { browser.offering?.login.user == field }
@@ -2420,7 +2495,8 @@ final class ApplePairingTests: XCTestCase {
     func testACodeBoxHangsItsAccountsAndAPickAsksForTheCode() async throws {
         let fake = FakeHelper(code: "246810")
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.applePasswords = ApplePasswords(makeLink: { fake })
@@ -2473,7 +2549,8 @@ final class ApplePairingTests: XCTestCase {
     func testAGuessedCodeBoxGetsThisHostsCodesAloneAndNoConnectRow() async throws {
         let fake = FakeHelper(code: "246810")
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.applePasswords = ApplePasswords(makeLink: { fake })
@@ -2509,7 +2586,8 @@ final class ApplePairingTests: XCTestCase {
     func testAnotherSitesCodeIsNotOfferedAndNotInAPrivateTabOrPlainHttp() async throws {
         let fake = FakeHelper(code: "246810")
         let browser = Browser(record: WindowRecord())
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             browser.prefs.applePasswords = false
         }
         browser.applePasswords = ApplePasswords(makeLink: { fake })
@@ -2541,7 +2619,9 @@ final class ApplePairingTests: XCTestCase {
     }
 
     private func settle(_ done: @MainActor () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<200 where !done() {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         XCTAssertTrue(done())
     }
 }
@@ -2579,10 +2659,14 @@ private final class FakeHelper: AppleLink {
     private var salt: [UInt8] = []
     private var key: SymmetricKey?
 
-    init(code: String) { self.code = code }
+    init(code: String) {
+        self.code = code
+    }
 
     func start() throws {}
-    func stop() { stopped = true }
+    func stop() {
+        stopped = true
+    }
 
     private static func hash(_ parts: [UInt8]...) -> [UInt8] {
         var hasher = SHA256()
@@ -2634,7 +2718,9 @@ private final class FakeHelper: AppleLink {
                 v = mod.power(g, x)
                 let k = SRPNumber(bytes: Self.hash(n.bytes, g.padded(384)))
                 var bigB = mod.multiply(k, v) + mod.power(g, b)
-                if !(bigB < n) { bigB = bigB - n }
+                if !(bigB < n) {
+                    bigB = bigB - n
+                }
                 answer([
                     "cmd": 2,
                     "payload": ["QID": "m0", "PAKE": b64([
@@ -2651,7 +2737,9 @@ private final class FakeHelper: AppleLink {
                 let k = SRPNumber(bytes: Self.hash(n.bytes, g.padded(384)))
                 let bigB = SRPNumber(bytes: {
                     var x = mod.multiply(k, v) + mod.power(g, b)
-                    if !(x < n) { x = x - n }
+                    if !(x < n) {
+                        x = x - n
+                    }
                     return x.bytes
                 }())
                 let u = SRPNumber(bytes: Self.hash(a.padded(384), bigB.padded(384)))
@@ -2673,7 +2761,9 @@ private final class FakeHelper: AppleLink {
                 }
                 key = SymmetricKey(data: sessionKey.prefix(16))
                 var hamk = Self.hash(a.bytes, m, sessionKey)
-                if lieAboutProof { hamk[0] ^= 1 }
+                if lieAboutProof {
+                    hamk[0] ^= 1
+                }
                 answer(["cmd": 2, "payload": ["QID": "m2", "PAKE": b64([
                     "TID": tid,
                     "MSG": 3,
@@ -2682,9 +2772,13 @@ private final class FakeHelper: AppleLink {
                 ])]])
             }
         case let command? where [4, 5, 6, 16, 17].contains(command):
-            guard let key else { return }
+            guard let key else {
+                return
+            }
             commands.append(command)
-            if mute { return }
+            if mute {
+                return
+            }
             let payload = json(message["payload"])
             let smsg = json(payload["SMSG"])
             let sealed = [UInt8](Data(hexString: smsg["SDATA"] as! String)!)
@@ -2711,7 +2805,8 @@ private final class FakeHelper: AppleLink {
             } else if command == 6 {
                 saveMessage = message
                 switch saveReply {
-                case .sealed(let status): reply = ["STATUS": status]
+                case .sealed(let status):
+                    reply = ["STATUS": status]
                 case .accounts:
                     replyCommand = 4
                     let user = question["NUSR"] as? String ?? "", url = question["NURL"] as? String ?? ""
@@ -2729,7 +2824,9 @@ private final class FakeHelper: AppleLink {
                     "Entries": [["USR": "ada@example.test", "PWD": "made-up-secret", "sites": ["example.test"]]],
                 ]
             }
-            if let status { reply = ["STATUS": status] }
+            if let status {
+                reply = ["STATUS": status]
+            }
             let replyIV = SRPClient.secureRandom(16)
             let out = try AES.GCM.seal(
                 try JSONSerialization.data(withJSONObject: reply),

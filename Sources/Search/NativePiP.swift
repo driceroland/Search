@@ -15,19 +15,25 @@ import WebKit
 enum FloatStyle: String, CaseIterable, Identifiable {
     case search, system
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .search: return "Search's window"
-        case .system: return "Picture in picture"
+        case .search:
+            return "Search's window"
+        case .system:
+            return "Picture in picture"
         }
     }
 }
 
 enum NativePiP {
     /// Whether picture in picture is the choice (Prefs.floatStyle).
-    static var chosen: Bool { Store.settings.string(forKey: "float.style") == FloatStyle.system.rawValue }
+    static var chosen: Bool {
+        Store.settings.string(forKey: "float.style") == FloatStyle.system.rawValue
+    }
 
     /// WebKit lets a page into picture in picture on macOS only with a
     /// preference outside the public framework, off by default there (Safari
@@ -36,14 +42,18 @@ enum NativePiP {
     /// Web.inspector asks, and a WebKit without it answers "refused".
     static func allow(_ preferences: WKPreferences, on: Bool = chosen) {
         let set = NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")
-        guard preferences.responds(to: set) else { return }
+        guard preferences.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(preferences.method(for: set), to: Setter.self)(preferences, set, on)
     }
 
     /// Every page there is, after the choice changed.
     @MainActor static func allowEverywhere() {
-        for web in Web.pages.allObjects { allow(web.configuration.preferences) }
+        for web in Web.pages.allObjects {
+            allow(web.configuration.preferences)
+        }
     }
 
     /// Tabs currently holding a video in macOS's picture in picture, and an
@@ -88,7 +98,9 @@ enum NativePiP {
     /// Whether WebKit currently detects window occlusion for `web`.
     @MainActor static func occlusionDetectionEnabled(_ web: WKWebView) -> Bool {
         let get = NSSelectorFromString("_windowOcclusionDetectionEnabled")
-        guard web.responds(to: get) else { return false }
+        guard web.responds(to: get) else {
+            return false
+        }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(web.method(for: get), to: Getter.self)(web, get)
     }
@@ -98,7 +110,9 @@ enum NativePiP {
     /// not demote or suspend a paused PiP page's WebContent process.
     @MainActor static func setOcclusionDetection(_ web: WKWebView, enabled: Bool) {
         let set = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-        guard web.responds(to: set) else { return }
+        guard web.responds(to: set) else {
+            return
+        }
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(web.method(for: set), to: Setter.self)(web, set, enabled)
     }

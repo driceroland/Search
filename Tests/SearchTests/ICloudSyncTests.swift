@@ -41,26 +41,41 @@ final class ICloudSyncTests: XCTestCase {
         var awaitedInside: [String] = []
         var sends = 0
 
-        private func check(_ name: String) { if Callback.inside { awaitedInside.append(name) } }
+        private func check(_ name: String) {
+            if Callback.inside {
+                awaitedInside.append(name)
+            }
+        }
 
-        func save(_ keys: [String]) { saved += keys }
-        func delete(_ keys: [String]) { deleted += keys }
+        func save(_ keys: [String]) {
+            saved += keys
+        }
+        func delete(_ keys: [String]) {
+            deleted += keys
+        }
         func fetch() async throws {
             check("fetch")
             fetches += 1
-            if failing { throw URLError(.notConnectedToInternet) }
+            if failing {
+                throw URLError(.notConnectedToInternet)
+            }
             let incoming = cloud
             cloud = []
-            for record in incoming { sync?.arrived(record.key, data: record.data, at: record.at, fields: nil) }
+            for record in incoming {
+                sync?.arrived(record.key, data: record.data, at: record.at, fields: nil)
+            }
         }
-        func send() async throws { check("send")
+        func send() async throws {
+            check("send")
             sends += 1
         }
-        func eraseZone() async throws { check("eraseZone")
+        func eraseZone() async throws {
+            check("eraseZone")
             erased = true
         }
         var accountAsks = 0
-        func account() async -> ICloudSync.Account { check("account")
+        func account() async -> ICloudSync.Account {
+            check("account")
             accountAsks += 1
             return state
         }
@@ -80,47 +95,78 @@ final class ICloudSyncTests: XCTestCase {
         var adopted: [String] = []
         var removedSpaces = false
 
-        func openTabs() -> [DeviceTabs.Page] { tabs }
+        func openTabs() -> [DeviceTabs.Page] {
+            tabs
+        }
         var groupList: [DeviceTabs.Group]?
-        func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? { groupList }
-        func spaces() -> [Space] { spaceList }
-        func adopt(spaces: [Space], removing: Bool) { spaceList = spaces
+        func openGroups(for pages: [DeviceTabs.Page]) -> [DeviceTabs.Group]? {
+            groupList
+        }
+        func spaces() -> [Space] {
+            spaceList
+        }
+        func adopt(spaces: [Space], removing: Bool) {
+            spaceList = spaces
             removedSpaces = removing
             adopted.append("spaces")
         }
-        func pins(_ space: UUID) -> [PinDef] { pinList[space] ?? [] }
-        func adopt(pins: [PinDef], space: UUID) { pinList[space] = pins
+        func pins(_ space: UUID) -> [PinDef] {
+            pinList[space] ?? []
+        }
+        func adopt(pins: [PinDef], space: UUID) {
+            pinList[space] = pins
             adopted.append("pins")
         }
-        func pinFolders(_ space: UUID) -> [PinFolder] { folderList[space] ?? [] }
-        func adopt(pinFolders: [PinFolder], space: UUID) { folderList[space] = PinTree.sanitized(pinFolders)
+        func pinFolders(_ space: UUID) -> [PinFolder] {
+            folderList[space] ?? []
+        }
+        func adopt(pinFolders: [PinFolder], space: UUID) {
+            folderList[space] = PinTree.sanitized(pinFolders)
             adopted.append("folders")
         }
         /// Pinned rows, as MacSide.showRows: on unless chosen either way.
         var rows: Bool? = nil
-        func showRows() { if rows == nil { rows = true } }
-        func bookmarks() -> [Bookmark] { marks }
-        func adopt(bookmarks: [Bookmark]) { marks = bookmarks
+        func showRows() {
+            if rows == nil {
+                rows = true
+            }
+        }
+        func bookmarks() -> [Bookmark] {
+            marks
+        }
+        func adopt(bookmarks: [Bookmark]) {
+            marks = bookmarks
             adopted.append("bookmarks")
         }
-        func settings() -> SharedSettings { shared }
-        func adopt(settings: SharedSettings) { shared = settings
+        func settings() -> SharedSettings {
+            shared
+        }
+        func adopt(settings: SharedSettings) {
+            shared = settings
             adopted.append("settings")
         }
         var spacesOn = true
         /// Spaces switched here by hand, either way, as Settings' key says:
         /// nil for a switch never touched (a fresh install's).
         var spacesSwitched: Bool? = nil
-        func showSpaces() { if spacesSwitched == nil { spacesOn = true } }
+        func showSpaces() {
+            if spacesSwitched == nil {
+                spacesOn = true
+            }
+        }
         var homeID = Space.firstID
-        func home() -> UUID { homeID }
+        func home() -> UUID {
+            homeID
+        }
         /// As MacSide does with its windows' tabs carried: the old home,
         /// left with no pins or folders, goes.
         func take(home space: UUID) {
             let old = homeID
             homeID = space
             adopted.append("home")
-            if pins(old).isEmpty, pinFolders(old).isEmpty { spaceList.removeAll { $0.id == old } }
+            if pins(old).isEmpty, pinFolders(old).isEmpty {
+                spaceList.removeAll { $0.id == old }
+            }
         }
     }
 
@@ -166,8 +212,12 @@ final class ICloudSyncTests: XCTestCase {
         return sync
     }
 
-    private func json<T: Encodable>(_ value: T) -> Data { ICloudMerge.encode(value)! }
-    private func text(_ data: Data?) -> String { data.map { String(decoding: $0, as: UTF8.self) } ?? "nil" }
+    private func json<T: Encodable>(_ value: T) -> Data {
+        ICloudMerge.encode(value)!
+    }
+    private func text(_ data: Data?) -> String {
+        data.map { String(decoding: $0, as: UTF8.self) } ?? "nil"
+    }
 
     private let first = Space.firstID
     private func pin(_ letter: String, _ home: String, id: UUID = UUID()) -> PinDef {
@@ -1404,7 +1454,9 @@ final class ICloudSyncTests: XCTestCase {
 
     /// Until `condition`, or two seconds.
     private func until(_ condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<200 where !condition() {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
     }
 
     /// CloudKit's crash on a real account ("Cannot await a call into
@@ -1510,7 +1562,9 @@ final class ICloudSyncTests: XCTestCase {
         let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
         sb.turnOn()
         for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
-            if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
+            if let out = sa.outgoing(key) {
+                eb.cloud.append((key, out.data, out.at))
+            }
         }
         ea.saved = []
         await sb.join()
@@ -1781,10 +1835,13 @@ final class ICloudSyncTests: XCTestCase {
         let keys = Array(NSOrderedSet(array: sent.saved)) as! [String]
         var held: [String] = []
         for key in keys {
-            if let only, !key.hasPrefix(only) { held.append(key)
+            if let only, !key.hasPrefix(only) {
+                held.append(key)
                 continue
             }
-            guard let out = from.outgoing(key) else { continue }
+            guard let out = from.outgoing(key) else {
+                continue
+            }
             engine.cloud.append((key, out.data, max(out.at, at)))
         }
         sent.saved = held
@@ -1798,17 +1855,20 @@ final class ICloudSyncTests: XCTestCase {
         return def
     }
 
-    private func names(_ mac: FakeMac) -> [String] { mac.pinFolders(first).map(\.name) }
+    private func names(_ mac: FakeMac) -> [String] {
+        mac.pinFolders(first).map(\.name)
+    }
     private func folderOf(_ mac: FakeMac, _ letter: String) -> String? {
-        guard let id = mac.pins(first).first(where: { $0.letter == letter })?.folder else { return nil }
+        guard let id = mac.pins(first).first(where: { $0.letter == letter })?.folder else {
+            return nil
+        }
         return mac.pinFolders(first).first { $0.id == id }?.name ?? "unknown"
     }
 
     /// Two Macs on the same iCloud, both joined, A's folder Work holding pin
     /// w and a loose pin l.
     private func twoMacs() async throws
-        -> (a: FakeMac, ea: FakeEngine, sa: ICloudSync, b: FakeMac, eb: FakeEngine, sb: ICloudSync, work: UUID)
-    {
+        -> (a: FakeMac, ea: FakeEngine, sa: ICloudSync, b: FakeMac, eb: FakeEngine, sb: ICloudSync, work: UUID) {
         let a = FakeMac(), ea = FakeEngine(), b = FakeMac(), eb = FakeEngine()
         let work = UUID()
         a.folderList[first] = [PinFolder(id: work, name: "Work")]
@@ -1820,7 +1880,9 @@ final class ICloudSyncTests: XCTestCase {
         let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
         sb.turnOn()
         for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
-            if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
+            if let out = sa.outgoing(key) {
+                eb.cloud.append((key, out.data, out.at))
+            }
         }
         ea.saved = []
         await sb.join()
@@ -1918,14 +1980,18 @@ final class ICloudSyncTests: XCTestCase {
         for name in ["Tech", "News", "Football", "Books", "Entertainment", "Finance"] {
             let id = UUID()
             folders.append(PinFolder(id: id, name: name))
-            for n in 0..<4 { pins.append(row("\(name)\(n)", in: id)) }
+            for n in 0..<4 {
+                pins.append(row("\(name)\(n)", in: id))
+            }
         }
         mini.folderList[first] = folders
         mini.pinList[first] = [pin("I", "https://instagram.example/")] + pins
         let sm = await joined(mini, em)
         let book = FakeMac(), eb = FakeEngine()
         for key in Array(NSOrderedSet(array: em.saved)) as! [String] {
-            if let out = sm.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
+            if let out = sm.outgoing(key) {
+                eb.cloud.append((key, out.data, out.at))
+            }
         }
         let other = "\(suite!)-book"
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
@@ -1945,7 +2011,9 @@ final class ICloudSyncTests: XCTestCase {
                 pins: book.pins(first).filter { $0.listed == true }.map { ($0.id, $0.folder) },
                 folders: book.pinFolders(first)
             ).compactMap { line -> Int? in
-                if case .pin(_, let depth) = line { return depth }
+                if case .pin(_, let depth) = line {
+                    return depth
+                }
                 return nil
             }
         ), [1], "drawn inside their folders, none loose")
@@ -2410,9 +2478,13 @@ final class ICloudSyncTests: XCTestCase {
         )
         let parts = ICloudMerge.splitBookmarks(whole)
         XCTAssertGreaterThan(parts.count, 1)
-        for part in parts { XCTAssertLessThanOrEqual(part.count, ICloudMerge.recordBudget) }
+        for part in parts {
+            XCTAssertLessThanOrEqual(part.count, ICloudMerge.recordBudget)
+        }
         // Every part is a list of bookmarks as the iPhone has always read it.
-        for part in parts { XCTAssertNotNil(try? JSONDecoder().decode([PhoneBookmark].self, from: part)) }
+        for part in parts {
+            XCTAssertNotNil(try? JSONDecoder().decode([PhoneBookmark].self, from: part))
+        }
         // And the parts are the list again, order and all.
         let back = try XCTUnwrap(ICloudMerge.joinBookmarks(parts))
         XCTAssertEqual(try JSONDecoder().decode([Bookmark].self, from: back), tree)
@@ -2488,7 +2560,8 @@ final class ICloudSyncTests: XCTestCase {
         engine.saved = []
         var posted = 0
         let token = NotificationCenter.default.addObserver(forName: Bookmarks.saved, object: store, queue: nil) { _ in
-            MainActor.assumeIsolated { posted += 1
+            MainActor.assumeIsolated {
+                posted += 1
                 mac.marks = store.roots
             }
         }

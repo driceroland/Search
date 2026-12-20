@@ -49,18 +49,20 @@ final class SyncTests: XCTestCase {
             try? FileManager.default.createDirectory(at: self.folder, withIntermediateDirectories: true)
         }
 
-        var file: URL { folder.appendingPathComponent(device + ".json") }
+        var file: URL {
+            folder.appendingPathComponent(device + ".json")
+        }
 
         @discardableResult
         func pass(at now: Double, understood: (String, String) -> Bool = { _, _ in true }) -> [String: SyncEntry] {
             var theirs: [[String: SyncEntry]] = []
             for url in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-                where url.lastPathComponent != file.lastPathComponent
-            {
-                guard
-                    let data = try? Data(contentsOf: url),
-                    let read = SyncMerge.decode(data, scope: scope),
-                    read.device != device else { continue }
+                where url.lastPathComponent != file.lastPathComponent {
+                guard let data = try? Data(contentsOf: url),
+                      let read = SyncMerge.decode(data, scope: scope),
+                      read.device != device else {
+                    continue
+                }
                 theirs.append(read.items)
             }
             let merged = SyncMerge.pass(
@@ -471,22 +473,30 @@ final class SyncTests: XCTestCase {
         }
 
         func pass(at now: Double) {
-            let defs = old ? pins.map { pin -> PinDef in var pin = pin
+            let defs = old ? pins.map { pin -> PinDef in
+                var pin = pin
                 pin.folder = nil
                 return pin
             } : pins
             var items = SyncItems.pins(bySpace: defs.isEmpty ? [:] : [space: defs], shared: [], base: mac.items)
-            if !old { items.merge(SyncItems.pinFolders(folders.isEmpty ? [:] : [space: folders])) { a, _ in a } }
+            if !old {
+                items.merge(SyncItems.pinFolders(folders.isEmpty ? [:] : [space: folders])) { a, _ in a }
+            }
             mac.items = items
             mac.pass(at: now, understood: old ? Rows.before : SyncItems.understood)
             let live = mac.items
-            if !old { folders = PinTree.sanitized(SyncItems.applyPinFolders(live, space: space, local: folders)) }
+            if !old {
+                folders = PinTree.sanitized(SyncItems.applyPinFolders(live, space: space, local: folders))
+            }
             pins = SyncItems.applyPins(live, spaces: [space], local: [space: pins], localShared: [])
                 .bySpace[space] ?? []
-            if old { pins = pins.map { var pin = $0
-                pin.folder = nil
-                return pin
-            } }
+            if old {
+                pins = pins.map {
+                    var pin = $0
+                    pin.folder = nil
+                    return pin
+                }
+            }
         }
     }
 
@@ -530,7 +540,9 @@ final class SyncTests: XCTestCase {
             SyncItems.pinFolders([s: [work, inner, live]])
         )
         // Every item is one this build reads, so can be deleted.
-        for (key, text) in items { XCTAssertTrue(SyncItems.understood(key, text), key) }
+        for (key, text) in items {
+            XCTAssertTrue(SyncItems.understood(key, text), key)
+        }
     }
 
     func testAFolderWhoseColorDoesntReadIsKeptAsNone() {
@@ -539,7 +551,9 @@ final class SyncTests: XCTestCase {
         items[SyncItems.pinFolderKey(s, work.id)] = #"{"name":"Work","color":"blue"}"#
         items[SyncItems.pinFolderKey(s, odd.id)] = #"{"name":"Odd","color":1e40}"#
         XCTAssertEqual(SyncItems.applyPinFolders(items, space: s, local: []), [work, odd])
-        for (key, text) in items { XCTAssertTrue(SyncItems.understood(key, text), key) }
+        for (key, text) in items {
+            XCTAssertTrue(SyncItems.understood(key, text), key)
+        }
     }
 
     func testAFolderMadeRenamedNestedAndDeletedOnOneMacFollowsOnTheOther() {
@@ -570,7 +584,8 @@ final class SyncTests: XCTestCase {
 
         // Nested.
         let outer = PinFolder(id: UUID(), name: "Outer")
-        a.folders = [outer] + a.folders.map { var f = $0
+        a.folders = [outer] + a.folders.map {
+            var f = $0
             f.parent = outer.id
             return f
         }
@@ -578,14 +593,18 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(b.folders.first { $0.id == work.id }?.parent, outer.id)
 
         // Out of the folder, then into it again.
-        a.pins = a.pins.map { var p = $0
+        a.pins = a.pins.map {
+            var p = $0
             p.folder = nil
             return p
         }
         rows([a, b], from: 5000)
         XCTAssertNil(b.pins.first { $0.id == mail.id }?.folder)
-        a.pins = a.pins.map { var p = $0
-            if p.id == docs.id { p.folder = work.id }
+        a.pins = a.pins.map {
+            var p = $0
+            if p.id == docs.id {
+                p.folder = work.id
+            }
             return p
         }
         rows([a, b], from: 6000)
@@ -663,7 +682,8 @@ final class SyncTests: XCTestCase {
         let (a, b, _) = twoMacs()
         let work = PinFolder(id: UUID(), name: "Work")
         a.folders = [work]
-        a.pins = (0..<6).map { i in var p = pin("\(i)", "https://s\(i).example/", listed: true)
+        a.pins = (0..<6).map { i in
+            var p = pin("\(i)", "https://s\(i).example/", listed: true)
             p.folder = work.id
             return p
         }
@@ -750,7 +770,13 @@ final class SyncTests: XCTestCase {
     func testAChangedDefaultNeverOverwritesWhatWasAgreed() {
         let store = Store.settings
         let kept = store.object(forKey: "glyph")
-        defer { if let kept { store.set(kept, forKey: "glyph") } else { store.removeObject(forKey: "glyph") } }
+        defer {
+            if let kept {
+                store.set(kept, forKey: "glyph")
+            } else {
+                store.removeObject(forKey: "glyph")
+            }
+        }
         store.removeObject(forKey: "glyph")
         let prefs = Preferences()
         XCTAssertEqual(prefs.glyph, .icons)

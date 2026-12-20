@@ -125,7 +125,9 @@ final class OptInTests: XCTestCase {
         OptIn.remember(.news(iPhoneBeta: true), in: store)
         let kept = store.persistentDomain(forName: suite) ?? [:]
         XCTAssertEqual(Set(kept.keys), [OptIn.joinedKey, OptIn.betaKey])
-        for value in kept.values { XCTAssertTrue(value is Bool || value is NSNumber, "\(value)") }
+        for value in kept.values {
+            XCTAssertTrue(value is Bool || value is NSNumber, "\(value)")
+        }
     }
 
     // MARK: - the request
@@ -216,7 +218,11 @@ final class OptInTests: XCTestCase {
     }
 
     private static func failure(_ outcome: Result<Void, OptIn.Failure>) -> OptIn.Failure? {
-        if case .failure(let f) = outcome { return f } else { return nil }
+        if case .failure(let f) = outcome {
+            return f
+        } else {
+            return nil
+        }
     }
 
     func testOneRequestPerPressWithTheBodyOnly() throws {
@@ -257,12 +263,17 @@ private final class Site: URLProtocol {
     }
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var seen: [Seen] = []
-    static func reset() { status = 200
+    static func reset() {
+        status = 200
         seen = []
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
 
     override func startLoading() {
         var data = request.httpBody ?? Data()
@@ -271,7 +282,9 @@ private final class Site: URLProtocol {
             var buffer = [UInt8](repeating: 0, count: 4096)
             while stream.hasBytesAvailable {
                 let n = stream.read(&buffer, maxLength: buffer.count)
-                if n <= 0 { break }
+                if n <= 0 {
+                    break
+                }
                 data.append(buffer, count: n)
             }
             stream.close()

@@ -133,13 +133,17 @@ final class PDFExportTests: XCTestCase {
         tab.web.frame = NSRect(x: 0, y: 0, width: 700, height: 300)
         let opened = Date().addingTimeInterval(15)
         while tab.web.url?.absoluteString != "about:blank" || tab.web.isLoading {
-            guard Date() < opened else { throw XCTSkip("about:blank never opened") }
+            guard Date() < opened else {
+                throw XCTSkip("about:blank never opened")
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         tab.web.loadFileURL(source, allowingReadAccessTo: folder)
         let deadline = Date().addingTimeInterval(15)
         while !(tab.showsPDF && !tab.web.isLoading) {
-            guard Date() < deadline else { throw XCTSkip("this WebKit didn't show the PDF itself") }
+            guard Date() < deadline else {
+                throw XCTSkip("this WebKit didn't show the PDF itself")
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let handed = await withCheckedContinuation { continuation in
@@ -165,11 +169,13 @@ final class PDFExportTests: XCTestCase {
         // page was replaced by about:blank a moment later.
         let opened = Date().addingTimeInterval(15)
         while tab.web.url?.absoluteString != "about:blank" || tab.web.isLoading {
-            guard Date() < opened else { throw NSError(
-                domain: "PDFExportTests",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "about:blank never opened"]
-            ) }
+            guard Date() < opened else {
+                throw NSError(
+                    domain: "PDFExportTests",
+                    code: 2,
+                    userInfo: [NSLocalizedDescriptionKey: "about:blank never opened"]
+                )
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         tab.web.loadHTMLString(
@@ -178,11 +184,9 @@ final class PDFExportTests: XCTestCase {
         )
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if
-                !tab.web.isLoading,
-                let body = try? await tab.web.evaluateJavaScript("document.body.innerText"),
-                (body as? String)?.contains(text) == true
-            {
+            if !tab.web.isLoading,
+               let body = try? await tab.web.evaluateJavaScript("document.body.innerText"),
+               (body as? String)?.contains(text) == true {
                 XCTAssertFalse(tab.isBlank)
                 return tab
             }

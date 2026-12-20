@@ -209,7 +209,9 @@ final class TidyTitlesTests: XCTestCase {
 
     private func until(_ what: String, _ done: () -> Bool) {
         let end = Date().addingTimeInterval(3)
-        while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        while !done(), Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
         XCTAssertTrue(done(), what)
     }
 }

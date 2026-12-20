@@ -9,7 +9,9 @@ enum DeveloperGlobalListeners {
         const document = await searchElements.documentRoot(target);
         return document ? await searchInspector.eventListeners(document.nodeId, target, true, false) : [];
         """, ["target": session.domTargetID as Any? ?? NSNull()]) as? [[String: Any]] ?? []
-        guard session.domRevision == revision else { return [] }
+        guard session.domRevision == revision else {
+            return []
+        }
         return raw.compactMap(DeveloperToolsSession.EventListener.init).filter { $0.target == "window" }
     }
 
@@ -18,7 +20,9 @@ enum DeveloperGlobalListeners {
         from session: DeveloperToolsSession,
         revision: Int
     ) async throws {
-        guard listener.id > 0, revision == session.domRevision else { return }
+        guard listener.id > 0, revision == session.domRevision else {
+            return
+        }
         _ = try await session.elementsBridge("""
         const document = await searchElements.documentRoot(target);
         if (!document) return false;
@@ -53,7 +57,9 @@ struct DeveloperGlobalListenersPane: View {
         .task(id: [session.domRevision, refresh]) {
             let document = session.domRevision
             let rows = try? await DeveloperGlobalListeners.read(session)
-            guard !Task.isCancelled, document == session.domRevision else { return }
+            guard !Task.isCancelled, document == session.domRevision else {
+                return
+            }
             listeners = rows ?? []
             revision = document
         }
@@ -78,7 +84,9 @@ struct DeveloperGlobalListenersPane: View {
         .contextMenu {
             Button("Reveal in Sources panel") { session.revealListener(listener) }.disabled(listener.url.isEmpty)
             Button("Remove") {
-                guard let revision else { return }
+                guard let revision else {
+                    return
+                }
                 Task {
                     try? await DeveloperGlobalListeners.remove(listener, from: session, revision: revision)
                     refresh += 1

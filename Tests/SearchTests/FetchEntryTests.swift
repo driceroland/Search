@@ -14,7 +14,9 @@ final class FetchEntryTests: XCTestCase {
     }
 
     func testCopyAddressOffersOnlyWhatAnotherAppCanFetch() {
-        func address(_ text: String) -> String? { Keep.address(of: URL(string: text)) }
+        func address(_ text: String) -> String? {
+            Keep.address(of: URL(string: text))
+        }
 
         // A signed link only works exactly as it was asked.
         let signed = "https://cdn.example.test/a%20b.zip?x-amz-signature=a%2Fb+c&y=1#part"

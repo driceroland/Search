@@ -38,9 +38,10 @@ final class PinToSiteTests: XCTestCase {
         )
         let out = try XCTUnwrap(js.evaluateScript("JSON.stringify(pinToSite(JSON.parse(rule)))")?.toString())
         XCTAssertNil(js.exception?.toString())
-        guard
-            out != "null",
-            let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
+        guard out != "null",
+              let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else {
+            return nil
+        }
         XCTAssertEqual(
             (value["action"] as? [String: Any])?["redirect"] as? [String: String],
             substitution.map { ["regexSubstitution": $0] },

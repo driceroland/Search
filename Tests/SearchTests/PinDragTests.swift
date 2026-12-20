@@ -29,18 +29,23 @@ final class PinDragTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         // Pins are kept for the space in every window (Pins.swift): put
         // down, or the next test's window would hold them too.
         for browser in browsers {
             browser.cancelTabEdit()
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -294,7 +299,9 @@ final class PinDragTests: XCTestCase {
             let browser = makeBrowser(count: 4, rows: true)
             prefs.pinFolders = true
             let t = browser.tabs
-            for tab in t.prefix(3) { browser.pin(tab, listed: true) }
+            for tab in t.prefix(3) {
+                browser.pin(tab, listed: true)
+            }
             browser.newPinFolder(named: "Kept", holding: t[0], rename: false)
             browser.select(t[3])
             let window = makeWindow(browser)
@@ -318,8 +325,12 @@ final class PinDragTests: XCTestCase {
             try await settle()
             let order = browser.listedPins.map { pin in t.firstIndex { $0 === pin } ?? -1 }
             XCTAssertEqual(order, expected, "let go \(over) from the last row's middle")
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
-            for folder in browser.pinFolders { browser.deletePinFolder(folder.id) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
+            for folder in browser.pinFolders {
+                browser.deletePinFolder(folder.id)
+            }
             window.contentView = nil
             window.close()
         }
@@ -468,7 +479,9 @@ final class PinDragTests: XCTestCase {
         browser.prefs.roomyTabs = false
         browser.prefs.sharesPins = false
         for word in ["one", "two", "three", "four", "five", "six"].prefix(count) {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         return browser
@@ -531,12 +544,15 @@ final class PinDragTests: XCTestCase {
     /// when PIN_DRAG_SHOTS names a folder. The column is drawn into a
     /// picture, never onto a screen.
     func testLooks() async throws {
-        guard let folder = ProcessInfo.processInfo.environment["PIN_DRAG_SHOTS"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["PIN_DRAG_SHOTS"] else {
+            return
+        }
         func shoot(_ name: String, _ window: NSWindow) async throws {
             try await Task.sleep(for: .milliseconds(350))
-            guard
-                let view = window.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            guard let view = window.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                return
+            }
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
@@ -551,10 +567,12 @@ final class PinDragTests: XCTestCase {
         ] {
             let browser = makeBrowser(count: 5, rows: rows)
             let t = browser.tabs
-            if name == "pair-refused" { browser.prefs.splitView = true
+            if name == "pair-refused" {
+                browser.prefs.splitView = true
                 browser.pair(t[3], with: t[2], onLeft: false)
             }
-            if name != "first-pin" { browser.pin(t[0])
+            if name != "first-pin" {
+                browser.pin(t[0])
                 browser.pin(t[1], listed: rows)
             }
             browser.select(t[4])
@@ -598,7 +616,9 @@ final class PinDragTests: XCTestCase {
             try await send(.leftMouseUp, at: last, in: window)
             try await settle()
             try await shoot(name + "-after", window)
-            for tab in browser.tabs where tab.pin != nil { browser.unpin(tab) }
+            for tab in browser.tabs where tab.pin != nil {
+                browser.unpin(tab)
+            }
             window.contentView = nil
             window.close()
         }

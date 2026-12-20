@@ -49,79 +49,125 @@ enum AddressCommand: Equatable {
     /// What you'd type to reach it. The first is what the list shows.
     var aliases: [String] {
         switch self {
-        case .settings: return ["settings", "preferences"]
-        case .newTab: return ["new tab"]
-        case .openBlankTab: return ["open blank tab"]
-        case .newPrivateTab: return ["new private tab", "private tab"]
-        case .newSpace: return ["new space"]
-        case .bookmarks: return ["bookmarks"]
-        case .history: return ["history"]
-        case .downloads: return ["downloads"]
-        case .passwords: return ["passwords"]
-        case .toggleSidebar: return ["toggle sidebar", "sidebar"]
-        case .menu(let id): return [Command.named(id)?.title ?? id]
-        case .page(let page): return ["\(page.title) Settings"]
-        case .extensionButton(_, let name): return ["Open \(name)"]
+        case .settings:
+            return ["settings", "preferences"]
+        case .newTab:
+            return ["new tab"]
+        case .openBlankTab:
+            return ["open blank tab"]
+        case .newPrivateTab:
+            return ["new private tab", "private tab"]
+        case .newSpace:
+            return ["new space"]
+        case .bookmarks:
+            return ["bookmarks"]
+        case .history:
+            return ["history"]
+        case .downloads:
+            return ["downloads"]
+        case .passwords:
+            return ["passwords"]
+        case .toggleSidebar:
+            return ["toggle sidebar", "sidebar"]
+        case .menu(let id):
+            return [Command.named(id)?.title ?? id]
+        case .page(let page):
+            return ["\(page.title) Settings"]
+        case .extensionButton(_, let name):
+            return ["Open \(name)"]
         }
     }
 
     var title: String {
         switch self {
-        case .menu, .page, .extensionButton: return aliases[0]
-        default: return aliases[0].localizedCapitalized
+        case .menu, .page, .extensionButton:
+            return aliases[0]
+        default:
+            return aliases[0].localizedCapitalized
         }
     }
 
     /// The menu command that does the same, whose key the row shows.
     var commandID: String? {
         switch self {
-        case .settings: return "app.settings"
-        case .newTab: return "file.newTab"
-        case .newPrivateTab: return "file.newPrivateTab"
-        case .bookmarks: return "bookmarks.show"
-        case .history: return "history.show"
-        case .downloads: return "history.downloads"
-        case .passwords: return "app.passwords"
-        case .toggleSidebar: return "view.sidebar"
-        case .menu(let id): return id
-        case .openBlankTab, .newSpace, .page, .extensionButton: return nil
+        case .settings:
+            return "app.settings"
+        case .newTab:
+            return "file.newTab"
+        case .newPrivateTab:
+            return "file.newPrivateTab"
+        case .bookmarks:
+            return "bookmarks.show"
+        case .history:
+            return "history.show"
+        case .downloads:
+            return "history.downloads"
+        case .passwords:
+            return "app.passwords"
+        case .toggleSidebar:
+            return "view.sidebar"
+        case .menu(let id):
+            return id
+        case .openBlankTab, .newSpace, .page, .extensionButton:
+            return nil
         }
     }
 
     /// Its key as it stands, as the menu writes it: "⇧⌘N".
-    var key: String? { commandID.flatMap { ShortcutStore.shared.key(for: $0)?.display } }
+    var key: String? {
+        commandID.flatMap { ShortcutStore.shared.key(for: $0)?.display }
+    }
 
     /// Some only mean something once the feature behind them is even on.
     func available(in browser: Browser) -> Bool {
         switch self {
-        case .newSpace: return browser.prefs.usesSpaces
-        case .menu(let id): return Self.offers(id, in: browser)
-        case .page(let page): return page != .ai || AI.shipped
+        case .newSpace:
+            return browser.prefs.usesSpaces
+        case .menu(let id):
+            return Self.offers(id, in: browser)
+        case .page(let page):
+            return page != .ai || AI.shipped
         case .extensionButton(let id, _):
-            guard #available(macOS 15.4, *) else { return false }
+            guard #available(macOS 15.4, *) else {
+                return false
+            }
             return Extensions.of(browser.profileID).buttons.contains { $0.id == id && $0.enabled }
-        default: return true
+        default:
+            return true
         }
     }
 
     func run(on browser: Browser) {
         switch self {
-        case .settings: browser.tuning = true
-        case .newTab: browser.newTabByHand()
-        case .openBlankTab: browser.openBlankTabFromMenu()
-        case .newPrivateTab: browser.newShyTab()
-        case .newSpace: browser.askForSpace()
-        case .bookmarks: browser.bookmarking = true
-        case .history: browser.recalling = true
-        case .downloads: browser.showDownloads()
-        case .passwords: browser.managing = true
-        case .toggleSidebar: browser.toggleSidebar()
-        case .menu(let id): Command.named(id)?.run(browser)
+        case .settings:
+            browser.tuning = true
+        case .newTab:
+            browser.newTabByHand()
+        case .openBlankTab:
+            browser.openBlankTabFromMenu()
+        case .newPrivateTab:
+            browser.newShyTab()
+        case .newSpace:
+            browser.askForSpace()
+        case .bookmarks:
+            browser.bookmarking = true
+        case .history:
+            browser.recalling = true
+        case .downloads:
+            browser.showDownloads()
+        case .passwords:
+            browser.managing = true
+        case .toggleSidebar:
+            browser.toggleSidebar()
+        case .menu(let id):
+            Command.named(id)?.run(browser)
         case .page(let page):
             browser.settingsPage = page
             browser.tuning = true
         case .extensionButton(let id, _):
-            if #available(macOS 15.4, *) { Extensions.of(browser.profileID).press(id, in: browser) }
+            if #available(macOS 15.4, *) {
+                Extensions.of(browser.profileID).press(id, in: browser)
+            }
         }
     }
 
@@ -132,15 +178,23 @@ enum AddressCommand: Equatable {
     /// row Return takes.
     static func extensions(_ typed: String, in browser: Browser, limit: Int = 3) -> [AddressCommand] {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        guard #available(macOS 15.4, *), needle.count >= 2, Address.url(from: needle) == nil else { return [] }
+        guard #available(macOS 15.4, *), needle.count >= 2, Address.url(from: needle) == nil else {
+            return []
+        }
         let asked = needle.split(separator: " ")
         var first: [AddressCommand] = [], rest: [AddressCommand] = []
         for button in Extensions.of(browser.profileID).buttons where button.enabled {
             let name = button.name.lowercased()
             let words = (name + " " + button.label.lowercased()).split(separator: " ")
-            guard asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }) else { continue }
+            guard asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }) else {
+                continue
+            }
             let found = AddressCommand.extensionButton(id: button.id, name: button.name)
-            if name.hasPrefix(needle) { first.append(found) } else { rest.append(found) }
+            if name.hasPrefix(needle) {
+                first.append(found)
+            } else {
+                rest.append(found)
+            }
         }
         return Array((first + rest).prefix(limit))
     }
@@ -157,7 +211,9 @@ enum AddressCommand: Equatable {
     /// Downloads. From three letters, and only offered, never run on Return.
     static func near(_ typed: String, in browser: Browser) -> AddressCommand? {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        guard needle.count >= 3, matching(needle, in: browser) == nil else { return nil }
+        guard needle.count >= 3, matching(needle, in: browser) == nil else {
+            return nil
+        }
         let letters = Array(needle.utf8)
         let available = allCases.filter { $0.available(in: browser) }
         // Closest match first, then the order above.
@@ -167,7 +223,9 @@ enum AddressCommand: Equatable {
             { Fuzzy.nearly(letters, in: $0) },
         ]
         for test in tests {
-            if let found = available.first(where: { $0.aliases.contains(where: test) }) { return found }
+            if let found = available.first(where: { $0.aliases.contains(where: test) }) {
+                return found
+            }
         }
         return nil
     }
@@ -215,27 +273,63 @@ enum AddressCommand: Equatable {
 
     /// A menu command, offered only where the menu has it, and enabled.
     private static func offers(_ id: String, in browser: Browser) -> Bool {
-        guard let command = Command.named(id), !unoffered.contains(id) else { return false }
-        let prefs = browser.prefs
-        if command.section == .spaces, !prefs.usesSpaces { return false }
-        if command.section == .profiles, !Profiles.shared.several { return false }
-        if Command.split.contains(id) {
-            guard prefs.splitView else { return false }
-            if id != "tabs.split", browser.activeSplit == nil { return false }
+        guard let command = Command.named(id), !unoffered.contains(id) else {
+            return false
         }
-        if Command.ai.contains(id), !prefs.ai { return false }
-        if Command.dusk.contains(id), !prefs.darkensPages { return false }
-        if Command.archive.contains(id), prefs.tabLife == .never { return false }
-        if Command.capture.contains(id), !prefs.capturesPages { return false }
-        if Command.styles.contains(id), !prefs.sitesStyles || browser.active?.shy == true { return false }
-        if id == "view.sitePanel", !prefs.sitesInPanel { return false }
-        if id == "tabs.pinRow", !prefs.showsPinRows { return false }
-        if id == "tabs.sleep", browser.activeSplit != nil { return false }
-        if id == "tabs.backHistory", browser.active?.pages(back: true).isEmpty != false { return false }
-        if id == "tabs.forwardHistory", browser.active?.pages(back: false).isEmpty != false { return false }
-        if id == "view.foldGroups", !browser.canFoldAllGroups { return false }
-        if id == "view.unfoldGroups", !browser.canUnfoldAllGroups { return false }
-        if needsPage.contains(id), browser.active?.isWeb != true { return false }
+        let prefs = browser.prefs
+        if command.section == .spaces, !prefs.usesSpaces {
+            return false
+        }
+        if command.section == .profiles, !Profiles.shared.several {
+            return false
+        }
+        if Command.split.contains(id) {
+            guard prefs.splitView else {
+                return false
+            }
+            if id != "tabs.split", browser.activeSplit == nil {
+                return false
+            }
+        }
+        if Command.ai.contains(id), !prefs.ai {
+            return false
+        }
+        if Command.dusk.contains(id), !prefs.darkensPages {
+            return false
+        }
+        if Command.archive.contains(id), prefs.tabLife == .never {
+            return false
+        }
+        if Command.capture.contains(id), !prefs.capturesPages {
+            return false
+        }
+        if Command.styles.contains(id), !prefs.sitesStyles || browser.active?.shy == true {
+            return false
+        }
+        if id == "view.sitePanel", !prefs.sitesInPanel {
+            return false
+        }
+        if id == "tabs.pinRow", !prefs.showsPinRows {
+            return false
+        }
+        if id == "tabs.sleep", browser.activeSplit != nil {
+            return false
+        }
+        if id == "tabs.backHistory", browser.active?.pages(back: true).isEmpty != false {
+            return false
+        }
+        if id == "tabs.forwardHistory", browser.active?.pages(back: false).isEmpty != false {
+            return false
+        }
+        if id == "view.foldGroups", !browser.canFoldAllGroups {
+            return false
+        }
+        if id == "view.unfoldGroups", !browser.canUnfoldAllGroups {
+            return false
+        }
+        if needsPage.contains(id), browser.active?.isWeb != true {
+            return false
+        }
         return true
     }
 
@@ -247,21 +341,30 @@ enum AddressCommand: Equatable {
     /// never for an address.
     static func listed(_ typed: String, in browser: Browser, limit: Int = 4) -> [AddressCommand] {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        guard needle.count >= 3, Address.url(from: needle) == nil else { return [] }
+        guard needle.count >= 3, Address.url(from: needle) == nil else {
+            return []
+        }
         let asked = needle.split(separator: " ")
         let taken = Set([matching(needle, in: browser), near(needle, in: browser)].compactMap { $0?.commandID })
         let candidates = Command.all.map { AddressCommand.menu($0.id) }
             + SettingsPanel.Page.allCases.map { AddressCommand.page($0) }
         var first: [AddressCommand] = [], rest: [AddressCommand] = []
         for candidate in candidates {
-            if let id = candidate.commandID, taken.contains(id) { continue }
+            if let id = candidate.commandID, taken.contains(id) {
+                continue
+            }
             let name = candidate.title.lowercased().replacingOccurrences(of: "…", with: "")
             let extra = candidate.commandID.flatMap { alsoCalled[$0] } ?? ""
             let words = (name + " " + extra).split(separator: " ")
-            guard
-                asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }),
-                candidate.available(in: browser) else { continue }
-            if name.hasPrefix(needle) { first.append(candidate) } else { rest.append(candidate) }
+            guard asked.allSatisfy({ typed in words.contains { $0.hasPrefix(typed) } }),
+                  candidate.available(in: browser) else {
+                continue
+            }
+            if name.hasPrefix(needle) {
+                first.append(candidate)
+            } else {
+                rest.append(candidate)
+            }
         }
         return Array((first + rest).prefix(limit))
     }

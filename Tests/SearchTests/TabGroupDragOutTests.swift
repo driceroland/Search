@@ -30,12 +30,17 @@ final class TabGroupDragOutTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         TabDrag.testPointer = nil
         windows.removeAll()
         browsers.removeAll()
@@ -138,7 +143,9 @@ final class TabGroupDragOutTests: XCTestCase {
         let browser = makeBrowser()
         let t = browser.tabs
         let group = browser.addTabGroup(containing: t[0])
-        for tab in t[1...3] { browser.move(tab, toGroup: group) }
+        for tab in t[1...3] {
+            browser.move(tab, toGroup: group)
+        }
         // A pair leaves whole and stays a pair.
         browser.pair(t[2], with: t[1], onLeft: false)
         XCTAssertNotNil(browser.split(for: t[1]))
@@ -325,7 +332,9 @@ final class TabGroupDragOutTests: XCTestCase {
         let scale = CGFloat(rep.pixelsHigh) / view.bounds.height
         let x = Int(Double(rep.pixelsWide) * 0.8)
         let y = try XCTUnwrap((0..<rep.pixelsHigh).first {
-            guard let c = rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) else { return false }
+            guard let c = rep.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB) else {
+                return false
+            }
             return c.redComponent - max(c.greenComponent, c.blueComponent) > 0.5
         })
         let below = CGFloat(y) / scale - Metrics.strip
@@ -400,7 +409,9 @@ final class TabGroupDragOutTests: XCTestCase {
         browser.prefs.roomyTabs = false
         browser.prefs.sideIcons = false
         for word in ["one", "two", "three", "four", "five"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         return browser
@@ -471,7 +482,11 @@ final class TabGroupDragOutTests: XCTestCase {
             clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1
         ))
-        if keys != nil { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+        if keys != nil {
+            NSApp.sendEvent(event)
+        } else {
+            window.sendEvent(event)
+        }
         try await Task.sleep(for: .milliseconds(30))
     }
 }

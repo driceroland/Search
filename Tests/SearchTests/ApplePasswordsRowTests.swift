@@ -32,7 +32,9 @@ final class ApplePasswordsRowTests: XCTestCase {
         XCTAssertEqual(first, "Apple's Passwords helper wouldn't run for this copy of Search")
         XCTAssertFalse(apple.refused, "a copy without the entitlement may be tried again")
         let (watch, seen) = titles(of: apple)
-        for _ in 0..<5 { await apple.connect() }
+        for _ in 0..<5 {
+            await apple.connect()
+        }
         try? await Task.sleep(nanoseconds: 50_000_000)
         watch.cancel()
         XCTAssertEqual(Set(seen()), [first!], "row titles seen: \(seen())")
@@ -40,7 +42,8 @@ final class ApplePasswordsRowTests: XCTestCase {
 
     func testAnEntitledCopyStoppedAtLaunchSaysSoAndIsNotRetried() async {
         var made = 0
-        let apple = ApplePasswords(makeLink: { made += 1
+        let apple = ApplePasswords(makeLink: {
+            made += 1
             return KilledHelper()
         }, entitled: true)
         await apple.connect()
@@ -55,7 +58,9 @@ final class ApplePasswordsRowTests: XCTestCase {
         let slow = SlowHelper()
         let apple = ApplePasswords(makeLink: { slow }, entitled: true)
         let (watch, seen) = titles(of: apple)
-        Task { await apple.connect() }
+        Task {
+            await apple.connect()
+        }
         try? await Task.sleep(nanoseconds: 1_200_000_000)
         XCTAssertEqual(apple.state, .starting)
         XCTAssertTrue(apple.connecting)
@@ -97,7 +102,9 @@ final class ApplePasswordsRowTests: XCTestCase {
 private final class KilledHelper: AppleLink {
     var onMessage: (([String: Any]) -> Void)?
     var onEnd: (() -> Void)?
-    func start() throws { DispatchQueue.main.async { self.onEnd?() } }
+    func start() throws {
+        DispatchQueue.main.async { self.onEnd?() }
+    }
     func send(_ message: [String: Any]) throws {}
     func stop() {}
 }

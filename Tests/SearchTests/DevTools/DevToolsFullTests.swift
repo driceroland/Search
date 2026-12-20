@@ -59,17 +59,25 @@ final class DevToolsFullTests: XCTestCase {
 
     override func tearDown() async throws {
         // Nothing to put away after a skip.
-        guard let server, let window, let browser else { return try await super.tearDown() }
-        if let tab { browser.close(tab) }
+        guard let server, let window, let browser else {
+            return try await super.tearDown()
+        }
+        if let tab {
+            browser.close(tab)
+        }
         server.stop()
         window.orderOut(nil)
         window.close()
-        if let scratch { try? FileManager.default.removeItem(at: scratch) }
+        if let scratch {
+            try? FileManager.default.removeItem(at: scratch)
+        }
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "no window was shown")
         try await super.tearDown()
     }
 
-    private var packages: DevToolsPackages { .shared }
+    private var packages: DevToolsPackages {
+        .shared
+    }
 
     // MARK: - 1. Full: installed, every panel on a real page
 
@@ -114,7 +122,9 @@ final class DevToolsFullTests: XCTestCase {
             XCTAssertEqual(room, [width, height])
             XCTAssertLessThanOrEqual(card[0], width - 16, "\(width)×\(height): as wide as \(card[0])")
             XCTAssertLessThanOrEqual(card[1], height - 16, "\(width)×\(height): as tall as \(card[1])")
-            if width >= 800, height >= 600 { XCTAssertEqual(card, [720, 520], "its own size, with room for it") }
+            if width >= 800, height >= 600 {
+                XCTAssertEqual(card, [720, 520], "its own size, with room for it")
+            }
         }
 
         // Elements: the known DOM, and the rule that styles #title.
@@ -353,7 +363,9 @@ final class DevToolsFullTests: XCTestCase {
     // MARK: - 2b. Installed extensions: panels, inspected tab and lifecycle
 
     func test2bExtensionPanelsUseTheInspectedTab() async throws {
-        guard #available(macOS 15.4, *) else { throw XCTSkip("WebKit extensions require macOS 15.4") }
+        guard #available(macOS 15.4, *) else {
+            throw XCTSkip("WebKit extensions require macOS 15.4")
+        }
         if packages.installed["full"] == nil {
             packages.offered = [try XCTUnwrap(try localPackage("DevToolsFull")([:]))]
             packages.install("full")
@@ -482,7 +494,9 @@ final class DevToolsFullTests: XCTestCase {
         packages.prefersWebInspector = false
         let tab = try await open("/app")
         let full = try XCTUnwrap(packages.plugin("full"))
-        func nativeVisible() -> Bool { inspectorVisible(on: tab.web) }
+        func nativeVisible() -> Bool {
+            inspectorVisible(on: tab.web)
+        }
 
         // Full answers the keys and opens its docked panels.
         XCTAssertEqual(Set(packages.takenKeys.keys), ["devtools", "console", "pick"])
@@ -530,14 +544,17 @@ final class DevToolsFullTests: XCTestCase {
 
     private func inspectorObject(of web: WKWebView) -> NSObject? {
         let get = NSSelectorFromString("_inspector")
-        guard web.responds(to: get) else { return nil }
+        guard web.responds(to: get) else {
+            return nil
+        }
         return web.perform(get)?.takeUnretainedValue() as? NSObject
     }
 
     private func inspectorVisible(on web: WKWebView) -> Bool {
-        guard
-            let inspector = inspectorObject(of: web),
-            inspector.responds(to: NSSelectorFromString("isVisible")) else { return false }
+        guard let inspector = inspectorObject(of: web),
+              inspector.responds(to: NSSelectorFromString("isVisible")) else {
+            return false
+        }
         let name = NSSelectorFromString("isVisible")
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(inspector.method(for: name), to: Getter.self)(inspector, name)
@@ -546,7 +563,9 @@ final class DevToolsFullTests: XCTestCase {
     private func poll(timeout: TimeInterval = 5, _ condition: @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if condition() { return }
+            if condition() {
+                return
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
         XCTFail("timed out waiting for the inspector")
@@ -559,7 +578,9 @@ final class DevToolsFullTests: XCTestCase {
         let full = try XCTUnwrap(try localPackage("DevToolsFull")([:]))
         let lite = try XCTUnwrap(try localPackage("DevToolsLite")([:]))
         packages.offered = [full, lite]
-        if packages.installed["full"] == nil { packages.install("full") }
+        if packages.installed["full"] == nil {
+            packages.install("full")
+        }
         packages.install("lite")
         try await waitUntil(timeout: 60) {
             self.packages.installed["full"] != nil && self.packages.installed["lite"] != nil
@@ -643,7 +664,9 @@ final class DevToolsFullTests: XCTestCase {
         let base = entry
         return { changes in
             var json = base
-            for (key, value) in changes { json[key] = value }
+            for (key, value) in changes {
+                json[key] = value
+            }
             return DevToolsOffer(json: json, link: { ($0 as? String).flatMap(URL.init(string:)) })
         }
     }
@@ -659,7 +682,9 @@ final class DevToolsFullTests: XCTestCase {
     }
 
     private func open(_ path: String) async throws -> PageTab {
-        if let tab = self.tab { browser.close(tab) }
+        if let tab = self.tab {
+            browser.close(tab)
+        }
         let tab = browser.open(URL(string: "about:blank")!, foreground: true)
         self.tab = tab
         window.contentView = tab.web
@@ -677,7 +702,9 @@ final class DevToolsFullTests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "no window was shown", file: file, line: line)
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTFail("timed out", file: file, line: line)

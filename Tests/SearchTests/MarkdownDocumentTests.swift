@@ -122,7 +122,9 @@ final class MarkdownDocumentTests: XCTestCase {
 
     func testOffMainOpenKeepsOriginalRevisionForConflictDetection() async throws {
         let url = try file()
-        let loaded = try await Task.detached { try MarkdownDocument.preload(url: url) }.value
+        let loaded = try await Task.detached {
+            try MarkdownDocument.preload(url: url)
+        }.value
         try Data("new contents".utf8).write(to: url)
         let document = MarkdownDocument(loaded: loaded)
         XCTAssertEqual(document.text, "base")
@@ -226,13 +228,20 @@ final class MarkdownDocumentTests: XCTestCase {
             var error: NSError?
             NSFileCoordinator().coordinate(writingItemAt: url, options: [], error: &error) { target in
                 holdsFile.signal()
-                guard releaseFile.wait(timeout: .now() + 5) == .success else { return }
-                do { try Data("other edit".utf8).write(to: target) }
-                catch { XCTFail("Coordinated writer failed: \(error)") }
+                guard releaseFile.wait(timeout: .now() + 5) == .success else {
+                    return
+                }
+                do {
+                    try Data("other edit".utf8).write(to: target)
+                } catch {
+                    XCTFail("Coordinated writer failed: \(error)")
+                }
             }
             XCTAssertNil(error)
         }
-        guard holdsFile.wait(timeout: .now() + 5) == .success else { return XCTFail("Writer never acquired file") }
+        guard holdsFile.wait(timeout: .now() + 5) == .success else {
+            return XCTFail("Writer never acquired file")
+        }
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { releaseFile.signal() }
         XCTAssertThrowsError(try save())
         XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
@@ -253,7 +262,9 @@ final class MarkdownDocumentTests: XCTestCase {
         document.text = "my draft"
         let destination = source.deletingLastPathComponent().appendingPathComponent("copy.md")
         for original in [nil, "old contents"] {
-            if let original { try Data(original.utf8).write(to: destination) }
+            if let original {
+                try Data(original.utf8).write(to: destination)
+            }
             try assertSaveConflictsWithPendingWrite(at: destination) { try document.saveAs(to: destination) }
             XCTAssertEqual(document.url, source)
             XCTAssertTrue(document.isDirty)

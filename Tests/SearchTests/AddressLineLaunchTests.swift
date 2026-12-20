@@ -88,7 +88,9 @@ final class AddressLineLaunchTests: XCTestCase {
         browser.launch()
         XCTAssertTrue(browser.launching)
         browser.typed = host
-        if let row = browser.offers.firstIndex(where: { $0.tab == open.id }) { browser.picked = row }
+        if let row = browser.offers.firstIndex(where: { $0.tab == open.id }) {
+            browser.picked = row
+        }
         browser.submit(aside: true)
         XCTAssertEqual(browser.tabs.count, count + 1, "a tab of its own")
         let made = try XCTUnwrap(browser.active)

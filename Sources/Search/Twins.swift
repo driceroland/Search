@@ -56,20 +56,28 @@ enum Twins {
     /// A space's open tabs changed in one window; the others follow.
     static let changed = Notification.Name("SearchTwinsChanged")
 
-    static func row(_ space: UUID) -> [TwinDef]? { rows[space] }
-    static func groups(_ space: UUID) -> [TabGroup] { groupsBy[space] ?? [] }
+    static func row(_ space: UUID) -> [TwinDef]? {
+        rows[space]
+    }
+    static func groups(_ space: UUID) -> [TabGroup] {
+        groupsBy[space] ?? []
+    }
 
     /// The switch on, or the first window of a launch with it on: what was
     /// said before it went off is nothing to go by.
     static func turnedOn() {
-        guard !live else { return }
+        guard !live else {
+            return
+        }
         live = true
         rows = [:]
         groupsBy = [:]
         known = []
     }
 
-    static func turnedOff() { live = false }
+    static func turnedOff() {
+        live = false
+    }
 
     /// A deleted space can no longer publish an empty row. Keep the IDs
     /// used to recognise closed tabs, but release its titles, URLs and groups.
@@ -86,7 +94,9 @@ enum Twins {
     static func set(_ space: UUID, _ defs: [TwinDef], groups: [TabGroup], from browser: Browser?) {
         known.formUnion(defs.map(\.id))
         let shared = sharedGroups(defs, given: groups, before: groupsBy[space] ?? [])
-        guard rows[space] != defs || groupsBy[space] != shared else { return }
+        guard rows[space] != defs || groupsBy[space] != shared else {
+            return
+        }
         rows[space] = defs
         groupsBy[space] = shared
         NotificationCenter.default.post(name: changed, object: browser, userInfo: ["space": space])
@@ -124,7 +134,9 @@ enum Twins {
     /// each after the tab it followed. `gone`: places in `current`.
     nonisolated static func plan(_ current: [UUID?], twins: [UUID], known: Set<UUID>) -> (order: [Place], gone: [Int]) {
         var position: [UUID: Int] = [:]
-        for (index, id) in twins.enumerated() where position[id] == nil { position[id] = index }
+        for (index, id) in twins.enumerated() where position[id] == nil {
+            position[id] = index
+        }
         var held: [Int: Int] = [:]
         // The window's own tabs, by the twin they came after (-1: first).
         var after: [Int: [Int]] = [:]
@@ -159,7 +171,9 @@ enum Twins {
         let mine = Dictionary(ours.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var out = theirs.map { group -> TabGroup in
             var kept = group
-            if let own = mine[group.id] { kept.collapsed = own.collapsed }
+            if let own = mine[group.id] {
+                kept.collapsed = own.collapsed
+            }
             return kept
         }
         let shared = Set(out.map(\.id))
@@ -229,7 +243,9 @@ enum Twins {
         }
         let splits = shape.splits.compactMap { pair -> Session.Split? in
             let moved = pair.tabs.compactMap { places[$0] }
-            guard moved.count == pair.tabs.count else { return nil }
+            guard moved.count == pair.tabs.count else {
+                return nil
+            }
             var kept = pair
             kept.tabs = moved
             kept.focused = pair.focused.flatMap { places[$0] }
@@ -250,18 +266,24 @@ enum Twins {
 
 extension Browser {
     /// Whether this window lists the same open tabs as the others.
-    var mirrors: Bool { prefs.mirrorsTabs && regularWindow && !retired }
+    var mirrors: Bool {
+        prefs.mirrorsTabs && regularWindow && !retired
+    }
 
     /// Whether a tab is one every window lists: what the session keeps of
     /// an open tab (see kept), never a pin, nor one of Search's own pages —
     /// Settings or History, called up in one window, is that window's.
-    func twinnable(_ tab: Tab) -> Bool { tab.pin == nil && tab.page == nil && kept(tab) }
+    func twinnable(_ tab: Tab) -> Bool {
+        tab.pin == nil && tab.page == nil && kept(tab)
+    }
 
     /// What makes a row's open tabs those tabs, in their order. A tab not
     /// yet one of the twins is given its id here.
     func twinDefs(_ row: [Tab]) -> [TwinDef] {
         row.compactMap { tab -> TwinDef? in
-            guard twinnable(tab), let url = tab.pending ?? tab.address ?? tab.page?.url else { return nil }
+            guard twinnable(tab), let url = tab.pending ?? tab.address ?? tab.page?.url else {
+                return nil
+            }
             let id = tab.twinID ?? UUID()
             tab.twinID = id
             return TwinDef(id: id, url: url.absoluteString, title: tab.title, name: tab.name, group: tab.groupID)
@@ -273,7 +295,9 @@ extension Browser {
     /// the twins in (joinTwins): a new window's empty row would close every
     /// other window's tabs.
     func publishTwins() {
-        guard mirrors, twinsJoined else { return }
+        guard mirrors, twinsJoined else {
+            return
+        }
         Twins.set(spaceID, twinDefs(tabs), groups: tabGroups, from: self)
         for (space, row) in parked {
             // Never the file read again here: a group it doesn't name stays
@@ -285,10 +309,14 @@ extension Browser {
     /// Once this turn of the run loop is over, so that a change made in
     /// several steps is passed on once, whole.
     func twinsSoon() {
-        guard mirrors, twinsJoined, !twinsDue else { return }
+        guard mirrors, twinsJoined, !twinsDue else {
+            return
+        }
         twinsDue = true
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             twinsDue = false
             publishTwins()
         }
@@ -299,11 +327,15 @@ extension Browser {
     /// holds follows them; then it says its own, which adds the tabs only
     /// it had.
     func joinTwins() {
-        guard mirrors else { return }
+        guard mirrors else {
+            return
+        }
         Twins.turnedOn()
         twinsJoined = true
         twinsChanged(in: spaceID)
-        for space in Array(parked.keys) { twinsChanged(in: space) }
+        for space in Array(parked.keys) {
+            twinsChanged(in: space)
+        }
         publishTwins()
     }
 
@@ -315,7 +347,9 @@ extension Browser {
 
     /// A row read from its file, as the twins have it (see Twins.apply).
     func twinned(_ shape: Session.Shape, space: UUID) -> Session.Shape {
-        guard mirrors, twinsJoined, let defs = Twins.row(space) else { return shape }
+        guard mirrors, twinsJoined, let defs = Twins.row(space) else {
+            return shape
+        }
         return Twins.apply(shape, twins: defs, groups: Twins.groups(space), known: Twins.known)
     }
 
@@ -324,13 +358,21 @@ extension Browser {
     /// closed here, quietly — ⇧⌘T is the other window's — and one opened
     /// there is here asleep, at its page.
     func twinsChanged(in space: UUID) {
-        guard mirrors, let defs = Twins.row(space) else { return }
+        guard mirrors, let defs = Twins.row(space) else {
+            return
+        }
         if space == spaceID {
             let old = tabs
             let done = twinRow(tabs, space: space, twins: defs, groups: tabGroups, visible: visibleTabIDs)
-            guard done.changed else { return }
-            for tab in done.gone { letGoOfTwin(tab) }
-            if tabGroups != done.groups { tabGroups = done.groups }
+            guard done.changed else {
+                return
+            }
+            for tab in done.gone {
+                letGoOfTwin(tab)
+            }
+            if tabGroups != done.groups {
+                tabGroups = done.groups
+            }
             showRow(done.row, active: activeID, splits: splits.filter { Browser.holds($0, in: done.row) })
             if !tabs.contains(where: { $0.id == activeID }) {
                 let at = old.firstIndex { $0.id == activeID } ?? old.count
@@ -344,23 +386,33 @@ extension Browser {
                     frontBlank()
                 }
             }
-            for tab in done.gone { tab.close() }
+            for tab in done.gone {
+                tab.close()
+            }
             writeRow(spaceID, session(tabs, active: activeID, groups: tabGroups, splits: splits), now: false)
-            if done.fresh { twinsSoon() }
+            if done.fresh {
+                twinsSoon()
+            }
         } else if var row = parked[space] {
             let ours = row.groups ?? readRow(space).groups ?? []
             let done = twinRow(row.tabs, space: space, twins: defs, groups: ours, visible: [])
-            guard done.changed else { return }
+            guard done.changed else {
+                return
+            }
             row.tabs = done.row
             row.groups = done.groups
             row.splits = row.splits.filter { Browser.holds($0, in: row.tabs) }
             if let active = row.active, !row.tabs.contains(where: { $0.id == active }) {
                 row.active = row.tabs.first { $0.pin == nil }?.id ?? row.tabs.first?.id
             }
-            for tab in done.gone { tab.close() }
+            for tab in done.gone {
+                tab.close()
+            }
             parked[space] = row
             writeSession(now: false, space: space, row: row)
-            if done.fresh { twinsSoon() }
+            if done.fresh {
+                twinsSoon()
+            }
         }
     }
 
@@ -374,8 +426,7 @@ extension Browser {
         groups ours: [TabGroup],
         visible: Set<Tab.ID>
     )
-        -> (row: [Tab], gone: [Tab], groups: [TabGroup], changed: Bool, fresh: Bool)
-    {
+        -> (row: [Tab], gone: [Tab], groups: [TabGroup], changed: Bool, fresh: Bool) {
         let pinned = row.filter { $0.pin != nil }
         let loose = row.filter { $0.pin == nil }
         let current = loose.map { twinnable($0) ? $0.twinID : nil }
@@ -390,10 +441,16 @@ extension Browser {
             case .kept(let at):
                 let tab = loose[at]
                 if let def = current[at].flatMap({ byID[$0] }) {
-                    if follow(tab, def, visible: visible) { changed = true }
+                    if follow(tab, def, visible: visible) {
+                        changed = true
+                    }
                 } else {
-                    if twinnable(tab) { fresh = true }
-                    if let group = tab.groupID { local.insert(group) }
+                    if twinnable(tab) {
+                        fresh = true
+                    }
+                    if let group = tab.groupID {
+                        local.insert(group)
+                    }
                 }
                 out.append(tab)
             case .made(let at):
@@ -401,9 +458,13 @@ extension Browser {
                 changed = true
             }
         }
-        if !out.elementsEqual(row, by: { $0 === $1 }) { changed = true }
+        if !out.elementsEqual(row, by: { $0 === $1 }) {
+            changed = true
+        }
         let groups = Twins.merge(Twins.groups(space), into: ours, holding: local)
-        if groups != ours { changed = true }
+        if groups != ours {
+            changed = true
+        }
         return (out, plan.gone.map { loose[$0] }, groups, changed, fresh)
     }
 
@@ -431,11 +492,15 @@ extension Browser {
             tab.groupID = def.group
             changed = true
         }
-        guard let to = URL(string: def.url) else { return changed }
+        guard let to = URL(string: def.url) else {
+            return changed
+        }
         let here = (tab.pending ?? tab.address ?? tab.page?.url)?.absoluteString
         if tab.showsMarkdown {
             // The native document is awake even though it has no web view.
-            guard here != def.url, !visible.contains(tab.id), tab.markdown?.isDirty != true else { return changed }
+            guard here != def.url, !visible.contains(tab.id), tab.markdown?.isDirty != true else {
+                return changed
+            }
             tab.restore(url: to, title: def.title, name: tab.name)
             return true
         }
@@ -460,8 +525,12 @@ extension Browser {
     /// it here goes first, as when it is closed here.
     private func letGoOfTwin(_ tab: Tab) {
         closePeek(for: tab)
-        if editingTab == tab.id { cancelTabEdit() }
-        if floating == tab.id { land(covering: false) }
+        if editingTab == tab.id {
+            cancelTabEdit()
+        }
+        if floating == tab.id {
+            land(covering: false)
+        }
         heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         dropQuestions(for: tab.id)
         dropCertificateAsks(for: tab.id)
@@ -480,11 +549,15 @@ extension Browser {
     /// and a space may have sign-ins of its own, which its page carries.
     /// Never a private pin, which stays in its window.
     func peers(of tab: Tab) -> [(browser: Browser, tab: Tab)] {
-        if let id = tab.twinID { return twins(of: id) }
+        if let id = tab.twinID {
+            return twins(of: id)
+        }
         // A window that leaves its pins out neither takes a pin's page nor
         // holds one for the others: Bring here would point at a page with
         // no place on screen there (see Pinless.swift).
-        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, !hidesPins, let id = tab.pinID else { return [] }
+        guard prefs.movesLivePages, tab.pin != nil, !tab.shy, !hidesPins, let id = tab.pinID else {
+            return []
+        }
         let space = spaceID
         return Browsers.all
             .filter { $0 !== self && $0.profileID == profileID && $0.regularWindow && !$0.retired && !$0.hidesPins }
@@ -499,17 +572,24 @@ extension Browser {
     /// is, with its history and its place on the page, rather than where
     /// this window last left it.
     func catchUp(_ tab: Tab) {
-        guard mirrors, twinsJoined, tab.asleep else { return }
+        guard mirrors, twinsJoined, tab.asleep else {
+            return
+        }
         var best: (tab: Tab, live: Bool)?
         for (browser, twin) in peers(of: tab) {
             let live = browser.isOpen && browser.visibleTabIDs.contains(twin.id)
-            guard live || twin.touched > tab.touched, twin.address != nil, twin.keepsake != nil else { continue }
-            if
-                let chosen = best,
-                chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched { continue }
+            guard live || twin.touched > tab.touched, twin.address != nil, twin.keepsake != nil else {
+                continue
+            }
+            if let chosen = best,
+               chosen.live && !live || chosen.live == live && chosen.tab.touched >= twin.touched {
+                continue
+            }
             best = (twin, live)
         }
-        guard let twin = best?.tab, let url = twin.address, let state = twin.keepsake else { return }
+        guard let twin = best?.tab, let url = twin.address, let state = twin.keepsake else {
+            return
+        }
         tab.restore(url: url, title: twin.title, name: tab.name, state: state)
     }
 
@@ -520,7 +600,9 @@ extension Browser {
     /// so neither row changes, only which window has the page. Nil when
     /// there is no page to take.
     func takeLivePage(for tab: Tab) -> Tab? {
-        guard let found = livePage(of: tab) else { return nil }
+        guard let found = livePage(of: tab) else {
+            return nil
+        }
         let live = found.tab
         // A peek over it there, in front or waiting, comes with it: it is
         // the same tab here, and its whole stack comes with it.
@@ -529,7 +611,9 @@ extension Browser {
         // under a word saying where it went (Stage.swift).
         if found.browser.visibleTabIDs.contains(live.id) {
             live.snapshot { [weak tab] data in
-                guard let tab, tab.away, let data, let image = NSImage(data: data) else { return }
+                guard let tab, tab.away, let data, let image = NSImage(data: data) else {
+                    return
+                }
                 tab.cover(with: image)
             }
         }
@@ -540,10 +624,14 @@ extension Browser {
         tab.away = true
         live.away = false
         // Not yet the active one here, so that picking it goes all the way.
-        if activeID == tab.id { activeID = nil }
+        if activeID == tab.id {
+            activeID = nil
+        }
         swap(tab, for: live)
         takeQuestions(held, for: live.id)
-        if let peek { takePeek(peek, over: live) }
+        if let peek {
+            takePeek(peek, over: live)
+        }
         return live
     }
 
@@ -551,13 +639,14 @@ extension Browser {
     /// this one (its twin, or the same pin, see peers), asleep here, that
     /// has its page awake.
     func livePage(of tab: Tab) -> (browser: Browser, tab: Tab)? {
-        guard
-            mirrors,
-            prefs.movesLivePages,
-            twinsJoined,
-            tab.asleep,
-            tabs.contains(where: { $0.id == tab.id })
-        else { return nil }
+        guard mirrors,
+              prefs.movesLivePages,
+              twinsJoined,
+              tab.asleep,
+              tabs.contains(where: { $0.id == tab.id })
+        else {
+            return nil
+        }
         // Only a page of the same sign-ins: a view carries its store.
         return peers(of: tab).first { pair in
             pair.tab.built != nil && pair.tab.store === tab.store && pair.browser.tabs.contains { $0.id == pair.tab.id }
@@ -569,7 +658,9 @@ extension Browser {
     /// says so over the stage, with Bring here (Stage.swift), rather than
     /// loading a page of its own beside it. True when so.
     func showsAway(_ tab: Tab) -> Bool {
-        guard livePage(of: tab) != nil else { return false }
+        guard livePage(of: tab) != nil else {
+            return false
+        }
         tab.away = true
         return true
     }
@@ -580,13 +671,17 @@ extension Browser {
     /// closing with the window. There it is as it was when next looked at,
     /// and sleeps when left long enough, as any tab does.
     func handOffLivePages() {
-        guard mirrors, prefs.movesLivePages, twinsJoined else { return }
+        guard mirrors, prefs.movesLivePages, twinsJoined else {
+            return
+        }
         for live in tabs where live.built != nil {
             guard let found = peers(of: live).first(where: { pair in
                 pair.tab.built == nil && !pair.tab.showsMarkdown && pair.tab.store === live.store && pair.browser.tabs
                     .contains { $0.id == pair.tab.id }
             })
-            else { continue }
+            else {
+                continue
+            }
             // What it was waiting to ask goes too, not answered no as this
             // window's own questions are when it closes.
             found.browser.takeQuestions(handOverQuestions(for: live.id), for: live.id)
@@ -599,13 +694,17 @@ extension Browser {
     /// When a tab every window lists was last left, in any window: a tab
     /// left alone here and read in another isn't left alone (Closing.swift).
     func lastLeft(_ tab: Tab) -> Date {
-        guard mirrors, let id = tab.twinID else { return tab.leftSince }
+        guard mirrors, let id = tab.twinID else {
+            return tab.leftSince
+        }
         return twins(of: id).reduce(tab.leftSince) { max($0, $1.tab.leftSince) }
     }
 
     /// Whether another window has this tab's twin on screen.
     func twinOnScreen(_ tab: Tab) -> Bool {
-        guard mirrors, let id = tab.twinID else { return false }
+        guard mirrors, let id = tab.twinID else {
+            return false
+        }
         return twins(of: id).contains { $0.browser.isOpen && $0.browser.visibleTabIDs.contains($0.tab.id) }
     }
 
@@ -618,13 +717,23 @@ extension Browser {
     /// space, and this one keeps it. False for a tab the windows don't
     /// share, which moves as it always did.
     func showTwin(_ tab: Tab, in destination: Browser) -> Bool {
-        guard canShowTwin(tab, in: destination) else { return false }
+        guard canShowTwin(tab, in: destination) else {
+            return false
+        }
         publishTwins()
-        guard let id = tab.twinID else { return false }
-        if !destination.twinsJoined { destination.joinTwins() }
-        if destination.spaceID != spaceID { destination.enter(spaceID) }
+        guard let id = tab.twinID else {
+            return false
+        }
+        if !destination.twinsJoined {
+            destination.joinTwins()
+        }
+        if destination.spaceID != spaceID {
+            destination.enter(spaceID)
+        }
         destination.twinsChanged(in: spaceID)
-        guard let twin = destination.tabs.first(where: { $0.twinID == id }) else { return false }
+        guard let twin = destination.tabs.first(where: { $0.twinID == id }) else {
+            return false
+        }
         destination.select(twin, floatPrevious: false, taking: true)
         return true
     }

@@ -36,12 +36,16 @@ enum SyncDefault {
     /// One time only, before Preferences reads or writes a line: a Search
     /// folder (`ranBefore`) or any trace means an install from before.
     static func settle(_ store: UserDefaults, ranBefore: Bool) {
-        guard store.string(forKey: key) == nil else { return }
+        guard store.string(forKey: key) == nil else {
+            return
+        }
         let before = ranBefore || traces.contains { store.object(forKey: $0) != nil }
         store.set(before ? existing : new, forKey: key)
     }
 
-    static func isNew(_ store: UserDefaults) -> Bool { store.string(forKey: key) == new }
+    static func isNew(_ store: UserDefaults) -> Bool {
+        store.string(forKey: key) == new
+    }
 
     /// Where the welcome's two switches start: on for a new install that
     /// hasn't been through the welcome yet; otherwise as they are, so the
@@ -64,8 +68,14 @@ enum SyncDefault {
     /// and only now. Sync where this build can't reach iCloud keeps the
     /// choice and waits (ICloudSync.turnOnOrWait).
     @MainActor static func welcomeLeft(sync: Bool, handoff: Bool, prefs: Preferences, icloud: ICloudSync) {
-        if prefs.handoff != handoff { prefs.handoff = handoff }
-        if sync, !icloud.on { icloud.turnOnOrWait() }
-        if !sync, icloud.on { icloud.turnOff() }
+        if prefs.handoff != handoff {
+            prefs.handoff = handoff
+        }
+        if sync, !icloud.on {
+            icloud.turnOnOrWait()
+        }
+        if !sync, icloud.on {
+            icloud.turnOff()
+        }
     }
 }

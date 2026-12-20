@@ -61,7 +61,11 @@ final class SettingsIndexTests: XCTestCase {
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
+        }
         touched.forEach(Store.settings.removeObject(forKey:))
         body()
     }
@@ -71,7 +75,9 @@ final class SettingsIndexTests: XCTestCase {
         for item in SettingsIndex.items {
             XCTAssertNotNil(SettingsIndex.group(item.group), item.id)
             XCTAssertLessThanOrEqual(item.detail.count, 90, item.id)
-            if let parent = item.parent { XCTAssertNotNil(SettingsIndex.item(parent), item.id) }
+            if let parent = item.parent {
+                XCTAssertNotNil(SettingsIndex.item(parent), item.id)
+            }
         }
     }
 
@@ -207,7 +213,9 @@ final class SettingsIndexTests: XCTestCase {
             ("https", "privacy.httpsFirst"),
         ] {
             // A row for a feature this Mac's WebKit lacks isn't listed at all.
-            guard SettingsIndex.item(id) != nil else { continue }
+            guard SettingsIndex.item(id) != nil else {
+                continue
+            }
             XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == id }, words)
         }
     }
@@ -353,7 +361,9 @@ final class SettingsIndexTests: XCTestCase {
         fresh {
             let prefs = Preferences()
             for key in ["window.glass.grain", "window.glass.clear"] {
-                guard let row = SettingsIndex.item(key) else { return XCTFail(key) }
+                guard let row = SettingsIndex.item(key) else {
+                    return XCTFail(key)
+                }
                 XCTAssertTrue(SettingsIndex.find("grain").contains { $0.id == "window.glass.grain" })
                 prefs.glass = false
                 prefs.usesSpaces = true
@@ -428,7 +438,9 @@ final class SettingsIndexTests: XCTestCase {
             prefs.savesPasswords = true
             XCTAssertFalse(SettingsIndex.applies(item, prefs))
             prefs.savesToApplePasswords = true
-            if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(item, prefs)) }
+            if #available(macOS 15.4, *) {
+                XCTAssertTrue(SettingsIndex.applies(item, prefs))
+            }
             prefs.generatesPasswords = true
             XCTAssertTrue(Preferences().generatesPasswords)
             prefs.fillsPasswords = false
@@ -450,7 +462,9 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertFalse(prefs.savesToApplePasswords)
             XCTAssertFalse(SettingsIndex.applies(row, prefs))
             prefs.applePasswords = true
-            if #available(macOS 15.4, *) { XCTAssertTrue(SettingsIndex.applies(row, prefs)) }
+            if #available(macOS 15.4, *) {
+                XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            }
             prefs.savesToApplePasswords = true
             XCTAssertTrue(Preferences().savesToApplePasswords)
             XCTAssertEqual(row.page, .passwords)
@@ -661,7 +675,9 @@ final class SettingsIndexTests: XCTestCase {
     }
 
     func testProfileExtensionsFollowTheProfileCountAndKeepTheChoice() throws {
-        guard #available(macOS 15.4, *) else { return }
+        guard #available(macOS 15.4, *) else {
+            return
+        }
         let profiles = Profiles.shared
         let prefs = Shared.prefs
         let before = prefs.profileExtensions
@@ -737,7 +753,9 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertNotNil(row, line.id)
             // A row of lines alone is wide; one with a switch of its own
             // keeps it on the right, its lines under it (idea 1484).
-            if row?.hasOwnControl == false { XCTAssertEqual(row?.kind, .wide, line.id) }
+            if row?.hasOwnControl == false {
+                XCTAssertEqual(row?.kind, .wide, line.id)
+            }
             XCTAssertEqual(row?.page, line.page, line.id)
             XCTAssertEqual(row?.advanced, line.advanced, line.id)
             XCTAssertNil(row?.within, line.id)
@@ -795,7 +813,11 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertNil(HomeTheme.stored("not-a-theme"))
         let keys = ["home.theme", "home.shuffle", "home.tuning"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
+        }
         Store.settings.set("stickers", forKey: "home.theme")
         Store.settings.set(true, forKey: "home.shuffle")
         Store.settings.set(#"{"pack":"ocean","intensity":0.5}"#, forKey: "home.tuning")
@@ -844,7 +866,9 @@ final class SettingsIndexTests: XCTestCase {
         let keys = ["sidebar", "layout.cards", "sidebar.floating"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
         defer {
-            for (key, value) in saved { Store.settings.set(value, forKey: key) }
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
         }
         keys.forEach(Store.settings.removeObject(forKey:))
 
@@ -885,7 +909,11 @@ final class SettingsIndexTests: XCTestCase {
     func testRememberedDownloadFolderIsScopedAndTemporary() throws {
         let keys = ["downloads.ask", "downloads.rememberFolder"]
         let saved = keys.map { ($0, Store.settings.object(forKey: $0)) }
-        defer { for (key, value) in saved { Store.settings.set(value, forKey: key) } }
+        defer {
+            for (key, value) in saved {
+                Store.settings.set(value, forKey: key)
+            }
+        }
         keys.forEach(Store.settings.removeObject(forKey:))
         let prefs = Preferences()
         let row = try XCTUnwrap(SettingsIndex.item("downloads.rememberFolder"))

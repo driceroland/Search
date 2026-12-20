@@ -18,7 +18,9 @@ final class BookmarkFolderMemoryTests: XCTestCase {
         let saved = bookmarks.lastFolder
         var made: [Bookmark.ID] = []
         defer {
-            for id in made { bookmarks.remove(id) }
+            for id in made {
+                bookmarks.remove(id)
+            }
             bookmarks.lastFolder = saved
             browser.closeAll()
         }
@@ -30,7 +32,9 @@ final class BookmarkFolderMemoryTests: XCTestCase {
         func bookmark(_ path: String) -> Bookmark.ID? {
             browser.active?.restore(url: URL(string: "https://example.com/\(path)")!, title: path)
             browser.bookmarkCurrent()
-            guard let id = browser.bookmarkCard else { return nil }
+            guard let id = browser.bookmarkCard else {
+                return nil
+            }
             made.append(id)
             return id
         }
@@ -75,7 +79,9 @@ final class BookmarkFolderMemoryTests: XCTestCase {
         let saved = bookmarks.lastFolder
         var made: [Bookmark.ID] = []
         defer {
-            for id in made { bookmarks.remove(id) }
+            for id in made {
+                bookmarks.remove(id)
+            }
             bookmarks.lastFolder = saved
             browser.closeAll()
         }
@@ -111,7 +117,9 @@ final class BookmarkFolderMemoryTests: XCTestCase {
         let saved = (bookmarks.lastFolder, prefs.floatingNewTab, prefs.newTabsArePrivate)
         var made: [Bookmark.ID] = []
         defer {
-            for id in made { bookmarks.remove(id) }
+            for id in made {
+                bookmarks.remove(id)
+            }
             bookmarks.lastFolder = saved.0
             prefs.floatingNewTab = saved.1
             prefs.newTabsArePrivate = saved.2

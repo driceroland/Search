@@ -142,7 +142,9 @@ final class BlankAheadTests: XCTestCase {
         let oldSpaces = browser.spaces
         defer {
             // Unclaimed previews live outside the parked rows closed by closeAll().
-            for tab in browser.blanksAhead.values { tab.close() }
+            for tab in browser.blanksAhead.values {
+                tab.close()
+            }
             browser.closeAll()
             browser.prefs.usesSpaces = oldUsesSpaces
             browser.spaces = oldSpaces

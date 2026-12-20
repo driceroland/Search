@@ -26,12 +26,18 @@ final class ICloudFolderEngine: ICloudEngine {
     /// what changed.
     private var seen: [String: Data] = [:]
 
-    init(folder: URL) { self.folder = folder }
+    init(folder: URL) {
+        self.folder = folder
+    }
 
-    private func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".json") }
+    private func file(_ key: String) -> URL {
+        folder.appendingPathComponent(key + ".json")
+    }
 
     func save(_ keys: [String]) {
-        for key in keys where !due.contains(key) { due.append(key) }
+        for key in keys where !due.contains(key) {
+            due.append(key)
+        }
     }
 
     func delete(_ keys: [String]) {
@@ -46,11 +52,14 @@ final class ICloudFolderEngine: ICloudEngine {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names.sorted() where name.hasSuffix(".json") {
             let key = String(name.dropLast(".json".count))
-            if let only, !key.hasPrefix(only) { continue }
-            guard
-                let raw = try? Data(contentsOf: file(key)),
-                seen[key] != raw,
-                let stored = try? JSONDecoder().decode(Stored.self, from: raw) else { continue }
+            if let only, !key.hasPrefix(only) {
+                continue
+            }
+            guard let raw = try? Data(contentsOf: file(key)),
+                  seen[key] != raw,
+                  let stored = try? JSONDecoder().decode(Stored.self, from: raw) else {
+                continue
+            }
             seen[key] = raw
             owner?.arrived(key, data: stored.data, at: stored.at, fields: nil)
         }
@@ -63,11 +72,14 @@ final class ICloudFolderEngine: ICloudEngine {
         due = []
         var written: [String] = []
         for key in keys {
-            guard
-                let out = owner?.outgoing(key),
-                let raw = try? JSONEncoder().encode(Stored(data: out.data, at: out.at)) else { continue }
+            guard let out = owner?.outgoing(key),
+                  let raw = try? JSONEncoder().encode(Stored(data: out.data, at: out.at)) else {
+                continue
+            }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard (try? raw.write(to: file(key), options: .atomic)) != nil else { continue }
+            guard (try? raw.write(to: file(key), options: .atomic)) != nil else {
+                continue
+            }
             seen[key] = raw
             owner?.saved(key, fields: nil)
             written.append(key)
@@ -75,8 +87,12 @@ final class ICloudFolderEngine: ICloudEngine {
         return written
     }
 
-    func send() async throws { flush() }
+    func send() async throws {
+        flush()
+    }
     func eraseZone() async throws {}
-    func account() async -> ICloudSync.Account { .signedIn }
+    func account() async -> ICloudSync.Account {
+        .signedIn
+    }
     func close() {}
 }

@@ -71,7 +71,9 @@ final class SessionImportTests: XCTestCase {
 
     private func raw(_ ints: Int32...) -> Data {
         var out = Data()
-        for v in ints { wi32(v, into: &out) }
+        for v in ints {
+            wi32(v, into: &out)
+        }
         return out
     }
 
@@ -113,7 +115,9 @@ final class SessionImportTests: XCTestCase {
     private func session(_ frames: Data...) -> Data {
         var out = Data("SNSS".utf8)
         wi32(3, into: &out)
-        for f in frames { out.append(f) }
+        for f in frames {
+            out.append(f)
+        }
         return out
     }
 
@@ -320,7 +324,9 @@ final class SessionImportTests: XCTestCase {
             frames.append(frame(id: 0, body: raw(7, tab)))
             frames.append(frame(id: 2, body: raw(tab, tab)))
             frames.append(navigation(tab: tab, index: 0, url: "https://\(tab).example/", title: "\(tab)"))
-            if tab > 290 { frames.append(grouping(tab: tab, high: UInt64(tab), low: 1)) }
+            if tab > 290 {
+                frames.append(grouping(tab: tab, high: UInt64(tab), low: 1))
+            }
         }
         let read = SessionImport.read(session(frames))
         XCTAssertEqual(read.tabs, 400)
@@ -388,7 +394,9 @@ final class SessionImportTests: XCTestCase {
     private func sessionFile(_ name: String, in profile: URL, _ data: Data, date: Date? = nil) throws {
         let file = profile.appendingPathComponent(name)
         try data.write(to: file)
-        if let date { try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path) }
+        if let date {
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
     }
 
     func testNewestSessionWins() throws {
@@ -490,7 +498,9 @@ final class SessionImportTests: XCTestCase {
 /// A small seeded generator, so the noise test reads the same bytes each run.
 private struct SplitMix {
     var state: UInt64
-    init(seed: UInt64) { state = seed }
+    init(seed: UInt64) {
+        state = seed
+    }
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state

@@ -41,7 +41,9 @@ final class Float {
 
     private var ticker: Timer?
 
-    var showing: Bool { panel != nil }
+    var showing: Bool {
+        panel != nil
+    }
 
     /// Over the page while it is still laid out for the tab it came from: the
     /// video's last frame there, or the window's black where there is none.
@@ -52,8 +54,12 @@ final class Float {
 
     /// Whether the cover is up, and whether it shows a frame of the video
     /// (see `film float` in Bench.swift).
-    var covered: Bool { cover != nil }
-    var coveredByStill: Bool { cover?.layer?.contents != nil }
+    var covered: Bool {
+        cover != nil
+    }
+    var coveredByStill: Bool {
+        cover?.layer?.contents != nil
+    }
 
     /// Where a test run's bench opens the window instead: off every screen,
     /// at the size it would have had, and not remembered (see `film float`
@@ -72,7 +78,9 @@ final class Float {
     }
 
     /// The minimize button, pressed with no pointer. For the bench.
-    func benchTuck() { controls?.benchMinimize() }
+    func benchTuck() {
+        controls?.benchMinimize()
+    }
 
     /// Where a flick sends the window, a margin in from the edges of
     /// `area`. A swipe clearly both ways — between about 22° and 68° — takes
@@ -88,8 +96,12 @@ final class Float {
         let bottom = area.minY + margin, top = area.maxY - margin - frame.height
         let across = abs(way.dx), up = abs(way.dy)
         let x = way.dx > 0 ? right : left, y = way.dy > 0 ? top : bottom
-        if min(across, up) >= 0.4 * max(across, up) { return NSPoint(x: x, y: y) }
-        if across >= up { return NSPoint(x: x, y: frame.midY > area.midY ? top : bottom) }
+        if min(across, up) >= 0.4 * max(across, up) {
+            return NSPoint(x: x, y: y)
+        }
+        if across >= up {
+            return NSPoint(x: x, y: frame.midY > area.midY ? top : bottom)
+        }
         return NSPoint(x: frame.midX > area.midX ? right : left, y: y)
     }
 
@@ -121,7 +133,9 @@ final class Float {
     /// at once a little, then less and less, never past `reach`, the way a
     /// scroll view gives at its end. Let go, it springs back.
     nonisolated static func stretch(_ over: CGFloat, reach: CGFloat = 28) -> CGFloat {
-        guard over != 0 else { return 0 }
+        guard over != 0 else {
+            return 0
+        }
         return copysign(reach * (1 - exp(-0.55 * abs(over) / reach)), over)
     }
 
@@ -158,10 +172,18 @@ final class Float {
     ) -> Bool {
         let dx = moved.minX - spot.x, dy = moved.minY - spot.y
         var beyond: [NSRect] = []
-        if dx > 0 { beyond.append(NSRect(x: screen.maxX, y: moved.minY, width: 2, height: moved.height)) }
-        if dx < 0 { beyond.append(NSRect(x: screen.minX - 2, y: moved.minY, width: 2, height: moved.height)) }
-        if dy > 0 { beyond.append(NSRect(x: moved.minX, y: screen.maxY, width: moved.width, height: 2)) }
-        if dy < 0 { beyond.append(NSRect(x: moved.minX, y: screen.minY - 2, width: moved.width, height: 2)) }
+        if dx > 0 {
+            beyond.append(NSRect(x: screen.maxX, y: moved.minY, width: 2, height: moved.height))
+        }
+        if dx < 0 {
+            beyond.append(NSRect(x: screen.minX - 2, y: moved.minY, width: 2, height: moved.height))
+        }
+        if dy > 0 {
+            beyond.append(NSRect(x: moved.minX, y: screen.maxY, width: moved.width, height: 2))
+        }
+        if dy < 0 {
+            beyond.append(NSRect(x: moved.minX, y: screen.minY - 2, width: moved.width, height: 2))
+        }
         return beyond.contains { strip in others.contains { $0 != screen && $0.intersects(strip) } }
     }
 
@@ -170,7 +192,9 @@ final class Float {
     /// close and return buttons (14 pt in from the top and sides), while the
     /// bottom corners take a wider square past the rounded corner.
     nonisolated static func resizeHandle(at point: NSPoint, in bounds: NSRect) -> ResizeHandle? {
-        guard bounds.contains(point) else { return nil }
+        guard bounds.contains(point) else {
+            return nil
+        }
         let edge: CGFloat = 10
         let corner: CGFloat = 26
         let topClear: CGFloat = 14
@@ -179,14 +203,30 @@ final class Float {
         let bottom = point.y - bounds.minY
         let top = bounds.maxY - point.y
 
-        if left < corner && bottom < corner { return .bottomLeft }
-        if right < corner && bottom < corner { return .bottomRight }
-        if (left < corner && top < topClear) || (left < topClear && top < corner) { return .topLeft }
-        if (right < corner && top < topClear) || (right < topClear && top < corner) { return .topRight }
-        if left < edge { return .left }
-        if right < edge { return .right }
-        if bottom < edge { return .bottom }
-        if top < edge { return .top }
+        if left < corner && bottom < corner {
+            return .bottomLeft
+        }
+        if right < corner && bottom < corner {
+            return .bottomRight
+        }
+        if (left < corner && top < topClear) || (left < topClear && top < corner) {
+            return .topLeft
+        }
+        if (right < corner && top < topClear) || (right < topClear && top < corner) {
+            return .topRight
+        }
+        if left < edge {
+            return .left
+        }
+        if right < edge {
+            return .right
+        }
+        if bottom < edge {
+            return .bottom
+        }
+        if top < edge {
+            return .top
+        }
         return nil
     }
 
@@ -194,7 +234,9 @@ final class Float {
     /// arrow. As resizeHandle, but nothing while docked (only a sliver shows,
     /// and a click brings it back) or on a window too small for its corners.
     nonisolated static func pointerHandle(at point: NSPoint, in bounds: NSRect, docked: Bool) -> ResizeHandle? {
-        guard !docked, bounds.width > 52, bounds.height > 52 else { return nil }
+        guard !docked, bounds.width > 52, bounds.height > 52 else {
+            return nil
+        }
         return resizeHandle(at: point, in: bounds)
     }
 
@@ -217,27 +259,41 @@ final class Float {
         minWidth: CGFloat,
         maxWidth: CGFloat
     ) -> NSRect {
-        guard was.width > 0, was.height > 0 else { return was }
+        guard was.width > 0, was.height > 0 else {
+            return was
+        }
         let ratio = was.height / was.width
         // Continuous across every drag direction on a corner: dragging straight
         // out along either axis tracks 1:1, and diagonal drags follow the
         // stronger move without jumping when crossing an axis.
         func combine(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
-            if a >= 0 && b >= 0 { return max(a, b) }
-            if a <= 0 && b <= 0 { return min(a, b) }
+            if a >= 0 && b >= 0 {
+                return max(a, b)
+            }
+            if a <= 0 && b <= 0 {
+                return min(a, b)
+            }
             return a + b
         }
 
         let change: CGFloat
         switch handle {
-        case .right: change = delta.dx
-        case .left: change = -delta.dx
-        case .top: change = delta.dy / ratio
-        case .bottom: change = -delta.dy / ratio
-        case .bottomRight: change = combine(delta.dx, -delta.dy / ratio)
-        case .bottomLeft: change = combine(-delta.dx, -delta.dy / ratio)
-        case .topRight: change = combine(delta.dx, delta.dy / ratio)
-        case .topLeft: change = combine(-delta.dx, delta.dy / ratio)
+        case .right:
+            change = delta.dx
+        case .left:
+            change = -delta.dx
+        case .top:
+            change = delta.dy / ratio
+        case .bottom:
+            change = -delta.dy / ratio
+        case .bottomRight:
+            change = combine(delta.dx, -delta.dy / ratio)
+        case .bottomLeft:
+            change = combine(-delta.dx, -delta.dy / ratio)
+        case .topRight:
+            change = combine(delta.dx, delta.dy / ratio)
+        case .topLeft:
+            change = combine(-delta.dx, delta.dy / ratio)
         }
 
         let wide = min(max(minWidth, was.width + change), max(minWidth, maxWidth))
@@ -245,16 +301,22 @@ final class Float {
 
         let x: CGFloat
         switch handle {
-        case .right, .topRight, .bottomRight: x = was.minX
-        case .left, .topLeft, .bottomLeft: x = was.maxX - wide
-        case .top, .bottom: x = was.midX - wide / 2
+        case .right, .topRight, .bottomRight:
+            x = was.minX
+        case .left, .topLeft, .bottomLeft:
+            x = was.maxX - wide
+        case .top, .bottom:
+            x = was.midX - wide / 2
         }
 
         let y: CGFloat
         switch handle {
-        case .bottom, .bottomLeft, .bottomRight: y = was.maxY - tall
-        case .top, .topLeft, .topRight: y = was.minY
-        case .left, .right: y = was.midY - tall / 2
+        case .bottom, .bottomLeft, .bottomRight:
+            y = was.maxY - tall
+        case .top, .topLeft, .topRight:
+            y = was.minY
+        case .left, .right:
+            y = was.midY - tall / 2
         }
 
         return NSRect(x: x, y: y, width: wide, height: tall)
@@ -269,7 +331,9 @@ final class Float {
     /// page with the rest of it hidden (see `still(of:picture:page:)`),
     /// shown until the page is laid out at this window's size.
     func lift(_ page: NSView, still: NSImage? = nil) {
-        guard panel == nil else { return }
+        guard panel == nil else {
+            return
+        }
         self.page = page
 
         let size = NSSize(width: 440, height: 247)
@@ -282,7 +346,9 @@ final class Float {
             width: size.width,
             height: size.height
         )
-        if let away = Float.benchAway { spot.origin = away }
+        if let away = Float.benchAway {
+            spot.origin = away
+        }
 
         let panel = Panel(
             contentRect: spot,
@@ -313,7 +379,9 @@ final class Float {
         let keep: (Notification.Name, AnyObject) -> NSObjectProtocol = { name, object in
             NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    if let frame = self?.restingFrame { Float.remembered = frame }
+                    if let frame = self?.restingFrame {
+                        Float.remembered = frame
+                    }
                 }
             }
         }
@@ -395,7 +463,9 @@ final class Float {
         ticker = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 // Gone without drop(), the timer would otherwise tick forever.
-                guard let self else { return timer.invalidate() }
+                guard let self else {
+                    return timer.invalidate()
+                }
 
                 // A window that no longer holds the page has nothing to show
                 // and no reason to exist. Something else took the page back —
@@ -410,12 +480,16 @@ final class Float {
                 // The bar and the pause button are drawn only while the
                 // pointer is over the window: asked then, not every half
                 // second for a page nobody is looking at.
-                if self.controls?.isNear == true { self.refreshControls() }
+                if self.controls?.isNear == true {
+                    self.refreshControls()
+                }
 
                 // A video that ended or went closes its window, rather than
                 // leave the page's black in it (idea 923).
                 self.onGone? { [weak self] gone in
-                    guard gone, let self, self.panel != nil, self.page?.superview === ground else { return }
+                    guard gone, let self, self.panel != nil, self.page?.superview === ground else {
+                        return
+                    }
                     self.onClose?()
                 }
             }
@@ -435,7 +509,9 @@ final class Float {
     /// and given back only while a screen still shows most of it.
     private static var remembered: NSRect? {
         get {
-            guard let text = Store.settings.string(forKey: "float.frame") else { return nil }
+            guard let text = Store.settings.string(forKey: "float.frame") else {
+                return nil
+            }
             let frame = NSRectFromString(text)
             let shown = NSScreen.screens.contains {
                 let seen = $0.visibleFrame.intersection(frame)
@@ -444,7 +520,9 @@ final class Float {
             return frame.width > 100 && shown ? frame : nil
         }
         set {
-            guard benchAway == nil else { return }
+            guard benchAway == nil else {
+                return
+            }
             Store.settings.set(newValue.map(NSStringFromRect), forKey: "float.frame")
         }
     }
@@ -454,24 +532,36 @@ final class Float {
     /// Where the window is, or was before it was docked at a side: a docked
     /// window is kept as it was, not as the sliver it is.
     private var restingFrame: NSRect? {
-        guard let panel else { return nil }
-        if let home = controls?.tuckedFrom { return home }
-        guard let home = controls?.dockedFrom else { return panel.frame }
+        guard let panel else {
+            return nil
+        }
+        if let home = controls?.tuckedFrom {
+            return home
+        }
+        guard let home = controls?.dockedFrom else {
+            return panel.frame
+        }
         return NSRect(origin: home, size: panel.frame.size)
     }
 
     /// Puts the page down and closes. Whoever owns the page takes it back on
     /// their next layout.
     func drop() {
-        guard let panel else { return }
+        guard let panel else {
+            return
+        }
         settling.stop()
         cover = nil
-        if let frame = restingFrame { Float.remembered = frame }
+        if let frame = restingFrame {
+            Float.remembered = frame
+        }
         keeping.forEach(NotificationCenter.default.removeObserver)
         keeping = []
         ticker?.invalidate()
         ticker = nil
-        if Float.shown === self { Float.shown = nil }
+        if Float.shown === self {
+            Float.shown = nil
+        }
         (page as? WKWebView)?.allowsMagnification = true
         page?.removeFromSuperview()
         page = nil
@@ -484,7 +574,9 @@ final class Float {
     /// The live page from under the still. A short fade, for the frames of
     /// film that went by while it was up.
     private func uncover() {
-        guard let cover else { return }
+        guard let cover else {
+            return
+        }
         self.cover = nil
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = Motion.seconds(0.12)
@@ -500,18 +592,21 @@ final class Float {
     /// on screen: half a video, stretched to fill the window, is not the
     /// video.
     static func still(of shot: NSImage, picture: [Double], page: [Double]) -> NSImage? {
-        guard
-            picture.count == 4,
-            page.count == 2,
-            page[0] > 0,
-            page[1] > 0,
-            picture[2] > 0,
-            picture[3] > 0,
-            let whole = shot.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        else { return nil }
+        guard picture.count == 4,
+              page.count == 2,
+              page[0] > 0,
+              page[1] > 0,
+              picture[2] > 0,
+              picture[3] > 0,
+              let whole = shot.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else {
+            return nil
+        }
         let box = CGRect(x: picture[0], y: picture[1], width: picture[2], height: picture[3])
         let seen = box.intersection(CGRect(x: 0, y: 0, width: page[0], height: page[1]))
-        guard !seen.isNull, seen.width * seen.height >= 0.95 * box.width * box.height else { return nil }
+        guard !seen.isNull, seen.width * seen.height >= 0.95 * box.width * box.height else {
+            return nil
+        }
         // An image's rows run down from the top, as a page's do.
         let scale = CGFloat(whole.width) / page[0]
         let cut = CGRect(
@@ -521,7 +616,9 @@ final class Float {
             height: seen.height * scale
         )
         .integral.intersection(CGRect(x: 0, y: 0, width: whole.width, height: whole.height))
-        guard let part = whole.cropping(to: cut) else { return nil }
+        guard let part = whole.cropping(to: cut) else {
+            return nil
+        }
         return NSImage(cgImage: part, size: NSSize(width: seen.width, height: seen.height))
     }
 
@@ -563,7 +660,9 @@ final class Float {
         private let line = Line()
         private var near = false
         /// Whether the pointer is over the window, where the controls show.
-        var isNear: Bool { near }
+        var isNear: Bool {
+            near
+        }
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -602,9 +701,13 @@ final class Float {
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
+        required init?(coder: NSCoder) {
+            fatalError()
+        }
 
-        private var buttons: [NSButton] { [close, tuck, back, rewind, pause, forward, skipAd] }
+        private var buttons: [NSButton] {
+            [close, tuck, back, rewind, pause, forward, skipAd]
+        }
 
         private func dress(
             _ button: NSButton,
@@ -613,7 +716,9 @@ final class Float {
             round: CGFloat,
             action: Selector
         ) {
-            if let symbol { button.image = glyph(symbol, size) }
+            if let symbol {
+                button.image = glyph(symbol, size)
+            }
             button.isBordered = false
             button.bezelStyle = .regularSquare
             button.imagePosition = symbol == nil ? .noImage : .imageOnly
@@ -668,19 +773,27 @@ final class Float {
         /// Float.controlsTracking). Left alone mid-resize: the drag keeps
         /// the cursor it started with.
         private func pointCursor(_ event: NSEvent) {
-            guard resizing == nil || NSEvent.pressedMouseButtons == 0 else { return }
+            guard resizing == nil || NSEvent.pressedMouseButtons == 0 else {
+                return
+            }
             let at = convert(event.locationInWindow, from: nil)
             let handle = Float.pointerHandle(at: at, in: bounds, docked: docked != nil)
             (handle.map(Self.cursor(for:)) ?? .arrow).set()
         }
-        override func cursorUpdate(with event: NSEvent) { pointCursor(event) }
-        override func mouseMoved(with event: NSEvent) { pointCursor(event) }
+        override func cursorUpdate(with event: NSEvent) {
+            pointCursor(event)
+        }
+        override func mouseMoved(with event: NSEvent) {
+            pointCursor(event)
+        }
 
         override func mouseEntered(with event: NSEvent) {
             fade(to: 1)
             onEnter?()
         }
-        override func mouseExited(with event: NSEvent) { fade(to: 0) }
+        override func mouseExited(with event: NSEvent) {
+            fade(to: 0)
+        }
 
         private func fade(to value: CGFloat) {
             near = value > 0
@@ -695,7 +808,9 @@ final class Float {
             CATransaction.commit()
         }
 
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
 
         /// Everything reaches this layer.
         ///
@@ -721,31 +836,46 @@ final class Float {
         private static func cursor(for handle: ResizeHandle) -> NSCursor {
             if #available(macOS 15, *) {
                 switch handle {
-                case .topLeft: return .frameResize(position: .topLeft, directions: .all)
-                case .topRight: return .frameResize(position: .topRight, directions: .all)
-                case .bottomLeft: return .frameResize(position: .bottomLeft, directions: .all)
-                case .bottomRight: return .frameResize(position: .bottomRight, directions: .all)
-                case .left: return .frameResize(position: .left, directions: .all)
-                case .right: return .frameResize(position: .right, directions: .all)
-                case .top: return .frameResize(position: .top, directions: .all)
-                case .bottom: return .frameResize(position: .bottom, directions: .all)
+                case .topLeft:
+                    return .frameResize(position: .topLeft, directions: .all)
+                case .topRight:
+                    return .frameResize(position: .topRight, directions: .all)
+                case .bottomLeft:
+                    return .frameResize(position: .bottomLeft, directions: .all)
+                case .bottomRight:
+                    return .frameResize(position: .bottomRight, directions: .all)
+                case .left:
+                    return .frameResize(position: .left, directions: .all)
+                case .right:
+                    return .frameResize(position: .right, directions: .all)
+                case .top:
+                    return .frameResize(position: .top, directions: .all)
+                case .bottom:
+                    return .frameResize(position: .bottom, directions: .all)
                 }
             }
             switch handle {
-            case .left, .right: return .resizeLeftRight
-            case .top, .bottom: return .resizeUpDown
-            case .topLeft, .topRight, .bottomLeft, .bottomRight: return .crosshair
+            case .left, .right:
+                return .resizeLeftRight
+            case .top, .bottom:
+                return .resizeUpDown
+            case .topLeft, .topRight, .bottomLeft, .bottomRight:
+                return .crosshair
             }
         }
 
         override func resetCursorRects() {
             // While docked only a sliver shows and clicking it undocks.
-            guard docked == nil else { return }
+            guard docked == nil else {
+                return
+            }
             let w = bounds.width, h = bounds.height
             let edge: CGFloat = 10
             let corner: CGFloat = 26
             let topClear: CGFloat = 14
-            guard w > corner * 2, h > corner * 2 else { return }
+            guard w > corner * 2, h > corner * 2 else {
+                return
+            }
 
             addCursorRect(NSRect(x: 0, y: 0, width: corner, height: corner), cursor: Self.cursor(for: .bottomLeft))
             addCursorRect(
@@ -786,7 +916,9 @@ final class Float {
         }
 
         override func mouseDown(with event: NSEvent) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             // A click on the sliver of a docked window brings it back.
             if docked != nil {
                 undock()
@@ -813,7 +945,9 @@ final class Float {
         private var keptAt: NSPoint?
 
         override func mouseDragged(with event: NSEvent) {
-            guard let window, !ignoringDrag else { return }
+            guard let window, !ignoringDrag else {
+                return
+            }
             let now = NSEvent.mouseLocation
             let dx = now.x - grab.x
             let dy = now.y - grab.y
@@ -823,19 +957,16 @@ final class Float {
                 // The screen the pointer is on holds it, so it follows the
                 // pointer from one display to the next.
                 let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
-                guard
-                    let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
                     ?? rooms.first(where: { $0.screen.contains(middle) })
                 else {
                     window.setFrameOrigin(moved.origin)
                     return
                 }
                 let spot = Float.kept(moved, in: room.area)
-                if
-                    spot != moved.origin,
-                    rooms.count > 1,
-                    Float.crossing(moved, kept: spot, from: room.screen, toward: rooms.map(\.screen))
-                {
+                if spot != moved.origin,
+                   rooms.count > 1,
+                   Float.crossing(moved, kept: spot, from: room.screen, toward: rooms.map(\.screen)) {
                     return handOver(event, at: moved.origin)
                 }
                 keptAt = spot
@@ -865,7 +996,9 @@ final class Float {
         /// when let go. Kept on its screen, it was held at the edge until
         /// the pointer crossed on its own, and then jumped over.
         private func handOver(_ event: NSEvent, at origin: NSPoint) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             ignoringDrag = true
             keptAt = nil
             window.setFrameOrigin(origin)
@@ -887,14 +1020,19 @@ final class Float {
         /// Let go across two displays: wholly onto the one the pointer is on,
         /// with the spring a drag let go past an edge has.
         private func land() {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             let now = NSEvent.mouseLocation
             let middle = NSPoint(x: window.frame.midX, y: window.frame.midY)
-            guard
-                let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
-                ?? rooms.first(where: { $0.screen.contains(middle) }) else { return }
+            guard let room = rooms.first(where: { NSMouseInRect(now, $0.screen, false) })
+                ?? rooms.first(where: { $0.screen.contains(middle) }) else {
+                return
+            }
             let spot = Float.kept(window.frame, in: room.area)
-            if spot != window.frame.origin { glide(to: spot, bouncing: true) }
+            if spot != window.frame.origin {
+                glide(to: spot, bouncing: true)
+            }
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -922,24 +1060,36 @@ final class Float {
         /// stops answering mid-gesture. Carrying it keeps it at the same place
         /// in the frame, so the window can be pushed as far as the screen goes.
         override func scrollWheel(with event: NSEvent) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             // Only while fingers are actually down. Letting the glide continue
             // would fling the pointer across the screen after them.
-            guard event.momentumPhase == [] else { return }
-            if Float.flicks { return flickWheel(with: event) }
+            guard event.momentumPhase == [] else {
+                return
+            }
+            if Float.flicks {
+                return flickWheel(with: event)
+            }
             // Docked, and flicks turned off since: out first, where it was.
-            if docked != nil { return undock() }
+            if docked != nil {
+                return undock()
+            }
 
             let dx = event.scrollingDeltaX
             let dy = event.scrollingDeltaY
-            guard dx != 0 || dy != 0 else { return }
+            guard dx != 0 || dy != 0 else {
+                return
+            }
 
             let spot = window.frame.origin
             window.setFrameOrigin(NSPoint(x: spot.x + dx, y: spot.y - dy))
 
             // Screen coordinates run up from the bottom, the cursor's run down
             // from the top of the first display.
-            guard let ground = NSScreen.screens.first else { return }
+            guard let ground = NSScreen.screens.first else {
+                return
+            }
             let mouse = NSEvent.mouseLocation
             CGWarpMouseCursorPosition(
                 CGPoint(
@@ -970,10 +1120,14 @@ final class Float {
 
             if event.phase == [] {
                 // A mouse's wheel: every turn is a flick, a moment apart.
-                guard Date().timeIntervalSince(lastWheelFlick) > 0.4, step != .zero else { return }
+                guard Date().timeIntervalSince(lastWheelFlick) > 0.4, step != .zero else {
+                    return
+                }
                 lastWheelFlick = Date()
                 if docked != nil {
-                    if inward(step) { undock() }
+                    if inward(step) {
+                        undock()
+                    }
                 } else if let side = against(), outward(step, from: side) {
                     dock(side)
                 } else {
@@ -1022,7 +1176,9 @@ final class Float {
                 let settle = DispatchWorkItem { [weak self] in self?.letGo() }
                 settling = settle
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: settle)
-                if lifted { letGo() }
+                if lifted {
+                    letGo()
+                }
                 return
             }
             // Read from the whole swipe, as the fingers lift: a swipe often
@@ -1067,14 +1223,18 @@ final class Float {
         /// The side the window is up against, if it is, and if it can go
         /// into it.
         private func against() -> Side? {
-            guard let window, let area else { return nil }
+            guard let window, let area else {
+                return nil
+            }
             let screens = Float.benchScreens ?? NSScreen.screens.map(\.frame)
-            if
-                window.frame.maxX >= area.maxX - 16,
-                Float.dockable(window.frame, right: true, in: area, screens: screens) { return .right }
-            if
-                window.frame.minX <= area.minX + 16,
-                Float.dockable(window.frame, right: false, in: area, screens: screens) { return .left }
+            if window.frame.maxX >= area.maxX - 16,
+               Float.dockable(window.frame, right: true, in: area, screens: screens) {
+                return .right
+            }
+            if window.frame.minX <= area.minX + 16,
+               Float.dockable(window.frame, right: false, in: area, screens: screens) {
+                return .left
+            }
             return nil
         }
 
@@ -1085,7 +1245,9 @@ final class Float {
 
         /// Back towards the middle from the side it is docked at.
         private func inward(_ way: CGVector) -> Bool {
-            guard let docked else { return false }
+            guard let docked else {
+                return false
+            }
             return abs(way.dx) > abs(way.dy) && (docked == .right ? way.dx < 0 : way.dx > 0)
         }
 
@@ -1095,7 +1257,9 @@ final class Float {
         private func letGo() {
             settling?.cancel()
             settling = nil
-            guard let side = pulling else { return }
+            guard let side = pulling else {
+                return
+            }
             if outward(swipe, from: side), abs(swipe.dx) >= Controls.dockAt {
                 dock(side, from: pullFrom)
             } else {
@@ -1107,7 +1271,9 @@ final class Float {
         }
 
         private func dock(_ side: Side, from origin: NSPoint? = nil) {
-            guard let window, let area else { return }
+            guard let window, let area else {
+                return
+            }
             dockedFrom = origin ?? window.frame.origin
             docked = side
             window.invalidateCursorRects(for: self)
@@ -1115,7 +1281,9 @@ final class Float {
         }
 
         private func undock() {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             let back = dockedFrom ?? window.frame.origin
             docked = nil
             dockedFrom = nil
@@ -1126,9 +1294,13 @@ final class Float {
         /// To the corner the swipe points at, a margin in from the edges of
         /// the screen's usable part.
         private func flick(_ way: CGVector) {
-            guard let window, let area else { return }
+            guard let window, let area else {
+                return
+            }
             let target = Float.corner(for: window.frame, in: area, toward: way)
-            guard target != window.frame.origin else { return }
+            guard target != window.frame.origin else {
+                return
+            }
             glide(to: target)
         }
 
@@ -1144,7 +1316,9 @@ final class Float {
         private var glideBounces = false
 
         private func glide(to target: NSPoint, bouncing: Bool = false) {
-            guard let window else { return }
+            guard let window else {
+                return
+            }
             glideBounces = bouncing
             glideFrom = window.frame.origin
             glideTo = target
@@ -1164,10 +1338,13 @@ final class Float {
 
         private var ticking: Timer?
 
-        @objc private func glideStep(_ link: CADisplayLink) { glideStep() }
+        @objc private func glideStep(_ link: CADisplayLink) {
+            glideStep()
+        }
 
         private func glideStep() {
-            guard let window else { stopGlide()
+            guard let window else {
+                stopGlide()
                 return
             }
             let t = CGFloat(CACurrentMediaTime() - glideStart)
@@ -1189,7 +1366,9 @@ final class Float {
                 x: glideFrom.x + (glideTo.x - glideFrom.x) * p,
                 y: glideFrom.y + (glideTo.y - glideFrom.y) * p
             ))
-            if done { stopGlide() }
+            if done {
+                stopGlide()
+            }
         }
 
         private func stopGlide() {
@@ -1206,15 +1385,21 @@ final class Float {
         private var pinching: CGFloat = 0
 
         override func magnify(with event: NSEvent) {
-            guard let window else { return }
-            if event.phase == .began { pinching = 0 }
+            guard let window else {
+                return
+            }
+            if event.phase == .began {
+                pinching = 0
+            }
             pinching += event.magnification
 
             // Every event would mean a window resize, a web view relayout and a
             // video re-fit sixty times a second, which is the stutter. Moving
             // in steps of a fiftieth is below what an eye reads as a jump and
             // an order of magnitude less work.
-            guard abs(pinching) > 0.02 else { return }
+            guard abs(pinching) > 0.02 else {
+                return
+            }
             let by = pinching
             pinching = 0
             resize(
@@ -1225,7 +1410,9 @@ final class Float {
         }
 
         private func resize(to width: CGFloat, from was: NSRect, around anchor: NSPoint? = nil) {
-            guard let window, was.width > 0 else { return }
+            guard let window, was.width > 0 else {
+                return
+            }
             let limit = NSScreen.main?.visibleFrame.width ?? 1600
             // Keeps the shape: a video window that can be squashed is a video
             // window showing bars.
@@ -1260,7 +1447,9 @@ final class Float {
         /// tucked: it comes back out, and the button goes.
         func offerMinimize(_ on: Bool) {
             tuck.isHidden = !on
-            if !on, tuckedFrom != nil { untuck() }
+            if !on, tuckedFrom != nil {
+                untuck()
+            }
         }
 
         /// For the bench, which has no pointer: the button's own action.
@@ -1270,7 +1459,9 @@ final class Float {
         }
 
         private func tuckAway() {
-            guard let window, tuckedFrom == nil, window.frame.width > 230 else { return }
+            guard let window, tuckedFrom == nil, window.frame.width > 230 else {
+                return
+            }
             tuckedFrom = window.frame
             tuckedMin = window.minSize
             let wide: CGFloat = 220
@@ -1290,7 +1481,9 @@ final class Float {
         }
 
         private func untuck() {
-            guard let window, let home = tuckedFrom else { return }
+            guard let window, let home = tuckedFrom else {
+                return
+            }
             let min = tuckedMin ?? NSSize(width: 260, height: 146)
             tuckedFrom = nil
             tuckedMin = nil
@@ -1312,14 +1505,28 @@ final class Float {
         }
 
         @objc private func pressedMinimize() {
-            if tuckedFrom != nil { untuck() } else { tuckAway() }
+            if tuckedFrom != nil {
+                untuck()
+            } else {
+                tuckAway()
+            }
         }
 
-        @objc private func pressedClose() { onClose?() }
-        @objc private func pressedReturn() { onReturn?() }
-        @objc private func pressedRewind() { onSkip?(-15) }
-        @objc private func pressedForward() { onSkip?(15) }
-        @objc private func pressedSkipAd() { onSkipAd?() }
+        @objc private func pressedClose() {
+            onClose?()
+        }
+        @objc private func pressedReturn() {
+            onReturn?()
+        }
+        @objc private func pressedRewind() {
+            onSkip?(-15)
+        }
+        @objc private func pressedForward() {
+            onSkip?(15)
+        }
+        @objc private func pressedSkipAd() {
+            onSkipAd?()
+        }
         @objc private func pressedPause() {
             playing.toggle()
             onPlayPause?()
@@ -1338,7 +1545,9 @@ final class Float {
                 NSRect(x: 0, y: 0, width: bounds.width * through, height: bounds.height).fill()
             }
 
-            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+            override func hitTest(_ point: NSPoint) -> NSView? {
+                nil
+            }
         }
     }
 }
@@ -1394,12 +1603,20 @@ enum Players {
     static var benchHosts: Set<String> = []
 
     static func knows(_ url: URL?) -> Bool {
-        guard let url, let host = url.host()?.lowercased() else { return false }
-        if benchHosts.contains(host) { return true }
+        guard let url, let host = url.host()?.lowercased() else {
+            return false
+        }
+        if benchHosts.contains(host) {
+            return true
+        }
         let path = url.path().lowercased()
         return known.contains { entry in
-            guard host == entry.host || host.hasSuffix("." + entry.host) else { return false }
-            guard let needle = entry.path else { return true }
+            guard host == entry.host || host.hasSuffix("." + entry.host) else {
+                return false
+            }
+            guard let needle = entry.path else {
+                return true
+            }
             return path.hasPrefix(needle)
         }
     }
@@ -1432,11 +1649,12 @@ extension Browser {
     /// floats on its own, playing or not, so the line is there to switch back.
     /// Not in a private tab, which remembers nothing.
     private func groundHost(_ tab: Tab) -> String? {
-        guard
-            !tab.shy,
-            let url = tab.pageAddress,
-            ["http", "https"].contains(url.scheme?.lowercased()),
-            prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
+        guard !tab.shy,
+              let url = tab.pageAddress,
+              ["http", "https"].contains(url.scheme?.lowercased()),
+              prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else {
+            return nil
+        }
         return url.host()
     }
 
@@ -1448,10 +1666,14 @@ extension Browser {
     /// The other way round for the tab's site. A video of that site out now,
     /// from this tab or another, in any window, goes back in.
     func toggleGround(_ tab: Tab) {
-        guard let host = groundHost(tab) else { return }
+        guard let host = groundHost(tab) else {
+            return
+        }
         let on = !Grounded.holds(host)
         Grounded.set(on, for: host)
-        guard on else { return }
+        guard on else {
+            return
+        }
         let target = host.lowercased()
         let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
         var same: Set<Tab.ID> = []
@@ -1461,8 +1683,12 @@ extension Browser {
                     .filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id)
             )
             same.formUnion(matches)
-            if let floating = browser.floating, matches.contains(floating) { browser.land() }
-            if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
+            if let floating = browser.floating, matches.contains(floating) {
+                browser.land()
+            }
+            if let pictured = browser.pictured, matches.contains(pictured) {
+                browser.unpicture()
+            }
         }
         MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }
             .forEach { $0.close() }
@@ -1474,8 +1700,12 @@ extension Browser {
 /// Borderless windows refuse to become key by default, and a window that never
 /// becomes key is a window the system stops routing gestures to.
 private final class Panel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool {
+        true
+    }
+    override var canBecomeMain: Bool {
+        false
+    }
 }
 
 /// Waits for a page moved between the tab and the floating window to settle
@@ -1497,19 +1727,29 @@ final class Settling {
         let began = CACurrentMediaTime()
         let clock = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self, weak web] timer in
             MainActor.assumeIsolated {
-                guard let self, self.clock === timer else { return }
-                guard let web, CACurrentMediaTime() - began < limit else { return self.end() }
+                guard let self, self.clock === timer else {
+                    return
+                }
+                guard let web, CACurrentMediaTime() - began < limit else {
+                    return self.end()
+                }
                 // The page is drawn as it will stay: only the videos' own
                 // pictures are left to catch up, which this side can see.
                 if self.drawn {
-                    if Settling.picturesFit(web) { self.end() }
+                    if Settling.picturesFit(web) {
+                        self.end()
+                    }
                     return
                 }
-                guard !self.asking else { return }
+                guard !self.asking else {
+                    return
+                }
                 self.asking = true
                 web.evaluateInSearch(Isolate.settled) { answer in
                     MainActor.assumeIsolated {
-                        guard self.clock === timer else { return }
+                        guard self.clock === timer else {
+                            return
+                        }
                         guard (answer as? Bool) == true else {
                             self.asking = false
                             return
@@ -1518,9 +1758,13 @@ final class Settling {
                         // over once that frame is on screen too, video and
                         // all. Nothing more is asked meanwhile.
                         Settling.afterDrawing(web) {
-                            guard self.clock === timer else { return }
+                            guard self.clock === timer else {
+                                return
+                            }
                             self.drawn = true
-                            if Settling.picturesFit(web) { self.end() }
+                            if Settling.picturesFit(web) {
+                                self.end()
+                            }
                         }
                     }
                 }
@@ -1537,7 +1781,9 @@ final class Settling {
     /// later. At once where WebKit has no way to say.
     private static func afterDrawing(_ web: WKWebView, _ then: @escaping () -> Void) {
         let selector = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        guard web.responds(to: selector) else { return then() }
+        guard web.responds(to: selector) else {
+            return then()
+        }
         typealias Call = @convention(c) (AnyObject, Selector, @escaping @convention(block) () -> Void) -> Void
         unsafeBitCast(web.method(for: selector), to: Call.self)(web, selector) {
             MainActor.assumeIsolated { then() }
@@ -1558,12 +1804,10 @@ final class Settling {
         func fits(_ layer: CALayer) -> Bool {
             if String(describing: type(of: layer)) == "WebAVPlayerLayer" {
                 for host in layer.sublayers ?? [] where String(describing: type(of: host)) == "CALayerHost" {
-                    if
-                        abs(host.bounds.width - layer.bounds.width) > 2 || abs(
-                            host.bounds.height - layer.bounds.height
-                        ) >
-                        2
-                    {
+                    if abs(host.bounds.width - layer.bounds.width) > 2 || abs(
+                        host.bounds.height - layer.bounds.height
+                    ) >
+                        2 {
                         return false
                     }
                 }

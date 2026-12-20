@@ -243,7 +243,9 @@ final class ClearHistorySpanTests: XCTestCase {
         let today = Backups.folder.appendingPathComponent(Backups.day(of: Date()), isDirectory: true)
         let old = Backups.folder.appendingPathComponent("2001-01-01", isDirectory: true)
         let latest = Backups.folder.appendingPathComponent("latest", isDirectory: true)
-        for dir in [today, old, latest] { try files.createDirectory(at: dir, withIntermediateDirectories: true) }
+        for dir in [today, old, latest] {
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
         defer { try? files.removeItem(at: old) }
         browser.clearHistory(span: .lastHour)
         XCTAssertFalse(files.fileExists(atPath: today.path))

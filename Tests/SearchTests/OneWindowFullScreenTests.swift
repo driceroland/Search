@@ -34,12 +34,22 @@ final class OneWindowFullScreenTests: XCTestCase {
             get { full ? super.styleMask.union(.fullScreen) : super.styleMask.subtracting(.fullScreen) }
             set { super.styleMask = newValue.subtracting(.fullScreen) }
         }
-        override var isVisible: Bool { shown }
-        override func makeKeyAndOrderFront(_ sender: Any?) { shown = true }
-        override func orderFront(_ sender: Any?) { shown = true }
-        override func order(_ place: NSWindow.OrderingMode, relativeTo other: Int) { shown = place != .out }
+        override var isVisible: Bool {
+            shown
+        }
+        override func makeKeyAndOrderFront(_ sender: Any?) {
+            shown = true
+        }
+        override func orderFront(_ sender: Any?) {
+            shown = true
+        }
+        override func order(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+            shown = place != .out
+        }
         override func orderOut(_ sender: Any?) {
-            if full { outWhileFull = true }
+            if full {
+                outWhileFull = true
+            }
             shown = false
         }
         override func toggleFullScreen(_ sender: Any?) {
@@ -47,7 +57,11 @@ final class OneWindowFullScreenTests: XCTestCase {
             turns.append(full)
             let name = full ? NSWindow.didEnterFullScreenNotification : NSWindow.didExitFullScreenNotification
             let post = { NotificationCenter.default.post(name: name, object: self) }
-            if holding { held = post } else { post() }
+            if holding {
+                held = post
+            } else {
+                post()
+            }
         }
         func finish() {
             let run = held

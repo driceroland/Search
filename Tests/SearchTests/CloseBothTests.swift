@@ -64,7 +64,9 @@ final class CloseBothTests: XCTestCase {
         prefs.usesTabGroups = false
         prefs.splitView = true
         for number in 1...4 {
-            if number > 1 { browser.newTab() }
+            if number > 1 {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(number)")!, title: "Tab \(number)")
         }
         try body(browser, browser.tabs)

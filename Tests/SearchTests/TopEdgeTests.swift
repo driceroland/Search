@@ -180,9 +180,13 @@ final class TopEdgeTests: XCTestCase {
     /// AppKit's own number for the most the full-screen title bar shows,
     /// where it answers: the height of what comes down with the menu bar.
     private func fullScreenMost(_ window: NSWindow) -> CGFloat? {
-        guard let frame = window.contentView?.superview else { return nil }
+        guard let frame = window.contentView?.superview else {
+            return nil
+        }
         let sel = NSSelectorFromString("fullScreenTitlebarMaxHeight")
-        guard frame.responds(to: sel) else { return nil }
+        guard frame.responds(to: sel) else {
+            return nil
+        }
         typealias Get = @convention(c) (AnyObject, Selector) -> CGFloat
         return unsafeBitCast(frame.method(for: sel), to: Get.self)(frame, sel)
     }
@@ -243,7 +247,9 @@ final class TopEdgeTests: XCTestCase {
         XCTAssertEqual(bar?.layoutAttribute, .trailing, "beside the buttons, not a row of its own under them")
         XCTAssertEqual(bar?.fullScreenMinHeight, 0, "away with the menu bar")
         XCTAssertEqual(window.frame.height - window.contentLayoutRect.height, room, "the title bar no taller")
-        if let most { XCTAssertEqual(fullScreenMost(window), most, "what comes down in full screen no taller") }
+        if let most {
+            XCTAssertEqual(fullScreenMost(window), most, "what comes down in full screen no taller")
+        }
 
         reveal.leaving()
         XCTAssertTrue(window.titlebarAccessoryViewControllers.isEmpty)
@@ -275,7 +281,8 @@ final class TopEdgeTests: XCTestCase {
             browser.closeAll()
         }
         let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: false, wrapped: false))
-        defer { parts.reveal.leaving()
+        defer {
+            parts.reveal.leaving()
             parts.window.close()
             parts.bar.close()
         }
@@ -329,14 +336,14 @@ final class TopEdgeTests: XCTestCase {
             row: FullScreenLights.Row,
             close: NSButton,
             spacing: CGFloat
-        )?
-    {
+        )? {
         let window = searchWindow()
-        guard
-            let close = window.standardWindowButton(.closeButton),
-            let mini = window.standardWindowButton(.miniaturizeButton),
-            let container = close.superview?.superview,
-            let content = window.contentView else { return nil }
+        guard let close = window.standardWindowButton(.closeButton),
+              let mini = window.standardWindowButton(.miniaturizeButton),
+              let container = close.superview?.superview,
+              let content = window.contentView else {
+            return nil
+        }
         let spacing = mini.frame.minX - close.frame.minX
         let bar = NSWindow(
             contentRect: NSRect(x: -20000, y: -20000, width: 900, height: Metrics.strip),
@@ -345,19 +352,27 @@ final class TopEdgeTests: XCTestCase {
             defer: false
         )
         bar.isReleasedWhenClosed = false
-        guard let top = bar.contentView else { return nil }
+        guard let top = bar.contentView else {
+            return nil
+        }
         let host = wrapped ? NSView(frame: top.bounds) : top
-        if wrapped { top.addSubview(host) }
+        if wrapped {
+            top.addSubview(host)
+        }
         func out() {
             container.removeFromSuperview()
             host.addSubview(container)
         }
 
-        if restored { out() }
+        if restored {
+            out()
+        }
         let reveal = FullScreenReveal.of(window, browser: browser)
         reveal.entering()
         Lights.keep(window, centreX: { _ in Lights.centre.x }) {}
-        if !restored { out() }
+        if !restored {
+            out()
+        }
 
         let row = FullScreenLights.Row(vertical: false)
         if own {
@@ -383,11 +398,13 @@ final class TopEdgeTests: XCTestCase {
     func testOwnButtonsInTheContentAreNeverTakenForTheTitleBar() throws {
         for restored in [false, true] {
             let browser = Browser(record: WindowRecord()), other = Browser(record: WindowRecord())
-            defer { browser.closeAll()
+            defer {
+                browser.closeAll()
                 other.closeAll()
             }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
-            defer { parts.reveal.leaving()
+            defer {
+                parts.reveal.leaving()
                 parts.window.close()
                 parts.bar.close()
             }
@@ -425,7 +442,8 @@ final class TopEdgeTests: XCTestCase {
                 let browser = Browser(record: WindowRecord())
                 defer { browser.closeAll() }
                 let parts = try XCTUnwrap(inFullScreen(browser, own: false, restored: restored, wrapped: wrapped))
-                defer { parts.reveal.leaving()
+                defer {
+                    parts.reveal.leaving()
                     parts.window.close()
                     parts.bar.close()
                 }
@@ -450,7 +468,8 @@ final class TopEdgeTests: XCTestCase {
             let browser = Browser(record: WindowRecord())
             defer { browser.closeAll() }
             let parts = try XCTUnwrap(inFullScreen(browser, own: true, restored: restored, wrapped: false))
-            defer { parts.reveal.leaving()
+            defer {
+                parts.reveal.leaving()
                 parts.window.close()
                 parts.bar.close()
             }
@@ -461,7 +480,9 @@ final class TopEdgeTests: XCTestCase {
 
             let buttons = parts.row.buttons
             XCTAssertEqual(buttons.count, 3, "close, minimize and zoom")
-            guard buttons.count == 3 else { continue }
+            guard buttons.count == 3 else {
+                continue
+            }
             XCTAssertEqual(
                 buttons[1].frame.midX - buttons[0].frame.midX,
                 parts.spacing,

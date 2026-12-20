@@ -13,25 +13,38 @@ enum DeveloperApplicationSection: String, CaseIterable, Identifiable {
     case fileSystem = "Origin private file system"
     case frames = "Frames"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     var icon: String {
         switch self {
-        case .manifest: "doc.text"
-        case .workers: "gearshape.2"
-        case .storage: "chart.pie"
-        case .local, .session: "tablecells"
-        case .indexedDB: "externaldrive"
-        case .cookies: "circle.grid.2x2"
-        case .caches: "archivebox"
-        case .fileSystem: "folder"
-        case .frames: "macwindow"
+        case .manifest:
+            "doc.text"
+        case .workers:
+            "gearshape.2"
+        case .storage:
+            "chart.pie"
+        case .local, .session:
+            "tablecells"
+        case .indexedDB:
+            "externaldrive"
+        case .cookies:
+            "circle.grid.2x2"
+        case .caches:
+            "archivebox"
+        case .fileSystem:
+            "folder"
+        case .frames:
+            "macwindow"
         }
     }
 
     /// Drawn by a view of its own, not the table: none left since the
     /// back/forward cache test, Reporting API, Notifications and extension
     /// storage went (they needed hooks in the page's own world).
-    var ownView: Bool { false }
+    var ownView: Bool {
+        false
+    }
 }
 
 struct DeveloperApplicationQuery: Hashable {
@@ -77,24 +90,33 @@ struct DeveloperApplicationItem {
     /// Opens the key and value editor or the cookie editor.
     var editable: Bool {
         switch kind {
-        case .storage, .cookie: true
-        default: false
+        case .storage, .cookie:
+            true
+        default:
+            false
         }
     }
 
     /// The exact Web Storage key, which the table may show clipped.
     var storageKey: String? {
-        if case .storage(_, let key) = kind { return key }
+        if case .storage(_, let key) = kind {
+            return key
+        }
         return nil
     }
 
     var deleteTitle: String {
         switch kind {
-        case .store: "Clear object store"
-        case .database: "Delete database"
-        case .cache: "Delete cache"
-        case .allStorage: "Clear all"
-        default: "Delete"
+        case .store:
+            "Clear object store"
+        case .database:
+            "Delete database"
+        case .cache:
+            "Delete cache"
+        case .allStorage:
+            "Clear all"
+        default:
+            "Delete"
         }
     }
 }
@@ -131,14 +153,21 @@ enum DeveloperSiteData: String, CaseIterable, Identifiable {
     case cookies = "Cookies"
     case caches = "Cache storage"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     fileprivate var script: String? {
         switch self {
-        case .workers: "workers"
-        case .storage: "storage"
-        case .indexedDB: "indexedDB"
-        case .caches: "caches"
-        case .cookies: nil
+        case .workers:
+            "workers"
+        case .storage:
+            "storage"
+        case .indexedDB:
+            "indexedDB"
+        case .caches:
+            "caches"
+        case .cookies:
+            nil
         }
     }
 }
@@ -160,7 +189,9 @@ struct DeveloperApplicationValue {
         var frameAddress: URL? = nil
 
         /// Where cookies are matched: the frame's address, or the page's.
-        var cookieAddress: URL { frameAddress ?? address }
+        var cookieAddress: URL {
+            frameAddress ?? address
+        }
     }
 
     fileprivate enum Entry {
@@ -227,7 +258,9 @@ struct DeveloperApplicationSnapshot {
         self.note = note
     }
 
-    var deletable: Bool { rows.contains { $0.item != nil } }
+    var deletable: Bool {
+        rows.contains { $0.item != nil }
+    }
 }
 
 @MainActor
@@ -251,21 +284,20 @@ enum DeveloperApplication {
         in session: DeveloperToolsSession,
         address: URL
     ) async throws -> DeveloperApplicationSnapshot {
-        guard
-            let web = session.web,
-            web.url == address,
-            !web.isLoading,
-            let origin = origin(of: address) else { throw Issue.pageChanged }
+        guard let web = session.web,
+              web.url == address,
+              !web.isLoading,
+              let origin = origin(of: address) else {
+            throw Issue.pageChanged
+        }
 
         var snapshot: DeveloperApplicationSnapshot
         if query.section == .cookies {
             snapshot = try await cookieSnapshot(query, in: session, web: web, address: address, origin: origin)
         } else if query.section == .frames {
             snapshot = try await frameSnapshot(query, in: session, web: web, address: address, origin: origin)
-        } else if
-            query.section == .local || query.section == .session,
-            let scope = try await frameScope(query.origin, page: origin, in: session)
-        {
+        } else if query.section == .local || query.section == .session,
+                  let scope = try await frameScope(query.origin, page: origin, in: session) {
             snapshot = try await frameStorageSnapshot(
                 query,
                 scope: scope,
@@ -278,7 +310,9 @@ enum DeveloperApplication {
             snapshot = try await scriptSnapshot(query, in: session, web: web, address: address, origin: origin)
         }
         try Task.checkCancellation()
-        guard session.web === web, web.url == address, !web.isLoading else { throw Issue.pageChanged }
+        guard session.web === web, web.url == address, !web.isLoading else {
+            throw Issue.pageChanged
+        }
         snapshot.skip = query.skip
         return snapshot
     }
@@ -310,12 +344,16 @@ enum DeveloperApplication {
             let counts: [Cookie: Int] = Dictionary(grouping: scoped, by: Cookie.init).mapValues(\.count)
             let edits: [DeveloperApplicationValue?] = shown.map { (cookie: HTTPCookie) -> DeveloperApplicationValue? in
                 let key = Cookie(cookie)
-                guard counts[key] == 1, editable(cookie, on: target) else { return nil }
+                guard counts[key] == 1, editable(cookie, on: target) else {
+                    return nil
+                }
                 return DeveloperApplicationValue(name: cookie.name, document: document, entry: .cookie(key))
             }
             let items: [DeveloperApplicationItem?] = shown.map { (cookie: HTTPCookie) -> DeveloperApplicationItem? in
                 let key = Cookie(cookie)
-                guard counts[key] == 1 else { return nil }
+                guard counts[key] == 1 else {
+                    return nil
+                }
                 return DeveloperApplicationItem(name: cookie.name, document: document, kind: .cookie(key))
             }
             let matching: String = scope.map { $0.address.absoluteString } ?? "this URL"
@@ -363,10 +401,12 @@ enum DeveloperApplication {
             arguments: arguments(address: address, origin: origin, expected: id)
         )
         let tree = try await session.command("Page.getResourceTree")["frameTree"] as? [String: Any]
-        let root: DeveloperFrameNode? = tree.flatMap { DeveloperFrameNode.parse(
-            $0,
-            topSecure: isolation["secure"] as? Bool
-        ) }
+        let root: DeveloperFrameNode? = tree.flatMap {
+            DeveloperFrameNode.parse(
+                $0,
+                topSecure: isolation["secure"] as? Bool
+            )
+        }
         guard let frame = query.frame, let node = root?.find(frame) else {
             var rows = [[String]]()
             if let tree {
@@ -478,7 +518,9 @@ enum DeveloperApplication {
             _ build: (String) -> DeveloperApplicationItem.Kind
         ) -> [DeveloperApplicationItem?] {
             keys.enumerated().map { index, key in
-                guard let key else { return nil }
+                guard let key else {
+                    return nil
+                }
                 let label = values[index].indices.contains(column) ? values[index][column] : key
                 return DeveloperApplicationItem(name: String(label.prefix(160)), document: document, kind: build(key))
             }
@@ -487,7 +529,9 @@ enum DeveloperApplication {
         case .local, .session:
             let persistent = query.section == .local
             edits = keys.map { key in
-                guard let key else { return nil }
+                guard let key else {
+                    return nil
+                }
                 let name = key.isEmpty ? "Empty key" : String(key.prefix(160))
                 return DeveloperApplicationValue(
                     name: name,
@@ -511,11 +555,13 @@ enum DeveloperApplication {
                 )
             } else if let database = query.database {
                 items = values.map { row in
-                    row.first.map { DeveloperApplicationItem(
-                        name: $0,
-                        document: document,
-                        kind: .store(database: database, store: $0)
-                    ) }
+                    row.first.map {
+                        DeveloperApplicationItem(
+                            name: $0,
+                            document: document,
+                            kind: .store(database: database, store: $0)
+                        )
+                    }
                 }
                 container = DeveloperApplicationItem(name: database, document: document, kind: .database(database))
             } else {
@@ -534,7 +580,8 @@ enum DeveloperApplication {
             } else {
                 items = make { .cache($0) }
             }
-        default: break
+        default:
+            break
         }
         var snapshot = DeveloperApplicationSnapshot(
             columns: columns(for: query),
@@ -547,9 +594,10 @@ enum DeveloperApplication {
         snapshot.hasMore = response.hasMore
         snapshot.total = response.total
         snapshot.container = container
-        if
-            query.section == .manifest,
-            let raw = response.manifest { snapshot.manifest = DeveloperManifestReport.validate(raw) }
+        if query.section == .manifest,
+           let raw = response.manifest {
+            snapshot.manifest = DeveloperManifestReport.validate(raw)
+        }
         return snapshot
     }
 
@@ -560,11 +608,12 @@ enum DeveloperApplication {
     /// caches, and its frames with their resources.
     static func tree(in session: DeveloperToolsSession, address: URL) async -> DeveloperApplicationTree {
         var tree = DeveloperApplicationTree()
-        guard
-            let web = session.web,
-            web.url == address,
-            !web.isLoading,
-            let origin = origin(of: address) else { return tree }
+        guard let web = session.web,
+              web.url == address,
+              !web.isLoading,
+              let origin = origin(of: address) else {
+            return tree
+        }
         tree.origin = originText(origin)
         if let reply = try? await script(.init(section: .indexedDB), web: web, address: address, origin: origin) {
             for name in reply.rows.prefix(30).compactMap(\.first) {
@@ -576,10 +625,12 @@ enum DeveloperApplication {
                     origin: origin
                 ) {
                     stores = inner.rows.enumerated().compactMap { offset, row in
-                        row.first.map { DeveloperApplicationTree.ObjectStore(
-                            name: $0,
-                            indexes: inner.indexes.indices.contains(offset) ? inner.indexes[offset] : []
-                        ) }
+                        row.first.map {
+                            DeveloperApplicationTree.ObjectStore(
+                                name: $0,
+                                indexes: inner.indexes.indices.contains(offset) ? inner.indexes[offset] : []
+                            )
+                        }
                     }
                 }
                 tree.databases.append(DeveloperApplicationTree.Database(name: name, stores: stores))
@@ -592,7 +643,9 @@ enum DeveloperApplication {
             tree.frame = DeveloperFrameNode.parse(raw)
         }
         tree.origins = DeveloperApplicationTree.storageOrigins(main: tree.origin, frame: tree.frame)
-        guard session.web === web, web.url == address else { return DeveloperApplicationTree() }
+        guard session.web === web, web.url == address else {
+            return DeveloperApplicationTree()
+        }
         return tree
     }
 
@@ -603,12 +656,15 @@ enum DeveloperApplication {
         mimeType: String,
         in session: DeveloperToolsSession
     ) async -> (text: String?, image: Data?) {
-        guard
-            let reply = try? await session.command("Page.getResourceContent", ["frameId": frame, "url": url]),
-            let content = reply["content"] as? String else { return (nil, nil) }
+        guard let reply = try? await session.command("Page.getResourceContent", ["frameId": frame, "url": url]),
+              let content = reply["content"] as? String else {
+            return (nil, nil)
+        }
         let encoded = reply["base64Encoded"] as? Bool == true
         if mimeType.lowercased().hasPrefix("image/") {
-            if encoded, let data = Data(base64Encoded: content) { return (nil, data) }
+            if encoded, let data = Data(base64Encoded: content) {
+                return (nil, data)
+            }
             return (nil, Data(content.utf8))
         }
         if encoded {
@@ -616,7 +672,9 @@ enum DeveloperApplication {
                 data: data.prefix(64 * 1024),
                 encoding: .utf8
             )
-            else { return ("Binary content (\(content.count * 3 / 4) bytes)", nil) }
+            else {
+                return ("Binary content (\(content.count * 3 / 4) bytes)", nil)
+            }
             return (text, nil)
         }
         return (content.count > 64 * 1024 ? String(content.prefix(64 * 1024)) + "…" : content, nil)
@@ -631,7 +689,9 @@ enum DeveloperApplication {
         top: [String: Any],
         into rows: inout [[String]]
     ) {
-        guard let frame = tree["frame"] as? [String: Any], rows.count < 200 else { return }
+        guard let frame = tree["frame"] as? [String: Any], rows.count < 200 else {
+            return
+        }
         let url = frame["url"] as? String ?? ""
         let origin = frame["securityOrigin"] as? String ?? ""
         let name = (frame["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -663,8 +723,12 @@ enum DeveloperApplication {
     }
 
     nonisolated static func potentiallyTrustworthy(_ origin: String) -> Bool {
-        guard let url = URL(string: origin), let scheme = url.scheme?.lowercased() else { return false }
-        if ["https", "wss", "file", "about", "data"].contains(scheme) { return true }
+        guard let url = URL(string: origin), let scheme = url.scheme?.lowercased() else {
+            return false
+        }
+        if ["https", "wss", "file", "about", "data"].contains(scheme) {
+            return true
+        }
         let host = url.host()?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) ?? ""
         return host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || host.hasPrefix("127.")
     }
@@ -679,16 +743,24 @@ enum DeveloperApplication {
             if let frameOrigin = reference.document.frameOrigin {
                 let stored = try await frameStorageValue(frameOrigin, persistent: persistent, key: key, in: session)
                 try await requireDocument(reference.document, in: session, web: web)
-                guard let stored else { throw Issue.valueChanged }
-                guard stored.utf8.count <= storageValueLimit else { throw Issue.valueTooLarge }
+                guard let stored else {
+                    throw Issue.valueChanged
+                }
+                guard stored.utf8.count <= storageValueLimit else {
+                    throw Issue.valueTooLarge
+                }
                 return stored
             }
             let result = try await storageValue(key, persistent: persistent, reference: reference, web: web)
             _ = try inspectedWeb(for: reference.document, in: session)
-            guard let value = result["value"] as? String else { throw Issue.unavailable }
+            guard let value = result["value"] as? String else {
+                throw Issue.unavailable
+            }
             return value
         case .cookie(let key):
-            guard #available(macOS 27, *) else { throw Issue.unavailable }
+            guard #available(macOS 27, *) else {
+                throw Issue.unavailable
+            }
             let cookie = try await editableCookie(key, address: reference.document.cookieAddress, in: web)
             try await requireDocument(reference.document, in: session, web: web)
             return cookie.value
@@ -704,10 +776,14 @@ enum DeveloperApplication {
         let web = try inspectedWeb(for: reference.document, in: session)
         switch reference.entry {
         case .storage(let persistent, let key):
-            guard value.utf8.count <= storageValueLimit else { throw Issue.valueTooLarge }
+            guard value.utf8.count <= storageValueLimit else {
+                throw Issue.valueTooLarge
+            }
             if let frameOrigin = reference.document.frameOrigin {
                 let current = try await frameStorageValue(frameOrigin, persistent: persistent, key: key, in: session)
-                guard current == original else { throw Issue.valueChanged }
+                guard current == original else {
+                    throw Issue.valueChanged
+                }
                 try await requireDocument(reference.document, in: session, web: web)
                 _ = try await domStorage(
                     "setDOMStorageItem",
@@ -717,7 +793,9 @@ enum DeveloperApplication {
                     in: session
                 )
                 let saved = try await frameStorageValue(frameOrigin, persistent: persistent, key: key, in: session)
-                guard saved == value else { throw Issue.saveFailed }
+                guard saved == value else {
+                    throw Issue.saveFailed
+                }
                 return
             }
             let result = try await storageValue(
@@ -728,9 +806,13 @@ enum DeveloperApplication {
                 replacement: value,
                 original: original
             )
-            guard result["saved"] as? Bool == true else { throw Issue.saveFailed }
+            guard result["saved"] as? Bool == true else {
+                throw Issue.saveFailed
+            }
         case .cookie(let key):
-            guard #available(macOS 27, *) else { throw Issue.unavailable }
+            guard #available(macOS 27, *) else {
+                throw Issue.unavailable
+            }
             try await setCookie(
                 value,
                 replacing: original,
@@ -746,7 +828,9 @@ enum DeveloperApplication {
 
     /// Deletes rows, or clears the container an item names.
     static func delete(_ items: [DeveloperApplicationItem], in session: DeveloperToolsSession) async throws {
-        for item in items { try await delete(item, in: session) }
+        for item in items {
+            try await delete(item, in: session)
+        }
     }
 
     private static func delete(_ item: DeveloperApplicationItem, in session: DeveloperToolsSession) async throws {
@@ -802,7 +886,9 @@ enum DeveloperApplication {
                 )
             }
         case .cookie(let key):
-            guard #available(macOS 27, *) else { throw Issue.unavailable }
+            guard #available(macOS 27, *) else {
+                throw Issue.unavailable
+            }
             let cookie = try await matchingCookie(key, address: document.cookieAddress, in: web)
             try await requireDocument(document, in: session, web: web)
             await web.configuration.websiteDataStore.httpCookieStore.deleteCookie(cookie)
@@ -825,8 +911,12 @@ enum DeveloperApplication {
                 document,
                 ["operation": "deleteDatabase", "database": database, "store": NSNull(), "keys": []]
             ))
-            if reply["blocked"] as? Bool == true { throw Issue.databaseBlocked }
-            guard reply["saved"] as? Bool == true else { throw Issue.saveFailed }
+            if reply["blocked"] as? Bool == true {
+                throw Issue.databaseBlocked
+            }
+            guard reply["saved"] as? Bool == true else {
+                throw Issue.saveFailed
+            }
         case .cacheEntry(let cache, let url):
             try await write(
                 DeveloperApplicationScript.cacheWrite,
@@ -851,7 +941,9 @@ enum DeveloperApplication {
         of item: DeveloperApplicationItem,
         in session: DeveloperToolsSession
     ) async throws -> String {
-        guard case .storage(let persistent, let key) = item.kind else { throw Issue.unavailable }
+        guard case .storage(let persistent, let key) = item.kind else {
+            throw Issue.unavailable
+        }
         let reference = DeveloperApplicationValue(
             name: item.name,
             document: item.document,
@@ -872,15 +964,21 @@ enum DeveloperApplication {
         origin: String? = nil
     ) async throws {
         guard key.utf8.count <= storageKeyLimit, (value?.utf8.count ?? 0) <= storageValueLimit
-        else { throw Issue.valueTooLarge }
+        else {
+            throw Issue.valueTooLarge
+        }
         let document = try await currentDocument(in: session, address: address, previous: previous, frame: origin)
         let web = try inspectedWeb(for: document, in: session)
         var previousKey: String?
         if let previous, case .storage(let wasPersistent, let old) = previous.kind {
-            guard wasPersistent == persistent else { throw Issue.valueChanged }
+            guard wasPersistent == persistent else {
+                throw Issue.valueChanged
+            }
             previousKey = old
         }
-        guard value != nil || previousKey != nil else { throw Issue.unavailable }
+        guard value != nil || previousKey != nil else {
+            throw Issue.unavailable
+        }
         if let frameOrigin = document.frameOrigin {
             var stored = value
             if let previousKey {
@@ -890,10 +988,16 @@ enum DeveloperApplication {
                     key: previousKey,
                     in: session
                 )
-                guard let old else { throw Issue.valueChanged }
-                if stored == nil { stored = old }
+                guard let old else {
+                    throw Issue.valueChanged
+                }
+                if stored == nil {
+                    stored = old
+                }
             }
-            guard let stored else { throw Issue.unavailable }
+            guard let stored else {
+                throw Issue.unavailable
+            }
             try await requireDocument(document, in: session, web: web)
             _ = try await domStorage(
                 "setDOMStorageItem",
@@ -929,9 +1033,10 @@ enum DeveloperApplication {
 
     /// The cookie's fields for Chrome's cookie editor.
     static func cookieDraft(for item: DeveloperApplicationItem, in session: DeveloperToolsSession) async throws
-        -> DeveloperCookieDraft
-    {
-        guard case .cookie(let key) = item.kind, #available(macOS 27, *) else { throw Issue.unavailable }
+        -> DeveloperCookieDraft {
+        guard case .cookie(let key) = item.kind, #available(macOS 27, *) else {
+            throw Issue.unavailable
+        }
         let web = try inspectedWeb(for: item.document, in: session)
         let cookie = try await matchingCookie(key, address: item.document.cookieAddress, in: web)
         return DeveloperCookieDraft(
@@ -955,14 +1060,18 @@ enum DeveloperApplication {
         address: URL,
         origin: String? = nil
     ) async throws {
-        guard #available(macOS 27, *) else { throw Issue.unavailable }
+        guard #available(macOS 27, *) else {
+            throw Issue.unavailable
+        }
         let document = try await currentDocument(in: session, address: address, previous: previous, frame: origin)
         let web = try inspectedWeb(for: document, in: session)
         let replacement = try cookie(from: draft, for: document.cookieAddress)
         let jar = web.configuration.websiteDataStore.httpCookieStore
         var old: HTTPCookie?
         if let previous {
-            guard case .cookie(let key) = previous.kind else { throw Issue.unavailable }
+            guard case .cookie(let key) = previous.kind else {
+                throw Issue.unavailable
+            }
             old = try await matchingCookie(key, address: document.cookieAddress, in: web)
         }
         try await requireDocument(document, in: session, web: web)
@@ -971,20 +1080,25 @@ enum DeveloperApplication {
         let saved = await jar.allCookies().contains {
             Cookie($0) == Cookie(replacement) && $0.value == replacement.value
         }
-        guard saved || replacement.expiresDate.map({ $0 <= Date() }) == true else { throw Issue.saveFailed }
+        guard saved || replacement.expiresDate.map({ $0 <= Date() }) == true else {
+            throw Issue.saveFailed
+        }
         // The old one goes only once the new one is known to be saved,
         // as the storage editor does it: deleted first, a refused save lost
         // it, and a session cookie with it signed you out.
-        if let old, Cookie(old) != Cookie(replacement) { await jar.deleteCookie(old) }
+        if let old, Cookie(old) != Cookie(replacement) {
+            await jar.deleteCookie(old)
+        }
     }
 
     /// Chrome's Storage view: usage and quota from `navigator.storage.estimate()`.
     static func overview(in session: DeveloperToolsSession, address: URL) async throws -> DeveloperStorageOverview {
-        guard
-            let web = session.web,
-            web.url == address,
-            !web.isLoading,
-            let origin = origin(of: address) else { throw Issue.pageChanged }
+        guard let web = session.web,
+              web.url == address,
+              !web.isLoading,
+              let origin = origin(of: address) else {
+            throw Issue.pageChanged
+        }
         let reply = try await script(.init(section: .storage), web: web, address: address, origin: origin)
         let data = reply.overview ?? [:]
         var cookieCount: Int?
@@ -998,10 +1112,14 @@ enum DeveloperApplication {
                     .reduce(0) { $0 + $1.name.utf8.count + $1.value.utf8.count }
             )
         }
-        func count(_ key: String) -> Int? { (data[key] as? NSNumber)?.intValue }
+        func count(_ key: String) -> Int? {
+            (data[key] as? NSNumber)?.intValue
+        }
         let sizes = data["sizes"] as? [String: Any] ?? [:]
         let approximate = Set(sizes["approximate"] as? [String] ?? [])
-        func size(_ key: String) -> Double? { (sizes[key] as? NSNumber)?.doubleValue }
+        func size(_ key: String) -> Double? {
+            (sizes[key] as? NSNumber)?.doubleValue
+        }
         // What WebKit counts against the quota: IndexedDB, Cache storage and
         // the file system. Web Storage and cookies it keeps apart.
         let parts: [(String, String, Double?, Bool)] = [
@@ -1056,7 +1174,9 @@ enum DeveloperApplication {
         }
         if kinds.contains(.cookies), #available(macOS 15.4, *) {
             let jar = web.configuration.websiteDataStore.httpCookieStore
-            guard let host = document.address.host()?.lowercased() else { return failed + ["Cookies"] }
+            guard let host = document.address.host()?.lowercased() else {
+                return failed + ["Cookies"]
+            }
             for cookie in await jar.allCookies() where DeveloperCookieRules.domainMatches(host, cookie.domain) {
                 await jar.deleteCookie(cookie)
             }
@@ -1070,12 +1190,15 @@ enum DeveloperApplication {
         previous: DeveloperApplicationItem?,
         frame requested: String? = nil
     ) async throws -> Document {
-        if let previous { return previous.document }
-        guard
-            let web = session.web,
-            web.url == address,
-            !web.isLoading,
-            let origin = origin(of: address) else { throw Issue.pageChanged }
+        if let previous {
+            return previous.document
+        }
+        guard let web = session.web,
+              web.url == address,
+              !web.isLoading,
+              let origin = origin(of: address) else {
+            throw Issue.pageChanged
+        }
         let id = try await documentID(web, address: address, origin: origin)
         var document = Document(session: ObjectIdentifier(session), address: address, origin: origin, id: id)
         if let scope = try await frameScope(requested, page: origin, in: session) {
@@ -1105,12 +1228,15 @@ enum DeveloperApplication {
         page origin: URL,
         in session: DeveloperToolsSession
     ) async throws -> FrameScope? {
-        guard let requested, requested != originText(origin) else { return nil }
+        guard let requested, requested != originText(origin) else {
+            return nil
+        }
         let raw = try? await session.command("Page.getResourceTree")["frameTree"] as? [String: Any]
         let root = raw.flatMap { DeveloperFrameNode.parse($0) }
-        guard
-            DeveloperApplicationTree.storageOrigins(main: nil, frame: root).contains(requested),
-            let address = DeveloperApplicationTree.address(of: requested, in: root) else { throw Issue.frameGone }
+        guard DeveloperApplicationTree.storageOrigins(main: nil, frame: root).contains(requested),
+              let address = DeveloperApplicationTree.address(of: requested, in: root) else {
+            throw Issue.frameGone
+        }
         return FrameScope(origin: requested, address: address)
     }
 
@@ -1152,11 +1278,12 @@ enum DeveloperApplication {
         let reply = try await domStorage("getDOMStorageItems", origin: origin, persistent: persistent, in: session)
         let entries = reply["entries"] as? [Any] ?? []
         return entries.compactMap { entry -> (key: String, value: String)? in
-            guard
-                let pair = entry as? [Any],
-                pair.count >= 2,
-                let key = pair[0] as? String,
-                let value = pair[1] as? String else { return nil }
+            guard let pair = entry as? [Any],
+                  pair.count >= 2,
+                  let key = pair[0] as? String,
+                  let value = pair[1] as? String else {
+                return nil
+            }
             return (key: key, value: value)
         }
     }
@@ -1182,7 +1309,9 @@ enum DeveloperApplication {
         _ input: [String: Any]
     ) async throws {
         let reply = try await evaluate(source, in: web, arguments: merged(document, input))
-        guard reply["saved"] as? Bool == true else { throw Issue.saveFailed }
+        guard reply["saved"] as? Bool == true else {
+            throw Issue.saveFailed
+        }
     }
 
     private static func storageInput(
@@ -1207,30 +1336,40 @@ enum DeveloperApplication {
 
     @available(macOS 27, *)
     private static func matchingCookie(_ key: Cookie, address: URL, in web: WKWebView) async throws -> HTTPCookie {
-        guard let cookies = await cookies(for: address, in: web) else { throw Issue.unavailable }
+        guard let cookies = await cookies(for: address, in: web) else {
+            throw Issue.unavailable
+        }
         let matches = cookies.filter { Cookie($0) == key }
-        guard matches.count == 1, let cookie = matches.first else { throw Issue.valueChanged }
+        guard matches.count == 1, let cookie = matches.first else {
+            throw Issue.valueChanged
+        }
         return cookie
     }
 
     /// Builds a cookie this page could have set itself: its own host or a parent domain.
     private static func cookie(from draft: DeveloperCookieDraft, for address: URL) throws -> HTTPCookie {
-        guard let host = address.host()?.lowercased(), !host.isEmpty else { throw Issue.pageChanged }
+        guard let host = address.host()?.lowercased(), !host.isEmpty else {
+            throw Issue.pageChanged
+        }
         let name = draft.name.trimmingCharacters(in: .whitespaces)
-        guard
-            !name.isEmpty,
-            name.utf8.allSatisfy(isTokenOctet)
-        else { throw Issue.invalidCookie("Enter a cookie name without spaces, separators or control characters.")
+        guard !name.isEmpty,
+              name.utf8.allSatisfy(isTokenOctet)
+        else {
+            throw Issue.invalidCookie("Enter a cookie name without spaces, separators or control characters.")
         }
         guard draft.value.utf8.allSatisfy(isCookieOctet), name.utf8.count + draft.value.utf8.count <= cookieLimit
-        else { throw Issue.invalidCookieValue }
+        else {
+            throw Issue.invalidCookieValue
+        }
         var domain = draft.domain.trimmingCharacters(in: .whitespaces).lowercased()
         if !domain.isEmpty {
             let bare = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
             guard !bare.isEmpty, host == bare || (host.hasSuffix("." + bare) && bare.contains(".")) else {
                 throw Issue.invalidCookie("The domain must be \(host) or one of its parent domains.")
             }
-            if !domain.hasPrefix(".") && bare != host { domain = "." + bare }
+            if !domain.hasPrefix(".") && bare != host {
+                domain = "." + bare
+            }
         }
         let path = draft.path.isEmpty ? "/" : draft.path
         guard path.hasPrefix("/"), !path.contains(";"), path.utf8.allSatisfy({ $0 > 0x20 && $0 < 0x7F }) else {
@@ -1240,17 +1379,32 @@ enum DeveloperApplication {
             throw Issue.invalidCookie("Secure cookies need an HTTPS page.")
         }
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: draft.value, .path: path]
-        if domain.isEmpty { properties[.originURL] = address
+        if domain.isEmpty {
+            properties[.originURL] = address
             properties[.domain] = host
-        } else { properties[.domain] = domain }
-        if let expires = draft.expires { properties[.expires] = expires } else { properties[.discard] = "TRUE" }
-        if draft.secure { properties[.secure] = "TRUE" }
-        if draft.httpOnly { properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
+        } else {
+            properties[.domain] = domain
+        }
+        if let expires = draft.expires {
+            properties[.expires] = expires
+        } else {
+            properties[.discard] = "TRUE"
+        }
+        if draft.secure {
+            properties[.secure] = "TRUE"
+        }
+        if draft.httpOnly {
+            properties[HTTPCookiePropertyKey("HttpOnly")] = "TRUE"
+        }
         switch draft.sameSite {
-        case "Lax": properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteLax
-        case "Strict": properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteStrict
-        case "None": properties[.sameSitePolicy] = "none"
-        default: break
+        case "Lax":
+            properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteLax
+        case "Strict":
+            properties[.sameSitePolicy] = HTTPCookieStringPolicy.sameSiteStrict
+        case "None":
+            properties[.sameSitePolicy] = "none"
+        default:
+            break
         }
         guard let cookie = HTTPCookie(properties: properties) else {
             throw Issue.invalidCookie("WebKit rejected this cookie.")
@@ -1260,16 +1414,19 @@ enum DeveloperApplication {
 
     private static func isTokenOctet(_ byte: UInt8) -> Bool {
         switch byte {
-        case 0x21, 0x23...0x27, 0x2A, 0x2B, 0x2D, 0x2E, 0x30...0x39, 0x41...0x5A, 0x5E...0x7A, 0x7C, 0x7E: true
-        default: false
+        case 0x21, 0x23...0x27, 0x2A, 0x2B, 0x2D, 0x2E, 0x30...0x39, 0x41...0x5A, 0x5E...0x7A, 0x7C, 0x7E:
+            true
+        default:
+            false
         }
     }
 
     nonisolated static func origin(of address: URL) -> URL? {
-        guard
-            var parts = URLComponents(url: address, resolvingAgainstBaseURL: false),
-            parts.scheme == "http" || parts.scheme == "https",
-            parts.host?.isEmpty == false else { return nil }
+        guard var parts = URLComponents(url: address, resolvingAgainstBaseURL: false),
+              parts.scheme == "http" || parts.scheme == "https",
+              parts.host?.isEmpty == false else {
+            return nil
+        }
         parts.path = ""
         parts.query = nil
         parts.fragment = nil
@@ -1290,12 +1447,13 @@ enum DeveloperApplication {
 
     private static func inspectedWeb(for document: Document, in session: DeveloperToolsSession) throws -> WKWebView {
         try Task.checkCancellation()
-        guard
-            ObjectIdentifier(session) == document.session,
-            session.ready,
-            let web = session.web,
-            web.url == document.address,
-            !web.isLoading else { throw Issue.pageChanged }
+        guard ObjectIdentifier(session) == document.session,
+              session.ready,
+              let web = session.web,
+              web.url == document.address,
+              !web.isLoading else {
+            throw Issue.pageChanged
+        }
         return web
     }
 
@@ -1318,7 +1476,9 @@ enum DeveloperApplication {
             in: web,
             arguments: arguments(address: address, origin: origin, expected: expected)
         )
-        guard let id = reply["documentID"] as? String else { throw Issue.pageChanged }
+        guard let id = reply["documentID"] as? String else {
+            throw Issue.pageChanged
+        }
         return id
     }
 
@@ -1348,7 +1508,9 @@ enum DeveloperApplication {
         input["pageSize"] = DeveloperApplicationQuery.pageSize
         input["maxKey"] = storageKeyLimit
         let reply = try await evaluate(DeveloperApplicationScript.read, in: web, arguments: input)
-        guard let id = reply["documentID"] as? String else { throw Issue.unavailable }
+        guard let id = reply["documentID"] as? String else {
+            throw Issue.unavailable
+        }
         return ScriptReply(
             id: id,
             rows: reply["rows"] as? [[String]] ?? [],
@@ -1414,13 +1576,20 @@ enum DeveloperApplication {
             throw Issue.unavailable
         }
         try Task.checkCancellation()
-        guard let reply = result as? [String: Any] else { throw Issue.unavailable }
-        if reply["changed"] as? Bool == true { throw Issue.pageChanged }
+        guard let reply = result as? [String: Any] else {
+            throw Issue.unavailable
+        }
+        if reply["changed"] as? Bool == true {
+            throw Issue.pageChanged
+        }
         if let issue = reply["issue"] as? String {
             switch issue {
-            case "stale": throw Issue.valueChanged
-            case "tooLarge": throw Issue.valueTooLarge
-            default: throw Issue.unavailable
+            case "stale":
+                throw Issue.valueChanged
+            case "tooLarge":
+                throw Issue.valueTooLarge
+            default:
+                throw Issue.unavailable
             }
         }
         return reply
@@ -1428,19 +1597,24 @@ enum DeveloperApplication {
 
     @available(macOS 27, *)
     private static func editable(_ cookie: HTTPCookie, on address: URL) -> Bool {
-        guard DeveloperCookieRules.sends(cookie, to: address, at: Date()) else { return false }
+        guard DeveloperCookieRules.sends(cookie, to: address, at: Date()) else {
+            return false
+        }
         return replacingValue(of: cookie, with: cookie.value) != nil
     }
 
     @available(macOS 27, *)
     private static func editableCookie(_ key: Cookie, address: URL, in web: WKWebView) async throws -> HTTPCookie {
-        guard let cookies = await cookies(for: address, in: web) else { throw Issue.unavailable }
+        guard let cookies = await cookies(for: address, in: web) else {
+            throw Issue.unavailable
+        }
         let matches = cookies.filter { Cookie($0) == key }
-        guard
-            matches.count == 1,
-            let cookie = matches.first,
-            editable(cookie, on: address)
-        else { throw Issue.valueChanged }
+        guard matches.count == 1,
+              let cookie = matches.first,
+              editable(cookie, on: address)
+        else {
+            throw Issue.valueChanged
+        }
         return cookie
     }
 
@@ -1454,31 +1628,44 @@ enum DeveloperApplication {
         web: WKWebView
     ) async throws {
         guard value.utf8.count + key.name.utf8.count <= cookieLimit, value.utf8.allSatisfy(isCookieOctet)
-        else { throw Issue.invalidCookieValue }
+        else {
+            throw Issue.invalidCookieValue
+        }
         let jar = web.configuration.websiteDataStore.httpCookieStore
         let write = CookieWrite(store: ObjectIdentifier(jar), cookie: key)
-        guard cookieWrites.insert(write).inserted else { throw Issue.cookieBusy }
+        guard cookieWrites.insert(write).inserted else {
+            throw Issue.cookieBusy
+        }
         defer { cookieWrites.remove(write) }
 
         let current = try await editableCookie(key, address: document.cookieAddress, in: web)
-        guard current.value.utf8.elementsEqual(original.utf8) else { throw Issue.valueChanged }
-        guard let replacement = replacingValue(of: current, with: value) else { throw Issue.saveFailed }
+        guard current.value.utf8.elementsEqual(original.utf8) else {
+            throw Issue.valueChanged
+        }
+        guard let replacement = replacingValue(of: current, with: value) else {
+            throw Issue.saveFailed
+        }
         try await requireDocument(document, in: session, web: web)
         try Task.checkCancellation()
         await jar.setCookie(replacement)
 
         let saved = try await editableCookie(key, address: document.cookieAddress, in: web)
-        guard saved.value == value, sameAttributes(current, saved) else { throw Issue.saveFailed }
+        guard saved.value == value, sameAttributes(current, saved) else {
+            throw Issue.saveFailed
+        }
     }
 
     @available(macOS 27, *)
     private static func replacingValue(of cookie: HTTPCookie, with value: String) -> HTTPCookie? {
-        guard var properties = cookie.properties else { return nil }
+        guard var properties = cookie.properties else {
+            return nil
+        }
         properties[.value] = value
-        guard
-            let copy = HTTPCookie(properties: properties),
-            copy.value == value,
-            sameAttributes(cookie, copy) else { return nil }
+        guard let copy = HTTPCookie(properties: properties),
+              copy.value == value,
+              sameAttributes(cookie, copy) else {
+            return nil
+        }
         return copy
     }
 
@@ -1493,35 +1680,53 @@ enum DeveloperApplication {
 
     private static func isCookieOctet(_ byte: UInt8) -> Bool {
         switch byte {
-        case 0x21, 0x23...0x2B, 0x2D...0x3A, 0x3C...0x5B, 0x5D...0x7E: true
-        default: false
+        case 0x21, 0x23...0x2B, 0x2D...0x3A, 0x3C...0x5B, 0x5D...0x7E:
+            true
+        default:
+            false
         }
     }
 
     private static func columns(for query: DeveloperApplicationQuery) -> [String] {
         switch query.section {
-        case .manifest: ["Property", "Value"]
-        case .workers: ["Scope", "State", "Script URL", "Controls this page"]
-        case .local, .session: ["Key", "Value"]
+        case .manifest:
+            ["Property", "Value"]
+        case .workers:
+            ["Scope", "State", "Script URL", "Controls this page"]
+        case .local, .session:
+            ["Key", "Value"]
         case .indexedDB:
-            if query.store != nil, query.index != nil { ["#", "Key", "Primary key", "Value"] }
-            else if query.store != nil { ["#", "Key", "Value"] }
-            else if query.database != nil { ["Object store", "Key path", "Auto increment", "Indexes"] }
-            else { ["Database", "Version"] }
-        case .cookies: cookieColumns
+            if query.store != nil, query.index != nil {
+                ["#", "Key", "Primary key", "Value"]
+            } else if query.store != nil {
+                ["#", "Key", "Value"]
+            } else if query.database != nil {
+                ["Object store", "Key path", "Auto increment", "Indexes"]
+            } else {
+                ["Database", "Version"]
+            }
+        case .cookies:
+            cookieColumns
         case .caches:
-            if query.cache != nil { [
-                "#",
-                "Name",
-                "Response-Type",
-                "Content-Type",
-                "Content-Length",
-                "Date",
-                "Vary Header",
-            ] } else { ["Cache"] }
-        case .storage: ["Property", "Value"]
-        case .fileSystem: ["Name", "Kind", "Size", "Last modified"]
-        case .frames: ["Frame", "URL", "Origin", "Secure context", "Cross-origin isolated", "MIME type", "Resources"]
+            if query.cache != nil {
+                [
+                    "#",
+                    "Name",
+                    "Response-Type",
+                    "Content-Type",
+                    "Content-Length",
+                    "Date",
+                    "Vary Header",
+                ]
+            } else {
+                ["Cache"]
+            }
+        case .storage:
+            ["Property", "Value"]
+        case .fileSystem:
+            ["Name", "Kind", "Size", "Last modified"]
+        case .frames:
+            ["Frame", "URL", "Origin", "Secure context", "Cross-origin isolated", "MIME type", "Resources"]
         }
     }
 
@@ -1566,16 +1771,26 @@ enum DeveloperApplication {
 
         var errorDescription: String? {
             switch self {
-            case .databaseBlocked: "The page still has this database open. WebKit deletes it once the page closes it."
-            case .frameGone: "No frame on the page has this origin any more. Refresh to see the frames' origins."
-            case .invalidCookie(let reason): reason
-            case .pageChanged: "Wait for the current website to finish loading, then refresh."
-            case .unavailable: "The inspected page could not provide this information."
-            case .valueChanged: "This entry changed since it was opened. Refresh and reopen it."
-            case .valueTooLarge: "The value exceeds the 64 KB editing limit."
-            case .invalidCookieValue: "Use cookie-safe ASCII without spaces, quotes, commas, semicolons, or backslashes. The cookie must fit in 4 KB."
-            case .cookieBusy: "Another edit to this cookie is in progress. Refresh and try again."
-            case .saveFailed: "Search could not verify the saved value. Refresh and check the entry."
+            case .databaseBlocked:
+                "The page still has this database open. WebKit deletes it once the page closes it."
+            case .frameGone:
+                "No frame on the page has this origin any more. Refresh to see the frames' origins."
+            case .invalidCookie(let reason):
+                reason
+            case .pageChanged:
+                "Wait for the current website to finish loading, then refresh."
+            case .unavailable:
+                "The inspected page could not provide this information."
+            case .valueChanged:
+                "This entry changed since it was opened. Refresh and reopen it."
+            case .valueTooLarge:
+                "The value exceeds the 64 KB editing limit."
+            case .invalidCookieValue:
+                "Use cookie-safe ASCII without spaces, quotes, commas, semicolons, or backslashes. The cookie must fit in 4 KB."
+            case .cookieBusy:
+                "Another edit to this cookie is in progress. Refresh and try again."
+            case .saveFailed:
+                "Search could not verify the saved value. Refresh and check the entry."
             }
         }
     }

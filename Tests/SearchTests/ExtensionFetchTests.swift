@@ -35,8 +35,12 @@ final class ExtensionFetchTests: XCTestCase {
         extra: [HTTPCookiePropertyKey: Any] = [:]
     ) -> HTTPCookie {
         var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "1", .domain: domain, .path: path]
-        if secure { properties[.secure] = "TRUE" }
-        if let expires { properties[.expires] = expires }
+        if secure {
+            properties[.secure] = "TRUE"
+        }
+        if let expires {
+            properties[.expires] = expires
+        }
         properties.merge(extra) { _, new in new }
         return HTTPCookie(properties: properties)!
     }
@@ -145,7 +149,9 @@ final class ExtensionFetchTests: XCTestCase {
     private func accepts(_ line: String, from address: String, stored: [HTTPCookie] = [], list: Bool = true) -> Bool {
         let url = URL(string: address)!
         let sets = ExtensionFetch.setCookies(line, for: url)
-        guard let set = sets.first else { return false }
+        guard let set = sets.first else {
+            return false
+        }
         return ExtensionFetch.accepts(
             set,
             from: url,
@@ -184,7 +190,9 @@ final class ExtensionFetchTests: XCTestCase {
 
     func testTheMacsOwnListKnowsTheSuffixes() throws {
         let test = try XCTUnwrap(Passkeys.publicSuffix, "CFNetwork's public suffix test")
-        for suffix in ["com", "co.uk", "github.io"] { XCTAssertTrue(test(suffix as CFString), suffix) }
+        for suffix in ["com", "co.uk", "github.io"] {
+            XCTAssertTrue(test(suffix as CFString), suffix)
+        }
         XCTAssertFalse(test("claude.ai" as CFString))
     }
 
@@ -261,10 +269,12 @@ final class ExtensionFetchTests: XCTestCase {
         ] {
             XCTAssertFalse(ExtensionFetch.sendable(name), name)
         }
-        for name in ["Content-Type", "Authorization", "X-Custom", "Accept"] { XCTAssertTrue(
-            ExtensionFetch.sendable(name),
-            name
-        ) }
+        for name in ["Content-Type", "Authorization", "X-Custom", "Accept"] {
+            XCTAssertTrue(
+                ExtensionFetch.sendable(name),
+                name
+            )
+        }
     }
 
     func testHeaderNamesAreTokensOnly() {
@@ -284,7 +294,9 @@ final class ExtensionFetchTests: XCTestCase {
             "Accept": "*/*",
             "Origin": "chrome-extension://a",
             "User-Agent": "UA",
-        ] { next.setValue(v, forHTTPHeaderField: k) }
+        ] {
+            next.setValue(v, forHTTPHeaderField: k)
+        }
         let across = ExtensionFetch.hop(next, from: URL(string: "https://claude.ai/api")!)
         XCTAssertNil(across.value(forHTTPHeaderField: "Authorization"))
         XCTAssertNil(across.value(forHTTPHeaderField: "X-Custom"))
@@ -450,7 +462,9 @@ final class ExtensionFetchTests: XCTestCase {
         _ condition: [String: Any] = [:]
     ) -> [String: Any] {
         var action: [String: Any] = ["type": type]
-        if !headers.isEmpty { action["requestHeaders"] = headers }
+        if !headers.isEmpty {
+            action["requestHeaders"] = headers
+        }
         return ["id": id, "priority": priority, "action": action, "condition": condition]
     }
 
@@ -589,7 +603,8 @@ final class ExtensionFetchTests: XCTestCase {
     /// Whatever the work, the request waits no longer than it was given.
     func testWithin() async {
         let started = Date()
-        let late = await ExtensionFetch.within(0.1, lane: "test-within") { Thread.sleep(forTimeInterval: 1)
+        let late = await ExtensionFetch.within(0.1, lane: "test-within") {
+            Thread.sleep(forTimeInterval: 1)
             return 1
         }
         XCTAssertNil(late)
@@ -658,13 +673,15 @@ final class ExtensionFetchTests: XCTestCase {
     /// deadline and isn't tried again.
     func testURLFilterBounds() {
         let huge = URL(string: "https://x.example/" + String(repeating: "a", count: 1_000_000))!
-        let rules = (1...500).map { rule(
-            $0,
-            1,
-            "modifyHeaders",
-            [["header": "X-A", "operation": "set", "value": "1"]],
-            ["urlFilter": String(repeating: "*a", count: 2000) + "b"]
-        ) }
+        let rules = (1...500).map {
+            rule(
+                $0,
+                1,
+                "modifyHeaders",
+                [["header": "X-A", "operation": "set", "value": "1"]],
+                ["urlFilter": String(repeating: "*a", count: 2000) + "b"]
+            )
+        }
         var started = Date()
         XCTAssertEqual(ExtensionFetch.headerChanges(rules, url: huge, method: "GET")?.isEmpty, true)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1, "over 8 KB: not tried")
@@ -726,15 +743,22 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertEqual(results.compactMap { $0 }.count, 0, "all given up at the budget")
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
         XCTAssertLessThanOrEqual(ExtensionFetch.waiting(for: id), 4)
-        for _ in 0..<40 where ExtensionFetch.waiting(for: id) > 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<40 where ExtensionFetch.waiting(for: id) > 0 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         lock.lock()
         let peak = most
         lock.unlock()
         XCTAssertEqual(peak, 1, "never two at once")
         // A full lane takes nothing more.
-        for _ in 0..<4 { Task { _ = await ExtensionFetch.within(0.01, lane: id) { Thread.sleep(forTimeInterval: 0.5)
-            return 0
-        } } }
+        for _ in 0..<4 {
+            Task {
+                _ = await ExtensionFetch.within(0.01, lane: id) {
+                    Thread.sleep(forTimeInterval: 0.5)
+                    return 0
+                }
+            }
+        }
         try? await Task.sleep(for: .milliseconds(50))
         let refused = Date()
         let extra = await ExtensionFetch.within(5, lane: id) { 9 }

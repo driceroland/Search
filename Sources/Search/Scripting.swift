@@ -34,11 +34,14 @@ final class ScriptTab: NSObject {
     /// The page that is on screen, not an address typed, loading or held.
     /// Never a name or password written into the address (user:password@).
     @objc var url: String {
-        guard let page = tab.pageAddress else { return "" }
-        guard
-            var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
-            parts.user != nil || parts.password != nil
-        else { return page.absoluteString }
+        guard let page = tab.pageAddress else {
+            return ""
+        }
+        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false),
+              parts.user != nil || parts.password != nil
+        else {
+            return page.absoluteString
+        }
         parts.user = nil
         parts.password = nil
         return parts.url?.absoluteString ?? ""
@@ -46,16 +49,19 @@ final class ScriptTab: NSObject {
     /// That page's title. The tab's own is emptied as soon as a load starts;
     /// the page's stays until the next one has arrived, as the address does.
     @objc var name: String {
-        if tab.committed != nil, let page = tab.built { return page.title ?? "" }
+        if tab.committed != nil, let page = tab.built {
+            return page.title ?? ""
+        }
         return tab.title
     }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard
-            let window,
-            let container = window.objectSpecifier,
-            let description = container.keyClassDescription
-        else { return nil }
+        guard let window,
+              let container = window.objectSpecifier,
+              let description = container.keyClassDescription
+        else {
+            return nil
+        }
         return NSIndexSpecifier(
             containerClassDescription: description,
             containerSpecifier: container,
@@ -97,13 +103,21 @@ extension NSWindow {
 final class ScriptProfile: NSObject {
     let profileID: UUID
 
-    init(_ id: UUID) { profileID = id }
+    init(_ id: UUID) {
+        profileID = id
+    }
 
-    @objc var uniqueID: String { profileID.uuidString }
-    @objc var name: String { Profiles.shared.profile(profileID).name }
+    @objc var uniqueID: String {
+        profileID.uuidString
+    }
+    @objc var name: String {
+        Profiles.shared.profile(profileID).name
+    }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {
-        guard let app = NSScriptClassDescription(for: NSApplication.self) else { return nil }
+        guard let app = NSScriptClassDescription(for: NSApplication.self) else {
+            return nil
+        }
         return NSUniqueIDSpecifier(
             containerClassDescription: app,
             containerSpecifier: nil,
@@ -138,7 +152,9 @@ extension NSApplication {
     /// there is AppleScript's "Can't get" error, and nothing changes.
     @MainActor @objc var scriptCurrentProfile: Any? {
         get {
-            guard let browser = Browsers.front, browser.active?.shy != true else { return nil }
+            guard let browser = Browsers.front, browser.active?.shy != true else {
+                return nil
+            }
             return ScriptProfile(browser.profileID)
         }
         set {
@@ -162,10 +178,13 @@ enum Scripting {
         if let profile = value as? ScriptProfile {
             return list.contains { $0.id == profile.profileID } ? profile.profileID : nil
         }
-        guard
-            let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !text.isEmpty else { return nil }
-        if let id = UUID(uuidString: text), list.contains(where: { $0.id == id }) { return id }
+        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else {
+            return nil
+        }
+        if let id = UUID(uuidString: text), list.contains(where: { $0.id == id }) {
+            return id
+        }
         return (list.first { $0.name == text } ?? list.first { $0.name.caseInsensitiveCompare(text) == .orderedSame })?
             .id
     }
@@ -183,18 +202,21 @@ enum Scripting {
     /// space was deleted since has its page, but no space or profile.
     static func front(of window: NSWindow) -> (tab: Tab, index: Int, space: String?, profile: UUID?)? {
         if let little = LittleWindow.owning(window) {
-            guard !little.tab.shy else { return nil }
+            guard !little.tab.shy else {
+                return nil
+            }
             // The space its page loaded with, never the one on screen in
             // the window in front; `profile` is that space's.
             let space = Spaces.known[little.loadedSpace]
             return (little.tab, 0, space?.name, space?.profileID)
         }
-        guard
-            let browser = Browsers.browser(for: window),
-            let active = browser.active,
-            !active.shy,
-            let index = shown(in: window).firstIndex(where: { $0 === active })
-        else { return nil }
+        guard let browser = Browsers.browser(for: window),
+              let active = browser.active,
+              !active.shy,
+              let index = shown(in: window).firstIndex(where: { $0 === active })
+        else {
+            return nil
+        }
         // With spaces off, the space is the profile's first, whose tabs and
         // sign-ins the window has. Its name is read from `Spaces.known`: a
         // popup window never refreshes its own list, so it would keep a

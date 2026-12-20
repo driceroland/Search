@@ -14,10 +14,11 @@ final class SiteInteractionTests: XCTestCase {
     /// WebKit's own record for `url`'s site: whether it was used.
     private func used(_ url: String, in store: WKWebsiteDataStore) async throws -> Bool {
         let kit = dlopen("/System/Library/Frameworks/WebKit.framework/WebKit", RTLD_NOW)
-        guard
-            let ask = dlsym(kit, "WKWebsiteDataStoreIsStatisticsHasHadUserInteraction"),
-            let text = dlsym(kit, "WKStringCreateWithUTF8CString")
-        else { throw XCTSkip("no WebKit C API to read it back") }
+        guard let ask = dlsym(kit, "WKWebsiteDataStoreIsStatisticsHasHadUserInteraction"),
+              let text = dlsym(kit, "WKStringCreateWithUTF8CString")
+        else {
+            throw XCTSkip("no WebKit C API to read it back")
+        }
         final class Box { var value: Bool? }
         let box = Box()
         let answer: Answer = { value, context in
@@ -29,7 +30,9 @@ final class SiteInteractionTests: XCTestCase {
             Unmanaged.passUnretained(box).toOpaque(),
             answer
         )
-        for _ in 0..<200 where box.value == nil { try await Task.sleep(for: .milliseconds(25)) }
+        for _ in 0..<200 where box.value == nil {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         return try XCTUnwrap(box.value)
     }
 

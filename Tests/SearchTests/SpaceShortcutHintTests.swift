@@ -53,8 +53,14 @@ final class SpaceShortcutHintTests: XCTestCase {
         prefs.spaceButtons = true
         prefs.showsTabShortcuts = true
         let before = Set(browser.everySpace.map(\.id))
-        while browser.everySpace.count < 3 { browser.addSpace(named: "Probe \(browser.everySpace.count)") }
-        defer { for space in browser.everySpace where !before.contains(space.id) { browser.deleteSpace(space.id) } }
+        while browser.everySpace.count < 3 {
+            browser.addSpace(named: "Probe \(browser.everySpace.count)")
+        }
+        defer {
+            for space in browser.everySpace where !before.contains(space.id) {
+                browser.deleteSpace(space.id)
+            }
+        }
         XCTAssertTrue(browser.spaceShortcutNumbers.isEmpty, "Nothing until the key is held")
         browser.spaceKeysHeld = true
         for (index, space) in browser.everySpace.prefix(9).enumerated() {

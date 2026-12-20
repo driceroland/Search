@@ -5,7 +5,9 @@ enum DeveloperRequestKind: String, CaseIterable, Identifiable {
     case font = "Font", image = "Img", media = "Media", manifest = "Manifest"
     case socket = "Socket", wasm = "Wasm", other = "Other"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     init(_ request: DeveloperToolsSession.Request) {
         let mime = request.mimeType?.lowercased() ?? ""
@@ -13,24 +15,32 @@ enum DeveloperRequestKind: String, CaseIterable, Identifiable {
             self = .wasm
             return
         }
-        if
-            mime.hasPrefix("application/manifest+json") || URL(string: request.url)?.pathExtension
-                .lowercased() == "webmanifest"
-        {
+        if mime.hasPrefix("application/manifest+json") || URL(string: request.url)?.pathExtension
+            .lowercased() == "webmanifest" {
             self = .manifest
             return
         }
         switch request.type.lowercased() {
-        case "fetch", "xhr": self = .fetch
-        case "document": self = .document
-        case "stylesheet": self = .stylesheet
-        case "script": self = .script
-        case "font": self = .font
-        case "image": self = .image
-        case "media", "audio", "video": self = .media
-        case "manifest": self = .manifest
-        case "websocket": self = .socket
-        default: self = .other
+        case "fetch", "xhr":
+            self = .fetch
+        case "document":
+            self = .document
+        case "stylesheet":
+            self = .stylesheet
+        case "script":
+            self = .script
+        case "font":
+            self = .font
+        case "image":
+            self = .image
+        case "media", "audio", "video":
+            self = .media
+        case "manifest":
+            self = .manifest
+        case "websocket":
+            self = .socket
+        default:
+            self = .other
         }
     }
 }
@@ -50,7 +60,9 @@ struct DeveloperNetworkTiming {
         let start: Double
         let end: Double
 
-        var milliseconds: Double { (end - start) * 1_000 }
+        var milliseconds: Double {
+            (end - start) * 1_000
+        }
     }
 
     let origin: Double
@@ -61,7 +73,9 @@ struct DeveloperNetworkTiming {
         var first = Double.infinity
         var last = -Double.infinity
         for request in requests {
-            guard let start = request.started, start.isFinite else { continue }
+            guard let start = request.started, start.isFinite else {
+                continue
+            }
             first = min(first, start)
             let end = request.ended ?? request.received ?? start
             last = max(last, start, end.isFinite ? end : start)
@@ -79,12 +93,16 @@ struct DeveloperNetworkTiming {
         self.span = max(0.000_001, span)
     }
 
-    var end: Double { origin + span }
+    var end: Double {
+        origin + span
+    }
 
     /// The same ruler cut down to `window`, as the waterfall column draws
     /// it while part of the overview is chosen.
     func zoomed(to window: ClosedRange<Double>?) -> DeveloperNetworkTiming {
-        guard let window else { return self }
+        guard let window else {
+            return self
+        }
         return DeveloperNetworkTiming(origin: window.lowerBound, span: window.upperBound - window.lowerBound)
     }
 
@@ -97,14 +115,18 @@ struct DeveloperNetworkTiming {
     /// request in the list while any part of its bar is in the chosen part
     /// of the overview. A request still going runs on to the window's end.
     static func overlaps(_ request: DeveloperToolsSession.Request, _ window: ClosedRange<Double>) -> Bool {
-        guard let start = request.started, start.isFinite else { return false }
+        guard let start = request.started, start.isFinite else {
+            return false
+        }
         let finished = [request.ended, request.received].compactMap { $0 }.first { $0.isFinite }
         let end = finished.map { max($0, start) } ?? .infinity
         return start <= window.upperBound && end >= window.lowerBound
     }
 
     func fraction(_ time: Double) -> CGFloat {
-        guard time.isFinite else { return 0 }
+        guard time.isFinite else {
+            return 0
+        }
         return CGFloat(min(1, max(0, (time - origin) / span)))
     }
 
@@ -120,13 +142,14 @@ struct DeveloperNetworkTiming {
     }
 
     static func segments(for request: DeveloperToolsSession.Request) -> [Segment] {
-        guard let start = request.started, start.isFinite else { return [] }
+        guard let start = request.started, start.isFinite else {
+            return []
+        }
         let finished = request.ended.flatMap { $0.isFinite && $0 >= start ? $0 : nil }
-        guard
-            let response = request.received,
-            response.isFinite,
-            response >= start,
-            response <= (finished ?? response)
+        guard let response = request.received,
+              response.isFinite,
+              response >= start,
+              response <= (finished ?? response)
         else {
             return [Segment(phase: .total, start: start, end: finished ?? start)]
         }

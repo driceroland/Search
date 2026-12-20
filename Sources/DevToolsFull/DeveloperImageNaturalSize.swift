@@ -27,21 +27,22 @@ enum DeveloperImageNaturalSize {
     static func suspects(_ images: [[String: Any]], ratio: Double) -> [String] {
         var seen: Set<String> = []
         return images.compactMap { image in
-            guard
-                let src = image["src"] as? String,
-                !src.isEmpty,
-                !src.hasPrefix("data:"),
-                let nw = number(image["nw"]),
-                let nh = number(image["nh"]),
-                nw > 0,
-                nh > 0,
-                let dw = number(image["dw"]),
-                let dh = number(image["dh"]),
-                dw > 0,
-                dh > 0,
-                nw <= (dw * ratio).rounded(.up) + 1,
-                nh <= (dh * ratio).rounded(.up) + 1,
-                seen.insert(src).inserted else { return nil }
+            guard let src = image["src"] as? String,
+                  !src.isEmpty,
+                  !src.hasPrefix("data:"),
+                  let nw = number(image["nw"]),
+                  let nh = number(image["nh"]),
+                  nw > 0,
+                  nh > 0,
+                  let dw = number(image["dw"]),
+                  let dh = number(image["dh"]),
+                  dw > 0,
+                  dh > 0,
+                  nw <= (dw * ratio).rounded(.up) + 1,
+                  nh <= (dh * ratio).rounded(.up) + 1,
+                  seen.insert(src).inserted else {
+                return nil
+            }
             return src
         }
     }
@@ -49,12 +50,13 @@ enum DeveloperImageNaturalSize {
     /// The images with each size the probe found larger put in its place.
     static func corrected(_ images: [[String: Any]], sizes: [String: (Double, Double)]) -> [[String: Any]] {
         images.map { image in
-            guard
-                let src = image["src"] as? String,
-                let size = sizes[src],
-                let nw = number(image["nw"]),
-                let nh = number(image["nh"]),
-                size.0 * size.1 > nw * nh else { return image }
+            guard let src = image["src"] as? String,
+                  let size = sizes[src],
+                  let nw = number(image["nw"]),
+                  let nh = number(image["nh"]),
+                  size.0 * size.1 > nw * nh else {
+                return image
+            }
             var image = image
             image["nw"] = size.0
             image["nh"] = size.1
@@ -66,26 +68,30 @@ enum DeveloperImageNaturalSize {
     @MainActor
     static func correct(_ images: [[String: Any]], ratio: Double, in web: WKWebView) async -> [[String: Any]] {
         let srcs = suspects(images, ratio: ratio)
-        guard
-            !srcs.isEmpty,
-            let found = try? await web.callAsyncJavaScript(
-                script,
-                arguments: ["srcs": srcs],
-                in: nil,
-                contentWorld: DevHost.world
-            )
-            as? [String: Any] else { return images }
+        guard !srcs.isEmpty,
+              let found = try? await web.callAsyncJavaScript(
+                  script,
+                  arguments: ["srcs": srcs],
+                  in: nil,
+                  contentWorld: DevHost.world
+              )
+              as? [String: Any] else {
+            return images
+        }
         var sizes: [String: (Double, Double)] = [:]
         for (src, value) in found {
-            guard
-                let pair = value as? [Any],
-                pair.count == 2,
-                let w = number(pair[0]),
-                let h = number(pair[1]) else { continue }
+            guard let pair = value as? [Any],
+                  pair.count == 2,
+                  let w = number(pair[0]),
+                  let h = number(pair[1]) else {
+                continue
+            }
             sizes[src] = (w, h)
         }
         return corrected(images, sizes: sizes)
     }
 
-    private static func number(_ value: Any?) -> Double? { DeveloperProtocolValue.number(value) }
+    private static func number(_ value: Any?) -> Double? {
+        DeveloperProtocolValue.number(value)
+    }
 }

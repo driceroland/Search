@@ -97,11 +97,9 @@ final class PageSaveTests: XCTestCase {
     private func waitFor(_ text: String, in web: WKWebView) async throws {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if
-                !web.isLoading,
-                let body = try? await web.evaluateJavaScript("document.body.innerText"),
-                (body as? String)?.contains(text) == true
-            {
+            if !web.isLoading,
+               let body = try? await web.evaluateJavaScript("document.body.innerText"),
+               (body as? String)?.contains(text) == true {
                 return
             }
             try await Task.sleep(nanoseconds: 20_000_000)

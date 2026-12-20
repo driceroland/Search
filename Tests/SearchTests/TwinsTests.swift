@@ -77,7 +77,9 @@ final class TwinsTests: XCTestCase {
         defer { Twins.forget(other) }
         browser.afterSpaceCreated = { _ in }
         browser.addSpace(named: "Temporary")
-        guard let space = browser.spaces.last?.id else { return XCTFail("Missing space") }
+        guard let space = browser.spaces.last?.id else {
+            return XCTFail("Missing space")
+        }
         let tab = TwinDef(id: a, url: "https://a.example/", title: "A", name: nil, group: group)
         Twins.set(space, [tab], groups: [TabGroup(id: group, name: "Work", collapsed: false)], from: browser)
         Twins.set(other, [def(b, "b")], groups: [], from: browser)
@@ -297,7 +299,9 @@ final class TwinsTests: XCTestCase {
         XCTAssertEqual(one.tabs.first { $0.address?.host == "c.example" }?.name, "Kept")
 
         // Closed in one, gone from both.
-        if let b = one.tabs.first(where: { $0.address?.host == "b.example" }) { one.close(b) }
+        if let b = one.tabs.first(where: { $0.address?.host == "b.example" }) {
+            one.close(b)
+        }
         one.publishTwins()
         XCTAssertFalse(paths(two).contains("b"))
 
@@ -332,7 +336,8 @@ final class TwinsTests: XCTestCase {
         let mine = open(one, "a")
         let theirs = open(two, "a")
         let other = open(two, "b")
-        for tab in [mine, theirs] { tab.pin = "A"
+        for tab in [mine, theirs] {
+            tab.pin = "A"
             tab.pinID = id
         }
         other.pin = "B"

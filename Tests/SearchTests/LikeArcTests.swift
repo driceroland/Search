@@ -13,7 +13,9 @@ final class LikeArcTests: XCTestCase {
         super.setUp()
     }
 
-    override func setUp() { _ = NSApplication.shared }
+    override func setUp() {
+        _ = NSApplication.shared
+    }
 
     /// Nothing like Arc, with choices of its own that Undo must give back.
     private func unlike(_ prefs: Preferences) {

@@ -30,10 +30,14 @@ final class DeveloperCSSOverviewModel: ObservableObject {
         self.session = session
     }
 
-    var stale: Bool { report != nil && session?.address != capturedAddress }
+    var stale: Bool {
+        report != nil && session?.address != capturedAddress
+    }
 
     func capture() {
-        guard let session, session.ready, !capturing else { return }
+        guard let session, session.ready, !capturing else {
+            return
+        }
         capturing = true
         problem = nil
         let target = session.runtimeTargetID
@@ -85,34 +89,42 @@ final class DeveloperCSSOverviewModel: ObservableObject {
 
     private func release() {
         hoverTask?.cancel()
-        guard let session, holder != nil else { holder = nil
+        guard let session, holder != nil else {
+            holder = nil
             return
         }
         let target = holderTarget
         holder = nil
-        Task { _ = try? await session.command(
-            "Runtime.releaseObjectGroup",
-            ["objectGroup": Self.objectGroup],
-            targetID: target
-        ) }
+        Task {
+            _ = try? await session.command(
+                "Runtime.releaseObjectGroup",
+                ["objectGroup": Self.objectGroup],
+                targetID: target
+            )
+        }
     }
 
     // MARK: Elements
 
     /// The captured element's node id, pushed to the inspector.
     private func node(_ index: Int) async -> Int? {
-        guard let session, let holder, !stale else { return nil }
+        guard let session, let holder, !stale else {
+            return nil
+        }
         let target = holderTarget
-        guard
-            let reply = try? await session.command("Runtime.callFunctionOn", [
-                "objectId": holder,
-                "functionDeclaration": "function(index) { return this.elements[index] || null; }",
-                "arguments": [["value": index]],
-            ], targetID: target),
-            let object = (reply["result"] as? [String: Any])?["objectId"] as? String else { return nil }
+        guard let reply = try? await session.command("Runtime.callFunctionOn", [
+            "objectId": holder,
+            "functionDeclaration": "function(index) { return this.elements[index] || null; }",
+            "arguments": [["value": index]],
+        ], targetID: target),
+        let object = (reply["result"] as? [String: Any])?["objectId"] as? String else {
+            return nil
+        }
         let node = try? await session.command("DOM.requestNode", ["objectId": object], targetID: session.domTargetID)
         _ = try? await session.command("Runtime.releaseObject", ["objectId": object], targetID: target)
-        guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else { return nil }
+        guard let id = (node?["nodeId"] as? NSNumber)?.intValue, id > 0 else {
+            return nil
+        }
         return id
     }
 
@@ -120,13 +132,18 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     /// a hovered node; nil hides it.
     func hover(_ index: Int?) {
         hoverTask?.cancel()
-        guard let session else { return }
-        guard let index else { session.hideHighlight()
+        guard let session else {
+            return
+        }
+        guard let index else {
+            session.hideHighlight()
             return
         }
         hoverTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(40))
-            guard !Task.isCancelled, let node = await self?.node(index), !Task.isCancelled else { return }
+            guard !Task.isCancelled, let node = await self?.node(index), !Task.isCancelled else {
+                return
+            }
             session.highlightNode(node)
         }
     }
@@ -135,7 +152,9 @@ final class DeveloperCSSOverviewModel: ObservableObject {
     /// the document afresh, which renumbers WebKit's nodes, so the node is
     /// asked for once that is done (as the Console's reveal does).
     func reveal(_ index: Int) {
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         hoverTask?.cancel()
         session.hideHighlight()
         let switching = session.panel != .elements
@@ -143,10 +162,14 @@ final class DeveloperCSSOverviewModel: ObservableObject {
         session.select(.elements)
         Task { [weak self] in
             for _ in 0..<40 where switching {
-                guard session.root == before || session.root == nil else { break }
+                guard session.root == before || session.root == nil else {
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            guard let node = await self?.node(index) else { return }
+            guard let node = await self?.node(index) else {
+                return
+            }
             for _ in 0..<40 where session.nodes[node] == nil {
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -157,6 +180,10 @@ final class DeveloperCSSOverviewModel: ObservableObject {
 
 struct DeveloperCSSOverviewError: LocalizedError {
     let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
+    init(_ message: String) {
+        self.message = message
+    }
+    var errorDescription: String? {
+        message
+    }
 }

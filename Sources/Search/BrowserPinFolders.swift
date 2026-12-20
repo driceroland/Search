@@ -13,24 +13,31 @@ enum PinRowLine: Identifiable {
 
     var id: UUID {
         switch self {
-        case .folder(let folder, _): folder.id
-        case .pin(let tab, _): tab.id
-        case .item(let item, _, _): item.id
+        case .folder(let folder, _):
+            folder.id
+        case .pin(let tab, _):
+            tab.id
+        case .item(let item, _, _):
+            item.id
         }
     }
 
     var depth: Int {
         switch self {
-        case .folder(_, let depth), .pin(_, let depth), .item(_, _, let depth): depth
+        case .folder(_, let depth), .pin(_, let depth), .item(_, _, let depth):
+            depth
         }
     }
 
     /// For the bench: what it is, how far in, and what it says.
     @MainActor var described: [Any] {
         switch self {
-        case .folder(let folder, let depth): ["folder", depth, folder.name, folder.collapsed]
-        case .pin(let tab, let depth): ["pin", depth, tab.name ?? tab.title, false]
-        case .item(let item, _, let depth): ["item", depth, item.title, false]
+        case .folder(let folder, let depth):
+            ["folder", depth, folder.name, folder.collapsed]
+        case .pin(let tab, let depth):
+            ["pin", depth, tab.name ?? tab.title, false]
+        case .item(let item, _, let depth):
+            ["item", depth, item.title, false]
         }
     }
 }
@@ -38,12 +45,16 @@ enum PinRowLine: Identifiable {
 extension Browser {
     /// This space's pin folders. None in a private window, which keeps no
     /// pins: its home space's folders showed there, empty (#1930).
-    var pinFolders: [PinFolder] { privateWindow ? [] : PinFolders.folders(spaceID) }
+    var pinFolders: [PinFolder] {
+        privateWindow ? [] : PinFolders.folders(spaceID)
+    }
 
     /// Whether the pinned rows are drawn in folders now: the switch on, the
     /// rows shown, and a folder to draw. With none, the rows are drawn as
     /// they always were.
-    var showsPinFolderRows: Bool { prefs.showsPinFolders && !pinFolders.isEmpty && !hidesPins }
+    var showsPinFolderRows: Bool {
+        prefs.showsPinFolders && !pinFolders.isEmpty && !hidesPins
+    }
 
     /// The pinned rows as drawn, folders and all.
     func pinRowLines() -> [PinRowLine] {
@@ -70,9 +81,12 @@ extension Browser {
         )
         .compactMap { line -> PinRowLine? in
             switch line {
-            case .folder(let folder, let depth): return .folder(folder, depth: depth)
-            case .pin(let id, let depth): return byID[id].map { .pin($0, depth: depth) }
-            case .item(let item, let folder, let depth): return .item(item, folder: folder, depth: depth)
+            case .folder(let folder, let depth):
+                return .folder(folder, depth: depth)
+            case .pin(let id, let depth):
+                return byID[id].map { .pin($0, depth: depth) }
+            case .item(let item, let folder, let depth):
+                return .item(item, folder: folder, depth: depth)
             }
         }
     }
@@ -81,7 +95,9 @@ extension Browser {
     /// while Settings › Spaces & Pins › Peek into folded folders is off. A
     /// page on screen is being looked at now, as the session counts it.
     func folderPeek(_ id: UUID) -> [Tab] {
-        guard prefs.pinFolderPeek, showsPinFolderRows else { return [] }
+        guard prefs.pinFolderPeek, showsPinFolderRows else {
+            return []
+        }
         let rows = listedPins.filter { !$0.everywhere }
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let visible = visibleTabIDs
@@ -108,7 +124,9 @@ extension Browser {
 
     /// The row put in folder order, when it isn't.
     func arrangePinFolders() {
-        guard prefs.pinFolders else { return }
+        guard prefs.pinFolders else {
+            return
+        }
         let row = Browser.arrangedPins(tabs, folders: pinFolders)
         rearrangeTabs(row)
     }
@@ -116,7 +134,9 @@ extension Browser {
     private func savePinFolders(_ folders: [PinFolder]) {
         // A private window sees none (pinFolders), so whatever it would
         // write is the home space's folders less all of them.
-        guard !privateWindow else { return }
+        guard !privateWindow else {
+            return
+        }
         objectWillChange.send()
         PinFolders.set(spaceID, folders, from: self)
     }
@@ -138,19 +158,29 @@ extension Browser {
         holding tab: Tab? = nil,
         rename: Bool = true
     ) -> UUID? {
-        guard !privateWindow else { return nil }
+        guard !privateWindow else {
+            return nil
+        }
         var folders = pinFolders
-        if let tab, !takesFolder(tab) { return nil }
+        if let tab, !takesFolder(tab) {
+            return nil
+        }
         let asked = parent != nil
         var parent = parent ?? tab?.pinFolder
-        if let at = parent, !folders.contains(where: { $0.id == at }) { parent = nil }
+        if let at = parent, !folders.contains(where: { $0.id == at }) {
+            parent = nil
+        }
         // Beside a pin in the deepest folder there is: one level up. Asked
         // for inside that folder: none.
         if let at = parent, !PinTree.canMake(in: at, in: folders) {
-            if asked { return nil }
+            if asked {
+                return nil
+            }
             parent = folders.first { $0.id == at }?.parent
         }
-        guard PinTree.canMake(in: parent, in: folders) else { return nil }
+        guard PinTree.canMake(in: parent, in: folders) else {
+            return nil
+        }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let made = PinFolder(id: UUID(), name: trimmed.isEmpty ? "New Folder" : trimmed, parent: parent)
         folders.append(made)
@@ -161,23 +191,31 @@ extension Browser {
             arrangePinFolders()
             writeSession(now: true)
         }
-        if rename { editingPinFolder = made.id }
+        if rename {
+            editingPinFolder = made.id
+        }
         return made.id
     }
 
     func renamePinFolder(_ id: UUID, to name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var folders = pinFolders
-        guard !trimmed.isEmpty, let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        guard !trimmed.isEmpty, let index = folders.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         folders[index].name = String(trimmed.prefix(200))
         savePinFolders(folders)
     }
 
     func setPinFolderColor(_ id: UUID, to index: Int) {
-        guard Spaces.colours.indices.contains(index) else { return }
+        guard Spaces.colours.indices.contains(index) else {
+            return
+        }
         var folders = pinFolders
         let color = index == 0 ? nil : index
-        guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].color != color else { return }
+        guard let at = folders.firstIndex(where: { $0.id == id }), folders[at].color != color else {
+            return
+        }
         folders[at].color = color
         savePinFolders(folders)
     }
@@ -185,13 +223,17 @@ extension Browser {
     /// Folded or opened, here and in every window.
     func setPinFolderFolded(_ id: UUID, _ folded: Bool) {
         var folders = pinFolders
-        guard let index = folders.firstIndex(where: { $0.id == id }), folders[index].collapsed != folded else { return }
+        guard let index = folders.firstIndex(where: { $0.id == id }), folders[index].collapsed != folded else {
+            return
+        }
         folders[index].collapsed = folded
         savePinFolders(folders)
     }
 
     func togglePinFolder(_ id: UUID) {
-        guard let folder = pinFolders.first(where: { $0.id == id }) else { return }
+        guard let folder = pinFolders.first(where: { $0.id == id }) else {
+            return
+        }
         setPinFolderFolded(id, !folder.collapsed)
     }
 
@@ -213,19 +255,29 @@ extension Browser {
     /// them are deleted together as one batch for ⇧⌘T.
     func deletePinFolder(_ id: UUID, deletingPins: Bool = false) {
         let folders = pinFolders
-        guard let gone = folders.first(where: { $0.id == id }) else { return }
+        guard let gone = folders.first(where: { $0.id == id }) else {
+            return
+        }
         if !deletingPins {
-            if editingPinFolder == id { editingPinFolder = nil }
+            if editingPinFolder == id {
+                editingPinFolder = nil
+            }
             LiveFolders.forget(id)
             savePinFolders(PinTree.removing(id, folders: folders, pins: []).folders)
-            for tab in tabs where tab.pinFolder == id { tab.pinFolder = gone.parent }
+            for tab in tabs where tab.pinFolder == id {
+                tab.pinFolder = gone.parent
+            }
             arrangePinFolders()
             writeSession(now: true)
             return
         }
         let subtree = pinFolderSubtree(id)
-        if let editing = editingPinFolder, subtree.contains(editing) { editingPinFolder = nil }
-        for removed in subtree { LiveFolders.forget(removed) }
+        if let editing = editingPinFolder, subtree.contains(editing) {
+            editingPinFolder = nil
+        }
+        for removed in subtree {
+            LiveFolders.forget(removed)
+        }
         savePinFolders(folders.filter { !subtree.contains($0.id) })
         let doomed = tabs.filter { $0.pin != nil && $0.pinFolder.map(subtree.contains) == true }
         let onScreen = visibleTabIDs
@@ -246,10 +298,11 @@ extension Browser {
     /// A folder into another (nil: the top), if it fits there.
     func movePinFolder(_ id: UUID, into parent: UUID?) {
         var folders = pinFolders
-        guard
-            let index = folders.firstIndex(where: { $0.id == id }),
-            folders[index].parent != parent,
-            PinTree.canMove(id, into: parent, in: folders) else { return }
+        guard let index = folders.firstIndex(where: { $0.id == id }),
+              folders[index].parent != parent,
+              PinTree.canMove(id, into: parent, in: folders) else {
+            return
+        }
         folders[index].parent = parent
         savePinFolders(folders)
         arrangePinFolders()
@@ -260,9 +313,13 @@ extension Browser {
     /// into another, out to the top, or before another folder, if it fits.
     func movePinFolder(_ id: UUID, to place: PinTree.FolderPlace) {
         let folders = pinFolders
-        guard PinTree.canMove(id, into: place.parent, in: folders) else { return }
+        guard PinTree.canMove(id, into: place.parent, in: folders) else {
+            return
+        }
         let moved = PinTree.moving(id, to: place, in: folders)
-        guard moved != folders else { return }
+        guard moved != folders else {
+            return
+        }
         savePinFolders(moved)
         arrangePinFolders()
         writeSession(now: true)

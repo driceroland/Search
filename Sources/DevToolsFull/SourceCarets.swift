@@ -15,15 +15,11 @@ enum SourceCarets {
     static func normalize(_ ranges: [NSRange]) -> [NSRange] {
         var out: [NSRange] = []
         for range in ranges.sorted(by: { ($0.location, $0.length) < ($1.location, $1.length) }) {
-            if
-                let last = out.last,
-                range.location <= NSMaxRange(last),
-                !(last.length == 0 && range.length == 0 && range.location != last.location)
-            {
-                if
-                    range.location < NSMaxRange(last) || range.location == last.location || range.length > 0 && range
-                        .location == NSMaxRange(last) && last.length > 0
-                {
+            if let last = out.last,
+               range.location <= NSMaxRange(last),
+               !(last.length == 0 && range.length == 0 && range.location != last.location) {
+                if range.location < NSMaxRange(last) || range.location == last.location || range.length > 0 && range
+                    .location == NSMaxRange(last) && last.length > 0 {
                     out[out.count - 1] = NSUnionRange(last, range)
                     continue
                 }
@@ -47,12 +43,15 @@ enum SourceCarets {
             case .insert(let string):
                 inserted = string
             case .deleteBackward where caret.length == 0:
-                guard caret.location > 0 else { range = NSRange(location: caret.location, length: 0)
+                guard caret.location > 0 else {
+                    range = NSRange(location: caret.location, length: 0)
                     break
                 }
                 range = text.rangeOfComposedCharacterSequence(at: caret.location - 1)
             case .deleteForward where caret.length == 0:
-                guard caret.location < text.length else { break }
+                guard caret.location < text.length else {
+                    break
+                }
                 range = text.rangeOfComposedCharacterSequence(at: caret.location)
             default:
                 break
@@ -74,7 +73,9 @@ enum SourceCarets {
             offset += length - edit.range.length
         }
         var unique: [Int] = []
-        for caret in after where unique.last != caret { unique.append(caret) }
+        for caret in after where unique.last != caret {
+            unique.append(caret)
+        }
         return (edits.filter { $0.range.length > 0 || !$0.text.isEmpty }, unique)
     }
 
@@ -93,7 +94,9 @@ enum SourceCarets {
                 position = caret.location < text
                     .length ? NSMaxRange(text.rangeOfComposedCharacterSequence(at: caret.location)) : text.length
             }
-            if out.last != position { out.append(position) }
+            if out.last != position {
+                out.append(position)
+            }
         }
         return out
     }
@@ -103,7 +106,8 @@ enum SourceCarets {
         var line = 0, start = 0, position = 0
         let index = min(index, text.length)
         while position < index {
-            if text.character(at: position) == 10 { line += 1
+            if text.character(at: position) == 10 {
+                line += 1
                 start = position + 1
             }
             position += 1
@@ -113,11 +117,15 @@ enum SourceCarets {
 
     /// The index at `column` on `line`, or the line's end; nil past the text.
     static func index(line: Int, column: Int, in text: NSString) -> Int? {
-        guard line >= 0 else { return nil }
+        guard line >= 0 else {
+            return nil
+        }
         var current = 0, start = 0
         while current < line {
             let next = text.range(of: "\n", options: [], range: NSRange(location: start, length: text.length - start))
-            guard next.location != NSNotFound else { return nil }
+            guard next.location != NSNotFound else {
+                return nil
+            }
             start = next.location + 1
             current += 1
         }
@@ -144,7 +152,9 @@ enum SourceCarets {
     static func addAdjacent(_ carets: [NSRange], by step: Int, in text: NSString) -> Int? {
         let sorted = normalize(carets)
         guard let edge = step < 0 ? sorted.first.map({ $0.location }) : sorted.last.map({ NSMaxRange($0) })
-        else { return nil }
+        else {
+            return nil
+        }
         let place = lineAndColumn(edge, in: text)
         return index(line: place.line + step, column: place.column, in: text)
     }

@@ -25,9 +25,10 @@ final class RedirectGroupsTests: XCTestCase {
                 )?
                 .toString()
         )
-        guard
-            out != "null",
-            let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else { return nil }
+        guard out != "null",
+              let value = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any] else {
+            return nil
+        }
         return (value["patterns"] as? [String] ?? [], value["renumbered"] as? Bool ?? false)
     }
 

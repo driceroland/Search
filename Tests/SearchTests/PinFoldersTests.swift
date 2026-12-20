@@ -258,7 +258,9 @@ final class PinFoldersTests: XCTestCase {
         let rows = table.map(\.tab)
         let drawn = { (keepsOpen: Bool, showing: Search.Tab.ID?) -> [String] in
             Browser.pinRowLines(rows, folders: [work], showing: showing, keepsOpen: keepsOpen).compactMap { line in
-                if case .pin(let tab, 1) = line { return names[tab.id] }
+                if case .pin(let tab, 1) = line {
+                    return names[tab.id]
+                }
                 return nil
             }
         }
@@ -294,7 +296,9 @@ final class PinFoldersTests: XCTestCase {
         XCTAssertTrue(tabs.allSatisfy(\.keptInView), "all three are open")
         let pins = { (showing: Search.Tab.ID?) -> [UUID] in
             Browser.pinRowLines(tabs, folders: [work], showing: showing).compactMap { line in
-                if case .pin(let tab, _) = line { return tab.id }
+                if case .pin(let tab, _) = line {
+                    return tab.id
+                }
                 return nil
             }
         }
@@ -309,7 +313,9 @@ final class PinFoldersTests: XCTestCase {
         // alone that keeps them folded away.
         let on = Browser.pinRowLines(tabs, folders: [work], showing: tabs[1].id, keepsOpen: true)
             .compactMap { line -> UUID? in
-                if case .pin(let tab, _) = line { return tab.id }
+                if case .pin(let tab, _) = line {
+                    return tab.id
+                }
                 return nil
             }
         XCTAssertEqual(on, tabs.map(\.id))
@@ -520,8 +526,7 @@ final class PinFoldersTests: XCTestCase {
     /// Work at 0–30 holding Docs at 32–62 (its pin B at 64–94), then Home
     /// at 96–126, then the pin A at 128–158.
     private func carried(_ work: PinFolder, _ docs: PinFolder, _ home: PinFolder, _ b: PinDef, _ a: PinDef)
-        -> [(line: PinTree.Line, frame: CGRect)]
-    {
+        -> [(line: PinTree.Line, frame: CGRect)] {
         [
             (.folder(work, depth: 0), CGRect(x: 0, y: 0, width: 200, height: 30)),
             (.folder(docs, depth: 1), CGRect(x: 0, y: 32, width: 200, height: 30)),
@@ -630,14 +635,18 @@ final class PinFoldersTests: XCTestCase {
         // Work after the top's folders.
         let last = PinTree.moving(work.id, to: .init(parent: nil), in: all)
         XCTAssertEqual(PinTree.lines(pins: [], folders: last).compactMap { line -> String? in
-            if case .folder(let f, _) = line { return f.name }
+            if case .folder(let f, _) = line {
+                return f.name
+            }
             return nil
         }, ["Home", "More", "Work", "Docs"])
         // Home into Work, after Docs.
         let into = PinTree.moving(home.id, to: .init(parent: work.id), in: all)
         XCTAssertEqual(into.first { $0.id == home.id }?.parent, work.id)
         XCTAssertEqual(PinTree.lines(pins: [], folders: into).compactMap { line -> String? in
-            if case .folder(let f, _) = line { return f.name }
+            if case .folder(let f, _) = line {
+                return f.name
+            }
             return nil
         }, ["Work", "Docs", "Home", "More"])
     }
@@ -731,14 +740,15 @@ final class PinFoldersTests: XCTestCase {
         let sidebar = try XCTUnwrap(Arc.parse(arcFile(), profile: nil))
         let pinned = try XCTUnwrap(sidebar.spaces.first?.pinned)
         XCTAssertEqual(pinned.count, 2)
-        guard
-            case .folder(let l1) = pinned[1],
-            case .folder(let l2) = l1.items[1],
-            case .folder(let l3) = l2.items[1],
-            case .folder(let l4) = l3.items[1],
-            case .folder(let l5) = l4.items[1],
-            case .folder(let l6) = l5.items[1]
-        else { return XCTFail("folders not nested: \(pinned)") }
+        guard case .folder(let l1) = pinned[1],
+              case .folder(let l2) = l1.items[1],
+              case .folder(let l3) = l2.items[1],
+              case .folder(let l4) = l3.items[1],
+              case .folder(let l5) = l4.items[1],
+              case .folder(let l6) = l5.items[1]
+        else {
+            return XCTFail("folders not nested: \(pinned)")
+        }
         XCTAssertEqual(
             [l1.title, l2.title, l3.title, l4.title, l5.title, l6.title],
             ["L1", "L2", "L3", "L4", "L5", "L6"]

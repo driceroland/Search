@@ -6,15 +6,20 @@ let symbol = dlsym(
     dlopen("/System/Library/Frameworks/CFNetwork.framework/CFNetwork", RTLD_NOW),
     "_CFHostIsDomainTopLevel"
 )
-guard let symbol else { fatalError("no public-suffix test on this Mac") }
+guard let symbol else {
+    fatalError("no public-suffix test on this Mac")
+}
 let test = unsafeBitCast(symbol, to: (@convention(c) (CFString) -> Bool).self)
 let suffix: (String) -> Bool = { test($0 as CFString) }
 
 var failures = 0
 func expect(_ ok: Bool, _ what: String) {
-    if !ok { failures += 1
+    if !ok {
+        failures += 1
         print("FAIL: \(what)")
-    } else { print("ok    \(what)") }
+    } else {
+        print("ok    \(what)")
+    }
 }
 expect(
     Registrable.sameSite("account.apple.com", "idmsa.apple.com", isSuffix: suffix),
@@ -34,5 +39,7 @@ expect(
     !Registrable.sameSite("a.example.com", "b.example.com", isSuffix: nil),
     "without the suffix test, only the same host"
 )
-if failures > 0 { exit(1) }
+if failures > 0 {
+    exit(1)
+}
 print("Registrable regressions passed.")

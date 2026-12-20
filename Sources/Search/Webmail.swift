@@ -10,15 +10,22 @@ import AppKit
 enum Webmail: String, CaseIterable, Identifiable {
     case none, gmail, outlook, fastmail, proton
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {
-        case .none: return "Your mail app"
-        case .gmail: return "Gmail"
-        case .outlook: return "Outlook.com"
-        case .fastmail: return "Fastmail"
-        case .proton: return "Proton Mail"
+        case .none:
+            return "Your mail app"
+        case .gmail:
+            return "Gmail"
+        case .outlook:
+            return "Outlook.com"
+        case .fastmail:
+            return "Fastmail"
+        case .proton:
+            return "Proton Mail"
         }
     }
 
@@ -88,14 +95,20 @@ struct MailDraft: Equatable {
         self.body = body
     }
 
-    init?(_ url: URL) { self.init(string: url.absoluteString) }
+    init?(_ url: URL) {
+        self.init(string: url.absoluteString)
+    }
 
     init?(string: String) {
-        guard string.count >= 7, string.prefix(7).lowercased() == "mailto:" else { return nil }
+        guard string.count >= 7, string.prefix(7).lowercased() == "mailto:" else {
+            return nil
+        }
         var rest = Substring(string.dropFirst(7))
         // A fragment means nothing to a mailto (RFC 6068 §2); a `#` in a
         // field is written %23.
-        if let hash = rest.firstIndex(of: "#") { rest = rest[..<hash] }
+        if let hash = rest.firstIndex(of: "#") {
+            rest = rest[..<hash]
+        }
         let parts = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         to = MailDraft.addresses(parts.first.map(String.init) ?? "")
         var subject: String?, body: String?
@@ -105,13 +118,23 @@ struct MailDraft: Equatable {
                 let name = MailDraft.decode(String(pair[0])).lowercased()
                 let value = pair.count > 1 ? String(pair[1]) : ""
                 switch name {
-                case "to": to += MailDraft.addresses(value)
-                case "cc": cc += MailDraft.addresses(value)
-                case "bcc": bcc += MailDraft.addresses(value)
+                case "to":
+                    to += MailDraft.addresses(value)
+                case "cc":
+                    cc += MailDraft.addresses(value)
+                case "bcc":
+                    bcc += MailDraft.addresses(value)
                 // The first of each: a second subject can't be meant.
-                case "subject": if subject == nil { subject = MailDraft.decode(value) }
-                case "body": if body == nil { body = MailDraft.decode(value) }
-                default: break
+                case "subject":
+                    if subject == nil {
+                        subject = MailDraft.decode(value)
+                    }
+                case "body":
+                    if body == nil {
+                        body = MailDraft.decode(value)
+                    }
+                default:
+                    break
                 }
             }
         }
@@ -132,12 +155,19 @@ struct MailDraft: Equatable {
     /// Mail, and for handing on).
     var mailto: String {
         var fields: [String] = []
-        if !cc.isEmpty { fields.append("cc=" + MailDraft.encode(cc.joined(separator: ","), keeping: "@,+")) }
-        if !bcc.isEmpty { fields.append("bcc=" + MailDraft.encode(bcc.joined(separator: ","), keeping: "@,+")) }
-        if !subject.isEmpty { fields.append("subject=" + MailDraft.encode(subject)) }
-        if
-            !body
-                .isEmpty { fields.append("body=" + MailDraft.encode(body.replacingOccurrences(of: "\n", with: "\r\n"))) }
+        if !cc.isEmpty {
+            fields.append("cc=" + MailDraft.encode(cc.joined(separator: ","), keeping: "@,+"))
+        }
+        if !bcc.isEmpty {
+            fields.append("bcc=" + MailDraft.encode(bcc.joined(separator: ","), keeping: "@,+"))
+        }
+        if !subject.isEmpty {
+            fields.append("subject=" + MailDraft.encode(subject))
+        }
+        if !body
+            .isEmpty {
+            fields.append("body=" + MailDraft.encode(body.replacingOccurrences(of: "\n", with: "\r\n")))
+        }
         return "mailto:" + MailDraft.encode(to.joined(separator: ","), keeping: "@,+")
             + (fields.isEmpty ? "" : "?" + fields.joined(separator: "&"))
     }
@@ -146,17 +176,24 @@ struct MailDraft: Equatable {
     /// makes an address no longer than maxLength. Never cut inside a
     /// character, and the rest of the draft as it was.
     func fitted(_ build: (MailDraft) -> URL?) -> MailDraft {
-        func fits(_ draft: MailDraft) -> Bool { (build(draft)?.absoluteString.utf8.count ?? 0) <= MailDraft.maxLength }
-        guard !fits(self) else { return self }
+        func fits(_ draft: MailDraft) -> Bool {
+            (build(draft)?.absoluteString.utf8.count ?? 0) <= MailDraft.maxLength
+        }
+        guard !fits(self) else {
+            return self
+        }
         var low = 0, high = body.count, best = self
         best.body = ""
         while low <= high {
             let mid = (low + high) / 2
             var trial = self
             trial.body = String(body.prefix(mid))
-            if fits(trial) { best = trial
+            if fits(trial) {
+                best = trial
                 low = mid + 1
-            } else { high = mid - 1 }
+            } else {
+                high = mid - 1
+            }
         }
         return best
     }
@@ -171,7 +208,9 @@ struct MailDraft: Equatable {
 
     /// %XX decoded, UTF-8; text that isn't valid percent-encoding is kept
     /// as it came rather than lost.
-    static func decode(_ text: String) -> String { text.removingPercentEncoding ?? text }
+    static func decode(_ text: String) -> String {
+        text.removingPercentEncoding ?? text
+    }
 
     /// Everything but the unreserved characters (RFC 3986) percent-encoded:
     /// `&`, `=`, `#`, `+`, `?`, `%` and spaces included, so a value can't
@@ -190,12 +229,16 @@ enum Mail {
     /// test run (Bench's probe says them; Tests/webmail.py).
     static var seen: [String] = []
 
-    static var webmail: Webmail { Shared.prefs.webmail }
+    static var webmail: Webmail {
+        Shared.prefs.webmail
+    }
 
     /// The webmail's compose page for `url`, or nil when none is chosen or
     /// it isn't a mailto: link.
     static func compose(for url: URL) -> URL? {
-        guard url.scheme?.lowercased() == "mailto", let draft = MailDraft(url) else { return nil }
+        guard url.scheme?.lowercased() == "mailto", let draft = MailDraft(url) else {
+            return nil
+        }
         return webmail.compose(draft)
     }
 
@@ -205,7 +248,9 @@ enum Mail {
     /// Mac's own default when that isn't Search, else Mail, else the first.
     static func handToSystem(_ url: URL) {
         guard let app = otherMailApp(for: url) else {
-            if Store.testing { seen.append("system: none") }
+            if Store.testing {
+                seen.append("system: none")
+            }
             return
         }
         if Store.testing {
@@ -222,7 +267,9 @@ enum Mail {
                 || Bundle(url: app)?.bundleIdentifier
                 .map { $0 == ours || $0.hasPrefix("com.officecommun.search") } == true
         }
-        if let first = NSWorkspace.shared.urlForApplication(toOpen: url), !isOurs(first) { return first }
+        if let first = NSWorkspace.shared.urlForApplication(toOpen: url), !isOurs(first) {
+            return first
+        }
         let others = NSWorkspace.shared.urlsForApplications(toOpen: url).filter { !isOurs($0) }
         return others.first { Bundle(url: $0)?.bundleIdentifier == "com.apple.mail" } ?? others.first
     }
@@ -238,7 +285,9 @@ enum Mail {
 
     /// True when this app is where email links from other apps go.
     static var isDefault: Bool {
-        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: probe) else { return false }
+        guard let handler = NSWorkspace.shared.urlForApplication(toOpen: probe) else {
+            return false
+        }
         return handler.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
     }
 
@@ -246,7 +295,8 @@ enum Mail {
     /// macOS asks the person to confirm, and the answer comes through
     /// `done`, on the main thread. Never from a test run.
     static func becomeDefault(_ done: @escaping @MainActor (Bool) -> Void) {
-        guard !Store.testing else { done(false)
+        guard !Store.testing else {
+            done(false)
             return
         }
         NSWorkspace.shared.setDefaultApplication(at: Bundle.main.bundleURL, toOpenURLsWithScheme: "mailto") { error in
@@ -266,7 +316,9 @@ extension Browser {
     /// the one you're signed in to. A small window for links is for links
     /// from other apps; this is one from here.
     func openCompose(_ compose: URL, beside source: Tab?) {
-        if Store.testing { Mail.seen.append("page: " + compose.absoluteString) }
+        if Store.testing {
+            Mail.seen.append("page: " + compose.absoluteString)
+        }
         // Nor in the private window: in the regular window you were last in.
         if privateWindow {
             Browsers.regularWindow(profile: profileID, foreground: true).open(compose, foreground: true)

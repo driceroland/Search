@@ -26,7 +26,9 @@ final class NotificationTabTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for browser in browsers { browser.closeAll() }
+        for browser in browsers {
+            browser.closeAll()
+        }
         browsers = []
         Session.write(now: true, Session.Shape(tabs: [], active: 0))
         XCTAssertTrue(NSApp.windows.allSatisfy { !$0.isVisible }, "a window was shown")
@@ -57,7 +59,9 @@ final class NotificationTabTests: XCTestCase {
     /// What a click finds: the notification as it was posted.
     private func chosen(tab id: String? = nil, from store: WKWebsiteDataStore?) -> (Browser, Search.Tab)? {
         var info: [AnyHashable: Any] = ["search.kind": "page", "search.id": "1", "search.origin": site]
-        if let id { info[SiteNotifications.senderKey] = id }
+        if let id {
+            info[SiteNotifications.senderKey] = id
+        }
         return SiteNotifications.tabToBringForward(info, from: store, among: browsers)
     }
 

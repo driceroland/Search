@@ -49,7 +49,9 @@ extension Browser {
     /// `change`, kept as one step for ⌘Z when it moved anything. A move
     /// made inside another is part of that one.
     func undoableMove(_ kind: MoveUndo.Kind = .move, _ change: () -> Void) {
-        guard !Browser.moving else { return change() }
+        guard !Browser.moving else {
+            return change()
+        }
         var before = MoveUndo(
             browser: self,
             space: spaceID,
@@ -68,30 +70,44 @@ extension Browser {
         change()
         Browser.moving = false
         let now = moveScene
-        guard now != was else { return }
+        guard now != was else {
+            return
+        }
         before.scene = now
         Browser.lastMove = before
         Browser.lastClose = nil
     }
 
     var canUndoMove: Bool {
-        guard let last = Browser.lastMove, last.browser === self, last.space == spaceID else { return false }
+        guard let last = Browser.lastMove, last.browser === self, last.space == spaceID else {
+            return false
+        }
         return last.scene == moveScene
     }
 
     /// ⌘Z, just after a move or a split: every tab it moved back where it
     /// was, and the splits as they were.
     func undoMove() {
-        guard canUndoMove, let last = Browser.lastMove else { return }
+        guard canUndoMove, let last = Browser.lastMove else {
+            return
+        }
         Browser.lastMove = nil
         objectWillChange.send()
         // A private window's move saw no folders: none to put back.
-        if !privateWindow { PinFolders.set(spaceID, last.folders, from: self) }
+        if !privateWindow {
+            PinFolders.set(spaceID, last.folders, from: self)
+        }
         tabGroups = last.groups
         for tab in tabs {
-            if let group = last.groupOf[tab.id] { tab.groupID = group }
-            if let folder = last.folderOf[tab.id] { tab.pinFolder = folder }
-            if last.kind == .split, let listed = last.listedOf[tab.id] { tab.listed = listed }
+            if let group = last.groupOf[tab.id] {
+                tab.groupID = group
+            }
+            if let folder = last.folderOf[tab.id] {
+                tab.pinFolder = folder
+            }
+            if last.kind == .split, let listed = last.listedOf[tab.id] {
+                tab.listed = listed
+            }
         }
         let place = Dictionary(last.row.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
         // A tab opened since the move (none while it can be undone) keeps
@@ -107,9 +123,12 @@ extension Browser {
         arrangePinFolders()
         writeSession(now: true)
         switch last.kind {
-        case .split: announce("Split undone")
-        case .resize: announce("Size undone")
-        case .move: announce("Move undone")
+        case .split:
+            announce("Split undone")
+        case .resize:
+            announce("Size undone")
+        case .move:
+            announce("Move undone")
         }
     }
 
@@ -119,12 +138,16 @@ extension Browser {
     func movePins(_ pins: [Tab], into folder: UUID?, anchor: Tab.ID? = nil, after: Bool = false) {
         let ids = Set(pins.map(\.id))
         let moving = tabs.filter { ids.contains($0.id) && takesFolder($0) }
-        guard !moving.isEmpty else { return }
+        guard !moving.isEmpty else {
+            return
+        }
         undoableMove {
             // Never into a live folder: what it holds is its feed's.
             let folder = folder.flatMap { id in pinFolders.contains { $0.id == id && !$0.isLive } ? id : nil }
             objectWillChange.send()
-            for tab in moving { tab.pinFolder = folder }
+            for tab in moving {
+                tab.pinFolder = folder
+            }
             let carried = Set(moving.map(\.id))
             var row = tabs.filter { !carried.contains($0.id) }
             if let anchor, let at = row.firstIndex(where: { $0.id == anchor }) {
@@ -152,8 +175,12 @@ extension Browser {
     /// (#1395, idea 930).
     func putInFolder(_ several: [Tab], into folder: UUID?) {
         let eligible = several.filter { canEnterFolder($0) }
-        guard !eligible.isEmpty else { return }
-        for tab in eligible where tab.pin == nil { pin(tab, listed: true) }
+        guard !eligible.isEmpty else {
+            return
+        }
+        for tab in eligible where tab.pin == nil {
+            pin(tab, listed: true)
+        }
         movePins(eligible, into: folder)
     }
 
@@ -162,9 +189,13 @@ extension Browser {
     @discardableResult
     func newPinFolder(named name: String = "New Folder", holding several: [Tab], rename: Bool = true) -> UUID? {
         let eligible = several.filter { canEnterFolder($0) }
-        guard let first = eligible.first else { return nil }
+        guard let first = eligible.first else {
+            return nil
+        }
         let allPinned = eligible.allSatisfy { $0.pin != nil }
-        for tab in eligible where tab.pin == nil { pin(tab, listed: true) }
+        for tab in eligible where tab.pin == nil {
+            pin(tab, listed: true)
+        }
         var made: UUID?
         let work = {
             if let id = self.newPinFolder(named: name, holding: first, rename: rename) {
@@ -172,7 +203,11 @@ extension Browser {
                 self.movePins(eligible, into: id)
             }
         }
-        if allPinned { undoableMove(.move, work) } else { work() }
+        if allPinned {
+            undoableMove(.move, work)
+        } else {
+            work()
+        }
         return made
     }
 
@@ -180,7 +215,9 @@ extension Browser {
     /// menu's Move to Group does: each keeps its place among the others.
     func move(_ several: [Tab], toGroup id: UUID?) {
         undoableMove {
-            for tab in several { move(tab, toGroup: id) }
+            for tab in several {
+                move(tab, toGroup: id)
+            }
         }
     }
 
@@ -188,12 +225,16 @@ extension Browser {
     /// their order, named for its editing.
     @discardableResult
     func addTabGroup(containing several: [Tab]) -> UUID? {
-        guard let first = several.first else { return nil }
+        guard let first = several.first else {
+            return nil
+        }
         var made: UUID?
         undoableMove {
             let id = addTabGroup(containing: first)
             made = id
-            for tab in several.dropFirst() { move(tab, toGroup: id) }
+            for tab in several.dropFirst() {
+                move(tab, toGroup: id)
+            }
         }
         return made
     }

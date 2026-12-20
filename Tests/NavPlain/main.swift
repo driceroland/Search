@@ -27,22 +27,40 @@ let flags = Set((ProcessInfo.processInfo.environment["PLAIN_FLAGS"] ?? "").split
 let config = WKWebViewConfiguration()
 func setPref(_ name: String, _ on: Bool) {
     let set = NSSelectorFromString(name)
-    guard config.preferences.responds(to: set) else { return }
+    guard config.preferences.responds(to: set) else {
+        return
+    }
     typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
     unsafeBitCast(config.preferences.method(for: set), to: Setter.self)(config.preferences, set, on)
 }
-if flags.contains("extras") { setPref("_setDeveloperExtrasEnabled:", true) }
-if flags.contains("ua") { config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15" }
-if flags.contains("popups") { config.preferences.javaScriptCanOpenWindowsAutomatically = true }
-if flags.contains("fullscreen") { config.preferences.isElementFullscreenEnabled = true }
-if flags.contains("active") { config.preferences.inactiveSchedulingPolicy = .none }
-if flags.contains("ext"), #available(macOS 15.4, *) { config.webExtensionController = WKWebExtensionController() }
+if flags.contains("extras") {
+    setPref("_setDeveloperExtrasEnabled:", true)
+}
+if flags.contains("ua") {
+    config.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
+}
+if flags.contains("popups") {
+    config.preferences.javaScriptCanOpenWindowsAutomatically = true
+}
+if flags.contains("fullscreen") {
+    config.preferences.isElementFullscreenEnabled = true
+}
+if flags.contains("active") {
+    config.preferences.inactiveSchedulingPolicy = .none
+}
+if flags.contains("ext"), #available(macOS 15.4, *) {
+    config.webExtensionController = WKWebExtensionController()
+}
 let web = WKWebView(frame: window.contentView!.bounds, configuration: config)
-if flags.contains("inspectable") { web.isInspectable = true }
+if flags.contains("inspectable") {
+    web.isInspectable = true
+}
 
 final class Answering: NSObject, WKNavigationDelegate {
     let hold: useconds_t
-    init(hold: useconds_t) { self.hold = hold }
+    init(hold: useconds_t) {
+        self.hold = hold
+    }
     func webView(
         _ webView: WKWebView,
         decidePolicyFor action: WKNavigationAction,
@@ -51,17 +69,23 @@ final class Answering: NSObject, WKNavigationDelegate {
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if hold > 0 { usleep(hold) }
+        if hold > 0 {
+            usleep(hold)
+        }
     }
 }
 let answering = Answering(hold: flags.contains("busy") ? 30_000 : 0)
-if flags.contains("policy") || flags.contains("busy") { web.navigationDelegate = answering }
+if flags.contains("policy") || flags.contains("busy") {
+    web.navigationDelegate = answering
+}
 window.contentView!.addSubview(web)
 
 var parts: [String: [[Double]]] = [:]
 var kind = ""
 
-func now() -> Double { Date().timeIntervalSince1970 * 1000 }
+func now() -> Double {
+    Date().timeIntervalSince1970 * 1000
+}
 
 @MainActor func eval(_ js: String) async -> Any? {
     try? await web.evaluateJavaScript(js)
@@ -70,16 +94,14 @@ func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 @MainActor func landed(_ path: String, since: Double) async -> Double {
     let until = Date().addingTimeInterval(15)
     while Date() < until {
-        if
-            let s =
+        if let s =
             await eval(
                 "JSON.stringify([location.pathname + location.search, window.__loaded || 0, performance.timeOrigin, (e => [e.requestStart, e.responseStart, e.domInteractive, e.loadEventEnd])(performance.getEntriesByType('navigation')[0])])"
             ) as? String,
-            let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-            let at = v[1] as? Double,
-            at > 0,
-            (v[0] as? String)?.hasPrefix(path) == true
-        {
+           let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+           let at = v[1] as? Double,
+           at > 0,
+           (v[0] as? String)?.hasPrefix(path) == true {
             let origin = v[2] as? Double ?? 0, marks = v[3] as? [Double] ?? []
             parts[kind, default: []].append([origin - since] + marks)
             return at - since
@@ -130,12 +152,10 @@ let spaJS = """
 @MainActor func spa() async -> (Double, Double) {
     _ = await eval(spaJS)
     while true {
-        if
-            let s = await eval("JSON.stringify([window.__gaps, window.__spaClick])") as? String,
-            let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
-            let g = v[0] as? Double,
-            let c = v[1] as? Double
-        {
+        if let s = await eval("JSON.stringify([window.__gaps, window.__spaClick])") as? String,
+           let v = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [Any],
+           let g = v[0] as? Double,
+           let c = v[1] as? Double {
             return (g, c)
         }
         try? await Task.sleep(nanoseconds: 50_000_000)
@@ -162,9 +182,12 @@ Task { @MainActor in
             for _ in 0..<7 {
                 let r = await eval(js) as? Double
                 try? await Task.sleep(nanoseconds: 150_000_000)
-                if let v = await eval("window.__exp") as? Double { vals.append(v)
+                if let v = await eval("window.__exp") as? Double {
+                    vals.append(v)
                     _ = await eval("window.__exp = undefined")
-                } else if let r { vals.append(r) }
+                } else if let r {
+                    vals.append(r)
+                }
             }
             out[name] = vals.isEmpty ? -1 : median(vals)
         }
@@ -183,7 +206,9 @@ Task { @MainActor in
         n += 1
         _ = await typed(n)
         let (g, k) = await spa()
-        if r == 0 { continue }
+        if r == 0 {
+            continue
+        }
         res["typed"]!.append(a)
         res["link"]!.append(b)
         res["form"]!.append(c)

@@ -48,7 +48,8 @@ final class SpaceLookPreviewTests: XCTestCase {
                     browser.setSpaceStrength(id, to: strength)
                     let picker = try picture(SpaceLookPicker(browser: browser, id: id), dark: dark)
                     let column = try picture(
-                        ZStack { (browser.asCards ? Palette.frame : Palette.ground)
+                        ZStack {
+                            (browser.asCards ? Palette.frame : Palette.ground)
                             SpaceWash(look: browser.space.look)
                         }
                         .environment(\.washStrength, strength)

@@ -23,8 +23,12 @@ final class DragStripDoubleClickTests: XCTestCase {
         var zoomCalls = 0
         private var simulatedZoomed = false
 
-        override var isKeyWindow: Bool { true }
-        override var isZoomed: Bool { simulatedZoomed }
+        override var isKeyWindow: Bool {
+            true
+        }
+        override var isZoomed: Bool {
+            simulatedZoomed
+        }
 
         override func zoom(_ sender: Any?) {
             zoomCalls += 1
@@ -62,10 +66,8 @@ final class DragStripDoubleClickTests: XCTestCase {
             window.close()
         }
         windows.removeAll()
-        if
-            let originalIsActive,
-            let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive))
-        {
+        if let originalIsActive,
+           let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) {
             method_setImplementation(method, originalIsActive)
             self.originalIsActive = nil
         }
@@ -210,12 +212,10 @@ final class DragStripDoubleClickTests: XCTestCase {
         window.contentView?.addSubview(strip)
 
         // Match ContentView.dress + Lights.place: 52 pt titlebar container above contentView.
-        if
-            let close = window.standardWindowButton(.closeButton),
-            let container = close.superview?.superview,
-            let content = window.contentView,
-            let frame = content.superview
-        {
+        if let close = window.standardWindowButton(.closeButton),
+           let container = close.superview?.superview,
+           let content = window.contentView,
+           let frame = content.superview {
             var rect = container.frame
             rect.size.height = 52
             rect.origin.y = window.frame.height - 52
@@ -263,7 +263,9 @@ final class DragStripDoubleClickTests: XCTestCase {
             eventNumber: eventNumber,
             clickCount: clicks,
             pressure: type == .leftMouseUp ? 0 : 1
-        ) else { return }
+        ) else {
+            return
+        }
         window.sendEvent(event)
     }
 }

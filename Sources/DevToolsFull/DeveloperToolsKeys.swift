@@ -123,74 +123,114 @@ enum DeveloperToolsKeyRouting {
         let flags = flags.intersection([.command, .shift, .option, .control])
         if state.commandMenuOpen, flags.isEmpty || flags == .shift {
             switch keyCode {
-            case escape: return .commandMenuClose
-            case up: return .commandMenuMove(-1)
-            case down: return .commandMenuMove(1)
-            case returnKey, enter: return .commandMenuRun
-            default: break
+            case escape:
+                return .commandMenuClose
+            case up:
+                return .commandMenuMove(-1)
+            case down:
+                return .commandMenuMove(1)
+            case returnKey, enter:
+                return .commandMenuRun
+            default:
+                break
             }
         }
         switch (flags, keyCode) {
         case ([], escape):
-            guard !state.picking, !state.commandMenuOpen else { return nil }
+            guard !state.picking, !state.commandMenuOpen else {
+                return nil
+            }
             // A field or the prompt has its own use for Esc (cancel an
             // edit, close completions); only the panel and the code view
             // pass it on to the drawer, as Chrome's do. In the Network
             // panel it first puts away the request's details.
-            guard state.focus == .panel || state.focus == .code else { return nil }
+            guard state.focus == .panel || state.focus == .code else {
+                return nil
+            }
             return state.panel == .network && state.detailsOpen ? .closeDetails : .toggleDrawer
-        case ([], f1): return .settings
-        case ([.control], grave): return .focusConsole
-        case ([.command], pageDown) where state.panel == .sources: return .sourceTab(1)
-        case ([.command], pageUp) where state.panel == .sources: return .sourceTab(-1)
+        case ([], f1):
+            return .settings
+        case ([.control], grave):
+            return .focusConsole
+        case ([.command], pageDown) where state.panel == .sources:
+            return .sourceTab(1)
+        case ([.command], pageUp) where state.panel == .sources:
+            return .sourceTab(-1)
         case ([.command, .option, .shift], rightBracket) where state.searchResultsShown:
             return .searchResults(expanded: true)
         case ([.command, .option, .shift], leftBracket) where state.searchResultsShown:
             return .searchResults(expanded: false)
-        case ([], f8): return .debugger(state.paused ? "resume" : "pause")
-        case ([.command], f8): return .toggleBreakpoints
-        case ([], f10): return state.paused ? .debugger("stepOver") : nil
-        case ([], f11): return state.paused ? .debugger("stepInto") : nil
-        case ([.shift], f11): return state.paused ? .debugger("stepOut") : nil
-        case ([], f9): return state.paused ? .debugger("stepNext") : nil
-        default: break
+        case ([], f8):
+            return .debugger(state.paused ? "resume" : "pause")
+        case ([.command], f8):
+            return .toggleBreakpoints
+        case ([], f10):
+            return state.paused ? .debugger("stepOver") : nil
+        case ([], f11):
+            return state.paused ? .debugger("stepInto") : nil
+        case ([.shift], f11):
+            return state.paused ? .debugger("stepOut") : nil
+        case ([], f9):
+            return state.paused ? .debugger("stepNext") : nil
+        default:
+            break
         }
         switch (flags, key) {
-        case ([.command], "\\"): return .debugger(state.paused ? "resume" : "pause")
+        case ([.command], "\\"):
+            return .debugger(state.paused ? "resume" : "pause")
         // Chrome's keys, moved where Search has its own (Shortcuts.swift):
         // ⌥⇧⌘P for ⇧⌘P (Float Video), ⌥⌘O for ⌘P/⌘O (Print, Open File),
         // ⌃⌘O/⌥⌘S for Performance's ⌘O/⌘S (Hide Sidebar), ⌃⌘[ ⌃⌘] for
         // ⌘[ ⌘] (Back, Forward), ⌃⇧⌘D for ⇧⌘D (Darken This Site), ⌃⇧⌘M
         // for ⇧⌘M (Stop Sound), ⌥⇧⌘H for ⇧⌘H (Hide Elements); ⌘K (Search
         // Tabs) no longer clears the Console, ⌃L does.
-        case ([.command, .option, .shift], "p"): return .commandMenu(">")
-        case ([.command, .control], "o") where state.panel == .performance: return .performanceProfile(save: false)
-        case ([.command, .option], "s") where state.panel == .performance: return .performanceProfile(save: true)
+        case ([.command, .option, .shift], "p"):
+            return .commandMenu(">")
+        case ([.command, .control], "o") where state.panel == .performance:
+            return .performanceProfile(save: false)
+        case ([.command, .option], "s") where state.panel == .performance:
+            return .performanceProfile(save: true)
         case ([.command, .option], "o"):
             // The code view's own box comes first (DeveloperSourceKeys).
             return .commandMenu("")
         // Go to symbol and Go to line from anywhere, as in Chrome: they show
         // Sources (the code view's own boxes come first there).
-        case ([.command, .shift], "o"): return .commandMenu("@")
+        case ([.command, .shift], "o"):
+            return .commandMenu("@")
         // Sources' own ⌥⌘F (its Search pane) comes first there.
-        case ([.command, .option], "f"): return .searchAllFiles
-        case ([.control], "g") where state.panel == .sources: return .commandMenu(":")
-        case ([.command, .control], "["): return .stepPanel(-1)
-        case ([.command, .control], "]"): return .stepPanel(1)
-        case ([.command, .control, .shift], "d"): return .toggleDockSide
-        case ([.command, .control, .shift], "m"): return .toggleDeviceToolbar
-        case ([.command], "="), ([.command], "+"), ([.command, .shift], "="), ([.command, .shift], "+"): return .zoom(1)
-        case ([.command], "-"): return .zoom(-1)
-        case ([.command], "0"): return .zoom(0)
-        case ([.command], "'"): return state.paused ? .debugger("stepOver") : nil
-        case ([.command], ";"): return state.paused ? .debugger("stepInto") : nil
-        case ([.command, .shift], ";"), ([.command, .shift], ":"): return state.paused ? .debugger("stepOut") : nil
-        case ([.control], "."): return state.paused ? .callFrame(1) : nil
-        case ([.control], ","): return state.paused ? .callFrame(-1) : nil
+        case ([.command, .option], "f"):
+            return .searchAllFiles
+        case ([.control], "g") where state.panel == .sources:
+            return .commandMenu(":")
+        case ([.command, .control], "["):
+            return .stepPanel(-1)
+        case ([.command, .control], "]"):
+            return .stepPanel(1)
+        case ([.command, .control, .shift], "d"):
+            return .toggleDockSide
+        case ([.command, .control, .shift], "m"):
+            return .toggleDeviceToolbar
+        case ([.command], "="), ([.command], "+"), ([.command, .shift], "="), ([.command, .shift], "+"):
+            return .zoom(1)
+        case ([.command], "-"):
+            return .zoom(-1)
+        case ([.command], "0"):
+            return .zoom(0)
+        case ([.command], "'"):
+            return state.paused ? .debugger("stepOver") : nil
+        case ([.command], ";"):
+            return state.paused ? .debugger("stepInto") : nil
+        case ([.command, .shift], ";"), ([.command, .shift], ":"):
+            return state.paused ? .debugger("stepOut") : nil
+        case ([.control], "."):
+            return state.paused ? .callFrame(1) : nil
+        case ([.control], ","):
+            return state.paused ? .callFrame(-1) : nil
         // "?" (⇧/ on most keyboards) with nothing taking typing: Settings.
         case ([], "?"), ([.shift], "?"), ([.shift], "/"):
             return state.focus == .panel && (key == "?" || keyCode == 44) ? .settings : nil
-        default: break
+        default:
+            break
         }
         if flags == .command, let digit = Int(key), (1...9).contains(digit), state.numberKeysSwitchPanels {
             return .selectPanel(digit - 1)
@@ -210,28 +250,41 @@ enum DeveloperToolsKeyRouting {
             // In a one-line field (the filter) these are typing.
             case ([.control], "l"), ([.option], "l"), ([.option], "¬"):
                 return state.focus == .field ? nil : .clearConsole
-            case ([.command], "f"): return .findInConsole
-            default: return nil
+            case ([.command], "f"):
+                return .findInConsole
+            default:
+                return nil
             }
         case .network:
             switch (flags, key) {
-            case ([.command], "e"): return .recordNetwork
-            case ([.command], "f"): return .findInNetwork
-            default: return nil
+            case ([.command], "e"):
+                return .recordNetwork
+            case ([.command], "f"):
+                return .findInNetwork
+            default:
+                return nil
             }
         case .performance:
             switch (flags, key) {
-            case ([.command], "e"): return .recordPerformance(reload: false)
-            case ([.command, .shift], "e"): return .recordPerformance(reload: true)
-            case ([.command], "f"): return .findInPerformance
-            default: return nil
+            case ([.command], "e"):
+                return .recordPerformance(reload: false)
+            case ([.command, .shift], "e"):
+                return .recordPerformance(reload: true)
+            case ([.command], "f"):
+                return .findInPerformance
+            default:
+                return nil
             }
         case .sources:
             switch (flags, key) {
-            case ([.command, .shift], "y"): return .toggleNavigator
-            case ([.command, .option, .shift], "h"): return .toggleDebuggerSidebar
-            case ([.command, .option], "s"), ([.command, .option], "ß"): return .saveAll
-            default: return nil
+            case ([.command, .shift], "y"):
+                return .toggleNavigator
+            case ([.command, .option, .shift], "h"):
+                return .toggleDebuggerSidebar
+            case ([.command, .option], "s"), ([.command, .option], "ß"):
+                return .saveAll
+            default:
+                return nil
             }
         default:
             return nil
@@ -272,12 +325,16 @@ enum DeveloperToolsKeys {
     /// (ContentView.watchKeys); this monitor covers windows without one.
     /// Only while a session is open: closed, no monitor and no cost.
     @MainActor static func uninstall() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
         monitor = nil
     }
 
     @MainActor static func install() {
-        guard monitor == nil else { return }
+        guard monitor == nil else {
+            return
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { event in
             MainActor.assumeIsolated { takeFirst(event) } ? nil : event
         }
@@ -290,7 +347,9 @@ enum DeveloperToolsKeys {
         // A sheet up (DeveloperSheets) has the keyboard: Esc closes it,
         // unless a shortcut is being recorded, and DevTools' own keys wait.
         if DeveloperSheets.shared.front != nil {
-            guard event.type == .keyDown else { return false }
+            guard event.type == .keyDown else {
+                return false
+            }
             let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if event.keyCode == DeveloperToolsKeyRouting.escape, flags.isEmpty, !DeveloperShortcutRecorder.recording {
                 DeveloperSheets.shared.closeFront()
@@ -298,8 +357,12 @@ enum DeveloperToolsKeys {
             }
             return false
         }
-        if event.type == .keyDown, DeveloperSourceKeys.take(event) { return true }
-        if event.type == .keyDown || event.type == .leftMouseDown, DeveloperElementsKeys.take(event) { return true }
+        if event.type == .keyDown, DeveloperSourceKeys.take(event) {
+            return true
+        }
+        if event.type == .keyDown || event.type == .leftMouseDown, DeveloperElementsKeys.take(event) {
+            return true
+        }
         return take(event)
     }
 
@@ -307,10 +370,14 @@ enum DeveloperToolsKeys {
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             // With DevTools closed there is no host to focus: no hit test
             // on every click in the browser.
-            if DeveloperTools.shared.session != nil { focus(on: event) }
+            if DeveloperTools.shared.session != nil {
+                focus(on: event)
+            }
             return false
         }
-        guard event.type == .keyDown else { return false }
+        guard event.type == .keyDown else {
+            return false
+        }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // F12 opens and closes DevTools from anywhere in the window, as in Chrome.
         if event.keyCode == DeveloperToolsKeyRouting.f12, flags.isEmpty {
@@ -318,12 +385,13 @@ enum DeveloperToolsKeys {
         }
         // The keyboard on DevTools' own window itself (nothing in it
         // focused) is still in DevTools.
-        guard
-            let host = host(of: event.window?.firstResponder)
+        guard let host = host(of: event.window?.firstResponder)
             ??
             (event.window?.firstResponder === event.window ? DeveloperToolsWindow.shared
                 .host(in: event.window) : nil),
-            let context = host.context else { return false }
+            let context = host.context else {
+            return false
+        }
         let session = context.session
         let shell = DeveloperToolsShell.shared
         let panel: DeveloperPanel? = session.extensionPanels.selection == nil ? session.panel : nil
@@ -349,7 +417,9 @@ enum DeveloperToolsKeys {
             state: state,
             shortcuts: DeveloperShortcutStore.shared.bindings
         ) {
-            if event.isARepeat, !action.repeats { return true }
+            if event.isARepeat, !action.repeats {
+                return true
+            }
             context.perform(action)
             return true
         }
@@ -357,11 +427,9 @@ enum DeveloperToolsKeys {
         // keyboard shortcuts (SwiftUI's, the Console prompt's ⌘K) get it
         // before the browser's, which would print or find on the page.
         // Not the editing keys, which are the menus' and the text's.
-        if
-            !flags.isDisjoint(with: [.command, .control]),
-            !Self.editingKey(key, flags: flags),
-            host.performKeyEquivalent(with: event)
-        {
+        if !flags.isDisjoint(with: [.command, .control]),
+           !Self.editingKey(key, flags: flags),
+           host.performKeyEquivalent(with: event) {
             return true
         }
         return DeveloperToolsKeyRouting.keepsFromBrowser(key: key, flags: flags)
@@ -369,7 +437,9 @@ enum DeveloperToolsKeys {
 
     /// ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z and ⇧⌘Z: Edit menu keys, left to the responder.
     private static func editingKey(_ key: String, flags: NSEvent.ModifierFlags) -> Bool {
-        guard flags == .command || flags == [.command, .shift] else { return false }
+        guard flags == .command || flags == [.command, .shift] else {
+            return false
+        }
         return ["a", "c", "v", "x", "z"].contains(key)
     }
 
@@ -377,16 +447,24 @@ enum DeveloperToolsKeys {
     @MainActor static func host(of responder: NSResponder?) -> DeveloperToolsHostView? {
         var view = responder as? NSView
         while let current = view {
-            if let host = current as? DeveloperToolsHostView { return host }
+            if let host = current as? DeveloperToolsHostView {
+                return host
+            }
             view = current.superview
         }
         return nil
     }
 
     @MainActor private static func focus(of responder: NSResponder?) -> DeveloperToolsKeyFocus {
-        guard let text = responder as? NSTextView else { return .panel }
-        if text is SourceTextView { return .code }
-        if text.isFieldEditor { return .field }
+        guard let text = responder as? NSTextView else {
+            return .panel
+        }
+        if text is SourceTextView {
+            return .code
+        }
+        if text.isFieldEditor {
+            return .field
+        }
         return text.isEditable ? .editor : .panel
     }
 
@@ -394,19 +472,28 @@ enum DeveloperToolsKeys {
     /// a part that takes no typing: the panel's keys are then DevTools'
     /// rather than the page's.
     @MainActor private static func focus(on event: NSEvent) {
-        guard let window = event.window, let content = window.contentView else { return }
+        guard let window = event.window, let content = window.contentView else {
+            return
+        }
         let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point) else { return }
-        guard let clicked = host(of: hit), host(of: window.firstResponder) !== clicked else { return }
-        if let panel = clicked.context?.session.extensionPanels.selection?.view, hit.isDescendant(of: panel) { return }
+        guard let hit = content.hitTest(point) else {
+            return
+        }
+        guard let clicked = host(of: hit), host(of: window.firstResponder) !== clicked else {
+            return
+        }
+        if let panel = clicked.context?.session.extensionPanels.selection?.view, hit.isDescendant(of: panel) {
+            return
+        }
         window.makeFirstResponder(clicked)
     }
 
     /// F12 in DevTools closes it; on the page, FullPlugin.keyDown opens it.
     @MainActor private static func toggleWithF12(_ event: NSEvent) -> Bool {
-        guard
-            let host = host(of: event.window?.firstResponder) ?? DeveloperToolsWindow.shared.host(in: event.window),
-            host.context != nil else { return false }
+        guard let host = host(of: event.window?.firstResponder) ?? DeveloperToolsWindow.shared.host(in: event.window),
+              host.context != nil else {
+            return false
+        }
         DeveloperTools.shared.close()
         return true
     }
@@ -416,8 +503,10 @@ private extension DeveloperToolsKeyAction {
     /// Held down, only these go on repeating.
     var repeats: Bool {
         switch self {
-        case .commandMenuMove, .stepPanel, .zoom, .debugger, .callFrame, .sourceTab: true
-        default: false
+        case .commandMenuMove, .stepPanel, .zoom, .debugger, .callFrame, .sourceTab:
+            true
+        default:
+            false
         }
     }
 }
@@ -434,7 +523,11 @@ struct DeveloperToolsContext {
     var viewportEnabled: Bool {
         session.web.flatMap { FullPlugin.current?.sharedSession($0, making: false) }?.device.on ?? false
     }
-    func toggleViewport() { if let web = session.web { FullPlugin.current?.open("device", webView: web) } }
+    func toggleViewport() {
+        if let web = session.web {
+            FullPlugin.current?.open("device", webView: web)
+        }
+    }
 
     /// The panels ⌘[ and ⌘] step through.
     var strip: [DeveloperToolsTab] {
@@ -447,9 +540,12 @@ struct DeveloperToolsContext {
 
     func select(_ tab: DeveloperToolsTab) {
         switch tab {
-        case .panel(let panel): session.select(panel)
+        case .panel(let panel):
+            session.select(panel)
         case .extensionPanel(let id):
-            if session.picking { session.togglePicker() }
+            if session.picking {
+                session.togglePicker()
+            }
             session.extensionPanels.select(id)
         }
     }
@@ -459,53 +555,82 @@ struct DeveloperToolsContext {
         case .commandMenu(let prefix):
             // Open file lists Sources' files, so it shows that panel, as
             // Chrome's ⌘P does; Go to symbol and Go to line likewise.
-            if prefix.isEmpty || prefix == "@" || prefix == ":" { session.select(.sources) }
+            if prefix.isEmpty || prefix == "@" || prefix == ":" {
+                session.select(.sources)
+            }
             shell.showCommandMenu(prefix)
         case .commandMenuMove(let offset):
-            guard var menu = shell.commandMenu else { return }
+            guard var menu = shell.commandMenu else {
+                return
+            }
             let count = DeveloperCommandMenu.items(for: menu.query, in: self).count
             menu.selection = count == 0 ? 0 : min(max(0, menu.selection + offset), count - 1)
             shell.commandMenu = menu
         case .commandMenuRun:
-            guard let menu = shell.commandMenu else { return }
+            guard let menu = shell.commandMenu else {
+                return
+            }
             DeveloperCommandMenu.run(menu, in: self)
-        case .commandMenuClose: shell.commandMenu = nil
+        case .commandMenuClose:
+            shell.commandMenu = nil
         case .stepPanel(let offset):
-            if let tab = DeveloperTabStrip.step(strip, from: currentTab, by: offset) { select(tab) }
-        case .toggleDrawer: shell.toggleDrawer()
-        case .toggleDockSide: tools.toggleDockSide()
-        case .toggleDeviceToolbar: toggleViewport()
-        case .zoom(let step): shell.zoom(by: step)
-        case .settings: shell.settingsShown = true
-        case .debugger(let command): session.debugger.step(command)
-        case .toggleBreakpoints: session.debugger.setBreakpointsActive(!session.debugger.breakpointsActive)
+            if let tab = DeveloperTabStrip.step(strip, from: currentTab, by: offset) {
+                select(tab)
+            }
+        case .toggleDrawer:
+            shell.toggleDrawer()
+        case .toggleDockSide:
+            tools.toggleDockSide()
+        case .toggleDeviceToolbar:
+            toggleViewport()
+        case .zoom(let step):
+            shell.zoom(by: step)
+        case .settings:
+            shell.settingsShown = true
+        case .debugger(let command):
+            session.debugger.step(command)
+        case .toggleBreakpoints:
+            session.debugger.setBreakpointsActive(!session.debugger.breakpointsActive)
         case .selectPanel(let index):
             let tabs = strip
-            if tabs.indices.contains(index) { select(tabs[index]) }
+            if tabs.indices.contains(index) {
+                select(tabs[index])
+            }
         case .focusConsole:
             // In the drawer when Console isn't the panel in front, as in Chrome.
             if currentTab != .panel(.console) {
                 shell.showDrawer(.tool(.console))
             }
             session.consoleStore.promptFocus += 1
-        case .clearConsole: session.clearConsole()
+        case .clearConsole:
+            session.clearConsole()
         case .findInConsole:
             session.consoleStore.findShown = true
             session.consoleStore.findFocus += 1
-        case .findInNetwork: DeveloperPanelKeys.network?.find()
-        case .findInPerformance: DeveloperPanelKeys.performance?.find()
-        case .closeDetails: DeveloperPanelKeys.network?.closeDetails()
-        case .recordNetwork: session.recordNetwork.toggle()
+        case .findInNetwork:
+            DeveloperPanelKeys.network?.find()
+        case .findInPerformance:
+            DeveloperPanelKeys.performance?.find()
+        case .closeDetails:
+            DeveloperPanelKeys.network?.closeDetails()
+        case .recordNetwork:
+            session.recordNetwork.toggle()
         case .recordPerformance(let reload):
             if reload {
                 // Start profiling and reload page: only from a stop.
-                if !session.recordingTimeline { session.toggleTimeline(reloading: true) }
+                if !session.recordingTimeline {
+                    session.toggleTimeline(reloading: true)
+                }
             } else {
                 session.toggleTimeline()
             }
         case .performanceProfile(let save):
             if let keys = DeveloperPanelKeys.performance {
-                if save { keys.save() } else { keys.load() }
+                if save {
+                    keys.save()
+                } else {
+                    keys.load()
+                }
             } else if save {
                 DeveloperPerformanceFiles.save(session)
             } else {
@@ -513,15 +638,25 @@ struct DeveloperToolsContext {
             }
         case .callFrame(let offset):
             let debugger = session.debugger
-            guard let pause = debugger.pause else { return }
+            guard let pause = debugger.pause else {
+                return
+            }
             let next = debugger.selectedFrame + offset
-            if pause.frames.indices.contains(next) { debugger.selectFrame(next) }
-        case .toggleNavigator: shell.sourcesNavigatorHidden.toggle()
-        case .toggleDebuggerSidebar: shell.sourcesDebuggerHidden.toggle()
-        case .saveAll: DeveloperSourceTabs.of(session).saveAll()
-        case .sourceTab(let offset): DeveloperSourceTabs.of(session).selectTab(by: offset)
-        case .searchResults(let expanded): DeveloperSourcesSearchModel.of(session).setAllExpanded(expanded)
-        case .searchAllFiles: shell.showDrawer(.tool(.search))
+            if pause.frames.indices.contains(next) {
+                debugger.selectFrame(next)
+            }
+        case .toggleNavigator:
+            shell.sourcesNavigatorHidden.toggle()
+        case .toggleDebuggerSidebar:
+            shell.sourcesDebuggerHidden.toggle()
+        case .saveAll:
+            DeveloperSourceTabs.of(session).saveAll()
+        case .sourceTab(let offset):
+            DeveloperSourceTabs.of(session).selectTab(by: offset)
+        case .searchResults(let expanded):
+            DeveloperSourcesSearchModel.of(session).setAllExpanded(expanded)
+        case .searchAllFiles:
+            shell.showDrawer(.tool(.search))
         }
     }
 }
@@ -561,7 +696,9 @@ final class DeveloperToolsHostView: NSView {
     var context: DeveloperToolsContext?
     private var scale: CGFloat = 1 {
         didSet {
-            guard scale != oldValue else { return }
+            guard scale != oldValue else {
+                return
+            }
             fitBounds()
             needsDisplay = true
         }
@@ -581,10 +718,16 @@ final class DeveloperToolsHostView: NSView {
         theme = DeveloperToolsThemeStore.shared.$theme.sink { [weak self] theme in self?.appearance = theme.appearance }
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
 
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+    override var isFlipped: Bool {
+        true
+    }
+    override var acceptsFirstResponder: Bool {
+        true
+    }
 
     /// With the keyboard on DevTools itself (after a click on a part that
     /// takes no typing), a key nothing wants is dropped, not beeped at.
@@ -603,9 +746,15 @@ final class DeveloperToolsHostView: NSView {
     private func fitBounds() {
         let scale = max(0.25, scale)
         let size = NSSize(width: frame.width / scale, height: frame.height / scale)
-        if bounds.size != size { setBoundsSize(size) }
-        if bounds.origin != .zero { setBoundsOrigin(.zero) }
+        if bounds.size != size {
+            setBoundsSize(size)
+        }
+        if bounds.origin != .zero {
+            setBoundsOrigin(.zero)
+        }
         let target = NSRect(origin: .zero, size: size)
-        if hosting.frame != target { hosting.frame = target }
+        if hosting.frame != target {
+            hosting.frame = target
+        }
     }
 }

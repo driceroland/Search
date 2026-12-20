@@ -63,20 +63,22 @@ final class BrowserDiscoveryTests: XCTestCase {
             "Waterfox/Profiles/wf.default",
             "MullvadBrowser/Profiles/mb.default-release",
         ]
-        defer { for top in [
-            "Naver",
-            "Thorium",
-            "Yandex",
-            "com.openai.atlas",
-            "Island",
-            "Zen",
-            "LibreWolf",
-            "Floorp",
-            "Waterfox",
-            "MullvadBrowser",
-        ] {
-            try? FileManager.default.removeItem(at: base.appendingPathComponent(top))
-        } }
+        defer {
+            for top in [
+                "Naver",
+                "Thorium",
+                "Yandex",
+                "com.openai.atlas",
+                "Island",
+                "Zen",
+                "LibreWolf",
+                "Floorp",
+                "Waterfox",
+                "MullvadBrowser",
+            ] {
+                try? FileManager.default.removeItem(at: base.appendingPathComponent(top))
+            }
+        }
         for folder in made {
             let at = base.appendingPathComponent(folder, isDirectory: true)
             try FileManager.default.createDirectory(at: at, withIntermediateDirectories: true)

@@ -34,7 +34,9 @@ struct HiddenPanel: View {
                     ScrollView(showsIndicators: false) {
                         Card {
                             ForEach(Array(browser.hereVeils.enumerated()), id: \.element.id) { index, veil in
-                                if index > 0 { Rule() }
+                                if index > 0 {
+                                    Rule()
+                                }
                                 Row(
                                     veil: veil,
                                     peek: { browser.peek(veil) },
@@ -59,7 +61,9 @@ struct HiddenPanel: View {
         }
         // Leaving the panel puts the page back the way it was.
         .onHover { inside in
-            if !inside { browser.stopPeeking() }
+            if !inside {
+                browser.stopPeeking()
+            }
         }
     }
 
@@ -96,7 +100,9 @@ struct HiddenPanel: View {
             .contentShape(Rectangle())
             .onHover { inside in
                 hovering = inside
-                if inside { peek() }
+                if inside {
+                    peek()
+                }
             }
             .animation(Motion.quick, value: hovering)
         }

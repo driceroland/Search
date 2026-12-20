@@ -245,9 +245,10 @@ final class ExtensionSiteGrantTests: XCTestCase {
             let web = WKWebView(frame: .zero, configuration: config)
             web.loadHTMLString("<html><body>fixture</body></html>", baseURL: URL(string: "https://\(host)/"))
             for _ in 0..<100 {
-                if
-                    !web.isLoading,
-                    (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+                if !web.isLoading,
+                   (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" {
+                    break
+                }
                 try await Task.sleep(for: .milliseconds(50))
             }
             let injected = try await web

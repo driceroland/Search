@@ -140,8 +140,16 @@ final class WakeLatencyTests: XCTestCase {
         let tab = try asleep()
         var drawn: CFTimeInterval?
         var off: CFTimeInterval?
-        tab.$painted.dropFirst().sink { if $0, drawn == nil { drawn = CACurrentMediaTime() } }.store(in: &watching)
-        tab.$cover.dropFirst().sink { if $0 == nil, off == nil { off = CACurrentMediaTime() } }.store(in: &watching)
+        tab.$painted.dropFirst().sink {
+            if $0, drawn == nil {
+                drawn = CACurrentMediaTime()
+            }
+        }.store(in: &watching)
+        tab.$cover.dropFirst().sink {
+            if $0 == nil, off == nil {
+                off = CACurrentMediaTime()
+            }
+        }.store(in: &watching)
 
         tab.wake()
         XCTAssertNotNil(tab.cover, "The picture covers the page while it comes back")
@@ -178,7 +186,9 @@ private final class SlowServer: @unchecked Sendable {
     init(_ reply: @escaping (String, Int) -> Reply) throws {
         self.reply = reply
         let server = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard server >= 0 else { throw Self.failure("socket") }
+        guard server >= 0 else {
+            throw Self.failure("socket")
+        }
         socket = server
         var reuse: Int32 = 1
         _ = setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
@@ -209,7 +219,9 @@ private final class SlowServer: @unchecked Sendable {
         Thread.detachNewThread { [weak self] in
             while let self, !self.isStopped {
                 let client = Darwin.accept(self.socket, nil, nil)
-                guard client >= 0 else { return }
+                guard client >= 0 else {
+                    return
+                }
                 Thread.detachNewThread { [weak self] in self?.serve(client) }
             }
         }
@@ -238,7 +250,9 @@ private final class SlowServer: @unchecked Sendable {
         let first = !stopped
         stopped = true
         lock.unlock()
-        guard first else { return }
+        guard first else {
+            return
+        }
         shutdown(socket, SHUT_RDWR)
         Darwin.close(socket)
     }
@@ -251,13 +265,16 @@ private final class SlowServer: @unchecked Sendable {
         var buffer = [UInt8](repeating: 0, count: 4096)
         while data.count < 64 * 1024, data.range(of: Data("\r\n\r\n".utf8)) == nil {
             let count = recv(client, &buffer, buffer.count, 0)
-            guard count > 0 else { return }
+            guard count > 0 else {
+                return
+            }
             data.append(contentsOf: buffer.prefix(count))
         }
-        guard
-            let header = String(data: data, encoding: .utf8),
-            let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
-        else { return }
+        guard let header = String(data: data, encoding: .utf8),
+              let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
+        else {
+            return
+        }
         let path = URLComponents(string: "http://fixture\(target)")?.path ?? String(target)
         lock.lock()
         let count = (counts[path] ?? 0) + 1
@@ -269,17 +286,25 @@ private final class SlowServer: @unchecked Sendable {
         // Never kept: waking has to ask again.
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\n"
             + "\(answer.stalls ? "" : "Content-Length: \(body.count)\r\n")Connection: close\r\n\r\n"
-        guard send(client, Data(head.utf8) + body), answer.stalls else { return }
-        while !isStopped { usleep(50_000) }
+        guard send(client, Data(head.utf8) + body), answer.stalls else {
+            return
+        }
+        while !isStopped {
+            usleep(50_000)
+        }
     }
 
     private func send(_ client: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress else { return true }
+            guard let base = raw.baseAddress else {
+                return true
+            }
             var sent = 0
             while sent < raw.count {
                 let count = Darwin.send(client, base.advanced(by: sent), raw.count - sent, 0)
-                guard count > 0 else { return false }
+                guard count > 0 else {
+                    return false
+                }
                 sent += count
             }
             return true

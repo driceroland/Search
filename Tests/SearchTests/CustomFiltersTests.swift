@@ -36,7 +36,9 @@ final class CustomFiltersTests: XCTestCase {
         var fail = false
         let filters = CustomFilters(settings: settings, cache: cache, store: store, shield: shield) { url in
             downloads.append(url)
-            if fail { throw URLError(.badServerResponse) }
+            if fail {
+                throw URLError(.badServerResponse)
+            }
             return Data("subscription-pixel.js".utf8)
         }
         defer { filters.setEnabled(false) }
@@ -203,7 +205,9 @@ final class CustomFiltersTests: XCTestCase {
 
     private func wait(_ condition: () -> Bool) async throws {
         for _ in 0..<1_000 {
-            if condition() { return }
+            if condition() {
+                return
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting for custom filters")

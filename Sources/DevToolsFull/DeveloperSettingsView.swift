@@ -10,15 +10,22 @@ enum DeveloperSettingsSection: String, CaseIterable, Identifiable {
     case throttling = "Throttling"
     case shortcuts = "Shortcuts"
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var icon: String {
         switch self {
-        case .preferences: return "gearshape"
-        case .workspace: return "folder"
-        case .throttling: return "speedometer"
-        case .ignoreList: return "eye.slash"
-        case .shortcuts: return "keyboard"
+        case .preferences:
+            return "gearshape"
+        case .workspace:
+            return "folder"
+        case .throttling:
+            return "speedometer"
+        case .ignoreList:
+            return "eye.slash"
+        case .shortcuts:
+            return "keyboard"
         }
     }
 }
@@ -43,7 +50,9 @@ enum DeveloperToolsShortcuts {
         /// The action, for one the user can give other keys.
         let action: DeveloperShortcutAction?
 
-        static func fixed(_ title: String, _ keys: String) -> Item { Item(title: title, keys: keys, action: nil) }
+        static func fixed(_ title: String, _ keys: String) -> Item {
+            Item(title: title, keys: keys, action: nil)
+        }
 
         static func editable(_ action: DeveloperShortcutAction) -> Item {
             Item(title: action.title, keys: action.defaults.map(\.display).joined(separator: ", "), action: action)
@@ -167,7 +176,9 @@ enum DeveloperToolsShortcuts {
     ]
 
     /// Every action the list lets the user give other keys.
-    static var actions: [DeveloperShortcutAction] { list.flatMap { $0.items.compactMap(\.action) } }
+    static var actions: [DeveloperShortcutAction] {
+        list.flatMap { $0.items.compactMap(\.action) }
+    }
 }
 
 /// Chrome DevTools' Settings, shown over DevTools.
@@ -273,10 +284,14 @@ struct DeveloperSettingsView: View {
                 tools: tools,
                 shell: shell
             )
-        case .workspace: DeveloperWorkspaceSettings(session: session)
-        case .throttling: DeveloperThrottlingSettings(tools: session.networkTools)
-        case .ignoreList: DeveloperIgnoreListSettings(debugger: session.debugger)
-        case .shortcuts: DeveloperShortcutsSettings()
+        case .workspace:
+            DeveloperWorkspaceSettings(session: session)
+        case .throttling:
+            DeveloperThrottlingSettings(tools: session.networkTools)
+        case .ignoreList:
+            DeveloperIgnoreListSettings(debugger: session.debugger)
+        case .shortcuts:
+            DeveloperShortcutsSettings()
         }
     }
 }
@@ -308,7 +323,9 @@ private struct DeveloperShortcutsSettings: View {
             ForEach(DeveloperToolsShortcuts.list, id: \.group) { group in
                 DeveloperSettingsGroup(group.group) {
                     ForEach(Array(group.items.enumerated()), id: \.element.title) { index, item in
-                        if index > 0 { Rule() }
+                        if index > 0 {
+                            Rule()
+                        }
                         if let action = item.action {
                             editableLine(action)
                         } else {
@@ -387,7 +404,9 @@ private struct DeveloperShortcutKeyCap: View {
             .padding(.horizontal, 10)
             .frame(minWidth: 64, minHeight: 24)
             .background {
-                if editable { outline.fill(recording || hovering ? Palette.hover : Palette.ground) }
+                if editable {
+                    outline.fill(recording || hovering ? Palette.hover : Palette.ground)
+                }
             }
             .overlay(outline.strokeBorder(recording ? Palette.ink.opacity(0.4) : Palette.hairline, lineWidth: 1))
             .contentShape(Rectangle())
@@ -486,7 +505,11 @@ private struct DeveloperPreferencesSettings: View {
             .onChange(of: userAgentShadowDOM) { _, _ in session.elementsSettingsChanged() }
             .onChange(of: comments) { _, _ in session.elementsSettingsChanged() }
             .onChange(of: rulers) { _, on in
-                if !on { Task { await session.showRulers(false, target: session.domTargetID) } }
+                if !on {
+                    Task {
+                        await session.showRulers(false, target: session.domTargetID)
+                    }
+                }
             }
             group("Console") {
                 Toggle("Preserve log upon navigation", isOn: $session.preserveConsoleLog)
@@ -582,7 +605,9 @@ struct DeveloperSettingsDropdown<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(Value, String)]
 
-    private var selectedTitle: String { options.first { $0.0 == selection }?.1 ?? "" }
+    private var selectedTitle: String {
+        options.first { $0.0 == selection }?.1 ?? ""
+    }
 
     var body: some View {
         Menu {
@@ -612,7 +637,11 @@ struct DeveloperSettingsDropdown<Value: Hashable>: View {
     }
 
     func isOn(_ value: Value) -> Binding<Bool> {
-        Binding(get: { selection == value }, set: { if $0 { selection = value } })
+        Binding(get: { selection == value }, set: {
+            if $0 {
+                selection = value
+            }
+        })
     }
 }
 
@@ -624,7 +653,9 @@ private struct DeveloperWorkspaceSettings: View {
     @State private var pattern = ""
     @AppStorage(DeveloperWorkspace.automaticFoldersKey, store: DevDefaults.store) private var automaticFolders = true
 
-    private var page: String? { session.address?.absoluteString }
+    private var page: String? {
+        session.address?.absoluteString
+    }
 
     var body: some View {
         let valid = DeveloperWorkspace.isValidExcludePattern(pattern)
@@ -636,7 +667,9 @@ private struct DeveloperWorkspaceSettings: View {
                     }
                 }
                 ForEach(Array(workspace.folders.enumerated()), id: \.element.id) { index, folder in
-                    if index > 0 { Rule() }
+                    if index > 0 {
+                        Rule()
+                    }
                     Line(folder.name, folder.path) {
                         HStack(spacing: 8) {
                             Text(folder.origin).font(.system(size: 11.5)).foregroundStyle(Palette.muted).lineLimit(1)
@@ -708,7 +741,9 @@ private struct DeveloperThrottlingSettings: View {
                     }
                 }
                 ForEach(Array(tools.profiles.enumerated()), id: \.element.id) { index, profile in
-                    if index > 0 { Rule() }
+                    if index > 0 {
+                        Rule()
+                    }
                     Line(profile.name, detail(profile)) {
                         Button("Remove") { tools.profiles.removeAll { $0.id == profile.id } }
                     }
@@ -751,7 +786,9 @@ private struct DeveloperThrottlingSettings: View {
     }
 
     private func detail(_ profile: DeveloperNetworkTools.ThrottlingProfile) -> String {
-        func rate(_ value: Double) -> String { value > 0 ? "\(Int(value)) kbit/s" : "no limit" }
+        func rate(_ value: Double) -> String {
+            value > 0 ? "\(Int(value)) kbit/s" : "no limit"
+        }
         return "↓ \(rate(profile.download))  ↑ \(rate(profile.upload))  \(Int(profile.latency)) ms"
     }
 }
@@ -820,14 +857,22 @@ private struct DeveloperIgnoreListSettings: View {
 
     private func add() {
         let url = draft.trimmingCharacters(in: .whitespaces)
-        guard !url.isEmpty else { return }
+        guard !url.isEmpty else {
+            return
+        }
         debugger.setIgnored(url, true)
         draft = ""
     }
 
     private func addPattern() {
-        guard !patternDraft.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        if debugger.addIgnorePattern(patternDraft) { patternDraft = "" } else { patternInvalid = true }
+        guard !patternDraft.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return
+        }
+        if debugger.addIgnorePattern(patternDraft) {
+            patternDraft = ""
+        } else {
+            patternInvalid = true
+        }
     }
 }
 
@@ -864,6 +909,8 @@ private struct DeveloperIgnorePatternRow: View {
     }
 
     private func commit() {
-        if !debugger.replaceIgnorePattern(item.pattern, with: text) { invalid = true }
+        if !debugger.replaceIgnorePattern(item.pattern, with: text) {
+            invalid = true
+        }
     }
 }

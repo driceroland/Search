@@ -9,38 +9,58 @@ import Foundation
 
 extension Dictionary where Key == String {
     /// `self[key] as? String`.
-    func string(_ key: String) -> String? { self[key] as? String }
+    func string(_ key: String) -> String? {
+        self[key] as? String
+    }
 
     /// `self[key] as? Int`: a whole number only (1.5 is nil, as the cast is).
-    func int(_ key: String) -> Int? { self[key] as? Int }
+    func int(_ key: String) -> Int? {
+        self[key] as? Int
+    }
 
     /// Any number, whole or not, as a Double: `(self[key] as? NSNumber)?.doubleValue`.
-    func double(_ key: String) -> Double? { (self[key] as? NSNumber)?.doubleValue }
+    func double(_ key: String) -> Double? {
+        (self[key] as? NSNumber)?.doubleValue
+    }
 
     /// `self[key] as? Bool`.
-    func bool(_ key: String) -> Bool? { self[key] as? Bool }
+    func bool(_ key: String) -> Bool? {
+        self[key] as? Bool
+    }
 
     /// `self[key] as? Bool == true`: the protocol's flags, absent meaning off.
-    func flag(_ key: String) -> Bool { self[key] as? Bool == true }
+    func flag(_ key: String) -> Bool {
+        self[key] as? Bool == true
+    }
 
     /// `self[key] as? [String: Any]`: a nested object.
-    func object(_ key: String) -> [String: Any]? { self[key] as? [String: Any] }
+    func object(_ key: String) -> [String: Any]? {
+        self[key] as? [String: Any]
+    }
 
     /// `self[key] as? [[String: Any]]`: a list of objects.
-    func objects(_ key: String) -> [[String: Any]]? { self[key] as? [[String: Any]] }
+    func objects(_ key: String) -> [[String: Any]]? {
+        self[key] as? [[String: Any]]
+    }
 
     /// `self[key] as? [String]`.
-    func strings(_ key: String) -> [String]? { self[key] as? [String] }
+    func strings(_ key: String) -> [String]? {
+        self[key] as? [String]
+    }
 }
 
 /// Loose protocol values outside a dictionary.
 enum DeveloperProtocolValue {
     /// Any number as a Double: `(value as? NSNumber)?.doubleValue`.
-    static func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+    static func number(_ value: Any?) -> Double? {
+        (value as? NSNumber)?.doubleValue
+    }
 
     /// A number that is finite and not negative: a time or a size.
     static func measure(_ value: Any?) -> Double? {
-        guard let value = (value as? NSNumber)?.doubleValue, value.isFinite, value >= 0 else { return nil }
+        guard let value = (value as? NSNumber)?.doubleValue, value.isFinite, value >= 0 else {
+            return nil
+        }
         return value
     }
 
@@ -48,11 +68,15 @@ enum DeveloperProtocolValue {
     /// in any case, as CSS and the animation protocol write it).
     static func numeric(_ value: Any?) -> Double? {
         switch value {
-        case let number as NSNumber: return number.doubleValue
+        case let number as NSNumber:
+            return number.doubleValue
         case let string as String:
-            if string.lowercased() == "infinity" { return .infinity }
+            if string.lowercased() == "infinity" {
+                return .infinity
+            }
             return Double(string)
-        default: return nil
+        default:
+            return nil
         }
     }
 }
@@ -63,7 +87,9 @@ enum DeveloperMeasure {
     /// A JSON number as a Double, or nil when it is missing, not a number,
     /// or not finite.
     static func finite(_ value: Any?) -> Double? {
-        guard let value = (value as? NSNumber)?.doubleValue, value.isFinite else { return nil }
+        guard let value = (value as? NSNumber)?.doubleValue, value.isFinite else {
+            return nil
+        }
         return value
     }
 
@@ -108,7 +134,9 @@ enum DeveloperFormat {
     /// Chrome's bytesToString: decimal units, a tenth under 100 of a unit.
     static func bytes(_ value: Double) -> String {
         let value = max(0, value)
-        if value < 1000 { return integer(value) + " B" }
+        if value < 1000 {
+            return integer(value) + " B"
+        }
         let units = ["kB", "MB", "GB", "TB"]
         var scaled = value / 1000
         var unit = 0
@@ -119,10 +147,14 @@ enum DeveloperFormat {
         return (scaled < 100 ? decimal(scaled, digits: 1) : integer(scaled)) + " " + units[unit]
     }
 
-    static func bytes(_ value: Int) -> String { bytes(Double(value)) }
+    static func bytes(_ value: Int) -> String {
+        bytes(Double(value))
+    }
 
     /// Memory's sizes: always megabytes, a tenth.
-    static func megabytes(_ bytes: Int) -> String { String(format: "%.1f MB", Double(bytes) / 1_000_000) }
+    static func megabytes(_ bytes: Int) -> String {
+        String(format: "%.1f MB", Double(bytes) / 1_000_000)
+    }
 
     /// Milliseconds, then seconds from 1,000 ms, as DevTools' summaries.
     static func seconds(_ milliseconds: Double) -> String {
@@ -142,15 +174,27 @@ enum DeveloperFormat {
 
     /// A long span: ms, s, min, hrs, days (a cookie's lifetime).
     static func span(_ milliseconds: Double) -> String {
-        guard milliseconds.isFinite else { return "-" }
-        if milliseconds == 0 { return "0" }
-        if milliseconds < 1_000 { return String(format: "%.0f ms", milliseconds) }
+        guard milliseconds.isFinite else {
+            return "-"
+        }
+        if milliseconds == 0 {
+            return "0"
+        }
+        if milliseconds < 1_000 {
+            return String(format: "%.0f ms", milliseconds)
+        }
         let seconds = milliseconds / 1_000
-        if seconds < 60 { return String(format: "%.2f s", seconds) }
+        if seconds < 60 {
+            return String(format: "%.2f s", seconds)
+        }
         let minutes = seconds / 60
-        if minutes < 60 { return String(format: "%.1f min", minutes) }
+        if minutes < 60 {
+            return String(format: "%.1f min", minutes)
+        }
         let hours = minutes / 60
-        if hours < 24 { return String(format: "%.1f hrs", hours) }
+        if hours < 24 {
+            return String(format: "%.1f hrs", hours)
+        }
         return String(format: "%.1f days", hours / 24)
     }
 }

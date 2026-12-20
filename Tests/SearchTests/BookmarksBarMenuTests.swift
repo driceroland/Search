@@ -28,7 +28,8 @@ final class BookmarksBarMenuTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.usesTabGroups
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             prefs.usesTabGroups = saved
         }
 
@@ -53,7 +54,8 @@ final class BookmarksBarMenuTests: XCTestCase {
         let browser = Browser(record: WindowRecord())
         let prefs = browser.prefs
         let saved = prefs.splitView
-        defer { browser.closeAll()
+        defer {
+            browser.closeAll()
             prefs.splitView = saved
         }
         browser.active?.restore(url: URL(string: "about:blank#left")!, title: "Left")

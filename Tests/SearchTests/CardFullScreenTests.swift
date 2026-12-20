@@ -17,7 +17,8 @@ final class CardFullScreenTests: XCTestCase {
         defer { browser.closeAll() }
         let prefs = browser.prefs
         let saved = (prefs.sidebar, prefs.cards, prefs.cardsInFullScreen)
-        defer { prefs.sidebar = saved.0
+        defer {
+            prefs.sidebar = saved.0
             prefs.cards = saved.1
             prefs.cardsInFullScreen = saved.2
         }

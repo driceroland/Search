@@ -56,7 +56,9 @@ final class ExtensionSitePatternsTests: XCTestCase {
         for scheme in ["http", "https"] {
             for host in hosts {
                 for port in ["", ":8080"] {
-                    for path in paths { out.append(URL(string: "\(scheme)://\(host)\(port)\(path)")!) }
+                    for path in paths {
+                        out.append(URL(string: "\(scheme)://\(host)\(port)\(path)")!)
+                    }
                 }
             }
         }
@@ -221,7 +223,9 @@ final class ExtensionSitePatternsTests: XCTestCase {
 
     func testCoversComparesHostsWithTheirWildcard() throws {
         func pattern(_ text: String) throws -> WKWebExtension
-            .MatchPattern { try WKWebExtension.MatchPattern(string: text) }
+            .MatchPattern {
+            try WKWebExtension.MatchPattern(string: text)
+        }
         XCTAssertTrue(Extensions.covers(
             try pattern("https://*.example.com/*"),
             try pattern("https://news.example.com/a/*")
@@ -276,9 +280,10 @@ final class ExtensionSitePatternsTests: XCTestCase {
         for scheme in ["*", "http", "https"] {
             for host in hosts {
                 for path in paths {
-                    if
-                        let pattern = try? WKWebExtension
-                            .MatchPattern(string: "\(scheme)://\(host)\(path)") { patterns.append(pattern) }
+                    if let pattern = try? WKWebExtension
+                        .MatchPattern(string: "\(scheme)://\(host)\(path)") {
+                        patterns.append(pattern)
+                    }
                 }
             }
         }
@@ -331,16 +336,19 @@ final class ExtensionSitePatternsTests: XCTestCase {
         for scheme in ["*", "http", "https"] {
             for host in ["*", "a.com", "*.a.com"] {
                 for path in ["/*", "/a/*"] {
-                    if
-                        let pattern = try? WKWebExtension
-                            .MatchPattern(string: "\(scheme)://\(host)\(path)") { patterns.append(pattern) }
+                    if let pattern = try? WKWebExtension
+                        .MatchPattern(string: "\(scheme)://\(host)\(path)") {
+                        patterns.append(pattern)
+                    }
                 }
             }
         }
         var urls: [URL] = []
         for scheme in ["http", "https", "ws", "wss", "ftp"] {
             for host in ["a.com", "b.a.com", "evil.test"] {
-                for path in ["/", "/a/b"] { urls.append(URL(string: "\(scheme)://\(host)\(path)")!) }
+                for path in ["/", "/a/b"] {
+                    urls.append(URL(string: "\(scheme)://\(host)\(path)")!)
+                }
             }
         }
         urls += ["file:///a/b", "file://a.com/a/b"].map { URL(string: $0)! }
@@ -462,14 +470,18 @@ final class ExtensionSitePatternsTests: XCTestCase {
         ) async throws -> (answer: Bool?, asked: Bool, reached: Bool, elsewhere: Bool) {
             let context = WKWebExtensionContext(for: ext)
             context.uniqueIdentifier = "siterequest\(UUID().uuidString.prefix(8).lowercased())"
-            for grant in grants { context.setPermissionStatus(
-                .grantedExplicitly,
-                for: try WKWebExtension.MatchPattern(string: grant)
-            ) }
-            for deny in denied { context.setPermissionStatus(
-                .deniedExplicitly,
-                for: try WKWebExtension.MatchPattern(string: deny)
-            ) }
+            for grant in grants {
+                context.setPermissionStatus(
+                    .grantedExplicitly,
+                    for: try WKWebExtension.MatchPattern(string: grant)
+                )
+            }
+            for deny in denied {
+                context.setPermissionStatus(
+                    .deniedExplicitly,
+                    for: try WKWebExtension.MatchPattern(string: deny)
+                )
+            }
             let reached = context.hasAccess(to: URL(string: origin.replacingOccurrences(of: "*", with: "x"))!)
             Extensions.clicked[context.uniqueIdentifier] = Date()
             defer { Extensions.clicked[context.uniqueIdentifier] = nil }
@@ -582,7 +594,9 @@ final class ExtensionSitePatternsTests: XCTestCase {
             "stats",
             "games",
         ]
-        func variants(_ base: String) -> [String] { ["\(base)/*", "\(base)?*", "\(base)/", "\(base)/?*"] }
+        func variants(_ base: String) -> [String] {
+            ["\(base)/*", "\(base)?*", "\(base)/", "\(base)/?*"]
+        }
         return store.map { variants("*://store.steampowered.com/\($0)") }
             + community.map { variants("*://steamcommunity.com/\($0)") }
             + [["*://store.steampowered.com/*", "*://steamcommunity.com/*"]]
@@ -674,9 +688,10 @@ final class ExtensionSitePatternsTests: XCTestCase {
     private func load(_ web: WKWebView, _ url: URL) async throws {
         web.loadHTMLString("<html><body>fixture</body></html>", baseURL: url)
         for _ in 0..<100 {
-            if
-                !web.isLoading,
-                (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+            if !web.isLoading,
+               (try? await web.evaluateJavaScript("document.readyState")) as? String == "complete" {
+                break
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
         try await Task.sleep(for: .milliseconds(300))

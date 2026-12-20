@@ -35,7 +35,9 @@ struct PasswordsPanel: View {
                     ScrollView {
                         Card {
                             ForEach(Array(browser.shownSites.enumerated()), id: \.element.host) { index, site in
-                                if index > 0 { Rule() }
+                                if index > 0 {
+                                    Rule()
+                                }
                                 Site(
                                     host: site.host,
                                     logins: site.logins,
@@ -221,7 +223,9 @@ struct PasswordsPanel: View {
             Vault.prove("show the password for \(login.host)") { ok in
                 // Read after the Mac has said who this is, not before: the
                 // secret is asked for here and let go with the row.
-                guard ok, let password = Vault.secret(of: login) else { return }
+                guard ok, let password = Vault.secret(of: login) else {
+                    return
+                }
                 secret = password
                 shown = true
                 // Long enough to read or type across, and not a minute more.
@@ -285,7 +289,9 @@ struct PasswordsPanel: View {
 
         private func keep() {
             let host = Vault.host(of: site)
-            guard !host.isEmpty, !password.isEmpty else { return }
+            guard !host.isEmpty, !password.isEmpty else {
+                return
+            }
             browser.keep(host: host, user: user.trimmingCharacters(in: .whitespaces), password: password)
             done()
         }

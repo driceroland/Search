@@ -105,8 +105,7 @@ struct Omnibox: View {
 
     /// The field and the bottom edge the grid and tiles hang from.
     static func fieldLayout(in page: CGSize, tuning: HomeTuning?, high: Bool = false)
-        -> (width: CGFloat, top: CGFloat?, bottom: CGFloat, scale: CGFloat)
-    {
+        -> (width: CGFloat, top: CGFloat?, bottom: CGFloat, scale: CGFloat) {
         let scale = tuning?.fieldSize.scale ?? 1
         let height = fieldHeight * scale
         let top = high || tuning?.fieldPosition == .upper ? page.height * 0.24 : nil
@@ -123,7 +122,9 @@ struct Omnibox: View {
     /// Centred on a window that wide, the field and its list stand clear of
     /// a column that wide at the window's side, with a margin (#2254).
     static func clearsColumn(window: CGFloat, column: CGFloat) -> Bool {
-        guard column > 0 else { return true }
+        guard column > 0 else {
+            return true
+        }
         return (window - width(in: window)) / 2 >= column + 14
     }
 
@@ -421,7 +422,9 @@ struct Omnibox: View {
             switch offer.kind {
             case .visited, .bookmark, .known:
                 let bare = address.hasSuffix("/") ? String(address.dropLast()) : address
-                guard !title.isEmpty, title.lowercased() != bare.lowercased() else { return (address, nil) }
+                guard !title.isEmpty, title.lowercased() != bare.lowercased() else {
+                    return (address, nil)
+                }
                 return (title, address)
             default:
                 return (address, title.isEmpty ? nil : offer.title)
@@ -445,10 +448,8 @@ private struct SiteIcon: View {
         // By where its search goes first, as the rows below it are, so the
         // chip and its rows wear one mark: Wikipedia's icon is kept under
         // en.wikipedia.org, not the wikipedia.org the site is named by.
-        if
-            let icon = Favicons.shared.cached(for: site.url(for: "x"))
-            ?? Favicons.shared.cached(host) ?? Favicons.shared.cached("www." + host)
-        {
+        if let icon = Favicons.shared.cached(for: site.url(for: "x"))
+            ?? Favicons.shared.cached(host) ?? Favicons.shared.cached("www." + host) {
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)
@@ -509,7 +510,9 @@ private struct SiteOfferRow: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background {
-            if hovering { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.hover) }
+            if hovering {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.hover)
+            }
         }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
@@ -525,10 +528,14 @@ private struct UnlessThemed<Content: View>: View {
     @ObservedObject private var prefs = Shared.prefs
 
     var body: some View {
-        if over || !themed { content() }
+        if over || !themed {
+            content()
+        }
     }
 
-    private var themed: Bool { HomeBackground.behind(prefs) }
+    private var themed: Bool {
+        HomeBackground.behind(prefs)
+    }
 }
 
 /// Under a new tab's site chips and tiles when a theme is behind them
@@ -561,7 +568,9 @@ private struct Breath: NSViewRepresentable {
     /// measured on pictures of both (24 Sep 2026), so 7%.
     static let strength: Swift.Float = 0.07
 
-    func makeNSView(context: Context) -> NSView { Lung() }
+    func makeNSView(context: Context) -> NSView {
+        Lung()
+    }
     func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Lung: NSView {
@@ -584,9 +593,13 @@ private struct Breath: NSViewRepresentable {
         }
 
         @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
+        required init?(coder: NSCoder) {
+            fatalError()
+        }
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
 
         /// The ink is the look's: light on a dark window, dark on a light one.
         override func viewDidChangeEffectiveAppearance() {
@@ -596,7 +609,9 @@ private struct Breath: NSViewRepresentable {
 
         override func layout() {
             super.layout()
-            guard bounds.size != breathed, bounds.width > 0 else { return }
+            guard bounds.size != breathed, bounds.width > 0 else {
+                return
+            }
             breathed = bounds.size
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -615,7 +630,9 @@ private struct Breath: NSViewRepresentable {
         /// it on stills a breath already going.
         @objc private func breathe() {
             glow.removeAnimation(forKey: "breath")
-            guard !Motion.reduced else { return }
+            guard !Motion.reduced else {
+                return
+            }
             let size = CABasicAnimation(keyPath: "transform.scale")
             size.fromValue = 0.97
             size.toValue = 1.03
@@ -659,9 +676,13 @@ struct AddressField: NSViewRepresentable {
     /// covers it: the window's field is (see Browser.fieldOverPeek). The
     /// pane's may still be made in the update that moves the field, so it is
     /// kept from taking the keys by where it stands, not by when it was made.
-    private var takesKeys: Bool { !(tab != nil && browser.fieldOverPeek) }
+    private var takesKeys: Bool {
+        !(tab != nil && browser.fieldOverPeek)
+    }
 
-    func makeCoordinator() -> Coordinator { Coordinator(browser: browser) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(browser: browser)
+    }
 
     /// The field each window made last: the one on show. SwiftUI can make a
     /// new one while the one before is still fading out, in the window and
@@ -682,14 +703,20 @@ struct AddressField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        if takesKeys, Self.putsOnShow(tab, for: browser) { Self.shown.setObject(field, forKey: browser) }
+        if takesKeys, Self.putsOnShow(tab, for: browser) {
+            Self.shown.setObject(field, forKey: browser)
+        }
         field.delegate = context.coordinator
         field.wanted = { [weak coordinator = context.coordinator, weak field] in
-            guard let coordinator, let field else { return false }
+            guard let coordinator, let field else {
+                return false
+            }
             return coordinator.wantsKeys(field)
         }
         field.isNewTabField = { [weak coordinator = context.coordinator] in
-            guard let browser = coordinator?.browser, browser.fieldShowing, !browser.editingInline else { return false }
+            guard let browser = coordinator?.browser, browser.fieldShowing, !browser.editingInline else {
+                return false
+            }
             return browser.fieldMode == .blank || browser.fieldMode == .newTab
         }
         field.canPasteAndGo = { [weak field] in field?.wanted?() == true }
@@ -730,13 +757,21 @@ struct AddressField: NSViewRepresentable {
     /// will open, since the field looks the same whichever key raised it.
     /// In the address bar there is no doubt where: it is the tab's own.
     private static func placeholderWords(for browser: Browser) -> String {
-        if let site = browser.siteChip { return "Search \(site.name)" }
-        if browser.editingInline { return blankPrompt }
+        if let site = browser.siteChip {
+            return "Search \(site.name)"
+        }
+        if browser.editingInline {
+            return blankPrompt
+        }
         switch browser.fieldMode {
-        case .blank: return blankPrompt
-        case .newTab: return "New tab: enter a web address"
-        case .thisTab: return "This tab: enter a web address"
-        case .switcher: return "Switch to an open tab"
+        case .blank:
+            return blankPrompt
+        case .newTab:
+            return "New tab: enter a web address"
+        case .thisTab:
+            return "This tab: enter a web address"
+        case .switcher:
+            return "Switch to an open tab"
         }
     }
 
@@ -744,10 +779,14 @@ struct AddressField: NSViewRepresentable {
     /// after the placeholder has gone.
     private static func accessibilityName(for browser: Browser) -> String {
         switch browser.fieldMode {
-        case .blank: return "Address"
-        case .newTab: return "Address, new tab"
-        case .thisTab: return "Address, this tab"
-        case .switcher: return "Switch to an open tab"
+        case .blank:
+            return "Address"
+        case .newTab:
+            return "Address, new tab"
+        case .thisTab:
+            return "Address, this tab"
+        case .switcher:
+            return "Switch to an open tab"
         }
     }
 
@@ -765,11 +804,9 @@ struct AddressField: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.browser = browser
         coordinator.tab = tab
-        if
-            takesKeys,
-            Self.shown.object(forKey: browser)?.wanted?() != true,
-            tab == nil || tab == browser.activeID
-        {
+        if takesKeys,
+           Self.shown.object(forKey: browser)?.wanted?() != true,
+           tab == nil || tab == browser.activeID {
             Self.shown.setObject(field, forKey: browser)
         }
 
@@ -790,7 +827,9 @@ struct AddressField: NSViewRepresentable {
 
         let words = Self.placeholderWords(for: browser)
         let resized = field.font?.pointSize != size
-        if resized { field.font = .systemFont(ofSize: size) }
+        if resized {
+            field.font = .systemFont(ofSize: size)
+        }
         if resized || coordinator.placeheld != words {
             coordinator.placeheld = words
             field.placeholderAttributedString = Self.placeholder(words, size: size)
@@ -812,19 +851,26 @@ struct AddressField: NSViewRepresentable {
     @MainActor static func keepsKeys(for browser: Browser, in pageWindow: NSWindow) -> Bool {
         // Only the page beside the field: one gone to WebKit's own full
         // screen window takes the keys there.
-        guard
-            browser.fieldShowing,
-            let field = shown.object(forKey: browser),
-            let window = field.window,
-            window === pageWindow,
-            let leftAt = field.leftAt,
-            field.currentEditor() == nil else { return false }
+        guard browser.fieldShowing,
+              let field = shown.object(forKey: browser),
+              let window = field.window,
+              window === pageWindow,
+              let leftAt = field.leftAt,
+              field.currentEditor() == nil else {
+            return false
+        }
         DispatchQueue.main.async { [weak field] in
-            guard let field, browser.fieldShowing, field.window === window, field.currentEditor() == nil else { return }
+            guard let field, browser.fieldShowing, field.window === window, field.currentEditor() == nil else {
+                return
+            }
             let attributes = (window.fieldEditor(false, for: field) as? NSTextView)?.selectedTextAttributes
             window.makeFirstResponder(field)
-            guard let editor = field.currentEditor() as? NSTextView else { return }
-            if let attributes { editor.selectedTextAttributes = attributes }
+            guard let editor = field.currentEditor() as? NSTextView else {
+                return
+            }
+            if let attributes {
+                editor.selectedTextAttributes = attributes
+            }
             let length = (editor.string as NSString).length
             let start = min(leftAt.location, length)
             editor.selectedRange = NSRange(location: start, length: min(leftAt.length, length - start))
@@ -862,7 +908,9 @@ struct AddressField: NSViewRepresentable {
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            if let cursorExitArea { removeTrackingArea(cursorExitArea) }
+            if let cursorExitArea {
+                removeTrackingArea(cursorExitArea)
+            }
             let area = NSTrackingArea(
                 rect: bounds,
                 options: [.mouseEnteredAndExited, .activeInActiveApp],
@@ -877,10 +925,11 @@ struct AddressField: NSViewRepresentable {
             super.mouseExited(with: event)
             // The page's cursor ground already surrounds the field, so
             // leaving the text editor need not enter another cursor rect.
-            guard
-                isNewTabField?() == true,
-                NSCursor.current == .iBeam,
-                !bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+            guard isNewTabField?() == true,
+                  NSCursor.current == .iBeam,
+                  !bounds.contains(convert(event.locationInWindow, from: nil)) else {
+                return
+            }
             NSCursor.arrow.set()
         }
 
@@ -915,7 +964,9 @@ struct AddressField: NSViewRepresentable {
             movingWithKeys = newWindow != nil && newWindow === window && currentEditor() != nil
             // A test run can have the move drop the keys, as macOS 27 does,
             // on a Mac whose macOS keeps them (Tests/field_keeps_keys.py).
-            if movingWithKeys, Self.dropsKeysOnMove { window?.makeFirstResponder(nil) }
+            if movingWithKeys, Self.dropsKeysOnMove {
+                window?.makeFirstResponder(nil)
+            }
             super.viewWillMove(toWindow: newWindow)
         }
 
@@ -929,12 +980,13 @@ struct AddressField: NSViewRepresentable {
         func takeKeysBack() {
             let unasked = lostWithoutAsking
             lostWithoutAsking = false
-            guard
-                let window,
-                currentEditor() == nil,
-                !isHiddenOrHasHiddenAncestor,
-                let leftAt,
-                wanted?() == true else { return }
+            guard let window,
+                  currentEditor() == nil,
+                  !isHiddenOrHasHiddenAncestor,
+                  let leftAt,
+                  wanted?() == true else {
+                return
+            }
             let responder = window.firstResponder
             let stolenUnasked = unasked
                 && responder !== self
@@ -945,10 +997,16 @@ struct AddressField: NSViewRepresentable {
                 // a plain new tab is refused in PageView.becomeFirstResponder.
                 && !(responder is PageView)
                 && window.attachedSheet == nil
-            guard responder === window || stolenUnasked else { return }
+            guard responder === window || stolenUnasked else {
+                return
+            }
             window.makeFirstResponder(self)
-            guard let editor = currentEditor() as? NSTextView else { return }
-            if let leftLook { editor.selectedTextAttributes = leftLook }
+            guard let editor = currentEditor() as? NSTextView else {
+                return
+            }
+            if let leftLook {
+                editor.selectedTextAttributes = leftLook
+            }
             let length = (editor.string as NSString).length
             let start = min(leftAt.location, length)
             editor.selectedRange = NSRange(location: start, length: min(leftAt.length, length - start))
@@ -960,7 +1018,9 @@ struct AddressField: NSViewRepresentable {
                 movingWithKeys = false
                 takeKeysBack()
             }
-            guard window != nil, let arrived else { return }
+            guard window != nil, let arrived else {
+                return
+            }
             self.arrived = nil
             arrived()
         }
@@ -987,7 +1047,9 @@ struct AddressField: NSViewRepresentable {
         }
 
         /// See AddressField.takesKeys.
-        @MainActor private var takesKeys: Bool { !(tab != nil && browser.fieldOverPeek) }
+        @MainActor private var takesKeys: Bool {
+            !(tab != nil && browser.fieldOverPeek)
+        }
 
         /// Whether `field` should have the keys: the one on show, over the
         /// page in front, with no tab being renamed.
@@ -1002,13 +1064,19 @@ struct AddressField: NSViewRepresentable {
             // request reaches the field over the page just left too, in the
             // moment before it goes: answered there, the keys went with it
             // and were left to the window, which beeps at every key.
-            guard takesKeys, tab == nil || tab == browser.activeID else { return }
+            guard takesKeys, tab == nil || tab == browser.activeID else {
+                return
+            }
             // One on its way out has no keys to take.
-            guard AddressField.shown.object(forKey: browser) === field else { return }
+            guard AddressField.shown.object(forKey: browser) === field else {
+                return
+            }
             guard let window = field.window else {
                 field.arrived = { [weak self, weak field] in
                     DispatchQueue.main.async {
-                        guard let self, let field, self.browser.fieldShowing else { return }
+                        guard let self, let field, self.browser.fieldShowing else {
+                            return
+                        }
                         self.focus(field)
                     }
                 }
@@ -1016,7 +1084,9 @@ struct AddressField: NSViewRepresentable {
             }
             field.arrived = nil
             window.makeFirstResponder(field)
-            guard let editor = field.currentEditor() as? NSTextView else { return }
+            guard let editor = field.currentEditor() as? NSTextView else {
+                return
+            }
             defer { browser.fieldFocused(in: window) }
             // The system paints selected text as a block of accent colour,
             // which over this pale field is the loudest thing in the
@@ -1039,13 +1109,16 @@ struct AddressField: NSViewRepresentable {
         /// a new one: the field begins editing again, with the caret and
         /// whatever was selected put back where they were.
         @MainActor func showPlaceholder(in field: Field) {
-            guard
-                let window = field.window,
-                let editor = field.currentEditor() as? NSTextView,
-                window.firstResponder === editor else { return }
+            guard let window = field.window,
+                  let editor = field.currentEditor() as? NSTextView,
+                  window.firstResponder === editor else {
+                return
+            }
             let selected = editor.selectedRange()
             window.makeFirstResponder(field)
-            guard let again = field.currentEditor() as? NSTextView else { return }
+            guard let again = field.currentEditor() as? NSTextView else {
+                return
+            }
             again.selectedTextAttributes = editor.selectedTextAttributes
             let length = (again.string as NSString).length
             let start = min(selected.location, length)
@@ -1053,12 +1126,16 @@ struct AddressField: NSViewRepresentable {
         }
 
         func controlTextDidChange(_ note: Notification) {
-            guard let field = note.object as? NSTextField else { return }
+            guard let field = note.object as? NSTextField else {
+                return
+            }
             let text = field.stringValue
 
             browser.typed = text
             guard !deleting, let ending = browser.ending else {
-                if deleting { browser.stopCompleting() }
+                if deleting {
+                    browser.stopCompleting()
+                }
                 deleting = false
                 synced = browser.completed
                 return
@@ -1073,13 +1150,17 @@ struct AddressField: NSViewRepresentable {
         /// The part after the caret, shown as selected, so the next keystroke
         /// replaces it and Return takes it.
         func select(from start: Int, in field: NSTextField) {
-            guard let editor = field.currentEditor() as? NSTextView else { return }
+            guard let editor = field.currentEditor() as? NSTextView else {
+                return
+            }
             editor.selectedTextAttributes = [
                 .backgroundColor: NSColor(Palette.ink.opacity(0.12)),
                 .foregroundColor: Palette.NS.ink,
             ]
             let length = field.stringValue.count
-            guard start <= length else { return }
+            guard start <= length else {
+                return
+            }
             editor.selectedRange = NSRange(location: start, length: length - start)
             // The start in view, not the end: selecting a long completion
             // scrolled the field to its last characters, hiding what was
@@ -1099,11 +1180,9 @@ struct AddressField: NSViewRepresentable {
                 browser.submit()
                 return true
             case #selector(NSResponder.moveDown(_:)):
-                if
-                    HomeTiles.showing(browser),
-                    HomeTiles.count(browser) > 0,
-                    browser.offers.isEmpty || browser.picked == browser.offers.count - 1
-                {
+                if HomeTiles.showing(browser),
+                   HomeTiles.count(browser) > 0,
+                   browser.offers.isEmpty || browser.picked == browser.offers.count - 1 {
                     browser.picked = nil
                     (control as? Field)?.handedOff = true
                     NotificationCenter.default.post(name: HomeTiles.focusFirst, object: browser)
@@ -1112,11 +1191,9 @@ struct AddressField: NSViewRepresentable {
                 }
                 return true
             case #selector(NSResponder.moveUp(_:)):
-                if
-                    HomeTiles.showing(browser),
-                    HomeTiles.count(browser) > 0,
-                    defaultOrNoPick
-                {
+                if HomeTiles.showing(browser),
+                   HomeTiles.count(browser) > 0,
+                   defaultOrNoPick {
                     browser.picked = nil
                     (control as? Field)?.handedOff = true
                     NotificationCenter.default.post(name: HomeTiles.focusLast, object: browser)
@@ -1159,11 +1236,12 @@ struct AddressField: NSViewRepresentable {
                 // letter was taken with ⌫ (idea 1334).
                 deleting = true
                 let selected = textView.selectedRange()
-                guard
-                    browser.ending != nil,
-                    selected.length > 0,
-                    NSMaxRange(selected) == (textView.string as NSString).length
-                else { return false }
+                guard browser.ending != nil,
+                      selected.length > 0,
+                      NSMaxRange(selected) == (textView.string as NSString).length
+                else {
+                    return false
+                }
                 textView.delete(nil)
                 deleting = true
                 if command == #selector(NSResponder.deleteWordBackward(_:)) {
@@ -1209,10 +1287,11 @@ class RoomyField: NSTextField {
     /// could only be reached with ← and →, a letter at a time. A field not
     /// being edited, or whose text fits, passes them on as before.
     override func scrollWheel(with event: NSEvent) {
-        guard
-            let editor = currentEditor() as? NSTextView,
-            let clip = editor.superview as? NSClipView,
-            editor.frame.width > clip.bounds.width else { return super.scrollWheel(with: event) }
+        guard let editor = currentEditor() as? NSTextView,
+              let clip = editor.superview as? NSClipView,
+              editor.frame.width > clip.bounds.width else {
+            return super.scrollWheel(with: event)
+        }
         let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
         let delta = abs(dx) >= abs(dy) ? dx : dy
         // A notch of the wheel says lines, not points.
@@ -1252,9 +1331,8 @@ private final class AddressEditor: NSTextView {
     weak var field: WebsiteAddressField?
 
     override func copy(_ sender: Any?) {
-        guard
-            let field,
-            let text = field.copyExpandedAddress?(string, selectedRange())
+        guard let field,
+              let text = field.copyExpandedAddress?(string, selectedRange())
         else {
             return super.copy(sender)
         }
@@ -1265,14 +1343,15 @@ private final class AddressEditor: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let native = super.menu(for: event)
-        guard
-            let native,
-            let field,
-            field.currentEditor() === self,
-            field.pasteAndGo != nil,
-            field.canPasteAndGo(),
-            Self.website(on: field.pasteAndGoPasteboard()) != nil
-        else { return native }
+        guard let native,
+              let field,
+              field.currentEditor() === self,
+              field.pasteAndGo != nil,
+              field.canPasteAndGo(),
+              Self.website(on: field.pasteAndGoPasteboard()) != nil
+        else {
+            return native
+        }
 
         let menu = native.copy() as! NSMenu
         let item = NSMenuItem(title: "Paste and Go", action: #selector(go(_:)), keyEquivalent: "")
@@ -1286,29 +1365,32 @@ private final class AddressEditor: NSTextView {
     }
 
     @objc private func go(_ sender: NSMenuItem) {
-        guard
-            let field,
-            field.currentEditor() === self,
-            field.canPasteAndGo(),
-            let navigate = field.pasteAndGo,
-            let url = Self.website(on: field.pasteAndGoPasteboard()) else { return }
+        guard let field,
+              field.currentEditor() === self,
+              field.canPasteAndGo(),
+              let navigate = field.pasteAndGo,
+              let url = Self.website(on: field.pasteAndGoPasteboard()) else {
+            return
+        }
         navigate(url)
     }
 
     private static func website(on pasteboard: NSPasteboard) -> URL? {
-        guard
-            let items = pasteboard.pasteboardItems,
-            items.count == 1,
-            let item = items.first,
-            let raw = item.string(forType: .URL) ?? item.string(forType: .string) else { return nil }
+        guard let items = pasteboard.pasteboardItems,
+              items.count == 1,
+              let item = items.first,
+              let raw = item.string(forType: .URL) ?? item.string(forType: .string) else {
+            return nil
+        }
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard
-            text.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
-            let url = Address.url(from: text),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "https" || scheme == "http",
-            let host = url.host,
-            !host.isEmpty else { return nil }
+        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+              let url = Address.url(from: text),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host,
+              !host.isEmpty else {
+            return nil
+        }
         return url
     }
 }

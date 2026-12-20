@@ -103,7 +103,9 @@ final class LightsTests: XCTestCase {
         var armed = false
         var inPass = false
         Lights.keep(window, centreX: { _ in Lights.centre.x }) { [weak window] in
-            guard armed, let zoom = window?.standardWindowButton(.zoomButton) else { return }
+            guard armed, let zoom = window?.standardWindowButton(.zoomButton) else {
+                return
+            }
             armed = false
             inPass = true
             zoom.setFrameOrigin(appKits[2])

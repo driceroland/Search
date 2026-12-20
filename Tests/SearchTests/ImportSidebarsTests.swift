@@ -8,7 +8,9 @@ import XCTest
 /// here in each browser's shape (see ImportSidebars.swift). Only synthetic
 /// files: no real browser's data, no keychain.
 final class ImportSidebarsTests: XCTestCase {
-    private func url(_ text: String) -> URL { URL(string: text)! }
+    private func url(_ text: String) -> URL {
+        URL(string: text)!
+    }
 
     // MARK: - Ardia
 
@@ -220,7 +222,9 @@ final class ImportSidebarsTests: XCTestCase {
         let scratchRoot = scratch.resolvingSymlinksInPath()
         let plainFile = scratchRoot.appendingPathComponent("plain.db")
         try Self.makeDiaDatabase(at: plainFile, wal: wal)
-        if wal { XCTAssertEqual(try Data(contentsOf: plainFile)[18], 2, "the fixture is in WAL mode, as Dia's is") }
+        if wal {
+            XCTAssertEqual(try Data(contentsOf: plainFile)[18], 2, "the fixture is in WAL mode, as Dia's is")
+        }
         let key = DiaTabs.key(root: Chromium.stretchedKey("search-test-secret"), profile: "Default")
         let encrypted = scratchRoot.appendingPathComponent("tabs.db")
         try Self.encrypt(Data(contentsOf: plainFile), key: key).write(to: encrypted)
@@ -254,7 +258,9 @@ final class ImportSidebarsTests: XCTestCase {
     /// as SQLCipher keeps them.
     static func makeDiaDatabase(at file: URL, wal: Bool = false) throws {
         var db: OpaquePointer?
-        guard sqlite3_open(file.path, &db) == SQLITE_OK else { throw CocoaError(.fileWriteUnknown) }
+        guard sqlite3_open(file.path, &db) == SQLITE_OK else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         defer { sqlite3_close(db) }
         var reserve: Int32 = 80
         _ = sqlite3_file_control(db, "main", SQLITE_FCNTL_RESERVE_BYTES, &reserve)
@@ -307,25 +313,31 @@ final class ImportSidebarsTests: XCTestCase {
             var cipher = Data(count: body.count)
             var moved = 0
             let status = cipher
-                .withUnsafeMutableBytes { o in body.withUnsafeBytes { i in key.withUnsafeBytes { k in
-                    iv.withUnsafeBytes { v in
-                        CCCrypt(
-                            CCOperation(kCCEncrypt),
-                            CCAlgorithm(kCCAlgorithmAES),
-                            0,
-                            k.baseAddress,
-                            key.count,
-                            v.baseAddress,
-                            i.baseAddress,
-                            body.count,
-                            o.baseAddress,
-                            body.count,
-                            &moved
-                        )
+                .withUnsafeMutableBytes { o in
+                    body.withUnsafeBytes { i in
+                        key.withUnsafeBytes { k in
+                            iv.withUnsafeBytes { v in
+                                CCCrypt(
+                                    CCOperation(kCCEncrypt),
+                                    CCAlgorithm(kCCAlgorithmAES),
+                                    0,
+                                    k.baseAddress,
+                                    key.count,
+                                    v.baseAddress,
+                                    i.baseAddress,
+                                    body.count,
+                                    o.baseAddress,
+                                    body.count,
+                                    &moved
+                                )
+                            }
+                        }
                     }
-                } } }
+                }
             XCTAssertEqual(status, CCCryptorStatus(kCCSuccess))
-            if first { out += Data(repeating: 0x5A, count: 16) }
+            if first {
+                out += Data(repeating: 0x5A, count: 16)
+            }
             out += cipher + iv + Data(repeating: 0, count: reserve - 16)
         }
         return out

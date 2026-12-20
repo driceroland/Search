@@ -28,24 +28,29 @@ extension DeveloperNetworkTiming {
     /// are timestamps in seconds, the rest are milliseconds after fetchStart
     /// (or -1 when that phase didn't happen).
     static func phases(for request: DeveloperToolsSession.Request, timing: [String: Double]) -> [TimingPhase] {
-        guard let started = request.started, started.isFinite else { return [] }
+        guard let started = request.started, started.isFinite else {
+            return []
+        }
         let end = request.ended.flatMap { $0.isFinite && $0 >= started ? ($0 - started) * 1_000 : nil }
-        guard
-            let fetch = timing["fetchStart"],
-            fetch > 0,
-            let requestStart = timing["requestStart"],
-            requestStart >= 0
+        guard let fetch = timing["fetchStart"],
+              fetch > 0,
+              let requestStart = timing["requestStart"],
+              requestStart >= 0
         else {
             return fallback(request, started: started, end: end)
         }
         let base = (fetch - (timing["startTime"].flatMap { $0 > 0 ? $0 : nil } ?? started)) * 1_000
         func at(_ name: String) -> Double? {
-            guard let value = timing[name], value >= 0 else { return nil }
+            guard let value = timing[name], value >= 0 else {
+                return nil
+            }
             return base + value
         }
         var phases: [TimingPhase] = []
         func add(_ label: String, _ section: TimingSection, _ start: Double?, _ finish: Double?, _ color: Color) {
-            guard let start, let finish, finish >= start else { return }
+            guard let start, let finish, finish >= start else {
+                return
+            }
             phases.append(TimingPhase(label: label, section: section, start: start, end: finish, color: color))
         }
         let dnsStart = at("domainLookupStart"), dnsEnd = at("domainLookupEnd")
@@ -75,28 +80,32 @@ extension DeveloperNetworkTiming {
         segments(for: request).compactMap { segment in
             let start = (segment.start - started) * 1_000, finish = (segment.end - started) * 1_000
             switch segment.phase {
-            case .beforeSend: return TimingPhase(
+            case .beforeSend:
+                return TimingPhase(
                     label: "Stalled",
                     section: .scheduling,
                     start: start,
                     end: finish,
                     color: .gray
                 )
-            case .waiting: return TimingPhase(
+            case .waiting:
+                return TimingPhase(
                     label: "Waiting for server response",
                     section: .exchange,
                     start: start,
                     end: finish,
                     color: .green
                 )
-            case .receiving: return TimingPhase(
+            case .receiving:
+                return TimingPhase(
                     label: "Content download",
                     section: .exchange,
                     start: start,
                     end: finish,
                     color: .blue
                 )
-            case .total: return nil
+            case .total:
+                return nil
             }
         }
     }
@@ -108,17 +117,24 @@ extension DeveloperNetworkTiming {
             .flatMap { $0.value.split(separator: ",") }
             .compactMap { entry in
                 let parts = entry.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
-                guard let name = parts.first, !name.isEmpty else { return nil }
+                guard let name = parts.first, !name.isEmpty else {
+                    return nil
+                }
                 var duration: Double?
                 var description = ""
                 for parameter in parts.dropFirst() {
                     let pair = parameter.split(separator: "=", maxSplits: 1)
                         .map { $0.trimmingCharacters(in: .whitespaces) }
-                    guard pair.count == 2 else { continue }
+                    guard pair.count == 2 else {
+                        continue
+                    }
                     switch pair[0].lowercased() {
-                    case "dur": duration = Double(pair[1])
-                    case "desc": description = pair[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-                    default: break
+                    case "dur":
+                        duration = Double(pair[1])
+                    case "desc":
+                        description = pair[1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                    default:
+                        break
                     }
                 }
                 return ServerMetric(name: name, description: description, duration: duration)

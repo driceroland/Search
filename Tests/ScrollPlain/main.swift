@@ -21,7 +21,8 @@ window.contentView!.addSubview(web)
 
 final class Loaded: NSObject, WKNavigationDelegate {
     var done: (() -> Void)?
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done?()
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        done?()
         done = nil
     }
 }
@@ -41,26 +42,36 @@ func pad(_ phase: Int64, _ y: Double) {
         wheel1: Int32(y),
         wheel2: 0,
         wheel3: 0
-    ) else { return }
+    ) else {
+        return
+    }
     cg.location = over()
     cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
     cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: y)
     cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(y))
-    if let e = NSEvent(cgEvent: cg) { web.scrollWheel(with: e) }
+    if let e = NSEvent(cgEvent: cg) {
+        web.scrollWheel(with: e)
+    }
 }
 /// As the bench's "notches": a wheel that steps in lines.
 func notch() {
     guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0)
-    else { return }
+    else {
+        return
+    }
     cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 0)
     cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: -1)
     cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -1)
     cg.location = over()
-    if let e = NSEvent(cgEvent: cg) { web.scrollWheel(with: e) }
+    if let e = NSEvent(cgEvent: cg) {
+        web.scrollWheel(with: e)
+    }
 }
 
-func later(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
+func later(_ s: Double, _ f: @escaping () -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f)
+}
 func state(_ f: @escaping (String) -> Void) {
     web
         .evaluateJavaScript("JSON.stringify([document.getElementById('menu').scrollTop, scrollY])") { v, _ in
@@ -76,7 +87,9 @@ func gesture(_ dy: Double, steps: Int, ms: Double, _ f: @escaping () -> Void) {
     for n in 1...steps {
         later(ms / 1000 * Double(n) / Double(steps)) {
             pad(2, dy / Double(steps))
-            if n == steps { pad(4, 0) }
+            if n == steps {
+                pad(4, 0)
+            }
         }
     }
     later(ms / 1000 + 0.6, f)
@@ -84,7 +97,9 @@ func gesture(_ dy: Double, steps: Int, ms: Double, _ f: @escaping () -> Void) {
 
 var queries = ["", "?contain", "?contain&listener", "?listener"]
 func next() {
-    guard !queries.isEmpty else { exit(0) }
+    guard !queries.isEmpty else {
+        exit(0)
+    }
     let q = queries.removeFirst()
     loaded.done = {
         later(0.5) {
@@ -94,7 +109,9 @@ func next() {
                         gesture(-400, steps: 8, ms: 200) {
                             state { second in
                                 reset {
-                                    for n in 0..<30 { later(0.05 + Double(n) * 0.06) { notch() } }
+                                    for n in 0..<30 {
+                                        later(0.05 + Double(n) * 0.06) { notch() }
+                                    }
                                     later(0.05 + 30 * 0.06 + 0.6) {
                                         state { notches in
                                             print(

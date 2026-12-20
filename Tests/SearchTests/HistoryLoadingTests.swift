@@ -39,7 +39,9 @@ final class HistoryLoadingTests: XCTestCase {
         let early = try XCTUnwrap(URL(string: "https://early.example/"))
         history.record(early, title: "Early")
         for _ in 0..<2_000 {
-            if history.everything(matching: "site1999.example").count == 1 { break }
+            if history.everything(matching: "site1999.example").count == 1 {
+                break
+            }
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         XCTAssertEqual(history.everything(matching: "site1999.example").count, 1)

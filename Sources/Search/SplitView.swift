@@ -54,10 +54,16 @@ struct SplitStage: View {
             frames: { frames = $0 },
             action: { action in
                 switch action {
-                case .swap: browser.swapSplit()
-                case .even: browser.evenSplit()
-                case .separate: if let tab = browser.active { browser.detachSplit(tab) }
-                case .closeBoth: browser.closeSplit()
+                case .swap:
+                    browser.swapSplit()
+                case .even:
+                    browser.evenSplit()
+                case .separate:
+                    if let tab = browser.active {
+                        browser.detachSplit(tab)
+                    }
+                case .closeBoth:
+                    browser.closeSplit()
                 }
             },
             hover: { hovered = $0 },
@@ -131,13 +137,11 @@ struct SplitStage: View {
                 // Over a page it could split, before the hand is at an edge
                 // or has stopped: where letting go would split it. Gone once
                 // the split itself is shown.
-                if
-                    drag.preview == nil,
-                    let over = drag.over,
-                    over.browserID == ObjectIdentifier(browser),
-                    let frame = over.whole == nil ? frames[over.targetID]
-                    : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) })
-                {
+                if drag.preview == nil,
+                   let over = drag.over,
+                   over.browserID == ObjectIdentifier(browser),
+                   let frame = over.whole == nil ? frames[over.targetID]
+                   : shown.compactMap({ frames[$0.id] }).reduce(nil, { ($0 ?? $1).union($1) }) {
                     SplitDropHint(width: frame.width, height: frame.height, sides: over.whole)
                         .frame(width: frame.width, height: frame.height)
                         .offset(x: frame.minX, y: frame.minY)
@@ -187,22 +191,36 @@ struct SplitDropHint: View {
     /// The sides marked: every one, or those a whole split takes.
     var sides: Set<TabDrag.Side>? = nil
 
-    private func has(_ side: TabDrag.Side) -> Bool { sides?.contains(side) ?? true }
+    private func has(_ side: TabDrag.Side) -> Bool {
+        sides?.contains(side) ?? true
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            if has(.left) { edge } else { Color.clear.frame(width: TabDrag.band(for: width)) }
+            if has(.left) {
+                edge
+            } else {
+                Color.clear.frame(width: TabDrag.band(for: width))
+            }
             if TabDrag.stacks(height: height), has(.top) || has(.bottom) {
                 VStack(spacing: 0) {
-                    if has(.top) { stack }
+                    if has(.top) {
+                        stack
+                    }
                     Spacer(minLength: 0)
-                    if has(.bottom) { stack }
+                    if has(.bottom) {
+                        stack
+                    }
                 }
                 .frame(maxWidth: .infinity)
             } else {
                 Spacer(minLength: 0)
             }
-            if has(.right) { edge } else { Color.clear.frame(width: TabDrag.band(for: width)) }
+            if has(.right) {
+                edge
+            } else {
+                Color.clear.frame(width: TabDrag.band(for: width))
+            }
         }
     }
 
@@ -282,7 +300,9 @@ private struct PaneLayers: View {
     var corner: CGFloat = 0
     var squareTop = false
 
-    private var focused: Bool { browser.activeID == tab.id }
+    private var focused: Bool {
+        browser.activeID == tab.id
+    }
 
     /// Whose page the other one is, said on the page itself: under the
     /// pointer, or all the time while the tabs are folded away and nothing
@@ -377,7 +397,9 @@ private struct PaneLayers: View {
         .accessibilityLabel(tab.label.isEmpty ? "New Tab" : tab.label)
         .accessibilityHint(paired && !focused ? "Click to focus this page" : "")
         .accessibilityAction(named: "Focus page") {
-            if paired { browser.focusPane(tab) }
+            if paired {
+                browser.focusPane(tab)
+            }
         }
         .clipped()
     }
@@ -406,11 +428,9 @@ struct SplitDropPreview: View {
     /// other.
     private var made: TabSplit {
         let target = preview.targetID
-        if
-            let carried,
-            !carried.contains(target),
-            let both = TabSplit.combine(split ?? TabSplit(tabs: [target]), carried, on: preview.side)
-        {
+        if let carried,
+           !carried.contains(target),
+           let both = TabSplit.combine(split ?? TabSplit(tabs: [target]), carried, on: preview.side) {
             return both
         }
         var pair = split ?? TabSplit(tabs: [target])
@@ -513,7 +533,9 @@ private struct OpenTabs: View {
     /// The Home grid's height and a gap, when this side shows it (HomeGrid,
     /// drawn only on the side you're on).
     private var below: CGFloat {
-        guard browser.activeID == blank.id else { return 0 }
+        guard browser.activeID == blank.id else {
+            return 0
+        }
         let grid = HomeGrid.height(browser)
         return grid > 0 ? grid + 20 : 0
     }
@@ -589,7 +611,13 @@ private struct PaneQuestionCard: View {
     @State private var text = ""
     @State private var ready = false
 
-    private var prompting: Bool { if case .prompt = question.kind { return true } else { return false } }
+    private var prompting: Bool {
+        if case .prompt = question.kind {
+            return true
+        } else {
+            return false
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -617,7 +645,11 @@ private struct PaneQuestionCard: View {
                     TextField("", text: $text)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 13))
-                        .onSubmit { if ready { answer(true) } }
+                        .onSubmit {
+                            if ready {
+                                answer(true)
+                            }
+                        }
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
@@ -640,7 +672,9 @@ private struct PaneQuestionCard: View {
             .padding(.top, 56)
         }
         .onAppear {
-            if case .prompt(let given) = question.kind { text = given }
+            if case .prompt(let given) = question.kind {
+                text = given
+            }
             let wait = max(0, 0.5 - Date().timeIntervalSince(question.asked))
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { ready = true }
         }

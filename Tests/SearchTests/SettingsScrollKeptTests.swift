@@ -17,7 +17,9 @@ final class SettingsScrollKeptTests: XCTestCase {
     private func sectionScroll(in view: NSView) -> NSScrollView? {
         var found: [NSScrollView] = []
         func walk(_ view: NSView) {
-            if let scroll = view as? NSScrollView { found.append(scroll) }
+            if let scroll = view as? NSScrollView {
+                found.append(scroll)
+            }
             view.subviews.forEach(walk)
         }
         walk(view)
@@ -58,7 +60,8 @@ final class SettingsScrollKeptTests: XCTestCase {
         first.close()
 
         let second = host(500)
-        defer { second.contentView = nil
+        defer {
+            second.contentView = nil
             second.close()
         }
         try await Task.sleep(for: .milliseconds(300))
@@ -119,7 +122,9 @@ final class SettingsScrollKeptTests: XCTestCase {
             window.contentView = nil
             window.close()
         }
-        func settle() async throws { try await Task.sleep(for: .milliseconds(700)) }
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(700))
+        }
 
         let settings = browser.show(InternalPage(.settings, SettingsPanel.Page.privacy.rawValue))
         try await settle()

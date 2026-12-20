@@ -24,7 +24,9 @@ struct Login: Identifiable, Equatable, Hashable {
     var clear = false
     var http: HTTPAuthSpace? = nil
 
-    var id: String { host + "\u{1}" + user + (http.map { "\u{1}" + $0.id } ?? "") }
+    var id: String {
+        host + "\u{1}" + user + (http.map { "\u{1}" + $0.id } ?? "")
+    }
 }
 
 /// One item as a list needs it: the site, the account, and when it was last
@@ -43,15 +45,21 @@ struct Kept: Identifiable, Equatable, Hashable {
     var http: HTTPAuthSpace? = nil
     var reference: Data? = nil
 
-    var id: String { host + "\u{1}" + user + (http.map { "\u{1}" + $0.id } ?? "") }
+    var id: String {
+        host + "\u{1}" + user + (http.map { "\u{1}" + $0.id } ?? "")
+    }
 }
 
 enum Vault {
     /// What every item of ours is tagged with. A test run tags its own, so a
     /// password saved while trying something never sits among the real ones.
     private static let label = Store.world.map { "Search (\($0))" } ?? "Search"
-    private static var httpLabel: String { label + " HTTP" }
-    private static var httpDomainPrefix: String { Store.world.map { "Search test \($0):" } ?? "" }
+    private static var httpLabel: String {
+        label + " HTTP"
+    }
+    private static var httpDomainPrefix: String {
+        Store.world.map { "Search test \($0):" } ?? ""
+    }
 
     // MARK: - reading
 
@@ -116,13 +124,17 @@ enum Vault {
     static func kept(forHTTP space: HTTPAuthSpace) -> [Kept] {
         rows(where: httpAttributes(space)).compactMap(kept(from:)).filter { $0.http == space }
             .sorted {
-                if $0.used != $1.used { return ($0.used ?? .distantPast) > ($1.used ?? .distantPast) }
+                if $0.used != $1.used {
+                    return ($0.used ?? .distantPast) > ($1.used ?? .distantPast)
+                }
                 return $0.user < $1.user
             }
     }
 
     static func httpCredential(for space: HTTPAuthSpace) -> HTTPAuthCredential? {
-        guard let kept = kept(forHTTP: space).first, let login = login(kept) else { return nil }
+        guard let kept = kept(forHTTP: space).first, let login = login(kept) else {
+            return nil
+        }
         return HTTPAuthCredential(user: login.user, password: login.password)
     }
 
@@ -140,28 +152,34 @@ enum Vault {
     }
 
     private static func http(from row: [String: Any], host: String) -> HTTPAuthSpace? {
-        guard
-            let domain = row[kSecAttrSecurityDomain as String] as? String,
-            domain.hasPrefix(httpDomainPrefix),
-            let space = try? JSONDecoder().decode(
-                HTTPAuthSpace.self,
-                from: Data(domain.dropFirst(httpDomainPrefix.count).utf8)
-            ),
-            space.host == host
-        else { return nil }
+        guard let domain = row[kSecAttrSecurityDomain as String] as? String,
+              domain.hasPrefix(httpDomainPrefix),
+              let space = try? JSONDecoder().decode(
+                  HTTPAuthSpace.self,
+                  from: Data(domain.dropFirst(httpDomainPrefix.count).utf8)
+              ),
+              space.host == host
+        else {
+            return nil
+        }
         return space
     }
 
     private static func identity(_ kept: Kept) -> [String: Any] {
-        if let reference = kept.reference { return [kSecValuePersistentRef as String: reference] }
+        if let reference = kept.reference {
+            return [kSecValuePersistentRef as String: reference]
+        }
         var query: [String: Any] = [
             kSecClass as String: kSecClassInternetPassword,
             kSecAttrLabel as String: label,
             kSecAttrServer as String: kept.host,
             kSecAttrAccount as String: kept.user,
         ]
-        if let http = kept.http { query.merge(httpAttributes(http)) { _, new in new } }
-        else { query[kSecAttrAuthenticationType as String] = kSecAttrAuthenticationTypeHTMLForm }
+        if let http = kept.http {
+            query.merge(httpAttributes(http)) { _, new in new }
+        } else {
+            query[kSecAttrAuthenticationType as String] = kSecAttrAuthenticationTypeHTMLForm
+        }
         return query
     }
 
@@ -180,7 +198,9 @@ enum Vault {
         guard status == errSecSuccess, let rows = out as? [[String: Any]] else {
             // Nothing kept reads as "not found"; anything else is worth a
             // line in the log, because the panel will only say "nothing".
-            if status != errSecItemNotFound { NSLog("Vault: keychain list failed (%d)", status) }
+            if status != errSecItemNotFound {
+                NSLog("Vault: keychain list failed (%d)", status)
+            }
             return []
         }
         return rows
@@ -195,7 +215,9 @@ enum Vault {
         var out: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &out)
         guard status == errSecSuccess, let data = out as? Data else {
-            if status != errSecItemNotFound { NSLog("Vault: keychain read failed (%d)", status) }
+            if status != errSecItemNotFound {
+                NSLog("Vault: keychain read failed (%d)", status)
+            }
             return nil
         }
         return decoded(data)
@@ -205,8 +227,12 @@ enum Vault {
     /// normalized either way: a site compares the bytes it was sent, and an
     /// é typed (one character) and an é pasted from somewhere that writes it
     /// as e + ◌́ are two passwords to it.
-    nonisolated static func encoded(_ password: String) -> Data? { Data(password.utf8) }
-    nonisolated static func decoded(_ data: Data) -> String? { String(data: data, encoding: .utf8) }
+    nonisolated static func encoded(_ password: String) -> Data? {
+        Data(password.utf8)
+    }
+    nonisolated static func decoded(_ data: Data) -> String? {
+        String(data: data, encoding: .utf8)
+    }
 
     /// Whether two passwords are the same one, as a site sees them: scalar
     /// for scalar. Swift's == takes é and e + ◌́ for one, and a sign-in sent
@@ -230,7 +256,9 @@ enum Vault {
     /// filling a sign-in in, and telling whether one is already kept. One
     /// keychain read, for the one account picked.
     static func login(_ kept: Kept) -> Login? {
-        guard let password = secret(of: kept) else { return nil }
+        guard let password = secret(of: kept) else {
+            return nil
+        }
         return Login(
             host: kept.host,
             user: kept.user,
@@ -252,12 +280,16 @@ enum Vault {
 
     /// One item without its secret, for the list.
     private static func kept(from row: [String: Any]) -> Kept? {
-        guard let host = row[kSecAttrServer as String] as? String else { return nil }
+        guard let host = row[kSecAttrServer as String] as? String else {
+            return nil
+        }
         let user = account(of: row)
         let (used, clear) = noted(row)
         let isHTTP = row[kSecAttrLabel as String] as? String == httpLabel
         let http = isHTTP ? http(from: row, host: host) : nil
-        guard !isHTTP || http != nil else { return nil }
+        guard !isHTTP || http != nil else {
+            return nil
+        }
         return Kept(
             host: host,
             user: user,
@@ -279,12 +311,13 @@ enum Vault {
         clear: Bool = false,
         http: HTTPAuthSpace? = nil
     ) -> Bool {
-        guard
-            !host.isEmpty,
-            !password.isEmpty,
-            http == nil || http?.host == host,
-            let data = encoded(password)
-        else { return false }
+        guard !host.isEmpty,
+              !password.isEmpty,
+              http == nil || http?.host == host,
+              let data = encoded(password)
+        else {
+            return false
+        }
 
         // Ours only. Server and account alone also match what other apps
         // keep for the same site — git's token for github.com under your
@@ -304,8 +337,12 @@ enum Vault {
             kSecAttrAuthenticationType as String: kSecAttrAuthenticationTypeHTMLForm,
             kSecAttrProtocol as String: clear ? kSecAttrProtocolHTTP : kSecAttrProtocolHTTPS,
         ]
-        if let http { fields.merge(httpAttributes(http)) { _, new in new } }
-        if let used { fields[kSecAttrComment as String] = String(used.timeIntervalSince1970) }
+        if let http {
+            fields.merge(httpAttributes(http)) { _, new in new }
+        }
+        if let used {
+            fields[kSecAttrComment as String] = String(used.timeIntervalSince1970)
+        }
 
         if let http {
             // An HTTP sign-in's own item, by its server, realm and method.
@@ -316,8 +353,12 @@ enum Vault {
             // A web form's: every item of ours with this server and account,
             // as always (HTTP sign-ins have a label of their own).
             let status = SecItemUpdate(freshIdentity as CFDictionary, fields as CFDictionary)
-            if status == errSecSuccess { return true }
-            guard status == errSecItemNotFound else { return false }
+            if status == errSecSuccess {
+                return true
+            }
+            guard status == errSecItemNotFound else {
+                return false
+            }
         }
 
         var fresh = freshIdentity.merging(fields) { _, new in new }
@@ -374,8 +415,12 @@ enum Vault {
         set { Store.settings.set(Array(newValue).sorted(), forKey: neverKey) }
     }
 
-    static func never(_ host: String) { never.insert(host) }
-    static func isNever(_ host: String) -> Bool { never.contains(host) || never.contains(registrable(host)) }
+    static func never(_ host: String) {
+        never.insert(host)
+    }
+    static func isNever(_ host: String) -> Bool {
+        never.contains(host) || never.contains(registrable(host))
+    }
 
     // MARK: - showing one
 
@@ -463,39 +508,54 @@ enum Vault {
         /// `done(true)` once proven, or still within the grace for this site;
         /// `false` for a cancel, a failure, or a question already up.
         static func ask(_ host: String, shy: Bool, _ done: @escaping (Bool) -> Void) {
-            if fresh(host, shy: shy) { done(true)
+            if fresh(host, shy: shy) {
+                done(true)
                 return
             }
-            guard !asking else { done(false)
+            guard !asking else {
+                done(false)
                 return
             }
             watch()
             asking = true
-            if Store.testing { asked += 1 }
+            if Store.testing {
+                asked += 1
+            }
             let answered: (Bool) -> Void = { ok in
                 asking = false
-                if ok { provenAt[key(host, shy: shy)] = Date() }
+                if ok {
+                    provenAt[key(host, shy: shy)] = Date()
+                }
                 done(ok)
             }
             // A test run never puts the Mac's own question on the screen: it
             // answers as `ui confirm on|off` says, and no with nothing set.
-            if Store.testing, Ask.testing == nil { answered(false)
+            if Store.testing, Ask.testing == nil {
+                answered(false)
                 return
             }
             Vault.prove("fill your password for \(host)", answered)
         }
 
         /// The yes is spent: the next fill asks again.
-        static func forget() { provenAt = [:] }
+        static func forget() {
+            provenAt = [:]
+        }
 
         /// A test run's, to look at the grace's end without waiting for it.
         static func age(_ seconds: TimeInterval) {
-            guard Store.testing else { return }
-            for site in provenAt.keys { provenAt[site] = Date().addingTimeInterval(-seconds) }
+            guard Store.testing else {
+                return
+            }
+            for site in provenAt.keys {
+                provenAt[site] = Date().addingTimeInterval(-seconds)
+            }
         }
 
         private static func watch() {
-            guard !watching else { return }
+            guard !watching else {
+                return
+            }
             watching = true
             let spend: (Notification) -> Void = { _ in MainActor.assumeIsolated { forget() } }
             let workspace = NSWorkspace.shared.notificationCenter
@@ -525,16 +585,19 @@ enum Vault {
 
     static func host(of text: String) -> String {
         var value = text.trimmingCharacters(in: .whitespaces)
-        if !value.contains("://") { value = "https://" + value }
+        if !value.contains("://") {
+            value = "https://" + value
+        }
         // A website's, and nothing else: an Android app's login in an export
         // (android://…@com.vendor.app/) names a package, which can read as a
         // domain somebody else owns — com.vendor.app, .shopping… — and would
         // be offered to them.
-        guard
-            let url = URL(string: value),
-            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-            let host = url.host()?.lowercased()
-        else { return "" }
+        guard let url = URL(string: value),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host()?.lowercased()
+        else {
+            return ""
+        }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
@@ -545,17 +608,20 @@ enum Vault {
     /// is yours to delete — this never keeps a copy of it.
     static func take(csv text: String) -> (kept: Int, skipped: Int) {
         var rows = parse(csv: text)
-        guard !rows.isEmpty else { return (0, 0) }
+        guard !rows.isEmpty else {
+            return (0, 0)
+        }
 
         let header = rows.removeFirst().map { $0.lowercased() }
         func column(_ names: [String]) -> Int? {
             header.firstIndex { names.contains($0) }
         }
-        guard
-            let urlAt = column(["url", "login_uri", "website", "site"]),
-            let userAt = column(["username", "login_username", "user", "email"]),
-            let passAt = column(["password", "login_password"])
-        else { return (0, rows.count) }
+        guard let urlAt = column(["url", "login_uri", "website", "site"]),
+              let userAt = column(["username", "login_username", "user", "email"]),
+              let passAt = column(["password", "login_password"])
+        else {
+            return (0, rows.count)
+        }
 
         var kept = 0, skipped = 0
         for row in rows {
@@ -578,32 +644,43 @@ enum Vault {
     /// Called on the import worker. Parsing finishes before any keychain
     /// writes; cancellation between writes preserves an exact partial count.
     static func take(csv text: String, control: ImportFile.Control) -> (kept: Int, skipped: Int) {
-        guard !control.isCancelled else { return (0, 0) }
+        guard !control.isCancelled else {
+            return (0, 0)
+        }
         control.report(.init(message: "Reading password CSV…", completed: 0))
         var rows = parse(csv: text, control: control)
-        guard !rows.isEmpty, !control.isCancelled else { return (0, 0) }
+        guard !rows.isEmpty, !control.isCancelled else {
+            return (0, 0)
+        }
         let header = rows.removeFirst().map { $0.lowercased() }
-        func column(_ names: [String]) -> Int? { header.firstIndex { names.contains($0) } }
-        guard
-            let urlAt = column(["url", "login_uri", "website", "site"]),
-            let userAt = column(["username", "login_username", "user", "email"]),
-            let passAt = column(["password", "login_password"])
-        else { return (0, rows.count) }
+        func column(_ names: [String]) -> Int? {
+            header.firstIndex { names.contains($0) }
+        }
+        guard let urlAt = column(["url", "login_uri", "website", "site"]),
+              let userAt = column(["username", "login_username", "user", "email"]),
+              let passAt = column(["password", "login_password"])
+        else {
+            return (0, rows.count)
+        }
         var kept = 0, skipped = 0
         control.report(.init(message: "Saving passwords…", completed: 0, total: rows.count))
         for (index, row) in rows.enumerated() {
-            if control.isCancelled { break }
+            if control.isCancelled {
+                break
+            }
             defer {
                 if (index + 1) % 25 == 0 || index + 1 == rows.count {
                     control.report(.init(message: "Saving passwords…", completed: index + 1, total: rows.count))
                 }
             }
-            guard row.count > max(urlAt, max(userAt, passAt)) else { skipped += 1
+            guard row.count > max(urlAt, max(userAt, passAt)) else {
+                skipped += 1
                 continue
             }
             let host = self.host(of: row[urlAt])
             let password = row[passAt]
-            guard !host.isEmpty, !password.isEmpty else { skipped += 1
+            guard !host.isEmpty, !password.isEmpty else {
+                skipped += 1
                 continue
             }
             let clear = row[urlAt].trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("http://")
@@ -625,7 +702,9 @@ enum Vault {
         while index < text.endIndex {
             scanned += 1
             if scanned % 8192 == 0, let control {
-                if control.isCancelled { return [] }
+                if control.isCancelled {
+                    return []
+                }
                 control.report(.init(message: "Reading password CSV…", completed: scanned))
             }
             let c = text[index]
@@ -643,23 +722,32 @@ enum Vault {
                 }
             } else {
                 switch c {
-                case "\"": quoted = true
-                case ",": row.append(field)
+                case "\"":
+                    quoted = true
+                case ",":
+                    row.append(field)
                     field = ""
                 case "\n", "\r\n", "\r":
                     row.append(field)
                     field = ""
-                    if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
+                    if row.contains(where: { !$0.isEmpty }) {
+                        rows.append(row)
+                    }
                     row = []
-                default: field.append(c)
+                default:
+                    field.append(c)
                 }
             }
             index = text.index(after: index)
         }
         row.append(field)
-        if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
+        if row.contains(where: { !$0.isEmpty }) {
+            rows.append(row)
+        }
         if let control {
-            if control.isCancelled { return [] }
+            if control.isCancelled {
+                return []
+            }
             control.report(.init(message: "Reading password CSV…", completed: scanned))
         }
         return rows

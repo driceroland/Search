@@ -22,14 +22,18 @@ final class SplitZonesTests: XCTestCase {
 
     override func tearDown() async throws {
         TabDrag.testPointer = nil
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
-        for browser in browsers { browser.window = nil
+        for browser in browsers {
+            browser.window = nil
             browser.closeAll()
         }
         restorePreferences?()
-        if let activationPolicy { NSApp.setActivationPolicy(activationPolicy) }
+        if let activationPolicy {
+            NSApp.setActivationPolicy(activationPolicy)
+        }
         windows.removeAll()
         browsers.removeAll()
         try await Task.sleep(for: .milliseconds(250))
@@ -43,7 +47,9 @@ final class SplitZonesTests: XCTestCase {
         XCTAssertEqual(TabDrag.shared.over?.targetID, t[0].id, "over the page on screen")
         XCTAssertNil(TabDrag.shared.preview, "no split shown over the middle")
         let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
-        if case .stage = finished.drop { XCTFail("nothing splits over the middle") }
+        if case .stage = finished.drop {
+            XCTFail("nothing splits over the middle")
+        }
         XCTAssertNil(TabDrag.shared.over, "gone once let go")
     }
 
@@ -68,7 +74,9 @@ final class SplitZonesTests: XCTestCase {
         XCTAssertEqual(TabDrag.shared.preview?.side, .left, "the left half split, shown")
         let finished = TabDrag.shared.finish(browser: browser, tab: t[2])
         guard case .stage(let page, let edge) = finished.drop
-        else { return XCTFail("splits where shown: \(finished.drop)") }
+        else {
+            return XCTFail("splits where shown: \(finished.drop)")
+        }
         XCTAssertEqual(page.id, t[0].id)
         XCTAssertEqual(edge, .left)
     }
@@ -84,12 +92,14 @@ final class SplitZonesTests: XCTestCase {
         XCTAssertEqual(TabDrag.band(for: 200), 100, "never more than half")
         XCTAssertGreaterThanOrEqual(TabDrag.band(for: 1400), 1400 / 3, "at least the outer third")
         // A page from 200 to 1200.
-        func side(_ x: CGFloat, shown: TabDrag.Side? = nil) -> TabDrag.Side? { TabDrag.side(
-            at: x,
-            from: 200,
-            to: 1200,
-            shown: shown
-        ) }
+        func side(_ x: CGFloat, shown: TabDrag.Side? = nil) -> TabDrag.Side? {
+            TabDrag.side(
+                at: x,
+                from: 200,
+                to: 1200,
+                shown: shown
+            )
+        }
         XCTAssertEqual(side(200), .left)
         XCTAssertEqual(side(533), .left, "a third in")
         XCTAssertEqual(side(600), .left, "two fifths in")
@@ -143,7 +153,9 @@ final class SplitZonesTests: XCTestCase {
         browser.prefs.usesTabGroups = false
         browser.prefs.splitView = true
         for word in ["one", "two", "three"] {
-            if browser.tabs.last?.isBlank == false { browser.newTab() }
+            if browser.tabs.last?.isBlank == false {
+                browser.newTab()
+            }
             browser.tabs.last?.restore(url: URL(string: "about:blank#\(word)")!, title: word)
         }
         let t = browser.tabs

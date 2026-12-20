@@ -73,12 +73,18 @@ final class GroupWatch {
         self.soon = soon
     }
 
-    var isListened: Bool { !ears.isEmpty }
+    var isListened: Bool {
+        !ears.isEmpty
+    }
 
     func add(_ ear: ExtensionEar) {
         ears.removeAll { !$0.hears() }
-        guard !ears.contains(where: { $0 === ear }) else { return }
-        if ears.isEmpty { last = read() }
+        guard !ears.contains(where: { $0 === ear }) else {
+            return
+        }
+        if ears.isEmpty {
+            last = read()
+        }
         ears.append(ear)
     }
 
@@ -92,7 +98,9 @@ final class GroupWatch {
     /// it is, and several changes at once (a group closed with its tabs) are
     /// one look.
     func changed() {
-        guard !ears.isEmpty, !settling else { return }
+        guard !ears.isEmpty, !settling else {
+            return
+        }
         settling = true
         soon { [weak self] in self?.settle() }
     }
@@ -100,11 +108,17 @@ final class GroupWatch {
     private func settle() {
         settling = false
         ears.removeAll { !$0.hears() }
-        guard !ears.isEmpty else { return }
+        guard !ears.isEmpty else {
+            return
+        }
         let now = read()
-        guard now != last else { return }
+        guard now != last else {
+            return
+        }
         last = now
-        for ear in ears { ear.say(["changed": true]) }
+        for ear in ears {
+            ear.say(["changed": true])
+        }
     }
 }
 
@@ -138,7 +152,9 @@ final class IdleWatch {
     }
 
     /// Whether anything is scheduled or observed: never, with nobody listening.
-    var isRunning: Bool { cancelCheck != nil || stopSignals != nil }
+    var isRunning: Bool {
+        cancelCheck != nil || stopSignals != nil
+    }
 
     /// The state chrome.idle reports for a reading: locked beats idle.
     nonisolated static func state(_ reading: Reading, threshold: TimeInterval) -> String {
@@ -151,26 +167,35 @@ final class IdleWatch {
         // Idle once the rest of the quiet has gone by, a second over so the
         // look is never early; a key or the pointer starts it over, and the
         // look then finds that out and waits again.
-        case "active": return max(threshold - quiet, 0) + 1
+        case "active":
+            return max(threshold - quiet, 0) + 1
         // The Mac says when it unlocks. This is only for a signal that
         // never came.
-        case "locked": return 300
+        case "locked":
+            return 300
         // Nothing says when someone comes back but their first key or
         // movement, so idle is looked at as often as it always was.
-        default: return 15
+        default:
+            return 15
         }
     }
 
     func add(_ ear: ExtensionEar, threshold: TimeInterval) {
         ear.threshold = threshold
-        if !ears.contains(where: { $0 === ear }) { ears.append(ear) }
-        if stopSignals == nil { stopSignals = signals { [weak self] in self?.check() } }
+        if !ears.contains(where: { $0 === ear }) {
+            ears.append(ear)
+        }
+        if stopSignals == nil {
+            stopSignals = signals { [weak self] in self?.check() }
+        }
         check()
     }
 
     func remove(_ ear: ExtensionEar) {
         ears.removeAll { $0 === ear }
-        if ears.isEmpty { stop() }
+        if ears.isEmpty {
+            stop()
+        }
     }
 
     private func stop() {
@@ -184,7 +209,8 @@ final class IdleWatch {
         cancelCheck?()
         cancelCheck = nil
         ears.removeAll { !$0.hears() }
-        guard !ears.isEmpty else { stop()
+        guard !ears.isEmpty else {
+            stop()
             return
         }
         let reading = read()
@@ -234,7 +260,9 @@ enum ExtensionWatch {
 
     /// Seconds since the last key, click or movement.
     static var quietSeconds: TimeInterval {
-        guard let any = CGEventType(rawValue: ~0) else { return 0 }
+        guard let any = CGEventType(rawValue: ~0) else {
+            return 0
+        }
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any)
     }
 
@@ -269,19 +297,30 @@ enum ExtensionWatch {
         sweep()
         let ear = ExtensionEar(
             extensionID: owner.scoped(id),
-            say: { message in if !port.isDisconnected { port.sendMessage(message, completionHandler: nil) } },
+            say: {
+                message in
+                if !port.isDisconnected {
+                    port.sendMessage(message, completionHandler: nil)
+                }
+            },
             hears: { !port.isDisconnected },
             close: {
                 port.messageHandler = nil
                 port.disconnectHandler = nil
-                if !port.isDisconnected { port.disconnect() }
+                if !port.isDisconnected {
+                    port.disconnect()
+                }
             }
         )
-        if !forIdle { ear.groups = owner.groupWatch }
+        if !forIdle {
+            ear.groups = owner.groupWatch
+        }
         open[ObjectIdentifier(ear)] = ear
         port.messageHandler = { message, _ in
             MainActor.assumeIsolated {
-                guard let hello = message as? [String: Any], hello["listen"] as? Bool == true else { return }
+                guard let hello = message as? [String: Any], hello["listen"] as? Bool == true else {
+                    return
+                }
                 ear.worker = hello["worker"] as? Bool == true
                 ear.say(["listening": true])
                 if forIdle {
@@ -311,13 +350,17 @@ enum ExtensionWatch {
 
     /// Ports WebKit has let go without a word.
     private static func sweep() {
-        for ear in open.values where !ear.hears() { release(ear) }
+        for ear in open.values where !ear.hears() {
+            release(ear)
+        }
     }
 
     /// A worker's ports go with it, and WebKit doesn't always say so (see
     /// ExtensionNative.stopWorkerHosts): as an extension's worker starts
     /// again, the ears its last worker opened are let go.
     static func workerGone(of extensionID: String) {
-        for ear in open.values where ear.worker && ear.extensionID == extensionID { release(ear) }
+        for ear in open.values where ear.worker && ear.extensionID == extensionID {
+            release(ear)
+        }
     }
 }

@@ -13,7 +13,9 @@ struct Trouble: View {
     var back: (() -> Void)? = nil
     let retry: () -> Void
 
-    private var words: Wording { Wording(message) }
+    private var words: Wording {
+        Wording(message)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -238,7 +240,9 @@ private struct Wording {
                 .foregroundStyle(Palette.ink)
         }
         func withSite(_ before: String, _ after: String, _ fallback: String) -> Text {
-            guard let site else { return base(fallback) }
+            guard let site else {
+                return base(fallback)
+            }
             return base(before) + code(site.text) + base(after)
         }
         switch kind {
@@ -294,7 +298,9 @@ private struct Wording {
         case .document:
             return base("The document closed before it finished opening. Try opening it again.")
         case .other:
-            if let hint { return base(hint) }
+            if let hint {
+                return base(hint)
+            }
             return base("Something went wrong while loading this page. Try again, or check the address.")
         }
     }
@@ -308,7 +314,9 @@ private struct SiteLabel {
     let local: Bool
 
     init?(_ url: URL?) {
-        guard let url else { return nil }
+        guard let url else {
+            return nil
+        }
         if let host = url.host(percentEncoded: false), !host.isEmpty {
             let lower = host.lowercased()
             local = lower == "localhost" || lower == "127.0.0.1" || lower == "::1" || lower.hasSuffix(".local")
@@ -432,7 +440,9 @@ private struct SquircleOrbit {
         var sample = 0
         for i in 0..<count {
             let distance = CGFloat(i) * step
-            while sample + 1 < samples, lengths[sample + 1] < distance { sample += 1 }
+            while sample + 1 < samples, lengths[sample + 1] < distance {
+                sample += 1
+            }
             let a = rawPoints[sample], b = rawPoints[sample + 1]
             let f = (distance - lengths[sample]) / (lengths[sample + 1] - lengths[sample])
             points.append(CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f))
@@ -443,7 +453,9 @@ private struct SquircleOrbit {
     /// The point `distance` along the squircle, wrapping round.
     func point(at distance: CGFloat) -> CGPoint {
         var wrapped = distance.truncatingRemainder(dividingBy: perimeter)
-        if wrapped < 0 { wrapped += perimeter }
+        if wrapped < 0 {
+            wrapped += perimeter
+        }
         let position = wrapped / step
         let index = Int(position) % points.count
         let next = (index + 1) % points.count
@@ -458,7 +470,11 @@ private struct SquircleOrbit {
         let steps = max(24, Int(length * 0.5))
         for i in 0...steps {
             let point = point(at: start + length * CGFloat(i) / CGFloat(steps))
-            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            if i == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
         }
         return path
     }

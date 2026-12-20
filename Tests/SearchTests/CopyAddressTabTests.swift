@@ -17,13 +17,15 @@ final class CopyAddressTabTests: XCTestCase {
         NSApp.setActivationPolicy(.prohibited)
         let origin = try LocalDownloadServer(size: 0)
         let destination = try LocalDownloadServer(size: 0)
-        defer { origin.stop()
+        defer {
+            origin.stop()
             destination.stop()
         }
         let board = NSPasteboard(name: NSPasteboard.Name("CopyAddressTabTests-\(getpid())"))
         defer { board.releaseGlobally() }
         let browser = Browser(record: WindowRecord())
-        defer { browser.closePeek()
+        defer {
+            browser.closePeek()
             browser.closeAll()
         }
         let tab = browser.benchOpen(origin.url("page"))
@@ -57,7 +59,9 @@ final class CopyAddressTabTests: XCTestCase {
     private func waitForAddress(_ tab: Search.Tab) async throws {
         let deadline = Date().addingTimeInterval(15)
         while Date() < deadline {
-            if tab.address != nil, !tab.loading { return }
+            if tab.address != nil, !tab.loading {
+                return
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("The tab never got its address")

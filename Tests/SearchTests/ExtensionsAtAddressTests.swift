@@ -100,7 +100,9 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for (key, value) in saved { Store.settings.set(value, forKey: key) }
+        for (key, value) in saved {
+            Store.settings.set(value, forKey: key)
+        }
     }
 
     func testOnlyWithTitlesDownTheSideAndTheAddressInTheColumn() throws {
@@ -111,8 +113,10 @@ final class ExtensionsAtAddressShownTests: XCTestCase {
 
         let cases: [(String, (Preferences) -> Void)] = [
             ("icons only", { $0.sideIcons = true }),
-            ("narrowed to icons", { $0.narrowsToIcons = true
-                $0.narrowed = true }),
+            ("narrowed to icons", {
+                $0.narrowsToIcons = true
+                $0.narrowed = true
+            }),
             ("address above the page", { $0.addressPlace = .page }),
             ("no address", { $0.addressLine = false }),
             ("tabs across the top", { $0.sidebar = false }),

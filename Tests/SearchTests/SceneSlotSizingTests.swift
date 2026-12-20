@@ -12,7 +12,8 @@ import XCTest
 @MainActor
 final class SceneSlotSizingTests: XCTestCase {
     private var windows: [NSWindow] = []
-    override func tearDown() { windows.forEach { $0.close() }
+    override func tearDown() {
+        windows.forEach { $0.close() }
         windows = []
         super.tearDown()
     }
@@ -55,7 +56,9 @@ final class SceneSlotSizingTests: XCTestCase {
         return (host, inner)
     }
 
-    private func size(of inner: NSView, in host: NSView) -> NSSize { inner.convert(inner.bounds, to: host).size }
+    private func size(of inner: NSView, in host: NSView) -> NSSize {
+        inner.convert(inner.bounds, to: host).size
+    }
 
     func testTheBrowserFillsTheRoomAsTheWindowGrows() {
         let (host, inner) = host()

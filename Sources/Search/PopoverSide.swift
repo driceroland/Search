@@ -39,7 +39,9 @@ enum PopoverSide {
     /// popover's side. Zero when it is clear already, or the screen is too
     /// small to be clear of both ends.
     static func shift(_ middle: CGFloat, low: CGFloat, high: CGFloat) -> CGFloat {
-        guard high - low >= 2 * clearance else { return 0 }
+        guard high - low >= 2 * clearance else {
+            return 0
+        }
         return min(max(middle, low + clearance), high - clearance) - middle
     }
 
@@ -51,11 +53,15 @@ enum PopoverSide {
             turn: .none,
             move: CGVector(dx: shift(frame.midX, low: room.minX, high: room.maxX), dy: 0)
         )
-        guard beside else { return across }
+        guard beside else {
+            return across
+        }
         let up = shift(frame.midY, low: room.minY, high: room.maxY)
         // Moved no further than the button's own edge, the arrow still
         // points at the button.
-        if abs(up) <= frame.height / 2 { return Placement(turn: .none, move: CGVector(dx: 0, dy: up)) }
+        if abs(up) <= frame.height / 2 {
+            return Placement(turn: .none, move: CGVector(dx: 0, dy: up))
+        }
         return Placement(turn: up > 0 ? .above : .under, move: across.move)
     }
 
@@ -70,11 +76,15 @@ enum PopoverSide {
     /// which needn't be the one most of the window is on. As asked while the
     /// view is in no window.
     static func placement(of rect: NSRect, in view: NSView, beside: Bool) -> Placement {
-        guard let window = view.window else { return Placement(turn: .none, move: .zero) }
+        guard let window = view.window else {
+            return Placement(turn: .none, move: .zero)
+        }
         let frame = window.convertToScreen(view.convert(rect, to: nil))
         let middle = NSPoint(x: frame.midX, y: frame.midY)
         guard let room = screens().first(where: { $0.frame.contains(middle) })?.room ?? window.screen?.visibleFrame
-        else { return Placement(turn: .none, move: .zero) }
+        else {
+            return Placement(turn: .none, move: .zero)
+        }
         return placement(of: frame, in: room, beside: beside)
     }
 
@@ -100,7 +110,9 @@ enum PopoverSide {
     /// false where AppKit doesn't have it, the popover left as it was.
     @discardableResult
     static func arrow(of popover: NSPopover, hidden: Bool) -> Bool {
-        guard popover.responds(to: NSSelectorFromString("setShouldHideAnchor:")) else { return false }
+        guard popover.responds(to: NSSelectorFromString("setShouldHideAnchor:")) else {
+            return false
+        }
         popover.setValue(hidden, forKey: "shouldHideAnchor")
         return true
     }
@@ -128,9 +140,12 @@ enum PopoverSide {
         let flipped = view.isFlipped
         let side: NSRectEdge
         switch place.turn {
-        case .none: side = edge
-        case .above: side = flipped ? .minY : .maxY
-        case .under: side = flipped ? .maxY : .minY
+        case .none:
+            side = edge
+        case .above:
+            side = flipped ? .minY : .maxY
+        case .under:
+            side = flipped ? .maxY : .minY
         }
         let bare = pointed && strays(place.move, from: rect.size)
         if arrow(of: popover, hidden: bare), bare {
@@ -161,7 +176,9 @@ enum PopoverSide {
         in view: NSView,
         edge: NSRectEdge
     ) -> (view: NSView, rect: NSRect, edge: NSRectEdge)? {
-        if view.bounds.intersects(rect) { return (view, rect, edge) }
+        if view.bounds.intersects(rect) {
+            return (view, rect, edge)
+        }
         var above = view.superview
         while let host = above {
             let there = host.convert(rect, from: view)
@@ -220,10 +237,13 @@ private struct HangingPopover<Popup: View>: ViewModifier {
         private var held: (anchor: PopoverAttachmentAnchor, edge: Edge)?
 
         func hang(open: Bool, asked: Edge) -> (anchor: PopoverAttachmentAnchor, edge: Edge) {
-            guard open else { held = nil
+            guard open else {
+                held = nil
                 return (.rect(.bounds), asked)
             }
-            if let held { return held }
+            if let held {
+                return held
+            }
             var hang: (anchor: PopoverAttachmentAnchor, edge: Edge) = (.rect(.bounds), asked)
             if let view, view.window != nil, view.bounds.width > 0, view.bounds.height > 0 {
                 let place = PopoverSide.placement(
@@ -232,9 +252,12 @@ private struct HangingPopover<Popup: View>: ViewModifier {
                     beside: asked == .leading || asked == .trailing
                 )
                 switch place.turn {
-                case .none: break
-                case .above: hang.edge = .top
-                case .under: hang.edge = .bottom
+                case .none:
+                    break
+                case .above:
+                    hang.edge = .top
+                case .under:
+                    hang.edge = .bottom
                 }
                 // In screen points, y up; SwiftUI's own are y down. Never
                 // off the view: SwiftUI's popover hung from a rect wholly
@@ -261,19 +284,27 @@ private struct HangingPopover<Popup: View>: ViewModifier {
             view.moved = { [weak view] in
                 // After this pass, laid out by then: the popover opens on
                 // the next, measured.
-                DispatchQueue.main.async { if let view { placed = view.window != nil } }
+                DispatchQueue.main.async {
+                    if let view {
+                        placed = view.window != nil
+                    }
+                }
             }
             return view
         }
 
-        func updateNSView(_ view: Watched, context: Context) { spot.view = view }
+        func updateNSView(_ view: Watched, context: Context) {
+            spot.view = view
+        }
     }
 
     final class Watched: NSView {
         var moved: (() -> Void)?
         /// Only there to be measured: a click, a right-click above all,
         /// goes to what it sits behind (a group's name has its menu).
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             moved?()

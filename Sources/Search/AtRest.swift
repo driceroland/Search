@@ -43,15 +43,21 @@ struct AtRest: Equatable {
     /// What the tab you're on says at rest: everything with the setting on,
     /// only a warning with it off.
     static func said(_ url: URL?, always: Bool) -> AtRest? {
-        guard let rest = of(url), always || rest.warns else { return nil }
+        guard let rest = of(url), always || rest.warns else {
+            return nil
+        }
         // An extension's page standing in for the new tab is a new tab: its
         // title says so, where "Extension page" didn't (#1214).
-        if rest.kind == .other, let url, MainActor.assumeIsolated({ isNewTabPage(url) }) { return nil }
+        if rest.kind == .other, let url, MainActor.assumeIsolated({ isNewTabPage(url) }) {
+            return nil
+        }
         return rest
     }
 
     @MainActor private static func isNewTabPage(_ url: URL) -> Bool {
-        guard #available(macOS 15.4, *), let page = Extensions.front.newTabPage else { return false }
+        guard #available(macOS 15.4, *), let page = Extensions.front.newTabPage else {
+            return false
+        }
         return url.scheme == page.scheme && url.host() == page.host() && url.path == page.path
     }
 
@@ -63,9 +69,13 @@ struct AtRest: Equatable {
     /// The page on screen (`Tab.pageAddress`), at rest. Nil for a tab with
     /// nowhere to say: a new tab, about:blank.
     static func of(_ url: URL?) -> AtRest? {
-        guard let url else { return nil }
+        guard let url else {
+            return nil
+        }
         let key = url.absoluteString as NSString
-        if let kept = cache.object(forKey: key) { return kept.value }
+        if let kept = cache.object(forKey: key) {
+            return kept.value
+        }
         let made = make(url)
         cache.setObject(Box(made), forKey: key)
         return made
@@ -73,7 +83,9 @@ struct AtRest: Equatable {
 
     private final class Box {
         let value: AtRest?
-        init(_ value: AtRest?) { self.value = value }
+        init(_ value: AtRest?) {
+            self.value = value
+        }
     }
     /// Worked out once per address: a row asks on every update it gets.
     private nonisolated(unsafe) static let cache: NSCache<NSString, Box> = {
@@ -86,7 +98,9 @@ struct AtRest: Equatable {
         let scheme = url.scheme?.lowercased() ?? ""
         switch scheme {
         case "http", "https":
-            guard let raw = url.host(percentEncoded: false), !raw.isEmpty else { return nil }
+            guard let raw = url.host(percentEncoded: false), !raw.isEmpty else {
+                return nil
+            }
             let ascii = Hosts.ascii(raw)
             let ip = Hosts.isAddress(ascii)
             let bare = !ip && ascii.hasPrefix("www.") && ascii.split(separator: ".")
@@ -133,7 +147,9 @@ struct AtRest: Equatable {
 enum Hosts {
     /// An IPv4 or IPv6 address rather than a name.
     static func isAddress(_ host: String) -> Bool {
-        if host.contains(":") { return true }
+        if host.contains(":") {
+            return true
+        }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count == 4 && parts.allSatisfy { UInt8($0) != nil }
     }
@@ -150,12 +166,16 @@ enum Hosts {
     /// its punycode, as WebKit hands it on. Lower case, no trailing dot.
     static func ascii(_ host: String) -> String {
         let trimmed = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        guard !trimmed.allSatisfy(\.isASCII) else { return trimmed }
+        guard !trimmed.allSatisfy(\.isASCII) else {
+            return trimmed
+        }
         return trimmed.precomposedStringWithCompatibilityMapping
             .split(separator: ".", omittingEmptySubsequences: false)
             .map { label in
                 let label = String(label)
-                guard !label.allSatisfy(\.isASCII), let encoded = Punycode.encode(label) else { return label }
+                guard !label.allSatisfy(\.isASCII), let encoded = Punycode.encode(label) else {
+                    return label
+                }
                 return "xn--" + encoded
             }
             .joined(separator: ".")
@@ -166,23 +186,27 @@ enum Hosts {
     /// enough to show the lot as it is.
     static func display(_ ascii: String) -> String {
         let labels = ascii.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
-        guard labels.contains(where: { $0.hasPrefix("xn--") }) else { return ascii }
+        guard labels.contains(where: { $0.hasPrefix("xn--") }) else {
+            return ascii
+        }
         if InternationalDomain.canCheckDisplay {
             return InternationalDomain.displayed(ascii) ?? ascii
         }
         var shown: [String] = []
         for label in labels {
-            guard label.hasPrefix("xn--") else { shown.append(label)
+            guard label.hasPrefix("xn--") else {
+                shown.append(label)
                 continue
             }
-            guard
-                let decoded = Punycode.decode(String(label.dropFirst(4))),
-                !decoded.isEmpty,
-                // A label that comes back plain ASCII was never a real
-                // international one: it stays as it was written.
-                !decoded.allSatisfy(\.isASCII),
-                safe(decoded)
-            else { return ascii }
+            guard let decoded = Punycode.decode(String(label.dropFirst(4))),
+                  !decoded.isEmpty,
+                  // A label that comes back plain ASCII was never a real
+                  // international one: it stays as it was written.
+                  !decoded.allSatisfy(\.isASCII),
+                  safe(decoded)
+            else {
+                return ascii
+            }
             shown.append(decoded)
         }
         return shown.joined(separator: ".")
@@ -190,7 +214,9 @@ enum Hosts {
 
     /// Whether a label may be shown in its own letters: see
     /// InternationalDomain.scriptsAllowed, which the address fields use too.
-    static func safe(_ label: String) -> Bool { InternationalDomain.scriptsAllowed(label) }
+    static func safe(_ label: String) -> Bool {
+        InternationalDomain.scriptsAllowed(label)
+    }
 }
 
 /// RFC 3492, for the labels of internationalised names (xn--…).
@@ -211,10 +237,14 @@ enum Punycode {
 
     private static func digit(_ c: UInt8) -> Int? {
         switch c {
-        case 0x30...0x39: return Int(c) - 22 // 0–9 → 26–35
-        case 0x41...0x5A: return Int(c) - 0x41 // A–Z
-        case 0x61...0x7A: return Int(c) - 0x61 // a–z
-        default: return nil
+        case 0x30...0x39:
+            return Int(c) - 22 // 0–9 → 26–35
+        case 0x41...0x5A:
+            return Int(c) - 0x41 // A–Z
+        case 0x61...0x7A:
+            return Int(c) - 0x61 // a–z
+        default:
+            return nil
         }
     }
 
@@ -224,7 +254,9 @@ enum Punycode {
 
     static func decode(_ input: String) -> String? {
         let bytes = Array(input.utf8)
-        guard bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
+        guard bytes.allSatisfy({ $0 < 0x80 }) else {
+            return nil
+        }
         var output: [UInt32] = []
         var start = 0
         if let dash = bytes.lastIndex(of: 0x2D) {
@@ -238,30 +270,42 @@ enum Punycode {
             var w = 1
             var k = base
             while true {
-                guard index < bytes.count, let d = digit(bytes[index]) else { return nil }
+                guard index < bytes.count, let d = digit(bytes[index]) else {
+                    return nil
+                }
                 index += 1
                 let (product, o1) = d.multipliedReportingOverflow(by: w)
                 let (sum, o2) = i.addingReportingOverflow(product)
-                guard !o1, !o2, sum < Int(Int32.max) else { return nil }
+                guard !o1, !o2, sum < Int(Int32.max) else {
+                    return nil
+                }
                 i = sum
                 let t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias
-                if d < t { break }
+                if d < t {
+                    break
+                }
                 let (next, o3) = w.multipliedReportingOverflow(by: base - t)
-                guard !o3 else { return nil }
+                guard !o3 else {
+                    return nil
+                }
                 w = next
                 k += base
             }
             let length = output.count + 1
             bias = adapt(i - old, length, old == 0)
             n += i / length
-            guard n < 0x110000 else { return nil }
+            guard n < 0x110000 else {
+                return nil
+            }
             i %= length
             output.insert(UInt32(n), at: i)
             i += 1
         }
         var text = ""
         for value in output {
-            guard let scalar = UnicodeScalar(value) else { return nil }
+            guard let scalar = UnicodeScalar(value) else {
+                return nil
+            }
             text.unicodeScalars.append(scalar)
         }
         return text
@@ -272,22 +316,32 @@ enum Punycode {
         var output = scalars.filter { $0 < 0x80 }.map { Character(UnicodeScalar(UInt8($0))) }
         let basic = output.count
         var handled = basic
-        if basic > 0 { output.append("-") }
+        if basic > 0 {
+            output.append("-")
+        }
         var n = initialN, delta = 0, bias = initialBias
         while handled < scalars.count {
-            guard let m = scalars.filter({ Int($0) >= n }).min().map(Int.init) else { return nil }
+            guard let m = scalars.filter({ Int($0) >= n }).min().map(Int.init) else {
+                return nil
+            }
             let (step, o1) = (m - n).multipliedReportingOverflow(by: handled + 1)
-            guard !o1 else { return nil }
+            guard !o1 else {
+                return nil
+            }
             delta += step
             n = m
             for value in scalars {
-                if Int(value) < n { delta += 1 }
+                if Int(value) < n {
+                    delta += 1
+                }
                 if Int(value) == n {
                     var q = delta
                     var k = base
                     while true {
                         let t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias
-                        if q < t { break }
+                        if q < t {
+                            break
+                        }
                         output.append(character(t + (q - t) % (base - t)))
                         q = (q - t) / (base - t)
                         k += base

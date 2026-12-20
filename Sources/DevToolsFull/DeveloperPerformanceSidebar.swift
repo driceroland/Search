@@ -22,7 +22,9 @@ struct DeveloperPerformanceSidebar: View {
 
     enum Tab: String, CaseIterable, Identifiable {
         case insights = "Insights", annotations = "Annotations"
-        var id: String { rawValue }
+        var id: String {
+            rawValue
+        }
     }
 
     static let failColor = Color(red: 0.85, green: 0.19, blue: 0.15)
@@ -35,8 +37,10 @@ struct DeveloperPerformanceSidebar: View {
             })
             Divider()
             switch tab {
-            case .insights: insightList
-            case .annotations: annotationList
+            case .insights:
+                insightList
+            case .annotations:
+                annotationList
             }
         }
         .font(.system(size: 11))
@@ -46,8 +50,20 @@ struct DeveloperPerformanceSidebar: View {
     // MARK: Insights
 
     private var insightList: some View {
-        let failing = insights.filter { if case .pass = $0.verdict { return false } else { return true } }
-        let passed = insights.filter { if case .pass = $0.verdict { return true } else { return false } }
+        let failing = insights.filter {
+            if case .pass = $0.verdict {
+                return false
+            } else {
+                return true
+            }
+        }
+        let passed = insights.filter {
+            if case .pass = $0.verdict {
+                return true
+            } else {
+                return false
+            }
+        }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 if insights.isEmpty {
@@ -68,9 +84,12 @@ struct DeveloperPerformanceSidebar: View {
 
     private func color(_ verdict: Insight.Verdict) -> Color {
         switch verdict {
-        case .fail: Self.failColor
-        case .pass: Self.passColor
-        case .info: Color.secondary
+        case .fail:
+            Self.failColor
+        case .pass:
+            Self.passColor
+        case .info:
+            Color.secondary
         }
     }
 
@@ -81,7 +100,9 @@ struct DeveloperPerformanceSidebar: View {
         let edge: Color = lit ? DeveloperToolsStyle.tint : DeveloperToolsStyle.rule
         return VStack(alignment: .leading, spacing: 6) {
             cardHeader(insight, isOpen: isOpen)
-            if isOpen { cardDetails(insight) }
+            if isOpen {
+                cardDetails(insight)
+            }
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,7 +111,11 @@ struct DeveloperPerformanceSidebar: View {
             RoundedRectangle(cornerRadius: 6).stroke(edge, lineWidth: lit ? 1.5 : 0.5)
         }
         .onHover { (inside: Bool) in
-            if inside { hovered = insight.id } else if hovered == insight.id { hovered = nil }
+            if inside {
+                hovered = insight.id
+            } else if hovered == insight.id {
+                hovered = nil
+            }
         }
         .accessibilityIdentifier("developer-performance-insight-\(insight.id)")
     }
@@ -128,9 +153,12 @@ struct DeveloperPerformanceSidebar: View {
 
     private func verdictName(_ verdict: Insight.Verdict) -> String {
         switch verdict {
-        case .fail: "failed"
-        case .pass: "passed"
-        case .info: "for information"
+        case .fail:
+            "failed"
+        case .pass:
+            "passed"
+        case .info:
+            "for information"
         }
     }
 

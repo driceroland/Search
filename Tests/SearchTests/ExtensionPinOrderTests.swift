@@ -14,7 +14,8 @@ final class ExtensionPinOrderTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for window in windows { window.contentView = nil
+        for window in windows {
+            window.contentView = nil
             window.close()
         }
         windows.removeAll()
@@ -95,11 +96,13 @@ final class ExtensionPinOrderTests: XCTestCase {
         if button {
             let second = NSPoint(x: 28 + 13, y: window.frame.height - 13)
             try await send(.leftMouseDown, at: second, in: window)
-            for dx in [3.0, 6, 9] { try await send(
-                .leftMouseDragged,
-                at: NSPoint(x: second.x + dx, y: second.y),
-                in: window
-            ) }
+            for dx in [3.0, 6, 9] {
+                try await send(
+                    .leftMouseDragged,
+                    at: NSPoint(x: second.x + dx, y: second.y),
+                    in: window
+                )
+            }
             try await send(.leftMouseUp, at: NSPoint(x: second.x + 9, y: second.y), in: window)
             try await Task.sleep(for: .milliseconds(250))
             XCTAssertEqual(model.pressed, [], "a short drag let go over the button is no press")
@@ -117,7 +120,9 @@ final class ExtensionPinOrderTests: XCTestCase {
     private final class Row: ObservableObject {
         @Published var ids: [String]
         var pressed: [String] = []
-        init(ids: [String]) { self.ids = ids }
+        init(ids: [String]) {
+            self.ids = ids
+        }
     }
 
     private struct RowView: View {
@@ -133,7 +138,9 @@ final class ExtensionPinOrderTests: XCTestCase {
                                 cells: ExtensionSlot.cells(model.ids.count),
                                 button: button
                             ) { to in
-                                guard let from = model.ids.firstIndex(of: id) else { return }
+                                guard let from = model.ids.firstIndex(of: id) else {
+                                    return
+                                }
                                 model.ids.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
                             }
                         )

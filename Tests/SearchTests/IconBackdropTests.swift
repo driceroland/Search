@@ -129,15 +129,21 @@ final class IconBackdropTests: XCTestCase {
         }
         /// Round the edge of the square, where the border shows.
         let edge: [(Double, Double)] = [(0, 0), (0.5, 0), (1, 0), (1, 0.5), (1, 1), (0.5, 1), (0, 1), (0, 0.5)]
-        func red(_ c: [Double]) -> Bool { c[0] > c[2] + 0.3 && c[0] > c[1] + 0.3 }
-        func blue(_ c: [Double]) -> Bool { c[2] > c[0] + 0.3 }
+        func red(_ c: [Double]) -> Bool {
+            c[0] > c[2] + 0.3 && c[0] > c[1] + 0.3
+        }
+        func blue(_ c: [Double]) -> Bool {
+            c[2] > c[0] + 0.3
+        }
         func drawn(width: CGFloat = 32, _ paint: @escaping (NSRect) -> Void) -> NSImage {
-            NSImage(size: NSSize(width: width, height: 32), flipped: false) { rect in paint(rect)
+            NSImage(size: NSSize(width: width, height: 32), flipped: false) { rect in
+                paint(rect)
                 return true
             }
         }
 
-        let solid = try await border(drawn { NSColor.red.setFill()
+        let solid = try await border(drawn {
+            NSColor.red.setFill()
             $0.fill()
         })
         XCTAssertTrue(
@@ -194,16 +200,19 @@ final class IconBackdropTests: XCTestCase {
             NSRect(x: 16, y: 8, width: 8, height: 16).fill()
         })
         for (x, y) in edge {
-            for channel in 0..<3 { XCTAssertEqual(
-                full(x, y)[channel],
-                margined(x, y)[channel],
-                accuracy: 0.03,
-                "at \(x), \(y)"
-            ) }
+            for channel in 0..<3 {
+                XCTAssertEqual(
+                    full(x, y)[channel],
+                    margined(x, y)[channel],
+                    accuracy: 0.03,
+                    "at \(x), \(y)"
+                )
+            }
         }
 
         // A wide logo (YouTube's 7:5) on a wide canvas: red all round.
-        let wide = try await border(drawn(width: 48) { _ in NSColor.red.setFill()
+        let wide = try await border(drawn(width: 48) { _ in
+            NSColor.red.setFill()
             NSRect(x: 4, y: 6, width: 40, height: 20).fill()
         })
         XCTAssertTrue(edge.allSatisfy { red(wide($0.0, $0.1)) }, "a wide logo's colour all round")
@@ -248,7 +257,9 @@ final class IconBackdropTests: XCTestCase {
         let before = IconBackdrop.bordersMade
         _ = IconBackdrop.kind(for: red, dark: false)
         XCTAssertEqual(IconBackdrop.bordersMade, before, "the switch off, no border")
-        guard case .idle = IconBackdrop.entry(for: red).state else { return XCTFail("made before it was asked for") }
+        guard case .idle = IconBackdrop.entry(for: red).state else {
+            return XCTFail("made before it was asked for")
+        }
         async let first = IconBackdrop.border(of: red)
         async let second = IconBackdrop.border(of: red)
         let (a, b) = await (first, second)
@@ -256,7 +267,9 @@ final class IconBackdropTests: XCTestCase {
         XCTAssertNotNil(a)
         XCTAssertTrue(a === b && b === again, "one picture, made once")
         XCTAssertEqual(IconBackdrop.bordersMade, before + 1)
-        guard case .made(let kept?) = IconBackdrop.entry(for: red).state, kept === a else { return XCTFail("kept") }
+        guard case .made(let kept?) = IconBackdrop.entry(for: red).state, kept === a else {
+            return XCTFail("kept")
+        }
     }
 
     /// The picture goes with its icon, not kept for a gone one.
@@ -273,7 +286,9 @@ final class IconBackdropTests: XCTestCase {
     func testMeasuredOncePerIcon() {
         let pale = icon(.white)
         let before = IconBackdrop.measured
-        for dark in [false, true, false, true] { _ = IconBackdrop.kind(for: pale, dark: dark) }
+        for dark in [false, true, false, true] {
+            _ = IconBackdrop.kind(for: pale, dark: dark)
+        }
         XCTAssertEqual(IconBackdrop.measured, before + 1)
         _ = IconBackdrop.kind(for: icon(.white), dark: false)
         XCTAssertEqual(IconBackdrop.measured, before + 2, "Another image is measured for itself")

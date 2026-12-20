@@ -163,7 +163,9 @@ final class OmniboxTransitionTests: XCTestCase {
     }
 
     private func addressField(in view: NSView) -> AddressField.Field? {
-        if let field = view as? AddressField.Field { return field }
+        if let field = view as? AddressField.Field {
+            return field
+        }
         return view.subviews.compactMap { addressField(in: $0) }.first
     }
 }

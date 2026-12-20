@@ -65,6 +65,8 @@ final class MessageCodeTargetTests: XCTestCase {
             XCTAssertNotEqual(target(tab, 1, URL(string: address), field), offered)
         }
         XCTAssertNil(target(tab, 1, nil, field))
-        for invalid in [nil, "", "not-a-field-id"] as [String?] { XCTAssertNil(target(tab, 1, page, invalid)) }
+        for invalid in [nil, "", "not-a-field-id"] as [String?] {
+            XCTAssertNil(target(tab, 1, page, invalid))
+        }
     }
 }

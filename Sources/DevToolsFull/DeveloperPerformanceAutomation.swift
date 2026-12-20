@@ -13,7 +13,9 @@ enum DeveloperPerformanceAutomation {
         case "performance.parity":
             return modelChecks()
         case "performance.liveMetrics", "performance.clearLogs":
-            guard let web = session.web, !session.paused else { return ["error": "the page cannot be observed"] }
+            guard let web = session.web, !session.paused else {
+                return ["error": "the page cannot be observed"]
+            }
             session.select(.performance)
             if command == "performance.clearLogs" {
                 return ["cleared": await DeveloperLiveMetricsModel.call(web, "api.clearLogs()") as? Bool ?? false]
@@ -41,12 +43,15 @@ enum DeveloperPerformanceAutomation {
             session.setHeapPreview(true)
             defer { session.setHeapPreview(false) }
             for _ in 0..<50 {
-                if session.heapTotal != nil { break }
+                if session.heapTotal != nil {
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             return ["bytes": session.heapTotal ?? 0]
 
-        default: return ["error": "unknown Performance command"]
+        default:
+            return ["error": "unknown Performance command"]
         }
     }
 

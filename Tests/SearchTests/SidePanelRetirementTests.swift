@@ -36,7 +36,9 @@ final class SidePanelRetirementTests: XCTestCase {
             pages.unbind(first.id, in: browser)
             pages.unbind(second.id, in: browser)
             pages.unbind(second.id, in: other)
-            if Browsers.all.contains(where: { $0 === browser }) { Browsers.discard(browser) }
+            if Browsers.all.contains(where: { $0 === browser }) {
+                Browsers.discard(browser)
+            }
             Browsers.discard(other)
             browser.window = nil
             other.window = nil

@@ -15,7 +15,9 @@ struct DeveloperResourcesView: View {
         log = session.sourceMaps.resourceLog
     }
 
-    private var rows: [DeveloperResourceRecord] { DeveloperResourceFilter.filter(log.list.records, query: filter) }
+    private var rows: [DeveloperResourceRecord] {
+        DeveloperResourceFilter.filter(log.list.records, query: filter)
+    }
 
     var body: some View {
         VStack(spacing: 0) {

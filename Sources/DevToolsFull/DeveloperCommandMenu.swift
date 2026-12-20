@@ -14,21 +14,26 @@ enum DeveloperCommandMenuMode: String, CaseIterable, Equatable {
 
     var title: String {
         switch self {
-        case .files: "Open file"
-        case .commands: "Run command"
-        case .snippets: "Run snippet"
-        case .line: "Go to line"
-        case .symbols: "Go to symbol"
-        case .help: "Show help"
+        case .files:
+            "Open file"
+        case .commands:
+            "Run command"
+        case .snippets:
+            "Run snippet"
+        case .line:
+            "Go to line"
+        case .symbols:
+            "Go to symbol"
+        case .help:
+            "Show help"
         }
     }
 
     /// The mode and the text after its prefix.
     static func parse(_ text: String) -> (mode: DeveloperCommandMenuMode, query: String) {
-        guard
-            let first = text.first,
-            let mode = DeveloperCommandMenuMode(rawValue: String(first)),
-            mode != .files
+        guard let first = text.first,
+              let mode = DeveloperCommandMenuMode(rawValue: String(first)),
+              mode != .files
         else {
             return (.files, text.trimmingCharacters(in: .whitespaces))
         }
@@ -39,14 +44,18 @@ enum DeveloperCommandMenuMode: String, CaseIterable, Equatable {
     static func line(_ query: String) -> (line: Int, column: Int?)? {
         let parts = query.split(separator: ":", omittingEmptySubsequences: false)
             .map { Int($0.trimmingCharacters(in: .whitespaces)) }
-        guard let line = parts.first ?? nil else { return nil }
+        guard let line = parts.first ?? nil else {
+            return nil
+        }
         return (line, parts.count > 1 ? parts[1] : nil)
     }
 
     /// Items whose title matches the query, best first; all, in their own
     /// order, for no query. Ties keep their order.
     static func filter<Item>(_ items: [Item], _ query: String, title: (Item) -> String) -> [Item] {
-        guard !query.isEmpty else { return items }
+        guard !query.isEmpty else {
+            return items
+        }
         // Named steps with their types spelled out: as one chain of tuple
         // closures this took the type checker seconds.
         var scored: [(item: Item, score: Int, index: Int)] = []
@@ -64,7 +73,9 @@ enum DeveloperCommandMenuMode: String, CaseIterable, Equatable {
 
 /// One row of the command menu.
 struct DeveloperCommandItem: Identifiable {
-    var id: String { category + "\n" + title }
+    var id: String {
+        category + "\n" + title
+    }
     let title: String
     /// Chrome's badge on the row: Panel, Drawer, Rendering, Network…
     var category = ""
@@ -119,13 +130,19 @@ enum DeveloperCommandMenu {
 
     static func run(_ menu: DeveloperCommandMenuState, in context: DeveloperToolsContext) {
         let rows = items(for: menu.query, in: context)
-        guard rows.indices.contains(menu.selection) else { return }
+        guard rows.indices.contains(menu.selection) else {
+            return
+        }
         run(rows[menu.selection], in: context)
     }
 
     static func run(_ item: DeveloperCommandItem, in context: DeveloperToolsContext) {
-        guard !item.inert else { return }
-        if !item.keepsOpen { context.shell.commandMenu = nil }
+        guard !item.inert else {
+            return
+        }
+        if !item.keepsOpen {
+            context.shell.commandMenu = nil
+        }
         item.run()
     }
 
@@ -161,7 +178,12 @@ enum DeveloperCommandMenu {
         guard let source = session.source, let resource = session.sourceResource else {
             return DeveloperCommandItem(title: "No file is open", inert: true) {}
         }
-        let lines = source.utf8.reduce(into: 1) { count, byte in if byte == 10 { count += 1 } }
+        let lines = source.utf8.reduce(into: 1) {
+            count, byte in
+            if byte == 10 {
+                count += 1
+            }
+        }
         guard let asked = DeveloperCommandMenuMode.line(query) else {
             return DeveloperCommandItem(
                 title: "Type a line number between 1 and \(lines) to navigate to.",
@@ -183,7 +205,9 @@ enum DeveloperCommandMenu {
         }
         let language = SourceLanguage.detect(url: resource.url, type: resource.type, text: source)
         let symbols = SourceOutline.symbols(source, language: language)
-        guard !symbols.isEmpty else { return [DeveloperCommandItem(title: "No symbols in this file", inert: true) {}] }
+        guard !symbols.isEmpty else {
+            return [DeveloperCommandItem(title: "No symbols in this file", inert: true) {}]
+        }
         let units = Array(source.utf16)
         let rows = symbols.map { symbol in
             DeveloperCommandItem(title: symbol.name) {
@@ -348,7 +372,9 @@ enum DeveloperCommandMenu {
 
         // Rendering, as the device toolbar emulates it (Shared/DeviceToolbar.swift).
         func emulate(_ values: [String: Any]) {
-            guard let web = session.web, let device = FullPlugin.current?.sharedSession(web)?.device else { return }
+            guard let web = session.web, let device = FullPlugin.current?.sharedSession(web)?.device else {
+                return
+            }
             device.set(values)
             FullPlugin.current?.host?.invalidate()
         }
@@ -492,7 +518,9 @@ struct DeveloperCommandMenuView: View {
                     get: { shell.commandMenu?.query ?? "" },
                     // Focus loss writes back the field's text after a command closes it.
                     set: { query in
-                        guard shell.commandMenu != nil else { return }
+                        guard shell.commandMenu != nil else {
+                            return
+                        }
                         shell.commandMenu = DeveloperCommandMenuState(query: query)
                     }
                 ))
@@ -526,7 +554,12 @@ struct DeveloperCommandMenuView: View {
             .padding(.top, 6)
         }
         .onAppear { focused = true }
-        .onChange(of: shell.commandMenu == nil) { _, closed in if !closed { focused = true } }
+        .onChange(of: shell.commandMenu == nil) {
+            _, closed in
+            if !closed {
+                focused = true
+            }
+        }
     }
 
     private func rowView(_ row: DeveloperCommandItem, selected: Bool) -> some View {
@@ -545,7 +578,9 @@ struct DeveloperCommandMenuView: View {
                 Text(row.detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
-            if !row.shortcut.isEmpty { Text(row.shortcut).foregroundStyle(.secondary) }
+            if !row.shortcut.isEmpty {
+                Text(row.shortcut).foregroundStyle(.secondary)
+            }
         }
         .font(.system(size: 12))
         .padding(.horizontal, 10)

@@ -8,7 +8,9 @@ struct DeveloperPerformanceScreenshot: Equatable {
     /// A data: URL, or bare base64, as WebKit's Screenshot record carries it.
     let imageData: String
 
-    @MainActor var image: NSImage? { DeveloperPerformanceScreenshots.image(imageData) }
+    @MainActor var image: NSImage? {
+        DeveloperPerformanceScreenshots.image(imageData)
+    }
 }
 
 /// Performance's Memory checkbox: a recording also tracks the JS heap.
@@ -51,9 +53,15 @@ enum DeveloperPerformanceScreenshots {
 
     static func image(_ data: String) -> NSImage? {
         let key = data.hashValue
-        if let image = cache[key] { return image }
-        guard let bytes = decode(data), let image = NSImage(data: bytes) else { return nil }
-        if cache.count > 300 { cache.removeAll() }
+        if let image = cache[key] {
+            return image
+        }
+        guard let bytes = decode(data), let image = NSImage(data: bytes) else {
+            return nil
+        }
+        if cache.count > 300 {
+            cache.removeAll()
+        }
         cache[key] = image
         return image
     }
@@ -66,14 +74,20 @@ enum DeveloperPerformanceScreenshots {
         width: Double,
         slot: Double
     ) -> [(x: Double, shot: DeveloperPerformanceScreenshot)] {
-        guard !shots.isEmpty, duration > 0, width > 0, slot > 0 else { return [] }
+        guard !shots.isEmpty, duration > 0, width > 0, slot > 0 else {
+            return []
+        }
         var result: [(Double, DeveloperPerformanceScreenshot)] = []
         var x = 0.0
         var index = 0
         while x < width {
             let time = (x + slot) / width * duration
-            while index + 1 < shots.count, shots[index + 1].time <= time { index += 1 }
-            if shots[index].time <= time { result.append((x, shots[index])) }
+            while index + 1 < shots.count, shots[index + 1].time <= time {
+                index += 1
+            }
+            if shots[index].time <= time {
+                result.append((x, shots[index]))
+            }
             x += slot
         }
         return result
@@ -84,7 +98,9 @@ enum DeveloperPerformanceScreenshots {
 struct DeveloperPerformanceFilmstrip: View, Equatable {
     let profile: DeveloperPerformanceProfile
 
-    static func == (a: Self, b: Self) -> Bool { a.profile == b.profile }
+    static func == (a: Self, b: Self) -> Bool {
+        a.profile == b.profile
+    }
 
     var body: some View {
         GeometryReader { geometry in

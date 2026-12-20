@@ -29,19 +29,29 @@ enum BenchSeams {
 
     static func fake(_ window: NSWindow) {
         target = window
-        guard var cls: AnyClass = object_getClass(window) else { return }
+        guard var cls: AnyClass = object_getClass(window) else {
+            return
+        }
         // KVO's class stands in front of the window's own.
-        if NSStringFromClass(cls).hasPrefix("NSKVONotifying_"), let own = class_getSuperclass(cls) { cls = own }
-        guard installed.insert(ObjectIdentifier(cls)).inserted else { return }
+        if NSStringFromClass(cls).hasPrefix("NSKVONotifying_"), let own = class_getSuperclass(cls) {
+            cls = own
+        }
+        guard installed.insert(ObjectIdentifier(cls)).inserted else {
+            return
+        }
 
         typealias Getter = @convention(c) (AnyObject, Selector) -> UInt
         typealias Send = @convention(c) (AnyObject, Selector, AnyObject?) -> Void
         /// The class's own method put in place of what it had, or inherited.
         func override(_ sel: Selector, _ types: String, _ make: (IMP) -> Any) {
-            guard let method = class_getInstanceMethod(cls, sel) else { return }
+            guard let method = class_getInstanceMethod(cls, sel) else {
+                return
+            }
             let old = method_getImplementation(method)
             let imp = imp_implementationWithBlock(make(old))
-            if !class_addMethod(cls, sel, imp, types) { method_setImplementation(method, imp) }
+            if !class_addMethod(cls, sel, imp, types) {
+                method_setImplementation(method, imp)
+            }
         }
         override(#selector(getter: NSWindow.styleMask), "Q@:") { old in
             { (me: AnyObject) -> UInt in
@@ -50,7 +60,11 @@ enum BenchSeams {
                     #selector(getter: NSWindow.styleMask)
                 ))
                 if me === BenchSeams.target, let on = BenchSeams.fullScreen {
-                    if on { mask.insert(.fullScreen) } else { mask.remove(.fullScreen) }
+                    if on {
+                        mask.insert(.fullScreen)
+                    } else {
+                        mask.remove(.fullScreen)
+                    }
                 }
                 return mask.rawValue
             } as @convention(block) (AnyObject) -> UInt
@@ -62,7 +76,11 @@ enum BenchSeams {
                     #selector(getter: NSWindow.occlusionState)
                 ))
                 if me === BenchSeams.target, let on = BenchSeams.visible {
-                    if on { state.insert(.visible) } else { state.remove(.visible) }
+                    if on {
+                        state.insert(.visible)
+                    } else {
+                        state.remove(.visible)
+                    }
                 }
                 return state.rawValue
             } as @convention(block) (AnyObject) -> UInt
@@ -70,7 +88,9 @@ enum BenchSeams {
         typealias Flag = @convention(c) (AnyObject, Selector) -> Bool
         override(#selector(getter: NSWindow.isMiniaturized), "B@:") { old in
             { (me: AnyObject) -> Bool in
-                if me === BenchSeams.target, let on = BenchSeams.minimized { return on }
+                if me === BenchSeams.target, let on = BenchSeams.minimized {
+                    return on
+                }
                 return unsafeBitCast(old, to: Flag.self)(me, #selector(getter: NSWindow.isMiniaturized))
             } as @convention(block) (AnyObject) -> Bool
         }
@@ -78,7 +98,8 @@ enum BenchSeams {
         // it, so the one that was told it is minimised stops saying so.
         override(#selector(NSWindow.deminiaturize(_:)), "v@:@") { old in
             { (me: AnyObject, sender: AnyObject?) in
-                if me === BenchSeams.target, BenchSeams.minimized != nil { BenchSeams.minimized = false
+                if me === BenchSeams.target, BenchSeams.minimized != nil {
+                    BenchSeams.minimized = false
                     return
                 }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.deminiaturize(_:)), sender)
@@ -86,7 +107,9 @@ enum BenchSeams {
         }
         override(#selector(NSWindow.sendEvent(_:)), "v@:@") { old in
             { (me: AnyObject, event: NSEvent) in
-                if me === BenchSeams.target, event.type == .keyDown, event.keyCode == 53 { BenchSeams.escapes += 1 }
+                if me === BenchSeams.target, event.type == .keyDown, event.keyCode == 53 {
+                    BenchSeams.escapes += 1
+                }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.sendEvent(_:)), event)
             } as @convention(block) (AnyObject, NSEvent) -> Void
         }
@@ -94,7 +117,8 @@ enum BenchSeams {
         // show the window.
         override(#selector(NSWindow.toggleFullScreen(_:)), "v@:@") { old in
             { (me: AnyObject, sender: AnyObject?) in
-                if me === BenchSeams.target, BenchSeams.fullScreen != nil { BenchSeams.toggles += 1
+                if me === BenchSeams.target, BenchSeams.fullScreen != nil {
+                    BenchSeams.toggles += 1
                     return
                 }
                 unsafeBitCast(old, to: Send.self)(me, #selector(NSWindow.toggleFullScreen(_:)), sender)
@@ -104,6 +128,8 @@ enum BenchSeams {
 
     /// The window answered by AppKit again.
     static func restore(_ window: NSWindow) {
-        if target === window { target = nil }
+        if target === window {
+            target = nil
+        }
     }
 }

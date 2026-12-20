@@ -37,17 +37,27 @@ enum ColumnMenu {
         if let key = ShortcutStore.shared.key(for: "file.reopen"), key.key.count == 1 {
             reopen.keyEquivalent = key.key
             var mask: NSEvent.ModifierFlags = []
-            if key.command { mask.insert(.command) }
-            if key.shift { mask.insert(.shift) }
-            if key.option { mask.insert(.option) }
-            if key.control { mask.insert(.control) }
+            if key.command {
+                mask.insert(.command)
+            }
+            if key.shift {
+                mask.insert(.shift)
+            }
+            if key.option {
+                mask.insert(.option)
+            }
+            if key.control {
+                mask.insert(.control)
+            }
             reopen.keyEquivalentModifierMask = mask
         }
         // Pins are a regular window's: the private window keeps none.
         if !strip, browser.prefs.showsPinFolders, browser.regularWindow, !browser.hidesPins {
             add("New Folder") { [weak browser] in _ = browser?.newPinFolder() }
             add("New Live Folder…") { [weak browser] in
-                guard let browser else { return }
+                guard let browser else {
+                    return
+                }
                 LiveFolders.ask(for: browser, in: nil)
             }
         }
@@ -58,11 +68,14 @@ enum ColumnMenu {
         menu.addItem(.separator())
         // As View says it: a hidden column, out over the page because the
         // pointer brought it, is right-clicked only then, and ⌘S keeps it.
-        if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
+        if !strip {
+            add(browser.foldTitle) { [weak browser] in browser?.toggleFold() }
+        }
         // Pins are a regular window's; this window's alone (Pinless.swift).
-        if
-            browser.regularWindow,
-            browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
+        if browser.regularWindow,
+           browser.offersPinless {
+            add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() }
+        }
         add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true
@@ -75,23 +88,31 @@ enum ColumnMenu {
     static func pasted(for browser: Browser) -> URL? {
         let text = (board.string(forType: .string) ?? board.string(forType: .URL) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count < 4096, !text.contains(where: \.isWhitespace) else { return nil }
-        if
-            let url = URL(string: text),
-            let scheme = url.scheme?.lowercased(),
-            ["http", "https"].contains(scheme),
-            url.host?.isEmpty == false
-        {
+        guard !text.isEmpty, text.count < 4096, !text.contains(where: \.isWhitespace) else {
+            return nil
+        }
+        if let url = URL(string: text),
+           let scheme = url.scheme?.lowercased(),
+           ["http", "https"].contains(scheme),
+           url.host?.isEmpty == false {
             return url
         }
-        guard text.contains("."), !text.hasPrefix("."), !text.hasSuffix(".") else { return nil }
-        guard let url = URL(string: "https://" + text), let host = url.host, host.contains(".") else { return nil }
+        guard text.contains("."), !text.hasPrefix("."), !text.hasSuffix(".") else {
+            return nil
+        }
+        guard let url = URL(string: "https://" + text), let host = url.host, host.contains(".") else {
+            return nil
+        }
         return url
     }
 
     private final class Do: NSObject {
         let run: () -> Void
-        init(_ run: @escaping () -> Void) { self.run = run }
-        @objc func go() { run() }
+        init(_ run: @escaping () -> Void) {
+            self.run = run
+        }
+        @objc func go() {
+            run()
+        }
     }
 }

@@ -44,22 +44,27 @@ struct ConsoleSettings: Codable, Equatable {
     private static let key = "DeveloperConsoleSettings"
 
     static var saved: ConsoleSettings {
-        guard
-            let data = DevDefaults.store.data(forKey: key),
-            let settings = try? JSONDecoder().decode(ConsoleSettings.self, from: data) else { return ConsoleSettings() }
+        guard let data = DevDefaults.store.data(forKey: key),
+              let settings = try? JSONDecoder().decode(ConsoleSettings.self, from: data)
+        else {
+            return ConsoleSettings()
+        }
         return settings
     }
 
     func save() {
-        if let data = try? JSONEncoder().encode(self) { DevDefaults.store.set(data, forKey: Self.key) }
+        if let data = try? JSONEncoder().encode(self) {
+            DevDefaults.store.set(data, forKey: Self.key)
+        }
     }
 
     /// WebKit words its CORS failures differently from Chrome; these are
     /// the messages Chrome's "CORS errors in console" setting hides.
     static func isCORSError(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
-        guard
-            line.level == "error",
-            ["network", "security", "javascript", nil].contains(line.details?.source) else { return false }
+        guard line.level == "error",
+              ["network", "security", "javascript", nil].contains(line.details?.source) else {
+            return false
+        }
         let text = line.text
         return text.contains("Access-Control-Allow") || text.contains("due to access control checks")
             || text.contains("CORS") || text.contains("Cross-Origin")
@@ -78,7 +83,9 @@ struct ConsoleFilter {
     }
 
     private let terms: [Term]
-    var isEmpty: Bool { terms.isEmpty }
+    var isEmpty: Bool {
+        terms.isEmpty
+    }
 
     init(_ query: String) {
         var terms = [Term]()
@@ -87,15 +94,13 @@ struct ConsoleFilter {
             let token = negated ? String(raw.dropFirst()) : raw
             if token.lowercased().hasPrefix("url:"), token.count > 4 {
                 terms.append(.url(String(token.dropFirst(4)), negated: negated))
-            } else if
-                token.count > 2,
-                token.hasPrefix("/"),
-                token.hasSuffix("/"),
-                let regex = try? NSRegularExpression(
-                    pattern: String(token.dropFirst().dropLast()),
-                    options: [.caseInsensitive]
-                )
-            {
+            } else if token.count > 2,
+                      token.hasPrefix("/"),
+                      token.hasSuffix("/"),
+                      let regex = try? NSRegularExpression(
+                          pattern: String(token.dropFirst().dropLast()),
+                          options: [.caseInsensitive]
+                      ) {
                 terms.append(.regex(regex, negated: negated))
             } else if !token.isEmpty, token != "-" {
                 terms.append(.text(token, negated: negated))
@@ -105,18 +110,26 @@ struct ConsoleFilter {
     }
 
     func accepts(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
-        guard !terms.isEmpty else { return true }
+        guard !terms.isEmpty else {
+            return true
+        }
         let text = ConsoleLayout.searchableText(line)
         let url = line.url ?? line.details?.stackTrace.first?.url ?? ""
         for term in terms {
             switch term {
             case .text(let needle, let negated):
-                if text.localizedCaseInsensitiveContains(needle) == negated { return false }
+                if text.localizedCaseInsensitiveContains(needle) == negated {
+                    return false
+                }
             case .regex(let regex, let negated):
                 let found = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-                if found == negated { return false }
+                if found == negated {
+                    return false
+                }
             case .url(let needle, let negated):
-                if url.localizedCaseInsensitiveContains(needle) == negated { return false }
+                if url.localizedCaseInsensitiveContains(needle) == negated {
+                    return false
+                }
             }
         }
         return true
@@ -130,26 +143,39 @@ struct ConsoleFilter {
 enum ConsoleSidebarGroup: String, CaseIterable, Identifiable {
     case messages, user, errors, warnings, info, verbose
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var levels: Set<ConsoleLevel>? {
         switch self {
-        case .messages, .user: return nil
-        case .errors: return [.errors]
-        case .warnings: return [.warnings]
-        case .info: return [.info]
-        case .verbose: return [.verbose]
+        case .messages, .user:
+            return nil
+        case .errors:
+            return [.errors]
+        case .warnings:
+            return [.warnings]
+        case .info:
+            return [.info]
+        case .verbose:
+            return [.verbose]
         }
     }
 
     var symbol: String {
         switch self {
-        case .messages: return "list.bullet"
-        case .user: return "person.circle"
-        case .errors: return "xmark.circle.fill"
-        case .warnings: return "exclamationmark.triangle.fill"
-        case .info: return "info.circle.fill"
-        case .verbose: return "ladybug"
+        case .messages:
+            return "list.bullet"
+        case .user:
+            return "person.circle"
+        case .errors:
+            return "xmark.circle.fill"
+        case .warnings:
+            return "exclamationmark.triangle.fill"
+        case .info:
+            return "info.circle.fill"
+        case .verbose:
+            return "ladybug"
         }
     }
 
@@ -157,22 +183,33 @@ enum ConsoleSidebarGroup: String, CaseIterable, Identifiable {
     func title(_ count: Int) -> String {
         let (none, one, many): (String, String, String)
         switch self {
-        case .messages: (none, one, many) = ("No messages", "message", "messages")
-        case .user: (none, one, many) = ("No user messages", "user message", "user messages")
-        case .errors: (none, one, many) = ("No errors", "error", "errors")
-        case .warnings: (none, one, many) = ("No warnings", "warning", "warnings")
-        case .info: (none, one, many) = ("No info", "info", "info")
-        case .verbose: (none, one, many) = ("No verbose", "verbose", "verbose")
+        case .messages:
+            (none, one, many) = ("No messages", "message", "messages")
+        case .user:
+            (none, one, many) = ("No user messages", "user message", "user messages")
+        case .errors:
+            (none, one, many) = ("No errors", "error", "errors")
+        case .warnings:
+            (none, one, many) = ("No warnings", "warning", "warnings")
+        case .info:
+            (none, one, many) = ("No info", "info", "info")
+        case .verbose:
+            (none, one, many) = ("No verbose", "verbose", "verbose")
         }
         return count == 0 ? none : "\(count) " + (count == 1 ? one : many)
     }
 
     func contains(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
-        guard ConsoleSidebarFilter.counted(line) else { return false }
+        guard ConsoleSidebarFilter.counted(line) else {
+            return false
+        }
         switch self {
-        case .messages: return true
-        case .user: return line.details?.source == "console-api"
-        default: return levels?.contains(ConsoleLevel(line.level)) == true
+        case .messages:
+            return true
+        case .user:
+            return line.details?.source == "console-api"
+        default:
+            return levels?.contains(ConsoleLevel(line.level)) == true
         }
     }
 }
@@ -182,7 +219,9 @@ struct ConsoleSidebarFilter: Equatable {
     /// A source file under the group; "" is Chrome's `<other>`.
     var url: String?
 
-    var isEmpty: Bool { group == .messages && url == nil }
+    var isEmpty: Bool {
+        group == .messages && url == nil
+    }
 
     static func counted(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
         line.level != "command" && line.level != "result" && line.details?.type != "endGroup"
@@ -194,10 +233,16 @@ struct ConsoleSidebarFilter: Equatable {
     }
 
     func accepts(_ line: DeveloperToolsSession.ConsoleLine) -> Bool {
-        guard !isEmpty else { return true }
+        guard !isEmpty else {
+            return true
+        }
         // Commands and results stay, as Chrome keeps them under any group.
-        guard Self.counted(line) else { return line.level == "command" || line.level == "result" }
-        guard group.contains(line) else { return false }
+        guard Self.counted(line) else {
+            return line.level == "command" || line.level == "result"
+        }
+        guard group.contains(line) else {
+            return false
+        }
         return url.map { Self.source(line) == $0 } ?? true
     }
 
@@ -214,7 +259,9 @@ struct ConsoleSidebarFilter: Equatable {
             for line in lines where group.contains(line) {
                 count += line.repeatCount
                 let url = source(line)
-                if files[url] == nil { order.append(url) }
+                if files[url] == nil {
+                    order.append(url)
+                }
                 files[url, default: 0] += line.repeatCount
             }
             output[group] = (count, order.map { ($0, files[$0] ?? 0) })
@@ -239,7 +286,9 @@ extension DeveloperToolsSession {
     /// Re-evaluates the live expressions, as Chrome does while they show.
     /// Like Chrome, a committed expression runs with side effects allowed.
     func refreshLiveExpressions() async {
-        guard ready else { return }
+        guard ready else {
+            return
+        }
         for item in consoleStore.liveExpressions {
             let text = item.expression.trimmingCharacters(in: .whitespacesAndNewlines)
             var shown: String?
@@ -259,13 +308,12 @@ extension DeveloperToolsSession {
                     failed = true
                 }
             }
-            guard
-                let index = consoleStore.liveExpressions.firstIndex(where: { $0.id == item.id }),
-                consoleStore.liveExpressions[index].expression == item.expression else { continue }
-            if
-                consoleStore.liveExpressions[index].result != shown || consoleStore.liveExpressions[index]
-                    .failed != failed
-            {
+            guard let index = consoleStore.liveExpressions.firstIndex(where: { $0.id == item.id }),
+                  consoleStore.liveExpressions[index].expression == item.expression else {
+                continue
+            }
+            if consoleStore.liveExpressions[index].result != shown || consoleStore.liveExpressions[index]
+                .failed != failed {
                 consoleStore.liveExpressions[index].result = shown
                 consoleStore.liveExpressions[index].failed = failed
             }
@@ -276,14 +324,20 @@ extension DeveloperToolsSession {
     /// then Chrome evaluates that name so it shows in the log.
     @discardableResult
     func storeConsoleObjectAsGlobal(_ object: ConsoleRemoteObject, targetID: String?) -> Task<String?, Never>? {
-        guard let id = object.objectId else { return nil }
+        guard let id = object.objectId else {
+            return nil
+        }
         return Task { [weak self] in
-            guard let self else { return nil }
+            guard let self else {
+                return nil
+            }
             let name = try? await self.bridge("return await searchConsole.storeAsGlobal(objectId, target);", [
                 "objectId": id,
                 "target": targetID as Any? ?? NSNull(),
             ]) as? String
-            if let name { self.evaluateInConsole(name) }
+            if let name {
+                self.evaluateInConsole(name)
+            }
             return name
         }
     }
@@ -298,7 +352,9 @@ extension DeveloperToolsSession {
             return
         }
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let text = try? await self.bridge("return await searchConsole.copyText(objectId, target);", [
                 "objectId": id,
                 "target": targetID as Any? ?? NSNull(),
@@ -319,10 +375,11 @@ extension DeveloperToolsSession {
             let line = row.line
             let indent = String(repeating: "    ", count: row.depth)
             var text = ConsoleLayout.searchableText(line).trimmingCharacters(in: .whitespaces)
-            if
-                let url = line.url,
-                !url.isEmpty,
-                text.hasSuffix(url) { text = String(text.dropLast(url.count)).trimmingCharacters(in: .whitespaces) }
+            if let url = line.url,
+               !url.isEmpty,
+               text.hasSuffix(url) {
+                text = String(text.dropLast(url.count)).trimmingCharacters(in: .whitespaces)
+            }
             let location = line.url
                 .flatMap { $0.isEmpty ? nil : ConsoleFormat.location($0, line: line.line) + " " } ?? ""
             let prefix = line.level == "command" ? "> " : line.level == "result" ? "< " : ""
@@ -337,19 +394,24 @@ extension DeveloperToolsSession {
         panel.nameFieldStringValue = "\(host)-\(Int(Date().timeIntervalSince1970 * 1000)).log"
         panel.allowedContentTypes = [.log, .plainText]
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             try? text.write(to: url, atomically: true, encoding: .utf8)
         }
     }
 
     /// "Log XMLHttpRequests": Chrome's verbose "XHR finished loading" line.
     func logConsoleRequest(_ params: [String: Any], in network: [Request], to logs: inout [ConsoleLine]) {
-        guard
-            consoleStore.settings.logXMLHttpRequests,
-            let id = params["requestId"] as? String,
-            let request = network.last(where: { $0.id == id }) else { return }
+        guard consoleStore.settings.logXMLHttpRequests,
+              let id = params["requestId"] as? String,
+              let request = network.last(where: { $0.id == id }) else {
+            return
+        }
         let kind = request.type.lowercased()
-        guard kind == "xhr" || kind == "fetch" else { return }
+        guard kind == "xhr" || kind == "fetch" else {
+            return
+        }
         let label = kind == "xhr" ? "XHR" : "Fetch"
         logs.append(ConsoleLine(
             level: "debug",

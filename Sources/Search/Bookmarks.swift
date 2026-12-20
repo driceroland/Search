@@ -15,7 +15,9 @@ struct Bookmark: Codable, Identifiable, Hashable {
     var url: String?
     var children: [Bookmark]?
 
-    var isFolder: Bool { url == nil }
+    var isFolder: Bool {
+        url == nil
+    }
 
     /// A bookmark whose name was emptied, as in Chrome and Safari: on the
     /// bar it is its icon alone. There is no setting; emptying it is the
@@ -27,7 +29,9 @@ struct Bookmark: Codable, Identifiable, Hashable {
     /// What a list reads it as: its name, or for one without, its address
     /// as the address field shows it, so the list is still readable.
     var label: String {
-        guard unnamed else { return title }
+        guard unnamed else {
+            return title
+        }
         return url.flatMap { URL(string: $0) }.map(Address.pretty) ?? url ?? ""
     }
 
@@ -77,7 +81,9 @@ final class Bookmarks {
     /// The folders open in the column's bookmarks (Show the bookmarks bar
     /// in the sidebar), kept between launches, each profile its own.
     private(set) var sideOpen: Set<Bookmark.ID> = []
-    private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
+    private var sideOpenKey: String {
+        "bookmarks.sideOpen." + fileName
+    }
 
     init(file: String = "bookmarks.json") {
         fileName = file
@@ -87,7 +93,11 @@ final class Bookmarks {
 
     /// A folder in the column folded open, or folded away again.
     func toggleSideOpen(_ id: Bookmark.ID) {
-        if sideOpen.contains(id) { sideOpen.remove(id) } else { sideOpen.insert(id) }
+        if sideOpen.contains(id) {
+            sideOpen.remove(id)
+        } else {
+            sideOpen.insert(id)
+        }
         Store.settings.set(sideOpen.map(\.uuidString).sorted(), forKey: sideOpenKey)
     }
 
@@ -99,10 +109,14 @@ final class Bookmarks {
         Store.settings.removeObject(forKey: sideOpenKey)
     }
 
-    var isEmpty: Bool { roots.isEmpty }
+    var isEmpty: Bool {
+        roots.isEmpty
+    }
 
     /// How many sites, folders included.
-    var count: Int { Bookmarks.count(roots) }
+    var count: Int {
+        Bookmarks.count(roots)
+    }
 
     nonisolated static func count(_ nodes: [Bookmark]) -> Int {
         nodes.reduce(0) { $0 + ($1.isFolder ? count($1.children ?? []) : 1) }
@@ -111,7 +125,9 @@ final class Bookmarks {
     /// Every site in the list, in order, folders opened.
     nonisolated static func urls(_ nodes: [Bookmark]) -> [URL] {
         nodes.flatMap { node -> [URL] in
-            if node.isFolder { return urls(node.children ?? []) }
+            if node.isFolder {
+                return urls(node.children ?? [])
+            }
             return node.url.flatMap(URL.init(string:)).map { [$0] } ?? []
         }
     }
@@ -120,7 +136,9 @@ final class Bookmarks {
     /// folder" lists, where a folder three deep should look like it.
     static func folders(_ nodes: [Bookmark], depth: Int = 0) -> [(node: Bookmark, depth: Int)] {
         nodes.flatMap { node -> [(Bookmark, Int)] in
-            guard node.isFolder else { return [] }
+            guard node.isFolder else {
+                return []
+            }
             return [(node, depth)] + folders(node.children ?? [], depth: depth + 1)
         }
     }
@@ -130,7 +148,9 @@ final class Bookmarks {
     /// keeps (see ExtensionShims.swift).
     func matches(_ text: String) -> [(node: Bookmark, path: [String])] {
         let words = text.lowercased().split(separator: " ").map(String.init)
-        guard !words.isEmpty else { return [] }
+        guard !words.isEmpty else {
+            return []
+        }
         func walk(_ nodes: [Bookmark], _ path: [String]) -> [(node: Bookmark, path: [String])] {
             nodes.flatMap { node -> [(node: Bookmark, path: [String])] in
                 let hay = (node.title + " " + (node.url ?? "")).lowercased()
@@ -171,7 +191,9 @@ final class Bookmarks {
     func places(for typed: String, limit: Int) -> (found: [Suggestion], slips: [Suggestion]) {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
         let words = needle.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard needle.count >= 2, let first = words.first else { return ([], []) }
+        guard needle.count >= 2, let first = words.first else {
+            return ([], [])
+        }
         let bare = History.stripped(needle)
         if sites == nil {
             sites = Bookmarks.sites(roots)
@@ -182,7 +204,9 @@ final class Bookmarks {
         let typed = words.map { Fuzzy.Word(Array($0.utf8)) }
         var best: [(site: Site, score: Int)] = []
         for site in sites ?? [] {
-            guard let found = Fuzzy.match(typed, in: site.findable) else { continue }
+            guard let found = Fuzzy.match(typed, in: site.findable) else {
+                continue
+            }
             let score = found == 0 ? 0
                 : site.address.hasPrefix(bare) ? 3
                 : site.title.hasPrefix(needle) || site.title.split(separator: " ")
@@ -191,9 +215,13 @@ final class Bookmarks {
             let at = best.firstIndex {
                 score > $0.score || (score == $0.score && site.address.count < $0.site.address.count)
             } ?? best.endIndex
-            guard at < limit else { continue }
+            guard at < limit else {
+                continue
+            }
             best.insert((site, score), at: at)
-            if best.count > limit { best.removeLast() }
+            if best.count > limit {
+                best.removeLast()
+            }
         }
         func suggestion(_ found: (site: Site, score: Int)) -> Suggestion {
             Suggestion(
@@ -208,11 +236,14 @@ final class Bookmarks {
 
     private static func sites(_ nodes: [Bookmark]) -> [Site] {
         nodes.flatMap { node -> [Site] in
-            if node.isFolder { return sites(node.children ?? []) }
+            if node.isFolder {
+                return sites(node.children ?? [])
+            }
             // Only places to go: a bookmarklet's javascript: is no address.
-            guard
-                let url = node.address,
-                ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return [] }
+            guard let url = node.address,
+                  ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else {
+                return []
+            }
             let title = node.unnamed ? "" : node.title
             let lowered = title.lowercased(), address = History.stripped(url.absoluteString)
             return [Site(name: title, title: lowered, address: address, url: url, findable: lowered + " " + address)]
@@ -224,8 +255,12 @@ final class Bookmarks {
     func path(to id: Bookmark.ID) -> [Bookmark]? {
         func walk(_ nodes: [Bookmark], _ above: [Bookmark]) -> [Bookmark]? {
             for node in nodes {
-                if node.id == id { return above }
-                if let kids = node.children, let found = walk(kids, above + [node]) { return found }
+                if node.id == id {
+                    return above
+                }
+                if let kids = node.children, let found = walk(kids, above + [node]) {
+                    return found
+                }
             }
             return nil
         }
@@ -255,12 +290,18 @@ final class Bookmarks {
     /// Stop as soon as the visible places are filled. In a large Home
     /// folder even making a URL for every remaining bookmark adds up.
     func homeSites(limit: Int, accepting accepts: (URL) -> Bool) -> [Bookmark] {
-        guard limit > 0, let children = homeFolder?.children else { return [] }
+        guard limit > 0, let children = homeFolder?.children else {
+            return []
+        }
         var sites: [Bookmark] = []
         for child in children {
-            guard let address = child.address, accepts(address) else { continue }
+            guard let address = child.address, accepts(address) else {
+                continue
+            }
             sites.append(child)
-            if sites.count == limit { break }
+            if sites.count == limit {
+                break
+            }
         }
         return sites
     }
@@ -268,8 +309,12 @@ final class Bookmarks {
     private func first(where test: (Bookmark) -> Bool) -> Bookmark? {
         func walk(_ nodes: [Bookmark]) -> Bookmark? {
             for node in nodes {
-                if test(node) { return node }
-                if let found = walk(node.children ?? []) { return found }
+                if test(node) {
+                    return node
+                }
+                if let found = walk(node.children ?? []) {
+                    return found
+                }
             }
             return nil
         }
@@ -286,13 +331,18 @@ final class Bookmarks {
                 .flatMap { id in bookmark(id)?.isFolder == true ? id : nil }
         }
         set {
-            if let newValue { Store.settings.set(newValue.uuidString, forKey: lastFolderKey) }
-            else { Store.settings.removeObject(forKey: lastFolderKey) }
+            if let newValue {
+                Store.settings.set(newValue.uuidString, forKey: lastFolderKey)
+            } else {
+                Store.settings.removeObject(forKey: lastFolderKey)
+            }
         }
     }
 
     /// Named after its file, which is the profile's.
-    private var lastFolderKey: String { "bookmarks.lastFolder." + fileName }
+    private var lastFolderKey: String {
+        "bookmarks.lastFolder." + fileName
+    }
 
     /// Filed in `folder` (the top level for nil) from its card, and the
     /// next page bookmarked goes there too.
@@ -308,7 +358,9 @@ final class Bookmarks {
     /// where it gets another name or a folder.
     @discardableResult
     func add(_ url: URL, title: String) -> Bookmark? {
-        guard !contains(url) else { return nil }
+        guard !contains(url) else {
+            return nil
+        }
         let made = Bookmark.site(title, url)
         roots.append(made)
         save()
@@ -318,8 +370,12 @@ final class Bookmarks {
     /// The address given in the manager can be kept before visiting its
     /// page. If it was kept already, the manager goes to that bookmark.
     func add(address: String, title: String) -> Bookmark? {
-        guard let url = Address.url(from: address) else { return nil }
-        if ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty != false { return nil }
+        guard let url = Address.url(from: address) else {
+            return nil
+        }
+        if ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.isEmpty != false {
+            return nil
+        }
         return bookmark(for: url) ?? add(url, title: title.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
@@ -334,9 +390,13 @@ final class Bookmarks {
 
     private static func prune(_ id: Bookmark.ID, from nodes: [Bookmark]) -> [Bookmark] {
         nodes.compactMap { node in
-            if node.id == id { return nil }
+            if node.id == id {
+                return nil
+            }
             var copy = node
-            if let kids = node.children { copy.children = prune(id, from: kids) }
+            if let kids = node.children {
+                copy.children = prune(id, from: kids)
+            }
             return copy
         }
     }
@@ -349,27 +409,41 @@ final class Bookmarks {
     /// children is refused rather than allowed to erase it by looping it
     /// inside itself; moving it onto itself is simply nothing to do.
     func move(_ id: Bookmark.ID, into folderID: Bookmark.ID?, at index: Int? = nil) {
-        guard id != folderID else { return }
+        guard id != folderID else {
+            return
+        }
         var index = index
         if let at = index, let from = siblings(of: folderID).firstIndex(where: { $0.id == id }), from < at {
             // It leaves a gap above the place it goes to.
             index = at - 1
         }
         var working = roots
-        guard let node = Bookmarks.detach(id, from: &working) else { return }
-        if let folderID, Bookmarks.holds(folderID, node) { return }
-        guard Bookmarks.place(node, in: folderID, at: index, nodes: &working) else { return }
+        guard let node = Bookmarks.detach(id, from: &working) else {
+            return
+        }
+        if let folderID, Bookmarks.holds(folderID, node) {
+            return
+        }
+        guard Bookmarks.place(node, in: folderID, at: index, nodes: &working) else {
+            return
+        }
         roots = working
         save()
     }
 
     /// What a folder holds, or the top level for nil.
     private func siblings(of folderID: Bookmark.ID?) -> [Bookmark] {
-        guard let folderID else { return roots }
+        guard let folderID else {
+            return roots
+        }
         func walk(_ nodes: [Bookmark]) -> [Bookmark]? {
             for node in nodes {
-                if node.id == folderID { return node.children ?? [] }
-                if let found = walk(node.children ?? []) { return found }
+                if node.id == folderID {
+                    return node.children ?? []
+                }
+                if let found = walk(node.children ?? []) {
+                    return found
+                }
             }
             return nil
         }
@@ -378,8 +452,12 @@ final class Bookmarks {
 
     private static func detach(_ id: Bookmark.ID, from nodes: inout [Bookmark]) -> Bookmark? {
         for i in nodes.indices {
-            if nodes[i].id == id { return nodes.remove(at: i) }
-            guard nodes[i].children != nil else { continue }
+            if nodes[i].id == id {
+                return nodes.remove(at: i)
+            }
+            guard nodes[i].children != nil else {
+                continue
+            }
             var kids = nodes[i].children!
             if let found = detach(id, from: &kids) {
                 nodes[i].children = kids
@@ -405,7 +483,9 @@ final class Bookmarks {
                 nodes[i].children = kids
                 return true
             }
-            guard var kids = nodes[i].children else { continue }
+            guard var kids = nodes[i].children else {
+                continue
+            }
             if place(node, in: id, at: index, nodes: &kids) {
                 nodes[i].children = kids
                 return true
@@ -435,7 +515,9 @@ final class Bookmarks {
     /// The same, and which bookmarks and folders it added — every one, so
     /// they can be taken back out exactly (see ImportRecord).
     func takeNoting(_ nodes: [Bookmark], from name: String) -> (added: Int, already: Int, ids: [Bookmark.ID]) {
-        guard !nodes.isEmpty else { return (0, 0, []) }
+        guard !nodes.isEmpty else {
+            return (0, 0, [])
+        }
         var added = 0, already = 0
         var ids: [Bookmark.ID] = []
         if roots.isEmpty {
@@ -467,7 +549,9 @@ final class Bookmarks {
         from name: String,
         control: ImportFile.Control
     ) async throws -> (added: Int, already: Int) {
-        guard !incoming.isEmpty else { return (0, 0) }
+        guard !incoming.isEmpty else {
+            return (0, 0)
+        }
         while true {
             try control.checkCancellation()
             let snapshot = roots
@@ -492,8 +576,9 @@ final class Bookmarks {
                             setTop = true
                         } else {
                             let intoTop: Bool
-                            if let top { intoTop = top == name }
-                            else {
+                            if let top {
+                                intoTop = top == name
+                            } else {
                                 let theirs = try Bookmarks.fileURLs(incoming, control: control)
                                 let ours = Set(try Bookmarks.fileURLs(snapshot, control: control))
                                 intoTop = !theirs.isEmpty && theirs.filter { ours.contains($0) }.count * 2 >= theirs
@@ -532,14 +617,20 @@ final class Bookmarks {
                             already,
                             setTop
                         ))
-                    } catch { continuation.resume(throwing: error) }
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
                 }
             }
             try control.checkCancellation()
-            guard revision == version, Store.settings.string(forKey: Bookmarks.topKey) == top else { continue }
+            guard revision == version, Store.settings.string(forKey: Bookmarks.topKey) == top else {
+                continue
+            }
             preparedKept = prepared.kept
             roots = prepared.roots
-            if prepared.top { Store.settings.set(name, forKey: Bookmarks.topKey) }
+            if prepared.top {
+                Store.settings.set(name, forKey: Bookmarks.topKey)
+            }
             save()
             return (prepared.added, prepared.already)
         }
@@ -575,10 +666,14 @@ final class Bookmarks {
                     gone += 1
                     return nil
                 }
-                guard let kids = node.children else { return node }
+                guard let kids = node.children else {
+                    return node
+                }
                 var copy = node
                 copy.children = strip(kids)
-                if ours.contains(node.id), copy.children?.isEmpty == true { return nil }
+                if ours.contains(node.id), copy.children?.isEmpty == true {
+                    return nil
+                }
                 return copy
             }
         }
@@ -601,8 +696,12 @@ final class Bookmarks {
             if scanned % 256 == 0 {
                 try control.checkCancellation()
             }
-            if let url = node.url, let canonical = URL(string: url)?.absoluteString { urls.append(canonical) }
-            if let children = node.children { pending.append(contentsOf: children) }
+            if let url = node.url, let canonical = URL(string: url)?.absoluteString {
+                urls.append(canonical)
+            }
+            if let children = node.children {
+                pending.append(contentsOf: children)
+            }
         }
         try control.checkCancellation()
         return urls
@@ -614,9 +713,14 @@ final class Bookmarks {
         var pending = nodes
         while let node = pending.popLast() {
             scanned += 1
-            if scanned % 256 == 0 { try control.checkCancellation() }
-            if node.isFolder { pending.append(contentsOf: node.children ?? []) }
-            else { count += 1 }
+            if scanned % 256 == 0 {
+                try control.checkCancellation()
+            }
+            if node.isFolder {
+                pending.append(contentsOf: node.children ?? [])
+            } else {
+                count += 1
+            }
         }
         try control.checkCancellation()
         return count
@@ -632,9 +736,16 @@ final class Bookmarks {
         var folders: [String: Int] = [:]
         var pages = Set<String>()
         for (index, node) in nodes.enumerated() {
-            if index % 256 == 0 { try control.checkCancellation() }
-            if node.isFolder { if folders[node.title] == nil { folders[node.title] = index } }
-            else if let url = node.url { pages.insert(url) }
+            if index % 256 == 0 {
+                try control.checkCancellation()
+            }
+            if node.isFolder {
+                if folders[node.title] == nil {
+                    folders[node.title] = index
+                }
+            } else if let url = node.url {
+                pages.insert(url)
+            }
         }
         for (index, node) in incoming.enumerated() {
             if index % 256 == 0 {
@@ -653,7 +764,9 @@ final class Bookmarks {
             } else if pages.contains(node.url ?? "") {
                 already += 1
             } else {
-                if let url = node.url { pages.insert(url) }
+                if let url = node.url {
+                    pages.insert(url)
+                }
                 nodes.append(node)
                 added += 1
             }
@@ -667,12 +780,18 @@ final class Bookmarks {
     /// it the first time — or, from before that was noted, most of its
     /// pages are already there.
     private func intoTop(_ nodes: [Bookmark], from name: String) -> Bool {
-        if let top = Store.settings.string(forKey: Bookmarks.topKey) { return top == name }
+        if let top = Store.settings.string(forKey: Bookmarks.topKey) {
+            return top == name
+        }
         let theirs = Bookmarks.urls(nodes).map(\.absoluteString)
-        guard !theirs.isEmpty else { return false }
+        guard !theirs.isEmpty else {
+            return false
+        }
         let ours = Set(Bookmarks.urls(roots).map(\.absoluteString))
         let shared = theirs.filter { ours.contains($0) }.count
-        guard shared * 2 >= theirs.count else { return false }
+        guard shared * 2 >= theirs.count else {
+            return false
+        }
         Store.settings.set(name, forKey: Bookmarks.topKey)
         return true
     }
@@ -689,7 +808,9 @@ final class Bookmarks {
     ) {
         var folders: [String: Int] = [:]
         for (index, node) in nodes.enumerated() where node.isFolder {
-            if folders[node.title] == nil { folders[node.title] = index }
+            if folders[node.title] == nil {
+                folders[node.title] = index
+            }
         }
         var pages = Set(nodes.compactMap { $0.isFolder ? nil : $0.url })
         for node in incoming {
@@ -707,7 +828,9 @@ final class Bookmarks {
             } else if pages.contains(node.url ?? "") {
                 already += 1
             } else {
-                if let url = node.url { pages.insert(url) }
+                if let url = node.url {
+                    pages.insert(url)
+                }
                 nodes.append(node)
                 added += 1
                 ids.append(node.id)
@@ -717,7 +840,9 @@ final class Bookmarks {
 
     // MARK: - the file
 
-    private var file: URL { Store.file(fileName) }
+    private var file: URL {
+        Store.file(fileName)
+    }
 
     // MARK: - for extensions
 
@@ -763,12 +888,17 @@ final class Bookmarks {
     /// A folder with bookmarks in it asks first: they all go with it, and
     /// there is no taking it back. Anything else goes at once.
     func askRemove(_ node: Bookmark) {
-        guard node.isFolder, let kids = node.children, !kids.isEmpty else { return remove(node.id) }
+        guard node.isFolder, let kids = node.children, !kids.isEmpty else {
+            return remove(node.id)
+        }
         let count = Bookmarks.count(kids)
         let detail = switch count {
-        case 0: "The empty folders in it go too."
-        case 1: "The bookmark in it goes too."
-        default: "The \(count) bookmarks in it go too."
+        case 0:
+            "The empty folders in it go too."
+        case 1:
+            "The bookmark in it goes too."
+        default:
+            "The \(count) bookmarks in it go too."
         }
         Ask.sure("Remove \u{201C}\(node.title)\u{201D}?", detail: detail, confirm: "Remove") {
             self.remove(node.id)
@@ -804,7 +934,9 @@ final class Bookmarks {
     /// word, isn't saved: the question comes back with it in the field and a
     /// line on why, and Cancel keeps the address the bookmark had.
     func askAddress(_ node: Bookmark, typed: String? = nil) {
-        guard let current = node.url else { return }
+        guard let current = node.url else {
+            return
+        }
         let detail = typed
             .map {
                 "Search can\u{2019}t open \u{201C}\($0)\u{201D} as a page. Cancel keeps the address the bookmark has."
@@ -830,11 +962,17 @@ final class Bookmarks {
         func walk(_ nodes: inout [Bookmark]) -> Bool {
             for i in nodes.indices {
                 if nodes[i].id == id {
-                    if let title { nodes[i].title = title }
-                    if let url, !nodes[i].isFolder { nodes[i].url = url }
+                    if let title {
+                        nodes[i].title = title
+                    }
+                    if let url, !nodes[i].isFolder {
+                        nodes[i].url = url
+                    }
                     return true
                 }
-                guard var kids = nodes[i].children else { continue }
+                guard var kids = nodes[i].children else {
+                    continue
+                }
                 if walk(&kids) {
                     nodes[i].children = kids
                     return true
@@ -850,7 +988,9 @@ final class Bookmarks {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: file) else { return }
+        guard let data = try? Data(contentsOf: file) else {
+            return
+        }
         guard let list = try? JSONDecoder().decode([Bookmark].self, from: data) else {
             Store.quarantine(file)
             return
@@ -859,7 +999,9 @@ final class Bookmarks {
     }
 
     private func save() {
-        guard !retired else { return }
+        guard !retired else {
+            return
+        }
         let snapshot = roots
         // One after another, the newest last (see Disk).
         Disk.write(file) { try? JSONEncoder().encode(snapshot) }
@@ -871,7 +1013,9 @@ final class Bookmarks {
 
     /// The list as another Mac left it (see Sync.swift).
     func adopt(_ nodes: [Bookmark]) {
-        guard nodes != roots else { return }
+        guard nodes != roots else {
+            return
+        }
         roots = nodes
         save()
     }
@@ -922,7 +1066,9 @@ struct BookmarkOutline: View {
         let isOpen: Bool
         /// The "Empty" line under `node`, an open empty folder.
         var empty = false
-        var id: String { empty ? "empty " + node.id.uuidString : node.id.uuidString }
+        var id: String {
+            empty ? "empty " + node.id.uuidString : node.id.uuidString
+        }
     }
 
     /// Every line that shows, the folders in `expanded` open, in order.
@@ -936,7 +1082,9 @@ struct BookmarkOutline: View {
         for (index, node) in nodes.enumerated() {
             let isOpen = node.isFolder && expanded.contains(node.id)
             out.append(Shown(node: node, depth: depth, parent: parent, index: index, isOpen: isOpen))
-            guard isOpen else { continue }
+            guard isOpen else {
+                continue
+            }
             if let kids = node.children, !kids.isEmpty {
                 lines(kids, expanded: expanded, depth: depth + 1, parent: node.id, into: &out)
             } else {
@@ -957,7 +1105,11 @@ struct BookmarkOutline: View {
         let folders = Bookmarks.folders(bookmarks.roots)
         return LazyVStack(alignment: .leading, spacing: 1) {
             ForEach(showing) { line in
-                if line.empty { empty(under: line) } else { row(line, arrows: arrows, folders: folders) }
+                if line.empty {
+                    empty(under: line)
+                } else {
+                    row(line, arrows: arrows, folders: folders)
+                }
             }
             // Past the last row: the end of the top level, which "after" on
             // an open folder at the bottom can't reach. Only there while a
@@ -965,7 +1117,11 @@ struct BookmarkOutline: View {
             if dragging != nil {
                 Color.clear
                     .frame(height: 10)
-                    .overlay(alignment: .top) { if aimed == Aim(id: nil, zone: .after) { Line(depth: 0) } }
+                    .overlay(alignment: .top) {
+                        if aimed == Aim(id: nil, zone: .after) {
+                            Line(depth: 0)
+                        }
+                    }
                     .modifier(Landing(
                         isFolder: false,
                         allowed: { true },
@@ -987,11 +1143,19 @@ struct BookmarkOutline: View {
             arrows: arrows,
             // An extension can write an address that does not parse,
             // and the menu below already unwraps this the same way.
-            open: node.isFolder ? nil : { if let text = node.url, let url = URL(string: text) { open(url) } },
+            open: node.isFolder ? nil : {
+                if let text = node.url, let url = URL(string: text) {
+                    open(url)
+                }
+            },
             isOpen: isOpen,
             edit: editable ? { withAnimation(Motion.settle) { editing = node.id } } : nil,
             editing: editing == node.id,
-            doneEditing: { if editing == node.id { withAnimation(Motion.settle) { editing = nil } } },
+            doneEditing: {
+                if editing == node.id {
+                    withAnimation(Motion.settle) { editing = nil }
+                }
+            },
             save: { title, url in bookmarks.update(node.id, title: title, url: url) },
             dragging: dragging == node.id,
             aim: aimed?.id == node.id ? aimed?.zone : nil,
@@ -1024,12 +1188,16 @@ struct BookmarkOutline: View {
             land: { zone, providers in
                 drop(providers) { id in
                     switch zone {
-                    case .before: bookmarks.move(id, into: parent, at: index)
+                    case .before:
+                        bookmarks.move(id, into: parent, at: index)
                     // Below an open folder's row is above its first
                     // child, so that is where it goes.
-                    case .after where isOpen: bookmarks.move(id, into: node.id, at: 0)
-                    case .after: bookmarks.move(id, into: parent, at: index + 1)
-                    case .into: bookmarks.move(id, into: node.id)
+                    case .after where isOpen:
+                        bookmarks.move(id, into: node.id, at: 0)
+                    case .after:
+                        bookmarks.move(id, into: parent, at: index + 1)
+                    case .into:
+                        bookmarks.move(id, into: node.id)
                     }
                 }
             }
@@ -1056,21 +1224,31 @@ struct BookmarkOutline: View {
     }
 
     private func toggle(_ id: Bookmark.ID) {
-        if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+        if expanded.contains(id) {
+            expanded.remove(id)
+        } else {
+            expanded.insert(id)
+        }
     }
 
     /// A folder can't go above, below or into anything inside itself.
     private func allows(_ target: Bookmark.ID) -> Bool {
-        guard let dragging else { return true }
+        guard let dragging else {
+            return true
+        }
         return target != dragging && !(bookmarks.path(to: target) ?? []).contains { $0.id == dragging }
     }
 
     private func aim(_ target: Aim?) {
-        guard target != aimed else { return }
+        guard target != aimed else {
+            return
+        }
         aimed = target
         spring?.cancel()
         spring = nil
-        guard let target, target.zone == .into, let id = target.id, !expanded.contains(id) else { return }
+        guard let target, target.zone == .into, let id = target.id, !expanded.contains(id) else {
+            return
+        }
         let expanded = $expanded
         let work = DispatchWorkItem { withAnimation(Motion.settle) { _ = expanded.wrappedValue.insert(id) } }
         spring = work
@@ -1085,7 +1263,9 @@ struct BookmarkOutline: View {
     private func settleWhenLetGo() {
         let aimed = $aimed, dragging = $dragging, spring = $spring
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
-            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            guard NSEvent.pressedMouseButtons & 1 == 0 else {
+                return
+            }
             timer.invalidate()
             MainActor.assumeIsolated {
                 spring.wrappedValue?.cancel()
@@ -1098,9 +1278,13 @@ struct BookmarkOutline: View {
 
     private func drop(_ providers: [NSItemProvider], then move: @escaping (Bookmark.ID) -> Void) -> Bool {
         aim(nil)
-        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else {
+            return false
+        }
         _ = provider.loadObject(ofClass: String.self) { text, _ in
-            guard let text, let id = UUID(uuidString: text) else { return }
+            guard let text, let id = UUID(uuidString: text) else {
+                return
+            }
             DispatchQueue.main.async {
                 withAnimation(Motion.settle) { move(id) }
                 self.dragging = nil
@@ -1109,7 +1293,9 @@ struct BookmarkOutline: View {
         return true
     }
 
-    private func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * 18 }
+    private func indent(_ depth: Int) -> CGFloat {
+        CGFloat(depth) * 18
+    }
 
     enum Zone { case before, into, after }
 
@@ -1150,7 +1336,9 @@ struct BookmarkOutline: View {
 
         func zone(at y: CGFloat) -> Zone {
             let part = y / height
-            guard isFolder else { return part < 0.5 ? .before : .after }
+            guard isFolder else {
+                return part < 0.5 ? .before : .after
+            }
             return part < 0.25 ? .before : part > 0.75 ? .after : .into
         }
 
@@ -1166,10 +1354,14 @@ struct BookmarkOutline: View {
                 return DropProposal(operation: .move)
             }
 
-            func dropExited(info: DropInfo) { landing.aim(nil) }
+            func dropExited(info: DropInfo) {
+                landing.aim(nil)
+            }
 
             func performDrop(info: DropInfo) -> Bool {
-                guard landing.allowed() else { return false }
+                guard landing.allowed() else {
+                    return false
+                }
                 return landing.land(landing.zone(at: info.location.y), info.itemProviders(for: [.text]))
             }
         }
@@ -1217,7 +1409,9 @@ struct BookmarkOutline: View {
         @State private var nameWidth: CGFloat = 0
 
         var body: some View {
-            if Store.testing { Bench.bodies["bookmarkRow", default: 0] += 1 }
+            if Store.testing {
+                Bench.bodies["bookmarkRow", default: 0] += 1
+            }
             return VStack(alignment: .leading, spacing: 0) {
                 line
                 // The address slides down from under the name: the frame
@@ -1246,7 +1440,11 @@ struct BookmarkOutline: View {
             }
             .contentShape(Rectangle())
             .opacity(dragging ? 0.35 : 1)
-            .onTapGesture { if !editing { open?() ?? toggle?() } }
+            .onTapGesture {
+                if !editing {
+                    open?() ?? toggle?()
+                }
+            }
             .onHover { hovering = $0 }
             .contextMenu {
                 if let actions {
@@ -1277,12 +1475,24 @@ struct BookmarkOutline: View {
                 }
             }
             .onChange(of: field) { left, now in
-                guard editing else { return }
-                if left == .name { keepName() }
-                if left == .address { keepAddress() }
-                if now == nil { doneEditing() }
+                guard editing else {
+                    return
+                }
+                if left == .name {
+                    keepName()
+                }
+                if left == .address {
+                    keepAddress()
+                }
+                if now == nil {
+                    doneEditing()
+                }
             }
-            .onExitCommand { if editing { cancel() } }
+            .onExitCommand {
+                if editing {
+                    cancel()
+                }
+            }
             .onDisappear {
                 if editing {
                     keepName()
@@ -1298,7 +1508,9 @@ struct BookmarkOutline: View {
 
         /// Where the name starts, past the arrow's place and the icon, so
         /// the address under it lines up with it.
-        private var nameInset: CGFloat { (node.isFolder || arrows ? 18 : 0) + 23 }
+        private var nameInset: CGFloat {
+            (node.isFolder || arrows ? 18 : 0) + 23
+        }
 
         private var line: some View {
             HStack(spacing: 8) {
@@ -1315,7 +1527,9 @@ struct BookmarkOutline: View {
                                 .foregroundStyle(Palette.muted)
                         )
                 } else {
-                    if arrows { Spacer().frame(width: 10) }
+                    if arrows {
+                        Spacer().frame(width: 10)
+                    }
                     Mark(
                         icon: Favicons.shared.cached(for: node.address),
                         letter: String((node.host ?? "•").prefix(1)).uppercased(),
@@ -1401,7 +1615,11 @@ struct BookmarkOutline: View {
                     Palette.hairline,
                     lineWidth: 1
                 ))
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { if which == .name { nameWidth = $0 } }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+                    if which == .name {
+                        nameWidth = $0
+                    }
+                }
                 .padding(.horizontal, -4)
         }
 
@@ -1409,7 +1627,9 @@ struct BookmarkOutline: View {
         /// card keeps it); a folder always has a name, so empty is undone.
         private func keepName() {
             let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard typed != node.title else { return }
+            guard typed != node.title else {
+                return
+            }
             if node.isFolder && typed.isEmpty {
                 name = node.title
                 return
@@ -1420,15 +1640,21 @@ struct BookmarkOutline: View {
         /// Read as the address field reads it; what it can't open as a page
         /// goes back to the address the bookmark has.
         private func keepAddress() {
-            guard let current = node.url else { return }
+            guard let current = node.url else {
+                return
+            }
             let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard typed != current else { return }
+            guard typed != current else {
+                return
+            }
             guard let url = Address.url(from: typed) else {
                 NSSound.beep()
                 address = current
                 return
             }
-            guard url.absoluteString != current else { return }
+            guard url.absoluteString != current else {
+                return
+            }
             save(nil, url.absoluteString)
             address = url.absoluteString
         }
@@ -1461,8 +1687,12 @@ struct BookmarkOutline: View {
         }
 
         private var wash: Color {
-            if aim == .into || shown { return Palette.hover }
-            if editing { return Palette.wash }
+            if aim == .into || shown {
+                return Palette.hover
+            }
+            if editing {
+                return Palette.wash
+            }
             return hovering ? Palette.wash : .clear
         }
     }
@@ -1616,7 +1846,9 @@ struct BookmarkCard: View {
         .menuIndicator(.hidden)
     }
 
-    private func file(into folder: Bookmark.ID?) { bookmarks.file(id, into: folder) }
+    private func file(into folder: Bookmark.ID?) {
+        bookmarks.file(id, into: folder)
+    }
 
     private func line(_ name: String, @ViewBuilder _ control: () -> some View) -> some View {
         HStack(spacing: 10) {
@@ -1637,7 +1869,9 @@ struct BookmarkCard: View {
     /// The same, for the bench.
     static func rename(_ id: Bookmark.ID, _ typed: String, in bookmarks: Bookmarks) {
         let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard name != bookmarks.bookmark(id)?.title else { return }
+        guard name != bookmarks.bookmark(id)?.title else {
+            return
+        }
         bookmarks.update(id, title: name, url: nil)
     }
 
@@ -1664,7 +1898,9 @@ struct BookmarksDropdown: View {
     /// ("Dia", "Imported from Chrome"). Closed, it was one row in a list
     /// sized for all it holds (see listHeight).
     static func opening(_ roots: [Bookmark]) -> Set<Bookmark.ID> {
-        guard roots.count == 1, let only = roots.first, only.isFolder else { return [] }
+        guard roots.count == 1, let only = roots.first, only.isFolder else {
+            return []
+        }
         return [only.id]
     }
 
@@ -1691,7 +1927,11 @@ struct BookmarksDropdown: View {
                 }
                 .frame(height: listHeight)
                 .onReceive(Self.benchToggle) { id in
-                    if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
+                    if expanded.contains(id) {
+                        expanded.remove(id)
+                    } else {
+                        expanded.insert(id)
+                    }
                 }
             }
             Divider().overlay(Palette.hairline)
@@ -1716,7 +1956,9 @@ struct BookmarksDropdown: View {
     /// tall empty gap above Add This Page with them closed (#1309); and
     /// before that by its rows as it opened, without following them, so a
     /// folder opened into a sliver.
-    var listHeight: CGFloat { Self.listHeight(bookmarks.roots, open: expanded) }
+    var listHeight: CGFloat {
+        Self.listHeight(bookmarks.roots, open: expanded)
+    }
 
     static func listHeight(_ roots: [Bookmark], open: Set<Bookmark.ID>?) -> CGFloat {
         let most: CGFloat = 360
@@ -1733,12 +1975,19 @@ struct BookmarksDropdown: View {
     /// the list can be tall.
     private static func count(_ nodes: [Bookmark], open: Set<Bookmark.ID>?, into lines: inout Int, upTo limit: Int) {
         for node in nodes {
-            guard lines < limit else { return }
+            guard lines < limit else {
+                return
+            }
             lines += 1
-            guard node.isFolder, open?.contains(node.id) ?? true else { continue }
-            if
-                let kids = node.children,
-                !kids.isEmpty { count(kids, open: open, into: &lines, upTo: limit) } else { lines += 1 }
+            guard node.isFolder, open?.contains(node.id) ?? true else {
+                continue
+            }
+            if let kids = node.children,
+               !kids.isEmpty {
+                count(kids, open: open, into: &lines, upTo: limit)
+            } else {
+                lines += 1
+            }
         }
     }
 
@@ -1826,7 +2075,9 @@ struct BookmarksPanel: View {
                         // as the search is cleared for it, with the row to
                         // show already set, so it is read as it appears too.
                         .onChange(of: shown, initial: true) { _, id in
-                            guard let id else { return }
+                            guard let id else {
+                                return
+                            }
                             DispatchQueue.main.async {
                                 withAnimation(Motion.settle) { scroller.scrollTo(id, anchor: .center) }
                             }
@@ -1864,7 +2115,9 @@ struct BookmarksPanel: View {
             ScrollView {
                 Card {
                     ForEach(Array(hits.enumerated()), id: \.element.node.id) { index, hit in
-                        if index > 0 { Rule(inset: 40) }
+                        if index > 0 {
+                            Rule(inset: 40)
+                        }
                         Found(
                             node: hit.node,
                             path: hit.path,
@@ -1882,7 +2135,9 @@ struct BookmarksPanel: View {
     /// Return in the field: the first site found.
     private func openFirst() {
         guard let url = bookmarks.matches(query).lazy.compactMap({ $0.node.url.flatMap(URL.init(string:)) }).first
-        else { return }
+        else {
+            return
+        }
         browser.pickBookmark(url)
     }
 
@@ -1891,10 +2146,14 @@ struct BookmarksPanel: View {
     private func show(_ node: Bookmark) {
         query = ""
         expanded.formUnion((bookmarks.path(to: node.id) ?? []).map(\.id))
-        if node.isFolder { expanded.insert(node.id) }
+        if node.isFolder {
+            expanded.insert(node.id)
+        }
         shown = node.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-            if shown == node.id { withAnimation(Motion.settle) { shown = nil } }
+            if shown == node.id {
+                withAnimation(Motion.settle) { shown = nil }
+            }
         }
     }
 
@@ -1946,7 +2205,9 @@ struct BookmarksPanel: View {
             .onTapGesture { open?() ?? show() }
             .onHover { hovering = $0 }
             .contextMenu {
-                if let open { Button("Open", action: open) }
+                if let open {
+                    Button("Open", action: open)
+                }
                 Button("Show in Folder", action: show)
             }
             .animation(Motion.quick, value: hovering)
@@ -1955,7 +2216,9 @@ struct BookmarksPanel: View {
         /// The folders it is in, then the site.
         private var whereabouts: String {
             let folders = path.isEmpty ? "Top level" : path.joined(separator: " \u{203A} ")
-            guard let host = node.host else { return folders }
+            guard let host = node.host else {
+                return folders
+            }
             return folders + "  \u{00B7}  " + host
         }
     }
@@ -2000,10 +2263,14 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     private static let foot = 0x5EAD
 
     func start(for browser: Browser) {
-        guard self.browser == nil else { return }
+        guard self.browser == nil else {
+            return
+        }
         self.browser = browser
         relay.after = { [weak self] menu in
-            guard let self, tracking else { return }
+            guard let self, tracking else {
+                return
+            }
             fill(menu)
         }
         // SwiftUI puts its own delegate back whenever it updates the menu
@@ -2036,7 +2303,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
                     queue: nil
                 ) { [weak self] note in
                     MainActor.assumeIsolated {
-                        guard let self, (note.object as? NSMenu) === NSApp.mainMenu else { return }
+                        guard let self, (note.object as? NSMenu) === NSApp.mainMenu else {
+                            return
+                        }
                         self.tracking = true
                         self.look()
                     }
@@ -2045,7 +2314,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             centre
                 .addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] note in
                     MainActor.assumeIsolated {
-                        guard (note.object as? NSMenu) === NSApp.mainMenu else { return }
+                        guard (note.object as? NSMenu) === NSApp.mainMenu else {
+                            return
+                        }
                         self?.tracking = false
                     }
                 },
@@ -2059,19 +2330,29 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// have changed — a tab's title, every second on a download page — and
     /// that took the bookmarks out from under the pointer.
     private func look() {
-        guard let menu else { return }
+        guard let menu else {
+            return
+        }
         wrap(menu)
-        if tracking, !menu.items.contains(where: { $0.tag == Self.mark }) { fill(menu) }
+        if tracking, !menu.items.contains(where: { $0.tag == Self.mark }) {
+            fill(menu)
+        }
     }
 
-    private var menu: NSMenu? { NSApp.mainMenu?.items.first(where: { $0.title == "Bookmarks" })?.submenu }
+    private var menu: NSMenu? {
+        NSApp.mainMenu?.items.first(where: { $0.title == "Bookmarks" })?.submenu
+    }
 
     /// The window in front's: its profile's bookmarks (see Profiles.swift).
-    private var shown: Browser? { Browsers.front.flatMap { !$0.isPopup ? $0 : nil } ?? browser }
+    private var shown: Browser? {
+        Browsers.front.flatMap { !$0.isPopup ? $0 : nil } ?? browser
+    }
 
     private func wrap(_ menu: NSMenu? = nil) {
         guard let menu = menu ?? self.menu, menu.delegate !== relay
-        else { return }
+        else {
+            return
+        }
         relay.inner = menu.delegate
         menu.delegate = relay
     }
@@ -2079,7 +2360,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// SwiftUI's own update of the menu, without ours after it: what it
     /// does by itself to a menu that is open. For the bench.
     func swiftUIUpdate() {
-        guard let menu else { return }
+        guard let menu else {
+            return
+        }
         relay.inner?.menuNeedsUpdate?(menu)
     }
 
@@ -2091,13 +2374,19 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// The top of the list, after SwiftUI's items, in place of any left
     /// from the last time.
     private func fill(_ menu: NSMenu) {
-        for item in menu.items where item.tag == Self.mark { menu.removeItem(item) }
+        for item in menu.items where item.tag == Self.mark {
+            menu.removeItem(item)
+        }
         folders = [:]
-        guard let roots = shown?.bookmarks.roots, !roots.isEmpty else { return }
+        guard let roots = shown?.bookmarks.roots, !roots.isEmpty else {
+            return
+        }
         let line = NSMenuItem.separator()
         line.tag = Self.mark
         menu.addItem(line)
-        for item in items(for: roots) { menu.addItem(item) }
+        for item in items(for: roots) {
+            menu.addItem(item)
+        }
     }
 
     /// A folder of the bookmarks bar, opened as a menu at the pointer: the
@@ -2110,7 +2399,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             empty.isEnabled = false
             menu.addItem(empty)
         }
-        for item in made { menu.addItem(item) }
+        for item in made {
+            menu.addItem(item)
+        }
         addOpenAll(to: menu, folder.children ?? [])
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
@@ -2125,7 +2416,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// That menu, unshown. The bench reads and picks from it.
     func overflow(_ nodes: [Bookmark], title: String) -> NSMenu {
         let menu = NSMenu(title: title)
-        for item in items(for: nodes) { menu.addItem(item) }
+        for item in items(for: nodes) {
+            menu.addItem(item)
+        }
         return menu
     }
 
@@ -2187,7 +2480,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     func walk(_ folder: Bookmark) -> [(depth: Int, item: NSMenuItem)] {
         func down(_ items: [NSMenuItem], _ depth: Int) -> [(depth: Int, item: NSMenuItem)] {
             items.flatMap { item -> [(depth: Int, item: NSMenuItem)] in
-                guard let sub = item.submenu else { return [(depth, item)] }
+                guard let sub = item.submenu else {
+                    return [(depth, item)]
+                }
                 menuNeedsUpdate(sub)
                 return [(depth, item)] + down(sub.items.filter { $0.tag != Self.foot }, depth + 1)
             }
@@ -2197,7 +2492,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
 
     /// A folder, opening.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        guard let kids = folders[ObjectIdentifier(menu)] else { return }
+        guard let kids = folders[ObjectIdentifier(menu)] else {
+            return
+        }
         menu.removeAllItems()
         let made = items(for: kids)
         if made.isEmpty {
@@ -2205,7 +2502,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             empty.isEnabled = false
             menu.addItem(empty)
         }
-        for item in made { menu.addItem(item) }
+        for item in made {
+            menu.addItem(item)
+        }
         addOpenAll(to: menu, kids)
     }
 
@@ -2213,7 +2512,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     /// the folders in it, each in a tab of its own.
     private func addOpenAll(to menu: NSMenu, _ kids: [Bookmark]) {
         let urls = kids.compactMap { $0.isFolder ? nil : $0.url.flatMap(URL.init(string:)) }
-        guard urls.count > 1 else { return }
+        guard urls.count > 1 else {
+            return
+        }
         let line = NSMenuItem.separator()
         line.tag = Self.foot
         menu.addItem(line)
@@ -2225,13 +2526,19 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func open(_ item: NSMenuItem) {
-        guard let url = item.representedObject as? URL else { return }
+        guard let url = item.representedObject as? URL else {
+            return
+        }
         shown?.openBookmark(url)
     }
 
     @objc private func openAll(_ item: NSMenuItem) {
-        guard let urls = item.representedObject as? [URL], let browser = shown else { return }
-        for url in urls { browser.open(url, foreground: false, atEnd: true, from: browser.active, mayWait: true) }
+        guard let urls = item.representedObject as? [URL], let browser = shown else {
+            return
+        }
+        for url in urls {
+            browser.open(url, foreground: false, atEnd: true, from: browser.active, mayWait: true)
+        }
     }
 
     /// SwiftUI's delegate, with the bookmarks put in after its update.
@@ -2247,7 +2554,9 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
 
         /// Only for its own items: the bookmarks aren't SwiftUI's to know.
         func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-            guard item?.tag != BookmarkMenu.mark else { return }
+            guard item?.tag != BookmarkMenu.mark else {
+                return
+            }
             inner?.menu?(menu, willHighlight: item)
         }
 
@@ -2255,6 +2564,8 @@ final class BookmarkMenu: NSObject, NSMenuDelegate {
             super.responds(to: selector) || (inner?.responds(to: selector) ?? false)
         }
 
-        override func forwardingTarget(for selector: Selector!) -> Any? { inner }
+        override func forwardingTarget(for selector: Selector!) -> Any? {
+            inner
+        }
     }
 }

@@ -27,7 +27,9 @@ enum SpeedIndex {
                 bytesPerRow: width * 4,
                 space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
+            ) else {
+                return false
+            }
             context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
             context.fill(CGRect(x: 0, y: 0, width: width, height: height))
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -42,7 +44,9 @@ enum SpeedIndex {
         while index + 3 < pixels.count {
             let r = Int(pixels[index]), g = Int(pixels[index + 1]), b = Int(pixels[index + 2])
             index += 4
-            if r >= 249 && g >= 249 && b >= 249 { continue }
+            if r >= 249 && g >= 249 && b >= 249 {
+                continue
+            }
             counts[r] += 1
             counts[bins + g] += 1
             counts[bins * 2 + b] += 1
@@ -70,14 +74,18 @@ enum SpeedIndex {
     /// a frame that was still on screen at First Contentful Paint counts
     /// from then. Nil when the filmstrip stopped before First Contentful Paint.
     static func speedIndex(_ frames: [(ms: Double, histogram: [Int])], fcp: Double?, end: Double? = nil) -> Double? {
-        guard let fcp, let last = frames.last, (end ?? last.ms) >= fcp else { return nil }
+        guard let fcp, let last = frames.last, (end ?? last.ms) >= fcp else {
+            return nil
+        }
         let blank = Array(repeating: 0, count: bins * 3)
         let target = last.histogram
         var points: [(ms: Double, progress: Double)] = [(0, 0)]
         for (index, frame) in frames.enumerated() {
             let until = index + 1 < frames.count ? frames[index + 1].ms : Swift.max(end ?? frame.ms, frame.ms)
             let from = Swift.max(frame.ms, fcp)
-            guard from <= until, from > 0 || until > 0 else { continue }
+            guard from <= until, from > 0 || until > 0 else {
+                continue
+            }
             points.append((from, progress(frame.histogram, initial: blank, target: target)))
         }
         var area = 0.0
