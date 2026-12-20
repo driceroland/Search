@@ -2343,12 +2343,12 @@ struct TabMenu: View {
         let count = picked.count
         if picked.allSatisfy({ $0.pin == nil && !$0.shy && !$0.bench }) { groupMenu }
         if picked.allSatisfy({ $0.pin == nil && $0.isWeb && !$0.shy }) {
-            Button("Pin \(count) Tabs") { for each in picked { browser.pin(each) } }
+            Button("Pin \(count) Tabs") { for each in picked { browser.pin(each) }; browser.clearTabSelection() }
             if browser.prefs.showsPinRows {
-                Button("Pin \(count) Tabs as Rows") { for each in picked { browser.pin(each, listed: true) } }
+                Button("Pin \(count) Tabs as Rows") { for each in picked { browser.pin(each, listed: true) }; browser.clearTabSelection() }
             }
         } else if picked.allSatisfy({ $0.pin != nil }) {
-            Button("Unpin \(count) Tabs") { for each in picked { browser.unpin(each) } }
+            Button("Unpin \(count) Tabs") { for each in picked { browser.unpin(each) }; browser.clearTabSelection() }
             pickedFolderMenu(picked)
         }
         if browser.showsSpaces, picked.allSatisfy({ !$0.bench && !$0.everywhere

@@ -77,6 +77,8 @@ def case_folder(t):
     st = pk("folder", name="Docs", via="drag", id=p[5])
     t.ok("drag of one: all five in Docs", all(st["folderOf"][x] == "Docs" for x in five), st["folderOf"])
     t.ok("drag: in the order they had", in_order(st["row"], five) == order, (order, st["row"]))
+    # A move leaves nothing picked: picked again for the next one.
+    pick(*five)
     st = pk("folder", name="Docs", via="drag", id=p[2], anchor=p[3])
     t.ok("drag before Docs's own pin: the five before it", in_order(st["row"], five + [p[3]]) == order + [p[3]], st["row"])
     st = cmd_z()
@@ -139,6 +141,8 @@ def case_group(t):
 
     pick(*five)
     pk("group", name="Work", via="menu")
+    t.ok("a move leaves nothing picked", not pk("state")["selected"], pk("state")["selected"])
+    pick(*five)
     st = pk("group", name="none", via="menu")
     t.ok("Remove from Group: all five out", all(st["groupOf"][x] == "" for x in five), st["groupOf"])
     st = cmd_z()
