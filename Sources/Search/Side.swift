@@ -3640,7 +3640,7 @@ private struct SideRow: View, Equatable {
                             .overlay(alignment: .bottomTrailing) {
                                 if interactive, CornerSpeaker.shows(for: tab) {
                                     CornerSpeaker(tab: tab, size: 11)
-                                } else {
+                                } else if tab.agent || tab.agentWorking {
                                     AgentMark(tab: tab)
                                 }
                             }
@@ -3683,13 +3683,11 @@ private struct SideRow: View, Equatable {
                             .foregroundStyle(colour.opacity(0.8))
                             .help("Recording")
                     }
-                    // The camera and the microphone the page has, each to
-                    // pause (CaptureSign.swift).
-                    CaptureSign(tab: tab, colour: colour)
-                    // A window the page asked for was refused (BlockedPopups).
-                    PopupSign(browser: browser, tab: tab, colour: colour)
-                    // The page is translated (Translate.swift).
-                    TranslateSign(tab: tab, colour: colour)
+                    // SideRow already observes the tab. Only give its signs
+                    // their own state and subscriptions while they are in use.
+                    if tab.capture.any { CaptureSign(tab: tab, colour: colour) }
+                    if !tab.blockedPopups.isEmpty { PopupSign(browser: browser, tab: tab, colour: colour) }
+                    if tab.translation != nil { TranslateSign(tab: tab, colour: colour) }
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
                                 tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,
@@ -3749,14 +3747,15 @@ private struct SideRow: View, Equatable {
         // beneath the cross, rather than being cut shorter, so its end
         // doesn't jump on each row the pointer passes.
         .mask {
-            ZStack {
-                Rectangle().opacity(hovering && closable && !editing && !status ? 0 : 1)
+            if hovering && closable && !editing && !status {
                 HStack(spacing: 0) {
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
                         .frame(width: Self.crossFade)
                     Color.clear.frame(width: Self.crossEnd)
                 }
+            } else {
+                Rectangle()
             }
         }
         .overlay(alignment: .trailing) {
