@@ -797,7 +797,7 @@ private struct SpreadTray: View {
                 TrayButton(icon: "archivebox", label: "Archive") { open(.archive) }
             }
             Spacer(minLength: 0)
-            Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away") {
+            Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away", bounce: true) {
                 browser.toggleSpacesSpread()
             }
             .accessibilityLabel("Put the spaces away")
@@ -838,6 +838,7 @@ private struct TrayButton: View {
             VStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .regular))
+                    .iconBounce(hovering: hovering)
                     .frame(height: 22)
                 Text(label)
                     .font(.system(size: 10, weight: .medium))
@@ -861,7 +862,7 @@ private struct TrayButton: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .modifier(IconPressButton())
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
         .accessibilityLabel(label)

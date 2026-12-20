@@ -1857,6 +1857,7 @@ struct NewSpaceButton: View {
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 11, weight: .medium))
+                .iconBounce(hovering: hovering)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : greys.muted)
                 .opacity(hovering ? 1 : 0.75)
                 .frame(minWidth: squeezes ? 20 : 26, idealWidth: 26, maxWidth: 26, minHeight: 26, maxHeight: 26)
@@ -1866,31 +1867,11 @@ struct NewSpaceButton: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .modifier(IconPressButton())
         .help("New Space")
         .accessibilityLabel("New Space")
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
-    }
-}
-
-/// Snappier space switches on: the press scale; off, the plain style the
-/// space button always had.
-private struct SpaceButtonPress: ViewModifier {
-    let snappy: Bool
-
-    func body(content: Content) -> some View {
-        if snappy { content.buttonStyle(SpaceButtonPressStyle(snappy: true)) } else { content.buttonStyle(.plain) }
-    }
-}
-
-private struct SpaceButtonPressStyle: ButtonStyle {
-    let snappy: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(snappy && configuration.isPressed ? 0.88 : 1)
-            .animation(snappy ? .spring(response: 0.22, dampingFraction: 0.72) : nil, value: configuration.isPressed)
     }
 }
 
@@ -1982,6 +1963,7 @@ private struct SpaceButton: View {
                             .font(.system(size: 11, weight: .medium))
                     }
                 }
+                .iconBounce(hovering: hovering, on: !carried)
                 // Its colour only while it's the one on screen: the others
                 // all grey alike, coloured or not, so a coloured space's
                 // button didn't read as the one you're in.
@@ -2016,7 +1998,7 @@ private struct SpaceButton: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .modifier(SpaceButtonPress(snappy: browser.prefs.snappySpaces && !Motion.reduced))
+        .modifier(IconPressButton())
         .background(AnchorView(anchor: anchor))
         .onHover { on in
             hovering = on
