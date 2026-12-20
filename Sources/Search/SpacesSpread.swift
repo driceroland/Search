@@ -849,16 +849,20 @@ private struct TrayButton: View {
             .foregroundStyle(on || hovering ? Palette.ink : Palette.ink.opacity(0.65))
             .frame(width: SpreadTray.width - 16, height: 56)
             .background {
-                // Picked: a soft white card on the tray's grey, as a
-                // segmented control's chosen segment; hovered, a wash.
-                if on {
+                // Picked: a white card at 90% on the tray's grey, edged in
+                // light grey, as a segmented control's chosen segment; it
+                // fades in over 100ms as the place is picked. Hovered, a wash.
+                ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Palette.ground.opacity(scheme == .dark ? 0.9 : 0.95))
+                        .fill(Palette.hover)
+                        .opacity(hovering && !on ? 1 : 0)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Palette.ground.opacity(0.9))
                         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(Palette.hairline, lineWidth: 0.5))
+                            .strokeBorder(scheme == .dark ? Color.white.opacity(0.18) : Color(white: 0.84), lineWidth: 1))
                         .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.06), radius: 1.5, y: 0.5)
-                } else if hovering {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.hover)
+                        .opacity(on ? 1 : 0)
+                        .animation(Motion.timed(.easeOut(duration: 0.1)), value: on)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))

@@ -2,11 +2,12 @@ import SwiftUI
 
 /// What a symbol does of its own while pointed at, on top of IconBounce:
 /// History's clock hands wind slowly back, Archive's lid lifts, Settings'
-/// gear turns, Downloads' arrow drops through its circle, Bookmarks'
-/// ribbon sways, and Every space side by side's three panes draw apart.
+/// gear turns, Downloads' arrow dips once, Bookmarks' ribbon sways,
+/// Spaces' two squares part into two panes, and Every space side by
+/// side's three panes draw apart.
 /// Each is drawn as the symbol is at rest, so nothing shifts as it starts.
 enum IconMotion: Equatable {
-    case clockBack, lid, spin, drop, tilt, split
+    case clockBack, lid, spin, drop, tilt, split, stack
 
     init?(symbol: String) {
         switch symbol {
@@ -16,6 +17,7 @@ enum IconMotion: Equatable {
         case "arrow.down.circle": self = .drop
         case "bookmark": self = .tilt
         case "rectangle.split.3x1": self = .split
+        case "square.on.square": self = .stack
         default: return nil
         }
     }
@@ -26,9 +28,8 @@ enum IconMotion: Equatable {
         switch self {
         case .clockBack: 3
         case .spin: 4
-        case .drop: 1.4
         case .tilt: 0.9
-        case .lid, .split: nil
+        case .lid, .split, .drop, .stack: nil
         }
     }
 }
@@ -54,6 +55,10 @@ struct MovingSymbol: View {
             }
         } else if motion == .lid {
             Lid(symbol: symbol, font: font, open: moving)
+        } else if motion == .drop {
+            DippingArrow(symbol: symbol, font: font, hovering: moving)
+        } else if motion == .stack {
+            PartingSquares(scale: size / 19, apart: moving)
         } else if motion == .split {
             SplitPanes(scale: size / 11, apart: moving)
         } else {
@@ -68,13 +73,11 @@ struct MovingSymbol: View {
         case .spin:
             Image(systemName: symbol).font(font)
                 .rotationEffect(.degrees(360 * phase))
-        case .drop:
-            DroppingArrow(symbol: symbol, font: font, phase: phase)
         case .tilt:
             // Hung from its top, as a ribbon is.
             Image(systemName: symbol).font(font)
                 .rotationEffect(.degrees(6 * sin(2 * .pi * phase)), anchor: .top)
-        case .lid, .split:
+        case .lid, .split, .drop, .stack:
             Image(systemName: symbol).font(font)
         }
     }
@@ -161,28 +164,38 @@ private struct ClockFace: View {
     }
 }
 
-/// Downloads: the ring stays; the arrow inside drops out through its
-/// bottom, comes back in from the top and rests a moment, each period.
-private struct DroppingArrow: View {
+/// Downloads: the ring stays; the arrow inside dips down once as the
+/// pointer comes over and rises back to the middle.
+private struct DippingArrow: View {
     let symbol: String
     let font: Font
-    let phase: Double
+    let hovering: Bool
+
+    /// Each time the pointer comes over: one dip.
+    @State private var dips = 0
 
     /// Inside the ring's stroke, as a fraction of the box.
     private static let inside: CGFloat = 0.68
+    /// How far down it dips, in points at 19.
+    static let depth: CGFloat = 2.5
 
     var body: some View {
         Image(systemName: "circle").font(font)
             .overlay {
-                GeometryReader { box in
-                    let travel = box.size.height * 0.56
-                    Image(systemName: symbol).font(font)
-                        .frame(width: box.size.width, height: box.size.height)
-                        .mask(window)
-                        .offset(y: travel * Self.drop(phase))
-                        .mask(window)
-                }
+                Image(systemName: symbol).font(font)
+                    .mask(window)
+                    .keyframeAnimator(initialValue: CGFloat(0), trigger: dips) { arrow, y in
+                        arrow.offset(y: y)
+                    } keyframes: { _ in
+                        KeyframeTrack {
+                            CubicKeyframe(Self.depth, duration: 0.16)
+                            SpringKeyframe(0, duration: 0.3, spring: .snappy)
+                        }
+                    }
+                    .mask(window)
             }
+            .onAppear { if hovering { dips += 1 } }
+            .onChange(of: hovering) { _, now in if now { dips += 1 } }
     }
 
     private var window: some View {
@@ -192,19 +205,71 @@ private struct DroppingArrow: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+}
 
-    /// The arrow's place for a phase, in travels: 0 at rest, falling to 1
-    /// (out of sight below), then from -1 (out of sight above) back to 0.
-    static func drop(_ phase: Double) -> CGFloat {
-        let t = phase - phase.rounded(.down)
-        if t < 0.45 {
-            let u = t / 0.45
-            return u * u
-        } else if t < 0.9 {
-            let u = (t - 0.45) / 0.45
-            return -(1 - u) * (1 - u)
+/// Spaces: square.on.square drawn as its two squares, the back one's
+/// lines stopping short of the front one as the symbol has them; pointed
+/// at, they part and stretch into two tall panes side by side.
+struct PartingSquares: View {
+    /// The symbol's size over 19 points, the size the tray draws it at.
+    var scale: CGFloat = 1
+    let apart: Bool
+
+    /// The symbol's box, each square's stroke centre line, its line, its
+    /// corners and the gap the back square keeps from the front one, at 19
+    /// points regular (measured from SF Symbols' square.on.square); and
+    /// the two panes they become.
+    private static let box = CGSize(width: 24.42, height: 22.83)
+    private static let back = CGRect(x: 3.04, y: 2.46, width: 13.67, height: 13.58)
+    private static let front = CGRect(x: 7.54, y: 6.71, width: 13.75, height: 13.66)
+    private static let left = CGRect(x: 3.0, y: 3.4, width: 7.4, height: 16)
+    private static let right = CGRect(x: 14.0, y: 3.4, width: 7.4, height: 16)
+    private static let line: CGFloat = 1.42
+    private static let radius: CGFloat = 2.3
+    private static let gap: CGFloat = 1.1
+
+    var body: some View {
+        let back = place(apart ? Self.left : Self.back)
+        let front = place(apart ? Self.right : Self.front)
+        let reach = (Self.line / 2 + Self.gap) * scale
+        let radius = Self.radius * scale
+        ZStack {
+            Pane(rect: back, radius: radius)
+                .stroke(lineWidth: Self.line * scale)
+                .mask {
+                    ZStack {
+                        Rectangle()
+                        Pane(rect: front.insetBy(dx: -reach, dy: -reach), radius: radius + reach)
+                            .fill()
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+            Pane(rect: front, radius: radius)
+                .stroke(lineWidth: Self.line * scale)
         }
-        return 0
+        .frame(width: Self.box.width * scale, height: Self.box.height * scale)
+        .animation(.easeOut(duration: 0.2), value: apart)
+    }
+
+    private func place(_ rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+    }
+
+    /// A rounded square at a place in the symbol's box, moving and
+    /// stretching smoothly from one place to another.
+    private struct Pane: Shape {
+        var rect: CGRect
+        let radius: CGFloat
+
+        var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+            get { .init(.init(rect.minX, rect.minY), .init(rect.width, rect.height)) }
+            set { rect = CGRect(x: newValue.first.first, y: newValue.first.second, width: newValue.second.first, height: newValue.second.second) }
+        }
+
+        func path(in bounds: CGRect) -> Path {
+            Path(roundedRect: rect.offsetBy(dx: bounds.minX, dy: bounds.minY), cornerRadius: radius, style: .continuous)
+        }
     }
 }
 

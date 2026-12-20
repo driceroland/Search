@@ -48,15 +48,18 @@ final class IconMotionTests: XCTestCase {
         XCTAssertEqual(IconMotion(symbol: "arrow.down.circle"), .drop)
         XCTAssertEqual(IconMotion(symbol: "bookmark"), .tilt)
         XCTAssertEqual(IconMotion(symbol: "rectangle.split.3x1"), .split)
-        XCTAssertNil(IconMotion(symbol: "square.on.square"))
+        XCTAssertEqual(IconMotion(symbol: "square.on.square"), .stack)
+        XCTAssertNil(IconMotion(symbol: "plus"))
     }
 
     func testOnlyTheRunningOnesHaveAPeriod() {
         XCTAssertNotNil(IconMotion.clockBack.period)
         XCTAssertNotNil(IconMotion.spin.period)
-        XCTAssertNotNil(IconMotion.drop.period)
         XCTAssertNotNil(IconMotion.tilt.period)
         XCTAssertNil(IconMotion.lid.period)
         XCTAssertNil(IconMotion.split.period)
+        // Downloads' arrow dips once and Spaces' squares part: no turns.
+        XCTAssertNil(IconMotion.drop.period)
+        XCTAssertNil(IconMotion.stack.period)
     }
 }
