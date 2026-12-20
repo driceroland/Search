@@ -1,4 +1,4 @@
-name: Swift Quality
+name: Swift Format
 
 on:
   pull_request:
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  swift-quality:
+  swift-format:
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -23,15 +23,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install SwiftLint and SwiftFormat
-        id: tools
+      - name: Install SwiftFormat
         run: |
           scripts/install-swift-tools
           echo "$PWD/.build/swift-tools" >> "$GITHUB_PATH"
 
-      - name: SwiftLint
-        run: swiftlint lint --quiet --reporter github-actions-logging
-
       - name: SwiftFormat
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: swiftformat --lint --relative-paths --reporter github-actions-log .
