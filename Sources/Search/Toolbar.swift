@@ -32,11 +32,11 @@ struct Toolbar: View {
     /// Inside the card, from the card's top down, centred on the lights'
     /// line as the column's top row is.
     static let inCard: CGFloat = 2 * (Metrics.strip / 2 - Metrics.cardGap)
-    /// Arc's thin row, for Show only the site in full screen with the column
+    /// Arc's thin row, for Show only the site (or the page's colour) in full screen with the column
     /// folded away: no window buttons and no column row to line up with.
     static let thin: CGFloat = 34
     @MainActor static func rowHeight(_ browser: Browser) -> CGFloat {
-        browser.fullScreen && browser.folded && browser.prefs.siteOnlyAddress ? thin : height
+        browser.fullScreen && browser.folded && browser.prefs.tintsAddress ? thin : height
     }
     /// The address field: a tab's height, as it is in the column.
     private static let field: CGFloat = 28
@@ -66,9 +66,10 @@ struct Toolbar: View {
         .padding(.horizontal, air)
         .frame(height: ground == .card ? Toolbar.inCard : Toolbar.rowHeight(browser))
         .frame(maxWidth: .infinity)
-        // With Show only the site, the page's own colour under the row, as
-        // Arc's: over the row's ground and its foot's hairline.
-        .modifier(PageTint(tab: prefs.siteOnlyAddress ? browser.active : nil,
+        // With Show only the site or The address bar in the page's colour,
+        // the page's own colour under the row, as Arc's: over the row's
+        // ground and its foot's hairline.
+        .modifier(PageTint(tab: prefs.tintsAddress ? browser.active : nil,
                            corner: ground == .card ? Metrics.cardRadius : 0))
         // Title bar above and below the row's controls, as the column's top
         // row is: a press there moves the window and a double-click does

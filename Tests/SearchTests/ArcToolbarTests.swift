@@ -14,7 +14,7 @@ final class ArcToolbarTests: XCTestCase {
     }
 
     func testOffByDefaultAndShowToolbarToggles() throws {
-        let keys = ["address.siteOnly", "address.paneToolbars", "address.shown", "address.place", "sidebar"]
+        let keys = ["address.siteOnly", "address.pageColour", "address.paneToolbars", "address.shown", "address.place", "sidebar"]
         let saved = keys.map { Store.settings.object(forKey: $0) }
         defer { for (key, value) in zip(keys, saved) { Store.settings.set(value, forKey: key) } }
         for key in keys { Store.settings.removeObject(forKey: key) }
@@ -22,6 +22,8 @@ final class ArcToolbarTests: XCTestCase {
         let prefs = Preferences()
         XCTAssertFalse(prefs.siteOnlyAddress)
         XCTAssertFalse(prefs.paneToolbars)
+        XCTAssertFalse(prefs.pageColourAddress)
+        XCTAssertFalse(prefs.tintsAddress)
 
         prefs.sidebar = true
         prefs.addressLine = false
@@ -36,7 +38,9 @@ final class ArcToolbarTests: XCTestCase {
 
         prefs.siteOnlyAddress = true
         prefs.paneToolbars = true
+        prefs.pageColourAddress = true
         let again = Preferences()
+        XCTAssertTrue(again.pageColourAddress)
         XCTAssertTrue(again.siteOnlyAddress)
         XCTAssertTrue(again.paneToolbars)
 
@@ -56,14 +60,25 @@ final class ArcToolbarTests: XCTestCase {
     }
 
     func testBackgroundPageGetsItsHeaderColourWhenAttached() async throws {
+        try await headerColourWhenAttached(siteOnly: true)
+    }
+
+    /// The address bar in the page's colour samples the header as Show only
+    /// the site does, with the whole address still shown.
+    func testPageColourWithTheWholeAddress() async throws {
+        try await headerColourWhenAttached(siteOnly: false)
+    }
+
+    private func headerColourWhenAttached(siteOnly: Bool) async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress)
-        defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress) = old }
+        let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress)
+        defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress) = old }
         prefs.sidebar = true
         prefs.addressLine = true
         prefs.addressPlace = .page
-        prefs.siteOnlyAddress = true
+        prefs.siteOnlyAddress = siteOnly
+        prefs.pageColourAddress = !siteOnly
         let server = try LocalPageServer(["/": .init(type: "text/html", body: """
             <!doctype html><style>body{margin:0;background:white}header{height:60px;background:black}</style>
             <header></header>

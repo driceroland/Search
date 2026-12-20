@@ -1453,7 +1453,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func refreshPageColor() {
         // WebKit can report white before it presents even a dark page.
         guard needsTopColor, let web = built, !web.unpainted, !web.isLoading, web.url != nil else { return }
-        guard Shared.prefs.siteOnlyAddress, Shared.prefs.toolbar else {
+        guard Shared.prefs.tintsAddress, Shared.prefs.toolbar else {
             // A little window also uses the page background under its line.
             let color: NSColor? = web.underPageBackgroundColor ?? web.themeColor
             if color != pageColor { pageColor = color }
