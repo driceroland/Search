@@ -97,10 +97,11 @@ struct SideBar: View {
     private var folderGap: CGFloat {
         arrangingFolders || folderDrop != nil ? Self.gap + min(6, 14 / CGFloat(max(1, browser.listedPins.count + browser.pinFolders.count))) : Self.gap
     }
-    /// Whether this space's rows fit under the pins without scrolling: set
-    /// only when the answer changes, from the room under the pins and what
-    /// the rows add up to, which are kept where changing them draws nothing.
-    @State private var fits = true
+    /// Start with the column's provisional height. Assuming everything
+    /// fits builds the entire restored space before the scroll takes over.
+    /// Once measured, redraw only when the rows start or stop fitting.
+    @State private var measuredFit: Bool?
+    private var fits: Bool { measuredFit ?? (rowsHeight <= Self.windowRoom(room.height)) }
     @State private var inColumn = false
     @State private var extensionRows: CGFloat = 0
     /// The space whose row the scroll last went to: another one is a space
@@ -1097,15 +1098,18 @@ struct SideBar: View {
     private func refit() {
         // Switching from stack to scroll (or back) replaces the recognizer.
         guard !arrangingRows && !arrangingFolders else { return }
-        let now = max(room.needed, room.drawn) <= room.height
+        guard room.height.isFinite else { return }
+        let height = max(room.needed, room.drawn)
+        if measuredFit == nil && height == 0 { return }
+        let now = height <= room.height
         // Only once the rows have been measured: a column made anew (back
         // from a video's full screen, which takes it away) has its room
         // before its rows, and "fitted" then, with nothing in it, kept the
         // scroll that took over at the top of the list rather than on the
         // tab in front (see the scroll's onAppear).
-        if now, room.height.isFinite, room.drawn > 0 { room.fitted = (browser.activeID, room.height) }
+        if now, room.drawn > 0 { room.fitted = (browser.activeID, room.height) }
         if Store.testing { SideBar.measured = ["room": room.height, "needed": room.needed, "drawn": room.drawn, "fits": now ? 1 : 0] }
-        if fits != now { fits = now }
+        if measuredFit != now { measuredFit = now }
     }
 
     /// What the column last measured, for the bench (`columnscroll`). Test runs only.
