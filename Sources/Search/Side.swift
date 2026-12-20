@@ -2112,6 +2112,26 @@ struct SideBar: View {
         @ViewBuilder let unit: (ColumnPlan.Unit) -> Unit
         @State private var band: (space: UUID, at: Range<Int>)?
 
+        // Moving the band changes which units are drawn, not how an
+        // existing one is placed. A new column always gets a new pass,
+        // even when a tab keeps its row key across spaces.
+        private final class Pass {}
+        private let pass = Pass()
+
+        // Keep the conformance on the view itself. An EquatableView
+        // around the conditional content loses the rows' top guides.
+        private struct PlacedUnit: View, Equatable {
+            let pass: Pass
+            let item: ColumnPlan.Unit
+            let draw: (ColumnPlan.Unit) -> Unit
+
+            static func == (lhs: Self, rhs: Self) -> Bool {
+                lhs.pass === rhs.pass && lhs.item.id == rhs.item.id
+            }
+
+            var body: Unit { draw(item) }
+        }
+
         private func shown() -> [ColumnPlan.Unit] {
             guard !whole else { return plan.units }
             let room = SideBar.windowRoom(room.height)
@@ -2144,7 +2164,9 @@ struct SideBar: View {
             }
             return ZStack(alignment: .top) {
                 Color.clear.frame(height: plan.total)
-                ForEach(drawn) { unit($0) }
+                ForEach(drawn) { item in
+                    PlacedUnit(pass: pass, item: item, draw: unit)
+                }
             }
             // How far down the run the scroll is: the band of it drawn, told
             // only as it moves a step on (windowStep).
