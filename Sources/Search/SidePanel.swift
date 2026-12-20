@@ -51,6 +51,62 @@ enum PanelSites {
         guard let scheme = url?.scheme?.lowercased() else { return false }
         return scheme == "https" || scheme == "http"
     }
+
+    /// Your own sites in View › Side Panel, under the offered ones (#2681):
+    /// kept from the menu with the page you're on, none until you keep one.
+    struct Own: Equatable {
+        var name: String
+        var url: URL
+
+        var plist: [String: String] { ["name": name, "url": url.absoluteString] }
+
+        init(name: String, url: URL) {
+            self.name = name
+            self.url = url
+        }
+
+        init?(plist: Any) {
+            guard let fields = plist as? [String: String], let name = fields["name"], !name.isEmpty,
+                  let url = fields["url"].flatMap(URL.init(string:)), PanelSites.allowed(url) else { return nil }
+            self.init(name: name, url: url)
+        }
+    }
+
+    nonisolated static let ownKey = "panel.ownSites"
+
+    /// One site, as the panel tells them apart (Browser.showSiteInPanel):
+    /// by host, www. or not.
+    private static func site(_ url: URL?) -> String? {
+        guard let host = url?.host()?.lowercased(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Whether a page's site is already in the menu, offered or yours.
+    static func listed(_ url: URL?, own: [Own]) -> Bool {
+        guard let site = site(url) else { return false }
+        return (offered.map(\.url) + own.map(\.url)).contains { Self.site($0) == site }
+    }
+
+    /// The menu's name for a page: its title, else its site; short enough
+    /// for a menu.
+    static func name(for url: URL, title: String) -> String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? site(url) ?? url.absoluteString : trimmed
+        return name.count > 40 ? String(name.prefix(39)) + "…" : name
+    }
+
+    /// The list with a page kept at its end: only the web, and once per
+    /// site, offered ones included.
+    static func keeping(_ url: URL, title: String, in own: [Own]) -> [Own] {
+        guard allowed(url), !listed(url, own: own) else { return own }
+        return own + [Own(name: name(for: url, title: title), url: url)]
+    }
+
+    /// Yours, of the site a page is on: the one Remove takes out.
+    static func own(_ url: URL?, in own: [Own]) -> Own? {
+        guard let site = site(url) else { return nil }
+        return own.first { Self.site($0.url) == site }
+    }
 }
 
 extension Preferences {
@@ -130,6 +186,30 @@ extension Browser {
         sidePanelShown = true
         prefs.panelSite = url.absoluteString
         return true
+    }
+
+    /// View › Side Panel › Keep This Page in Side Panel (#2681): the page in
+    /// front, under the offered sites from then on. Never a private tab's.
+    var canKeepInPanel: Bool {
+        guard let tab = active, tab.isWeb, !tab.shy, let url = tab.address else { return false }
+        return PanelSites.allowed(url) && !PanelSites.listed(url, own: prefs.panelOwnSites)
+    }
+
+    func keepInPanel() {
+        guard canKeepInPanel, let tab = active, let url = tab.address else { return }
+        prefs.panelOwnSites = PanelSites.keeping(url, title: tab.title, in: prefs.panelOwnSites)
+        announce("In View › Side Panel")
+    }
+
+    /// Yours, of the site in the panel now: what Remove offers to take out.
+    var panelOwnSite: PanelSites.Own? {
+        guard sidePanelShown, case .site(let url, _) = sidePanel else { return nil }
+        return PanelSites.own(SidePanelPages.shared.siteArrived(in: self) ?? url, in: prefs.panelOwnSites)
+            ?? PanelSites.own(url, in: prefs.panelOwnSites)
+    }
+
+    func removeFromPanel(_ site: PanelSites.Own) {
+        prefs.panelOwnSites.removeAll { $0 == site }
     }
 
     /// View › Side Panel › Show Side Panel: the site last there, or Claude,
