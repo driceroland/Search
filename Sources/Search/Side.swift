@@ -2022,10 +2022,27 @@ struct SideBar: View {
         height.isFinite && height > 100 ? height : 1200
     }
 
+    private static let stepsPerRoom = 6
+
     /// How far the scroll moves before the window drawn moves with it: a
     /// sixth of the room, a few rows made and a few let go each time.
     /// Half a room made a dozen at once, ~140 ms at 400 tabs.
-    static func windowStep(_ room: CGFloat) -> CGFloat { room / 6 }
+    static func windowStep(_ room: CGFloat) -> CGFloat { room / CGFloat(stepsPerRoom) }
+
+    /// Keep the rows just crossed for the return trip. Grow only into bands
+    /// already visited, and let the far end go after one room of travel.
+    static func windowBands(at step: Int, previous: ClosedRange<Int>?) -> ClosedRange<Int> {
+        guard let previous else { return step...step }
+        if previous.contains(step) { return previous }
+        if step == previous.lowerBound - 1 {
+            return step...min(previous.upperBound, step + stepsPerRoom)
+        }
+        if step == previous.upperBound + 1 {
+            return max(previous.lowerBound, step - stepsPerRoom)...step
+        }
+        // A jump to a distant tab need not make the rows on the way.
+        return step...step
+    }
 
     private var loose: some View {
         let plan = columnPlan()
@@ -2085,7 +2102,7 @@ struct SideBar: View {
         let whole: Bool
         let room: Room
         @ViewBuilder let unit: (ColumnPlan.Unit) -> Unit
-        @State private var band: (space: UUID, at: Int)?
+        @State private var band: (space: UUID, at: ClosedRange<Int>)?
 
         private func shown() -> [ColumnPlan.Unit] {
             guard !whole else { return plan.units }
@@ -2098,7 +2115,9 @@ struct SideBar: View {
             // a space came in), so only that tab's neighbours until the scroll
             // says where it is.
             if let band, band.space == space {
-                ranges.append((CGFloat(band.at) * step - room / 2, CGFloat(band.at) * step + room * 3 / 2 + step))
+                let start = CGFloat(band.at.lowerBound) * step - room / 2
+                let end = CGFloat(band.at.upperBound) * step + room * 3 / 2 + step
+                ranges.append((start, end))
             } else if active == nil {
                 ranges.append((-room / 2, room * 3 / 2 + step))
             }
@@ -2112,7 +2131,7 @@ struct SideBar: View {
             let _ = Bench.count("window")
             let drawn = shown()
             if Store.testing {
-                SideBar.window = ["band": CGFloat(band?.at ?? -1), "shown": CGFloat(drawn.count), "units": CGFloat(plan.units.count),
+                SideBar.window = ["band": CGFloat(band?.at.lowerBound ?? -1), "shown": CGFloat(drawn.count), "units": CGFloat(plan.units.count),
                                   "total": plan.total, "active": active?.minY ?? -1]
             }
             return ZStack(alignment: .top) {
@@ -2123,7 +2142,9 @@ struct SideBar: View {
             // only as it moves a step on (windowStep).
             .onGeometryChange(for: CGFloat.self, of: { -$0.frame(in: .named("scroll")).minY }) { [room, space] top in
                 let now = Int((top / SideBar.windowStep(SideBar.windowRoom(room.height))).rounded(.down))
-                if band?.space != space || band?.at != now { band = (space, now) }
+                let previous = band?.space == space ? band?.at : nil
+                let next = SideBar.windowBands(at: now, previous: previous)
+                if next != previous { band = (space, next) }
             }
         }
     }
