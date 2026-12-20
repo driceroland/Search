@@ -3460,6 +3460,11 @@ final class Browser: NSObject, ObservableObject {
     /// Clicking the tab you are already on turns it into the address, short
     /// form, ready to be changed.
     @Published private(set) var editingTab: Tab.ID?
+    /// Something in the column being typed into: a row's address, or a
+    /// group's or folder's name (a new one's arrives ready to be typed).
+    /// The folded column stays out over the page while it is, wherever the
+    /// pointer goes: going, it would take the field and its keys along.
+    var namingInColumn: Bool { editingTab != nil || editingGroupID != nil || editingPinFolder != nil }
     @Published var tabDraft = ""
     /// Set while that field is being used to name the tab rather than to go
     /// somewhere: the same field, the same keys, a different thing at the end.
