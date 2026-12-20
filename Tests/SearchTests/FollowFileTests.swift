@@ -76,6 +76,8 @@ final class FollowFileTests: XCTestCase {
             "clearKeepsFront",
             // Pinned extensions at the address (#1793).
             "extensionsAtAddress",
+            // The extensions' puzzle up in the column's top row.
+            "extensionsAtTop",
             // Bigger pinned squares with Roomier tabs (idea 1484).
             "roomySquares",
             // Arc's address bar: only the site, and a row on each page of a split.

@@ -280,12 +280,19 @@ struct SideBar: View {
     /// Whether back, forward and reload go down to a row of their own under
     /// the lights: the column too narrow for them beside the lights, as it
     /// is under about 176. In full screen, with no lights, they keep the
-    /// row; with none of them shown, or up above the page, there is nothing
-    /// to move.
+    /// row, unless the extensions button is up there too and doesn't fit
+    /// (topPuzzle); with none of them shown, or up above the page, there is
+    /// nothing to move.
     @MainActor static func helmBelow(_ width: CGFloat, lightsAway: Bool, prefs: Preferences) -> Bool {
         let doors = Metrics.helmDoors(prefs)
-        return !lightsAway && doors > 0 && width - 20 - doors < lightsBeside
+        // With the puzzle in this row, full screen drops the helm too when
+        // the puzzle doesn't fit beside it; without it, that is never so.
+        return doors > 0 && width - 20 - doors - topPuzzle(prefs) < (lightsAway ? 0 : lightsBeside)
     }
+    /// The extensions' puzzle in the lights' row (Preferences.extensionsAtTopShown): its door and nothing
+    /// before macOS 15.4, where the row draws none.
+    // shortcut: reserves 26 pt even with no extension installed; pass Extensions.of(profile).installed like puzzleDrawn (Side.swift ~2807) if that room matters
+    @MainActor static func topPuzzle(_ prefs: Preferences) -> CGFloat { prefs.extensionsAtTopShown ? 26 : 0 }
     /// Whether back, forward and reload space out across the lights' row
     /// when Settings asks (#2335), as they do across their own row under the
     /// lights. Only in full screen, where the lights are gone and the doors
@@ -316,14 +323,14 @@ struct SideBar: View {
     /// column's end once narrowed, and the column, centred, slid its rows
     /// off the left and the door under the zoom button (idea 1010).
     @MainActor static func lights(_ width: CGFloat, lightsAway: Bool, fold: Bool, prefs: Preferences) -> CGFloat {
-        lightsAway ? 0 : max(0, min(Metrics.sideLights, width - 20 - rowHelmDoors(width, lightsAway: lightsAway, prefs: prefs) - foldDoor(fold)))
+        lightsAway ? 0 : max(0, min(Metrics.sideLights, width - 20 - rowHelmDoors(width, lightsAway: lightsAway, prefs: prefs) - topPuzzle(prefs) - foldDoor(fold)))
     }
     /// The fold door, when asked for, only where it fits clear of the zoom
     /// button (Metrics.sideLightsLeast): narrower, it goes, as Safari's does,
     /// and ⌘S and the column's menu still fold the column.
     @MainActor static func folds(_ prefs: Preferences, width: CGFloat, lightsAway: Bool) -> Bool {
         guard prefs.foldButton else { return false }
-        let room = width - 20 - rowHelmDoors(width, lightsAway: lightsAway, prefs: prefs) - foldDoor(true)
+        let room = width - 20 - rowHelmDoors(width, lightsAway: lightsAway, prefs: prefs) - topPuzzle(prefs) - foldDoor(true)
         // In full screen the lights are gone: the fold door and the three
         // doors share the row alone, and at the least width the three fill
         // it, so the fold door gives way there as it does beside the lights.
@@ -376,7 +383,8 @@ struct SideBar: View {
                     DragStrip(reserved: SideBar.foldDoor(fold) + rowHelm, band: 30, menu: columnMenu)
                         .frame(width: SideBar.foldDoor(fold) + rowHelm)
                     // The doors, when they are up here, at its far end.
-                    DragStrip(trailing: doorsTop ? upRoom + 10 : 0, menu: columnMenu)
+                    DragStrip(trailing: doorsTop ? upRoom + 10 : SideBar.topPuzzle(prefs) > 0 ? SideBar.topPuzzle(prefs) + 10 : 0,
+                              band: doorsTop || SideBar.topPuzzle(prefs) == 0 ? nil : 30, menu: columnMenu)
                 }
                 .frame(height: Metrics.strip)
             }
@@ -411,7 +419,8 @@ struct SideBar: View {
                         // or down to its own row under the lights: it fades
                         // between the two as the rows move.
                         if !prefs.toolbar, !helmBelow { Helm(browser: browser, spread: spreadUp).transition(.opacity) }
-                        if !spreadUp { Spacer(minLength: 0) }
+                        if !spreadUp || helmBelow { Spacer(minLength: 0) }
+                        if prefs.extensionsAtTopShown { ExtensionSlot(browser: browser, edge: .bottom, room: 0).transition(.opacity) }
                     }
                     .frame(height: Metrics.strip)
                     // The fold door coming and going, and the room the lights
@@ -2689,7 +2698,7 @@ private struct SideFoot: View {
         if bare {
             if !prefs.toolbar {
                 ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing,
-                              room: vertical ? nil : prefs.extensionsAtAddressShown ? 0 : extensionsAlone, puzzle: !prefs.hidesExtensionsDoor, live: live,
+                              room: vertical ? nil : prefs.extensionsAtAddressShown ? 0 : extensionsAlone, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown,
                               vertical: vertical, rows: vertical ? 1 : 2)
                     .frame(maxWidth: .infinity, alignment: vertical ? .center : .leading)
                     .frame(width: vertical ? nil : max(0, width - 2 * 10))
@@ -2701,7 +2710,7 @@ private struct SideFoot: View {
                 // An agent connected in this window: a click on it is Stop.
                 AgentStatus(browser: browser, style: .icon)
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, puzzle: !prefs.hidesExtensionsDoor, live: live, vertical: true) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, vertical: true) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 SpaceButtons(browser: browser, vertical: true)
                 if browser.showsSpaces && !prefs.showsSpaceButtons { SpaceDot(browser: browser) }
@@ -2721,7 +2730,7 @@ private struct SideFoot: View {
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: .bottom, live: live)
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: .bottom) }
                 SpaceButtons(browser: browser)
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: .bottom, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown) }
             }
         } else {
             HStack(spacing: 2) {
@@ -2731,7 +2740,7 @@ private struct SideFoot: View {
                 HStack(spacing: 2) {
                 if prefs.showsProfileDoor { ProfileBadge(browser: browser) }
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
-                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: !prefs.hidesExtensionsDoor, live: live, rows: 2) }
+                if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
                 if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false) }
                 // Only while a download is running, and a moment after.

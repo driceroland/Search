@@ -3276,7 +3276,10 @@ private struct ExtensionButtons: View {
                      help: "Extensions", alternate: { extensions.openManager(in: browser) }, nudge: 1) {
                     extensions.menuOwner = PuzzleList.pressed(owner: extensions.menuOwner, key: key, live: live)
                 }
-                .background(Anchor(id: Extensions.menuAnchor, browser: browser))
+                // The anchor popups hang from goes with the copy in use: with
+                // the puzzle at the top, the foot's copy is neither live nor
+                // shown, so only the top one registers.
+                .background { if live || puzzle { Anchor(id: Extensions.menuAnchor, browser: browser) } }
                 // This window's list, from the copy in sight only: closing,
                 // it lets go of the flag only if the list was its own.
                 .popover(isPresented: Binding(get: { PuzzleList.open(owner: extensions.menuOwner, key: key, live: live) },
@@ -3289,6 +3292,7 @@ private struct ExtensionButtons: View {
                 .opacity(puzzle ? 1 : 0)
                 .frame(width: puzzle || vertical ? nil : 0, height: puzzle || !vertical ? nil : 0)
                 .allowsHitTesting(puzzle)
+                .accessibilityHidden(!puzzle)
             }
         }
     }

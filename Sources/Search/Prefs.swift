@@ -538,6 +538,11 @@ final class Preferences: ObservableObject {
     @Published var extensionsAtAddress: Bool {
         didSet { store.set(extensionsAtAddress, forKey: "extensions.atAddress") }
     }
+    /// The extensions' puzzle at the far end of the column's top row, beside back, forward and reload,
+    /// leaving the foot to the spaces. Off unless chosen.
+    @Published var extensionsAtTop: Bool {
+        didSet { store.set(extensionsAtTop, forKey: "extensions.atTop") }
+    }
     /// A door right of the window's buttons that folds the column away, as
     /// ⌘S does (see FoldDoor). Only with titles in the column; off unless
     /// asked for.
@@ -809,6 +814,13 @@ final class Preferences: ObservableObject {
         if toolbar { addressLine = false } else { addressPlace = .page; addressLine = true }
     }
     var extensionsAtAddressShown: Bool { extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar }
+    /// Where it can apply: address in the column (not above the page), titles in the column, Buttons at
+    /// the top off (it takes the puzzle up already), the puzzle not hidden, and macOS 15.4 for extensions.
+    var extensionsAtTopOffered: Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return addressLine && sidebar && !toolbar && !iconColumn && !iconsOpened && !doorsUp && !hidesExtensionsDoor
+    }
+    var extensionsAtTopShown: Bool { extensionsAtTop && extensionsAtTopOffered }
     /// The ground the card and the column sit on as glass: what is behind
     /// the window shows through, blurred (see Glass.swift). Off unless
     /// turned on.
@@ -948,7 +960,7 @@ final class Preferences: ObservableObject {
     var rowHelmDoors: Int { toolbar ? 0 : helmDoors }
     /// The puzzle at the column's foot: not hidden, and not gone up to the
     /// row above the page with the pinned extensions.
-    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar }
+    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar && !extensionsAtTopShown }
     /// The buttons at the column's foot (and the strip's end), each hidden on
     /// its own: the extensions' puzzle, bookmarks and the profile (idea 426).
     /// Shown unless hidden. A pinned extension keeps its button.
@@ -2386,6 +2398,7 @@ final class Preferences: ObservableObject {
         columnStill = store.bool(forKey: "sidebar.still")
         wheelZoom = store.bool(forKey: "wheel.zoom")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
+        extensionsAtTop = store.bool(forKey: "extensions.atTop")
         foldButton = store.bool(forKey: "sidebar.foldButton")
         arcSidebar = store.bool(forKey: Preferences.arcSidebarKey)
         sideIcons = store.bool(forKey: "sidebar.icons")
@@ -2848,6 +2861,7 @@ final class Preferences: ObservableObject {
         take(\.columnStill, store.bool(forKey: "sidebar.still"))
         take(\.wheelZoom, store.bool(forKey: "wheel.zoom"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
+        take(\.extensionsAtTop, store.bool(forKey: "extensions.atTop"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         take(\.arcSidebar, store.bool(forKey: Preferences.arcSidebarKey))
         // Read before sideIcons is taken: a layout taken as chosen clears it.
