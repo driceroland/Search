@@ -2960,7 +2960,7 @@ struct MiddleClick: NSViewRepresentable {
         (view as? Catch)?.command = command
     }
 
-    final class Catch: NSView {
+    class Catch: NSView {
         var act: () -> Void = {}
         var command = false
         private var pressed = false

@@ -1,17 +1,38 @@
+import AppKit
 import SwiftUI
 
-/// A row's place to drop a carried tab beside (SplitDropZone) and, when
-/// `hint`, what dropping it onto the row would make (MergeHint).
-struct SplitDropMarks: ViewModifier {
+/// The middle button and the drop target cover the same row. Moving one
+/// AppKit view with the row is enough for both. The drag only reads its
+/// bounds, so the click handler still takes the middle button alone.
+struct SidebarRowTarget: NSViewRepresentable {
     let browser: Browser
     let tab: Tab
-    let on: Bool
-    var hint = true
+    let splitView: Bool
+    let close: () -> Void
 
-    func body(content: Content) -> some View {
-        content
-            .background { if on { SplitDropZone(browser: browser, tab: tab, kind: .strip) } }
-            .overlay { if on && hint { MergeHint(browser: browser, tab: tab) } }
+    final class Row: MiddleClick.Catch, TabDropTarget {
+        weak var browser: Browser?
+        weak var tab: Tab?
+        let kind = SplitDropZone.Kind.strip
+    }
+
+    func makeNSView(context: Context) -> Row { Row() }
+
+    func updateNSView(_ view: Row, context: Context) {
+        view.act = close
+        if splitView {
+            if view.browser == nil { TabDrag.shared.register(view) }
+            view.browser = browser
+            view.tab = tab
+        } else if view.browser != nil {
+            TabDrag.shared.unregister(view)
+            view.browser = nil
+            view.tab = nil
+        }
+    }
+
+    static func dismantleNSView(_ view: Row, coordinator: ()) {
+        TabDrag.shared.unregister(view)
     }
 }
 

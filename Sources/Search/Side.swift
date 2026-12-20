@@ -3843,7 +3843,7 @@ private struct SideRow: View, Equatable {
             if live { browser.clickedTabOnScreen(tab, clicks: TabClick.clicks) } else { browser.select(tab, taking: true) }
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: !editing))
-        .overlay { MiddleClick(act: close) }
+        .overlay { SidebarRowTarget(browser: browser, tab: tab, splitView: prefs.splitView, close: close) }
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !editing,
                         hovering: hovering, memory: $memory)
         .onHover(perform: hover)
@@ -3858,8 +3858,9 @@ private struct SideRow: View, Equatable {
             Bench.rowAppeared(now, hover: hover)
         }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
-        .modifier(SplitDropMarks(browser: browser, tab: tab, on: prefs.splitView,
-                                 hint: tab.pin == nil && prefs.dropsOntoTabs))
+        .overlay {
+            if tab.pin == nil && prefs.dropsOntoTabs { MergeHint(browser: browser, tab: tab) }
+        }
         .animation(nil, value: hovering)
         .animation(Motion.glide, value: editing)
         .animation(Motion.quick, value: dim)

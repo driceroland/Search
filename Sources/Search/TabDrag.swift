@@ -1,6 +1,15 @@
 import AppKit
 import SwiftUI
 
+/// A view whose bounds the drag can ask for. A sidebar row already has
+/// one for its middle button. Other targets use a passive marker.
+@MainActor
+protocol TabDropTarget: NSView {
+    var browser: Browser? { get }
+    var tab: Tab? { get }
+    var kind: SplitDropZone.Kind { get }
+}
+
 /// A tab's existing drag gesture asks these passive markers what is under the
 /// pointer. They never receive a mouse event or create a second drag session.
 struct SplitDropZone: NSViewRepresentable {
@@ -33,7 +42,7 @@ struct SplitDropZone: NSViewRepresentable {
         TabDrag.shared.unregister(view)
     }
 
-    final class Marker: NSView {
+    final class Marker: NSView, TabDropTarget {
         weak var browser: Browser?
         weak var tab: Tab?
         var kind: Kind = .strip
@@ -118,8 +127,8 @@ final class TabDrag: ObservableObject {
     }
 
     private final class WeakMarker {
-        weak var view: SplitDropZone.Marker?
-        init(_ view: SplitDropZone.Marker) { self.view = view }
+        weak var view: (any TabDropTarget)?
+        init(_ view: any TabDropTarget) { self.view = view }
     }
 
     private var markers: [ObjectIdentifier: WeakMarker] = [:]
@@ -234,11 +243,11 @@ final class TabDrag: ObservableObject {
 
     private init() {}
 
-    func register(_ view: SplitDropZone.Marker) {
+    func register(_ view: any TabDropTarget) {
         markers[ObjectIdentifier(view)] = WeakMarker(view)
     }
 
-    func unregister(_ view: SplitDropZone.Marker) {
+    func unregister(_ view: any TabDropTarget) {
         markers[ObjectIdentifier(view)] = nil
     }
 
