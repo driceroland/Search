@@ -1023,6 +1023,16 @@ struct SideBar: View {
                                     // scroll stopped where its first one left it.
                                     withAnimation(Store.testing ? nil : Motion.glide) { scroll(proxy, to: representative) }
                                 }
+                                // A group's name to be typed: its heading in
+                                // sight, only as far as that takes. A turn
+                                // later, once the new group's mark is drawn.
+                                .onChange(of: browser.editingGroupID) { _, id in
+                                    guard id != nil else { return }
+                                    DispatchQueue.main.async {
+                                        guard browser.editingGroupID == id else { return }
+                                        withAnimation(Store.testing ? nil : Motion.glide) { proxy.scrollTo(SideBar.namingMark) }
+                                    }
+                                }
                                 // A turn of the run loop later, as the row across
                                 // the top does it (TabBar.reveal): the folded
                                 // column comes out mid-animation, and asked at
@@ -1114,6 +1124,9 @@ struct SideBar: View {
     @MainActor static var liveRows: [UUID: CGRect] = [:]
     /// The New tab row as last drawn, in the window. Test runs only.
     @MainActor static var newTabRow: CGRect?
+    /// The heading of the group being named as last drawn, in the window.
+    /// Test runs only.
+    @MainActor static var namingRow: CGRect?
     /// What the scrolled rows last drew of their plan (loose). Test runs only.
     @MainActor static var window: [String: CGFloat] = [:]
     /// The pinned rows' lines as last drawn with folders, for the bench
@@ -2016,6 +2029,13 @@ struct SideBar: View {
         return nil
     }
 
+    /// Where the heading of the group being named is, in the plan's space.
+    private func namingRect(_ plan: ColumnPlan) -> CGRect? {
+        guard let id = browser.editingGroupID,
+              let unit = plan.units.first(where: { $0.id == AnyHashable(id) }) else { return nil }
+        return CGRect(x: 0, y: unit.y, width: 1, height: icons ? GroupHeading.compactHeight : GroupHeading.height)
+    }
+
     /// The room a scrolled column draws its rows for: its own height, or
     /// a tall window's before it is measured.
     static func windowRoom(_ height: CGFloat) -> CGFloat {
@@ -2064,6 +2084,17 @@ struct SideBar: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .id(SideBar.activeMark)
+            }
+            // Where the scroll goes for a group whose name is being typed:
+            // groups head the column, so one made from tabs far down it is
+            // out of sight, its heading not made, and its field with it.
+            if let naming = namingRect(plan) {
+                Color.clear
+                    .frame(height: naming.height)
+                    .alignmentGuide(.top) { _ in -naming.minY }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .id(SideBar.namingMark)
             }
         }
         .coordinateSpace(name: "rows")
@@ -2168,6 +2199,8 @@ struct SideBar: View {
 
     /// The scroll's mark for the tab in front (see loose).
     static let activeMark = "column-active-mark"
+    /// The scroll's mark for the group being named (see loose).
+    static let namingMark = "column-naming-mark"
 
     @ViewBuilder
     private func columnUnit(_ unit: ColumnPlan.Unit, plan: ColumnPlan) -> some View {
@@ -2194,6 +2227,15 @@ struct SideBar: View {
             // Its drop frame worked out from the plan (dropFrames), not read.
             GroupHeading(browser: browser, group: group, compact: icons)
                 .modifier(RowDropMark(line: insertion?.line, id: group.id, compact: icons))
+                // Where the heading being named is drawn, for the bench
+                // (`columnscroll`'s "naming"): the rows are lazy. Test runs only.
+                .background {
+                    if Store.testing && browser.editingGroupID == group.id {
+                        Color.clear
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { SideBar.namingRow = $0 }
+                            .onDisappear { SideBar.namingRow = nil }
+                    }
+                }
             groupRows(group, members: members, ghost: ghost)
         }
         .padding(.bottom, groupBottomInset(group, hasRows: !members.isEmpty || ghost != nil))

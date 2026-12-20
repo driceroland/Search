@@ -4792,6 +4792,7 @@ final class Bench {
                     out["live"] = [Double(live.minY), Double(live.maxY)]
                 }
                 if let row = SideBar.newTabRow { out["newTab"] = [Double(row.minY), Double(row.maxY)] }
+                if browser.editingGroupID != nil, let row = SideBar.namingRow { out["naming"] = [Double(row.minY), Double(row.maxY)] }
                 if let (label, wants) = AddressLine.drawn, let line = AddressLine.drawnLine {
                     out["address"] = ["label": [Double(label.minX), Double(label.maxX)],
                                       "line": [Double(line.minX), Double(line.maxX)], "wants": Double(wants),
@@ -6668,7 +6669,8 @@ final class Bench {
                 } else if request["new"] as? Bool == true {
                     guard let id = browser.addTabGroup(containing: browser.pickedTabs) else { answer(["error": "nothing picked"]); return }
                     if !named.isEmpty { browser.renameTabGroup(id, to: named) }
-                    browser.editingGroupID = nil
+                    // "naming": left with its name ready to be typed, as the menu leaves it.
+                    if request["naming"] as? Bool != true { browser.editingGroupID = nil }
                 } else if named == "none" {
                     browser.move(browser.pickedTabs, toGroup: nil)
                 } else if let group = browser.tabGroups.first(where: { $0.name == named }) {
