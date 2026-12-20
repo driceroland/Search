@@ -19,7 +19,8 @@ struct SpreadDoor: View {
     var body: some View {
         if browser.showsSpaces && prefs.showsSpreadDoor {
             Door(icon: "rectangle.split.3x1", on: browser.spacesSpread,
-                 help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side") {
+                 help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side",
+                 moves: true) {
                 browser.toggleSpacesSpread()
             }
             .accessibilityLabel("Every space side by side")
@@ -797,7 +798,7 @@ private struct SpreadTray: View {
                 TrayButton(icon: "archivebox", label: "Archive") { open(.archive) }
             }
             Spacer(minLength: 0)
-            Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away", bounce: true) {
+            Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away", bounce: true, moves: true) {
                 browser.toggleSpacesSpread()
             }
             .accessibilityLabel("Put the spaces away")
@@ -836,8 +837,8 @@ private struct TrayButton: View {
     var body: some View {
         Button(action: act) {
             VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .regular))
+                // Each place's icon moves its own way under the pointer.
+                MovingSymbol(symbol: icon, size: 19, hovering: hovering)
                     .iconBounce(hovering: hovering)
                     .frame(height: 22)
                 Text(label)

@@ -4061,6 +4061,9 @@ struct Door: View {
     /// The icon grows when pointed at, shrinks when pressed and springs
     /// back when let go (IconBounce), as the tray's buttons beside it do.
     var bounce = false
+    /// The symbol moves its own way while pointed at (IconMotion): the
+    /// three panes of Every space side by side draw apart.
+    var moves = false
     let act: () -> Void
 
     @State private var hovering = false
@@ -4078,8 +4081,7 @@ struct Door: View {
                 act()
             }
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .medium))
+            MovingSymbol(symbol: icon, size: 11, weight: .medium, hovering: hovering, on: moves)
                 .iconBounce(hovering: hovering, on: bounce)
                 // At rest in the ground's own grey, as a tab's title is: the
                 // plain ground's Palette.muted, but black or white let

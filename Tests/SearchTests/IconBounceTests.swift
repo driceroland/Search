@@ -37,3 +37,26 @@ final class IconBounceTests: XCTestCase {
         XCTAssertTrue(IconBounce.still(on: false))
     }
 }
+
+/// Which of the tray's icons move their own way under the pointer, and
+/// that each one that runs on comes back to rest at a whole turn.
+final class IconMotionTests: XCTestCase {
+    func testEachPlaceHasItsMotion() {
+        XCTAssertEqual(IconMotion(symbol: "clock"), .clockBack)
+        XCTAssertEqual(IconMotion(symbol: "archivebox"), .lid)
+        XCTAssertEqual(IconMotion(symbol: "gearshape"), .spin)
+        XCTAssertEqual(IconMotion(symbol: "arrow.down.circle"), .drop)
+        XCTAssertEqual(IconMotion(symbol: "bookmark"), .tilt)
+        XCTAssertEqual(IconMotion(symbol: "rectangle.split.3x1"), .split)
+        XCTAssertNil(IconMotion(symbol: "square.on.square"))
+    }
+
+    func testOnlyTheRunningOnesHaveAPeriod() {
+        XCTAssertNotNil(IconMotion.clockBack.period)
+        XCTAssertNotNil(IconMotion.spin.period)
+        XCTAssertNotNil(IconMotion.drop.period)
+        XCTAssertNotNil(IconMotion.tilt.period)
+        XCTAssertNil(IconMotion.lid.period)
+        XCTAssertNil(IconMotion.split.period)
+    }
+}
