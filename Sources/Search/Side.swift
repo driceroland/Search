@@ -3849,7 +3849,7 @@ private struct SideRow: View, Equatable {
         .onHover(perform: hover)
         // A pinned row's glance, as a square's (PinPreview.swift, #1834), and
         // any row's with Preview every tab on hover on (#2057).
-        .modifier(SiteCardPanel.Square(id: tab.id, on: tab.pin != nil || prefs.tabPreviews, row: true))
+        .modifier(SiteCardPanel.Square(id: tab.id, on: tab.pin != nil || (hovering && prefs.tabPreviews), row: true))
         .onAppear { Bench.rowAppeared(tab.id, hover: hover) }
         .onDisappear { Bench.rowDisappeared(tab.id) }
         // Another space's tab come into this row (Browser.rowKey).
