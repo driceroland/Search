@@ -743,11 +743,12 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var crashes = CrashCount()
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
-        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel, preferences) }
+        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow, preferences) }
         let url = navigationAction.request.url
-        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel) }
+        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel, preferences) }
         refreshStyleOnCommit = navigationAction.navigationType == .backForward
         prepareStyle(for: url, in: webView)
         // The blocker on or off for where it is going, a site paused in
@@ -755,7 +756,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         if let browser {
             Shield.shared.tune(webView.configuration.userContentController, for: browser.curtain.host(of: url))
         }
-        decisionHandler(.allow)
+        // Settings › Privacy › Tell sites not to sell or share your data,
+        // as for a tab: from this navigation, a switch moved since included
+        // (#2666). A store that keeps nothing always has it, as private tabs.
+        PrivacySignal.apply(to: preferences, shy: !webView.configuration.websiteDataStore.isPersistent)
+        decisionHandler(.allow, preferences)
     }
 
     /// A link to a new window: a tab, after a click in the panel.
