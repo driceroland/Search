@@ -1583,7 +1583,7 @@ struct SettingsPanel: View {
                 SpaceRouteList(prefs: prefs)
                     .under()
             }
-        case "translate.automatic":
+        case "translate.target":
             if !searched, PageTranslator.available, prefs.automaticTranslation, !prefs.translateAlways.isEmpty {
                 TranslateLanguageList(prefs: prefs)
                     .under()
