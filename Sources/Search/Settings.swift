@@ -1046,6 +1046,7 @@ struct SettingsPanel: View {
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
         case "address.siteOnly": Switch(on: $prefs.siteOnlyAddress)
+        case "address.pageColour": Switch(on: $prefs.pageColourAddress)
         case "address.paneToolbars": Switch(on: $prefs.paneToolbars)
         case "address.panelBeside": Switch(on: $prefs.panelToolbarBeside)
         case "address.panelToolbar": Switch(on: $prefs.panelToolbar)

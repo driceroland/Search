@@ -84,6 +84,8 @@ final class FollowFileTests: XCTestCase {
             "roomySquares",
             // Arc's address bar: only the site, and a row on each page of a split.
             "siteOnlyAddress", "paneToolbars", "floatingAddressOnClick",
+            // The address bar in the page's colour with the whole address.
+            "pageColourAddress",
             // The toolbar beside the Side Panel, and the panel's own.
             "panelToolbarBeside", "panelToolbar",
             // Back, forward and reload spaced out in their own row (#2335).

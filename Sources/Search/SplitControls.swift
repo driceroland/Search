@@ -62,7 +62,7 @@ struct PaneToolbar: View {
         .frame(height: PaneToolbar.height)
         // With Show only the site, the page's own colour, over the ground
         // and the hairline under it.
-        .modifier(PageTint(tab: browser.prefs.siteOnlyAddress ? tab : nil, corner: corner))
+        .modifier(PageTint(tab: browser.prefs.tintsAddress ? tab : nil, corner: corner))
         .background(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
