@@ -846,6 +846,11 @@ final class Preferences: ObservableObject {
     @Published var glassPages: Bool {
         didSet { store.set(glassPages, forKey: "window.glass.pages") }
     }
+    /// How much black lies on the glass, nought (none) to one, so text
+    /// still reads over a bright desktop.
+    @Published var glassDark: Double {
+        didSet { store.set(glassDark, forKey: "window.glass.dark") }
+    }
     /// How much grain lies over it, nought to one (GlassGround.mostGrain).
     @Published var glassGrain: Double {
         didSet { store.set(glassGrain, forKey: "window.glass.grain") }
@@ -2466,6 +2471,7 @@ final class Preferences: ObservableObject {
         addressPlace = store.string(forKey: "address.place").flatMap(AddressPlace.init) ?? .side
         glass = store.bool(forKey: "window.glass")
         glassPages = store.bool(forKey: "window.glass.pages")
+        glassDark = min(1, max(0, store.double(forKey: "window.glass.dark")))
         glassGrain = (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) } ?? 0.2
         glassClear = (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) } ?? 0.5
         glassStyle = store.string(forKey: "window.glass.style").flatMap(GlassStyle.init) ?? .frosted
@@ -2932,6 +2938,7 @@ final class Preferences: ObservableObject {
         take(\.addressPlace, "address.place", store.string(forKey: "address.place").flatMap(AddressPlace.init), or: .side)
         take(\.glass, store.bool(forKey: "window.glass"))
         take(\.glassPages, store.bool(forKey: "window.glass.pages"))
+        take(\.glassDark, min(1, max(0, store.double(forKey: "window.glass.dark"))))
         take(\.glassGrain, "window.glass.grain", (store.object(forKey: "window.glass.grain") as? Double).map { min(1, max(0, $0)) }, or: 0.2)
         take(\.glassClear, "window.glass.clear", (store.object(forKey: "window.glass.clear") as? Double).map { min(1, max(0, $0)) }, or: 0.5)
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)

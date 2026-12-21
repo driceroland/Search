@@ -139,6 +139,10 @@ struct GlassGround: View {
             // The blur is always whole; Transparency takes the colour off it,
             // down to the glass alone.
             material
+            // Under the colour, so a space keeps its hue on the darker glass.
+            if prefs.glassDark > 0 {
+                Color.black.opacity(prefs.glassDark)
+            }
             Group {
                 if let mix {
                     WashCrossfade(mix: mix, look: look) { tint($0).opacity($1) }

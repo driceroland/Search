@@ -1060,6 +1060,7 @@ struct SettingsPanel: View {
                                                            set: { place in withAnimation(Motion.glide) { prefs.addressPlace = place } }))
         case "window.glass": Switch(on: $prefs.glass)
         case "window.glass.pages": Switch(on: $prefs.glassPages)
+        case "window.glass.dark": PercentSlider(value: $prefs.glassDark)
         case "window.glass.style": Segmented(options: GlassStyle.allCases.map { ($0, $0.title) }, selection: $prefs.glassStyle)
         case "window.glass.clear": Slider(value: $prefs.glassClear, in: 0...1).controlSize(.small).frame(width: 160)
         case "window.glass.grain": Slider(value: $prefs.glassGrain, in: 0...1).controlSize(.small).frame(width: 160)
@@ -2578,6 +2579,20 @@ private struct SettingsScrollKept: ViewModifier {
         // a new view (it would lose its place, and its state, itself).
         content.scrollKept(goingTo ? nil : key.flatMap { browser.settingsScrolls[$0] }) { offset in
             if let key { browser.settingsScrolls[key] = offset }
+        }
+    }
+}
+
+/// A setting from nought to one, with how much it is written beside it.
+private struct PercentSlider: View {
+    @Binding var value: Double
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Slider(value: $value, in: 0...1).controlSize(.small).frame(width: 160)
+            Text("\(Int((value * 100).rounded()))%")
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.muted)
+                .frame(width: 40, alignment: .trailing)
         }
     }
 }
