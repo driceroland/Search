@@ -386,6 +386,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
        details: your own card, never anyone else's (MeCard.swift). -->
   <key>NSContactsUsageDescription</key>
   <string>Search fills in forms with the details on your own card in Contacts, once you pick them under a box. It reads no one else's card and saves no copy of yours.</string>
+  <!-- Only once you turn on Settings › Spaces & Pins › Next meeting on
+       calendar pins. macOS 14 and later read only this key, not the older
+       NSCalendarsUsageDescription (Meetings.swift). -->
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Search shows your next meeting on a pinned calendar site, a few minutes before it starts. It only reads your events to show that, and saves or sends none of them.</string>
 </dict>
 </plist>
 PLIST

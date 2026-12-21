@@ -941,6 +941,11 @@ enum SettingsIndex {
               title: "Pinned rows", detail: "Pins as rows under the squares, and Clear over the rest",
               more: "As in Arc: squares for the sites you live in, rows for pages you keep, and a line over the rest with Clear. Right-click a tab to pin it as a row. A row taken away from its page goes back with a click on its icon.",
               keys: ["pins.list"], words: ["arc", "pinned", "back to pinned page", "reset pin", "favicon", "go home"], parent: "tabs.layout"),
+        .init(id: "pins.meetings", group: "pins", icon: "calendar.badge.clock",
+              title: "Next meeting on calendar pins", detail: "A countdown on a pinned calendar for a meeting in the next 15 minutes",
+              more: "As in Arc: a pinned Google Calendar, Notion Calendar or Outlook calendar shows \"5m\" in the last 15 minutes before your next meeting, and \"now\" while it runs. Read from the Mac's Calendar, which holds your Google, Exchange and iCloud accounts, so macOS asks once; nothing is read from the page, and nothing is stored or sent. The meeting's title is in the pin's tooltip. All-day, declined and free events are left out. Every calendar on the Mac counts until you choose some off with Choose…, for a pinned work calendar.",
+              keys: ["pins.meetings"], words: ["calendar", "meeting", "event", "countdown", "google calendar", "notion calendar", "outlook", "arc", "favourites", "choose calendars", "which calendars", "work calendar"],
+              within: "pins.list"),
         .init(id: "pins.listedTiles", group: "pins", icon: "square.grid.2x2",
               title: "Listed pins as tiles", detail: "The space's own pins as a bare tile grid, as Zen's Essentials",
               more: "Under the squares every space keeps. Off unless turned on: with Pinned rows they stay tall rows. Pin folders and pins inside them stay as rows. Tiles are clear at rest and grey under the pointer or when live.",
@@ -1440,7 +1445,7 @@ enum SettingsIndex {
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "downloads.rememberFolder": return prefs.asksWhereToSave
-        case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
+        case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list", "pins.meetings": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "extensions.atTop": return prefs.extensionsAtTopOffered
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards

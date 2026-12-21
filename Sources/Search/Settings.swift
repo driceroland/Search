@@ -801,9 +801,16 @@ struct SettingsPanel: View {
         case "updates.version": return versionTitle
         // ⌃ while it picks the tabs (Settings › Spaces & Pins).
         case "tabs.shortcuts" where prefs.usesSpaces && prefs.spacesOnCommand: return "Show tab numbers while ⌃ is held"
+        // A line shows no detail: say it in the title, where it is read.
+        case "pins.meetings" where meetingsDenied: return "Next meeting on calendar pins: Calendars access is off in System Settings › Privacy & Security"
         default: return item.title
         }
     }
+
+    @State private var choosingCalendars = false
+
+    /// On, but macOS no longer lets Search read Calendars (revoked since). Reading the status doesn't ask.
+    private var meetingsDenied: Bool { prefs.showsMeetingCountdown && !MeetingClock.allowed }
 
     private func detail(of item: SettingsItem) -> String {
         switch item.id {
@@ -837,6 +844,7 @@ struct SettingsPanel: View {
                 : Passkeys.access == .denied
                 ? "macOS was told no: System Settings › Privacy & Security › Passkeys"
                 : item.detail
+        case "pins.meetings" where meetingsDenied: return "Calendars access is off in System Settings › Privacy & Security"
         case "shield": return shield.trouble ?? item.detail
         case "updates.version": return versionDetail
         case "arc.import": return arcHere ? item.detail : "Arc isn't on this Mac. Bring Things Over can read an export"
@@ -1344,6 +1352,26 @@ struct SettingsPanel: View {
         case "links.ask": Switch(on: $prefs.asksSpaceForLinks)
         case "pins.sameTab": Switch(on: $prefs.pinsSameTab)
         case "pins.list": Switch(on: $prefs.listsPins)
+        // Turned on, macOS is asked whether Search may read Calendars; a no
+        // leaves it off and says why.
+        case "pins.meetings":
+            HStack(spacing: 10) {
+                // Every calendar counts until some are chosen off.
+                Pill("Choose…") { choosingCalendars = true }
+                    .disabled(!prefs.showsMeetingCountdown || !MeetingClock.allowed)
+                    .opacity(prefs.showsMeetingCountdown && MeetingClock.allowed ? 1 : 0.4)
+                Switch(on: Binding(get: { prefs.showsMeetingCountdown }, set: { on in
+                    guard on else { prefs.showsMeetingCountdown = false; return }
+                    Task { @MainActor in
+                        guard await MeetingClock.shared.ask() else {
+                            browser.announce("Search may not read Calendars: System Settings › Privacy & Security › Calendars")
+                            return
+                        }
+                        prefs.showsMeetingCountdown = true
+                    }
+                }))
+            }
+            .sheet(isPresented: $choosingCalendars) { MeetingCalendarsSheet(prefs: prefs) }
         case "pins.listedTiles": Switch(on: $prefs.listedPinsTiles)
         case "pins.folderPeek": Switch(on: $prefs.pinFolderPeek)
         case "tabs.preview": Switch(on: $prefs.tabPreviews)
@@ -2579,5 +2607,90 @@ private struct SettingsScrollKept: ViewModifier {
         content.scrollKept(goingTo ? nil : key.flatMap { browser.settingsScrolls[$0] }) { offset in
             if let key { browser.settingsScrolls[key] = offset }
         }
+    }
+}
+
+/// Which of the Mac's calendars count for the countdown on calendar pins:
+/// by account, a switch each, on counting. Every one counts until chosen off.
+private struct MeetingCalendarsSheet: View {
+    @ObservedObject var prefs: Preferences
+    @Environment(\.dismiss) private var dismiss
+    @State private var calendars: [Meetings.CalendarInfo] = []
+    @State private var loaded = false
+
+    private var accounts: [String] {
+        var seen: [String] = []
+        for calendar in calendars where !seen.contains(calendar.account) { seen.append(calendar.account) }
+        return seen
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Calendars that count")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+            Text("A pinned calendar shows the next meeting from these. Turn off the ones that aren't on that site.")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            if loaded && calendars.isEmpty {
+                Text("No calendars to choose from")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(accounts, id: \.self) { account in
+                            Text(account.isEmpty ? "Other" : account)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                                .padding(.top, 8)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(calendars.filter { $0.account == account }) { calendar in
+                                HStack(spacing: 10) {
+                                    Circle()
+                                        .fill(Color(red: calendar.red, green: calendar.green, blue: calendar.blue))
+                                        .frame(width: 10, height: 10)
+                                    Text(calendar.title)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Palette.ink)
+                                    Spacer(minLength: 8)
+                                    Switch(on: counts(calendar.id))
+                                        .accessibilityElement()
+                                        .accessibilityLabel("\(calendar.title), counts")
+                                        .accessibilityValue(counts(calendar.id).wrappedValue ? "on" : "off")
+                                        .accessibilityAddTraits(.isButton)
+                                        .accessibilityAction { counts(calendar.id).wrappedValue.toggle() }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 280)
+            }
+            HStack {
+                Spacer()
+                Pill("Done", filled: true) { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 360)
+        .task {
+            calendars = await MeetingClock.shared.calendars()
+            loaded = true
+        }
+    }
+
+    private func counts(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { !prefs.skippedMeetingCalendars.contains(id) },
+            set: { on in
+                var skipped = prefs.skippedMeetingCalendars.filter { $0 != id }
+                if !on { skipped.append(id) }
+                prefs.skippedMeetingCalendars = skipped
+            }
+        )
     }
 }
