@@ -1164,7 +1164,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var translator: PageTranslator?
     var translateFrames: [WKFrameInfo] = []
     var translateLanguages: Set<String> = []
-    var translateOnWake: (url: URL, to: String)?
+    var translateOnWake: (url: URL, to: String, google: Bool)?
     private let translateRelay = TranslateRelay()
     private let passkeyRelay = PasskeyRelay()
     private let hovered = HoveredLink()
@@ -1751,6 +1751,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         web.onBookmark = { [weak self] in if let self { self.onBookmark?(self) } }
         web.groundTitle = { [weak self] in self.flatMap { $0.groundTitle?($0) } }
         web.onGround = { [weak self] in if let self { self.onGround?(self) } }
+        web.googleEligible = { [weak self] in self?.canTranslateWithGoogle == true }
         web.translating = { [weak self] in self.map { $0.translator != nil && $0.translation?.failed != true } ?? false }
         web.onTranslate = { [weak self] in self?.toggleTranslation() }
         web.onImage = { [weak self] url, copy in
@@ -4467,13 +4468,15 @@ final class PageView: WKWebView, NSTextContent {
     func translateItem() -> NSMenuItem? {
         guard PageTranslator.enabled, let on = translating?() else { return nil }
         let language = PageTranslator.name(PageTranslator.code(PageTranslator.preferredTarget))
-        let item = NSMenuItem(title: on ? "Show Original" : "Translate Page to \(language)", action: #selector(translatePage(_:)), keyEquivalent: "")
+        let provider = googleEligible?() == true ? " with Google" : ""
+        let item = NSMenuItem(title: on ? "Show Original" : "Translate Page to \(language)\(provider)", action: #selector(translatePage(_:)), keyEquivalent: "")
         item.target = self
         return item
     }
 
     @objc private func translatePage(_ item: NSMenuItem) { onTranslate?() }
     /// Whether the page is translated, and Translate Page / Show Original.
+    var googleEligible: (() -> Bool)?
     var translating: (() -> Bool)?
     var onTranslate: (() -> Void)?
 

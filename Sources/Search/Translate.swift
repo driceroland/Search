@@ -4,7 +4,7 @@ import SwiftUI
 import Translation
 import WebKit
 
-// Translate Page, on this Mac only (idea 131).
+// Translate Page, on this Mac by default (idea 131).
 //
 // A script in Search's own world — never the page's — reads the page's
 // words: text, and the title, alt, placeholder and aria-label attributes,
@@ -13,7 +13,7 @@ import WebKit
 // Code, fields, editable areas and whatever the page marks translate="no"
 // or .notranslate are left alone. The words go to Apple's Translation
 // framework, which runs its models on this Mac once a language is
-// downloaded; nothing in this path touches the network. What comes back
+// downloaded. With Google enabled, only the main document is sent for translation. What comes back
 // is put in the same text nodes and attributes: no element is added or
 // removed, so pages that hold on to their nodes (React and the like) keep
 // working, and Show Original puts back exactly what was there.
@@ -28,8 +28,7 @@ import WebKit
 // later (a MutationObserver) follows, until Show Original, the next page,
 // or the tab going to sleep.
 //
-// Off unless switched on in Settings › General, and not there before
-// macOS 15. A private tab can translate; nothing it does is remembered.
+// Google is opt-in. Private tabs use only the local translator on macOS 15+.
 
 /// What a tab's translation is doing, for the sign beside its title.
 struct TranslationMark: Equatable {
@@ -51,10 +50,10 @@ final class PageTranslator {
     /// The languages translated as their pages open (Settings lists them).
     static let alwaysKey = "translate.always"
 
-    /// macOS 15 has the framework's sessions; before, the feature isn't there.
+    /// On earlier systems only Google is available.
     static var available: Bool {
         if #available(macOS 15, *) { return true }
-        return false
+        return Shared.prefs.googleTranslate
     }
     static var enabled: Bool { available }
 
@@ -114,7 +113,11 @@ final class PageTranslator {
     private(set) var report: [String: Any] = [:]
     private var done: (([String: Any]) -> Void)?
 
-    private init(tab: Tab, target: Locale.Language) {
+    let google: Bool
+    let automatic: Bool
+    private init(tab: Tab, target: Locale.Language, google: Bool, automatic: Bool) {
+        self.google = google
+        self.automatic = automatic
         self.tab = tab
         self.web = tab.built
         self.target = target
@@ -123,14 +126,14 @@ final class PageTranslator {
     /// Translates the tab's page into `target`, and keeps translating what
     /// the page adds until Show Original or the page goes.
     @discardableResult
-    static func start(_ tab: Tab, to requested: Locale.Language? = nil, done: (([String: Any]) -> Void)? = nil) -> PageTranslator? {
+    static func start(_ tab: Tab, to requested: Locale.Language? = nil, google: Bool = true, automatic: Bool = false, done: (([String: Any]) -> Void)? = nil) -> PageTranslator? {
         let target = requested ?? preferredTarget
         tab.translator?.end(restore: true)
         guard enabled, tab.built != nil else {
             done?(["error": enabled ? "no page" : "off"])
             return nil
         }
-        let translator = PageTranslator(tab: tab, target: target)
+        let translator = PageTranslator(tab: tab, target: target, google: google && tab.canTranslateWithGoogle, automatic: automatic)
         translator.done = done
         tab.translator = translator
         tab.translation = TranslationMark(from: nil, to: code(target), phase: .working)
@@ -239,6 +242,7 @@ final class PageTranslator {
     /// A frame's words: the script first, if it hasn't it yet. A frame
     /// that's gone is let go of quietly.
     private func frameRound(_ frame: WKFrameInfo) async throws {
+        guard !google else { return }
         let units: [Unit]
         do {
             units = try await collect(frame, injecting: true)
@@ -273,7 +277,7 @@ final class PageTranslator {
 
     private func collect(_ frame: WKFrameInfo?, injecting: Bool = false) async throws -> [Unit] {
         guard let web else { return [] }
-        let call = (injecting ? PageTranslator.script + ";\n" : "") + "return window.__searchTr ? __searchTr.collect() : []"
+        let call = (injecting ? PageTranslator.script + ";\n" : "") + "return window.__searchTr ? __searchTr.collect(\(google)) : []"
         let raw = try await web.callAsyncJavaScript(call, in: frame, contentWorld: Web.world) as? [Any] ?? []
         return raw.compactMap { item in
             guard let row = item as? [Any], row.count == 4, let id = (row[0] as? NSNumber)?.intValue,
@@ -352,7 +356,7 @@ final class PageTranslator {
         var wanted: [String] = []
         var joined: [Int: String] = [:]
         for (index, unit) in units.enumerated() {
-            if unit.parts.count > 1, let line = PageTranslator.joined(unit.parts, gaps: unit.gaps) {
+            if unit.parts.count > 1, (!google || !unit.fixed.contains(true)), let line = PageTranslator.joined(unit.parts, gaps: unit.gaps) {
                 joined[index] = line
                 wanted.append(line)
             } else {
@@ -493,6 +497,23 @@ final class PageTranslator {
             let tag = "[\(PageTranslator.code(from))→\(PageTranslator.code(target))] "
             return { strings in strings.map { tag + $0 } }
         }
+        if google {
+            let source = PageTranslator.code(from), destination = PageTranslator.code(target)
+            return { [weak self] texts in
+                guard let self, self.tab?.canTranslateWithGoogle == true,
+                      !self.automatic || Shared.prefs.googleAutoTranslate else {
+                    throw Failure("Google translation has been turned off")
+                }
+                do {
+                    return try await GoogleTranslation.translate(texts, from: source, to: destination) {
+                        self.tab?.canTranslateWithGoogle == true && (!self.automatic || Shared.prefs.googleAutoTranslate)
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    throw Failure("Google Translate couldn’t translate this page. Try again later.")
+                }
+            }
+        }
         guard #available(macOS 15, *) else { throw Failure("Translate Page needs macOS 15 or later") }
         // SDK 26.4 and later default to Apple Intelligence's higher-fidelity
         // model. Keep page translation responsive as it was with older SDKs,
@@ -606,12 +627,15 @@ final class PageTranslator {
       var attrs = new Map();      // element -> { name: the same }
       var units = [];             // id -> { targets }
       var watched = [], touched = [], whole = true;
-      var applying = false, timer = 0;
+      var applying = false, timer = 0, remote = false;
       var run = null, out = null;
 
       function post(m) { try { webkit.messageHandlers.officeTranslate.postMessage(m); } catch (e) {} }
       function pending(rec, v) { return rec.ours !== v && rec.sent !== v && rec.kept !== v; }
       function closed(el) {
+        if (remote && (el.hidden || el.getAttribute('aria-hidden') === 'true' ||
+            el.getAttribute('role') === 'textbox' || el.isContentEditable ||
+            el.localName === 'input' || el.localName === 'textarea')) return true;
         if (el.getAttribute('translate') === 'no') return true;
         if (el.classList && el.classList.contains('notranslate')) return true;
         var c = el.getAttribute('contenteditable');
@@ -669,12 +693,12 @@ final class PageTranslator {
         var name = el.localName;
         if (name === 'br') { close(); return NodeFilter.FILTER_SKIP; }
         if (closed(el)) {
-          if (INLINE[name]) fixedPart(el); else close();
+          if (!remote && INLINE[name]) fixedPart(el); else close();
           return NodeFilter.FILTER_REJECT;
         }
         if (el.hasAttribute('title') || el.hasAttribute('alt') || el.hasAttribute('placeholder') || el.hasAttribute('aria-label')) attributes(el);
         if (SKIP[name]) {
-          if (FIXED[name]) fixedPart(el); else close();
+          if (!remote && FIXED[name]) fixedPart(el); else close();
           return NodeFilter.FILTER_REJECT;
         }
         if (el.shadowRoot) { close(); watch(el.shadowRoot); walk(el.shadowRoot); close(); }
@@ -751,7 +775,9 @@ final class PageTranslator {
       }
       window.__searchTr = {
         // Every unit not yet sent: [id, parts, gaps, fixed], on screen first.
-        collect: function () {
+        collect: function (google) {
+          remote = !!google;
+          if (remote && !open(document.body || document.documentElement)) return [];
           if (document.designMode === 'on') return [];
           out = [];
           watch(document);
@@ -921,6 +947,10 @@ final class TranslateRelay: NSObject, WKScriptMessageHandler {
 // MARK: - the tab
 
 extension Tab {
+    var canTranslateWithGoogle: Bool {
+        Shared.prefs.googleTranslate && GoogleTranslation.eligible(committed, privateTab: shy)
+    }
+
     /// Translate Page, or Show Original, as the page's menu and the sign do.
     func toggleTranslation() {
         if let translator, translation?.failed != true {
@@ -934,7 +964,7 @@ extension Tab {
     /// is translated again when it wakes on the same page.
     func translationGone(sleeping: Bool) {
         if sleeping, let translator, let url = pageAddress {
-            translateOnWake = (url, PageTranslator.code(translator.target))
+            translateOnWake = (url, PageTranslator.code(translator.target), translator.google)
         }
         translator?.end(restore: false)
         translation = nil
@@ -972,24 +1002,26 @@ extension Tab {
               ["http", "https", "file"].contains(url.scheme?.lowercased() ?? "") else { return }
         if let wake = translateOnWake {
             translateOnWake = nil
-            if wake.url == url {
-                PageTranslator.start(self, to: Locale.Language(identifier: wake.to))
+            if wake.url == url, !wake.google || Shared.prefs.googleAutoTranslate {
+                PageTranslator.start(self, to: Locale.Language(identifier: wake.to), google: wake.google, automatic: true)
                 return
             }
         }
         let wanted = shy ? Shared.prefs.translateAlways.union(translateLanguages) : Shared.prefs.translateAlways
-        guard !wanted.isEmpty else { return }
+        let auto = canTranslateWithGoogle && Shared.prefs.googleAutoTranslate
+        guard auto || !wanted.isEmpty else { return }
         web.callAsyncJavaScript(
             "return [document.documentElement.lang || '', document.body ? document.body.innerText.slice(0, 3000) : '']",
             in: nil, in: Web.world
         ) { [weak self] result in
             MainActor.assumeIsolated {
-                guard let self, self.translator == nil, self.built === web,
+                guard let self, self.translator == nil, self.built === web, self.pageAddress == url,
                       let pair = (try? result.get()) as? [String], pair.count == 2,
                       let language = PageTranslator.detect(pair[1], hint: pair[0]),
                       !PageTranslator.same(language, PageTranslator.preferredTarget),
-                      wanted.contains(PageTranslator.code(language)) else { return }
-                PageTranslator.start(self)
+                      auto || wanted.contains(PageTranslator.code(language)) else { return }
+                if auto && (!self.canTranslateWithGoogle || !Shared.prefs.googleAutoTranslate) { return }
+                PageTranslator.start(self, google: auto, automatic: true)
             }
         }
     }
@@ -1065,7 +1097,7 @@ struct TranslateMenu: View {
                         tab.translator?.end(restore: true)
                         done()
                     }
-                    if let from = mark.from {
+                    if let from = mark.from, tab.translator?.google != true {
                         let on = tab.alwaysTranslates(from)
                         Item(symbol: on ? "checkmark" : "circle.dashed",
                              title: tab.shy ? "Translate \(PageTranslator.name(from)) in This Tab" : "Always Translate \(PageTranslator.name(from))") {
@@ -1076,7 +1108,7 @@ struct TranslateMenu: View {
                 }
                 .padding(6)
                 Divider().overlay(Palette.hairline)
-                Text("Translated on this Mac. Nothing is sent anywhere.")
+                Text(tab.translator?.google == true ? "Translated by Google. Page text is sent to Google." : "Translated on this Mac. Nothing is sent anywhere.")
                     .font(.system(size: 10.5))
                     .foregroundStyle(Palette.faint)
                     .padding(.horizontal, 16)
@@ -1124,7 +1156,7 @@ struct TranslateLanguageList: View {
     }
 }
 
-/// Load Apple's current language list only when this settings control appears.
+/// The target list follows the selected translation provider.
 struct TranslateTargetPicker: View {
     @ObservedObject var prefs: Preferences
     @State private var languages: [String] = []
@@ -1142,12 +1174,26 @@ struct TranslateTargetPicker: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .fixedSize()
-        .task {
-            if #available(macOS 15, *) {
+        .task(id: prefs.googleTranslate) {
+            let codes: Set<String>
+            if prefs.googleTranslate {
+                let targets = """
+                af am ar as ay az be bg bho bm bn bs ca ceb co cs cy da de doi dv ee el en eo es et eu
+                fa fi fil fr fy ga gd gl gn gom gu ha haw he hi hmn hr ht hu hy id ig ilo is it ja jv
+                ka kk km kn ko kri ku ky la lb lg ln lo lt lus lv mai mg mi mk ml mn mni-Mtei mr ms mt
+                my ne nl no nso ny om or pa pl ps pt qu ro ru rw sa sd si sk sl sm sn so sq sr st su sv
+                sw ta te tg th ti tk tl tr ts tt ug uk ur uz vi xh yi yo zh-Hans zh-Hant zu
+                """
+                codes = Set(targets.split(whereSeparator: { $0.isWhitespace }).map(String.init))
+            } else if #available(macOS 15, *) {
                 let supported = await LanguageAvailability().supportedLanguages
-                languages = Array(Set(supported.map(PageTranslator.code))).sorted {
-                    PageTranslator.name($0).localizedStandardCompare(PageTranslator.name($1)) == .orderedAscending
-                }
+                guard !Task.isCancelled else { return }
+                codes = Set(supported.map(PageTranslator.code))
+            } else {
+                codes = []
+            }
+            languages = codes.sorted {
+                PageTranslator.name($0).localizedStandardCompare(PageTranslator.name($1)) == .orderedAscending
             }
         }
     }

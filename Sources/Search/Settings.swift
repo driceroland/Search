@@ -1281,6 +1281,8 @@ struct SettingsPanel: View {
         case InWindowFullScreen.key:
             if InWindowFullScreen.available { Switch(on: $prefs.fullScreenInWindow) }
             else { Text("Unavailable on this Mac").foregroundStyle(Palette.muted) }
+        case "translate.google": Switch(on: $prefs.googleTranslate)
+        case "translate.google.auto": Switch(on: $prefs.googleAutoTranslate)
         case "translate.target":
             if PageTranslator.available { TranslateTargetPicker(prefs: prefs) }
             else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }
@@ -1572,7 +1574,7 @@ struct SettingsPanel: View {
                 SpaceRouteList(prefs: prefs)
                     .under()
             }
-        case "pages.120":
+        case "translate.target":
             if !searched, PageTranslator.available, !prefs.translateAlways.isEmpty {
                 TranslateLanguageList(prefs: prefs)
                     .under()

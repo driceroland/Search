@@ -1943,6 +1943,16 @@ final class Preferences: ObservableObject {
         didSet { store.set(playsSound, forKey: Preferences.soundKey) }
     }
     nonisolated static let soundKey = "media.sound"
+    /// Remote translation and automatic submission each need their own opt-in.
+    @Published var googleTranslate: Bool {
+        didSet {
+            store.set(googleTranslate, forKey: "translate.google")
+            if !googleTranslate { googleAutoTranslate = false }
+        }
+    }
+    @Published var googleAutoTranslate: Bool {
+        didSet { store.set(googleAutoTranslate, forKey: "translate.google.auto") }
+    }
     /// Empty follows the Mac's preferred language.
     @Published var translateTarget: String {
         didSet { store.set(translateTarget, forKey: "translate.target") }
@@ -2651,6 +2661,9 @@ final class Preferences: ObservableObject {
         fullScreenInWindow = store.bool(forKey: InWindowFullScreen.key)
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
         playsSound = store.bool(forKey: Preferences.soundKey)
+        let useGoogle = store.bool(forKey: "translate.google")
+        googleTranslate = useGoogle
+        googleAutoTranslate = useGoogle && store.bool(forKey: "translate.google.auto")
         translateTarget = store.string(forKey: "translate.target") ?? ""
         translateAlways = Set(store.stringArray(forKey: PageTranslator.alwaysKey) ?? [])
         installsUpdates = store.object(forKey: Updater.installKey) as? Bool ?? true

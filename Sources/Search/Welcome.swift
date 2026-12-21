@@ -302,7 +302,7 @@ struct WelcomePanel: View {
                 Key("⌘Q", "Search can ask before it quits. Settings › General.")
                 Key("⌘,", "Your Apple passwords, under the sign-in field — Settings › Passwords.")
                 if PageTranslator.available {
-                    Key("⌃-click", "Translate a page into your language, on this Mac — nothing is sent anywhere. Right-click the page › Translate Page.")
+                    Key("⌃-click", "Right-click a page and choose Translate Page. Translation runs on this Mac unless you enable Google Translate in Settings.")
                 }
                 if AI.shipped {
                     Key("⌘,", "AI summaries and questions about a page — off until you turn it on in Settings › AI.")

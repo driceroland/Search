@@ -797,8 +797,17 @@ enum SettingsIndex {
               title: "Press Esc twice to leave full screen", detail: "The first press shows a reminder, as in Arc",
               keys: ["fullscreen.escapeTwice"], words: ["escape", "full screen"], advanced: true, within: "fullscreen.extras"),
         .init(id: "translate.target", group: "pages", icon: "translate",
-              title: "Translation language", detail: "Pages are translated on this Mac",
+              title: "Translation language", detail: "If enabled, Google Translate receives page text, including text added later",
+              more: "Right-click a page and choose Translate Page. Google translation applies to public HTTP and HTTPS sites in regular tabs. Automatic Google translation includes pages where you are signed in. Private tabs, local files and language rules used without automatic Google translation stay on this Mac.",
               keys: ["translate.target"], words: ["translate", "language"]),
+        .init(id: "translate.google", group: "pages", icon: "globe",
+              title: "Use Google Translate", detail: "Translate Page sends page text to Google, including text added later",
+              more: "Applies to public HTTP and HTTPS sites in regular tabs. Private tabs and local files use on-device translation. Your existing automatic language rules stay on this Mac unless you also turn on automatic Google translation.",
+              keys: ["translate.google"], words: ["translate", "translation", "language", "google"], within: "translate.target"),
+        .init(id: "translate.google.auto", group: "pages", icon: "translate",
+              title: "Auto-translate all other languages with Google", detail: "Send text from foreign-language sites to Google outside private tabs",
+              more: "Applies to every eligible web page, including pages where you are signed in. Text added later is also sent to Google.",
+              keys: ["translate.google.auto"], words: ["automatic", "auto translate", "always", "language", "google"], within: "translate.target"),
         .init(id: "pageZoom", group: "pages", icon: "plus.magnifyingglass",
               title: "Page zoom", detail: "Where every site starts. ⌘+ and ⌘− are kept for each site",
               keys: ["pageZoom"], words: ["zoom", "size", "scale"]),
@@ -1287,7 +1296,7 @@ enum SettingsIndex {
               title: "Websites in the side panel", detail: "Always there: View › Side Panel, or right-click a tab",
               keys: ["panel.sites"], words: ["side panel", "claude", "chatgpt"], kind: .note, findOnly: true),
         .init(id: "note.translate", group: "pages", icon: "translate",
-              title: "Translate pages on this Mac", detail: "Always there: right-click a page › Translate Page",
+              title: "Translate pages", detail: "Always there: right-click a page › Translate Page",
               keys: ["translate.pages"], words: ["translate", "language"], kind: .note, findOnly: true),
         .init(id: "extensions.sites", group: "extensions", icon: "globe",
               title: "Where an extension runs", detail: "Each extension's Runs on: all sites, sites you name, or on click",
@@ -1403,6 +1412,7 @@ enum SettingsIndex {
             return lines.contains { applies($0, prefs) }
         }
         switch item.id {
+        case "translate.google.auto": return prefs.googleTranslate
         // Shown while on whatever the look, so it can always be turned off.
         case "pages.dusk": return prefs.look != .light || prefs.darkensPages
         case "inspector.dark": return prefs.look != .dark
@@ -1500,6 +1510,7 @@ enum SettingsIndex {
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {
+        case "translate.google.auto": return "Turn on Use Google Translate in Browsing › Pages"
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"
