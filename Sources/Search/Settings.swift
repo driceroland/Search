@@ -1027,6 +1027,7 @@ struct SettingsPanel: View {
         case "sidebar.foldIcons": Switch(on: $prefs.foldsToIcons)
         case "sidebar.icons.pills": Switch(on: $prefs.openedIconPills)
         case "sidebar.icons.crossMiddle": Switch(on: $prefs.iconCrossInMiddle)
+        case "sidebar.icons.crossEvery": Switch(on: $prefs.iconCrossOnEvery)
         case "sidebar.foldStays": Switch(on: $prefs.foldStaysPut)
         case "fold.saysOpenedBehind": Switch(on: $prefs.saysOpenedBehind)
         case "layout.cards":

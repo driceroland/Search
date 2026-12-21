@@ -172,6 +172,41 @@ final class IconColumnTests: XCTestCase {
         XCTAssertFalse(browser.tabs.contains { $0.id == tab.id })
     }
 
+    /// Close button on every tab (#2364): off unless turned on; on, a tile
+    /// behind closes from its corner after the dwell without being picked,
+    /// and the tab you're on stays in front. Before the dwell, or in the
+    /// middle, a click picks it as ever.
+    func testCloseButtonOnEveryTabWhenTurnedOn() async throws {
+        XCTAssertFalse(Preferences().iconCrossOnEvery, "off unless turned on")
+        let browser = makeBrowser(count: 3)
+        let previous = browser.prefs.iconCrossOnEvery
+        defer { browser.prefs.iconCrossOnEvery = previous }
+        browser.prefs.iconCrossOnEvery = true
+        let front = try XCTUnwrap(browser.active)
+        let behind = browser.tabs[1]
+        XCTAssertNotEqual(behind.id, front.id)
+        let window = makeWindow(browser)
+        try await settle()
+        let frame = try XCTUnwrap(IconTiles.frames[behind.id])
+        Bench.hoverRows[behind.id]?(true)
+        try await Task.sleep(for: .milliseconds(800))
+        try await click(corner(frame), in: window)
+        XCTAssertFalse(browser.tabs.contains { $0.id == behind.id }, "its cross closes it")
+        XCTAssertEqual(browser.tabs.count, 2)
+        XCTAssertEqual(browser.activeID, front.id, "the tab you're on stays in front")
+        XCTAssertEqual(browser.ghosts.last?.url, behind.address)
+        XCTAssertNil(browser.editingTab)
+        // Another tile behind, at once: its corner is still the tile's.
+        let other = try XCTUnwrap(browser.tabs.first { $0.id != front.id })
+        let otherFrame = try XCTUnwrap(IconTiles.frames[other.id])
+        Bench.hoverRows[other.id]?(true)
+        try await Task.sleep(for: .milliseconds(100))
+        try await click(corner(otherFrame), in: window)
+        XCTAssertEqual(browser.activeID, other.id, "before the dwell, a click picks it")
+        XCTAssertEqual(browser.tabs.count, 2, "and closes nothing")
+        if browser.editing { browser.edit() }
+    }
+
     /// Close button in the middle of the icon (#1972): off unless turned
     /// on; on, the tab you're on closes from a click in the middle at once,
     /// with no dwell, and the corner no longer closes it.

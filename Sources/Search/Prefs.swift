@@ -582,6 +582,12 @@ final class Preferences: ObservableObject {
     @Published var iconCrossInMiddle: Bool {
         didSet { store.set(iconCrossInMiddle, forKey: "sidebar.icons.crossMiddle") }
     }
+    /// Icons only: every tab's tile but a pin's shows the × in its corner
+    /// after the dwell, not only the tab you're on, so a tab behind closes
+    /// without being picked first (#2364). Off unless asked for.
+    @Published var iconCrossOnEvery: Bool {
+        didSet { store.set(iconCrossOnEvery, forKey: "sidebar.icons.crossEvery") }
+    }
     /// ⌘S makes the column icons only, and gives it its titles back, rather
     /// than folding it away: the tabs stay in sight (idea 620). Off unless
     /// asked for; Settings › Appearance › Tabs.
@@ -2391,6 +2397,7 @@ final class Preferences: ObservableObject {
         sideIcons = store.bool(forKey: "sidebar.icons")
         foldsToIcons = store.bool(forKey: "sidebar.foldIcons")
         iconCrossInMiddle = store.bool(forKey: "sidebar.icons.crossMiddle")
+        iconCrossOnEvery = store.bool(forKey: "sidebar.icons.crossEvery")
         openedIconPills = store.bool(forKey: "sidebar.icons.pills")
         iconsTurnedByFold = store.bool(forKey: "sidebar.foldTurned")
         foldStaysPut = store.bool(forKey: "sidebar.foldStays")
@@ -2856,6 +2863,7 @@ final class Preferences: ObservableObject {
         take(\.iconsTurnedByFold, foldTurned)
         take(\.foldsToIcons, store.bool(forKey: "sidebar.foldIcons"))
         take(\.iconCrossInMiddle, store.bool(forKey: "sidebar.icons.crossMiddle"))
+        take(\.iconCrossOnEvery, store.bool(forKey: "sidebar.icons.crossEvery"))
         take(\.openedIconPills, store.bool(forKey: "sidebar.icons.pills"))
         take(\.foldStaysPut, store.bool(forKey: "sidebar.foldStays"))
         take(\.narrowsToIcons, store.object(forKey: "sidebar.narrowIcons") as? Bool ?? true)

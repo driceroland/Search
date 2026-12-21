@@ -270,6 +270,10 @@ enum SettingsIndex {
               title: "Close button in the middle of the icon", detail: "Icons only: the tab you're on shows a big × as soon as the pointer is over it",
               more: "A click on it closes the tab, an easier target than the small × in the corner. Off, the × waits a moment in the tile's corner, and a click in the middle opens the address.",
               keys: ["sidebar.icons.crossMiddle"], words: ["close button", "close tab", "x", "cross", "centre", "center", "middle", "icons only", "accessibility", "bigger", "hover"], within: "tabs.layout"),
+        .init(id: "sidebar.icons.crossEvery", group: "window", icon: "xmark.square",
+              title: "Close button on every tab", detail: "Icons only: any tab's × waits in its corner, not only the tab you're on",
+              more: "A tab behind closes from its corner without being picked first. Pins keep no ×, so they're not closed by accident. Off, only the tab you're on has one.",
+              keys: ["sidebar.icons.crossEvery"], words: ["close button", "close tab", "x", "cross", "corner", "every tab", "background tabs", "icons only", "hover"], within: "tabs.layout"),
         .init(id: "sidebar.hides", group: "window", icon: "sidebar.squares.left",
               title: "Hide the column until the pointer reaches the edge", detail: "The page takes the whole window; ⌘S keeps the tabs out",
               keys: ["sidebar.hides"], words: ["auto hide", "sidebar"], parent: "tabs.layout"),
@@ -1423,7 +1427,7 @@ enum SettingsIndex {
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
         case "sidebar.floating": return prefs.sidebar && !prefs.cards
         case "window.squareFolded": return prefs.sidebar
-        case "sidebar.icons.crossMiddle": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
+        case "sidebar.icons.crossMiddle", "sidebar.icons.crossEvery": return prefs.sidebar && (prefs.sideIcons || prefs.narrowsToIcons)
         case "address.width": return prefs.addressLine && !prefs.sidebar
         case "address.place": return prefs.addressLine && prefs.sidebar
         case "address.floatingOnCommand", "address.floatingOnClick": return prefs.addressLine
