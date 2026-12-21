@@ -219,8 +219,9 @@ final class History: ObservableObject {
         Disk.remove(file)
     }
 
-    /// URL identity ignores fragments, normalizes only the scheme and host,
-    /// and keeps the spelling and encoding of the path and query intact.
+    /// URL identity ignores fragments and a path's trailing slashes, as
+    /// popularity does (`trail`), normalizes the scheme and host, and keeps
+    /// the rest of the path and the query as spelled.
     nonisolated static func identity(for url: URL) -> String {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return url.absoluteString
@@ -230,8 +231,8 @@ final class History: ObservableObject {
         parts.user = nil
         parts.password = nil
         parts.fragment = nil
-        // An absent path and a lone slash have always meant the same home page.
-        if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+        // x.com and x.com/, team/api and team/api/: one page each.
+        while parts.percentEncodedPath.hasSuffix("/") { parts.percentEncodedPath.removeLast() }
         return parts.string ?? url.absoluteString
     }
 
@@ -926,13 +927,16 @@ final class History: ObservableObject {
     nonisolated private static func rehomeCredits(_ visits: inout [String: Visit], mostVisits: Int) {
         // Visits per front door, by host without www, from the deeper pages.
         var doors: [String: [String: Int]] = [:]
+        var homes: [String: URL] = [:]
         for visit in visits.values {
             guard let url = URL(string: visit.url), let host = url.host()?.lowercased(),
                   !(url.path().isEmpty || url.path() == "/"),
                   let home = homepage(of: url)
             else { continue }
             let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            doors[bare, default: [:]][identity(for: home), default: 0] += visit.count
+            let door = identity(for: home)
+            doors[bare, default: [:]][door, default: 0] += visit.count
+            homes[door] = home
         }
         for (key, credit) in visits {
             guard credit.title.isEmpty,
@@ -942,7 +946,7 @@ final class History: ObservableObject {
                   let host = url.host()?.lowercased(), !host.hasPrefix("www."),
                   let used = doors[host], used[key] == nil,
                   let door = used.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key,
-                  let doorURL = URL(string: door)
+                  let doorURL = homes[door]
             else { continue }
             visits[key] = nil
             let moved = Visit(url: doorURL.absoluteString, key: door, title: "", count: credit.count, last: credit.last)
