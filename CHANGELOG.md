@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Appearance › Window › Glass › **Dark layer**, 0% unless you move it, a line inside the Glass row: black over the glass, from none to all of it, so tab titles and pages on the glass read over a bright desktop. It lies under the space's colour, which keeps its hue. `swift test --filter 'SettingsIndexTests|FollowFileTests'` ([#2720](https://github.com/driceroland/Search/issues/2720)) Thanks [@slyleb](https://github.com/slyleb)
+
 ### Held back
 
 Not in this version, kept on main for a later one:
