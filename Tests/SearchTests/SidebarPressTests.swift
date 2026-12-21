@@ -346,6 +346,81 @@ final class SidebarPressTests: XCTestCase {
         XCTAssertNotEqual(browser.tabs.first?.id, first.id, "A pill carried past the next one still moves")
     }
 
+    func testLooseRowMeasuresOnlyTheHoveredPreview() async throws {
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let was = (prefs.pinPreviews, prefs.tabPreviews)
+        defer { (prefs.pinPreviews, prefs.tabPreviews) = was }
+        prefs.pinPreviews = true
+        prefs.tabPreviews = true
+        let window = makeWindow(browser)
+        // The panel adds its marker beside the hosting view.
+        let host = try XCTUnwrap(window.contentView)
+        let container = NSView(frame: host.frame)
+        window.contentView = container
+        container.addSubview(host)
+        try await settle()
+
+        let first = browser.tabs[0].id, second = browser.tabs[1].id
+        func anchor(_ id: Search.Tab.ID) -> NSRect? {
+            guard let spot = SiteCardPanel.pin(for: id, in: window) else { return nil }
+            return spot.convert(spot.bounds, to: nil)
+        }
+        let enterFirst = try XCTUnwrap(Bench.hoverRows[first])
+        let enterSecond = try XCTUnwrap(Bench.hoverRows[second])
+        XCTAssertNil(anchor(first))
+        enterFirst(true)
+        try await settle()
+        XCTAssertTrue(try XCTUnwrap(anchor(first)).contains(rowPoint(0, in: window)))
+        XCTAssertNil(anchor(second))
+
+        enterFirst(false)
+        enterSecond(true)
+        try await settle()
+        XCTAssertNil(anchor(first))
+        XCTAssertTrue(try XCTUnwrap(anchor(second)).contains(rowPoint(1, in: window)))
+        prefs.tabPreviews = false
+        try await settle()
+        XCTAssertNil(anchor(second))
+        prefs.tabPreviews = true
+        try await settle()
+        XCTAssertNotNil(anchor(second))
+        enterSecond(false)
+        try await settle()
+        XCTAssertNil(anchor(second))
+    }
+
+    func testRowKeepsMiddleClickWhenSplitDropsAreDisabled() async throws {
+        let browser = makeBrowser()
+        browser.prefs.splitView = true
+        let window = makeWindow(browser)
+        try await settle()
+
+        func rows(in view: NSView) -> [SidebarRowTarget.Row] {
+            if let row = view as? SidebarRowTarget.Row { return [row] }
+            return view.subviews.flatMap { rows(in: $0) }
+        }
+        let content = try XCTUnwrap(window.contentView)
+        let tab = browser.tabs[1]
+        let row = try XCTUnwrap(rows(in: content).first { $0.tab === tab })
+        XCTAssertTrue(row.browser === browser)
+        browser.prefs.splitView = false
+        try await settle()
+        XCTAssertTrue(row.window === window)
+        XCTAssertNil(row.browser)
+        XCTAssertNil(row.tab)
+
+        let center = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        row.otherMouseDown(with: try event(.otherMouseDown, at: center, in: window))
+        row.otherMouseUp(with: try event(.otherMouseUp, at: .zero, in: window))
+        XCTAssertEqual(browser.tabs.count, 3)
+        row.otherMouseDown(with: try event(.otherMouseDown, at: center, in: window))
+        row.otherMouseUp(with: try event(.otherMouseUp, at: center, in: window))
+        try await settle()
+        XCTAssertEqual(browser.tabs.count, 2)
+        XCTAssertFalse(browser.tabs.contains { $0 === tab })
+    }
+
     private func makeBrowser() -> Browser {
         _ = NSApplication.shared
         activationPolicy = NSApp.activationPolicy()
