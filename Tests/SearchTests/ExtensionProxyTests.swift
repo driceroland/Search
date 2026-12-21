@@ -372,6 +372,14 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertFalse(ExtensionProxyAuth.mayAnswer(["webRequest", "proxy", "<all_urls>"]))
     }
 
+    func testOnlyAnExtensionThatReachesTheAddressHearsOfASignIn() {
+        // The one in control included, as Chrome gates a blocking listener.
+        XCTAssertTrue(ExtensionProxyAuth.hears(access: true, inPrivate: false, letIntoPrivate: false))
+        XCTAssertFalse(ExtensionProxyAuth.hears(access: false, inPrivate: false, letIntoPrivate: true))
+        XCTAssertFalse(ExtensionProxyAuth.hears(access: true, inPrivate: true, letIntoPrivate: false))
+        XCTAssertTrue(ExtensionProxyAuth.hears(access: true, inPrivate: true, letIntoPrivate: true))
+    }
+
     func testSignInsAreKeptApartForPrivateTabs() {
         XCTAssertNotEqual(ExtensionProxyRelay.signInKey("p.example", 8080, inPrivate: true),
                           ExtensionProxyRelay.signInKey("p.example", 8080, inPrivate: false))

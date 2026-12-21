@@ -107,7 +107,10 @@ enum ExtensionProxyAuth {
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }
-            for ear in listening(id) {
+            // The one in control too: Chrome asks a blocking listener only
+            // about a request its host permissions reach, a proxy's
+            // challenge included, and so does this.
+            for ear in listening(id) where mayHear(ear, of: challenge, in: owner) {
                 if let given = await ask(ear, challenge) { return given }
             }
         }
@@ -128,12 +131,17 @@ enum ExtensionProxyAuth {
         }
     }
 
-    /// Another extension hears of a request only as Chrome would tell it:
-    /// with access to its address, and let into private tabs if it is from
-    /// one. The one in control is always asked; its rules saw it already.
+    /// An extension hears of a request only as Chrome would tell it: with
+    /// access to its address, and let into private tabs if it is from one.
+    /// The one in control as well: without access to the address, its
+    /// listener isn't asked and the page gets the proxy's 407.
     private static func mayHear(_ ear: Ear, of challenge: ProxyChallenge, in owner: Extensions) -> Bool {
-        guard let context = ear.context, let url = URL(string: challenge.url), context.hasAccess(to: url) else { return false }
-        return !challenge.inPrivate || owner.mayGoPrivate(context)
+        guard let context = ear.context, let url = URL(string: challenge.url) else { return false }
+        return hears(access: context.hasAccess(to: url), inPrivate: challenge.inPrivate, letIntoPrivate: owner.mayGoPrivate(context))
+    }
+
+    nonisolated static func hears(access: Bool, inPrivate: Bool, letIntoPrivate: Bool) -> Bool {
+        access && (!inPrivate || letIntoPrivate)
     }
 
     private static func ask(_ ear: Ear, _ challenge: ProxyChallenge) async -> ProxyCredentials? {
