@@ -28,6 +28,7 @@ enum Web {
     /// opened by a link inherits its opener's configuration, handlers
     /// included, and registering a name twice is a hard crash.
     @MainActor static func release(_ controller: WKUserContentController) {
+        WebMIDI.uninstall(from: controller)
         for name in [ScrollRelay.name, VeilRelay.name, FormRelay.name, ImageRelay.name, MediaKeys.name,
                      StoreRelay.name, PasskeyRelay.name, MiddleRelay.name, IconRelay.name, PopupGestureRelay.name, DuskRelay.name,
                      TranslateRelay.name, PageDrafts.name, MeetPiPRelay.name, SelectionRelay.name, YouTubeAmbient.name,
@@ -1818,6 +1819,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // opener's.
         let controller = web.configuration.userContentController
         Web.release(controller)
+        WebMIDI.install(on: controller)
         controller.add(relay, contentWorld: Web.world, name: ScrollRelay.name)
         controller.add(veils_, contentWorld: Web.world, name: VeilRelay.name)
         controller.add(images, contentWorld: Web.world, name: ImageRelay.name)
@@ -2170,6 +2172,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(PasskeyRelay.page, .atDocumentStart, mainFrameOnly: false, in: .page)
         }
         add(PasskeyRelay.bridge, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        add(WebMIDI.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        add(WebMIDIScript.source, .atDocumentStart, mainFrameOnly: true, in: .page)
         // Every frame but the top, only while Translate Page is switched on:
         // a frame of another site says it's there, to be translated too.
         if PageTranslator.enabled {
@@ -3807,6 +3811,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         sent = nil
         popupGesture.clear()
         if !blockedPopups.isEmpty { blockedPopups = [] }
+        WebMIDI.reset(built)
         translationGone(sleeping: true)
         watch = []
         // The page still loading goes with its view, and what said so goes
