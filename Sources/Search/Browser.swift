@@ -9238,6 +9238,7 @@ final class Browser: NSObject, ObservableObject {
             Tab(configuration: page ?? Web.configuration(space: spaceID))
         }
         prepare(tab)
+        tab.forLink = link
         // A link opened from a grouped tab joins its group, only while groups
         // are on: turned off, they sleep, and nothing new goes into one.
         // `loose`: the floating new tab or ⌘K's, which is ⌘T's tab and came
@@ -9385,10 +9386,11 @@ final class Browser: NSObject, ObservableObject {
     /// page gets a tab of its own, in front.
     func arrive(_ url: URL) {
         if let active, active.isBlank, typed.isEmpty, !active.floating {
+            active.forLink = true
             active.go(to: url)
             editing = false
         } else {
-            open(url, foreground: true)
+            open(url, foreground: true).forLink = true
         }
     }
 
@@ -12450,6 +12452,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             } else {
                 NSWorkspace.shared.open(url)
             }
+            closeLeftover(webView, scheme: scheme)
             return
         }
         // A test run can't show the question (see Dialogs): it says it would.
@@ -12485,6 +12488,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
                     self.allowApp(appID, site: site, in: page, shy: shy)
                 }
                 NSWorkspace.shared.open(url)
+                self.closeLeftover(webView, scheme: scheme)
             }
         }, drop: {})
     }
@@ -13797,7 +13801,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     /// A small window's tab (see Little.swift). This browser looks after its
     /// pages without it being one of its tabs, so tab(for:) never finds it,
     /// and a link that failed to load there left the window blank.
-    private func littleTab(for webView: WKWebView) -> Tab? {
+    func littleTab(for webView: WKWebView) -> Tab? {
         LittleWindow.all.first { $0.tab.built === webView }?.tab
     }
 

@@ -19,7 +19,8 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.save", "passwords.fill", "passwords.generate",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
-                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission"]
+                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission",
+                           "tabs.closeAfterApp"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -182,6 +183,32 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().peekMissionControl)
             prefs.peekMissionControl = false
             XCTAssertFalse(Preferences().peekMissionControl)
+        }
+    }
+
+    /// The leftover tab a link opened closes once the app has the link: a
+    /// row of Closing and switching, off unless turned on, findable by the
+    /// apps it is for.
+    func testCloseAfterAppIsFindableAndOptIn() throws {
+        let key = "tabs.closeAfterApp"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.group, "closing")
+        XCTAssertEqual(row.page, .tabs)
+        XCTAssertNil(row.within)
+        XCTAssertFalse(row.advanced)
+        XCTAssertEqual(row.keys, [key])
+        for words in ["zoom", "teams", "meeting", "open in app", "leftover"] {
+            XCTAssertTrue(SettingsIndex.find(words).contains { $0.id == key }, words)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.closesLeftoverTabs, "off with nothing written")
+            XCTAssertNil(Store.settings.object(forKey: key))
+            XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            prefs.closesLeftoverTabs = true
+            XCTAssertTrue(Preferences().closesLeftoverTabs, "turned on, it stays on")
+            prefs.closesLeftoverTabs = false
+            XCTAssertFalse(Preferences().closesLeftoverTabs)
         }
     }
 
@@ -637,7 +664,7 @@ final class SettingsIndexTests: XCTestCase {
         let drawn = SettingsIndex.drawn
         let shown = drawn.filter { !$0.advanced }
         XCTAssertLessThanOrEqual(shown.count, 163 / 2, "rows on the pages")
-        XCTAssertLessThanOrEqual(drawn.count, 112, "rows with Advanced open")
+        XCTAssertLessThanOrEqual(drawn.count, 113, "rows with Advanced open")
         // Each page's Advanced holds what it says.
         for page in SettingsPanel.Page.allCases {
             XCTAssertTrue(SettingsIndex.advanced(of: page).allSatisfy { $0.advanced && $0.page == page && $0.within == nil })

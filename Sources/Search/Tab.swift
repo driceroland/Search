@@ -1203,6 +1203,11 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// hand you back to it when they are done.
     var opener: Tab.ID?
 
+    /// Opened for a link, from another app or a ⌘-click, rather than by you:
+    /// a tab that may be left over once its page sends you on to an app
+    /// (LeftoverTabs.swift). A tab with an opener is one too.
+    var forLink = false
+
     /// A window a page opened at a size of its own, or without a toolbar:
     /// a pop-up, not a link. It is named by its site, never by its title — a
     /// page that opens one can call it anything, "Sign in with Google" over
