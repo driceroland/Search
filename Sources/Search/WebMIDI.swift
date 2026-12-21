@@ -7,6 +7,10 @@ import WebKit
 @MainActor final class WebMIDI: NSObject, WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?, String?) -> Void
     private static let sessions = NSMapTable<WKWebView, MIDIInputSession>.weakToStrongObjects()
+    /// A page told no isn't asked again until it goes (reload, leave,
+    /// close): otherwise it could put the sheet back up as soon as it's
+    /// answered, over and over.
+    private static let refused = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
 
     // Keep window.webkit out of the page world, as the passkey relay does.
     static let bridge = #"""
@@ -35,7 +39,14 @@ import WebKit
     }
 
     static func reset(_ web: WKWebView?) {
-        guard let web, let session = sessions.object(forKey: web) else { return }
+        guard let web else { return }
+        refused.removeObject(forKey: web)
+        end(web)
+    }
+
+    /// The session ends; a refusal stays with the page.
+    private static func end(_ web: WKWebView) {
+        guard let session = sessions.object(forKey: web) else { return }
         sessions.removeObject(forKey: web)
         session.stop()
     }
@@ -64,13 +75,14 @@ import WebKit
             guard session.token == token, session.origin == origin else { return reply(nil, "NotAllowedError") }
             switch action {
             case "next": session.next(reply)
-            case "close": Self.reset(web); reply(true, nil)
+            case "close": Self.end(web); reply(true, nil)
             default: reply(nil, "InvalidStateError")
             }
             return
         }
 
-        guard action == "request", let window = web.window, window.isKeyWindow,
+        guard action == "request", (Self.refused.object(forKey: web) as String?) != origin,
+              let window = web.window, window.isKeyWindow,
               window.attachedSheet == nil, !web.isHiddenOrHasHiddenAncestor, !web.visibleRect.isEmpty
         else { return reply(nil, "NotAllowedError") }
         let session = MIDIInputSession(token: token, origin: origin)
@@ -89,11 +101,12 @@ import WebKit
             session.sheet = nil
             guard response == .alertSecondButtonReturn, Self.origin(frame, web) == origin,
                   web.window === window, !web.isHiddenOrHasHiddenAncestor, !web.visibleRect.isEmpty else {
-                Self.reset(web)
+                Self.end(web)
+                if response == .alertFirstButtonReturn { Self.refused.setObject(origin as NSString, forKey: web) }
                 return reply(nil, "NotAllowedError")
             }
             guard session.start() else {
-                Self.reset(web)
+                Self.end(web)
                 return reply(nil, "AbortError")
             }
             reply(["inputs": session.inputs], nil)
