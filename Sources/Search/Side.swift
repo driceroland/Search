@@ -939,7 +939,8 @@ struct SideBar: View {
                     // The space's name over its rows, fixed like the pins
                     // while they scroll. Not in the column of icons.
                     if browser.showsSpaceHeading || bare, !icons {
-                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle, arc: arc)
+                        SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle, arc: arc,
+                                     convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil)
                     }
                     // The bookmarks bar, with it in the column: the same in
                     // every space, so it stays put while the rows under it
@@ -1172,7 +1173,8 @@ struct SideBar: View {
                 .padding(.bottom, arc ? 12 : 10)
             }
             if browser.showsSpaceHeading || bare, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
-                SpaceHeading(space: named, size: prefs.sideTitle, arc: arc)
+                SpaceHeading(space: named, size: prefs.sideTitle, arc: arc,
+                             convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil)
             }
             if showsMarks {
                 SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
@@ -3993,6 +3995,8 @@ struct SpaceHeading: View {
     let space: Space
     let size: CGFloat
     var arc = false
+    /// A right-click's Convert to Folder… (SpaceFolders.swift).
+    var convert: ((UUID) -> Void)? = nil
 
     var body: some View {
         HStack(spacing: arc ? 10 : 8) {
@@ -4009,6 +4013,12 @@ struct SpaceHeading: View {
         }
         .padding(.horizontal, 10)
         .frame(height: SpaceHeading.height)
+        .contentShape(Rectangle())
+        .contextMenu {
+            if let convert {
+                Button("Convert “\(space.name)” to Folder…") { convert(space.id) }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(space.name)
     }

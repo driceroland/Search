@@ -1035,6 +1035,10 @@ struct NewSpaceCard: View {
                         .modifier(CardPiece(shown: shown, step: 3))
                     Pill("Create", filled: true) { create() }
                         .modifier(CardPiece(shown: shown, step: 3))
+                    if let folder = browser.spaceFromFolder {
+                        from(folder, inline: true)
+                            .modifier(CardPiece(shown: shown, step: 4))
+                    }
                 }
                 .frame(height: Metrics.strip)
             } else {
@@ -1069,12 +1073,20 @@ struct NewSpaceCard: View {
                         Pill("Create", filled: true) { create() }
                     }
                     .modifier(CardPiece(shown: shown, step: 4))
+                    if let folder = browser.spaceFromFolder {
+                        from(folder, inline: false)
+                            .modifier(CardPiece(shown: shown, step: 5))
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity)
             }
         }
         .onAppear { icon = browser.freeIcon }
+        // Made from a bookmarks folder: its name to start from.
+        .onChange(of: browser.spaceFromFolder?.id, initial: true) { _, id in
+            if id != nil, let folder = browser.spaceFromFolder { name = folder.title }
+        }
         // The card is drawn during the swipe. Only the landed card takes the keys.
         .onChange(of: browser.makingSpace, initial: true) { _, making in
             guard making else { shown = false; return }
@@ -1085,6 +1097,35 @@ struct NewSpaceCard: View {
             }
         }
         .onExitCommand(perform: cancel)
+    }
+
+    /// The bookmarks folder the space is made from, at the card's foot:
+    /// the folder alone, as the bookmarks show it closed, and its name.
+    private func from(_ folder: Bookmark, inline: Bool) -> some View {
+        let links = Browser.links(in: folder.children ?? []).count
+        return Group {
+            if inline {
+                Image(systemName: "folder")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 26, height: 26)
+            } else {
+                VStack(spacing: 4) {
+                    Image(systemName: "folder")
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(Palette.muted)
+                    Text(folder.title)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.top, 4)
+            }
+        }
+        .help("From the folder “\(folder.title)”: \(links == 1 ? "its link becomes a pinned row" : "its \(links) links become pinned rows")")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("From the bookmarks folder \(folder.title)")
     }
 
     /// The space's icon, and a click on it for the others: they aren't all

@@ -4065,7 +4065,17 @@ final class Browser: NSObject, ObservableObject {
             mixWash(newValue)
         }
     }
-    @Published var makingSpace = false
+    @Published var makingSpace = false {
+        // Off the card by any way but Create (a swipe or a jump to another
+        // space): the folder it was being made from is forgotten with it, so
+        // the next New Space… is an ordinary one (SpaceFolders.swift).
+        didSet {
+            if oldValue, !makingSpace, spaceFromFolder != nil {
+                spaceFromFolder = nil
+                afterSpaceCreated = nil
+            }
+        }
+    }
     /// New Space… sliding the card in (SpaceSwipe.slide): the spaces stop
     /// going round (spacesWrap) until it is up, so the card comes in alone.
     var cardComing = false
@@ -4085,6 +4095,9 @@ final class Browser: NSObject, ObservableObject {
     @Published private(set) var spreadZoom: CGFloat = 1
     /// A tab being sent into the Space being made from its context menu.
     var afterSpaceCreated: ((Space) -> Void)?
+    /// The bookmarks folder the space being made comes from, shown at the
+    /// foot of the new-space card (see SpaceFolders.swift).
+    @Published var spaceFromFolder: Bookmark?
     /// A link's page, peeked at over this one (see Peek.swift).
     @Published var peekTab: Tab?
     /// The peeked pages under it, bottom first: a new window the peek in
