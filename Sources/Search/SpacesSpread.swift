@@ -260,7 +260,7 @@ extension Browser {
         if source != target {
             let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
             guard let tab = row.first(where: { $0.id == id }) else { return }
-            move(tab, from: source, toSpace: target) { [weak self] in
+            move(tab, from: source, toSpace: target, follow: false) { [weak self] in
                 self?.groupFromSpread(id, from: target, into: group, in: target, before: member)
             }
             return
@@ -298,7 +298,7 @@ extension Browser {
     func moveFromSpread(_ id: UUID, from source: UUID, to target: UUID) {
         let row = source == spaceID ? tabs : parked[source]?.tabs ?? []
         guard let tab = row.first(where: { $0.id == id }) else { return }
-        move(tab, from: source, toSpace: target)
+        move(tab, from: source, toSpace: target, follow: false)
     }
 
     /// A panel's name typed in its place (a double-click on it), kept as

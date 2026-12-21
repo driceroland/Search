@@ -38,6 +38,9 @@ try:
     moved = sv.cmd({"do": "tospace", "id": x, "index": 2}); time.sleep(0.8)
     t.ok("moved: to Two", moved.get("space") == "Two", moved)
     st = sv.sp("state")
+    t.ok("moved: the window went with the pin in front", st.get("spaceID") == two and st.get("activeID") == x,
+         (st.get("spaceID"), st.get("activeID"), x))
+    go(first); st = sv.sp("state")
     t.ok("moved: gone from the space it left", f"{sv.BASE}/x" not in urls(st), urls(st))
     sv.sp("save")
     t.ok("moved: in pins.json under the space it went to, ahead of its row", [h.rsplit("/", 1)[-1] for h in listed(two)] == ["x", "r"], listed(two))
