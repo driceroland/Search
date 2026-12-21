@@ -313,6 +313,30 @@ enum WhatsNew {
 
     /// Newest first. A release fills in its counts, settings and lines.
     static let releases: [Release] = [
+        Release(version: "1.0.30", changes: 69, fixes: 155,
+                settings: ["sidebar.arc", "fullscreen.inWindow", "links.peek.mission", "passwords.generate",
+                           "address.pageColour", "sidebar.spotify", "tabs.outPinless", "tabs.numberStays",
+                           "sidebar.icons.crossEvery", "extensions.atTop", "address.panelBeside", "sites.midi"],
+                lines: [
+                    "An Arc-style sidebar, off until you turn it on.",
+                    "Your own sites in View › Side Panel.",
+                    "History › Select removes several pages at once.",
+                    "Search opens again on macOS 15.0.",
+                ],
+                highlights: [
+                    Highlight(symbol: "sidebar.left", title: "Arc-style sidebar",
+                              text: "Off until you turn it on in Settings › Appearance: airier pins, a raised tab and Arc's address pill."),
+                    Highlight(symbol: "rectangle.righthalf.inset.filled", title: "Your sites in the side panel",
+                              text: "Keep This Page in Side Panel adds the site you're on beside Claude, ChatGPT, Gemini and Perplexity."),
+                    Highlight(symbol: "macwindow", title: "Full screen in this window",
+                              text: "Off until you turn it on: a video going full screen stays in Search's window, on the desktop you are on, as in Chrome."),
+                    Highlight(symbol: "clock.arrow.circlepath", title: "History › Select",
+                              text: "Pick several pages, or a range, and remove them together."),
+                    Highlight(symbol: "checkmark.shield", title: "Back on macOS 15.0",
+                              text: "Search opens again on macOS 15.0, and wallet extensions such as MetaMask connect again."),
+                    Highlight(symbol: "heart", title: "Thanks",
+                              text: "To everyone who wrote in and sent a fix: 155 of them are in this update."),
+                ]),
         Release(version: "1.0.29", changes: 0, fixes: 3,
                 settings: [],
                 lines: [
@@ -621,6 +645,26 @@ enum WhatsNew {
 
     /// Newest first.
     static let notes: [Notes] = [
+        Notes(
+            version: "1.0.30", date: "21 December 2026",
+            headline: "An Arc-style sidebar, full screen in the window, your own sites in the side panel, and your fixes.",
+            new: [
+                "The Arc-style sidebar with Arc's address pill, off until you turn it on.",
+                "Full screen in this window, Mission Control for peeks and the address bar in the page's colour, off until you turn them on.",
+                "Your own sites in View › Side Panel, and a toolbar for the page beside it.",
+                "History › Select, to remove several pages at once.",
+            ],
+            better: [
+                "A redone Developer Mode bar, and an error page of its own for a page that never came.",
+                "Less work and memory for the column with many tabs, groups and spaces.",
+            ],
+            fixed: [
+                "Search stopping as it opened on macOS 15.0.",
+                "Wallet extensions such as MetaMask not connecting on some sites.",
+                "An extension's background staying stuck after it died.",
+                "Search quitting when a page's file chooser went away without an answer.",
+            ]
+        ),
         Notes(
             version: "1.0.29", date: "13 December 2026",
             headline: "The bookmarks bar back under the tabs across the top.",
