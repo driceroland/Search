@@ -300,6 +300,10 @@ struct BookmarkActions: View {
         Divider()
         Button("Rename…") { bookmarks.askRename(node) }
         Button("New Folder Inside…") { bookmarks.askNewFolder(in: node.id) }
+        // Its links as a space's pinned rows (SpaceFolders.swift).
+        if browser.convertsFolders {
+            Button("Convert to Space…") { browser.askSpaceFromFolder(node) }
+        }
         Divider()
         moveMenu(node)
         Button("Remove", role: .destructive) { bookmarks.askRemove(node) }

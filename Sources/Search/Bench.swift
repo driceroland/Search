@@ -7015,6 +7015,26 @@ final class Bench {
             case "new": browser.addSpace(named: request["name"] as? String ?? "Test", sharesSignIns: request["fresh"] as? Bool != true)
             case "go": browser.switchSpace(index: (request["index"] as? Int ?? 1) - 1)
             case "delete": browser.deleteSpace(browser.spaceID)
+            case "tofolder":
+                // Convert to Folder… on the space on screen, as its menus ask it.
+                browser.askFolderFromSpace(browser.spaceID)
+            case "fromfolder":
+                // A top-level bookmarks folder's Convert to Space…, by its name:
+                // the question, then the card. "create" or "cancel" next.
+                guard let folder = browser.bookmarks.roots.first(where: { $0.isFolder && $0.title == request["name"] as? String }) else {
+                    answer(["error": "no such folder"]); return
+                }
+                browser.askSpaceFromFolder(folder)
+            case "create":
+                // The card's Create, with the name it holds.
+                guard browser.makingSpace else { answer(["error": "no card for a new space"]); return }
+                browser.addSpace(named: request["name"] as? String ?? "Test", icon: browser.freeIcon)
+            case "cancel":
+                // The card's Cancel, back the way it came.
+                guard browser.makingSpace else { answer(["error": "no card for a new space"]); return }
+                browser.cancelSpaceCreation()
+                let back = browser.spaces.firstIndex { $0.id == browser.spaceID } ?? 0
+                SpaceSwipe.shared.slide(browser, to: back, from: browser.spaces.count)
             case "swipe":
                 // Two fingers sideways over the column, as the swipe reads
                 // them — the trackpad's own events can't reach a probe in the back.
@@ -7089,6 +7109,7 @@ final class Bench {
                 "every": browser.everySpace.map(\.name),
                 "on": browser.prefs.usesSpaces,
                 "current": browser.space.name,
+                "fromFolder": browser.spaceFromFolder?.title ?? "",
                 "home": browser.homeSpaceID.uuidString,
                 "spaces": browser.spaces.map { ["name": $0.name, "id": $0.id.uuidString, "downloads": $0.downloads ?? "", "shared": $0.sharesSignIns == true, "own": Spaces.ownsStore($0.id)] },
                 "parked": browser.parked.map { [$0.key.uuidString: $0.value.tabs.count] },

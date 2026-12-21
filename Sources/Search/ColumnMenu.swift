@@ -61,6 +61,12 @@ enum ColumnMenu {
         if !strip { add(browser.foldTitle) { [weak browser] in browser?.toggleFold() } }
         // Pins are a regular window's; this window's alone (Pinless.swift).
         if browser.regularWindow, browser.offersPinless { add(browser.pinlessTitle) { [weak browser] in browser?.togglePinless() } }
+        // The space this column shows, into a bookmarks folder of its name
+        // (SpaceFolders.swift), as its menu offers.
+        if browser.prefs.usesSpaces, browser.regularWindow {
+            let here = browser.space
+            add("Convert “\(here.name)” to Folder…") { [weak browser] in browser?.askFolderFromSpace(here.id) }
+        }
         add(strip ? "Tab Settings…" : "Sidebar Settings…") { [weak browser] in
             browser?.settingsPage = .tabs
             browser?.tuning = true

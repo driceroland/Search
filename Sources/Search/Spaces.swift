@@ -1106,6 +1106,10 @@ extension Browser {
     /// A new space — signed in where the others are, or starting afresh with
     /// its own cookies and sign-ins. By default it starts empty and on screen.
     func addSpace(named name: String, icon: String? = nil, sharesSignIns: Bool = true) {
+        // Taken before the card goes: leaving it forgets what was waiting
+        // for an ordinary space (Browser.makingSpace).
+        let after = afterSpaceCreated
+        afterSpaceCreated = nil
         makingSpace = false
         let made = Space(id: UUID(), name: name, colour: 0, icon: icon ?? freeIcon, sharesSignIns: sharesSignIns,
                          profile: profileID == Profile.personalID ? nil : profileID)
@@ -1114,9 +1118,8 @@ extension Browser {
         // after the home has been moved away from the start.
         spaces.append(made)
         Spaces.write(spaces, profile: profileID)
-        if let afterSpaceCreated {
-            self.afterSpaceCreated = nil
-            afterSpaceCreated(made)
+        if let after {
+            after(made)
         } else {
             switchSpace(to: made.id)
         }
@@ -1154,6 +1157,7 @@ extension Browser {
             SpaceSwipe.shared.slide(self, to: spaces.count, from: here)
         } else {
             Ask.newSpace(
+                folder: spaceFromFolder?.title,
                 then: { name, shared in self.addSpace(named: name, sharesSignIns: shared) },
                 cancelled: { self.cancelSpaceCreation() }
             )
@@ -1162,6 +1166,7 @@ extension Browser {
 
     func cancelSpaceCreation() {
         afterSpaceCreated = nil
+        spaceFromFolder = nil
     }
 
     func renameSpace(_ id: UUID, to name: String) {
@@ -2496,6 +2501,9 @@ enum SpaceMenu {
         let downloads = NSMenuItem(title: "Downloads", action: nil, keyEquivalent: "")
         downloads.submenu = places
         menu.addItem(downloads)
+        // Its pins and tabs into a bookmarks folder of its name (SpaceFolders.swift).
+        menu.addItem(.separator())
+        menu.addItem(item("Convert “\(here.name)” to Folder…") { browser.askFolderFromSpace(here.id) })
         if browser.canDeleteSpace(here.id) {
             menu.addItem(.separator())
             // Signed in with the others, it has no cookies of its own to erase.
@@ -2596,17 +2604,33 @@ enum Ask {
 
     /// A new space's name, and whether it keeps the sign-ins the others
     /// have — for when the column isn't there to hold the card.
-    static func newSpace(then: @escaping (String, Bool) -> Void, cancelled: @escaping () -> Void) {
+    /// `folder`: the bookmarks folder it is made from (SpaceFolders.swift),
+    /// its name typed in already and the folder shown under the choices.
+    static func newSpace(folder: String? = nil, then: @escaping (String, Bool) -> Void, cancelled: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = "New Space"
         alert.informativeText = "Its own tabs. Signed in where your other spaces are, unless it starts afresh."
-        let field = NSTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 24))
+        let below: CGFloat = folder == nil ? 0 : 28
+        let field = NSTextField(frame: NSRect(x: 0, y: 30 + below, width: 260, height: 24))
         field.placeholderString = "Work"
+        if let folder { field.stringValue = folder }
         let fresh = NSButton(checkboxWithTitle: "Start signed out, with its own cookies", target: nil, action: nil)
-        fresh.frame = NSRect(x: 0, y: 0, width: 260, height: 22)
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56))
+        fresh.frame = NSRect(x: 0, y: below, width: 260, height: 22)
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 56 + below))
         box.addSubview(field)
         box.addSubview(fresh)
+        if let folder {
+            let from = NSButton(title: folder, image: NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder") ?? NSImage(),
+                                target: nil, action: nil)
+            from.isBordered = false
+            from.imagePosition = .imageLeading
+            from.isEnabled = false
+            from.contentTintColor = .secondaryLabelColor
+            from.frame = NSRect(x: 0, y: 0, width: 260, height: 20)
+            from.alignment = .left
+            from.toolTip = "Its links become pinned rows"
+            box.addSubview(from)
+        }
         alert.accessoryView = box
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")

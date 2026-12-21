@@ -1095,6 +1095,7 @@ private struct SpreadPanel: View {
                               lineWidth: over ? 2 : 1)
         )
         .onHover { hoveringPanel = $0 }
+        .contextMenu { spaceActions }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(space.name)
     }
@@ -1189,6 +1190,16 @@ extension SpreadPanel {
         .background(hoveringName ? Palette.hover.opacity(0.6) : .clear,
                     in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onHover { hoveringName = $0 }
+        .contextMenu { spaceActions }
+    }
+
+    /// A right-click on the panel's heading, or where it has no tab of its
+    /// own: this space's, whichever space you are in.
+    @ViewBuilder private var spaceActions: some View {
+        Button("Rename…") { rename() }
+        Button("Pick Icon…") { pickIcon() }
+        Divider()
+        Button("Convert “\(space.name)” to Folder…") { browser.askFolderFromSpace(space.id) }
     }
 
     /// A click on the heading: a double-click does `double`; a single one
