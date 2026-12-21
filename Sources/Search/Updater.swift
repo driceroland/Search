@@ -483,7 +483,13 @@ final class Updater: ObservableObject {
     /// IS RUN ONCE: until then the check is skipped (and logged as `noKey`),
     /// so nothing breaks before there is a key. build.sh and publish.sh read
     /// this line to check what they sign against it.
-    nonisolated static let postQuantumKey = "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"
+    nonisolated static let postQuantumKey = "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"  // gitleaks:allow (a public key)
+    /// A second key, kept apart from the first (21 Dec 2026: the first key
+    /// was lost and replaced, and the apps that had it could no longer be
+    /// handed a feed signed with a new one). A feed signed with either
+    /// passes, so losing one key never strands anyone. build.sh signs with
+    /// this one only when asked (SEARCH_MLDSA_WITH_BACKUP=1).
+    nonisolated static let postQuantumBackupKey = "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"  // gitleaks:allow (a public key)
     /// Signed with this context, so the signature means "Search's feed" and
     /// nothing else signed by the same key.
     nonisolated static let postQuantumContext = Data("com.officecommun.search.appcast".utf8)
@@ -514,23 +520,25 @@ final class Updater: ObservableObject {
     /// plain, small file counts as a bad signature, not as a missing one.
     nonisolated static func postQuantum(
         _ feed: Data, signatureBeside file: URL,
-        key: String = postQuantumKey, supported: Bool = postQuantumSupported
+        key: String = postQuantumKey, backup: String = postQuantumBackupKey,
+        supported: Bool = postQuantumSupported
     ) -> PostQuantum {
         let path = file.deletingLastPathComponent().appendingPathComponent(postQuantumFile).path
         // attributesOfItem doesn't follow a link: one there is there.
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else {
-            return postQuantum(feed, signature: nil, key: key, supported: supported)
+            return postQuantum(feed, signature: nil, key: key, backup: backup, supported: supported)
         }
         // Size from the listing first: nothing past 16 KB is read at all.
         guard attributes[.type] as? FileAttributeType == .typeRegular,
               let size = (attributes[.size] as? NSNumber)?.intValue, size <= 16 << 10,
               let signature = FileManager.default.contents(atPath: path), signature.count <= 16 << 10
         else { return key.isEmpty ? .noKey : (supported ? .invalid : .unsupported) }
-        return postQuantum(feed, signature: signature, key: key, supported: supported)
+        return postQuantum(feed, signature: signature, key: key, backup: backup, supported: supported)
     }
 
     nonisolated static func postQuantum(
-        _ feed: Data, signature: Data?, key: String = postQuantumKey, supported: Bool = postQuantumSupported
+        _ feed: Data, signature: Data?, key: String = postQuantumKey, backup: String = postQuantumBackupKey,
+        supported: Bool = postQuantumSupported
     ) -> PostQuantum {
         guard !key.isEmpty else { return .noKey }
         guard supported else { return .unsupported }
@@ -540,7 +548,13 @@ final class Updater: ObservableObject {
         // like a bad signature (publish.sh checks against the same line).
         guard let raw = Data(base64Encoded: key), let publicKey = try? MLDSA65.PublicKey(rawRepresentation: raw)
         else { return .invalid }
-        return publicKey.isValidSignature(signature, for: feed, context: postQuantumContext) ? .valid : .invalid
+        if publicKey.isValidSignature(signature, for: feed, context: postQuantumContext) { return .valid }
+        // The backup key, when there is one that reads: the same signature
+        // checked against it, never a reason to pass on its own.
+        guard !backup.isEmpty, let rawBackup = Data(base64Encoded: backup),
+              let backupKey = try? MLDSA65.PublicKey(rawRepresentation: rawBackup)
+        else { return .invalid }
+        return backupKey.isValidSignature(signature, for: feed, context: postQuantumContext) ? .valid : .invalid
     }
 
     /// An address from the feed: https, unless the feed itself was pointed

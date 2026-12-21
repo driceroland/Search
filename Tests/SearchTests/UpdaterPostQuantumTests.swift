@@ -134,4 +134,46 @@ final class UpdaterPostQuantumTests: XCTestCase {
             XCTAssertEqual(Data(base64Encoded: Updater.postQuantumKey)?.count, 1952, "ML-DSA-65 public key, raw")
         }
     }
+
+    // MARK: The backup key (21 Dec 2026)
+
+    func testASignatureFromTheBackupKeyPasses() throws {
+        guard #available(macOS 26, *) else { return }
+        let (_, pub) = try keyPair()
+        let (spare, backup) = try keyPair()
+        let file = try unpacked(feed, signature: try sign(feed, with: spare))
+        XCTAssertEqual(Updater.postQuantum(feed, signatureBeside: file, key: pub, backup: backup, supported: true), .valid)
+    }
+
+    func testTheBackupKeyLetsNoOtherSignatureThrough() throws {
+        guard #available(macOS 26, *) else { return }
+        let (_, pub) = try keyPair()
+        let (_, backup) = try keyPair()
+        let (stranger, _) = try keyPair()
+        let file = try unpacked(feed, signature: try sign(feed, with: stranger))
+        XCTAssertEqual(Updater.postQuantum(feed, signatureBeside: file, key: pub, backup: backup, supported: true), .invalid)
+        XCTAssertEqual(Updater.postQuantum(feed, signature: try sign(feed, with: stranger), key: pub, backup: "", supported: true), .invalid)
+        XCTAssertEqual(Updater.postQuantum(feed, signature: try sign(feed, with: stranger), key: pub, backup: "not-a-key", supported: true), .invalid)
+    }
+
+    func testABackupKeyDoesNotPassATamperedFeed() throws {
+        guard #available(macOS 26, *) else { return }
+        let (_, pub) = try keyPair()
+        let (spare, backup) = try keyPair()
+        let signature = try sign(feed, with: spare)
+        var tampered = feed
+        tampered.replaceSubrange(tampered.range(of: Data("9999".utf8))!, with: Data("9998".utf8))
+        XCTAssertEqual(Updater.postQuantum(tampered, signature: signature, key: pub, backup: backup, supported: true), .invalid)
+    }
+
+    func testAnUnreadablePrimaryKeyStillRefusesEvenWithABackup() throws {
+        guard #available(macOS 26, *) else { return }
+        let (spare, backup) = try keyPair()
+        XCTAssertEqual(Updater.postQuantum(feed, signature: try sign(feed, with: spare), key: "not-a-key", backup: backup, supported: true), .invalid)
+    }
+
+    func testTheShippedKeysAreTwoDifferentKeys() {
+        XCTAssertEqual(Data(base64Encoded: Updater.postQuantumBackupKey)?.count, 1952)
+        XCTAssertNotEqual(Updater.postQuantumKey, Updater.postQuantumBackupKey)
+    }
 }
