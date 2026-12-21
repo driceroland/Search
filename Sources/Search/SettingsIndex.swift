@@ -517,7 +517,7 @@ enum SettingsIndex {
               keys: ["motion.downloads"], words: ["downloads", "animation", "arc", "fly", "checkmark", "motion"], advanced: true, within: "motion.extras"),
         .init(id: "motion.snappySpaces", group: "motion", icon: "hare",
               title: "Snappier space switches", detail: "Quicker spring when changing spaces by click or key; swipes stay as they are",
-              more: "Uses a tighter spring and a brief press on the space button when switching by click or shortcut, closer to Arc. Trackpad swipes are unchanged, and Reduce animations still skips the slide.",
+              more: "Uses a tighter spring when switching by click or shortcut, closer to Arc. Trackpad swipes are unchanged, and Reduce animations still skips the slide.",
               keys: [SwipeGlide.snappyKey], words: ["spaces", "spring", "snappy", "faster", "animation", "motion", "arc", "switch", "click", "shortcut"], advanced: true, within: "motion.extras"),
         .init(id: "motion.instant", group: "motion", icon: "bolt",
               title: "Reduce animations", detail: "Switching tabs, spaces and panels happens at once, without sliding or fading",

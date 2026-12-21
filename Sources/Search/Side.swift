@@ -4058,6 +4058,12 @@ struct Door: View {
     /// Moves the symbol sideways in its button, for one whose ink isn't
     /// centred in its own box: the puzzle's weighs almost a point left.
     var nudge: CGFloat = 0
+    /// The icon grows when pointed at, shrinks when pressed and springs
+    /// back when let go (IconBounce), as the tray's buttons beside it do.
+    var bounce = false
+    /// The symbol moves its own way while pointed at (IconMotion): the
+    /// three panes of Every space side by side draw apart.
+    var moves = false
     let act: () -> Void
 
     @State private var hovering = false
@@ -4075,8 +4081,8 @@ struct Door: View {
                 act()
             }
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .medium))
+            MovingSymbol(symbol: icon, size: 11, weight: .medium, hovering: hovering, on: moves)
+                .iconBounce(hovering: hovering, on: bounce)
                 // At rest in the ground's own grey, as a tab's title is: the
                 // plain ground's Palette.muted, but black or white let
                 // through, so it stands off whatever it lies on. An opaque
@@ -4091,7 +4097,7 @@ struct Door: View {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .modifier(IconPressButton(on: bounce))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.35).onEnded { _ in
                 guard let menu = held?() else { return }
