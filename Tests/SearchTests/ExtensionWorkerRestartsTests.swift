@@ -132,7 +132,8 @@ final class ExtensionWorkerRestartsTests: XCTestCase {
         XCTAssertTrue(state.gaveUp)
         XCTAssertEqual(state.attempts, ExtensionWorkerRestarts.limit)
         XCTAssertEqual(state.ask(at: now.addingTimeInterval(24 * 3600 + 1)), .stopped)
-        XCTAssertEqual(ExtensionWorkerRestarts().ask(at: now), .now)
+        var reloaded = ExtensionWorkerRestarts()
+        XCTAssertEqual(reloaded.ask(at: now), .now)
     }
 
     func testNeverTwoFreshStartsWithinTheSpacingEvenAfterAClearSlate() {
