@@ -3955,6 +3955,54 @@ enum ExtensionShims {
             });
           });
         }
+        // document.execCommand("copy") in an extension's own page, as Paper
+        // Snapshot and other clipboard offscreen documents copy (idea 1130):
+        // Chrome lets an extension with clipboardWrite copy that way with no
+        // click, WebKit refuses and returns false, and the offscreen page
+        // never has focus to get one. Only when WebKit refuses, only for an
+        // extension that declares clipboardWrite (Search checks the grant
+        // again), and only plain text: what the page's own copy listener puts
+        // as text/plain, else the selected text. The copy goes through the
+        // same native write as writeText above.
+        const DocumentProto = typeof root.Document === "function" ? root.Document.prototype : null;
+        const realExec = DocumentProto && typeof DocumentProto.execCommand === "function" ? DocumentProto.execCommand : null;
+        if (realExec && declares("clipboardWrite")) {
+          const selectedText = (doc) => {
+            try {
+              const field = doc.activeElement;
+              if (field && typeof field.value === "string" && typeof field.selectionStart === "number"
+                  && typeof field.selectionEnd === "number" && field.selectionEnd > field.selectionStart) {
+                return field.value.slice(field.selectionStart, field.selectionEnd);
+              }
+              const selection = typeof doc.getSelection === "function" ? doc.getSelection() : null;
+              return selection ? String(selection) : "";
+            } catch (e) { return ""; }
+          };
+          const listenedText = (doc) => {
+            try {
+              if (typeof root.DataTransfer !== "function" || typeof root.ClipboardEvent !== "function") return null;
+              const data = new root.DataTransfer();
+              const event = new root.ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
+              const at = doc.activeElement || doc.body || doc;
+              at.dispatchEvent(event);
+              if (!event.defaultPrevented) return null;
+              const text = data.getData("text/plain");
+              return typeof text === "string" ? text : null;
+            } catch (e) { return null; }
+          };
+          let bridging = false;
+          put(DocumentProto, "execCommand", function (command, ...rest) {
+            const done = realExec.call(this, command, ...rest);
+            if (done || bridging || typeof command !== "string" || command.toLowerCase() !== "copy") return done;
+            // A copy listener that copies again is answered by WebKit alone.
+            bridging = true;
+            let text;
+            try { text = listenedText(this) ?? selectedText(this); } finally { bridging = false; }
+            if (!text) return done;
+            askNative("clipboard.writeText", [text]).catch(() => {});
+            return true;
+          });
+        }
       }
       if (declares("desktopCapture")) {
         let asks = 0;
