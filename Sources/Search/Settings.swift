@@ -1203,6 +1203,7 @@ struct SettingsPanel: View {
         case "tabs.sleep.dimWaitingPins": Switch(on: $prefs.dimsWaitingPins)
         case "tabs.keepAwakeRing": Switch(on: $prefs.ringsKeptAwakeTabs)
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
+        case "panel.keeps": Switch(on: $prefs.keepsPanelSite)
         case "pins.colours": Switch(on: $prefs.pinColours)
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
         case "tabs.pullRequestStatus": Switch(on: $prefs.showsPullRequestStatus)

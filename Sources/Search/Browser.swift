@@ -2662,6 +2662,7 @@ final class Browser: NSObject, ObservableObject {
     /// in every space. Clearing it signs you out of everything, which is
     /// the point.
     func clearSites(then done: @escaping () -> Void = {}) {
+        SidePanelPages.shared.forgetKept()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let cleared = DispatchGroup()
         // This profile's: another profile is another browser.
@@ -2715,6 +2716,7 @@ final class Browser: NSObject, ObservableObject {
         if span == .custom {
             guard let cutoff, cutoff <= now else { return }
         }
+        SidePanelPages.shared.forgetKept()
         let all = Spaces.read(profile: profileID).map(\.id)
         let forgotten: [UUID]
         if let space {

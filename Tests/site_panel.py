@@ -8,7 +8,8 @@ removed afterwards. Nothing is shown on any screen.
 Off by default: nothing goes into the panel. On: a site goes there as a page
 of the window's space, signed in where that space's tabs are (a cookie set in
 the panel is the tabs' cookie), never a private tab's; the same site again
-closes it; it keeps to the web; it goes into a tab of its own on request;
+closes it; closed, its page is kept if chosen and comes back as it was left;
+it keeps to the web; it goes into a tab of its own on request;
 and after a switch to a space that starts afresh, it comes again signed in
 as that space is.
 """
@@ -75,7 +76,7 @@ def main():
         t.ok("always on: a site goes into the panel, an old off notwithstanding", panel()["shown"], panel())
         sv.quit()
 
-        sv.setup(sidebar=True, **{"panel.sites": True})
+        sv.setup(sidebar=True, **{"panel.sites": True, "panel.keeps": True})
         sv.launch()
         a = sv.page("a")
         panel("site", url=f"{sv.BASE}/panel")
@@ -147,6 +148,21 @@ def main():
         shy = sv.sp("state")["activeID"]
         panel("site", tab=shy)
         t.ok("a private tab's page never goes there", not panel()["shown"], panel())
+
+        # Closed, its page is kept: back at once, as it was left.
+        panel("site", url=f"{sv.BASE}/stay")
+        wait(lambda: panel()["title"] == "stay")
+        peval("window.__draft = 'half a thought'; 1")
+        panel("close")
+        st = panel()
+        t.ok("closed: gone from the window, its page kept", not st["shown"] and st["page"] == "" and st["kept"].endswith("/stay"), st)
+        panel("toggle")
+        st = panel()
+        t.ok("shown again: the same page, not loaded again", st["shown"] and st["kept"] == "" and not st["loading"]
+             and peval("window.__draft") == "half a thought", st)
+        wait(lambda: len(panel()["frame"]) == 4)
+        t.ok("and on screen in the panel", panel()["frame"][2:3] == [WIDTH], panel())
+        panel("toggle")
 
         # Into a tab of its own.
         panel("site", url=f"{sv.BASE}/kept")

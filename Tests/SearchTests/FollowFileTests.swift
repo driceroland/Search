@@ -88,6 +88,8 @@ final class FollowFileTests: XCTestCase {
             "pageColourAddress",
             // The toolbar beside the Side Panel, and the panel's own.
             "panelToolbarBeside", "panelToolbar",
+            // The side panel's website kept when it closes.
+            "keepsPanelSite",
             // Back, forward and reload spaced out in their own row (#2335).
             "evenHelm",
             // The empty column under the tabs keeps the window still (#2475).
