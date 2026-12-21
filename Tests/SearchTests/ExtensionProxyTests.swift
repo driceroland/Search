@@ -373,6 +373,7 @@ final class ExtensionProxyTests: XCTestCase {
     }
 
     func testOnlyAnExtensionThatReachesTheAddressHearsOfASignIn() {
+        guard #available(macOS 15.4, *) else { return }
         // The one in control included, as Chrome gates a blocking listener.
         XCTAssertTrue(ExtensionProxyAuth.hears(access: true, inPrivate: false, letIntoPrivate: false))
         XCTAssertFalse(ExtensionProxyAuth.hears(access: false, inPrivate: false, letIntoPrivate: true))
