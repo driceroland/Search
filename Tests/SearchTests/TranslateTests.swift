@@ -86,6 +86,57 @@ final class TranslateRunTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testExistingRulesSurviveAnExplicitPause() {
+        let store = Store.settings
+        let keys = ["translate.automatic", PageTranslator.alwaysKey]
+        let saved = keys.map { store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { store.set(value, forKey: key) } }
+        keys.forEach(store.removeObject(forKey:))
+        XCTAssertFalse(Preferences().automaticTranslation)
+        store.set(["ja"], forKey: PageTranslator.alwaysKey)
+        let migrated = Preferences()
+        XCTAssertTrue(migrated.automaticTranslation)
+        migrated.automaticTranslation = false
+        let restored = Preferences()
+        XCTAssertFalse(restored.automaticTranslation)
+        XCTAssertEqual(restored.translateAlways, ["ja"])
+    }
+
+    func testAutomaticTranslationHonorsRulesAndPause() async throws {
+        let tab = try await frenchTab()
+        tab.didCommit()
+        let prefs = Shared.prefs
+        let saved = (prefs.automaticTranslation, prefs.translateAlways, prefs.translateTarget)
+        defer {
+            tab.translationGone(sleeping: false)
+            (prefs.automaticTranslation, prefs.translateAlways, prefs.translateTarget) = saved
+        }
+        prefs.translateTarget = "en"
+        prefs.translateAlways = ["fr"]
+        prefs.automaticTranslation = false
+        tab.translateIfWanted()
+        XCTAssertNil(tab.translator)
+        let privateTab = Tab(shy: true, bench: true)
+        privateTab.setAlwaysTranslates("ja", true)
+        XCTAssertTrue(privateTab.alwaysTranslates("ja"))
+        XCTAssertFalse(prefs.automaticTranslation)
+        XCTAssertEqual(prefs.translateAlways, ["fr"])
+
+        prefs.automaticTranslation = true
+        tab.translateIfWanted()
+        // Pause before the asynchronous language sample comes back.
+        prefs.automaticTranslation = false
+        _ = try await tab.web.evaluateJavaScript("document.body.innerText")
+        XCTAssertNil(tab.translator)
+        tab.setAlwaysTranslates("fr", true)
+        XCTAssertTrue(prefs.automaticTranslation)
+        tab.translateIfWanted()
+        for _ in 0..<200 where tab.translation?.phase != .done {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(tab.translation, TranslationMark(from: "fr", to: "en", phase: .done))
+    }
+
     func testARunLeftByANewPageMarksNothing() async throws {
         let shown = try await frenchTab()
         XCTAssertNotNil(PageTranslator.start(shown, to: Locale.Language(identifier: "en")))

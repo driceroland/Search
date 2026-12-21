@@ -1965,8 +1965,12 @@ final class Preferences: ObservableObject {
     @Published var translateTarget: String {
         didSet { store.set(translateTarget, forKey: "translate.target") }
     }
-    /// The languages whose pages are translated as they open, chosen from
-    /// the translated sign's menu (never from a private tab). None at first.
+    /// Pausing keeps the language choices. Existing Always Translate rules
+    /// remain active until explicitly paused.
+    @Published var automaticTranslation: Bool {
+        didSet { store.set(automaticTranslation, forKey: "translate.automatic") }
+    }
+    /// Languages selected in Settings or from the translated sign.
     @Published var translateAlways: Set<String> {
         didSet { store.set(Array(translateAlways).sorted(), forKey: PageTranslator.alwaysKey) }
     }
@@ -2676,7 +2680,9 @@ final class Preferences: ObservableObject {
         waitsForPlay = store.bool(forKey: Preferences.waitsKey)
         playsSound = store.bool(forKey: Preferences.soundKey)
         translateTarget = store.string(forKey: "translate.target") ?? ""
-        translateAlways = Set(store.stringArray(forKey: PageTranslator.alwaysKey) ?? [])
+        let rules = store.stringArray(forKey: PageTranslator.alwaysKey) ?? []
+        translateAlways = Set(rules)
+        automaticTranslation = store.object(forKey: "translate.automatic") as? Bool ?? !rules.isEmpty
         installsUpdates = store.object(forKey: Updater.installKey) as? Bool ?? true
         showsUpdateReady = Retired.on(UpdateNotice.key, store)
         updateHiddenBuild = store.integer(forKey: UpdateNotice.hiddenKey)

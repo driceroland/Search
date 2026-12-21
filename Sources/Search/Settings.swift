@@ -1292,6 +1292,9 @@ struct SettingsPanel: View {
         case "translate.target":
             if PageTranslator.available { TranslateTargetPicker(prefs: prefs) }
             else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }
+        case "translate.automatic":
+            if PageTranslator.available { AutomaticTranslationControl(prefs: prefs) }
+            else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }
         case "pageZoom":
             // The number itself takes it back to 100%.
             Steps(stops: Preferences.zooms, value: $prefs.pageZoom, home: 1) { "\(Int(($0 * 100).rounded()))%" }
@@ -1580,8 +1583,8 @@ struct SettingsPanel: View {
                 SpaceRouteList(prefs: prefs)
                     .under()
             }
-        case "pages.120":
-            if !searched, PageTranslator.available, !prefs.translateAlways.isEmpty {
+        case "translate.automatic":
+            if !searched, PageTranslator.available, prefs.automaticTranslation, !prefs.translateAlways.isEmpty {
                 TranslateLanguageList(prefs: prefs)
                     .under()
             }
