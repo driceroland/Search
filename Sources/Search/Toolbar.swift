@@ -148,14 +148,23 @@ struct PageTint: ViewModifier {
         @ObservedObject var tab: Tab
         let corner: CGFloat
         @ViewBuilder var row: Row
+        /// The window's own look, under a colour that isn't quite opaque.
+        @Environment(\.colorScheme) private var scheme
 
         var body: some View {
             if let color = tab.pageColor {
+                let dark = PageTint.dark(color, over: scheme == .dark ? PageTint.darkGround : 1)
                 row
-                    .environment(\.colorScheme, PageTint.dark(color) ? .dark : .light)
+                    .environment(\.colorScheme, dark ? .dark : .light)
                     .background {
                         UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)
                             .fill(Color(nsColor: color))
+                    }
+                    // A line at the row's foot even when the page's top is
+                    // the same colour, so a bar the page draws at its own top
+                    // never reads as part of Search's row.
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(PageTint.edge(dark: dark)).frame(height: 1).allowsHitTesting(false)
                     }
             } else {
                 row
@@ -163,9 +172,25 @@ struct PageTint: ViewModifier {
         }
     }
 
-    /// Dark enough for light ink: under half its luminance.
-    static func dark(_ color: NSColor) -> Bool {
+    /// The window's ground in Dark (Palette.NS.ground), as a white level.
+    static let darkGround: CGFloat = 0.11
+
+    /// The line between the tinted row and the page.
+    static func edge(dark: Bool) -> Color {
+        dark ? Color.white.opacity(0.2) : Color.black.opacity(0.14)
+    }
+
+    /// Light ink reads better than dark on it, by WCAG's contrast ratio, with
+    /// a colour that isn't opaque laid over the window's ground (a white level).
+    static func dark(_ color: NSColor, over ground: CGFloat = 1) -> Bool {
         guard let c = color.usingColorSpace(.sRGB) else { return false }
-        return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent < 0.5
+        let a = max(0, min(1, c.alphaComponent))
+        func linear(_ v: CGFloat) -> CGFloat {
+            let v = max(0, min(1, v * a + ground * (1 - a)))
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        let l = 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+        // White's ratio 1.05 / (l + 0.05) beats black's (l + 0.05) / 0.05.
+        return (l + 0.05) * (l + 0.05) < 1.05 * 0.05
     }
 }

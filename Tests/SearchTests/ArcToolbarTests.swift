@@ -112,6 +112,26 @@ final class ArcToolbarTests: XCTestCase {
         XCTAssertFalse(PageTint.dark(.white))
     }
 
+    /// Mid greys take the ink with the better contrast ratio, not a plain
+    /// half of the encoded luminance: dark ink reads better on 0.47 grey.
+    func testPageTintInkOnMidGreys() {
+        XCTAssertFalse(PageTint.dark(NSColor(white: 0.5, alpha: 1)))
+        XCTAssertFalse(PageTint.dark(NSColor(srgbRed: 0.47, green: 0.47, blue: 0.47, alpha: 1)))
+        XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.44, green: 0.44, blue: 0.44, alpha: 1)))
+        XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.8, green: 0.0, blue: 0.0, alpha: 1)), "Red reads with white")
+        XCTAssertFalse(PageTint.dark(NSColor(srgbRed: 1.0, green: 0.8, blue: 0.0, alpha: 1)), "Yellow reads with black")
+    }
+
+    /// A colour that isn't opaque is judged as drawn, over the window's ground.
+    func testPageTintInkOverTheGround() {
+        let faintBlack = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.2)
+        XCTAssertFalse(PageTint.dark(faintBlack, over: 1), "A faint black over white is still light")
+        XCTAssertTrue(PageTint.dark(faintBlack, over: PageTint.darkGround))
+        let clear = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0)
+        XCTAssertTrue(PageTint.dark(clear, over: PageTint.darkGround), "A clear colour is the ground")
+        XCTAssertFalse(PageTint.dark(clear, over: 1))
+    }
+
     func testTheCommonColourIgnoresALogo() throws {
         let image = NSImage(size: NSSize(width: 40, height: 2), flipped: false) { rect in
             NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).setFill(); rect.fill()
