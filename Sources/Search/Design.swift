@@ -694,8 +694,11 @@ enum Motion {
         testLowPower ?? ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
+    /// Glide's spring, for Core Animation to run it too (PaneStage).
+    static let glideSpring = (response: 0.34, damping: 0.82)
+
     static var glide: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.82)
+        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: glideSpring.response, dampingFraction: glideSpring.damping)
     }
 
     static var settle: Animation? {
