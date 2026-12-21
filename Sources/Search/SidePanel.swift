@@ -522,6 +522,11 @@ final class SidePanelPages: NSObject {
         Web.inspectable(web)
         SidePanelPages.holdForFirstFrame(web)
         SidePanelPages.leaveKeys(web)
+        // The blocker, as on a tab's page (Tab.build): its lists and your
+        // own filters, on or off for the site it opens on (#2660). Left
+        // out, the panel loaded what every tab blocked.
+        Shield.shared.protect(web.configuration.userContentController)
+        Shield.shared.tune(web.configuration.userContentController, for: browser.curtain.host(of: url))
         web.load(URLRequest(url: url))
         pages[ObjectIdentifier(browser)] = Page(web: web, delegate: delegate)
     }
@@ -716,7 +721,10 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     private func updateScripts(in web: WKWebView, for url: URL?) {
-        let next = UserScripts.shared.scripts(for: url)
+        var next = UserScripts.shared.scripts(for: url)
+        // Your filters' answers for this site, as a tab's page gets them
+        // (Tab's scripts, Shield.responseScript).
+        if let shield = Shield.shared.responseScript(for: url, in: web) { next.append(shield) }
         guard !pageScripts.elementsEqual(next, by: ===) else { return }
         let controller = web.configuration.userContentController
         if !pageScripts.isEmpty {
@@ -742,6 +750,11 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
         guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel) }
         refreshStyleOnCommit = navigationAction.navigationType == .backForward
         prepareStyle(for: url, in: webView)
+        // The blocker on or off for where it is going, a site paused in
+        // its card as well, as for a tab (Browser's decidePolicyFor).
+        if let browser {
+            Shield.shared.tune(webView.configuration.userContentController, for: browser.curtain.host(of: url))
+        }
         decisionHandler(.allow)
     }
 
