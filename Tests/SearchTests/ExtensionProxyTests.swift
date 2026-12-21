@@ -363,6 +363,15 @@ final class ExtensionProxyTests: XCTestCase {
 
     /// A private tab's sign-in to a proxy is kept apart from an ordinary
     /// tab's.
+    func testOnlyAnExtensionWithChromesPermissionsMayAnswerASignIn() {
+        guard #available(macOS 15.4, *) else { return }
+        XCTAssertTrue(ExtensionProxyAuth.mayAnswer(["webRequest", "webRequestAuthProvider"]))
+        XCTAssertTrue(ExtensionProxyAuth.mayAnswer(["webRequest", "webRequestBlocking"]))
+        XCTAssertFalse(ExtensionProxyAuth.mayAnswer(["webRequestAuthProvider"]), "webRequest itself is needed, as in Chrome")
+        XCTAssertFalse(ExtensionProxyAuth.mayAnswer(["webRequestBlocking", "proxy"]))
+        XCTAssertFalse(ExtensionProxyAuth.mayAnswer(["webRequest", "proxy", "<all_urls>"]))
+    }
+
     func testSignInsAreKeptApartForPrivateTabs() {
         XCTAssertNotEqual(ExtensionProxyRelay.signInKey("p.example", 8080, inPrivate: true),
                           ExtensionProxyRelay.signInKey("p.example", 8080, inPrivate: false))

@@ -31,13 +31,20 @@ enum ExtensionProxyAuth {
     /// question put to another. Their names are random for the same reason.
     private static var pending: [String: (ear: ObjectIdentifier, done: CheckedContinuation<ProxyCredentials?, Never>)] = [:]
 
+    /// Chrome's rule for a blocking onAuthRequired: "webRequest" itself, and
+    /// "webRequestAuthProvider" (MV3) or "webRequestBlocking" (MV2). The
+    /// port is opened by hand as well as by the shim, so it is checked here.
+    nonisolated static func mayAnswer(_ permissions: Set<String>) -> Bool {
+        permissions.contains("webRequest")
+            && (permissions.contains("webRequestAuthProvider") || permissions.contains("webRequestBlocking"))
+    }
+
     /// A blocking onAuthRequired is for an extension that asked for it, as
     /// in Chrome's MV3: webRequestAuthProvider, or MV2's webRequestBlocking.
     static func connect(_ port: WKWebExtension.MessagePort, from context: WKWebExtensionContext, owner: Extensions) throws {
         let id = context.uniqueIdentifier
-        let allowed = ExtensionShims.allowed(id, context: context)
-        guard allowed.contains("webRequestAuthProvider") || allowed.contains("webRequestBlocking") else {
-            throw ExtensionShims.Unsupported(what: "The extension never asked for \u{201C}webRequestAuthProvider\u{201D}")
+        guard mayAnswer(ExtensionShims.allowed(id, context: context)) else {
+            throw ExtensionShims.Unsupported(what: "The extension never asked for \u{201C}webRequest\u{201D} and \u{201C}webRequestAuthProvider\u{201D}")
         }
         for (key, ear) in ears where ear.port.isDisconnected { ears[key] = nil }
         let ear = Ear(extensionID: owner.scoped(id), port: port, context: context, owner: owner)
