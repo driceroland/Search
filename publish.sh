@@ -50,7 +50,13 @@ cmp -s "$CHECK/appcast.json" "$FROM/appcast.json" || { rm -rf "$CHECK"; echo "th
 # the new one but take an unsigned one.
 PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
 BACKUP="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
-if [ -e "$CHECK/appcast.json.mldsa65" ]; then
+grep -q 'static let postQuantumKey = "' Sources/Search/Updater.swift && [ -z "$PUBLIC" ] \
+  && { rm -rf "$CHECK"; echo "can't read Updater.postQuantumKey — not publishing" >&2; exit 1; }
+SIG="$CHECK/appcast.json.mldsa65"
+if [ -e "$SIG" ] || [ -L "$SIG" ]; then
+  # As the app takes it: a plain file, not a link, at most 16 KB.
+  { [ -f "$SIG" ] && [ ! -L "$SIG" ] && [ "$(stat -f%z "$SIG")" -le 16384 ]; } \
+    || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip: its ML-DSA signature isn't a small plain file — not publishing" >&2; exit 1; }
   { [ -n "$PUBLIC" ] && swift scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$PUBLIC"; } \
     || { [ -n "$BACKUP" ] && swift scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$BACKUP"; } \
     || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip: ML-DSA signature not for either key in Updater.swift — not publishing" >&2; exit 1; }

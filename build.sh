@@ -575,6 +575,9 @@ sign_postquantum() {
   # SEARCH_MLDSA_UNSIGNED=1: no ML-DSA signature at all, for the one release
   # that carries new keys after the old one was lost (see publish.sh).
   if [ "${SEARCH_MLDSA_UNSIGNED:-}" = 1 ]; then
+    if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ] || [ -n "${SEARCH_MLDSA_KEYCHAIN:-}" ] || [ -n "${SEARCH_MLDSA_WITH_BACKUP:-}" ]; then
+      echo "SEARCH_MLDSA_UNSIGNED=1 and a key to sign with: pick one" >&2; exit 1
+    fi
     echo "warning: the feed goes out WITHOUT its ML-DSA signature (SEARCH_MLDSA_UNSIGNED=1)" >&2
     return 0
   fi
