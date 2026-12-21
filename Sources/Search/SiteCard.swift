@@ -154,15 +154,13 @@ enum SiteCardPanel {
     /// the browser's edit rather than any one field, and stands under the one
     /// with the caret.
     private static weak var anchor: NSView?
-    private static var watching: [ObjectIdentifier: AnyCancellable] = [:]
     /// The address as the edit began with it.
     private static var original: String?
 
     static func follow(_ browser: Browser, anchor field: NSView) {
         anchor = field
-        let key = ObjectIdentifier(browser)
-        guard watching[key] == nil else { return }
-        watching[key] = browser.$editingTab.combineLatest(browser.$tabDraft)
+        guard browser.siteCardWatch == nil else { return }
+        browser.siteCardWatch = browser.$editingTab.combineLatest(browser.$tabDraft)
             .receive(on: DispatchQueue.main)
             .sink { [weak browser] editing, draft in
                 MainActor.assumeIsolated {
