@@ -13450,6 +13450,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        WebMIDI.reset(webView)
         if let view = webView as? PageView, view.pendingPage === navigation { view.pendingPage = nil }
         SessionCookies.activity(in: webView.configuration.websiteDataStore)
         // Another page now: what the one before was asked goes with it.

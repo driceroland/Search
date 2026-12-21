@@ -560,6 +560,7 @@ extension Browser {
     private static let pageLog = Logger(subsystem: "com.officecommun.search", category: "Pages")
 
     private func pageProcessEnded(_ webView: WKWebView, _ end: PageEnd) {
+        WebMIDI.reset(webView)
         cancelDisplay(for: webView)
         if let asking = certificateTab(for: webView) { dropCertificateAsks(for: asking.id) }
         if let any = anyTab(for: webView) { clearPictureInPicture(for: any) }
