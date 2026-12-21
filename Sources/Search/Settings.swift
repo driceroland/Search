@@ -671,7 +671,9 @@ struct SettingsPanel: View {
     }
 
     /// In its section, a dependent row is there only while it counts.
-    private func shown(_ item: SettingsItem) -> Bool { SettingsIndex.applies(item, prefs) }
+    private func shown(_ item: SettingsItem) -> Bool {
+        SettingsIndex.applies(item, prefs) || SettingsIndex.staysDimmed.contains(item.id)
+    }
 
     private func rows(_ items: [SettingsItem], searched: Bool) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -1117,6 +1119,11 @@ struct SettingsPanel: View {
             Switch(on: Binding(
                 get: { prefs.extensionsAtAddress },
                 set: { on in withAnimation(Motion.glide) { prefs.extensionsAtAddress = on } }
+            ))
+        case "extensions.atTop":
+            Switch(on: Binding(
+                get: { prefs.extensionsAtTop },
+                set: { on in withAnimation(Motion.glide) { prefs.extensionsAtTop = on } }
             ))
         case "helm.shown":
             Ticks(items: [("Back", Binding(get: { !prefs.hidesBack }, set: { on in withAnimation(Motion.glide) { prefs.hidesBack = !on } })),

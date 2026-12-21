@@ -143,6 +143,10 @@ enum SettingsIndex {
             return !applies(line, prefs)
         }
     }
+    /// Rows their page keeps in sight, dimmed with what they need, rather
+    /// than hiding while they don't apply: a switch that only works with
+    /// another setting is easier to find beside it.
+    static let staysDimmed: Set<String> = ["extensions.atTop"]
     /// Every row a page draws, Advanced included: what the cut in half
     /// of 27 Nov 2026 counted.
     static var drawn: [SettingsItem] { items.filter { !$0.findOnly && $0.within == nil } }
@@ -372,6 +376,10 @@ enum SettingsIndex {
               more: "Above the page, the address has a row of its own across the top of the page, as in Chrome: back, forward and reload before it, and the extensions after it. The sidebar gives those up while the row has them.",
               keys: ["address.place"],
               words: ["address bar", "url", "toolbar", "top", "above", "chrome", "position", "extensions", "back", "reload"],
+              parent: "address.shown", advanced: true),
+        .init(id: "extensions.atTop", group: "window", icon: "puzzlepiece.extension",
+              title: "Extensions button at the top", detail: "Beside back, forward and reload, leaving the sidebar's bottom row to the spaces",
+              keys: ["extensions.atTop"], words: ["extensions", "puzzle", "button", "top", "toolbar", "footer", "bottom", "spaces", "address bar", "sidebar"],
               parent: "address.shown", advanced: true),
         .init(id: "scrollbars.fade", group: "window", icon: "scroll",
               title: "Fade scroll bars when scrolling stops", detail: "Thin bars over the page that come up only as it scrolls, even with a mouse",
@@ -1424,6 +1432,7 @@ enum SettingsIndex {
         case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
+        case "extensions.atTop": return prefs.extensionsAtTopOffered
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
         case "sidebar.floating": return prefs.sidebar && !prefs.cards
         case "window.squareFolded": return prefs.sidebar
@@ -1495,6 +1504,9 @@ enum SettingsIndex {
         if ["window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
         }
+        if item.id == "extensions.atTop", !(prefs.addressLine && prefs.sidebar && !prefs.toolbar) {
+            return "Only with Always show the address bar on and Address bar position set to Sidebar"
+        }
         if item.id == SpotifyRowStyle.key, prefs.sidebar, !prefs.sideIcons, !prefs.showsSpotifyPlayer {
             return "Turn on Spotify in the sidebar"
         }
@@ -1517,6 +1529,7 @@ enum SettingsIndex {
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "pins.corner", "pins.size": return "Only with titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
+        case "extensions.atTop": return "Only with titles in the column, Buttons at the top off and the extensions button shown"
         case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
         case "address.paneToolbars": return "Only with Split View on and the address bar above the page"
