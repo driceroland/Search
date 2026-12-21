@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Developer › Let a script drive Search › **Let scripts change a tab's address**, off unless turned on: AppleScript can then set a tab's URL, as in Safari, so focus apps such as Raycast Focus can send a site's tab to their blocked page and back. Only an http or https address, or about:blank, and only in a browser window's tabs: never a private tab or window, nor a small window; anything else is refused and the tab and its history stay as they were. Each app still needs your permission in System Settings › Privacy & Security › Automation. `swift test --filter ScriptSetsAddressTests`, `python3 Tests/script_sets_url.py` Thanks [@sairatori](https://github.com/sairatori) for asking and for checking what Raycast does (#2668)
+
 ### Held back
 
 Not in this version, kept on main for a later one:
