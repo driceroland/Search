@@ -101,6 +101,9 @@ final class ColumnFrames {
     var grid: CGRect?
     var listed: CGRect?
     var rows: CGRect = .zero
+    /// Where the "column" space starts down the sidebar ("side", where a
+    /// drop's point is): with `rows`, a drop placed among the rows.
+    var columnTop: CGFloat = 0
 }
 
 /// The place opened in the grid for a tab carried there: its mark, faint,

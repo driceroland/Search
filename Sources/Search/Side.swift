@@ -662,8 +662,9 @@ struct SideBar: View {
         // A fixed width with icons only: nothing to pull. The strip keeps
         // its edge, to be pulled back out to titles.
         .overlay(alignment: innerEdge) { if !icons || strip { edge } }
-        .onDrop(of: [.url, .text], isTargeted: $landing) { providers in
-            browser.take(providers)
+        .coordinateSpace(name: "side")
+        .onDrop(of: [.url, .text], isTargeted: $landing) { providers, point in
+            takeDrop(providers, at: point)
         }
         // Another space's row comes in all at once, as a swipe lands it
         // (SpaceSwipe.slide): the glide and settle below, made for a tab or
@@ -1084,6 +1085,8 @@ struct SideBar: View {
                 // Every block measured in one space, for a tab carried
                 // from one to another (see PinDrop).
                 .coordinateSpace(name: "column")
+                // Moves with a layout or a swipe, not a scroll (rows does).
+                .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("side")).minY }) { [frames] in frames.columnTop = $0 }
                 .animation(crossingAnimation, value: crossing)
             } else {
                 preview(browser.parked[browser.spaces[index].id] ?? Parked(tabs: [], active: nil),
@@ -2068,6 +2071,36 @@ struct SideBar: View {
         }
         .coordinateSpace(name: "rows")
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("column")) }) { [frames] in frames.rows = $0 }
+    }
+
+    /// Something let go on the column, not on a group's heading (which
+    /// takes a group itself, GroupHeadingShared): a group's heading goes
+    /// among the groups where it was let go, before the first whose middle
+    /// is below the hand, first of all over the pins; anything else is a
+    /// link (Browser.take). Before, the heading's "search-group:…" opened
+    /// as a tab and the group never moved.
+    private func takeDrop(_ providers: [NSItemProvider], at point: CGPoint) -> Bool {
+        guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else {
+            return browser.take(providers)
+        }
+        let y = point.y - frames.columnTop - frames.rows.minY
+        // Each group's middle down the rows, in the groups' order.
+        let middles = columnPlan().units.compactMap { unit -> (id: UUID, y: CGFloat)? in
+            guard case .group(let group, _, _) = unit.kind else { return nil }
+            return (group.id, unit.y + unit.height / 2)
+        }
+        _ = provider.loadObject(ofClass: String.self) { [browser] text, _ in
+            DispatchQueue.main.async {
+                guard let id = text.flatMap(GroupHeadingShared.carried) else {
+                    _ = browser.take(providers)
+                    return
+                }
+                // Its place: after every other group whose middle is above the hand.
+                let index = middles.filter { $0.id != id && $0.y <= y }.count
+                withAnimation(Motion.settle) { browser.moveTabGroup(id, to: index) }
+            }
+        }
+        return true
     }
 
     /// The groups and loose rows of the plan that are drawn, with the

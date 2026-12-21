@@ -7467,11 +7467,9 @@ final class Browser: NSObject, ObservableObject {
             if provider.canLoadObject(ofClass: URL.self) {
                 took = true
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    // A page decides what a link dragged out of it carries: never
-                    // script, nor an extension's page, which would open with
-                    // that extension's own powers.
-                    guard let url, !["javascript", "chrome-extension", "webkit-extension"].contains(url.scheme?.lowercased() ?? "")
-                    else { return }
+                    // A string loads as a URL too: a group's heading let go
+                    // here opened "search-group:…" as a tab (see opens).
+                    guard let url, Self.opens(url) else { return }
                     DispatchQueue.main.async { self.open(url, foreground: true) }
                 }
             } else if provider.canLoadObject(ofClass: String.self) {
@@ -7497,10 +7495,17 @@ final class Browser: NSObject, ObservableObject {
     func dropped(_ text: String) -> URL? {
         let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard !words.isEmpty, !Self.ownDrag(words) else { return nil }
-        if let url = Address.url(from: words) {
-            return ["javascript", "chrome-extension", "webkit-extension"].contains(url.scheme?.lowercased() ?? "") ? nil : url
-        }
+        if let url = Address.url(from: words) { return Self.opens(url) ? url : nil }
         return searchURL(for: words)
+    }
+
+    /// A link let go over the tabs that may open: never script, nor an
+    /// extension's page, which would open with that extension's own powers
+    /// (a page decides what a link dragged out of it carries), nor what
+    /// Search's own rows carry (ownDrag).
+    nonisolated static func opens(_ url: URL) -> Bool {
+        !["javascript", "chrome-extension", "webkit-extension"].contains(url.scheme?.lowercased() ?? "")
+            && !ownDrag(url.absoluteString)
     }
 
     /// An id Search's own rows put on the pasteboard as they are dragged:
