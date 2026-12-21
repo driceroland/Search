@@ -14,6 +14,26 @@ import WebKit
 /// A question held for a tab in the background. WebKit wants every one of
 /// them answered; one let go without being shown answers as dismissed.
 @MainActor
+/// A page's file chooser, answered exactly once. WebKit raises, ending
+/// Search, when the reply it hands over is let go without being called, and
+/// AppKit can let go of a sheet's completion without calling it: a crash
+/// report (1.0.29, macOS 27.4) showed Search quitting on a file chooser in
+/// that very way. Let go unanswered, it answers as cancelled; a second
+/// answer is ignored.
+final class FileChoice {
+    private var reply: (([URL]?) -> Void)?
+
+    init(_ reply: @escaping ([URL]?) -> Void) { self.reply = reply }
+
+    func answer(_ urls: [URL]?) {
+        let reply = reply
+        self.reply = nil
+        reply?(urls)
+    }
+
+    deinit { reply?(nil) }
+}
+
 final class HeldQuestion {
     private let show: () -> Void
     private var drop: (() -> Void)?
@@ -265,6 +285,9 @@ extension Browser {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
     ) {
+        // Answered exactly once whatever becomes of the panel (see
+        // FileChoice): a reply let go unanswered ends Search.
+        let completionHandler = FileChoice(completionHandler).answer
         // A coding agent's page never has a file chosen for it: that is
         // yours to do, in a tab of yours.
         if tab(for: webView)?.agent == true {
