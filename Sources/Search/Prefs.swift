@@ -1981,6 +1981,10 @@ final class Preferences: ObservableObject {
     /// adds a command, so there is no switch. Still a property, for the
     /// code that asks and the tests that turn it off; never written.
     @Published var sitesInPanel = true
+    /// Your own websites in View › Side Panel (PanelSites.Own, #2681).
+    @Published var panelOwnSites: [PanelSites.Own] {
+        didSet { store.set(panelOwnSites.map(\.plist), forKey: PanelSites.ownKey) }
+    }
     /// The website last put in the side panel, for View › Side Panel.
     @Published var panelSite: String {
         didSet { store.set(panelSite, forKey: "panel.site") }
@@ -2710,6 +2714,7 @@ final class Preferences: ObservableObject {
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))
+        panelOwnSites = (store.array(forKey: PanelSites.ownKey) ?? []).compactMap(PanelSites.Own.init(plist:))
         spaceForOtherLinks = store.string(forKey: SpaceRoutes.otherKey).flatMap(UUID.init)
         asksSpaceForLinks = store.bool(forKey: "links.ask")
         linkChoices = (store.array(forKey: "links.ask.last") ?? []).compactMap(LinkChooser.Choice.init(plist:))
