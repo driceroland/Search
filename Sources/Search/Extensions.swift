@@ -1445,9 +1445,11 @@ final class Extensions: NSObject, ObservableObject {
             // asks for the next turn. Asked again once it has had time to
             // prove itself: running then begins the count of fresh starts
             // again (ExtensionWorkerRestarts.healthy).
+            // Weak: a removed or switched-off extension's context isn't
+            // kept alive ten minutes by its follow-up.
             for delay in [15, ExtensionWorkerRestarts.healthy + 5] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self, self.contexts[id] === context, context.isLoaded else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak context] in
+                    guard let self, let context, self.contexts[id] === context, context.isLoaded else { return }
                     self.check(id, context, because: "its worker didn't start after a restart")
                 }
             }
@@ -1466,11 +1468,18 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     /// A turn handed out by ExtensionWorkerRestarts, taken up when it comes
-    /// (a second late, so it is never early by the clock that set it).
+    /// (a second late, so it is never early by the clock that set it). The
+    /// timer's clock stands still while the Mac sleeps, so it can only come
+    /// late; should the wall clock have been set back meanwhile, it waits
+    /// again rather than ask early and find its turn still "waiting".
     private func later(_ id: String, _ context: WKWebExtensionContext, at turn: Date, because reason: String, checkFirst: Bool) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, turn.timeIntervalSinceNow) + 1) { [weak self] in
-            guard let self, self.contexts[id] === context, context.isLoaded,
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, turn.timeIntervalSinceNow) + 1) { [weak self, weak context] in
+            guard let self, let context, self.contexts[id] === context, context.isLoaded,
                   self.restarts[id]?.isPending(turn) == true else { return }
+            if turn.timeIntervalSinceNow > 0 {
+                self.later(id, context, at: turn, because: reason, checkFirst: checkFirst)
+                return
+            }
             if checkFirst { self.check(id, context, because: reason) }
             else { self.revive(id, because: reason, checkFirst: false) }
         }

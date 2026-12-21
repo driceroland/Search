@@ -118,16 +118,21 @@ final class ExtensionWorkerRestartsTests: XCTestCase {
         XCTAssertTrue(state.gaveUp)
     }
 
-    func testAStartLongAfterGivingUpClearsIt() {
+    func testGivingUpHoldsUntilALoadEvenAfterALateStart() {
+        // A start reported long after giving up (the follow-up check, or a
+        // page waking the worker) doesn't begin a new round: only a reload,
+        // switching it off and on, or relaunching does (a fresh state).
         var state = ExtensionWorkerRestarts()
         var now = t0
         while !state.gaveUp {
             if case .later(let turn) = state.ask(at: now) { now = turn } else { now = now.addingTimeInterval(1) }
         }
         state.started(at: now.addingTimeInterval(ExtensionWorkerRestarts.healthy))
-        XCTAssertFalse(state.gaveUp)
-        XCTAssertEqual(state.attempts, 0)
-        XCTAssertEqual(state.ask(at: now.addingTimeInterval(ExtensionWorkerRestarts.healthy + 1)), .now)
+        state.started(at: now.addingTimeInterval(24 * 3600))
+        XCTAssertTrue(state.gaveUp)
+        XCTAssertEqual(state.attempts, ExtensionWorkerRestarts.limit)
+        XCTAssertEqual(state.ask(at: now.addingTimeInterval(24 * 3600 + 1)), .stopped)
+        XCTAssertEqual(ExtensionWorkerRestarts().ask(at: now), .now)
     }
 
     func testNeverTwoFreshStartsWithinTheSpacingEvenAfterAClearSlate() {

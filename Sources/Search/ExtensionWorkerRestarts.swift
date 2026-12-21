@@ -13,7 +13,10 @@ import Foundation
 /// stops asking: an extension that can never start doesn't go round in
 /// circles. A worker found running `healthy` or more after its last fresh
 /// start gets a clean slate (Search asks once, that long after each fresh
-/// start), as does a reload, or switching it off and on, in Settings.
+/// start), as does a reload, or switching it off and on, in Settings. Once
+/// it has given up, only a reload, switching it off and on, or relaunching
+/// Search starts the count again: a start WebKit reports later, long after,
+/// doesn't, so one that comes up and dies again can't begin a new round.
 ///
 /// Pure bookkeeping: the caller supplies the time and does the starting.
 struct ExtensionWorkerRestarts: Equatable {
@@ -77,9 +80,10 @@ struct ExtensionWorkerRestarts: Equatable {
     /// Its worker started (a load WebKit answered without an error). A turn
     /// still waiting is no longer needed. Only a start `healthy` or more
     /// after the last fresh start begins the count again: one that starts
-    /// and dies a minute later is still counted.
+    /// and dies a minute later is still counted. Never after giving up.
     mutating func started(at now: Date) {
         pending = nil
+        guard !gaveUp else { return }
         if last.map({ now.timeIntervalSince($0) >= Self.healthy }) ?? true { clear() }
     }
 
