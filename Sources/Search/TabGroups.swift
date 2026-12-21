@@ -177,12 +177,11 @@ struct GroupHeading: View {
                 .font(.system(size: 12.5, weight: .medium))
                 .frame(width: 160)
                 .padding(10)
-                .focused($focused)
+                .keepsNameKeys($focused, while: { editing }, end: commit)
                 .onSubmit(commit)
                 .onExitCommand { browser.editingGroupID = nil }
                 .onAppear {
                     draft = group.name
-                    DispatchQueue.main.async { focused = true }
                 }
         }
     }
@@ -194,7 +193,7 @@ struct GroupHeading: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
                     .frame(width: horizontal ? max(60, Self.width(for: group.name) - 20) : nil)
-                    .focused($focused)
+                    .keepsNameKeys($focused, while: { editing }, end: commit)
                     .onSubmit(commit)
                     .onExitCommand { browser.editingGroupID = nil }
             } else {
@@ -238,13 +237,11 @@ struct GroupHeading: View {
         .onChange(of: editing) { _, now in
             if now {
                 draft = group.name
-                DispatchQueue.main.async { focused = true }
             }
         }
         .onAppear {
             if editing {
                 draft = group.name
-                DispatchQueue.main.async { focused = true }
             }
         }
     }

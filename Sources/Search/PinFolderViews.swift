@@ -88,7 +88,6 @@ struct PinFolderHeading: View {
                 .padding(10)
                 .onAppear {
                     draft = folder.name
-                    DispatchQueue.main.async { focused = true }
                 }
         }
     }
@@ -147,13 +146,11 @@ struct PinFolderHeading: View {
         .onChange(of: editing) { _, now in
             if now {
                 draft = folder.name
-                DispatchQueue.main.async { focused = true }
             }
         }
         .onAppear {
             if editing {
                 draft = folder.name
-                DispatchQueue.main.async { focused = true }
             }
         }
     }
@@ -190,7 +187,7 @@ struct PinFolderHeading: View {
         TextField("Folder name", text: $draft)
             .textFieldStyle(.plain)
             .font(.system(size: prefs.sideTitle, weight: .medium))
-            .focused($focused)
+            .keepsNameKeys($focused, while: { editing }, end: commit)
             .onSubmit(commit)
             .onExitCommand { browser.editingPinFolder = nil }
     }

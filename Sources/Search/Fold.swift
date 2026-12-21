@@ -882,10 +882,11 @@ struct Fold: View {
             browser.peeking = false
             browser.moveColumn(out: !hides) { browser.folded = hides }
         }
-        // The address typed into a row is done with, and the pointer went
-        // elsewhere while it was: the column goes the way it would have.
-        .onChange(of: browser.editingTab) { _, editing in
-            if editing == nil, !inside, browser.peeking { peek(false) }
+        // The address typed into a row, or the name of a new group or
+        // folder, is done with, and the pointer went elsewhere while it was:
+        // the column goes the way it would have.
+        .onChange(of: browser.namingInColumn) { _, naming in
+            if !naming, !inside, browser.peeking { peek(false) }
         }
         // The bookmarks list closed with the pointer elsewhere: the same.
         .onChange(of: browser.bookmarksOpen) { _, open in
@@ -1124,7 +1125,7 @@ struct Fold: View {
         let open = Fold.iconsOpen(opened: prefs.iconsOpened, over: inWindow && !corner && (front || top == window.windowNumber),
                                   distance: distance, width: prefs.columnWidth, pressed: NSEvent.pressedMouseButtons,
                                   holding: onOwnPanel || popup || holding || pointer.edgeHeld
-                                      || browser.editingTab != nil || Bench.iconsHeld)
+                                      || browser.namingInColumn || Bench.iconsHeld)
         if open {
             if let leaving { leaving.cancel(); self.leaving = nil }
             // A hover's answer, not a slide: the hand is already on its tile,
@@ -1133,7 +1134,7 @@ struct Fold: View {
         } else if prefs.iconsOpened, leaving == nil {
             let going = DispatchWorkItem {
                 leaving = nil
-                guard prefs.iconsOpened, browser.editingTab == nil, !holding else { return }
+                guard prefs.iconsOpened, !browser.namingInColumn, !holding else { return }
                 withAnimation(Motion.quick) { prefs.iconsOpened = false }
             }
             leaving = going
@@ -1236,7 +1237,7 @@ struct Fold: View {
             guard leaving == nil else { return }
             let going = DispatchWorkItem {
                 leaving = nil
-                guard !browser.floatingSidebarHeld, browser.editingTab == nil, !holding else { return }
+                guard !browser.floatingSidebarHeld, !browser.namingInColumn, !holding else { return }
                 browser.peek(false)
             }
             leaving = going
