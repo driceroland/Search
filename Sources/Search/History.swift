@@ -620,7 +620,36 @@ final class History: ObservableObject {
         forget(keys: [key])
     }
 
-    func forget(keys: Set<String>) {
+    /// A deep page also gave its home a visit that the History list hides.
+    /// Remove that credit with the last page that could have earned it.
+    /// A named home is a visit of its own. Use the full home key here:
+    /// the host shown in the field folds www, schemes and ports together.
+    private func unreferencedHomes(removing keys: Set<String>) -> Set<String> {
+        func homeKey(_ key: String) -> String? {
+            guard let url = URL(string: key), let home = History.homepage(of: url) else { return nil }
+            return History.identity(for: home)
+        }
+
+        var candidates = Set<String>()
+        var hosts = Set<String>()
+        for key in keys {
+            guard let text = pageText[key], !text.homepage, let home = homeKey(key),
+                  visits[home]?.title.isEmpty == true else { continue }
+            candidates.insert(home)
+            hosts.insert(text.host)
+        }
+        guard !candidates.isEmpty else { return [] }
+        for (key, text) in pageText where !text.homepage && hosts.contains(text.host) && !keys.contains(key) {
+            if let home = homeKey(key) { candidates.remove(home) }
+            if candidates.isEmpty { break }
+        }
+        return candidates
+    }
+
+    func forget(keys selected: Set<String>) {
+        // Replay the original selection against the full history. A page
+        // still on disk might be keeping the same home in the field.
+        let keys = loading == nil ? selected.union(unreferencedHomes(removing: selected)) : selected
         if keys.isEmpty { return }
         if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
         removeVisits(keys.compactMap { visits[$0] })
