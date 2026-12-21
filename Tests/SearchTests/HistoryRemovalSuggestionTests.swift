@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Search
 
@@ -85,5 +86,28 @@ final class HistoryRemovalSuggestionTests: XCTestCase {
         reader.settleLoad()
         let kept = reader.suggestions(for: "glacier-not").map(\.url)
         XCTAssertEqual(Set(kept), [urls[2], URL(string: "https://glacier-notes.example/")!])
+    }
+
+    /// An icon imported from another browser, or kept from before icons
+    /// were per page, stands for the whole site at its "/". Taking the
+    /// hidden home along must not take that icon, which bookmarks wear.
+    func testTheHiddenHomeGoesButTheSitesIconStays() async throws {
+        _ = NSApplication.shared
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let host = "icon-kept-\(UUID().uuidString.prefix(8).lowercased()).example"
+        await Favicons.shared.adopt(png, for: host)
+        XCTAssertNotNil(Favicons.shared.cached(host))
+        let history = History(file: "remove-home-icon-\(UUID()).json")
+        defer { history.retire() }
+        history.settleLoad()
+        let page = try XCTUnwrap(URL(string: "https://\(host)/trip"))
+        history.record(page, title: "Trip")
+        history.forget(History.identity(for: page))
+        XCTAssertTrue(history.suggestions(for: String(host.prefix(12))).isEmpty, "the hidden home went")
+        XCTAssertNotNil(Favicons.shared.cached(host), "the site's own icon stays")
     }
 }

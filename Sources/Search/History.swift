@@ -551,18 +551,21 @@ final class History: ObservableObject {
 
     /// A selection and a time range both remove a batch. Keep a single
     /// removal cheap, and publish once after all the indexes agree.
-    private func removeVisits(_ doomed: [Visit]) {
+    /// `iconless` are hidden homes taken along: a site's "/" icon also
+    /// stands for the whole site (imported, or kept from before pages),
+    /// and bookmarks wear it, so it stays.
+    private func removeVisits(_ doomed: [Visit], iconless: Set<String> = []) {
         guard !doomed.isEmpty else { return }
         if doomed.count == 1 {
             let visit = doomed[0]
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
             forgetText(for: visit.key)
             visits[visit.key] = nil
             save()
             return
         }
         for visit in doomed {
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
             if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
         }
         // As in prune(), rebuild the host set once. Publish the completed change
@@ -649,10 +652,11 @@ final class History: ObservableObject {
     func forget(keys selected: Set<String>) {
         // Replay the original selection against the full history. A page
         // still on disk might be keeping the same home in the field.
-        let keys = loading == nil ? selected.union(unreferencedHomes(removing: selected)) : selected
+        let homes = loading == nil ? unreferencedHomes(removing: selected).subtracting(selected) : []
+        let keys = selected.union(homes)
         if keys.isEmpty { return }
         if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
-        removeVisits(keys.compactMap { visits[$0] })
+        removeVisits(keys.compactMap { visits[$0] }, iconless: homes)
     }
 
     /// The last eight places, newest first; worked out again only once the
