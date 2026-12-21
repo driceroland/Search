@@ -106,6 +106,11 @@ extension Browser {
     /// A page closed, gone to another address, or out of Split View: what it
     /// asked is answered as dismissed.
     func dropQuestions(for tab: Tab.ID? = nil) {
+        // Its question up over the window, too: closed with ⌘W, the tab went
+        // and its alert stayed, a page that was no longer there asking.
+        if let tab, let alert = askedOver.removeValue(forKey: tab), let window = alert.window.sheetParent {
+            window.endSheet(alert.window, returnCode: .cancel)
+        }
         let dropping = paneQuestions.filter { tab == nil || $0.tab == tab }
         guard !dropping.isEmpty else { return }
         paneQuestions.removeAll { question in dropping.contains { $0.id == question.id } }
@@ -177,10 +182,11 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .alert) { _, _ in done() }
         }
-        ask(from: webView, travels: true, show: {
+        ask(from: webView, travels: true, show: { [weak self] in
+            guard let self else { return done() }
             let alert = Dialogs.alert(from: frame, saying: message)
             alert.addButton(withTitle: "OK")
-            Dialogs.show(alert, over: webView) { _ in done() }
+            self.showAsked(alert, over: webView) { _ in done() }
         }, drop: done)
     }
 
@@ -200,11 +206,12 @@ extension Browser {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .confirm) { ok, _ in completionHandler(ok) }
         }
-        ask(from: webView, travels: true, show: {
+        ask(from: webView, travels: true, show: { [weak self] in
+            guard let self else { return completionHandler(false) }
             let alert = Dialogs.alert(from: frame, saying: message)
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Cancel")
-            Dialogs.show(alert, over: webView) { answer in
+            self.showAsked(alert, over: webView) { answer in
                 completionHandler(answer == .alertFirstButtonReturn)
             }
         }, drop: { completionHandler(false) })
@@ -222,7 +229,8 @@ extension Browser {
                 completionHandler(ok ? (text ?? "") : nil)
             }
         }
-        ask(from: webView, travels: true, show: {
+        ask(from: webView, travels: true, show: { [weak self] in
+            guard let self else { return completionHandler(nil) }
             let alert = Dialogs.alert(from: frame, saying: prompt)
             alert.addButton(withTitle: "OK")
             alert.addButton(withTitle: "Cancel")
@@ -230,10 +238,23 @@ extension Browser {
             field.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
             alert.accessoryView = field
             alert.window.initialFirstResponder = field
-            Dialogs.show(alert, over: webView) { answer in
+            self.showAsked(alert, over: webView) { answer in
                 completionHandler(answer == .alertFirstButtonReturn ? field.stringValue : nil)
             }
         }, drop: { completionHandler(nil) })
+    }
+
+    /// Shown over the window, and kept by the tab asking, so that it goes
+    /// with the tab (dropQuestions): ended, it answers as dismissed.
+    private func showAsked(
+        _ alert: NSAlert, over webView: WKWebView, then finish: @escaping (NSApplication.ModalResponse) -> Void
+    ) {
+        let tab = (tabs + parkedTabs).first { $0.built === webView }?.id
+        if let tab { askedOver[tab] = alert }
+        Dialogs.show(alert, over: webView) { [weak self] answer in
+            if let tab, self?.askedOver[tab] === alert { self?.askedOver[tab] = nil }
+            finish(answer)
+        }
     }
 
     // MARK: - choosing a file

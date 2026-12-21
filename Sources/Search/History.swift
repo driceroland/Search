@@ -545,8 +545,21 @@ final class History: ObservableObject {
             return
         }
         if loading != nil { duringLoad.append { $0.forget(since: cutoff) } }
-        let doomed = visits.values.filter { $0.last >= cutoff }
+        removeVisits(visits.values.filter { $0.last >= cutoff })
+    }
+
+    /// A selection and a time range both remove a batch. Keep a single
+    /// removal cheap, and publish once after all the indexes agree.
+    private func removeVisits(_ doomed: [Visit]) {
         guard !doomed.isEmpty else { return }
+        if doomed.count == 1 {
+            let visit = doomed[0]
+            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            forgetText(for: visit.key)
+            visits[visit.key] = nil
+            save()
+            return
+        }
         for visit in doomed {
             if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
             if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
@@ -609,12 +622,7 @@ final class History: ObservableObject {
     func forget(keys: Set<String>) {
         if keys.isEmpty { return }
         if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
-        for key in keys {
-            if let url = visits[key].flatMap({ URL(string: $0.url) }) { Favicons.shared.forget(url) }
-            visits[key] = nil
-            forgetText(for: key)
-        }
-        save()
+        removeVisits(keys.compactMap { visits[$0] })
     }
 
     /// The last eight places, newest first; worked out again only once the
