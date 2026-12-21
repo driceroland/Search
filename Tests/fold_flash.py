@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""⌘S moves the page with the column, in a hidden probe.
+"""⌘S without a flash of empty page, in a hidden probe.
 
 Build first (`./build.sh`), then `python3 Tests/fold_flash.py`. It uses the
 split suite's harness: started hidden in a world of its own, no window shown,
 moved or resized, everything removed afterwards.
 
-The page is laid out at the room the column leaves on every frame of the
-slide: hiding the column widens it progressively, and showing the column
-narrows it progressively, at the same time as the column moves. It does not
-keep its old width through the slide and jump to its new one once the slide
-is over. Read through the bench's `foldtime`: the page's width and the
-column's folded state at the end of each pass of the main run loop.
+Hiding the column gives the page the column's room. Given it as the slide
+started, the page grew while it slid, and the part WebKit had not drawn yet
+at the new size came in from the far edge as a bar of the web view's own
+ground, black or white with the theme. The page now takes its new size
+before the column moves, and keeps it through the slide; showing the column
+slides over a page still at its size, which gives up the room only once the
+slide is over. Read through the bench's `foldtime`: the page's width and
+whether the column is folded at the end of each pass of the main run loop.
 """
 import sys
 import time
@@ -27,47 +29,38 @@ def fold():
     return sv.cmd({"do": "foldtime"})
 
 
-def moved(passes, before, after):
-    """The widths strictly between the old and the new, and the timings of
-    the first and the biggest change."""
-    total = abs(after - before)
-    between = [p["page"] for p in passes if min(before, after) + 0.5 < p["page"] < max(before, after) - 0.5]
-    steps = [(p["at"], abs(p["page"] - before)) for p in passes if abs(p["page"] - before) > 0.5]
-    first = steps[0][0] if steps else 9999
-    changes = [abs(b - a) for a, b in zip([before] + [p["page"] for p in passes], [p["page"] for p in passes])]
-    return len(set(round(w, 1) for w in between)), first, max(changes) / total if total else 1
-
-
 def check(label):
     a = fold()
     passes = a["passes"]
-    before = a["pageBefore"]
-    after = passes[-1]["page"] if passes else 0
+    widths = [p["page"] for p in passes]
     t.ok(f"{label} hide: folded", a["folded"], a)
-    t.ok(f"{label} hide: the page is wider", after > before, (before, after))
-    count, first, biggest = moved(passes, before, after)
-    t.ok(f"{label} hide: the page widens in several steps during the slide ({first} ms, {count} widths)", count >= 4, (count, first))
-    t.ok(f"{label} hide: it starts as the column goes", first <= 120, first)
-    t.ok(f"{label} hide: no single jump is half the change", biggest <= 0.5, biggest)
+    final = widths[-1] if widths else 0
+    t.ok(f"{label} hide: the page is wider", final > a["pageBefore"], (a["pageBefore"], final))
+    sliding = [i for i, p in enumerate(passes) if p["folded"]]
+    grown = [i for i, p in enumerate(passes) if p["page"] == final]
+    start = sliding[0] if sliding else -1
+    if grown and sliding:
+        print(f"  {label}: page grown at {passes[grown[0]]['at']:.0f} ms, column moving at {passes[start]['at']:.0f} ms")
+    t.ok(f"{label} hide: the page has its new width a pass before the column moves",
+         bool(grown) and grown[0] < start, [(p["at"], p["page"], p["folded"]) for p in passes])
+    t.ok(f"{label} hide: …and keeps it through the slide",
+         all(passes[i]["page"] == final for i in sliding), [(p["at"], p["page"], p["folded"]) for p in passes])
     time.sleep(0.6)
     b = fold()
     passes = b["passes"]
-    before = b["pageBefore"]
-    after = passes[-1]["page"] if passes else 0
     t.ok(f"{label} show: out", not b["folded"], b)
-    t.ok(f"{label} show: the page is narrower", after < before, (before, after))
-    count, first, biggest = moved(passes, before, after)
-    t.ok(f"{label} show: the page narrows in several steps during the slide ({first} ms, {count} widths)", count >= 4, (count, first))
-    t.ok(f"{label} show: it starts as the column goes", first <= 120, first)
-    t.ok(f"{label} show: no single jump is half the change", biggest <= 0.5, biggest)
+    narrowed = [p for p in passes if p["page"] < b["pageBefore"]]
+    first = narrowed[0]["at"] if narrowed else 9999
+    t.ok(f"{label} show: the page keeps its width until the slide is over ({first} ms)", first >= 250,
+         [(p["at"], p["page"], p["folded"]) for p in passes])
     time.sleep(0.6)
 
 
 def twice(label):
     a = sv.cmd({"do": "foldtime", "twice": True})
     t.ok(f"{label} ⌘S twice at once: the column stays, the page at its size",
-         not a["folded"] and a["passes"][-1]["page"] == a["pageBefore"],
-         [(p["at"], p["page"], p["folded"]) for p in a["passes"]][-3:])
+         not a["folded"] and not a["passes"][-1]["away"] and a["passes"][-1]["page"] == a["pageBefore"],
+         [(p["at"], p["page"], p["folded"], p["away"]) for p in a["passes"]][-3:])
     time.sleep(0.4)
 
 

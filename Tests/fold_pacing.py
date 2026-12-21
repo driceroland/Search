@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""⌘S keeps 1.0.15's pace: the column slides on every frame while the page
-reflows with it (idea 847).
+"""⌘S keeps 1.0.15's pace: the column slides on every frame, and the page
+under it is neither drawn clear nor painted twice (idea 847).
 
 Build first (`./build.sh`), then `python3 Tests/fold_pacing.py`. A hidden
 probe in a world of its own (split_view.py's harness) opens a dozen tabs,
@@ -9,17 +9,21 @@ drawn at the display's pace and never seen, then presses ⌘S ten times with
 the slide off and ten with Slide the column in and out on, timing every
 display frame.
 
-The page is laid out at the room the column leaves on every frame of the
-slide, as it is while the window is resized, so it reflows and repaints as
-the column moves instead of keeping its old width and jumping once the slide
-is over. Measured the same way:
+1.0.16 turned each page's own background off while it resized (#1250), the
+column's slide included: WebKit painted the whole page again, clear, and
+again half a second later, all through the slide, and the window server
+stuttered over it (WindowServer's load, not Search's). ⌘S has its own cover
+for the room a page grows into (Browser.cover), so the page now keeps its
+background there. Measured against 1.0.15 the same way:
 
 - the column moves on every frame of its slide: no gap between two of its
   frames longer than three display frames (one press in ten may have one,
   as 1.0.15's did, never past 50 ms), the 95th percentile one frame. A
   display frame is the one the display keeps at rest (frameMs): 8.3 ms
   on a ProMotion at 120, 16.7 on an Air or in low power;
-- the page takes several widths during the slide each way;
+- the page is never drawn clear while the column moves;
+- folding the column away paints the page no more often than bringing it
+  back does (1.0.15: the same; 1.0.16: twice as often);
 - and a window made wider still clears its page's ground while WebKit
   catches up (#1250), and one made narrower doesn't, having nothing undrawn.
 """
@@ -67,8 +71,11 @@ try:
         t.ok(f"{name}: and none past 1.0.15's worst, 50 ms", worst[-1] <= 50, worst)
         p95 = statistics.median(p["p95"] for p in presses)
         t.ok(f"{name}: one display frame between the column's frames", p95 <= frame + 1, (p95, frame))
-        widths = statistics.median(len(p["pageWidths"]) for p in presses)
-        t.ok(f"{name}: the page reflows with the column, frame by frame", widths >= 4, widths)
+        clear = [p["middle"].get("clearPages", 0) for p in presses]
+        t.ok(f"{name}: the page is never drawn clear mid-slide", not any(clear), clear)
+        away = statistics.median(painted(p) for p in presses if not p["was"])
+        back = statistics.median(painted(p) for p in presses if p["was"])
+        t.ok(f"{name}: folding away paints the page no more than coming back", away <= back + 2, (away, back))
     # #1250 kept: a window made wider still clears its page's own ground
     # while WebKit catches up, and gives it back; made narrower, nothing
     # is left undrawn, so nothing is cleared.

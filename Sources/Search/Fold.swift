@@ -106,6 +106,7 @@ extension Browser {
         // brought out, it went for a frame — the page bare where the column
         // had been, the window's buttons over it — and slid out again.
         if folded, peeking {
+            foldTicket += 1
             moveColumn(out: true) {
                 self.peeking = false
                 self.folded = false
@@ -117,11 +118,45 @@ extension Browser {
         if peeking { peeking = false }
         // A reveal from the keyboard may still be waiting for its first frame.
         floatingSidebarHeld = false
+        foldTicket += 1
+        // Going away, however the column or the strip moves, what a page
+        // grows into is in its own colour until WebKit has drawn it there
+        // (see cover). Called off, it shrinks back and the cover goes.
+        if !folded, !foldingAway, !prefs.liveReflow { Browser.cover(shownPages) }
+        // Pressed again before the column went: it stays.
+        if foldingAway {
+            foldingAway = false
+            leaveOnGlass(false)
+            return
+        }
         // On glass, the column keeps it until it has gone (columnGlass).
         if prefs.sidebar, glassy { leaveOnGlass(!folded) }
-        // The column starts at once and the page is laid out at its new room
-        // on every frame of the slide, so its content reflows with the
-        // column instead of giving up its room in one jump after the slide.
+        // Going away, the page is given the column's room first, and the
+        // column slides only once WebKit has drawn the page at that size.
+        // Given it as the slide started, the page grew while it slid, and
+        // what WebKit hadn't drawn yet came in from the far edge as a bar
+        // of the web view's own ground, black or white with the theme. Out
+        // over the far edge, where the room goes, nothing of it shows.
+        // Under Reduce Motion or Reduce animations too, where the column
+        // then goes at once: gone before the page was drawn, its place was
+        // a flat band of the page's ground until WebKit caught up (idea
+        // 1254). It now goes the moment the page is there, still in a
+        // single step. Not when it fades instead (Motion.fadesColumn),
+        // which gives the page its room at once and fades over it.
+        let pages = shownPages
+        if !prefs.liveReflow, !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
+            let ticket = foldTicket
+            foldingAway = true
+            Browser.drawn(pages, within: 0.12) { [weak self] in
+                guard let self, ticket == self.foldTicket, self.foldingAway else { return }
+                self.moveColumn(out: false) {
+                    self.foldingAway = false
+                    self.folded = true
+                }
+                self.leaveOnGlass(false, after: Motion.columnAway + 0.1)
+            }
+            return
+        }
         let away = !folded
         moveColumn(out: folded) { self.folded.toggle() }
         if away, leavingOnGlass { leaveOnGlass(false, after: Motion.columnAway + 0.1) }
@@ -156,6 +191,134 @@ extension Browser {
         DispatchQueue.main.asyncAfter(deadline: .now() + Motion.fade + 0.05) { [weak self] in
             guard let self, ticket == self.fadeTicket else { return }
             withTransaction(still) { self.fadeHeld = false }
+        }
+    }
+
+    /// The pages on screen beside the column: the one in front, and its
+    /// other half in Split View.
+    private var shownPages: [WKWebView] {
+        guard let active else { return [] }
+        // Not `tabs`: a local of that name is in scope in its own closure,
+        // which Swift 6.3 rejects as captured before it is declared.
+        let shown = activeSplit.map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [active]
+        return shown.compactMap { $0.isWeb && !$0.asleep && !$0.floating ? $0.built : nil }
+    }
+
+    /// `done` once each of `pages` has its new size and WebKit has put it
+    /// on screen drawn at that size — its next presentation after the
+    /// resize, asked of its private side — or after `within` seconds,
+    /// whichever is first: a WebKit without that question, or a page too
+    /// busy to answer, holds nothing up for long.
+    static func drawn(_ pages: [WKWebView], within: TimeInterval, _ done: @escaping @MainActor () -> Void) {
+        var finished = false
+        let finish = {
+            guard !finished else { return }
+            finished = true
+            done()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + within) { MainActor.assumeIsolated { finish() } }
+        // Asked before the layout that resizes them, the next presentation
+        // is the one already on its way, at the old size.
+        let sizes = pages.map(\.frame.size)
+        func resized() {
+            guard !finished else { return }
+            guard zip(pages, sizes).contains(where: { $0.frame.size != $1 }) else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+                return
+            }
+            presented(pages, finish)
+        }
+        DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+    }
+
+    /// What each of `pages` grows into, once its size changes, covered in
+    /// the page's own colour until WebKit has drawn it at that size.
+    ///
+    /// WebKit draws a page that has grown at its old size until its web
+    /// process has laid it out again, and the rest of the view shows the web
+    /// view's own ground: black or white with the theme, the column's width
+    /// across. A page waited for (see `drawn`) is ready before the column
+    /// moves; one busy for longer than that wait — a large app, a page that
+    /// does work on resize — had the bar slide into the window on the far
+    /// side and stay there until it was ready (idea 737, seen frame by
+    /// frame at 250 ms). Reduce Motion and the strip across the top, which
+    /// give the page its room at once, showed it too. The cover lies over
+    /// only what the page hasn't drawn, in the colour WebKit gives the
+    /// page's surround, and goes once the page has been put on screen at
+    /// its new size, or after a second whatever happens.
+    static func cover(_ pages: [WKWebView]) {
+        guard !pages.isEmpty else { return }
+        let sizes = pages.map(\.frame.size)
+        let until = CFAbsoluteTimeGetCurrent() + 0.25
+        // Covered here, so the stage leaves them be (PaneStage.backPages).
+        pages.forEach { FoldCover.coming.add($0) }
+        func resized() {
+            let grown = zip(pages, sizes).filter { page, size in
+                page.frame.width > size.width + 0.5 || page.frame.height > size.height + 0.5
+            }
+            guard !grown.isEmpty else {
+                guard CFAbsoluteTimeGetCurrent() < until,
+                      zip(pages, sizes).allSatisfy({ $0.frame.size == $1 }) else {
+                    pages.forEach { FoldCover.coming.remove($0) }
+                    return
+                }
+                DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+                return
+            }
+            pages.forEach { FoldCover.coming.remove($0) }
+            var covers: [NSView] = []
+            for (page, old) in grown {
+                for rect in undrawn(page, old: old) {
+                    let cover = FoldCover(frame: rect)
+                    cover.wantsLayer = true
+                    cover.layer?.backgroundColor = page.underPageBackgroundColor.cgColor
+                    page.addSubview(cover)
+                    covers.append(cover)
+                }
+            }
+            Bench.foldCovers = covers.count
+            var gone = false
+            let remove = {
+                guard !gone else { return }
+                gone = true
+                covers.forEach { $0.removeFromSuperview() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { remove() } }
+            presented(grown.map(\.0), remove)
+        }
+        DispatchQueue.main.async { MainActor.assumeIsolated { resized() } }
+    }
+
+    /// The part of `page`, now larger than `old`, that WebKit has yet to
+    /// draw: past the old width, and below the old height. Its drawing
+    /// keeps to the top left corner.
+    static func undrawn(_ page: NSView, old: CGSize) -> [CGRect] {
+        let size = page.bounds.size
+        var rects: [CGRect] = []
+        if size.width > old.width {
+            rects.append(CGRect(x: old.width, y: 0, width: size.width - old.width, height: size.height))
+        }
+        if size.height > old.height {
+            let tall = size.height - old.height
+            rects.append(CGRect(x: 0, y: page.isFlipped ? old.height : 0, width: min(old.width, size.width), height: tall))
+        }
+        return rects
+    }
+
+    private static func presented(_ pages: [WKWebView], _ finish: @escaping @MainActor () -> Void) {
+        var left = pages.count
+        let ask = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+        for page in pages {
+            guard page.responds(to: ask), let imp = page.method(for: ask) else { continue }
+            typealias Then = @convention(block) () -> Void
+            typealias After = @convention(c) (AnyObject, Selector, Then) -> Void
+            let then: Then = {
+                MainActor.assumeIsolated {
+                    left -= 1
+                    if left == 0 { finish() }
+                }
+            }
+            unsafeBitCast(imp, to: After.self)(page, ask, then)
         }
     }
 
@@ -1374,6 +1537,18 @@ private final class Pointer {
         global = nil
         window?.acceptsMouseMovedEvents = accepted
     }
+}
+
+/// What a page has yet to draw while it grows (see Browser.cover): its
+/// own colour, never in the way of the pointer.
+final class FoldCover: NSView {
+    /// Pages about to grow with ⌘S, whose new room a cover is coming for:
+    /// the stage doesn't clear their ground for it as well (see
+    /// PaneStage.backPages).
+    @MainActor static let coming = NSHashTable<WKWebView>.weakObjects()
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var isOpaque: Bool { true }
 }
 
 /// Settings › The column folded away › A loading line (idea 269): with the

@@ -92,6 +92,9 @@ final class WindowCornersTests: XCTestCase {
         browser.fullScreen = false
         browser.folded = false
         XCTAssertFalse(browser.squareCorners, "the column out")
+        browser.foldingAway = true
+        XCTAssertTrue(browser.squareCorners, "the page given the column's room, the column still to go")
+        browser.foldingAway = false
         prefs.tabsLayout = .top
         browser.folded = true
         XCTAssertFalse(browser.squareCorners, "tabs across the top: nothing folds")

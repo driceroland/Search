@@ -19,7 +19,7 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.save", "passwords.fill", "passwords.generate",
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
-                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission"]
+                           "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -834,6 +834,27 @@ final class SettingsIndexTests: XCTestCase {
         prefs.rememberDownload(file, for: scope, defaultFolder: base)
         try FileManager.default.removeItem(at: folder)
         XCTAssertEqual(prefs.downloadPanelFolder(for: scope, defaultFolder: base), base)
+    }
+
+    func testLiveReflowIsOffByDefaultFindableAndTurnsOn() {
+        fresh {
+            let key = "sidebar.liveReflow"
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.liveReflow)
+            XCTAssertNil(Store.settings.object(forKey: key), "nothing written for the default")
+            let row = SettingsIndex.item(key)
+            XCTAssertEqual(row?.within, "window.column")
+            XCTAssertEqual(row?.advanced, true)
+            XCTAssertTrue(SettingsIndex.find("reflow").contains { $0.id == key })
+            prefs.sidebar = false
+            if let row { XCTAssertFalse(SettingsIndex.applies(row, prefs)) }
+            prefs.sidebar = true
+            if let row { XCTAssertTrue(SettingsIndex.applies(row, prefs)) }
+            XCTAssertTrue(SettingsIndex.apply(key, true, to: prefs))
+            XCTAssertTrue(prefs.liveReflow)
+            XCTAssertEqual(SettingsIndex.values(prefs)[key] as? Bool, true)
+            XCTAssertTrue(Preferences().liveReflow, "kept across launches")
+        }
     }
 
     func testDownloadSpeedIsOptInAndFindable() {

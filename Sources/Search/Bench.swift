@@ -55,8 +55,8 @@ final class Bench {
     /// Test runs only; anywhere else counting is one check of a constant.
     private static let counting = Store.testing
     static var bodies: [String: Int] = [:]
-    /// Kept for the bench's fold output: ⌘S lays no covers over the page
-    /// now that it is laid out at each width of the slide.
+    /// How many covers the last ⌘S laid over what a page had yet to draw
+    /// (see Browser.cover).
     static var foldCovers = 0
     /// "icloudpair": Sync with iCloud over a stand-in, test runs only.
     static var pair: (sync: ICloudSync, engine: ICloudFolderEngine)?
@@ -2034,8 +2034,9 @@ final class Bench {
                 let built = Bench.bodies["row", default: 0]
                 passes.append(["at": ((start - pressed) * 1000).rounded(), "ms": ((now - start) * 10000).rounded() / 10,
                                "page": Double(web.frame.width), "rows": built - rows, "folded": browser.folded,
-                               "peeking": browser.peeking, "column": columnX(), "held": browser.fadeHeld,
-                               "covered": 0])
+                               "away": browser.foldingAway, "peeking": browser.peeking, "column": columnX(), "held": browser.fadeHeld,
+                               // Covers over what the page has yet to draw (Browser.cover).
+                               "covered": web.subviews.filter { $0 is FoldCover }.count])
                 rows = built
                 woke = 0
                 if lights == nil, let slide = Fold.titlebar?.layer?.animation(forKey: "fold") {
@@ -2058,7 +2059,7 @@ final class Bench {
                 for observer in [wake, sleep].compactMap({ $0 }) { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) }
                 answer(["folded": browser.folded, "pageBefore": before, "passes": passes, "lights": lights ?? NSNull(),
                         "slides": browser.prefs.slidesColumn, "covers": Bench.foldCovers,
-                        "coveredAfter": 0])
+                        "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
             }
 
         case "selecttime":
