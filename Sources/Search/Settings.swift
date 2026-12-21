@@ -1420,6 +1420,7 @@ struct SettingsPanel: View {
                 if HTTPSFirst.possible { LabelledSwitch(title: "HTTPS first", on: $prefs.triesHTTPSFirst) }
             }
         case "notifications.ask": Switch(on: $prefs.siteNotifications)
+        case WebMIDI.key: Switch(on: $prefs.webMIDI)
         case "privacy.forget": Pill("Forget choices") { browser.forgetCaptureChoices() }
         case "clear.history":
             HStack(spacing: 8) {

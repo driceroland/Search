@@ -17,18 +17,33 @@ import WebKit
     (() => {
       const handler = window.webkit?.messageHandlers?.searchMIDI;
       if (!handler || !isSecureContext || top !== window) return;
+      // Read here, in Search's world, where the page can't stand in for it.
+      const activation = navigator.userActivation;
       window.addEventListener('search-midi-request', async event => {
         let message;
         try { message = JSON.parse(event.detail); } catch { return; }
         if (!message || typeof message.id !== 'string' || typeof message.token !== 'string') return;
         const { id, action, token } = message;
         const response = { id };
+        // Asking needs a click or a key press on the page, as Safari's and
+        // Chrome's permission prompts do: a page can't raise the sheet by itself.
+        if (action === 'request' && !activation?.isActive) {
+          response.error = 'NotAllowedError';
+          window.dispatchEvent(new CustomEvent('search-midi-response', { detail: JSON.stringify(response) }));
+          return;
+        }
         try { response.value = await handler.postMessage({ action, token }); }
         catch (error) { response.error = String(error); }
         window.dispatchEvent(new CustomEvent('search-midi-response', { detail: JSON.stringify(response) }));
       });
     })();
     """#
+
+    /// Settings › Privacy › Let sites ask to read a MIDI keyboard.
+    static let key = "sites.midi"
+
+    /// Pages see Web MIDI only with the setting on, and never in a private tab.
+    static func offered(shy: Bool) -> Bool { !shy && Shared.prefs.webMIDI }
 
     static func install(on controller: WKUserContentController) {
         controller.addScriptMessageHandler(WebMIDI(), contentWorld: Web.world, name: "searchMIDI")
@@ -42,6 +57,11 @@ import WebKit
         guard let web else { return }
         refused.removeObject(forKey: web)
         end(web)
+    }
+
+    /// The setting went off: every grant ends now.
+    static func endAll() {
+        for web in sessions.keyEnumerator().allObjects.compactMap({ $0 as? WKWebView }) { end(web) }
     }
 
     /// The session ends; a refusal stays with the page.
@@ -66,7 +86,8 @@ import WebKit
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping Reply) {
-        guard let web = message.webView, let origin = Self.origin(message.frameInfo, web),
+        guard let web = message.webView, Self.offered(shy: !web.configuration.websiteDataStore.isPersistent),
+              let origin = Self.origin(message.frameInfo, web),
               let body = message.body as? [String: String], let action = body["action"],
               let token = body["token"], UUID(uuidString: token) != nil
         else { return reply(nil, "NotAllowedError") }

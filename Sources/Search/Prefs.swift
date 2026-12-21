@@ -1003,6 +1003,16 @@ final class Preferences: ObservableObject {
     @Published var siteNotifications: Bool {
         didSet { store.set(siteNotifications, forKey: "notifications.ask") }
     }
+    /// Settings › Privacy › Let sites ask to read a MIDI keyboard (#2704).
+    /// Off unless turned on: off, pages see no Web MIDI at all, and private
+    /// tabs never do.
+    @Published var webMIDI: Bool {
+        didSet {
+            store.set(webMIDI, forKey: WebMIDI.key)
+            // Turned off: every page let in loses it at once.
+            if !webMIDI { WebMIDI.endAll() }
+        }
+    }
     @Published var lazyTabs: Bool {
         didSet { store.set(lazyTabs, forKey: "tabs.lazy") }
     }
@@ -2526,6 +2536,7 @@ final class Preferences: ObservableObject {
         findCenters = store.bool(forKey: Preferences.findCenterKey)
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
+        webMIDI = store.bool(forKey: WebMIDI.key)
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")
         copiesSelectedTabAddresses = store.bool(forKey: "tabs.copySelectedAddresses")
         showsPullRequestStatus = store.bool(forKey: "tabs.pullRequestStatus")

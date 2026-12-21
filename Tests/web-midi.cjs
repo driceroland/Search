@@ -24,8 +24,9 @@ function frame(secure=true,main=true) {
       }
     }}}};
   ctx.window=ctx;ctx.top=main?ctx:{};
-  const isolated = {...ctx};
+  const isolated = {...ctx, navigator:{userActivation:{get isActive(){return state.gesture;}}}};
   isolated.window=isolated; isolated.top=main?isolated:{};
+  state.gesture=true;
   vm.runInNewContext(bridge,isolated);
   delete ctx.webkit;
   vm.runInNewContext(script,ctx);
@@ -35,6 +36,15 @@ function frame(secure=true,main=true) {
   assert.equal(frame(false).nav.requestMIDIAccess,undefined);
   assert.equal(frame(true,false).nav.requestMIDIAccess,undefined);
   const {events,state,ctx,nav}=frame();
+  // No click or key press: refused before Search is asked, and asked once one comes.
+  state.gesture=false;
+  await assert.rejects(nav.requestMIDIAccess(),{name:'NotAllowedError'});
+  assert.equal(state.requests,0);
+  // The page's own navigator.userActivation doesn't count.
+  ctx.navigator.userActivation={isActive:true};
+  await assert.rejects(nav.requestMIDIAccess(),{name:'NotAllowedError'});
+  assert.equal(state.requests,0);
+  state.gesture=true;
   await assert.rejects(nav.requestMIDIAccess({sysex:true}),{name:'NotSupportedError'});
   assert.equal(state.requests,0);
   state.deny=true;
@@ -69,5 +79,5 @@ function frame(secure=true,main=true) {
   await nav.requestMIDIAccess();
   state.fail(new Error('AbortError'));await tick();
   assert.equal(access.inputs.size,0);assert.equal(state.closes,3);
-  console.log('PASS secure/main-frame guards, sysex rejection, deny/retry, simultaneous requests, note delivery, disconnect/reconnect, close/reopen, pagehide and poll failure');
+  console.log('PASS secure/main-frame guards, user gesture, sysex rejection, deny/retry, simultaneous requests, note delivery, disconnect/reconnect, close/reopen, pagehide and poll failure');
 })().catch(e=>{console.error(e);process.exitCode=1});

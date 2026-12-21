@@ -2172,8 +2172,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             add(PasskeyRelay.page, .atDocumentStart, mainFrameOnly: false, in: .page)
         }
         add(PasskeyRelay.bridge, .atDocumentStart, mainFrameOnly: false, in: Web.world)
-        add(WebMIDI.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
-        add(WebMIDIScript.source, .atDocumentStart, mainFrameOnly: true, in: .page)
+        // Only with Settings › Privacy › Let sites ask to read a MIDI
+        // keyboard on, and never in a private tab: otherwise pages don't
+        // see Web MIDI at all (see WebMIDI.swift).
+        if WebMIDI.offered(shy: shy) {
+            add(WebMIDI.bridge, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+            add(WebMIDIScript.source, .atDocumentStart, mainFrameOnly: true, in: .page)
+        }
         // Every frame but the top, only while Translate Page is switched on:
         // a frame of another site says it's there, to be translated too.
         if PageTranslator.enabled {
