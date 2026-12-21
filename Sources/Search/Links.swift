@@ -722,6 +722,19 @@ final class Links: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(url)
     }
 
+    /// Search's own site, for Help › Search Website and the About window:
+    /// with more people searching for "Search", a web search no longer
+    /// brings it up first.
+    static let website = URL(string: "https://searchbrowser.app")!
+
+    /// The site in a tab of the window in front, as a link from another app.
+    @MainActor
+    static func openWebsite() {
+        AboutWindow.close()
+        land(website)
+        if !Store.testing { comeForward() }
+    }
+
     // MARK: - being the browser
 
     private static let probe = URL(string: "https://example.com")!
