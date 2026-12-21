@@ -2159,7 +2159,7 @@ struct SideBar: View {
         let y = point.y - frames.columnTop - frames.rows.minY
         // Each group's middle down the rows, in the groups' order.
         let middles = columnPlan().units.compactMap { unit -> (id: UUID, y: CGFloat)? in
-            guard case .group(let group, _, _) = unit.kind else { return nil }
+            guard case .group(let group, _, _, _) = unit.kind else { return nil }
             return (group.id, unit.y + unit.height / 2)
         }
         _ = provider.loadObject(ofClass: String.self) { [browser] text, _ in
@@ -2206,8 +2206,11 @@ struct SideBar: View {
             let item: ColumnPlan.Unit
             let draw: (ColumnPlan.Unit) -> Unit
 
+            // A very tall group draws only the rows in the bands (#2682):
+            // those move with the scroll, so they count here too.
             static func == (lhs: Self, rhs: Self) -> Bool {
                 lhs.pass === rhs.pass && lhs.item.id == rhs.item.id
+                    && lhs.item.bands.elementsEqual(rhs.item.bands, by: ==)
             }
 
             var body: Unit { draw(item) }
