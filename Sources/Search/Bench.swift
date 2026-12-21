@@ -7248,6 +7248,34 @@ final class Bench {
             MarkdownProbe.run(request, in: browser, answer)
         #endif
 
+        case "welcome":
+            // The welcome (Welcome.swift): whether it's up, and how many have
+            // been made since launch, none unless it's shown. With `path`,
+            // one page (`page`) drawn apart from the window, light or `dark`,
+            // at `width` × `height`.
+            guard let path = request["path"] as? String else {
+                answer(["welcome": browser.welcoming, "shown": WelcomePanel.shown]); return
+            }
+            let width = (request["width"] as? NSNumber)?.doubleValue ?? 900
+            let height = (request["height"] as? NSNumber)?.doubleValue ?? 640
+            let host = NSHostingView(rootView: WelcomePanel(browser: browser, prefs: browser.prefs,
+                                                            startPage: request["page"] as? Int ?? 0))
+            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: request["dark"] as? Bool == true ? .darkAqua : .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            // Once the page has slid in from the first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                defer { window.contentView = nil }
+                guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { answer(["error": "nothing drawn"]); return }
+                host.cacheDisplay(in: host.bounds, to: picture)
+                do {
+                    try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    answer(["saved": path, "size": [Int(host.bounds.width), Int(host.bounds.height)], "shown": WelcomePanel.shown])
+                } catch { answer(["error": error.localizedDescription]) }
+            }
+
         case "ui":
             // Open or close the app's own panels, to reproduce what a person
             // did without a person.
