@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- A light trackpad tap when a favourite moves to another cell in the **Arc-style sidebar**. `swift test --filter ExtensionPinOrderTests`
+
 - **Arc-style sidebar** fits four favourites across a standard column, with full rows of three for three, six or nine. Resizing changes how many fit, and a short last row keeps the same tile size and spacing. Large pinned squares still get extra width. With Extensions at the address on, two extensions fit beside a 176pt address. `swift test --filter 'ArcSidebarTests|ExtensionsAtAddressTests'`
 
 ### Held back

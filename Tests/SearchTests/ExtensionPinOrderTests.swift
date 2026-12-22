@@ -97,12 +97,14 @@ final class ExtensionPinOrderTests: XCTestCase {
         try await send(.leftMouseUp, at: first, in: window)
         try await Task.sleep(for: .milliseconds(250))
         XCTAssertEqual(model.pressed, ["c"], "a click presses the one under it")
+        XCTAssertEqual(model.steps, button ? [] : ["c", "c"], "only the held square taps, once per cell")
         XCTAssertEqual(model.ids, ["c", "a", "b"])
     }
 
     private final class Row: ObservableObject {
         @Published var ids: [String]
         var pressed: [String] = []
+        var steps: [String] = []
         init(ids: [String]) { self.ids = ids }
     }
 
@@ -113,7 +115,8 @@ final class ExtensionPinOrderTests: XCTestCase {
             HStack(spacing: 2) {
                 ForEach(Array(model.ids.enumerated()), id: \.element) { index, id in
                     square(id)
-                        .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(model.ids.count), button: button) { to in
+                        .modifier(PinCarried(index: index, cells: ExtensionSlot.cells(model.ids.count), button: button,
+                                             step: button ? nil : { model.steps.append(id) }) { to in
                             guard let from = model.ids.firstIndex(of: id) else { return }
                             model.ids.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
                         })

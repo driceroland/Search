@@ -1687,7 +1687,8 @@ struct SideBar: View {
                 // not the column (idea 31).
                 .modifier(PinCarried(index: index, cells: cells,
                                      cross: { cross(tab, $0, from: .pins) },
-                                     land: { land(tab, $0) }) { slot in
+                                     land: { land(tab, $0) },
+                                     step: arc ? { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) } : nil) { slot in
                     // The grid's places are the squares', and a split pinned
                     // whole is one of them.
                     guard tabs.indices.contains(slot), let index = browser.tabs.firstIndex(where: { $0.id == tabs[slot].id }) else { return }
@@ -4403,6 +4404,7 @@ struct PinCarried: ViewModifier {
     var land: ((CGPoint?) -> Bool)? = nil
     /// A Button also fires its press when a carry is let go over it.
     var button = false
+    var step: (() -> Void)? = nil
     let move: (Int) -> Void
 
     @State private var held = false
@@ -4430,6 +4432,9 @@ struct PinCarried: ViewModifier {
             .shadow(color: .black.opacity(held ? 0.16 : 0), radius: 10, y: 3)
             .gesture(carry, including: button ? .subviews : .all)
             .highPriorityGesture(carry, including: button ? .all : .subviews)
+            // One tap for an actual change of cell. A rejected move, a
+            // neighbour making room and repeated pointer updates stay quiet.
+            .onChange(of: index) { _, _ in if held { step?() } }
             .onChange(of: carrying) { _, now in if !now { callOff() } }
     }
 
