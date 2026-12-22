@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Spaces & Pins › One button per space › **Spaces of every profile**, off unless turned on, and only with Profiles in one window: the row of space buttons lists every profile's spaces, profile by profile, in the order of the space's menu and ⌃1–⌃9, as Arc's foot does, so the spaces before and after the one you're in stay in sight. A click on another profile's space goes there with that profile's sign-ins, as choosing it from the menu does. When there are more than the foot has room for, it shows as many as fit around the space you're in, and moves along with you; with Other spaces as dots, more of them fit. Spaces are dragged along the row only with this off.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
