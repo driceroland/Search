@@ -96,10 +96,16 @@ struct PinFolderHeading: View {
         let arc = prefs.usesArcSidebar
         return HStack(spacing: arc ? 10 : 6) {
             if arc {
-                Image(systemName: glyph)
-                    .font(.system(size: mark * 0.85, weight: .medium))
-                    .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: hovering))
-                    .frame(width: mark, height: mark)
+                Group {
+                    if GitHubPRs.isInbox(folder.feed) {
+                        GitHubMark(size: mark * 0.85)
+                    } else {
+                        Image(systemName: glyph)
+                            .font(.system(size: mark * 0.85, weight: .medium))
+                    }
+                }
+                .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: hovering))
+                .frame(width: mark, height: mark)
                 if editing {
                     field
                 } else {
@@ -116,10 +122,16 @@ struct PinFolderHeading: View {
                     .frame(width: 10)
                 HStack(spacing: 8) {
                     // The folder where a tab's icon is, as large; its name as a tab's title.
-                    Image(systemName: glyph)
-                        .font(.system(size: mark * 0.8))
-                        .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: false))
-                        .frame(width: mark, height: mark)
+                    Group {
+                        if GitHubPRs.isInbox(folder.feed) {
+                            GitHubMark(size: mark * 0.8)
+                        } else {
+                            Image(systemName: glyph)
+                                .font(.system(size: mark * 0.8))
+                        }
+                    }
+                    .foregroundStyle(folder.paletteIndex.map { Spaces.colours[$0] } ?? titleColour(hovering: false))
+                    .frame(width: mark, height: mark)
                     if editing {
                         field
                     } else {
@@ -179,7 +191,9 @@ struct PinFolderHeading: View {
     /// A live folder's feed, or that its last fetch failed: nothing louder.
     private var tip: String {
         guard let feed = folder.feed else { return "" }
-        if LiveFolders.failed.contains(folder.id) { return "Couldn’t refresh" }
+        if LiveFolders.failed.contains(folder.id) {
+            return LiveFolders.why[folder.id].map { "Couldn’t refresh — \($0)" } ?? "Couldn’t refresh"
+        }
         return feed.host() ?? feed.absoluteString
     }
 
@@ -205,6 +219,16 @@ struct PinFolderHeading: View {
         Button("Colour…") { choosingColor = true }
         if folder.isLive {
             Button("Refresh") { LiveFolders.refresh(folder.id, in: browser.spaceID) }
+            if GitHubPRs.isInbox(folder.feed) {
+                Button("Set GitHub Token…") {
+                    GitHubPRs.askToken { saved in
+                        if saved { LiveFolders.refresh(folder.id, in: browser.spaceID) }
+                    }
+                }
+                if GitHubToken.hint() != nil {
+                    Button("Forget GitHub Token") { GitHubToken.forget() }
+                }
+            }
         } else {
             Button("New Folder Inside") { browser.newPinFolder(in: folder.id) }
                 .disabled(!PinTree.canMake(in: folder.id, in: folders))
@@ -325,6 +349,7 @@ struct PinFolderBand: Equatable {
 /// its tooltip.
 struct FeedItemRow: View {
     @Environment(\.greys) private var greys
+    @Environment(\.colorScheme) private var scheme
     let browser: Browser
     @ObservedObject var prefs: Preferences
     let item: FeedItem
@@ -334,22 +359,85 @@ struct FeedItemRow: View {
 
     @State private var hovering = false
 
+    private var isPullRequest: Bool { item.state != nil || item.role != nil }
+
+    /// The colour of the inbox role's small tag: review blue, assigned
+    /// orange, authored violet, involved grey.
+    private var roleColour: Color {
+        let dark = scheme == .dark
+        switch item.role {
+        case .review: return Color(hex: dark ? "#58a6ff" : "#0969da")
+        case .assigned: return Color(hex: dark ? "#f0883e" : "#bc4c00")
+        case .authored: return Color(hex: dark ? "#ab7df8" : "#8250df")
+        case .involved: return Color(hex: dark ? "#9198a1" : "#59636e")
+        case nil: return Palette.muted
+        }
+    }
+
+    /// "owner/repo#123", for a GitHub pull request's tooltip.
+    private var pullName: String {
+        guard let path = PullRequestStatus.path(for: item.link) else { return item.link.absoluteString }
+        let parts = path.split(separator: "/")
+        guard parts.count >= 4, parts[2] == "pull" else { return item.link.absoluteString }
+        return "\(parts[0])/\(parts[1])#\(parts[3])"
+    }
+
+    private var stateWord: String? {
+        guard let state = item.state else { return nil }
+        switch state {
+        case .open: return "Open"
+        case .draft: return "Draft"
+        case .merged: return "Merged"
+        case .closed: return "Closed"
+        }
+    }
+
+    private var tip: String {
+        guard isPullRequest else { return compact ? item.title : item.link.absoluteString }
+        return [item.title, item.role?.detail, stateWord, pullName].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var readAloud: String {
+        guard isPullRequest else { return item.title }
+        return [item.title, item.role?.detail, stateWord].compactMap { $0 }.joined(separator: ", ")
+    }
+
     var body: some View {
         Group {
             if compact {
-                Image(systemName: "doc.text")
-                    .font(.system(size: 11))
-                    .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                if let state = item.state {
+                    PullRequestSign(state: state)
+                        .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                } else {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 11))
+                        .frame(width: Metrics.iconTile, height: Metrics.iconTile)
+                }
             } else {
                 HStack(spacing: 8) {
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 10))
-                        .frame(width: 15)
+                    if let state = item.state {
+                        PullRequestSign(state: state)
+                            .frame(width: 15, height: 15)
+                    } else {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 10))
+                            .frame(width: 15)
+                    }
                     Text(item.title)
                         .font(.system(size: prefs.sideTitle))
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
+                    if let role = item.role {
+                        Text(role.label)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(roleColour)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1.5)
+                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(roleColour.opacity(scheme == .dark ? 0.2 : 0.12)))
+                            .fixedSize()
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.leading, CGFloat(depth) * PinFolderHeading.indent)
@@ -362,9 +450,9 @@ struct FeedItemRow: View {
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onTapGesture { if interactive { browser.openFeedItem(item) } }
         .onHover { hovering = interactive && $0 }
-        .help(compact ? item.title : item.link.absoluteString)
+        .help(tip)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.title)
+        .accessibilityLabel(readAloud)
         .accessibilityAddTraits(.isLink)
     }
 }

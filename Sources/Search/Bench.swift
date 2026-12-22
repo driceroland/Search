@@ -6756,13 +6756,19 @@ final class Bench {
             func state(_ extra: [String: Any] = [:]) -> [String: Any] {
                 let now = browser.pinFolders
                 let name = { (id: UUID?) -> Any in id.flatMap { id in now.first { $0.id == id }?.name } ?? NSNull() }
+                let items = { (folder: PinFolder) -> [[Any]] in
+                    (folder.items ?? []).map { item in
+                        [item.title, item.link.absoluteString,
+                         item.state?.rawValue ?? NSNull(), item.role?.rawValue ?? NSNull()] as [Any]
+                    }
+                }
                 var out: [String: Any] = [
                     "setting": browser.prefs.pinFolders, "rows": browser.prefs.showsPinRows,
                     "drawsFolders": browser.showsPinFolderRows,
                     "folders": now.map { ["id": $0.id.uuidString, "name": $0.name, "parent": name($0.parent),
                                           "collapsed": $0.collapsed, "depth": PinTree.depth(of: $0.id, in: now),
                                           "feed": $0.feed?.absoluteString ?? NSNull(),
-                                          "items": ($0.items ?? []).map { [$0.title, $0.link.absoluteString] },
+                                          "items": items($0),
                                           "failed": LiveFolders.failed.contains($0.id)] as [String: Any] },
                     // kind, depth, title, folded: what the column draws.
                     "lines": browser.pinRowLines().map(\.described),
@@ -6849,6 +6855,16 @@ final class Bench {
                     }
                 }
                 return
+            case "github":
+                // A test run's GitHub token (GitHubPRs.swift): kept in memory
+                // for the run, so no inbox probe touches the real keychain.
+                guard Store.testing else { answer(["error": "github only works on a --test run"]); return }
+                if let token = request["token"] as? String, !token.isEmpty {
+                    guard case .kept = GitHubToken.save(token) else { answer(["error": "the GitHub token wasn't kept"]); return }
+                } else {
+                    GitHubToken.forget()
+                }
+                answer(state(["githubToken": GitHubToken.hint() ?? ""])); return
             case "refresh":
                 // Refresh in a live folder's menu; answered once it is back.
                 guard let folder = named("name"), folder.isLive else { answer(["error": "no live folder “\(request["name"] as? String ?? "")”"]); return }
@@ -6941,7 +6957,7 @@ final class Bench {
                 }
                 return
             default:
-                answer(["error": "pinfolder: state|on|off|pin|new|move|fold|open|rename|nest|delete|live|refresh|openitem|drawn|carry"]); return
+                answer(["error": "pinfolder: state|on|off|pin|new|move|fold|open|rename|nest|delete|live|github|refresh|openitem|drawn|carry"]); return
             }
             answer(state())
 

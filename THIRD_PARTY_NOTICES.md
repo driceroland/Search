@@ -6,9 +6,9 @@ About › Developer), are adapted from the projects below, under their own
 licenses. Each package carries this file in its bundle
 (Contents/Resources/THIRD_PARTY_NOTICES.md).
 
-## Search: GitHub pull request icons
+## Search: GitHub pull request icons and mark
 
-The four 16-unit SVGs in `Sources/Search/Octicons.swift` are unmodified
+The 16-unit SVGs in `Sources/Search/Octicons.swift` are unmodified
 [Primer Octicons](https://github.com/primer/octicons/tree/3373ca66d742139a82ba6cac8e25bde287b79c15/icons)
 by GitHub, Inc., under the MIT license:
 

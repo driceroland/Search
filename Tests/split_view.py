@@ -64,6 +64,28 @@ class H(BaseHTTPRequestHandler):
             return
         elif self.path == "/blog":
             body = b"<!doctype html><title>blog</title><link rel='alternate' type='application/rss+xml' href='/feed.xml'><p>blog"
+        elif self.path.startswith("/search/issues"):
+            # GitHub's search API for a pull request inbox live folder
+            # (github_live_folder.py), with just its token and those queries.
+            from urllib.parse import parse_qs, urlparse
+            query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+            if self.headers.get("Authorization") != "Bearer probe-token":
+                body = b'{"message":"Bad credentials"}'
+                self.send_response(401); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+                return
+            if "review-requested:@me" in query:
+                items = [{"title": "Fix the inbox", "html_url": "https://github.com/o/r/pull/2", "updated_at": "2026-12-21T10:00:00Z", "state": "open", "draft": False},
+                         {"title": "Shared PR", "html_url": "https://github.com/o/r/pull/3", "updated_at": "2026-12-20T10:00:00Z", "state": "open", "draft": True}]
+            elif "assignee:@me" in query:
+                items = [{"title": "Assigned PR", "html_url": "https://github.com/o/r/pull/5", "updated_at": "2026-12-21T08:00:00Z", "state": "open", "draft": False}]
+            elif "author:@me" in query:
+                items = [{"title": "Your PR", "html_url": "https://github.com/o/r/pull/4", "updated_at": "2026-12-21T11:00:00Z", "state": "open", "draft": False}]
+            else:
+                items = [{"title": "Mentioned PR", "html_url": "https://github.com/o/r/pull/6", "updated_at": "2026-12-21T12:00:00Z", "state": "open", "draft": False},
+                         {"title": "Shared PR", "html_url": "https://github.com/o/r/pull/3", "updated_at": "2026-12-20T10:00:00Z", "state": "open", "draft": True}]
+            body = json.dumps({"total_count": len(items), "incomplete_results": False, "items": items}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+            return
         else:
             body = f"<!doctype html><title>{self.path.strip('/')}</title><p>{self.path}".encode()
         self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)

@@ -5,6 +5,11 @@ import AppKit
 // hand. It holds the feed's latest posts, each a line that opens its page in
 // a new tab as a bookmark would; never a pin, never carried in or out.
 //
+// GitHub's pull request inbox (github.com/pulls/inbox) is one too, read
+// through GitHub's search API with a token kept in the keychain
+// (GitHubPRs.swift): the open pull requests waiting for the person's review
+// or involving them.
+//
 // Only where pin folders are (Settings › Spaces & Pins › Folders in pinned
 // rows, with Pinned rows): with the switch off nothing is fetched.
 //
@@ -25,6 +30,8 @@ enum LiveFolders {
     static let every: TimeInterval = 30 * 60
     /// Folders whose last fetch failed: their tooltip says so.
     private(set) static var failed: Set<UUID> = []
+    /// Why the last fetch failed, for the tooltip.
+    private(set) static var why: [UUID: String] = [:]
     /// Folders being fetched now: a second Refresh waits for the first.
     private static var fetching: Set<UUID> = []
     private static var timer: Timer?
@@ -64,9 +71,11 @@ enum LiveFolders {
             switch result {
             case .success(let read):
                 failed.remove(id)
+                why[id] = nil
                 folders[index].items = Feed.keepingIDs(read.items, from: folders[index].items ?? [])
-            case .failure:
+            case .failure(let problem):
                 failed.insert(id)
+                why[id] = problem.said(feed)
             }
             PinFolders.set(space, folders, from: nil, always: true)
         }
@@ -77,19 +86,33 @@ enum LiveFolders {
     /// with no feed; it says so.
     static func ask(for browser: Browser, in parent: UUID?) {
         Ask.name("New Live Folder",
-                 detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour.",
+                 detail: "A feed’s address, or a site’s that has one. Its latest posts fill the folder, kept fresh every half hour. GitHub’s pull request inbox (github.com/pulls/inbox) works too, with a GitHub token.",
                  placeholder: "https://example.com/feed.xml", confirm: "Add") { text in
             guard let url = Feed.address(text) else {
                 Ask.tell("That isn’t a web address", detail: "A feed’s address starts with https:// or http://.")
                 return
             }
-            Task {
-                switch await Feed.load(url) {
-                case .success(let read):
-                    browser.newLiveFolder(read, in: parent)
-                case .failure(let problem):
-                    Ask.tell("No feed found", detail: problem.said(url))
+            @MainActor func make() {
+                Task {
+                    switch await Feed.load(url) {
+                    case .success(let read):
+                        browser.newLiveFolder(read, in: parent)
+                    case .failure(let problem):
+                        // A refused token when making the folder asks for
+                        // another to try straight away (Cancel stops there).
+                        if GitHubPRs.isInbox(url), problem == .githubRefused {
+                            GitHubPRs.askToken { saved in if saved { make() } }
+                        } else {
+                            Ask.tell(GitHubPRs.isInbox(url) ? "Couldn’t Load Your Pull Requests" : "No feed found",
+                                     detail: problem.said(url))
+                        }
+                    }
                 }
+            }
+            if GitHubPRs.isInbox(url), GitHubToken.key() == nil {
+                GitHubPRs.askToken { saved in if saved { make() } }
+            } else {
+                make()
             }
         }
     }
@@ -97,6 +120,7 @@ enum LiveFolders {
     /// A folder deleted: nothing more to say about it.
     static func forget(_ id: UUID) {
         failed.remove(id)
+        why[id] = nil
     }
 }
 
@@ -137,13 +161,15 @@ enum Feed {
     }
 
     enum Problem: Error, Equatable {
-        case network, tooBig, notAFeed
+        case network, tooBig, notAFeed, needsGitHubToken, githubRefused
 
         func said(_ url: URL) -> String {
             switch self {
             case .network: "\(url.host() ?? url.absoluteString) couldn’t be reached."
             case .tooBig: "What \(url.host() ?? url.absoluteString) sent is too large to be a feed."
             case .notAFeed: "There’s no RSS or Atom feed at \(url.absoluteString), nor one that page points to."
+            case .needsGitHubToken: "GitHub’s pull request inbox needs a GitHub token. Right-click the folder › Set GitHub Token…."
+            case .githubRefused: "GitHub didn’t accept the token, or it can’t see these pull requests. Check it has read access to them."
             }
         }
     }
@@ -177,8 +203,13 @@ enum Feed {
         return URLSession(configuration: config)
     }()
 
-    /// The feed at `url`, or, for a page, the feed the page points to.
+    /// The feed at `url`, or, for a page, the feed the page points to. A
+    /// GitHub pull request inbox is read through GitHub's API with its token.
     static func load(_ url: URL) async -> Result<Read, Problem> {
+        if GitHubPRs.isInbox(url) {
+            guard let token = GitHubToken.key() else { return .failure(.needsGitHubToken) }
+            return await GitHubPRs.load(token: token)
+        }
         switch await fetch(url) {
         case .failure(let problem): return .failure(problem)
         case .success(let data):

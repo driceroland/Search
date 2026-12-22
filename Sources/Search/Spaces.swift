@@ -2545,7 +2545,9 @@ enum Ask {
 
     /// `empty`: an empty name is an answer too (a bookmark's, see
     /// Bookmarks.askRename); otherwise it is taken as no answer.
-    static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, then: @escaping (String) -> Void) {
+    /// `secure`: a password or token, typed into a masked field rather than
+    /// shown as plain text.
+    static func name(_ title: String, detail: String? = nil, placeholder: String, initial: String = "", confirm: String, empty: Bool = false, secure: Bool = false, then: @escaping (String) -> Void) {
         if let typed = testingName, Store.testing {
             let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
             if empty || !name.isEmpty { then(name) }
@@ -2554,7 +2556,9 @@ enum Ask {
         let alert = NSAlert()
         alert.messageText = title
         if let detail { alert.informativeText = detail }
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        let field: NSTextField = secure
+            ? NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+            : NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         field.placeholderString = placeholder
         field.stringValue = initial
         alert.accessoryView = field

@@ -42,6 +42,36 @@ struct FeedItem: Codable, Equatable, Identifiable {
     var id: UUID
     var title: String
     var link: URL
+    /// A GitHub pull request's state and why it is in the inbox, when the
+    /// item came from github.com/pulls/inbox. Nil for an ordinary feed's post.
+    var state: PullRequestStatus? = nil
+    var role: FeedRole? = nil
+}
+
+/// Why a GitHub pull request is in the inbox: waiting for one's review, or
+/// needing one's attention as an assignee, author, or someone involved.
+enum FeedRole: String, Codable {
+    case review, assigned, authored, involved
+
+    /// The small tag beside the title.
+    var label: String {
+        switch self {
+        case .review: "Review"
+        case .assigned: "Assigned"
+        case .authored: "Yours"
+        case .involved: "Involved"
+        }
+    }
+
+    /// For the tooltip and read aloud.
+    var detail: String {
+        switch self {
+        case .review: "Needs your review"
+        case .assigned: "Assigned to you"
+        case .authored: "Authored by you"
+        case .involved: "You’re involved"
+        }
+    }
 }
 
 extension PinFolder {

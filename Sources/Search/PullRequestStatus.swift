@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum PullRequestStatus: String {
+enum PullRequestStatus: String, Codable {
     case open, draft, merged, closed
 
     var label: String { "Pull request \(rawValue)" }
@@ -90,6 +90,32 @@ extension View {
             }
         } else {
             self
+        }
+    }
+}
+
+/// GitHub's mark, tinted by its container, for a pull request inbox folder
+/// and its rows.
+struct GitHubMark: View {
+    var size: CGFloat = 14
+    private static let image: NSImage? = {
+        guard let image = NSImage(data: Data(Octicons.markGithub.utf8)) else { return nil }
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }()
+
+    var body: some View {
+        if let image = Self.image {
+            Image(nsImage: image)
+                .renderingMode(.template)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "cat")
+                .font(.system(size: size * 0.8))
+                .accessibilityHidden(true)
         }
     }
 }

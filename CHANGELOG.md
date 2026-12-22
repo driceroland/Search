@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Live folders can be GitHub's pull request inbox: New Live Folder… with `https://github.com/pulls/inbox` asks for a GitHub token (kept in the macOS keychain and sent only to api.github.com) and fills the folder with open pull requests, marked with GitHub's mark, the pull request's open or draft Octicon, and a small tag saying why it is there — **Review** (waiting for you), **Assigned**, **Yours**, or **Involved** — with its repository and reason in the tooltip. Up to fifty pull requests fit, not an ordinary live folder's twelve; review requests come first, then what needs your attention, each newest update first, refreshed every half hour like any live folder. Right-click the folder › Set GitHub Token… or Forget GitHub Token; a refresh without a working token keeps the pull requests it had. `swift test --filter GitHubPRsTests`, `python3 Tests/github_live_folder.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
