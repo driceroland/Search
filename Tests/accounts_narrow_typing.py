@@ -6,13 +6,13 @@ Build first (`./build.sh`), then `python3 Tests/accounts_narrow_typing.py`. A
 hidden probe, the split suite's harness: no window made or shown.
 
 Keys go to the page as real key events (bench `key`), so the page sees them
-as a person's typing (isTrusted), which a WKWebView test can't send. Three
+as a person's typing (isTrusted), which a WKWebView test can't send. Four
 made-up accounts are kept for a local sign-in page under this test world's
 own label ("Search (sec-narrow-<checkout>)"), and removed at the end.
 
-What the name box holds narrows the rows to the accounts whose name starts
-with it; ⌫ widens them again; nothing matching takes the list aside. In a
-password box, a password shown with its eye, a name step's box the page
+What the name box holds narrows the rows to the accounts whose name, or a part
+of it (what follows the @), starts with it; ⌫ widens them again; nothing
+matching takes the list aside. In a password box, a password shown with its eye, a name step's box the page
 turns into the password step, and a password box shown in clear from the
 start, what is typed is never said: the bench's `typed` stays empty, and
 every account stays under the box. The passwords typed use only q, z, j
@@ -33,7 +33,7 @@ import split_view as sv  # noqa: E402
 sv.use("sec-narrow")
 LABEL = f"Search ({sv.W})"  # Vault's label in this world
 PORT = 8861
-USERS = ["ana@example.org", "anna@example.org", "bob@example.org"]
+USERS = ["ana@example.org", "anna@example.org", "bob@example.org", "carl@northwind.example"]
 SECRET = "qzj3qzj3"
 LEAK = re.compile(r"[qzj3]")
 
@@ -148,6 +148,9 @@ def main():
         t.ok("'anx': nothing matches, the list steps aside", r.get("shown") and r.get("drawn") == [], r)
         r = backspace(a)
         t.ok("⌫: back again", sorted(r.get("drawn", [])) == USERS[:2], r)
+        backspace(a); backspace(a)
+        r = key(a, "north")
+        t.ok("'north': carl alone, by what follows the @", r.get("typed") == "north" and r.get("drawn") == ["carl@northwind.example"], r)
 
         # The password box: never said, never narrowed.
         r = focus(a, "pass")

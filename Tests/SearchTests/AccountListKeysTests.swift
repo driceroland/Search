@@ -227,7 +227,7 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
                        "whatever the case")
         list.typed = "at"
-        XCTAssertEqual(list.choices, [.offer], "the start of the name, not anywhere in it")
+        XCTAssertEqual(list.choices, [.offer], "the start of the name or of a part of it, not the middle of a word")
         list.typed = "  "
         XCTAssertEqual(list.choices.count, 5, "spaces alone narrow nothing")
     }
@@ -239,6 +239,21 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertFalse(S.narrows("bob", to: "bobby"))
         XCTAssertTrue(S.narrows("", to: ""))
         XCTAssertFalse(S.narrows("", to: "a"), "a row without a name goes once something is typed")
+    }
+
+    func testAPartOfTheNameIsFoundByItsStart() {
+        typealias S = Browser.Suggesting
+        let user = "sam.admin@northwind.example"
+        for typed in ["sam", "admin", "north", "NORTH", "admin@north", "@north", ".admin", user] {
+            XCTAssertTrue(S.narrows(user, to: typed), typed)
+        }
+        for typed in ["am", "dmin", "wind", "norte", "admin.north"] {
+            XCTAssertFalse(S.narrows(user, to: typed), typed)
+        }
+        XCTAssertTrue(S.narrows("banana.ana", to: "ana"), "past the middle of one word, to the start of the next")
+        XCTAssertTrue(S.narrows("rené@école.example", to: "eco"), "accents aside in a later part too")
+        XCTAssertTrue(S.narrows("क्षमा@example.org", to: "exa"), "letters joined into one are no trouble")
+        XCTAssertFalse(S.narrows("", to: "@"))
     }
 
     func testNoRowLeftHidesTheListUntilALetterGoes() {

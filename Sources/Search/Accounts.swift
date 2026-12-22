@@ -422,8 +422,8 @@ extension Browser.Suggesting {
         return (here, split)
     }
 
-    /// Whether an account goes with what is typed in the box: its name
-    /// starts with it, whatever the case or accents, as in Safari. Nothing
+    /// Whether an account goes with what is typed in the box: its name, or
+    /// a part of it, starts with it, whatever the case or accents. Nothing
     /// typed, every account. Passkeys, codes and the rows about Apple
     /// Passwords stay whatever is typed.
     private func fits(_ user: String) -> Bool {
@@ -432,8 +432,21 @@ extension Browser.Suggesting {
 
     static func narrows(_ user: String, to typed: String) -> Bool {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else { return true }
-        return user.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+        guard let first = typed.first else { return true }
+        // A part starts after anything but a letter or a digit: "north" finds
+        // sam.admin@northwind.example, as "admin" does. The middle of a
+        // word doesn't count, or a letter or two would narrow next to nothing.
+        // What starts with a sign itself ("@north") is found wherever it is.
+        let anywhere = !(first.isLetter || first.isNumber)
+        var inWord = false
+        for index in user.indices {
+            if anywhere || !inWord,
+               user.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive], range: index..<user.endIndex) != nil {
+                return true
+            }
+            inWord = user[index].isLetter || user[index].isNumber
+        }
+        return false
     }
 
     private func owns(_ login: AppleLogin) -> Bool {
