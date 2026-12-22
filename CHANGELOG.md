@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- A page stays awake while a pop-up window it opened is open: left for long enough, it went to sleep behind a sign-in window, which then had no page to hand its answer back to. Once the pop-up closes, the page sleeps as before. `swift test --filter PopupOpenerSleepTests`, `python3 Tests/website_popups.py` Thanks [@mitchelony](https://github.com/mitchelony)
+
 ### Held back
 
 Not in this version, kept on main for a later one:
