@@ -3,7 +3,7 @@
 
     claude mcp add search -- /path/to/Search/search-mcp
     codex mcp add search -- /path/to/Search/search-mcp
-    hermes mcp add search --command /path/to/Search/search-mcp
+    hermes mcp add search -- /path/to/Search/search-mcp
 
 Turn on Settings › About › Developer › "Let coding agents use Search" first.
 Search then listens on agent.sock in its own folder, for this user only, and
