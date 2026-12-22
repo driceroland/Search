@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- Remove from Split View on a middle page of a split of three or four no longer loses the others' split after a relaunch: the page stayed between them in the tab order, and a split is only kept with its pages side by side, so they came back as tabs apart (a pinned split as pins apart; one kept in every space came apart in every space at once). The page now goes after the last of the others and they stay one split; the first or last page out is as before. The tab's menu, the capsule over a page, ⌥-click and Put Away all do so. `swift test --filter 'LeaveSplitTests|SharedPinSplitTests'`, `python3 Tests/pin_split.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:

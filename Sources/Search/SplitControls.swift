@@ -25,7 +25,7 @@ struct SplitPaneControls: View {
                 .opacity(index == count - 1 ? 0.35 : 1)
             // Remove from Split View in the tab's menu; of a pair, the same
             // as Separate Split Tabs.
-            Door(icon: "rectangle.portrait.and.arrow.right", help: "Remove from Split View") { browser.leaveSplit(tab) }
+            Door(icon: "rectangle.portrait.and.arrow.right", help: "Remove from Split View") { browser.leaveSplit(tab, inRow: true) }
             // As the row's cross: a grouped page is put away rather than closed.
             Door(icon: "xmark", help: "Close Tab") { browser.close(tab) }
         }

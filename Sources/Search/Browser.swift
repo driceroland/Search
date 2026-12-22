@@ -6164,12 +6164,28 @@ final class Browser: NSObject, ObservableObject {
     /// One page out of its split, the others staying together; a split
     /// left with one page is no split, and that page is a tab again. Of a
     /// pair, the same as taking it apart.
-    func leaveSplit(_ tab: Tab) {
+    ///
+    /// `inRow`: the page stays in the row, a tab of its own (Remove from
+    /// Split View, ⌥-click, Put Away). With Split View on, one from between
+    /// the others goes after the last of them, a pin after the split's
+    /// other pins, so they still stand side by side in the row, as a split
+    /// is written (see holds). Left between them, the split was on screen
+    /// but never written: gone after a relaunch, from pins.json too, and
+    /// from every space at once for one kept in every space (#2663). The
+    /// first or last page leaves the row as it was, and so does any page
+    /// with Split View off, where the splits only wait. Every other
+    /// caller takes the page out of the row, or puts it somewhere, itself.
+    func leaveSplit(_ tab: Tab, inRow: Bool = false) {
         guard let index = splits.firstIndex(where: { $0.contains(tab.id) }) else { return }
         var rest = splits[index]
+        // Only with Split View on, and only a split that stood together:
+        // with it off the splits wait and the column shows each page as a
+        // row of its own, so a page put away must not move.
+        let together = inRow && prefs.splitView && Browser.holds(rest, in: tabs)
         if rest.remove(tab.id) {
             if rest.focused == nil, let id = activeID, rest.contains(id) { rest.focused = id }
             splits[index] = rest
+            if together { rearrangeTabs(Browser.aligned(tabs, to: rest)) }
         } else {
             splits.remove(at: index)
         }
@@ -6257,7 +6273,7 @@ final class Browser: NSObject, ObservableObject {
         guard prefs.splitView, let current = active, tabs.contains(where: { $0.id == tab.id }) else { return select(tab, taking: true) }
         if let pair = activeSplit, pair.contains(tab.id) {
             let other = pair.partner(of: tab.id).flatMap { id in tabs.first { $0.id == id } }
-            leaveSplit(tab)
+            leaveSplit(tab, inRow: true)
             if let other { select(other) }
             return
         }
@@ -7094,7 +7110,7 @@ final class Browser: NSObject, ObservableObject {
         guard tab.reviewMarkdownChanges() else { return }
         // Its page goes, and its peek, hidden or not, with it.
         closePeek(for: tab)
-        leaveSplit(tab)
+        leaveSplit(tab, inRow: true)
         heldDialogs.removeValue(forKey: tab.id)?.forEach { $0.dismiss() }
         dropQuestions(for: tab.id)
         dropCertificateAsks(for: tab.id)
