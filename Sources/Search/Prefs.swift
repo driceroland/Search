@@ -945,6 +945,14 @@ final class Preferences: ObservableObject {
     @Published var sleepsTabs: Bool {
         didSet { store.set(sleepsTabs, forKey: "tabs.sleep") }
     }
+    /// How much of this Mac's memory open pages may hold before the tabs
+    /// used longest ago sleep (#998, see PageLimit). Off unless chosen.
+    @Published var pageLimit: PageLimit {
+        didSet {
+            store.set(pageLimit.rawValue, forKey: PageLimit.key)
+            PageLimit.follow()
+        }
+    }
     /// Pages that save by themselves (Google Docs, Sheets, Slides) sleep
     /// with the others even while holding something typed (idea 1654). Off
     /// unless chosen: anything typed keeps a tab awake.
@@ -2490,6 +2498,7 @@ final class Preferences: ObservableObject {
         sleepsTabs = store.object(forKey: "tabs.sleep") as? Bool ?? true
         dimsSleepingTabs = store.bool(forKey: "tabs.sleep.dim")
         dimsWaitingPins = store.bool(forKey: "tabs.sleep.dimWaitingPins")
+        pageLimit = PageLimit.chosen
         sleepsSelfSaving = store.bool(forKey: "tabs.sleep.selfSaving")
         hidesBack = store.bool(forKey: "helm.back.hidden")
         hidesForward = store.bool(forKey: "helm.forward.hidden")

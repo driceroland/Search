@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+
+- Settings › Tabs › Memory › **Limit memory of open pages**, off unless chosen: a quarter or half of this Mac's memory. Tabs slept by the clock alone, and pins in the space you're in never did, so a long session grew until macOS slowed everything down. Once a minute, while the pages of all windows together hold more than the limit, the tab used longest ago sleeps, then the next, until the others fit; pins in the space you're in sleep too, in their place. The page on screen, tabs used in the last five minutes, sound, calls, downloads, anything typed, sites kept awake and pins that may notify stay awake, so one heavy page can still go over. `swift test --filter PageLimitTests`, `python3 Tests/memory_limit.py` Thanks [@mitchelony](https://github.com/mitchelony) ([#998](https://github.com/driceroland/Search/issues/998))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
