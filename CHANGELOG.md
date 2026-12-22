@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Changed
+- Find Export and Import together in Bring Things Over or by searching Settings for “export settings”. Settings files also keep sidebar and panel widths, address bar and pin layouts, glass effects and new tab colours. Custom rules and subscription addresses are now optional on export. Older settings files still work. `swift test --filter SettingsTransfer` ([#2722](https://github.com/driceroland/Search/issues/2722))
+
 ### Held back
 
 Not in this version, kept on main for a later one:

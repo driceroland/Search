@@ -953,6 +953,11 @@ struct SettingsPanel: View {
             // Coming from another browser, now or any time later: the same
             // page as File › Bring Things Over… and the Welcome's.
             Pill("Bring Things Over…") { browser.lead(to: InternalPage(.importing)) }
+        case "general.settingsFile":
+            HStack(spacing: 8) {
+                Pill("Export…") { browser.exportSettings() }
+                Pill("Import…") { browser.importSettings() }
+            }
         case "general.exportSpaces":
             Pill("Export Spaces…") { browser.exportSpaces() }
         case "general.exportBookmarks":
