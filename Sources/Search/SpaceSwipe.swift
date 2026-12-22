@@ -3,7 +3,7 @@ import SwiftUI
 // Spaces, paged through: in the column, two fingers sideways go from one to
 // the next, the rows following them, as in Arc; in the bar across the top,
 // the same up and down, the row of tabs following them — or a mouse wheel's
-// notch, one space at a time, or the mouse's back and forward buttons with
+// turn, one space at a time, or the mouse's back and forward buttons with
 // the pointer over the tabs. With Wrap spaces at the ends on, past the
 // last comes the first and before the first the last (Browser.spacesWrap);
 // otherwise past the last a new one is made in place, and with only one
@@ -30,8 +30,8 @@ final class SpaceSwipe {
     /// The glide after a swipe that was taken, which is taken too.
     private var gliding = false
     private var gathered = CGSize.zero
-    /// A mouse's wheel over the tabs, as steps between spaces: each notch
-    /// one, however quickly they come (SpaceWheel.swift).
+    /// A mouse's wheel over the tabs, as steps between spaces: one a turn
+    /// (SpaceWheel.swift).
     private var wheel = WheelSteps()
     /// Until when a new gesture is let go by: the hand that just brought a
     /// space is often still moving, and its next stroke would take one more.
@@ -600,15 +600,15 @@ final class SpaceSwipe {
             if event.phase == .began { tracking = false }
             return false
         }
-        // A mouse wheel over the tabs: a notch along the spaces' axis — up or down
+        // A mouse wheel over the tabs: a turn along the spaces' axis — up or down
         // in the bar, sideways in the column — brings one space. In the column
-        // only a notch more sideways than up or down: scrolling the tabs is
-        // never taken for it. A sideways notch brings the space two fingers
+        // only a turn more sideways than up or down: scrolling the tabs is
+        // never taken for it. A sideways turn brings the space two fingers
         // swiping the same way would: a wheel turned that way sends the
         // opposite sign to their stroke's, so its dx is read the other way.
-        // Every notch one space, turned however quickly, and a wheel its
-        // driver smooths into points (Logi Options+) the same (WheelSteps):
-        // a spin used to bring one, and then wait for the wheel to rest.
+        // One space a turn, whether a notched wheel or one its driver smooths
+        // into points (Logi Options+): the rest of that turn is let go by
+        // until the wheel rests or turns back (WheelSteps).
         if wheeled {
             // A pen's pan carries the spaces the way it carries the page (PenPan).
             let pen = PenPan.isPen(event)

@@ -3,9 +3,9 @@ import XCTest
 @testable import Search
 
 /// A mouse's wheel over the tabs, read as steps between spaces (SpaceWheel.swift):
-/// each notch of a notched wheel one step, in the way it was turned, however
-/// quickly they come and however big the Mac makes them; a wheel smoothed by
-/// its driver one step every `smooth` points; a trackpad not a wheel at all.
+/// one continuous turn of the wheel brings one space, whether a notched wheel's
+/// notch or a driver-smoothed wheel's run of points, until the wheel rests.
+/// A trackpad is not a wheel at all.
 final class SpaceWheelTests: XCTestCase {
     /// Feeds (along, time) pairs and answers the steps that came of them.
     private func run(_ events: [(CGFloat, TimeInterval)], notched: Bool) -> [Int] {
@@ -20,33 +20,40 @@ final class SpaceWheelTests: XCTestCase {
 
     // MARK: a notched wheel (line deltas, no phase)
 
-    func testEachNotchIsOneStepTurnedSteadily() {
-        // Turned steadily, a notch every 0.1 s: before, one space and then
-        // nothing until the wheel paused 0.3 s.
-        XCTAssertEqual(run(turn(-1, count: 5, every: 0.1), notched: true), [1, 1, 1, 1, 1])
-        XCTAssertEqual(run(turn(1, count: 3, every: 0.15), notched: true), [-1, -1, -1])
+    func testEachTurnIsOneStepHoweverTheNotchesCome() {
+        // Turned steadily, a notch every 0.1 s: one continuous turn, one
+        // space. Notches 0.06 s apart are still the same turn.
+        XCTAssertEqual(run(turn(-1, count: 5, every: 0.1), notched: true), [1])
+        XCTAssertEqual(run(turn(1, count: 3, every: 0.15), notched: true), [-1])
+        XCTAssertEqual(run([(-1, 0), (-3, 0.06), (-7.5, 0.12), (-12, 0.18)], notched: true), [1])
+        // A rest of more than `turn` ends the turn: the next notch is the next space.
+        XCTAssertEqual(run([(-1, 0), (-1, 0.1), (-1, 0.45), (-1, 0.5)], notched: true), [1, 1])
     }
 
-    func testAcceleratedNotchesStillOneStepEach() {
-        // The Mac makes a quick spin's notches bigger, not more of them.
-        let fast: [(CGFloat, TimeInterval)] = [(-1, 0), (-3, 0.06), (-7.5, 0.12), (-12, 0.18)]
-        XCTAssertEqual(run(fast, notched: true), [1, 1, 1, 1])
-        // A tenth of a line is still a notch.
-        XCTAssertEqual(run([(-0.1, 0), (-0.1, 0.2)], notched: true), [1, 1])
+    func testSlowContinuousTurnIsOneStep() {
+        // A hand turning the wheel slowly: one notch every 0.2 s is still
+        // one turn until the wheel rests. It used to step on every notch.
+        XCTAssertEqual(run(turn(-1, count: 10, every: 0.2), notched: true), [1])
+        // The same for a smoothed wheel's points arriving 0.18 s apart.
+        XCTAssertEqual(run(turn(-8, count: 20, every: 0.18), notched: false), [1])
+        // After the rest, the next turn brings the next space.
+        XCTAssertEqual(run(turn(-1, count: 3, every: 0.1) + [(-1, 100.6)], notched: true), [1, 1])
     }
 
     func testTurningBackStepsBackAtOnce() {
+        // Turned back within a turn: the step back at once, and the rest of
+        // that opposite turn waits for the wheel to rest.
         let there: [(CGFloat, TimeInterval)] = [(-1, 0), (-1, 0.1), (1, 0.2), (1, 0.3)]
-        XCTAssertEqual(run(there, notched: true), [1, 1, -1, -1])
+        XCTAssertEqual(run(there, notched: true), [1, -1])
     }
 
-    func testAFlickedFreeWheelIsPaced() {
-        // 40 notches in 0.4 s (a free-spinning wheel flicked): at most one
-        // step every `pace`, all one way.
-        let steps = run(turn(-1, count: 40, every: 0.01), notched: true)
-        XCTAssertTrue(steps.allSatisfy { $0 == 1 })
-        XCTAssertLessThanOrEqual(steps.count, Int(0.4 / WheelSteps.pace) + 1)
-        XCTAssertGreaterThanOrEqual(steps.count, 8)
+    func testAFlickedFreeWheelIsOneStep() {
+        // 40 notches in 0.4 s (a free-spinning wheel flicked): one turn, one
+        // space, however many notches it was let go by.
+        XCTAssertEqual(run(turn(-1, count: 40, every: 0.01), notched: true), [1])
+        // Resting and turning again brings the next one.
+        let again = turn(-1, count: 40, every: 0.01) + [(-1, 100.8)]
+        XCTAssertEqual(run(again, notched: true), [1, 1])
     }
 
     func testOneNotchAfterARestIsOneStep() {
@@ -58,9 +65,23 @@ final class SpaceWheelTests: XCTestCase {
     func testSmoothedNotchIsOneStep() {
         // One notch as six 6-point steps 8 ms apart: 36 points, one step.
         XCTAssertEqual(run(turn(-6, count: 6, every: 0.008), notched: false), [1])
-        // Three of them in a row: three steps, the same way.
-        XCTAssertEqual(run(turn(-6, count: 18, every: 0.008), notched: false), [1, 1, 1])
-        XCTAssertEqual(run(turn(6, count: 18, every: 0.008), notched: false), [-1, -1, -1])
+        // Three notches in one continuous turn: still one step.
+        let burst = turn(-6, count: 6, every: 0.008)
+        let three = (0..<3).flatMap { k in burst.map { ($0.0, $0.1 + Double(k) * 0.1) } }
+        XCTAssertEqual(run(three, notched: false), [1])
+        // Each notch after the wheel rests is its own turn: three steps.
+        let rested = (0..<3).flatMap { k in burst.map { ($0.0, $0.1 + Double(k) * 0.4) } }
+        XCTAssertEqual(run(rested, notched: false), [1, 1, 1])
+        let back = (0..<3).flatMap { k in burst.map { (-$0.0, $0.1 + Double(k) * 0.4) } }
+        XCTAssertEqual(run(back, notched: false), [-1, -1, -1])
+    }
+
+    func testOneSmoothedSwipeIsOneStep() {
+        // One long smoothed swipe: a run of 8-point steps 8 ms apart, far
+        // past `smooth` points. One space, not every 30 points.
+        XCTAssertEqual(run(turn(-8, count: 60, every: 0.008), notched: false), [1])
+        // A driver's one big catch-up and the rest of its burst: still one.
+        XCTAssertEqual(run([(-200, 0), (-6, 0.008), (-6, 0.016)], notched: false), [1])
     }
 
     func testSmoothedNudgeShortOfANotchIsNothing() {

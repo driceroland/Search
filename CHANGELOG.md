@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- A mouse wheel over the sidebar brings one space a turn: a continuous notched or smoothed turn no longer runs across several spaces, and the next comes after the wheel rests for 0.25 s or turns back. Trackpad swipes and the tablet pen are unchanged. `swift test --filter SpaceWheelTests`, `python3 Tests/space_wheel_run.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:

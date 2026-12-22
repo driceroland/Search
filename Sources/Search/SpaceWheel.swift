@@ -2,36 +2,36 @@ import AppKit
 
 /// A mouse's wheel over the tabs, read as steps between spaces (SpaceSwipe).
 ///
-/// A wheel with notches sends one event a notch, in lines, with no phase:
-/// each one is a step, in the way it was turned, whatever its size. The Mac
-/// speeds a quick spin up by making its notches bigger, not more of them,
-/// so reading the size took one notch for three spaces. A wheel smoothed by
-/// its driver (Logi Options+, on the MX Master's thumb wheel) sends each
-/// notch as a run of small steps in points, still with no phase: those are
-/// added up, and every `smooth` points of them is a step. A trackpad, or a
-/// mouse that sends a gesture's phases as one does, isn't a wheel at all:
-/// its strokes are read as strokes (SpaceSwipe.moved), unchanged.
+/// A wheel with notches sends one event a notch, in lines, with no phase.
+/// The Mac speeds a quick spin up by making its notches bigger, not more of
+/// them, so reading the size took one notch for three spaces. A wheel
+/// smoothed by its driver (Logi Options+, on the MX Master's thumb wheel)
+/// sends each notch as a run of small steps in points, still with no phase.
+/// A trackpad, or a mouse that sends a gesture's phases as one does, isn't
+/// a wheel at all: its strokes are read as strokes (SpaceSwipe.moved),
+/// unchanged.
 ///
-/// Before, a spin brought one space and then waited for the wheel to rest
-/// 0.3 s, every notch in between starting the wait again: turned steadily,
-/// the wheel brought a space wherever it happened to pause, and a smoothed
-/// one brought none.
+/// One turn of the wheel brings one space, as a stroke does: the first notch,
+/// or the first `smooth` points of a smoothed wheel, is a step, and the rest
+/// of that turn is let go by until the wheel has rested for `turn` or is
+/// turned back. A free-spinning wheel flicked, or a smoothed swipe far past
+/// a notch, ran across every space there is. A plain wheel has no end phase
+/// to say the hand has let go, so an idle pause is the end of its turn.
 struct WheelSteps {
     /// Points of a smoothed wheel that make one step: about one notch.
     static let smooth: CGFloat = 30
     /// A pause longer than this ends a turn of the wheel: what was added up
-    /// toward the next step is dropped.
-    static let turn: TimeInterval = 0.3
-    /// The quickest notches step: 25 a second. A free-spinning wheel
-    /// flicked sends notches faster than anyone turns one, and those between
-    /// are let go by rather than run across every space there is.
-    static let pace: TimeInterval = 0.04
+    /// toward the next step is dropped. A plain wheel sends no end phase, so
+    /// resting this long is how its turn is heard to be over.
+    static let turn: TimeInterval = 0.25
 
     private var gathered: CGFloat = 0
     private var lastAt: TimeInterval = -.infinity
-    private var steppedAt: TimeInterval = -.infinity
-    /// A pen's pan has brought its space: the rest of it is let go by.
+    /// This turn has brought its space: the rest of it is let go by until the
+    /// wheel rests or is turned back.
     private var spent = false
+    /// Which way the turn's step went: 1 the next space, -1 the one before.
+    private var stepWay: CGFloat = 0
 
     /// How far an event goes `along` the spaces' axis, below zero toward the
     /// next space. In the bar across the top, up or down as sent. In the
@@ -90,10 +90,12 @@ struct WheelSteps {
     /// it: below zero toward the next space. Answers 1 for the next space,
     /// -1 for the one before, 0 for none yet.
     ///
-    /// A pen's pan (`pen`) is one gesture however long it is dragged, as a
-    /// stroke is: once it has gone a line, or `smooth` points, it brings one
-    /// space, and nothing more until it has rested. Read as a wheel's notches
-    /// it ran across every space there is in one drag.
+    /// One turn brings one space, as one stroke does. A pen's pan (`pen`) is
+    /// one gesture however long it is dragged: once it has gone a line, or
+    /// `smooth` points, it brings one space, and nothing more until it has
+    /// rested. A mouse wheel's turn ends when it has rested for `turn`, or
+    /// when it is turned back: the rest of its notches, or its smoothed
+    /// points, are let go by.
     mutating func feed(_ along: CGFloat, notched: Bool, pen: Bool = false, at now: TimeInterval) -> Int {
         guard along != 0 else { return 0 }
         let way: CGFloat = along < 0 ? 1 : -1
@@ -106,21 +108,24 @@ struct WheelSteps {
             gathered += way * abs(along) / (notched ? 1 : Self.smooth)
             guard abs(gathered) >= 1 - 1e-9 else { return 0 }
             spent = true
+            stepWay = way
             gathered = 0
             return Int(way)
         }
+        let turnedBack = gathered * way < 0 || (spent && way != stepWay)
         // A new turn, or the wheel turned back: start counting afresh.
-        if rested || gathered * way < 0 { gathered = 0 }
+        if rested || turnedBack {
+            spent = false
+            gathered = 0
+        }
         lastAt = now
+        guard !spent else { return 0 }
         gathered += notched ? way : way * abs(along) / Self.smooth
         guard abs(gathered) >= 1 - 1e-9 else { return 0 }
-        // One step an event at most, and what's left over is kept for the
-        // next, short of a whole one.
-        gathered = way * min(abs(gathered) - 1, 0.99)
-        if notched {
-            guard now - steppedAt >= Self.pace else { return 0 }
-            steppedAt = now
-        }
+        // The rest of this turn is let go by, not carried into the next.
+        spent = true
+        stepWay = way
+        gathered = 0
         return Int(way)
     }
 }
