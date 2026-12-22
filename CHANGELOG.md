@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- The hammer in the Developer Mode bar follows View › Inspect with, just like ⌥⌘I. With Developer Tools Full selected, a second click closes it without opening Web Inspector (#2753).
+
 ### Held back
 
 Not in this version, kept on main for a later one:

@@ -245,7 +245,7 @@ struct DevBar: View {
                      keys: "view.inspector", on: inspectorOpen) {
                     inspectorOpen.toggle()
                     inspectorHoldUntil = Date().addingTimeInterval(0.8)
-                    browser.toggleWebInspector()
+                    browser.toggleInspector()
                 }
                 tool(.reload, symbol: "arrow.clockwise", title: "Reload Ignoring Cache",
                      detail: "Load once fresh from the server", keys: "view.reloadOrigin",
