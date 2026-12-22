@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- Three lines in Settings had no switch, so they couldn't be turned on or off from Settings: Tabs › Advanced › The ⌃Tab switcher › **⌘1–9 always stay on the tab**, Spaces & Pins › Advanced › The ⌘T field › **Bookmarks after places you've been**, and Spaces & Pins › **Show a note after updates**. Each one's switch was listed under the General page, which draws only its own rows. A test now fails if a row's switch is listed under a page other than its own. `swift test --filter 'SettingsControlPageTests|PinNumberBackTests|SettingsIndexTests'` ([#2727](https://github.com/driceroland/Search/issues/2727))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
