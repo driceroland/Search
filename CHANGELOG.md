@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- When “Suggest strong passwords” is dimmed in Settings search, it names the password setting to turn on or the macOS version needed. It used to say the tabs had to be down a side. `swift test --filter SettingsIndexTests` ([#2745](https://github.com/driceroland/Search/issues/2745))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
