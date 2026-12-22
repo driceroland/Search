@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- After you pause a video and switch to another app, Search keeps the Play key for ten seconds from the switch. Returning within that time keeps the key on the paused tab, so a quick switch is less likely to open Apple Music. `swift test --filter MediaKeysKeeperTests` ([#2730](https://github.com/driceroland/Search/issues/2730))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
