@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Tabs › Closing and switching › **Close the leftover tab when a link opens an app**, off unless turned on: a page whose only job was to send you on to an app — a Zoom or Teams invite, an app's sign-in — no longer stays on screen once the app has the link. It closes after Open in the Open app question, or at once for a site always allowed to open that app. Only a tab a link opened goes: a small window or a tab for a link from another app, a tab, pop-up window or peek a page's link opened. A tab you opened yourself, a pin, a tab lifted into a small window, and email, phone and message links stay. `swift test --filter 'LeftoverTabsTests|SettingsIndexTests|DefaultsOnTests'`, `python3 Tests/leftover_tabs.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
@@ -20,7 +23,6 @@ Not in this version, kept on main for a later one:
 ## 1.0.30 — 21 December 2026
 
 ### Added
-- Settings › Tabs › Closing and switching › **Close the leftover tab when a link opens an app**, off unless turned on: a page whose only job was to send you on to an app — a Zoom or Teams invite, an app's sign-in — no longer stays on screen once the app has the link. It closes after Open in the Open app question, or at once for a site always allowed to open that app. Only a tab a link opened goes: a small window or a tab for a link from another app, a tab, pop-up window or peek a page's link opened. A tab you opened yourself, a pin, a tab lifted into a small window, and email, phone and message links stay. `swift test --filter 'LeftoverTabsTests|SettingsIndexTests|DefaultsOnTests'`, `python3 Tests/leftover_tabs.py`
 - Help › Search Website, and searchbrowser.app under the version in the About window, open Search's own site in a tab: no menu led there, and a web search for "Search" no longer finds it first. `swift test --filter SearchWebsiteTests` (idea 2308)
 - Settings › Appearance › Window › Tabs › **Close button on every tab**, off unless turned on: with the tabs as icons only, every tab's tile but a pin's shows the small × in its corner after the pointer has stayed a moment, not only the tab you're on, so a tab behind closes without being picked first. Before the moment, or in the middle, a click picks the tile as before; with Close button in the middle of the icon on, the tab you're on keeps its big × and the others the corner one. Pins keep no × so they're not closed by accident. `swift test --filter 'IconColumnTests|FollowFileTests|SettingsIndexTests'` ([#2364](https://github.com/driceroland/Search/issues/2364)) Thanks [@jolly-0806](https://github.com/jolly-0806) ([#2695](https://github.com/driceroland/Search/pull/2695))
 - Every space side by side: a right-click on a tab in a panel brings up the tab's menu, as in the column, less what has no place there (Split View, another window and the closing items; its cross still closes it). Rename, Mute, Move to Group, Move to Space and Always Open act on the panel's own space with the panels still out, a space off screen included; Pin, Duplicate, Site Information…, the side panel and a small window go to the tab's space first. A panel off screen is drawn anew at once after a change to its groups. `python3 Tests/spread_menu.py` Thanks [@petty](https://github.com/petty) ([#2670](https://github.com/driceroland/Search/pull/2670))
