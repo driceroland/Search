@@ -1757,7 +1757,7 @@ struct SideBar: View {
                     case .folder(let folder, let depth):
                         PinFolderHeading(browser: browser, prefs: prefs, folder: folder, depth: depth, compact: icons,
                                          target: (drop?.folder == folder.id && drop?.anchor == nil)
-                                            || (move?.parent == folder.id && move?.before == nil))
+                                            || (move?.parent == folder.id && move?.before == nil && move?.pin == nil))
                             .modifier(Carried(index: index, steps: lineSteps, vertical: true, space: "listed",
                                               cross: { folderMoveCross(folder, $0) }, land: { folderMoveLand(folder, $0) },
                                               holding: holdFolders, cancelsOnEscape: true, heading: folder.name,
@@ -1819,19 +1819,16 @@ struct SideBar: View {
         return (measured, folders)
     }
 
-    /// At a level, folders come before pins. On a folded folder the mark
+    /// On a folded folder the mark
     /// sits under its heading, indented, even when no child is visible.
     static func folderMark(pin: PinTree.Place?, folder: PinTree.FolderPlace?, lines: [PinRowLine]) -> DropLine? {
         guard pin != nil || folder != nil else { return nil }
-        if let anchor = folder?.before ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
-            return DropLine(id: anchor, after: pin?.after == true, depth: line.depth)
+        if let anchor = folder?.before ?? folder?.pin ?? pin?.anchor, let line = lines.first(where: { $0.id == anchor }) {
+            return DropLine(id: anchor, after: folder?.after ?? pin?.after ?? false, depth: line.depth)
         }
         let parent = (folder?.parent ?? pin?.folder).flatMap { id in lines.firstIndex { $0.id == id } }
         let depth = parent.map { lines[$0].depth + 1 } ?? 0
         let children = lines.dropFirst(parent.map { $0 + 1 } ?? 0).prefix { $0.depth >= depth }
-        if folder != nil, let pin = children.first(where: { if case .pin(_, depth) = $0 { return true }; return false }) {
-            return DropLine(id: pin.id, after: false, depth: depth)
-        }
         return (children.last ?? parent.map { lines[$0] }).map { DropLine(id: $0.id, after: true, depth: depth) }
     }
 

@@ -38,7 +38,7 @@ extension Browser {
     /// The row as compared for ⌘Z: order, groups, folders and splits.
     var moveScene: [String] {
         [spaceID.uuidString] + tabs.map { "\($0.id)/\($0.groupID?.uuidString ?? "")/\($0.pinFolder?.uuidString ?? "")" }
-            + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")" }
+            + tabGroups.map { "\($0.id)/\($0.collapsed)" } + pinFolders.map { "\($0.id)/\($0.parent?.uuidString ?? "")/\($0.afterPin?.uuidString ?? "")" }
             + splits.map { split in
                 "\(split.id)/\(split.axis.rawValue)/\(split.tabs.map(\.uuidString).joined(separator: ","))"
                     + "/\(split.lanes)/\(split.sizes)/\(split.across)/\(split.focused?.uuidString ?? "")"
@@ -116,6 +116,18 @@ extension Browser {
             // Never into a live folder: what it holds is its feed's.
             let folder = folder.flatMap { id in pinFolders.contains { $0.id == id && !$0.isLive } ? id : nil }
             objectWillChange.send()
+            let folders = pinFolders
+            if !folders.isEmpty {
+                var kept = PinTree.leaving(Set(moving.compactMap(\.pinID)), in: Pins.defs(spaceID), folders: folders)
+                // Immediately after the target, ahead of any folders there.
+                if after, let anchor, !ids.contains(anchor),
+                   let key = tabs.first(where: { $0.id == anchor })?.pinID {
+                    for i in kept.indices where kept[i].parent == folder && kept[i].afterPin == key {
+                        kept[i].afterPin = moving.last?.pinID
+                    }
+                }
+                if kept != folders { savePinFolders(kept) }
+            }
             for tab in moving { tab.pinFolder = folder }
             let carried = Set(moving.map(\.id))
             var row = tabs.filter { !carried.contains($0.id) }

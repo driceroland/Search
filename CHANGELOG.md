@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- Drag a folder between pinned rows or below the last one and open it there. Its contents and position are kept on relaunch. `swift test --filter 'PinFolderColumnTests|PinFoldersTests'` ([#1403](https://github.com/driceroland/Search/issues/1403), [#1816](https://github.com/driceroland/Search/issues/1816))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
