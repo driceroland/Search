@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- With Liquid Glass tabs across the top, closing the tab before the last one keeps the glass in place as its neighbour slides in. It used to bounce to the right and get cut off. `swift test --filter LiquidLensTests` ([#2742](https://github.com/driceroland/Search/issues/2742))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
