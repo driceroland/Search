@@ -137,6 +137,40 @@ final class TranslateRunTests: XCTestCase {
         XCTAssertEqual(tab.translation, TranslationMark(from: "fr", to: "en", phase: .done))
     }
 
+    func testRevealingExistingMenuTextAndRestoringIt() async throws {
+        let tab = try await frenchTab()
+        let web = tab.web
+        defer { tab.translationGone(sleeping: false) }
+        _ = try await web.evaluateJavaScript("""
+            document.body.insertAdjacentHTML('beforeend', `
+              <section role="tabpanel" id="panel" aria-hidden="true">
+                <a id="games">Jeux</a><div id="nested" hidden>Cartes</div>
+                <span translate="no" id="skip">Marque</span>
+              </section>`); true
+            """)
+        XCTAssertNotNil(PageTranslator.start(tab, to: Locale.Language(identifier: "en")))
+        for _ in 0..<200 where tab.translation?.phase != .done {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        func check(_ expression: String) async throws {
+            for _ in 0..<150 {
+                if try await web.evaluateJavaScript(expression) as? Bool == true { return }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTFail(expression)
+        }
+        try await check("games.textContent === 'Jeux'")
+        _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden', 'false'); true")
+        try await check("games.textContent === '[fr→en] Jeux' && nested.textContent === 'Cartes'")
+        _ = try await web.evaluateJavaScript("nested.hidden = false; true")
+        try await check("nested.textContent === '[fr→en] Cartes' && skip.textContent === 'Marque'")
+        _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden','true'); panel.removeAttribute('aria-hidden'); true")
+        try await Task.sleep(for: .milliseconds(500))
+        try await check("games.textContent === '[fr→en] Jeux'")
+        tab.translator?.end(restore: true)
+        try await check("games.textContent === 'Jeux' && nested.textContent === 'Cartes'")
+    }
+
     func testARunLeftByANewPageMarksNothing() async throws {
         let shown = try await frenchTab()
         XCTAssertNotNil(PageTranslator.start(shown, to: Locale.Language(identifier: "en")))

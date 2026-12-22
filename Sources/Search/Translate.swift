@@ -627,6 +627,13 @@ final class PageTranslator {
 
       function post(m) { try { webkit.messageHandlers.officeTranslate.postMessage(m); } catch (e) {} }
       function pending(rec, v) { return rec.ours !== v && rec.sent !== v && rec.kept !== v; }
+      // A tab panel can be revealed without adding or editing any text.
+      // aria-hidden alone also marks visible decorative text, so only defer
+      // it on panels and menus that explicitly use that state.
+      function deferred(el) {
+        return el.hidden || (el.getAttribute('aria-hidden') === 'true' &&
+          el.matches('[role="tabpanel"],[role="menu"],[role="listbox"]'));
+      }
       function closed(el) {
         if (el.getAttribute('translate') === 'no') return true;
         if (el.classList && el.classList.contains('notranslate')) return true;
@@ -684,6 +691,7 @@ final class PageTranslator {
       function element(el) {
         var name = el.localName;
         if (name === 'br') { close(); return NodeFilter.FILTER_SKIP; }
+        if (deferred(el)) { close(); return NodeFilter.FILTER_REJECT; }
         if (closed(el)) {
           if (INLINE[name]) fixedPart(el); else close();
           return NodeFilter.FILTER_REJECT;
@@ -722,7 +730,7 @@ final class PageTranslator {
         for (var e = el; e; ) {
           if (e.nodeType === 11) { e = e.host; continue; }
           if (e.nodeType !== 1) { e = e.parentNode; continue; }
-          if (SKIP[e.localName] || closed(e)) return false;
+          if (SKIP[e.localName] || deferred(e) || closed(e)) return false;
           e = e.parentNode;
         }
         return true;
@@ -747,6 +755,10 @@ final class PageTranslator {
             if (k && (k.ours === t.nodeValue || k.sent === t.nodeValue)) continue;
             changed(t.parentNode);
           } else if (r.type === 'attributes') {
+            if (r.attributeName === 'hidden' || r.attributeName === 'aria-hidden') {
+              if (open(t)) changed(t);
+              continue;
+            }
             var m = attrs.get(t), rec = m && m[r.attributeName];
             if (rec && (rec.ours === t.getAttribute(r.attributeName) || rec.sent === t.getAttribute(r.attributeName))) continue;
             changed(t);
@@ -763,7 +775,7 @@ final class PageTranslator {
       function watch(root) {
         if (watched.indexOf(root) >= 0) return;
         watched.push(root);
-        observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+        observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS.concat(['hidden', 'aria-hidden']) });
       }
       window.__searchTr = {
         // Every unit not yet sent: [id, parts, gaps, fixed], on screen first.
