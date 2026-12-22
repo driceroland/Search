@@ -303,7 +303,7 @@ enum WhatsNew {
                }),
         Toggle(title: "Bookmarks bar", detail: "Your bookmarks in a row above the page.",
                since: "1.0.2", get: { $0.bookmarksBar }, set: { $0.bookmarksBar = $1 }),
-        Toggle(title: "Float the video when you switch apps", detail: "A playing video follows you out into a small window.",
+        Toggle(title: "Pop out the video when another app covers it", detail: "A playing video keeps playing in a small window.",
                since: "1.0.2", get: { $0.floatsAway }, set: { prefs, on in if on { prefs.floatOwn = .tabsOrApps } else { prefs.floatsAway = false } }),
         Toggle(title: "Pages at 120 Hz", detail: "Smoother scrolling and animations on screens that can. Uses more battery.",
                since: "1.0.2", get: { $0.fastPages != .never }, set: { $0.fastPages = $1 ? .onPower : .never }),

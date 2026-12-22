@@ -6908,6 +6908,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     func select(_ tab: Tab, floatPrevious: Bool = true, unfoldGroup: Bool = true, taking: Bool = false) {
+        // A tab or space chosen whose video already plays: Out of view
+        // watches again (it sleeps while nothing in front plays).
+        defer { OutOfView.wake() }
         // Picked, `taking`, its page awake in another window, with Move the
         // page to the window you're using on: that page comes here, and is
         // the one picked. Only a pick (its row, the keys, Bring here, Move to
@@ -6960,7 +6963,9 @@ final class Browser: NSObject, ObservableObject {
         // Coming back to the tab whose video is out brings it home first, so
         // it is never lifted and landed in the same breath.
         if floating == tab.id { land() }
-        if pictured == tab.id { unpicture(tab) }
+        // Not one Out of view holds for its page scrolled away: back in the
+        // page, it would play where nobody sees it.
+        if pictured == tab.id, !outOfView.holds(tab.id) { unpicture(tab) }
         if floatPrevious { leaving() }
         // Landed on, not picked, its page awake in another window: it stays
         // there, and this tab says so (Twins.showsAway).
@@ -10063,7 +10068,7 @@ final class Browser: NSObject, ObservableObject {
 
     func returnSpaceVideo() {
         if let id = floating, visibleTabIDs.contains(id) { land() }
-        if let id = pictured, visibleTabIDs.contains(id) { unpicture() }
+        if let id = pictured, visibleTabIDs.contains(id), !outOfView.holds(id) { unpicture() }
     }
 
     private func finishSpaceFloat(_ request: UUID?, tab: Tab, system: Bool, frame: WKFrameInfo? = nil) -> Bool {
@@ -10090,6 +10095,8 @@ final class Browser: NSObject, ObservableObject {
     /// General). Only one lifted this way goes home on its own when Search
     /// comes back.
     private(set) var liftedAway = false
+    /// Out of view's watch over this window's video (OutOfView.swift).
+    let outOfView = OutOfView()
     private var liftedOffscreen = false
     private var windowWasParked = false
     /// Watching the window while the app is left with the window still in view.
@@ -10122,7 +10129,8 @@ final class Browser: NSObject, ObservableObject {
         stopAwayWatch()
         guard prefs.floatsAway, spaceFloat.pending == nil, Browsers.front == nil || Browsers.front === self else { return }
         // The video stays in its page while the window is still in view on
-        // any screen. Window managers may move it after Search loses focus.
+        // any screen, until another covers the video itself (OutOfView).
+        // Window managers may move it after Search loses focus.
         if let window, window.occlusionState.contains(.visible), !Self.windowAway(window) {
             watchingAwayMove = true
             // Preserve playback in place when working on another display.
@@ -10169,11 +10177,22 @@ final class Browser: NSObject, ObservableObject {
             liftedOffscreen = true
             return
         }
-        // Search can activate and leave again while the same video is out.
-        guard !floater.showing, prefs.floatStyle != .system || !hasPictureInPicture else { return }
+        // Search can activate and leave again while the same video is out,
+        // in Search's window or in picture in picture (which Out of view
+        // uses for a video scrolled away whatever is chosen): coming back
+        // must not take out of it a video nobody lifted on leaving.
+        guard !floater.showing, !hasPictureInPicture else { return }
         liftedAway = true
         liftedOffscreen = offscreen
         lift(active, quietly: true, otherwise: otherPane)
+    }
+
+    /// Out of view (OutOfView.swift): the video lifted as when you leave its
+    /// tab. Scrolled away, into picture in picture whichever is chosen:
+    /// Search's window takes the whole page with the video, and the page is
+    /// what you scrolled down to read.
+    func liftOutOfView(_ tab: Tab, intoPicture: Bool) {
+        if intoPicture { picture(tab, quietly: true, fromSight: true) } else { lift(tab, quietly: true) }
     }
 
     private func stopAwayWatch() {
@@ -10220,6 +10239,12 @@ final class Browser: NSObject, ObservableObject {
             land()
             return
         }
+        if let id = pictured, id == activeID || id == otherPane?.id {
+            outOfView.broughtBack(id)
+            // A video scrolled away is in picture in picture with Search's
+            // window chosen too: that one comes back, not its page out.
+            if prefs.floatStyle != .system { return unpicture() }
+        }
         if prefs.floatStyle == .system {
             picture(active, quietly: false, toggle: true, otherwise: otherPane)
             return
@@ -10229,7 +10254,8 @@ final class Browser: NSObject, ObservableObject {
 
     /// The tab whose video Search last sent to macOS's picture in picture
     /// (Settings › General › The floating video), to bring back when you
-    /// return to it, as Search's own window lands.
+    /// return to it, as Search's own window lands, unless Out of view holds
+    /// it there for its page scrolled away.
     private(set) var pictured: Tab.ID? {
         didSet { if pictured != oldValue { picturedFrame = nil } }
     }
@@ -10240,7 +10266,8 @@ final class Browser: NSObject, ObservableObject {
 
     /// The video playing in `tab` into picture in picture (NativePiP).
     /// `toggle`: ⇧⌘P, which also brings one back.
-    private func picture(_ tab: Tab?, quietly: Bool, toggle: Bool = false, otherwise: Tab? = nil, spaceRequest: UUID? = nil) {
+    private func picture(_ tab: Tab?, quietly: Bool, toggle: Bool = false, otherwise: Tab? = nil, spaceRequest: UUID? = nil,
+                         fromSight: Bool = false) {
         guard let tab, !tab.isBlank, !tab.asleep, tab.web.fullscreenState == .notInFullscreen else {
             if let otherwise { picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
@@ -10261,7 +10288,7 @@ final class Browser: NSObject, ObservableObject {
         }
         candidates.append(nil)
         candidates.append(contentsOf: tab.mediaFrames.reversed().map { Optional($0) })
-        let script = NativePiP.script(toggle: toggle)
+        let script = NativePiP.script(toggle: toggle, fromSight: fromSight)
         var sawRefused = false
 
         func finish() {
@@ -10394,6 +10421,7 @@ final class Browser: NSObject, ObservableObject {
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
         if pictured == tab.id {
+            outOfView.broughtBack(tab.id)
             pictured = nil
             picturedFrame = nil
         }
@@ -10435,6 +10463,12 @@ final class Browser: NSObject, ObservableObject {
                 return
             }
             return picture(tab, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+        }
+        // A video already in picture in picture, which Out of view sends a
+        // video scrolled away to whatever is chosen, stays the only one out.
+        if quietly, hasPictureInPicture {
+            if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
+            return
         }
         // A tab just put down with ⌘W has no page to lift a video out of, and
         // asking it would only build an empty view to ask.

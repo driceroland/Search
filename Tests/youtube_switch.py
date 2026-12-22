@@ -135,7 +135,8 @@ def main():
     outfile = a[a.index("--out") + 1] if "--out" in a else None
     sv.setup()
     subprocess.run(["defaults", "write", sv.SUITE, "sleep.after", "-float", "8"])
-    # --nofloat: Settings › Video › Float the video on its own, Never. A page
+    # --nofloat: Settings › Video › Automatically pop out the playing video
+    # when…, every switch off. A page
     # in a probe is always hidden, so a video paused by hand there floats all
     # the same (WebKit's own pause of a hidden page is told by that), and a
     # video in the little window keeps its tab awake: asleep only without it.

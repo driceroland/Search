@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Float the video on its own, on sites outside the list of streaming sites
+"""The video pops out on its own, on sites outside the list of streaming sites
 (idea 1248): Video.js's and Plyr's home pages, and beIN's sign-in page.
 
 Build first (`./build.sh`), then `python3 Tests/float_players.py`. Needs the

@@ -780,9 +780,10 @@ enum SettingsIndex {
               title: "Show YouTube’s Skip Ad in floating video", detail: "In Search’s window, when YouTube lets you skip the ad",
               keys: [YouTubePiPSkip.key], words: ["youtube", "ads", "skip", "picture in picture", "pip"], within: "float.style"),
         .init(id: "float.own", group: "video", icon: "pip.exit",
-              title: "Float the video on its own", detail: "A playing video comes out when you leave its tab, or Search",
-              more: "It goes back into its tab when you return, and stays put while its window is still in view on another screen. ⇧⌘P still floats one by hand. A Google Meet call has its own switch: Google Meet's own mini window.",
-              keys: ["float.leave", "float.away"], words: ["pip", "picture in picture", "switch apps"], kind: .wide),
+              title: "Automatically pop out the playing video when…", detail: "It keeps playing in a small window, and comes back when you can see it",
+              more: "Scrolling down counts once almost half of the video (45%) is out of the page, and it goes into picture in picture, so the page stays in its tab. Another app counts once its window, or another of Search's, covers almost half of the video, or when you leave Search with its window out of sight: minimized, or on another desktop. ⇧⌘P still pops one out by hand. A Google Meet call has its own switch: Google Meet's own mini window.",
+              keys: ["float.leave", "float.away", OutOfView.scrollKey],
+              words: ["pip", "picture in picture", "float", "switch tabs", "switch apps", "another app", "scroll", "covered", "pop out"], kind: .wide),
         .init(id: "float.minimize", group: "video", icon: "minus.circle",
               title: "Minimize the floating video", detail: "A button tucks the floating video small. The same button brings it back",
               keys: ["float.minimize"], words: ["minimize", "pip", "collapse", "small"], kind: .note, findOnly: true),
@@ -852,7 +853,7 @@ enum SettingsIndex {
         // Spaces & Pins
         .init(id: "arc.setup", group: "arc", icon: "wand.and.stars",
               title: "Set Up Like Arc", detail: "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours",
-              more: "Also turns on New tab in a floating field, Float the video on its own, Swipe back closes a tab a link opened, and Peek at a link with a Shift-click. Only what is off changes. Undo puts back what you had.",
+              more: "Also turns on New tab in a floating field, Automatically pop out the playing video, Swipe back closes a tab a link opened, and Peek at a link with a Shift-click. Only what is off changes. Undo puts back what you had.",
               words: ["arc", "the browser company", "auto archive", "archive", "peek", "picture in picture", "swipe back"]),
         .init(id: "arc.import", group: "arc", icon: "square.and.arrow.down",
               title: "Bring Arc's spaces and pins over", detail: "Your spaces, pinned tabs and folders, read from Arc on this Mac",
@@ -1607,17 +1608,11 @@ enum SleepChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// Float the video on its own: `float.leave` and `float.away`.
-enum FloatOwn: String, CaseIterable, Identifiable {
+/// Two of the switches of Automatically pop out the playing video when…,
+/// `float.leave` and `float.away`, as the one choice Set Up Like Arc and
+/// What's New turn on.
+enum FloatOwn: String {
     case never, tabs, tabsOrApps
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .never: return "Never"
-        case .tabs: return "Switching tabs"
-        case .tabsOrApps: return "Tabs or apps"
-        }
-    }
 }
 
 /// Auto-play, as Safari's three. `media.sound` and `media.click`.
@@ -1667,8 +1662,7 @@ extension Preferences {
         }
     }
 
-    /// Away alone (never seen from the switches, but possible) reads as the
-    /// nearest choice that includes it.
+    /// Away alone reads as the nearest choice that includes it.
     var floatOwn: FloatOwn {
         get { floatsAway ? .tabsOrApps : (floatsOnLeave ? .tabs : .never) }
         set {

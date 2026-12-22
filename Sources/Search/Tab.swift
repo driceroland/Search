@@ -1008,7 +1008,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     var lastHeard: Date?
     /// A video of the page's own document is playing, as the page last
     /// said (see MediaKeys.watch). Sound or none: a muted one counts.
-    var playingVideo = false
+    var playingVideo = false {
+        // Out of view watches only while something plays (OutOfView.wake).
+        didSet { if playingVideo, !oldValue { OutOfView.wake() } }
+    }
     /// Paused from the player at the foot of the sidebar, to be played again
     /// from there (see Player.swift).
     @Published var stilled = false
@@ -3601,6 +3604,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private func heard(_ on: Bool) {
         let was = noisy
         noisy = on
+        if on, !was { OutOfView.wake() }
         if on || was { lastHeard = Date() }
         // Playing again, from the player or from the page: nothing paused,
         // and nothing left suspended.

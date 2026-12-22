@@ -1274,8 +1274,10 @@ struct SettingsPanel: View {
         case "float.style": Segmented(options: FloatStyle.allCases.map { ($0, $0.title) }, selection: $prefs.floatStyle)
         case YouTubePiPSkip.key: Switch(on: $prefs.floatYouTubeSkipAd)
         case "float.own":
-            Segmented(options: FloatOwn.allCases.map { ($0, $0.title) }, selection: $prefs.floatOwn, wide: true)
-                .frame(maxWidth: 340)
+            // Each its own switch: all off is Never.
+            Switches(items: [("I switch to another tab", $prefs.floatsOnLeave),
+                             ("I scroll down the page", $prefs.floatsScrolled),
+                             ("Another app covers the video", $prefs.floatsAway)])
         case "media.click":
             Picker("Auto-play", selection: $prefs.autoplay) {
                 ForEach(AutoplayChoice.allCases) { choice in
@@ -2547,6 +2549,35 @@ private struct RememberedAgents: View {
         let format = RelativeDateTimeFormatter()
         format.unitsStyle = .full
         return Date().timeIntervalSince(date) < 60 ? "just now" : format.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+/// A few things each on or off, one under another: a switch for each, at
+/// the right edge like every other row's, in the lines of a row (Open links
+/// from other apps in › Go to a tab that has the page). The words turn it too.
+struct Switches: View {
+    let items: [(String, Binding<Bool>)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(items.indices, id: \.self) { index in
+                let (title, on) = items[index]
+                HStack(spacing: 10) {
+                    Text(title)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: 8)
+                    Switch(on: on)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation(Motion.settle) { on.wrappedValue.toggle() } }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityValue(on.wrappedValue ? "On" : "Off")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { on.wrappedValue.toggle() }
+            }
+        }
     }
 }
 

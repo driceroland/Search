@@ -1963,7 +1963,23 @@ final class Preferences: ObservableObject {
     /// A video playing floats out when another app comes to the front, and
     /// back when Search does (see Browser.appLeft). Off unless asked for.
     @Published var floatsAway: Bool {
-        didSet { store.set(floatsAway, forKey: "float.away") }
+        didSet {
+            store.set(floatsAway, forKey: "float.away")
+            // Also another app's window covering it (OutOfView.swift).
+            OutOfView.wake()
+        }
+    }
+    /// And when the page is scrolled down past it, back when it is in sight
+    /// again (see OutOfView.swift): Automatically pop out the playing video
+    /// when… › I scroll down the page. Off unless turned on.
+    @Published var floatsScrolled: Bool {
+        didSet {
+            store.set(floatsScrolled, forKey: OutOfView.scrollKey)
+            // Scrolled away it goes into picture in picture, which a page
+            // may enter only with WebKit's switch on (NativePiP.allow).
+            NativePiP.allowEverywhere()
+            OutOfView.wake()
+        }
     }
     /// Videos wait for a click instead of starting by themselves, as Safari's
     /// Never Auto-Play has it (see Web.configuration). Off unless asked for.
@@ -2685,6 +2701,7 @@ final class Preferences: ObservableObject {
         floatMinimizes = minimizes
         Float.minimizes = minimizes
         floatsAway = store.bool(forKey: "float.away")
+        floatsScrolled = store.bool(forKey: OutOfView.scrollKey)
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
         floatStyle = store.string(forKey: "float.style").flatMap(FloatStyle.init(rawValue:)) ?? .search

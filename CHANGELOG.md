@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Video › **Automatically pop out the playing video when…** (it was Float the video on its own) is three switches: I switch to another tab, the new **I scroll down the page** (off unless turned on), and Another app covers the video (it was Tabs or apps). Scrolled down, the video you are watching pops out once almost half of it (45%) is out of the page, into picture in picture whichever floating video is chosen, flying out from the edge it left by, so the page you scrolled down to read stays in its tab; it goes back when you can see more of it, and brought back with picture in picture's button or ⇧⌘P, the page goes to it. Another app now counts once its window covers almost half of the video, not only once Search's whole window is out of sight. Videos in the page itself; one in an embedded frame doesn't pop out this way yet.
+
 ### Held back
 
 Not in this version, kept on main for a later one:

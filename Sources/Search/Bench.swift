@@ -5239,6 +5239,32 @@ final class Bench {
                         }])
             }
 
+        case "outofview":
+            // Out of view's watch (OutOfView.swift), hidden test runs only.
+            // "over": other windows over the browser's, as [x, y, w, h]
+            // fractions of its frame from its top left ([] for none). The
+            // floating window off every screen, and the page played on as if
+            // seen, as `seam`'s app left does. "scrolls": I scroll down the
+            // page, on or off. "toggle": ⇧⌘P. Answers what the watch did and
+            // the floating video.
+            guard Store.testing, NSApp.isHidden else { answer(["error": "outofview is for hidden test runs"]); return }
+            if let scrolls = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = scrolls }
+            if request["toggle"] as? Bool == true { browser.toggleFloat() }
+            if let over = request["over"] as? [[Double]] {
+                OutOfView.benchOver = over.compactMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
+                Float.benchAway = NSPoint(x: -20000, y: -20000)
+                if let tab = browser.active {
+                    if let host = tab.address?.host() { Players.benchHosts.insert(host) }
+                    NativePiP.setOcclusionDetection(tab.web, enabled: false)
+                }
+                OutOfView.wake()
+            }
+            if request["real"] as? Bool == true { OutOfView.benchOver = nil }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 0.3)) {
+                answer(["did": OutOfView.did, "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
+                        "pictured": browser.pictured?.uuidString ?? "", "playing": browser.active?.playingVideo ?? false])
+            }
+
         case "meetpip":
             // Google Meet's own little window (MeetPiP.swift), in a test run
             // only, where it is made but never shown. "state": the windows
