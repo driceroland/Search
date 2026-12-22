@@ -317,7 +317,17 @@ final class Links: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard !Store.testing else { return }
         for url in urls where url.isFileURL || Links.takes(url) {
-            Links.take(url)
+            if SettingsDocument.recognizes(url) {
+                MainActor.assumeIsolated {
+                    DispatchQueue.main.async { Links.summon() }
+                    Links.onceShown {
+                        Links.comeForward()
+                        _ = Browsers.ensureWindow().takeSettingsFile(url)
+                    }
+                }
+            } else {
+                Links.take(url)
+            }
         }
     }
 

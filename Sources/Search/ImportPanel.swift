@@ -95,7 +95,7 @@ struct ImportPanel: View {
             }
 
             Card {
-                Line("Search settings", "Save appearance, tabs, privacy and ad blocking choices to a file") {
+                Line("Search settings", "Choose appearance, tab, shortcut, privacy and ad blocking settings to share") {
                     Pill("Export Settings…") { browser.exportSettings() }
                         .disabled(bringing)
                 }

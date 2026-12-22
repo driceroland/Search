@@ -60,7 +60,11 @@ final class SettingsTransferTests: XCTestCase {
         XCTAssertEqual(try SettingsTransfer.read(file), SettingsTransfer(look: "dark"))
     }
 
-    func testSubscriptionsAreValidatedAndDeduplicatedBeforeImport() {
+    @MainActor
+    func testSubscriptionsAreValidatedAndDeduplicatedBeforeImport() throws {
+        TestWorld.enter()
+        let filters = try makeTransferFilters()
+        filters.add(URL(string: "https://lists.example/current.txt")!)
         let transfer = SettingsTransfer(filterSubscriptions: [
             "https://lists.example:443/current.txt",
             "https://LISTS.example/new.txt#fragment",
@@ -68,26 +72,38 @@ final class SettingsTransferTests: XCTestCase {
             "https://user:secret@lists.example/private.txt",
             "http://lists.example/insecure.txt"
         ])
-        XCTAssertEqual(transfer.newSubscriptions(excluding: ["https://lists.example/current.txt"]).map(\.absoluteString),
-                       ["https://lists.example/new.txt"])
+        let plan = try SettingsPlan(SettingsCatalog.convert(transfer), prefs: Preferences(), filters: filters, shortcuts: ShortcutStore())
+        XCTAssertEqual(plan.rows.map(\.detail), ["https://lists.example/new.txt"])
+        XCTAssertTrue(plan.defaults.isEmpty)
     }
 }
 
 /// A file that switches protections off says so before it is applied.
 @MainActor
 final class SettingsTransferTurnsOffTests: XCTestCase {
-    func testProtectionsTheFileTurnsOffAreNamed() {
+    func testProtectionsTheFileTurnsOffAreNamed() throws {
         TestWorld.enter()
         // Read against what is on in this test world, changing nothing.
         let prefs = Preferences()
         var expected: [String] = []
         if prefs.shielded { expected.append("Block ads and trackers") }
         if prefs.sendsPrivacySignal { expected.append("Tell sites not to sell or share your data") }
-        let off = SettingsTransfer(blocksAdsAndTrackers: false, sendsPrivacySignal: false)
-            .turnsOff(prefs, filters: .shared)
-        XCTAssertEqual(off, expected)
-        XCTAssertEqual(SettingsTransfer(blocksAdsAndTrackers: true, sendsPrivacySignal: true)
-            .turnsOff(prefs, filters: .shared), [])
-        XCTAssertEqual(SettingsTransfer().turnsOff(prefs, filters: .shared), [])
+        func warnings(_ file: SettingsTransfer) throws -> [String] {
+            let plan = try SettingsPlan(SettingsCatalog.convert(file), prefs: prefs, filters: .shared, shortcuts: .shared)
+            return plan.rows.filter { $0.warning != nil }.map(\.title)
+        }
+        XCTAssertEqual(try warnings(SettingsTransfer(blocksAdsAndTrackers: false, sendsPrivacySignal: false)), expected)
+        XCTAssertEqual(try warnings(SettingsTransfer(blocksAdsAndTrackers: true, sendsPrivacySignal: true)), [])
+        XCTAssertEqual(try warnings(SettingsTransfer()), [])
+    }
+}
+
+private extension SettingsTransfer {
+    func write(to file: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(self)
+        guard data.count <= Self.byteLimit else { throw FileError.size }
+        try data.write(to: file, options: .atomic)
     }
 }

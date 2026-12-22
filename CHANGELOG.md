@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- In Settings › Bring Things Over, choose which settings and shortcuts to share in a signed `.searchconfig` file. Open it to review what would change. Turning off a protection, replacing filter rules or adding subscriptions takes a separate tick. File… still reads earlier Search settings files.
+
 ### Held back
 
 Not in this version, kept on main for a later one:

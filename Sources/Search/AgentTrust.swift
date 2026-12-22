@@ -311,6 +311,12 @@ struct KeychainVault: AgentVault {
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecSuccess { return true }
         guard status == errSecItemNotFound else { return false }
+        return insert(data)
+    }
+
+    /// A new identity must never replace an existing one after a failed
+    /// read, or if another process created it first.
+    func insert(_ data: Data) -> Bool {
         var item = query
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly

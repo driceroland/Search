@@ -2411,9 +2411,9 @@ final class Browser: NSObject, ObservableObject {
             panel.prompt = "Replace"
             panel.message = "A bookmarks file (.html), as File › Export Bookmarks… saves one: its bookmarks take the place of the ones here."
         } else {
-            panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json]
+            panel.allowedContentTypes = [.html, .commaSeparatedText, .plainText, .zip, .json, SettingsDocument.type]
             panel.prompt = "Bring In"
-            panel.message = "Choose bookmarks (.html), passwords (.csv), a Safari browsing data export (.zip), or a Search spaces or settings file (.json)."
+            panel.message = "Choose bookmarks (.html), passwords (.csv), a Safari browsing data export (.zip), Search settings (.searchconfig), or an earlier settings or spaces file (.json)."
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if !replacing, takeSettingsFile(url) { return }

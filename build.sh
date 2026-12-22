@@ -309,8 +309,23 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <array><string>mailto</string></array>
     </dict>
   </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.officecommun.search.settings</string>
+      <key>UTTypeDescription</key><string>Search Settings</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+      <key>UTTypeTagSpecification</key>
+      <dict><key>public.filename-extension</key><array><string>searchconfig</string></array></dict>
+    </dict>
+  </array>
   <key>CFBundleDocumentTypes</key>
   <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Search Settings</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSItemContentTypes</key><array><string>com.officecommun.search.settings</string></array>
+    </dict>
     <dict>
       <key>CFBundleTypeName</key><string>Web page</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
