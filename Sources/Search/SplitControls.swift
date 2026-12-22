@@ -39,13 +39,17 @@ struct SplitPaneControls: View {
 
 /// With Settings › A toolbar on each page in Split View on and the address
 /// above the page, each page of the split on screen has a row of its own,
-/// as in Arc: its back, forward and reload, its address and a button to
-/// close it. The one row above the pages gives way to them (ContentView).
+/// as in Arc: its back, forward and reload, its address, a button to close
+/// it and, with Settings › Tabs › Enable minimizing Split Tabs on, one to
+/// minimize it (PaneFlight.swift). The one row above the pages
+/// gives way to them (ContentView).
 struct PaneToolbar: View {
     @ObservedObject var browser: Browser
     let tab: Tab
     /// Each page's own corners, for the row's top two.
     var corner: CGFloat = 0
+    /// Along the window's top, in its title bar.
+    var atTop = true
 
     /// The room the stage leaves above each page (PaneStage.paneHead).
     static let height: CGFloat = 40
@@ -56,13 +60,29 @@ struct PaneToolbar: View {
             AddressLine(browser: browser, height: 28, cardAtEnd: true, tab: tab)
                 // Its suggestions hang over the page below.
                 .zIndex(1)
-            Door(icon: "xmark", help: "Close Tab") { browser.close(tab) }
+            HStack(spacing: 2) {
+                Door(icon: "xmark", help: "Close Tab") { browser.close(tab) }
+                if browser.prefs.minimizesSplitTabs {
+                    // The last page on the stage has nothing to make room for.
+                    let can = browser.canMinimize(tab)
+                    Door(icon: MaximizeMark.minimize, help: "Minimize Tab") { browser.minimizePane(tab) }
+                        .disabled(!can)
+                        // Gone from here once it is on its way.
+                        .opacity(browser.isMinimizing(tab.id) ? 0 : can ? 1 : 0.35)
+                        .background { PaneSpot(spots: browser.paneSpots, kind: .button, tab: tab.id) }
+                }
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: PaneToolbar.height)
         // With Show only the site, the page's own colour, over the ground
         // and the hairline under it.
         .modifier(PageTint(tab: browser.prefs.tintsAddress ? tab : nil, corner: corner))
+        // As behind the one row (Toolbar): the window holds still under the
+        // pointer on the row's controls. Without it macOS took a press on
+        // their upper part, which lies in the title bar, for the start of a
+        // drag of the window, and the button never heard of it.
+        .background { if atTop { DragStrip(reserved: .greatestFiniteMagnitude, band: 30) } }
         .background(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)

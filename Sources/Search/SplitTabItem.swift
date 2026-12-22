@@ -32,6 +32,8 @@ struct SplitTabItem: View {
     let height: CGFloat
     let live: Bool
     var focusedID: Tab.ID? = nil
+    /// Those minimized (TabSplit.hidden).
+    var hidden: Set<Tab.ID> = []
     let interactive: Bool
     let pill: Namespace.ID
 
@@ -159,6 +161,9 @@ struct SplitTabItem: View {
             interactive: interactive,
             pill: pill,
             hovered: $hovered,
+            // Its button's room is made as the button sets off.
+            minimized: hidden.contains(tab.id) || browser.isMinimizing(tab.id),
+            maximizes: browser.wearsMaximize(tab, in: hidden),
             map: layout.map { ($0, index) }
         )
         .frame(maxWidth: .infinity, maxHeight: stacked ? height : .infinity)
@@ -205,10 +210,16 @@ private struct SplitTabHalf: View {
     let titleRoom: CGFloat?
     /// Too narrow for three letters or so of a title (Metrics.tabTitleRoom):
     /// the mark alone, as a narrow tab has, never the mark and a lone "…".
-    private var narrow: Bool { titleRoom.map { $0 < Metrics.tabTitleRoom } ?? false }
+    /// The maximize button takes its room from the title.
+    private var narrow: Bool { titleRoom.map { $0 - (minimized ? 20 : 0) < Metrics.tabTitleRoom } ?? false }
     let interactive: Bool
     let pill: Namespace.ID
     @Binding var hovered: Tab.ID?
+    /// Its page is off the stage, and the half has a button at its right
+    /// end, once it has landed there, that brings it back, as a click
+    /// anywhere on the half does. Too narrow for one, its mark is the button.
+    var minimized = false
+    var maximizes = false
     /// The split's layout and this page's place in it, to draw where it is.
     var map: (split: TabSplit, index: Int)? = nil
     @State private var selectedOnPress = false
@@ -285,12 +296,13 @@ private struct SplitTabHalf: View {
         handled
             .accessibilityElement(children: editing ? .contain : .ignore)
             .accessibilityLabel(title)
-            .accessibilityValue([focused ? "Focused page" : nil, editing ? nil : tab.pullRequestStatus?.label]
+            .accessibilityValue([focused ? "Focused page" : minimized ? "Minimized" : nil, editing ? nil : tab.pullRequestStatus?.label]
                 .compactMap { $0 }.joined(separator: ", "))
-            .accessibilityHint(interactive ? "Click to focus this page; right-click for tab actions" : "")
-            .accessibilityAction(named: "Focus page") { browser.focusPane(tab) }
+            .accessibilityHint(interactive ? (minimized ? "Click to bring this page back; right-click for tab actions"
+                                              : "Click to focus this page; right-click for tab actions") : "")
+            .accessibilityAction(named: minimized ? "Maximize tab" : "Focus page") { browser.focusPane(tab) }
             .accessibilityAction(named: "Close tab") { if interactive { browser.close(tab) } }
-            .help(title)
+            .help(minimized ? "Maximize “\(title)”" : title)
             .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && interactive && !editing && !narrow,
                             hovering: hovering, memory: $memory)
     }
@@ -360,7 +372,26 @@ private struct SplitTabHalf: View {
                         .help(first ? "Close the left page" : last ? "Close the right page" : "Close this page")
                         .transition(.opacity)
                 }
+                // Last, as the minimize button is on the page's toolbar.
+                if minimized && !narrow { maximizeButton }
             }
+        }
+    }
+
+    /// Its room is there from the start, for the flight to land in.
+    private var maximizeButton: some View {
+        ZStack {
+            if maximizes { MaximizeMark(size: 15) }
+        }
+        .frame(width: 15, height: 15)
+        .animation(Motion.quick, value: maximizes)
+        .background { if interactive { PaneSpot(spots: browser.paneSpots, kind: .mark, tab: tab.id) } }
+        .overlay {
+            CloseClick(armed: maximizes && interactive, tab: tab.id) {
+                browser.clearTabSelection()
+                browser.focusPane(tab)
+            }
+            .frame(width: 22, height: stacked ? height : Self.pillHeight)
         }
     }
 
@@ -372,9 +403,18 @@ private struct SplitTabHalf: View {
         } else {
             HStack(spacing: stacked ? 8 : 5) {
                 if prefs.glyph == .icons || !tab.isBlank || narrow {
-                    Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: stacked ? 15 : 13, dim: tab.looksAsleep)
-                        .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
-                        .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
+                    ZStack {
+                        if maximizes && narrow {
+                            MaximizeMark(size: stacked ? 15 : 13)
+                        } else {
+                            Mark(icon: prefs.glyph == .icons ? tab.icon : nil, letter: tab.monogram, size: stacked ? 15 : 13, dim: tab.looksAsleep)
+                                .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon, size: stacked ? 11 : 10))
+                                .transition(.opacity)
+                        }
+                    }
+                    .frame(width: stacked ? 15 : 13, height: stacked ? 15 : 13)
+                    .animation(Motion.quick, value: maximizes)
+                    .background { if interactive && narrow { PaneSpot(spots: browser.paneSpots, kind: .mark, tab: tab.id) } }
                 }
                 if tab.shy {
                     Image(systemName: "eye.slash")

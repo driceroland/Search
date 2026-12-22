@@ -85,6 +85,13 @@ final class Browser: NSObject, ObservableObject {
                 DispatchQueue.main.async { held.forEach { $0.present() } }
             }
             guard oldValue != activeID else { return }
+            // The page with the keys is always on the stage: a minimized one
+            // gone to, by its mark or any other way, is back in its split.
+            if let id = activeID, let index = splits.firstIndex(where: { $0.hidden.contains(id) }) {
+                splits[index].unhide(id)
+            }
+            // Or about to be: gone to before it closed, it stays.
+            if let id = activeID, isMinimizing(id) { paneTrips.removeAll { $0.tab.id == id } }
             if let oldValue { tabs.first { $0.id == oldValue }?.built?.clearMessageCodeHint() }
             cameFrom = (oldValue, ProcessInfo.processInfo.systemUptime)
             // Previous and Next Visited Tab's trail. A pair is one place,
@@ -204,8 +211,31 @@ final class Browser: NSObject, ObservableObject {
     var visibleTabIDs: Set<Tab.ID> {
         guard let activeID else { return [] }
         guard let pair = activeSplit else { return [activeID] }
-        return Set(pair.tabs)
+        return Set(pair.tabs).subtracting(pair.hidden)
     }
+
+    /// Whether a tab is minimized in the split on screen: out of sight, but
+    /// to be back at once and as it was, so it neither sleeps nor closes.
+    func minimizedHere(_ tab: Tab) -> Bool { activeSplit?.hidden.contains(tab.id) == true }
+
+    /// See minimizePane: the splits are this file's to change.
+    func hidePane(_ id: Tab.ID) {
+        guard let index = splits.firstIndex(where: { $0.contains(id) }) else { return }
+        splits[index].hide(id)
+        rememberSession()
+    }
+
+    /// The page a split's one place in the row stands for when picked whole:
+    /// its first, or, with that minimized, one that is shown.
+    private func shownEntry(_ tab: Tab) -> Tab {
+        guard let pair = split(for: tab), pair.hidden.contains(tab.id) else { return tab }
+        let id = pair.focused ?? pair.shown.tabs.first
+        return tabs.first { $0.id == id } ?? tab
+    }
+
+    /// A pinned split's square clicked: the split, whatever is minimized in
+    /// it staying so.
+    func selectWhole(_ tab: Tab) { select(shownEntry(tab), taking: true) }
 
     /// Whether a pair can stand as it is in a row: all its tabs there, next
     /// to each other in its order, of one kind and one group, and either
@@ -3727,6 +3757,11 @@ final class Browser: NSObject, ObservableObject {
     @Published var doorBeat = 0
     /// The downloads button this window shows, for a flight to aim at.
     let doorSpot = DoorSpot()
+    /// Pages being minimized: each one's button on its way to its mark in
+    /// the sidebar (PaneFlight.swift).
+    @Published var paneTrips: [PaneTrip] = []
+    /// Where those buttons and marks are.
+    let paneSpots = PaneSpots()
 
     /// The page the copy keys are about: a peek, while it is over the page
     /// (#2062), else the tab in front.
@@ -4725,6 +4760,23 @@ final class Browser: NSObject, ObservableObject {
                 writeSession(now: true)
             }
             .store(in: &bag)
+        prefs.$minimizesSplitTabs
+            .dropFirst()
+            .sink { [weak self] on in
+                // Off, there is no button left to bring a page back with:
+                // they all come back now. Spaces not read yet do as they are
+                // (see restoreRow).
+                guard let self, !on else { return }
+                paneTrips = []
+                for index in splits.indices { splits[index].unhideAll() }
+                for key in parked.keys {
+                    guard var row = parked[key] else { continue }
+                    for index in row.splits.indices { row.splits[index].unhideAll() }
+                    parked[key] = row
+                }
+                writeSession(now: true)
+            }
+            .store(in: &bag)
         prefs.$splitView
             .dropFirst()
             .sink { [weak self] on in
@@ -5086,8 +5138,8 @@ final class Browser: NSObject, ObservableObject {
     /// (#2663): the same in every space, its id, its pages in their order,
     /// its layout and sizes, so a divider moved or Separate Split Tabs in
     /// one space is so in all of them, and no space writes back a split of
-    /// its own making. Each space keeps only the page it last focused, and
-    /// the split its place among the row's, so one that didn't change is
+    /// its own making. Each space keeps only the page it last focused, those
+    /// minimized there, and the split its place among the row's, so one that didn't change is
     /// the same as before (⌘Z still goes back over it). A split of the
     /// space's own pins, or of tabs, stays as the row has it.
     private func withPinnedPairs(_ kept: [TabSplit], in row: [Tab], space: UUID) -> [TabSplit] {
@@ -5099,6 +5151,7 @@ final class Browser: NSObject, ObservableObject {
             guard everywhere(pair) else { return pair }
             guard let lead = pair.tabs.first, let at = made.firstIndex(where: { $0.contains(lead) }) else { return nil }
             var again = made.remove(at: at)
+            for id in pair.hidden { again.hide(id) }
             again.focused = pair.focused.flatMap { again.contains($0) ? $0 : nil }
             return again
         }
@@ -5835,7 +5888,8 @@ final class Browser: NSObject, ObservableObject {
             return Session.Split(tabs: places, axis: kept.axis, sizes: kept.sizes,
                                  focused: pair.focused.flatMap { indices[$0] },
                                  lanes: kept.isFlat ? nil : kept.lanes,
-                                 across: kept.isFlat ? nil : kept.across)
+                                 across: kept.isFlat ? nil : kept.across,
+                                 hidden: kept.hidden.isEmpty ? nil : kept.tabs.filter(kept.hidden.contains).compactMap { indices[$0] })
         }
         return .init(tabs: entries, active: active, groups: keptGroups, splits: savedSplits)
     }
@@ -5911,7 +5965,10 @@ final class Browser: NSObject, ObservableObject {
     /// MoveUndo.undoMove). The property itself is private to this file, so
     /// its extension in MovePicked.swift asks here.
     func restoreSplits(_ saved: [TabSplit]) {
-        splits = saved
+        // Minimizing isn't a step ⌘Z takes back: what is minimized now stays
+        // so, and what is on screen stays on it.
+        let hidden = splits.reduce(into: Set<Tab.ID>()) { $0.formUnion($1.hidden) }
+        splits = saved.map { $0.hiding(hidden.subtracting([activeID].compactMap { $0 })) }
     }
 
     /// Whether `tab` can go beside `target` on screen: into the split
@@ -6048,7 +6105,8 @@ final class Browser: NSObject, ObservableObject {
         }
         splits.removeAll { $0.id == carried.id || $0.id == there?.id }
         let kept = TabSplit(id: there?.id ?? UUID(), tabs: made.tabs, axis: made.axis, sizes: made.sizes,
-                            focused: made.focused, lanes: made.lanes, across: made.across)
+                            focused: made.focused, lanes: made.lanes, across: made.across,
+                            hidden: made.hidden.subtracting([source.id]))
         splits.append(kept)
         // In the row, all of them where the page let go on stood.
         var row = tabs.filter { !carried.contains($0.id) }
@@ -6188,11 +6246,16 @@ final class Browser: NSObject, ObservableObject {
     /// lane (TabSplit.across). One step for ⌘Z: the sizes it had before.
     func setSplitSizes(_ id: UUID, _ sizes: [Double], across: [Double]? = nil) {
         guard let index = splits.firstIndex(where: { $0.id == id }),
-              sizes.count == splits[index].lanes.count, sizes.allSatisfy(\.isFinite) else { return }
+              sizes.count == splits[index].shown.lanes.count, sizes.allSatisfy(\.isFinite) else { return }
         let sizes = TabSplit.clamp(sizes)
         var next = splits[index]
-        next.sizes = sizes
-        if let across, across.count == next.tabs.count, across.allSatisfy(\.isFinite) {
+        if !next.hidden.isEmpty {
+            // Of the pages on the stage alone.
+            next.resizeShown(sizes, across: across)
+        } else {
+            next.sizes = sizes
+        }
+        if next.hidden.isEmpty, let across, across.count == next.tabs.count, across.allSatisfy(\.isFinite) {
             for lane in next.lanes.indices {
                 let range = next.places(inLane: lane)
                 for (i, share) in zip(range, TabSplit.clamp(Array(across[range]))) { next.across[i] = share }
@@ -6231,14 +6294,14 @@ final class Browser: NSObject, ObservableObject {
     /// pair on screen is in view already: the keys stay where they are, so
     /// an extension can't move typing from one page to the other.
     func activateForExtension(_ tab: Tab) {
-        if let pair = activeSplit, pair.contains(tab.id) { return }
+        if let pair = activeSplit, pair.contains(tab.id), !pair.hidden.contains(tab.id) { return }
         select(tab)
     }
 
     /// ⌃⌘← and ⌃⌘→: the page next to it on that side, none past the ends.
     /// Of two, the page on that side.
     func focusPane(onLeft: Bool) {
-        guard let pair = activeSplit, let id = activeID, let at = pair.tabs.firstIndex(of: id) else { return }
+        guard let pair = activeSplit?.shown, let id = activeID, let at = pair.tabs.firstIndex(of: id) else { return }
         let next = min(max(0, at + (onLeft ? -1 : 1)), pair.tabs.count - 1)
         guard let tab = tabs.first(where: { $0.id == pair.tabs[next] }) else { return }
         focusPane(tab)
@@ -6387,13 +6450,17 @@ final class Browser: NSObject, ObservableObject {
     func moveInSplit(_ tab: Tab, by step: Int) {
         guard let index = splits.firstIndex(where: { $0.contains(tab.id) }) else { return }
         var pair = splits[index]
-        guard let at = pair.tabs.firstIndex(of: tab.id), pair.tabs.indices.contains(at + step) else { return }
+        guard let at = pair.tabs.firstIndex(of: tab.id) else { return }
+        // Past any page minimized between the two, to its neighbour on screen.
+        var to = at + step
+        while pair.tabs.indices.contains(to), pair.hidden.contains(pair.tabs[to]) { to += step.signum() }
+        guard step != 0, pair.tabs.indices.contains(to) else { return }
         let members = pair.tabs.compactMap { id in tabs.first { $0.id == id } }
         guard members.count == pair.tabs.count, let start = tabs.firstIndex(where: { pair.contains($0.id) }) else { return }
-        pair.tabs.swapAt(at, at + step)
+        pair.tabs.swapAt(at, to)
         // Side by side, its share goes with it; stacked, the places keep
         // theirs and the pages change places in them.
-        if pair.isFlat, pair.sizes.indices.contains(at), pair.sizes.indices.contains(at + step) { pair.sizes.swapAt(at, at + step) }
+        if pair.isFlat, pair.sizes.indices.contains(at), pair.sizes.indices.contains(to) { pair.sizes.swapAt(at, to) }
         splits[index] = pair
         let moved = pair.tabs.compactMap { id in members.first { $0.id == id } }
         var row = tabs.filter { !pair.contains($0.id) }
@@ -6451,7 +6518,7 @@ final class Browser: NSObject, ObservableObject {
 
     /// The next page, round from the last to the first: of two, the other.
     func focusOtherPane() {
-        guard let pair = activeSplit, let id = activeID, let at = pair.tabs.firstIndex(of: id),
+        guard let pair = activeSplit?.shown, let id = activeID, let at = pair.tabs.firstIndex(of: id),
               let other = tabs.first(where: { $0.id == pair.tabs[(at + 1) % pair.tabs.count] }) else { return }
         focusPane(other)
     }
@@ -7354,7 +7421,7 @@ final class Browser: NSObject, ObservableObject {
             let openPin = backToPin
                 ? (back.flatMap { $0.pin != nil && !$0.asleep ? $0 : nil } ?? tabs.first { $0.pin != nil && !$0.asleep })
                 : nil
-            let neighbour = tabs[min(index, tabs.count - 1)]
+            let neighbour = shownEntry(tabs[min(index, tabs.count - 1)])
             select(partner ?? openPin ?? before
                    ?? (hides(neighbour) ? tabs.last { !hides($0) && standsInRow($0) } : nil) ?? neighbour)
         }
@@ -8242,7 +8309,7 @@ final class Browser: NSObject, ObservableObject {
             if let partner {
                 select(partner, floatPrevious: false)
             } else if tabs.count > 1 {
-                select(tabs[index == tabs.count - 1 ? index - 1 : index + 1], floatPrevious: false)
+                select(shownEntry(tabs[index == tabs.count - 1 ? index - 1 : index + 1]), floatPrevious: false)
             } else {
                 activeID = nil
             }
@@ -8549,7 +8616,7 @@ final class Browser: NSObject, ObservableObject {
             if let partner {
                 select(partner, floatPrevious: false)
             } else if tabs.count > 1 {
-                select(tabs[index == tabs.count - 1 ? index - 1 : index + 1], floatPrevious: false)
+                select(shownEntry(tabs[index == tabs.count - 1 ? index - 1 : index + 1]), floatPrevious: false)
             } else {
                 activeID = nil
             }
@@ -9035,7 +9102,7 @@ final class Browser: NSObject, ObservableObject {
     /// had the keys last, not always its first.
     private func entry(_ tab: Tab) -> Tab {
         guard let pair = split(for: tab), pair.left == tab.id, let id = pair.focused,
-              let focused = tabs.first(where: { $0.id == id }) else { return tab }
+              let focused = tabs.first(where: { $0.id == id }) else { return shownEntry(tab) }
         return focused
     }
 
@@ -9902,7 +9969,8 @@ final class Browser: NSObject, ObservableObject {
                   !members.contains(where: { taken.contains($0.id) }) else { continue }
             let pair = TabSplit(tabs: members.map(\.id), axis: saved.axis, sizes: saved.sizes,
                                 focused: saved.focused.flatMap { bySavedIndex[$0]?.id },
-                                lanes: saved.lanes, across: saved.across)
+                                lanes: saved.lanes, across: saved.across,
+                                hidden: prefs.minimizesSplitTabs ? Set((saved.hidden ?? []).compactMap { bySavedIndex[$0]?.id }) : [])
             guard Browser.holds(pair, in: row) else { continue }
             restoredSplits.append(pair)
             taken.formUnion(pair.tabs)
@@ -10741,7 +10809,10 @@ final class Browser: NSObject, ObservableObject {
         // past the last field of this one — make it the focused page, so the
         // outline, ⌘L and the site card follow what is being typed into.
         tab.onKeys = { [weak self] tab in
-            guard let self, let pair = activeSplit, pair.contains(tab.id), activeID != tab.id else { return }
+            // Not one just minimized: the keys handed back to it as it
+            // left the stage brought it straight back.
+            guard let self, let pair = activeSplit, pair.contains(tab.id), !pair.hidden.contains(tab.id),
+                  activeID != tab.id else { return }
             focusPane(tab)
         }
         tab.onLink = { [weak self] tab, address in

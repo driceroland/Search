@@ -1485,7 +1485,7 @@ struct SideBar: View {
                             pillRow: false) {
                     IconPair(browser: browser, prefs: prefs, pages: pages,
                              live: activeID.map { pair.contains($0) } ?? false,
-                             focusedID: activeID, interactive: interactive, pill: pill)
+                             focusedID: activeID, hidden: pair.hidden, interactive: interactive, pill: pill)
                 }
             } else {
                 // The row itself, as its tile (SideRow.compact): ⌘S turns
@@ -1498,7 +1498,7 @@ struct SideBar: View {
             SplitTabItem(browser: browser, prefs: prefs, pages: pages,
                          width: nil, height: rowHeight,
                          live: activeID.map { pair.contains($0) } ?? false,
-                         focusedID: activeID,
+                         focusedID: activeID, hidden: pair.hidden,
                          interactive: interactive, pill: pill)
                 .frame(maxWidth: .infinity)
         } else {
@@ -3422,7 +3422,7 @@ private struct PinSquare: View, Equatable {
                 TabShortcutNumber(number: number)
             } else if let pair {
                 // A split pinned whole: each page's icon, where it stands.
-                PairSquareIcons(split: pair.split, tabs: pair.tabs, scale: scale, dim: dimmed,
+                PairSquareIcons(browser: browser, interactive: !inMap, split: pair.split, tabs: pair.tabs, scale: scale, dim: dimmed,
                                 contrast: prefs.highContrastText)
             } else if nav.loading {
                 // Its page on the way, as a row's ring says.
@@ -3524,7 +3524,7 @@ private struct PinSquare: View, Equatable {
             browser.goHome(tab)
         }) {
             browser.clearTabSelection()
-            browser.select(tab, taking: true)
+            browser.selectWhole(tab)
         })
         .modifier(OneClick(double: false) {
             guard !selectedOnPress, TabClick.flags.intersection([.command, .shift, .option]).isEmpty else { return }
@@ -3532,7 +3532,7 @@ private struct PinSquare: View, Equatable {
             // front (FullScreenReturn.swift). Otherwise nothing, as before.
             guard !live else { FullScreenReturn.front(tab); return }
             browser.clearTabSelection()
-            browser.select(tab, taking: true)
+            browser.selectWhole(tab)
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, allowsOptionActions: !lettering))
         // Its page plays sound, or was muted: the icons-only tile's speaker,
@@ -3543,6 +3543,21 @@ private struct PinSquare: View, Equatable {
             if CornerSpeaker.shows(for: tab), !lettering, !titled { CornerSpeaker(tab: tab) }
         }
         .animation(Motion.quick, value: CornerSpeaker.shows(for: tab))
+        // A minimized page's mark brings that page back, above the square's
+        // own gestures: the rest of the square goes to the split as it is.
+        .overlay {
+            if let pair, !pair.split.hidden.isEmpty, !inMap, !lettering, shortcutNumbers[tab.id] == nil {
+                PairSquareLayout(split: pair.split, tabs: pair.tabs, scale: scale) { page, _ in
+                    if pair.split.hidden.contains(page.id) {
+                        CloseClick(armed: true, tab: page.id) {
+                            browser.clearTabSelection()
+                            browser.select(page, taking: true)
+                        }
+                    }
+                }
+                .frame(width: min(width - 6, scale * 30 / 34), height: scale * 24 / 34)
+            }
+        }
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
         .overlay { MiddleClick { browser.close(tab) } }
         .onHover { on in
@@ -3564,11 +3579,28 @@ private struct PinSquare: View, Equatable {
 /// The icons of a split pinned whole, in one square: each page's where the
 /// page stands in the split, side by side or stacked, as the split is laid.
 private struct PairSquareIcons: View {
+    let browser: Browser
+    let interactive: Bool
     let split: TabSplit
     let tabs: [Tab]
     let scale: CGFloat
     let dim: Bool
     let contrast: Bool
+
+    var body: some View {
+        PairSquareLayout(split: split, tabs: tabs, scale: scale) { tab, side in
+            PairSquareIcon(browser: browser, tab: tab, minimized: split.hidden, interactive: interactive,
+                           size: side, dim: dim, contrast: contrast)
+        }
+    }
+}
+
+/// Something for each page of a pinned split, where the page stands in it.
+private struct PairSquareLayout<Item: View>: View {
+    let split: TabSplit
+    let tabs: [Tab]
+    let scale: CGFloat
+    @ViewBuilder let item: (Tab, CGFloat) -> Item
 
     /// Laid evenly: a square is too small for the shares to mean much.
     private var even: TabSplit {
@@ -3585,7 +3617,7 @@ private struct PairSquareIcons: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                     if index < laid.pages.count {
-                        PairSquareIcon(tab: tab, size: side, dim: dim, contrast: contrast)
+                        item(tab, side)
                             .frame(width: side, height: side)
                             .position(x: laid.pages[index].midX, y: laid.pages[index].midY)
                     }
@@ -3596,14 +3628,26 @@ private struct PairSquareIcons: View {
 }
 
 private struct PairSquareIcon: View {
+    @ObservedObject var browser: Browser
     @ObservedObject var tab: Tab
+    let minimized: Set<Tab.ID>
+    let interactive: Bool
     let size: CGFloat
     let dim: Bool
     let contrast: Bool
 
     var body: some View {
-        Mark(icon: tab.icon, letter: tab.pin ?? tab.monogram, size: size, dim: dim || tab.looksAsleep,
-             contrast: contrast, backdrop: true)
+        let maximizes = browser.wearsMaximize(tab, in: minimized)
+        ZStack {
+            if maximizes {
+                MaximizeMark(size: size)
+            } else {
+                Mark(icon: tab.icon, letter: tab.pin ?? tab.monogram, size: size, dim: dim || tab.looksAsleep,
+                     contrast: contrast, backdrop: true)
+            }
+        }
+        .animation(Motion.quick, value: maximizes)
+        .background { if interactive { PaneSpot(spots: browser.paneSpots, kind: .mark, tab: tab.id) } }
     }
 }
 

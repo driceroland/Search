@@ -1529,6 +1529,8 @@ struct ContentView: View {
                     DownloadFlightLayer(browser: browser, gauge: browser.gauge, onRight: sideOnRight)
                 }
             }
+            // A page of a split minimized, on its way to its mark.
+            .overlay { if !browser.paneTrips.isEmpty { PaneFlightLayer(browser: browser) } }
             .overlay { switcherOverlay }
             .overlay(alignment: .topTrailing) {
                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }

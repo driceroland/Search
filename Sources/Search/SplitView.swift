@@ -32,7 +32,7 @@ struct SplitStage: View {
     var body: some View {
         // The page of a space on its way in, already (Browser.pageAhead).
         let ahead = browser.pageAhead
-        let split = ahead == nil ? browser.activeSplit : nil
+        let split = ahead == nil ? browser.activeSplit?.shown : nil
         let shown: [Tab] = ahead.map { [$0] }
             ?? split.map { pair in pair.tabs.compactMap { id in browser.tabs.first { $0.id == id } } }
             ?? browser.active.map { [$0] } ?? []
@@ -48,7 +48,8 @@ struct SplitStage: View {
         PaneStageView(
             tabs: shown, split: split, focused: ahead?.id ?? browser.activeID,
             commit: { id, sizes, across in browser.setSplitSizes(id, sizes, across: across) },
-            focus: { tab in browser.focusPane(tab) },
+            // A press told a moment after it, its page minimized meanwhile.
+            focus: { tab in if browser.visibleTabIDs.contains(tab.id) { browser.focusPane(tab) } },
             frames: { frames = $0 },
             action: { action in
                 switch action {
@@ -91,10 +92,22 @@ struct SplitStage: View {
                 if head > 0 {
                     ForEach(shown) { tab in
                         if let frame = frames[tab.id] {
-                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                            PaneToolbar(browser: browser, tab: tab, corner: corner, atTop: frame.minY - head < 1)
                                 .frame(width: frame.width, height: head)
                                 .offset(x: frame.minX, y: frame.minY - head)
                                 .transaction { $0.animation = nil }
+                        }
+                    }
+                }
+                // With no toolbar on it, a page minimized from its tab's menu
+                // still sets off from where its button would be.
+                if head == 0, split != nil, browser.prefs.minimizesSplitTabs {
+                    ForEach(shown) { tab in
+                        if let frame = frames[tab.id] {
+                            PaneSpot(spots: browser.paneSpots, kind: .button, tab: tab.id)
+                                .frame(width: 26, height: 26)
+                                .offset(x: frame.maxX - 34, y: frame.minY + 7)
+                                .allowsHitTesting(false)
                         }
                     }
                 }
@@ -132,8 +145,13 @@ struct SplitStage: View {
                 }
                 if let preview = drag.preview, preview.browserID == ObjectIdentifier(browser) {
                     SplitDropPreview(preview: preview, tabs: browser.tabs,
-                                     split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:)),
-                                     carried: browser.tabs.first { $0.id == preview.sourceID }.flatMap(browser.split(for:)))
+                                     split: browser.tabs.first { $0.id == preview.targetID }.flatMap(browser.split(for:))?.shown,
+                                     carried: browser.tabs.first { $0.id == preview.sourceID }.flatMap(browser.split(for:)).map { carried in
+                                         // The page carried comes back with it.
+                                         var whole = carried
+                                         if let id = preview.sourceID { whole.unhide(id) }
+                                         return whole.shown
+                                     })
                         .transition(.opacity)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)

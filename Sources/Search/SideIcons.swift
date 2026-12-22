@@ -311,7 +311,7 @@ struct PinSquareTitle: View {
                     .contentShape(Rectangle())
                     .onTapGesture {
                         browser.clearTabSelection()
-                        browser.select(tab, taking: true)
+                        browser.selectWhole(tab)
                     }
                     .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
                     .transition(.opacity)
@@ -355,7 +355,7 @@ struct PinSquareTitle: View {
                 .onHover { hovering = $0 }
                 .onTapGesture {
                     browser.clearTabSelection()
-                    browser.select(tab, taking: true)
+                    browser.selectWhole(tab)
                 }
                 .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
                 .transition(.opacity)
@@ -408,6 +408,8 @@ struct IconTile: View {
     var interactive = true
     /// Half of a pair: the pair's tile draws the ground and the edge.
     var half = false
+    /// Its page minimized in its split: the mark brings it back.
+    var maximizes = false
     /// In the opened pill (IconTileRow): the pill is the ground and wears
     /// the full controls at its end, so the tile draws no ground, edge or
     /// corner cross or speaker of its own.
@@ -464,6 +466,8 @@ struct IconTile: View {
                     .background(Palette.ink.opacity(0.07), in: Circle())
             } else if interactive, let number = shortcutNumbers[tab.id] {
                 TabShortcutNumber(number: number)
+            } else if maximizes {
+                MaximizeMark(size: 16)
             } else if nav.loading {
                 Ring()
             } else if tab.isBlank {
@@ -477,6 +481,12 @@ struct IconTile: View {
                      backdrop: tab.pin != nil)
                     .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                     .opacity(live || hovering ? 1 : 0.85)
+            }
+        }
+        .animation(Motion.quick, value: maximizes)
+        .background {
+            if half, interactive {
+                PaneSpot(spots: browser.paneSpots, kind: .mark, tab: tab.id).frame(width: 16, height: 16)
             }
         }
         .frame(width: Metrics.iconTile, height: Metrics.iconTile)
@@ -705,6 +715,8 @@ struct IconPair: View {
     let pages: [Tab]
     let live: Bool
     var focusedID: Tab.ID? = nil
+    /// Those minimized (TabSplit.hidden).
+    var hidden: Set<Tab.ID> = []
     let interactive: Bool
     let pill: Namespace.ID
 
@@ -748,7 +760,8 @@ struct IconPair: View {
 
     private func half(_ tab: Tab) -> some View {
         IconTile(browser: browser, prefs: prefs, tab: tab, nav: tab.nav, live: focused == tab.id, pill: pill,
-                 close: { browser.close(tab) }, interactive: interactive, half: true)
+                 close: { browser.close(tab) }, interactive: interactive, half: true,
+                 maximizes: browser.wearsMaximize(tab, in: hidden))
             .opacity(separation.leaving.map { leaving in leaving != tab.id && pages.contains { $0.id == leaving } } == true ? 0.35 : 1)
             .background {
                 if focused == tab.id {

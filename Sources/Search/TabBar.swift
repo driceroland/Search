@@ -586,7 +586,7 @@ struct TabBar: View {
             SplitTabItem(browser: browser, prefs: browser.prefs, pages: pages,
                          width: displayedWidth, height: height,
                          live: activeID.map { pair.contains($0) } ?? false,
-                         focusedID: activeID,
+                         focusedID: activeID, hidden: pair.hidden,
                          interactive: interactive, pill: pill)
         } else {
             TabPill(browser: browser, prefs: browser.prefs, tab: tab,
@@ -2545,6 +2545,12 @@ struct TabMenu: View {
                 Button("Swap Pages") {
                     browser.focusPane(tab)
                     browser.swapSplit()
+                }
+                // Settings › Tabs › Enable minimizing Split Tabs. Greyed out on
+                // the last page left on the stage, which stays.
+                if browser.prefs.minimizesSplitTabs {
+                    Button("Minimize this split tab") { browser.minimizePane(tab) }
+                        .disabled(!browser.canMinimize(tab))
                 }
                 if pair.tabs.count > 2 {
                     // This page alone out of it; the others stay together.

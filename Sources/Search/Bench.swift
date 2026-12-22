@@ -7935,6 +7935,12 @@ final class Bench {
             ) else { answer(["error": "split hover made no event"]); return }
             if page == nil { found.mouseExited(with: event) } else { found.mouseMoved(with: event) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { reply() }
+        case "minimize":
+            // A page's toolbar › Minimize Tab. `focus` brings it back, as
+            // its mark in the sidebar does.
+            guard let page = tab() else { answer(["error": "split minimize needs id"]); return }
+            browser.minimizePane(page)
+            reply()
         case "swap": browser.swapSplit(); reply()
         case "even": browser.evenSplit(); reply()
         case "closeBoth": browser.closeSplit(); reply()
@@ -8059,6 +8065,7 @@ final class Bench {
                     "lanes": pair.lanes,
                     "across": pair.across,
                     "focused": short(pair.focused),
+                    "hidden": pair.tabs.filter(pair.hidden.contains).map { short($0) },
                 ] as [String: Any]
             },
             "activeID": short(browser.activeID),

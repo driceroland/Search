@@ -1686,6 +1686,12 @@ final class Preferences: ObservableObject {
     @Published var splitControls: Bool {
         didSet { store.set(splitControls, forKey: "split.controls") }
     }
+    /// Pages of a split can be minimized, from their toolbar or their tab's
+    /// menu (PaneFlight.swift). Off unless asked for; turned off, every page
+    /// minimized is back (see Browser).
+    @Published var minimizesSplitTabs: Bool {
+        didSet { store.set(minimizesSplitTabs, forKey: "tabs.minimizeSplit") }
+    }
     @Published var singleKeyNavigation: Bool {
         didSet { store.set(singleKeyNavigation, forKey: "keys.singleNavigation") }
     }
@@ -2709,6 +2715,7 @@ final class Preferences: ObservableObject {
         splitsOnDrop = store.object(forKey: "tabs.dropOnto") as? Bool ?? true
         splitsSideBySide = store.bool(forKey: "tabs.splitRow")
         splitControls = store.bool(forKey: "split.controls")
+        minimizesSplitTabs = store.bool(forKey: "tabs.minimizeSplit")
         singleKeyNavigation = store.bool(forKey: "keys.singleNavigation")
         backspaceGoesBack = store.bool(forKey: Preferences.backspaceKey)
         tabHighlightsLinks = store.bool(forKey: Preferences.tabLinksKey)

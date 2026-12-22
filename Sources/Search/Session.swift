@@ -73,6 +73,9 @@ enum Session {
         /// version that doesn't know them reads one as pages side by side.
         var lanes: [Int]? = nil
         var across: [Double]? = nil
+        /// The pages minimized, by their place in `tabs`. Written only when
+        /// there are some; a version that doesn't know it shows them all.
+        var hidden: [Int]? = nil
     }
 
     /// The first space's is the session there always was; each other space
@@ -132,6 +135,7 @@ enum Session {
             var kept = pair
             kept.tabs = moved
             kept.focused = pair.focused.flatMap { places[$0] }
+            kept.hidden = pair.hidden?.compactMap { places[$0] }
             return kept
         }
         return Shape(tabs: tabs, active: -1, groups: keptGroups.isEmpty ? nil : keptGroups, splits: splits)
@@ -214,7 +218,7 @@ extension Session.Shape {
 }
 
 extension Session.Split {
-    private enum Keys: String, CodingKey { case tabs, axis, sizes, focused, left, right, fraction, lanes, across }
+    private enum Keys: String, CodingKey { case tabs, axis, sizes, focused, left, right, fraction, lanes, across, hidden }
 
     /// Leniently: an axis this version doesn't know is drawn side by side,
     /// and the first shape Split View was written in on main — a left, a
@@ -235,6 +239,7 @@ extension Session.Split {
         focused = try? c.decodeIfPresent(Int.self, forKey: .focused)
         lanes = try? c.decodeIfPresent([Int].self, forKey: .lanes)
         across = try? c.decodeIfPresent([Double].self, forKey: .across)
+        hidden = try? c.decodeIfPresent([Int].self, forKey: .hidden)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -245,5 +250,6 @@ extension Session.Split {
         try c.encodeIfPresent(focused, forKey: .focused)
         try c.encodeIfPresent(lanes, forKey: .lanes)
         try c.encodeIfPresent(across, forKey: .across)
+        try c.encodeIfPresent(hidden, forKey: .hidden)
     }
 }

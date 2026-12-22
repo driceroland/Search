@@ -1175,6 +1175,7 @@ struct SettingsPanel: View {
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)
         case "tabs.closeGroupedTabs": Switch(on: $prefs.closesGroupedTabs)
         case "tabs.closeGoesBack": Switch(on: $prefs.closeGoesBack)
+        case "tabs.minimizeSplit": Switch(on: $prefs.minimizesSplitTabs)
         case "home.tiles": Switch(on: $prefs.homeTiles)
         case "tabs.switcherBehindFirst": Switch(on: $prefs.switcherBehindFirst)
         case "tabs.switcherLeavesOutPins": Switch(on: $prefs.switcherLeavesOutPins)

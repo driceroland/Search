@@ -51,10 +51,14 @@ struct TabSplit: Identifiable, Equatable {
     var across: [Double]
     /// The page last focused, to come back to.
     var focused: Tab.ID?
+    /// Pages minimized: still in the split, with their place and share kept,
+    /// but off the stage until their mark in the sidebar brings them back.
+    /// One page at least is always shown.
+    private(set) var hidden: Set<Tab.ID> = []
 
     init(id: UUID = UUID(), tabs: [Tab.ID], axis: Axis = .horizontal,
          sizes: [Double]? = nil, focused: Tab.ID? = nil,
-         lanes: [Int]? = nil, across: [Double]? = nil) {
+         lanes: [Int]? = nil, across: [Double]? = nil, hidden: Set<Tab.ID> = []) {
         self.id = id
         self.tabs = tabs
         self.axis = axis
@@ -67,6 +71,8 @@ struct TabSplit: Identifiable, Equatable {
         if let across, across.count == tabs.count { self.across = across }
         settleAcross()
         normalize()
+        self.hidden = hidden
+        settleHidden()
     }
 
     init(left: Tab.ID, right: Tab.ID, fraction: Double = 0.5) {
@@ -114,9 +120,12 @@ struct TabSplit: Identifiable, Equatable {
 
     /// The page beside this one: the next to its right, or, for the last,
     /// the one to its left. Of two, the other one. Where the keys go when
-    /// this one leaves.
+    /// this one leaves: a page shown before one that is minimized.
     func partner(of tab: Tab.ID) -> Tab.ID? {
         guard let index = tabs.firstIndex(of: tab), tabs.count > 1 else { return nil }
+        if !hidden.isEmpty,
+           let shown = tabs[(index + 1)...].first(where: { !hidden.contains($0) })
+            ?? tabs[..<index].last(where: { !hidden.contains($0) }) { return shown }
         return index + 1 < tabs.count ? tabs[index + 1] : tabs[index - 1]
     }
 
@@ -132,6 +141,7 @@ struct TabSplit: Identifiable, Equatable {
     mutating func replace(_ old: Tab.ID, with new: Tab.ID) {
         tabs = tabs.map { $0 == old ? new : $0 }
         if focused == old { focused = new }
+        if hidden.remove(old) != nil { hidden.insert(new) }
     }
 
     /// A page added beside `neighbour` (after it, or before it), or at the
@@ -234,7 +244,8 @@ struct TabSplit: Identifiable, Equatable {
         guard let one = base.lanesGoing(along), let two = added.lanesGoing(along) else { return nil }
         let lanes = edge.before ? two + one : one + two
         return TabSplit(tabs: lanes.flatMap(\.pages), axis: along, focused: added.tabs.first,
-                        lanes: lanes.map(\.pages.count), across: lanes.flatMap(\.shares))
+                        lanes: lanes.map(\.pages.count), across: lanes.flatMap(\.shares),
+                        hidden: base.hidden.union(added.hidden))
     }
 
     /// Its pages as lanes going along `axis`: its own lanes when it goes
@@ -283,6 +294,8 @@ struct TabSplit: Identifiable, Equatable {
         settleAcross()
         normalize()
         if focused == tab { focused = nil }
+        hidden.remove(tab)
+        settleHidden(near: index)
         return tabs.count >= 2
     }
 
@@ -364,6 +377,89 @@ struct TabSplit: Identifiable, Equatable {
 
     static func even(_ count: Int) -> [Double] {
         Array(repeating: 1 / Double(max(1, count)), count: count)
+    }
+}
+
+// MARK: - pages minimized
+
+extension TabSplit {
+    /// The split as the stage shows it: the minimized pages out of it, the
+    /// others taking their room as they do when a page leaves. The split
+    /// itself keeps every page's place and share for when they are back.
+    var shown: TabSplit {
+        guard !hidden.isEmpty else { return self }
+        var out = self
+        for tab in tabs where hidden.contains(tab) { out.remove(tab) }
+        return out
+    }
+
+    /// Whether a page can be minimized: one other has to stay on the stage.
+    func canHide(_ tab: Tab.ID) -> Bool {
+        contains(tab) && !hidden.contains(tab) && tabs.count - hidden.count > 1
+    }
+
+    @discardableResult
+    mutating func hide(_ tab: Tab.ID) -> Bool {
+        guard canHide(tab) else { return false }
+        hidden.insert(tab)
+        if focused == tab { focused = nil }
+        return true
+    }
+
+    mutating func unhide(_ tab: Tab.ID) { hidden.remove(tab) }
+
+    mutating func unhideAll() { hidden = [] }
+
+    /// The same split, its shares to the last bit, with these pages
+    /// minimized and no others, one always left showing.
+    func hiding(_ pages: Set<Tab.ID>) -> TabSplit {
+        var out = self
+        out.hidden = pages
+        out.settleHidden()
+        return out
+    }
+
+    /// Only pages of the split, and never all of them: the one nearest the
+    /// place `near` comes back when nothing else is left to show.
+    private mutating func settleHidden(near: Int = 0) {
+        guard !hidden.isEmpty else { return }
+        hidden.formIntersection(tabs)
+        if !tabs.isEmpty, hidden.count == tabs.count {
+            hidden.remove(focused ?? tabs[min(near, tabs.count - 1)])
+        }
+    }
+
+    /// The shares a divider left the pages on the stage with (`sizes` and
+    /// `across` of `shown`), put on the whole split's: the pages shown share
+    /// anew the room they had between them, and the minimized ones keep
+    /// theirs.
+    mutating func resizeShown(_ sizes: [Double], across shares: [Double]?) {
+        let seen = shown
+        guard sizes.count == seen.lanes.count, sizes.allSatisfy(\.isFinite) else { return }
+        let sizes = TabSplit.clamp(sizes)
+        let shares = shares.flatMap { $0.count == seen.tabs.count && $0.allSatisfy(\.isFinite) ? $0 : nil }
+        let visible = tabs.indices.filter { !hidden.contains(tabs[$0]) }
+        // The pages left are all of one lane, which `shown` turned into
+        // lanes the other way (see normalize).
+        if seen.axis != axis {
+            let room = visible.reduce(0) { $0 + across[$1] }
+            for (k, place) in visible.enumerated() { across[place] = sizes[k] * room }
+            return settleAcross()
+        }
+        let left = lanes.indices.filter { lane in places(inLane: lane).contains { !hidden.contains(tabs[$0]) } }
+        let room = left.reduce(0) { $0 + self.sizes[$1] }
+        for (k, lane) in left.enumerated() { self.sizes[lane] = sizes[k] * room }
+        self.sizes = TabSplit.clamp(self.sizes)
+        guard let shares else { return }
+        for lane in left {
+            let places = places(inLane: lane).filter { !hidden.contains(tabs[$0]) }
+            let room = places.reduce(0) { $0 + across[$1] }
+            for place in places {
+                guard let k = visible.firstIndex(of: place) else { continue }
+                across[place] = shares[k] * room
+            }
+        }
+        settleAcross()
     }
 }
 

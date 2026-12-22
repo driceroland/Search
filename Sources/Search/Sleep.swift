@@ -250,6 +250,7 @@ extension Browser {
     func awake(because tab: Tab, onScreen: Bool = true, byHand: Bool = false) -> String? {
         // With the last window closed (`shut`) nothing is on screen.
         if onScreen, !shut, visibleTabIDs.contains(tab.id) { return "on screen" }
+        if onScreen, !shut, minimizedHere(tab) { return "minimized in the split on screen" }
         if tab.pin != nil, let kept = pinKept(tab) {
             // By hand, a pin on screen's space goes as one elsewhere would:
             // only a site that may notify keeps it.

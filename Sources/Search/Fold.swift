@@ -205,7 +205,7 @@ extension Browser {
         guard let active else { return [] }
         // Not `tabs`: a local of that name is in scope in its own closure,
         // which Swift 6.3 rejects as captured before it is declared.
-        let shown = activeSplit.map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [active]
+        let shown = (activeSplit?.shown).map { pair in pair.tabs.compactMap { id in tabs.first { $0.id == id } } } ?? [active]
         return shown.compactMap { $0.isWeb && !$0.asleep && !$0.floating ? $0.built : nil }
     }
 

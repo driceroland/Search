@@ -133,6 +133,25 @@ final class SharedPinSplitTests: XCTestCase {
         XCTAssertEqual(browser.pinnedPair(of: t[0])?.across, [1, 0.75, 0.25], "and here as it was")
     }
 
+    /// A page minimized here stays so when the split is made again from the
+    /// pins, and the other spaces show theirs.
+    func testAMinimizedPageStaysMinimizedInItsSpace() throws {
+        let browser = makeBrowser()
+        let tabs = made
+        let was = browser.prefs.minimizesSplitTabs
+        browser.prefs.minimizesSplitTabs = true
+        defer { browser.prefs.minimizesSplitTabs = was }
+        _ = try pinnedSplit(tabs[0], tabs[1], in: browser)
+        let parked = addSpace("Parked", to: browser, loaded: true)
+        browser.minimizePane(tabs[1])
+        browser.shareEverywhere(tabs[0])
+        browser.pinsChanged(in: browser.spaceID)
+
+        XCTAssertEqual(browser.pinnedPair(of: tabs[0])?.hidden, [tabs[1].id], "still minimized here")
+        let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
+        XCTAssertEqual(sharedSplit(row.splits, in: row.tabs)?.hidden, [], "whole there")
+    }
+
     // MARK: - taken back, apart, resized
 
     /// Only in This Space on either page takes the whole split back, first

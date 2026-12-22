@@ -221,6 +221,7 @@ enum Twins {
             var kept = pair
             kept.tabs = moved
             kept.focused = pair.focused.flatMap { places[$0] }
+            kept.hidden = pair.hidden?.compactMap { places[$0] }
             return kept
         }
         // No groups and none before: none written, as before.

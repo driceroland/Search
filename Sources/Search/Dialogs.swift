@@ -107,7 +107,8 @@ extension Browser {
     /// goes over it, not over the window.
     private func paneAsking(_ webView: WKWebView) -> Tab? {
         guard let pair = activeSplit,
-              let tab = tabs.first(where: { $0.built === webView }), pair.contains(tab.id) else { return nil }
+              let tab = tabs.first(where: { $0.built === webView }), pair.contains(tab.id),
+              !pair.hidden.contains(tab.id) else { return nil }
         return tab
     }
 

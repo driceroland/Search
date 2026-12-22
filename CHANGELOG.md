@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Tabs › Advanced › Clicks on and beside the tabs › **Enable minimizing Split Tabs**, off unless turned on: a split tab's right-click menu has **Minimize this split tab**, and with A toolbar on each page in Split View on, each page's toolbar has a minimize button to the right of its close button. The page leaves the split and the others take its room, just after an icon sets off from it: the tab's favicon, which glides to the right end of the tab's row in the sidebar and lands as a maximize button (with Reduce Motion or Reduce animations on, the maximize button simply appears). A click on it brings the page back where it was, without loading again and scrolled as it was left. Minimize as many as you like; one page always stays. While the split is on screen its minimized pages neither sleep nor close by themselves, and they stay minimized through a relaunch. Turned off, they all come back. The buttons on each page's toolbar no longer give a press on their upper part to the window's title bar. `swift test --filter SplitMinimizeTests`, `python3 Tests/split_minimize.py` Thanks [@petty](https://github.com/petty)
+
 ### Held back
 
 Not in this version, kept on main for a later one:

@@ -148,7 +148,8 @@ extension Browser {
             guard members.count == pair.tabs.count, members.count <= TabSplit.most,
                   !members.contains(where: { taken.contains($0.id) }) else { continue }
             let split = TabSplit(tabs: members.map(\.id), axis: pair.axis, sizes: pair.sizes,
-                                 focused: pair.focused.flatMap { bySaved[$0]?.id })
+                                 focused: pair.focused.flatMap { bySaved[$0]?.id },
+                                 hidden: Set((pair.hidden ?? []).compactMap { bySaved[$0]?.id }))
             guard Browser.holds(split, in: row) else { continue }
             splits.append(split)
             taken.formUnion(split.tabs)
