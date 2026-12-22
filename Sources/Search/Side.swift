@@ -706,20 +706,45 @@ struct SideBar: View {
         return { [weak browser] in browser.map { ColumnMenu.make(for: $0) } }
     }
 
+    /// Four 47pt tiles, three 8pt gaps and the column's two 10pt insets.
+    /// A little more travel to leave the stop keeps a wavering hand from
+    /// repeatedly tapping the trackpad.
+    static func arcWidth(_ wanted: CGFloat, from previous: CGFloat, tap: () -> Void) -> CGFloat {
+        let aligned = previous == Metrics.side
+        guard abs(wanted - Metrics.side) <= (aligned ? 8 : 4) else { return wanted }
+        if !aligned { tap() }
+        return Metrics.side
+    }
+
+    private var alignsGrid: Bool { arc && prefs.pinSize == .compact }
+
     /// The column's edge: pull it to make the column wider or narrower,
     /// double-click it to put it back. The whole edge takes the pointer; on
     /// it, a small pill shows in the middle (see Grip) so the edge says it
     /// can be taken before it is. Edge to edge, the pill sits on the page's
     /// hairline; as cards, in the gap before the page.
     private var edge: some View {
-        EdgeGrip(lit: onEdge || grabbed != nil)
+        let pulling = alignsGrid && grabbed != nil
+        let aligned = live == Metrics.side
+        return EdgeGrip(lit: !pulling && (onEdge || grabbed != nil))
+            .frame(maxHeight: .infinity)
+            .overlay {
+                if pulling {
+                    Capsule()
+                        .fill(colourScheme == .dark ? Color.white : Color.black)
+                        .opacity(aligned ? 0.9 : 0.4)
+                        .frame(width: aligned ? 4 : 1)
+                        .padding(.vertical, 8)
+                        .allowsHitTesting(false)
+                        .animation(Motion.quick, value: aligned)
+                }
+            }
             // The pill where it was with the old 9 wide edge.
             .offset(x: onFrame ? (onRight ? -1.5 : 1.5) : (onRight ? 2.5 : -2.5))
             // 12 wide: as cards, over the whole gap before the page and 4
             // into the column; edge to edge, 4 into the column and the rest
             // over the page's own edge. 9 wide, it was easy to miss.
             .frame(width: 12)
-            .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .resizeEdge(release: letGo) { over in onEdge = over }
             .offset(x: onFrame ? 0 : onRight ? -Metrics.cardGap : Metrics.cardGap)
@@ -734,7 +759,13 @@ struct SideBar: View {
                         // the strip's own width would need a long one.
                         if grabbed == nil { grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth }
                         let delta = onRight ? -value.translation.width : value.translation.width
-                        let wanted = (grabbed ?? prefs.columnWidth) + delta
+                        let start = grabbed ?? prefs.columnWidth
+                        var wanted = start + delta
+                        if alignsGrid {
+                            wanted = Self.arcWidth(wanted, from: live ?? start) {
+                                NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                            }
+                        }
                         let held = SideBar.held(wanted, narrows: prefs.narrowsToIcons)
                         if held.narrow != prefs.narrowed, prefs.narrowsToIcons {
                             // The strip comes and goes on the column's own
