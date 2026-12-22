@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Coding agents: [Hermes](https://github.com/NousResearch/hermes-agent) is shown by its own name in Search's question instead of `hermes-agent`, and Settings and the README name it beside Claude Code and Codex. "Always allow" is unchanged: it still asks each time.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
