@@ -431,10 +431,12 @@ extension Browser {
             return right ? point.x >= size.width - prefs.columnWidth : point.x <= prefs.columnWidth
         }
         guard folded, !frontFillsHere, let size = window.contentView?.bounds.size else { return false }
+        let fromTop = size.height - point.y - revealPush
+        if !prefs.sidebar, fromTop < 0 { return false }
         let right = prefs.sidebar && prefs.sidePosition == .right
         // Out, or still sliding back in: where it lies.
         func lies() -> Bool {
-            if !prefs.sidebar { return point.y >= size.height - Metrics.strip }
+            if !prefs.sidebar { return fromTop <= Metrics.strip }
             // A floating card stands a gap in, its edge to pull just past it.
             let reach = prefs.columnWidth + (asCards ? Metrics.cardGap + 5 : 0)
             return right ? point.x >= size.width - reach : point.x <= reach
@@ -447,7 +449,7 @@ extension Browser {
         // opens on hover) is not to stir for a column on its way (idea
         // 1048). Not in full screen's corner, which doesn't bring it
         // (Fold.follow).
-        if !prefs.sidebar { return point.y >= size.height - Fold.edge }
+        if !prefs.sidebar { return fromTop <= Fold.edge }
         if window.styleMask.contains(.fullScreen), size.height - point.y < Fold.fullScreenCorner { return false }
         let zone = prefs.sideHides ? Fold.hiddenZone(window, right: right, at: window.frame.minY + point.y) : Fold.edge
         guard right ? point.x >= size.width - zone : point.x < zone else { return false }
@@ -706,6 +708,22 @@ struct Fold: View {
     static func rising(from last: NSPoint?, to point: NSPoint) -> Bool {
         guard let last else { return false }
         return point.y > last.y
+    }
+
+    /// In full screen the menu bar takes the very top from the window
+    /// (#2718). A pointer resting against that edge still brings the strip.
+    /// Once out, give it the way back across the menu bar to the tabs too.
+    static func menuEdge(_ point: NSPoint, in size: CGSize, fullScreen: Bool, key: Bool,
+                         through inset: CGFloat) -> Bool {
+        fullScreen && key && point.x >= 0 && point.x < size.width
+            && point.y <= size.height && size.height - point.y <= max(1, inset)
+    }
+
+    // The menu can lie over the page without pushing it. With Search's own
+    // buttons, the native title bar is hidden and only the menu comes down.
+    private var menuReach: CGFloat {
+        guard browser.peeking else { return 0 }
+        return browser.ownLights ? (NSApp.mainMenu?.menuBarHeight ?? 0) : browser.revealInset
     }
 
     var body: some View {
@@ -1001,9 +1019,11 @@ struct Fold: View {
         let point = window.convertPoint(fromScreen: screen)
         let size = window.frame.size
         let inWindow = point.x >= 0 && point.x < size.width && point.y >= 0 && point.y < size.height
-        // Distance from the column's edge for the column, from the top for
-        // the strip.
-        let distance = prefs.sidebar ? (onRight ? size.width - point.x : point.x) : size.height - point.y
+        // The strip follows the menu bar down, by the same amount as the page.
+        let distance = prefs.sidebar ? (onRight ? size.width - point.x : point.x)
+                                     : size.height - point.y - browser.revealPush
+        let menuEdge = !prefs.sidebar && Fold.menuEdge(point, in: size, fullScreen: inFullScreen,
+                                                       key: window.isKeyWindow, through: menuReach)
         // Just past the column's edge, beside the window rather than above
         // or below it, come off the window to get there, and not on the Dock
         // or the menu bar.
@@ -1053,10 +1073,11 @@ struct Fold: View {
             // against the width saved before it, or the strip's, the pointer
             // counted as off the column halfway and it slid away (#1462).
             let over = onOwnPanel || popup || holding || pointer.edgeHeld || overshot || flingHeld
-                || (onWindow && inWindow && distance < reach)
+                || menuEdge || (onWindow && inWindow && distance < reach)
             if over != inside { inside = over }
             peek(over)
-        } else if inWindow, distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight, at: screen.y) : Fold.edge),
+        } else if menuEdge || (inWindow && distance >= 0),
+                  distance < (prefs.sidebar && prefs.sideHides ? Fold.hiddenZone(window, right: onRight, at: screen.y) : Fold.edge),
                   // Not with the button held: a drag in the page, a text
                   // selection or Airtable's own sidebar edge pulled, came
                   // to the edge and the column slid out over it mid-drag.
@@ -1070,7 +1091,7 @@ struct Fold: View {
             // it out. In front, a window manager's floating panel can
             // cover the screen's outermost points without covering the column,
             // so position decides, even with picture in picture over the edge.
-            guard frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
+            guard menuEdge || frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
             else { return pass() }
             if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
             // Off the very edge of a column hidden for good: ask the page

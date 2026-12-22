@@ -11,6 +11,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+
+- In full screen, resting the pointer at the top of the screen brings back the tabs hidden with ⌘S. They stay out as the pointer crosses the menu bar to reach them (#2718).
+
 ### Held back
 
 Not in this version, kept on main for a later one:
