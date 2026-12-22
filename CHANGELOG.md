@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- **Arc-style sidebar** fits four favourites across a standard column, with full rows of three for three, six or nine. Resizing changes how many fit, and a short last row keeps the same tile size and spacing. Large pinned squares still get extra width. With Extensions at the address on, two extensions fit beside a 176pt address. `swift test --filter 'ArcSidebarTests|ExtensionsAtAddressTests'`
+
 ### Held back
 
 Not in this version, kept on main for a later one:

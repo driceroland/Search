@@ -8,6 +8,13 @@ final class ExtensionsAtAddressTests: XCTestCase {
         XCTAssertEqual(ExtensionsAtAddress.beside(width: 300), 5)
     }
 
+    func testArcColumnMovesExtensionsToTheirOwnRowOnlyWhenNarrow() {
+        XCTAssertEqual(ExtensionsAtAddress.beside(width: 176, arc: true), 2)
+        XCTAssertLessThan(ExtensionsAtAddress.beside(width: 168, arc: true), 2)
+        XCTAssertLessThan(ExtensionsAtAddress.beside(width: 151, arc: true), 2)
+        XCTAssertLessThan(ExtensionsAtAddress.beside(width: 176), 2)
+    }
+
     func testFiveColumnsAtMostAndFortyPointsAtLeast() {
         XCTAssertEqual(columns(10, width: 260), 5)
         XCTAssertEqual(columns(10, width: 600), 5, "never more than five")

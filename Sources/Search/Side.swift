@@ -124,9 +124,6 @@ struct SideBar: View {
     /// while the column of icons is opened over the page.
     private var rowHeight: CGFloat { titled ? Metrics.iconTile : prefs.sideRow }
     private var arc: Bool { prefs.usesArcSidebar }
-    private var pinSquareSize: CGFloat { arc ? (prefs.roomyTabs ? 48 : 46) : prefs.pinSquare }
-    private var pinGridGap: CGFloat { arc ? 7 : SideBar.pinGap }
-    private var pinGridWide: CGFloat { arc ? max(prefs.pinSize.wide, 1.35) : prefs.pinSize.wide }
     /// The column's width: the setting, or where the edge is while it is held.
     private var width: CGFloat { live ?? prefs.columnWidth }
     private static let gap: CGFloat = 2
@@ -471,7 +468,7 @@ struct SideBar: View {
                         AddressLine(browser: browser, height: prefs.sideRow, towardsWindow: false,
                                     trailing: atAddress ? AnyView(ExtensionsAtAddress(browser: browser, width: width - 20,
                                                                                      beside: true, shown: inColumn || onEdge || browser.folded)) : nil)
-                            .padding(.bottom, 6)
+                            .padding(.bottom, arc ? 8 : 6)
                             // Its suggestions hang over the rows below.
                             .zIndex(1)
                         if atAddress {
@@ -1600,7 +1597,23 @@ struct SideBar: View {
         // Opened from icons, the squares keep the icons' cells: their names
         // are drawn beside them (pinned), not in a wider grid that would
         // move every row under them.
-        SideBar.pinCells(count, room: laidRoom, square: pinSquareSize, gap: pinGridGap, wide: pinGridWide)
+        if arc { return Self.arcPinCells(count, room: laidRoom, size: prefs.pinSize) }
+        return Self.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
+    }
+
+    /// Arc favourites keep their columns on the last row, even with just
+    /// one pin there. At the usual 212 points this gives four 47pt tiles.
+    static func arcPinCells(_ count: Int, room: CGFloat, size: PinSize) -> [CGRect] {
+        let gap: CGFloat = 8
+        let fits = max(1, Int((room + gap) / (46 * size.wide + gap)))
+        // For up to three full rows, keep thirds when there is no remainder.
+        let columns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
+        let width = max(0, (room + gap) / CGFloat(columns) - gap)
+        let height: CGFloat = 47
+        return (0..<count).map { index in
+            CGRect(x: CGFloat(index % columns) * (width + gap),
+                   y: CGFloat(index / columns) * (height + gap), width: width, height: height)
+        }
     }
 
     private func listedGridHeight(_ count: Int) -> CGFloat { listedCells(count).map(\.maxY).max() ?? 0 }
@@ -3354,7 +3367,10 @@ private struct PinSquare: View, Equatable {
     /// stretching to chase the width.
     private var scale: CGFloat { min(width, height) }
 
-    private var iconSize: CGFloat { arc ? min(scale * 19 / 34, 21) : scale * 16 / 34 }
+    private var iconSize: CGFloat {
+        guard arc else { return scale * 16 / 34 }
+        return bare ? min(scale * 19 / 34, 21) : min(scale / 2, 16)
+    }
     private var tileRadius: CGFloat { arc ? 12 : scale * corner }
 
     /// Pinned squares in colour, in the column with titles only (#1867):
@@ -3365,13 +3381,13 @@ private struct PinSquare: View, Equatable {
     /// ground, as in Arc, so its icon and border stand out.
     private var liveGround: Color {
         if colours { return Palette.ground }
-        if arc { return scheme == .dark ? Color.white.opacity(0.18) : Color.white.opacity(0.92) }
+        if arc { return scheme == .dark ? Color.white.opacity(bare ? 0.18 : 0.5) : Color.white.opacity(0.92) }
         return greys.pinLive
     }
 
     private var restTileFill: Color {
         if bare { return Color.clear }
-        if arc { return scheme == .dark ? Color.white.opacity(0.08) : Color.white.opacity(0.45) }
+        if arc { return scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.45) }
         return greys.tile
     }
 
@@ -3463,8 +3479,8 @@ private struct PinSquare: View, Equatable {
                                     .environment(\.pinCorner, tileRadius / max(1, scale))
                             } else if arc && !glass {
                                 RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
-                                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08),
-                                                  lineWidth: 0.5)
+                                    .strokeBorder(scheme == .dark ? Color.white.opacity(bare ? 0.16 : 0.44) : Color.black.opacity(0.08),
+                                                  lineWidth: scheme == .dark && !bare ? 2 : 0.5)
                             }
                         }
                         .overlay { if !glass { LiveContrastEdge(radius: tileRadius) } }
@@ -3475,13 +3491,6 @@ private struct PinSquare: View, Equatable {
                     RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
                         .fill(selected ? greys.wash :
                               hovering ? hoverTileFill : restTileFill)
-                        .overlay {
-                            if arc && !bare && !selected {
-                                RoundedRectangle(cornerRadius: tileRadius, style: .continuous)
-                                    .strokeBorder(scheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                                                  lineWidth: 0.5)
-                            }
-                        }
                         // A pin whose site is kept awake, holding its page
                         // behind another tab: a thin ring of its icon's
                         // colours, on its own grey, where the one you're on
