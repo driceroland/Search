@@ -1628,17 +1628,27 @@ struct SideBar: View {
         // Opened from icons, the squares keep the icons' cells: their names
         // are drawn beside them (pinned), not in a wider grid that would
         // move every row under them.
-        if arc { return Self.arcPinCells(count, room: laidRoom, size: prefs.pinSize) }
+        if arc {
+            // If the buttons never wrap (e.g. in full screen), let the tiles size themselves.
+            let wraps = Self.helmBelow(Metrics.sideMin, lightsAway: browser.lightsAway, prefs: prefs)
+            return Self.arcPinCells(count, room: laidRoom, size: prefs.pinSize, helmBelow: wraps ? helmBelow : nil)
+        }
         return Self.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
     }
 
     /// Arc favourites keep their columns on the last row, even with just
     /// one pin there. At the usual 212 points this gives four 47pt tiles.
-    static func arcPinCells(_ count: Int, room: CGFloat, size: PinSize) -> [CGRect] {
+    static func arcPinCells(_ count: Int, room: CGFloat, size: PinSize, helmBelow: Bool? = nil) -> [CGRect] {
         let gap: CGFloat = 8
         let fits = max(1, Int((room + gap) / (46 * size.wide + gap)))
-        // For up to three full rows, keep thirds when there is no remainder.
-        let columns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
+        let columns: Int
+        if size == .compact, (2...3).contains(fits), let helmBelow {
+            // Change the grid and the navigation row in the same step as the edge moves.
+            columns = helmBelow ? 2 : 3
+        } else {
+            // For up to three full rows, keep thirds when there is no remainder.
+            columns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
+        }
         let width = max(0, (room + gap) / CGFloat(columns) - gap)
         let height: CGFloat = 47
         return (0..<count).map { index in

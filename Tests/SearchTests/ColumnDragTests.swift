@@ -88,6 +88,51 @@ final class ColumnDragTests: XCTestCase {
         }
     }
 
+    func testCompactArcFavouritesWrapWithNavigation() async throws {
+        let browser = makeBrowser()
+        let prefs = browser.prefs
+        let saved = (prefs.arcSidebar, prefs.pinSize, prefs.addressPlace, prefs.extensionsAtTop,
+                     prefs.hidesBack, prefs.hidesForward, prefs.hidesReload)
+        defer {
+            (prefs.arcSidebar, prefs.pinSize, prefs.addressPlace, prefs.extensionsAtTop,
+             prefs.hidesBack, prefs.hidesForward, prefs.hidesReload) = saved
+        }
+        prefs.arcSidebar = true
+        prefs.pinSize = .compact
+        prefs.addressPlace = .side
+        prefs.extensionsAtTop = false
+        (prefs.hidesBack, prefs.hidesForward, prefs.hidesReload) = (false, false, false)
+        var favourites: [Search.Tab] = []
+        defer { for tab in favourites { browser.unpin(tab) } }
+        for i in 0..<5 {
+            browser.newTab()
+            let tab = try XCTUnwrap(browser.tabs.last)
+            tab.restore(url: try XCTUnwrap(URL(string: "about:blank#pin\(i)")), title: "Pin \(i)")
+            browser.pin(tab)
+            favourites.append(tab)
+        }
+        browser.newTab()
+        let row = try XCTUnwrap(browser.active)
+        row.restore(url: try XCTUnwrap(URL(string: "about:blank#row")), title: "Row")
+        prefs.sideWidth = 176
+        let window = makeWindow(root: ContentView(browser: browser), width: 1000, height: 600)
+        browser.window = window
+        try await settle()
+        func point(_ width: CGFloat) -> NSPoint {
+            NSPoint(x: prefs.sidePosition == .left ? width - 3 : 1000 - width + 3, y: 300)
+        }
+        let start = try XCTUnwrap(SideBar.liveRows[row.id]).minY
+        try await send(.leftMouseDown, at: point(176), in: window)
+        // The tab below the five favourites should move by both rows at once.
+        for width: CGFloat in [175, 173, 175, 176] {
+            try await send(.leftMouseDragged, at: point(width), in: window)
+            try await settle()
+            let offset = try XCTUnwrap(SideBar.liveRows[row.id]).minY - start
+            XCTAssertEqual(offset, width < 176 ? SideBar.helmRow + 55 : 0, accuracy: 1, "width \(width)")
+        }
+        try await send(.leftMouseUp, at: point(176), in: window)
+    }
+
     func testColumnEdgeWritesItsWidthOnceAndThePageFollowsIt() async throws {
         let browser = makeBrowser()
         let prefs = browser.prefs
