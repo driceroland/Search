@@ -372,6 +372,35 @@ final class PinFoldersTests: XCTestCase {
         XCTAssertTrue(PinTree.canMove(three.id, into: nil, in: all))
     }
 
+    func testMergedGapsKeepHeadingOrderEvenWhenFileOrderDiffers() {
+        let a = def("A"), b = def("B"), c = def("C")
+        var first = folder("First"), second = folder("Second"), third = folder("Third")
+        first.afterPin = a.id
+        second.afterPin = b.id
+        third.afterPin = c.id
+        let kept = PinTree.leaving([b.id, c.id], in: [a, b, c], folders: [third, second, first])
+        XCTAssertEqual(kept.map(\.id), [first.id, second.id, third.id])
+        XCTAssertEqual(kept.map(\.afterPin), [a.id, a.id, a.id])
+    }
+
+    func testNestedGapsStayLocalAndSurviveRemovingTheirParent() {
+        let a = def("A")
+        var group = folder("Group")
+        group.afterPin = a.id
+        let b = def("B", folder: group.id)
+        let first = folder("First", in: group.id)
+        var second = folder("Second", in: group.id)
+        second.afterPin = b.id
+        let rows = PinTree.lines(pins: [(a.id, nil), (b.id, group.id)], folders: [group, second, first])
+        XCTAssertEqual(rows, [.pin(a.id, depth: 0), .folder(group, depth: 0), .folder(first, depth: 1),
+                              .pin(b.id, depth: 1), .folder(second, depth: 1)])
+        let after = PinTree.removing(group.id, folders: [group, second, first], pins: [a, b])
+        XCTAssertEqual(after.folders.map(\.afterPin), [b.id, a.id])
+        second.afterPin = a.id // No such sibling inside Group.
+        XCTAssertEqual(PinTree.lines(pins: [(a.id, nil)], folders: [group, second]),
+                       [.pin(a.id, depth: 0), .folder(group, depth: 0), .folder(second, depth: 1)])
+    }
+
     func testRemovingAFolderHandsWhatItHeldToItsParent() {
         let work = folder("Work"), docs = folder("Docs", in: work.id), old = folder("Old", in: docs.id)
         let a = def("A", folder: docs.id), b = def("B", folder: work.id)
@@ -511,13 +540,13 @@ final class PinFoldersTests: XCTestCase {
                        PinTree.FolderPlace(parent: work.id))
         // Docs, nested, carried out over a pin at the top: to the top.
         XCTAssertEqual(PinTree.folderPlace(y: 140, lines: lines, folders: all, pinFolder: owners, carrying: docs.id),
-                       PinTree.FolderPlace(parent: nil))
+                       PinTree.FolderPlace(parent: nil, pin: a.id))
         // Docs before Work: reordered at the top.
         XCTAssertEqual(PinTree.folderPlace(y: -5, lines: lines, folders: all, pinFolder: owners, carrying: docs.id),
                        PinTree.FolderPlace(parent: nil, before: work.id))
         // Home over B, in Docs: into Docs.
         XCTAssertEqual(PinTree.folderPlace(y: 70, lines: lines, folders: all, pinFolder: owners, carrying: home.id),
-                       PinTree.FolderPlace(parent: docs.id))
+                       PinTree.FolderPlace(parent: docs.id, pin: b.id))
     }
 
     func testAFolderNeverGoesIntoItselfOrTooDeep() {

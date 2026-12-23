@@ -122,8 +122,19 @@ enum Pins {
     /// passed to the other windows when they differ from what was there.
     static func set(_ space: UUID, _ defs: [PinDef], from browser: Browser) {
         load()
-        guard (bySpace[space] ?? []) != defs else { return }
+        let old = bySpace[space] ?? []
+        guard old != defs else { return }
         bySpace[space] = defs.isEmpty ? nil : defs
+        // Unpinning, moving to another space, or becoming a square can
+        // remove an anchor without a row drag.
+        let folders = PinFolders.folders(space)
+        if folders.contains(where: { $0.afterPin != nil }) {
+            let removed = Set(old.lazy.filter { $0.listed == true }.map(\.id))
+                .subtracting(defs.lazy.filter { $0.listed == true }.map(\.id))
+            if !removed.isEmpty {
+                PinFolders.set(space, PinTree.leaving(removed, in: old, folders: folders), from: browser)
+            }
+        }
         save()
         NotificationCenter.default.post(name: changed, object: browser, userInfo: ["space": space])
     }
