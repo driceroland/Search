@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- A tab closed or put to sleep on a page with hundreds of animated images, a wiki's GIFs for one, no longer leaves its page process behind with all its memory (3.6 GB for one). WebKit decodes each large one on a thread of its own, and at the 512 macOS allows a process nothing was left to run the close, nor WebKit's own timer for a page that doesn't answer it; macOS then suspended the process, and the check for ones still running flat out passed it by, being idle. That check, ten seconds after a tab lets its view go, now ends a process out of threads too, with the same care for pages still using it. `python3 Tests/stuck_process.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:
