@@ -3092,6 +3092,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         guard let built else { return done(nil) }
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = NSNumber(value: Double(width))
+        configuration.afterScreenUpdates = false
         built.takeSnapshot(with: configuration) { image, _ in done(image) }
     }
 

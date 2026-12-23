@@ -171,6 +171,22 @@ final class TabSwitcherTests: XCTestCase {
         XCTAssertEqual(completions.count, 3)
     }
 
+    func testOrdinaryLeaveDoesNotWarmPicturesInTheBackground() async throws {
+        let tabs = try pages(3)
+        var requests: [Tab.ID] = []
+        let switcher = TabSwitcher { tab, done in
+            requests.append(tab.id)
+            done(nil)
+        }
+        defer { switcher.reset() }
+        let row = tabs.map(\.id)
+        switcher.left(tabs[0], alive: Set(row), current: row[1])
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(requests, [])
+        switcher.step(row: row, current: row[1], backwards: false)
+        XCTAssertFalse(requests.isEmpty)
+    }
+
     func testWaitingForAPictureDoesNotKeepAClosedTabAlive() throws {
         let switcher = TabSwitcher()
         weak var closed: Tab?

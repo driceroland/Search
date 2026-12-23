@@ -173,6 +173,7 @@ final class TabSwitcher: ObservableObject {
             self?.pictureNext()
         }
         picturing = work
+        guard active else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
