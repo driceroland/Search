@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Added
+- Settings › Browsing › Pages › **Automatically translate pages**, off unless turned on: choose the languages to translate as their pages open, before you ever visit one, and pause it without losing your choices. Translated on this Mac, as Translate Page is; languages you had set to Always Translate carry on. Menus and tab panels that open later are translated too, and a language already downloaded is used rather than asking for another download. `swift test --filter 'TranslateTests|TranslateRunTests|SettingsIndexTests'` ([#2705](https://github.com/driceroland/Search/pull/2705)) Thanks [@ZahinTapadar](https://github.com/ZahinTapadar) ([#2709](https://github.com/driceroland/Search/pull/2709))
+
 ### Fixed
 - The hammer in the Developer Mode bar opens the inspector chosen in View › Inspect with, as ⌥⌘I does: with Developer Tools Full chosen it opened Web Inspector, and closing Full from it brought Web Inspector up. `swift test --filter 'DevModeTests|InspectorKeysTests'` ([#2753](https://github.com/driceroland/Search/issues/2753)) Thanks [@kudala-bharani](https://github.com/kudala-bharani) ([#2754](https://github.com/driceroland/Search/pull/2754))
 

@@ -146,6 +146,7 @@ final class TranslateRunTests: XCTestCase {
               <section role="tabpanel" id="panel" aria-hidden="true">
                 <a id="games">Jeux</a><div id="nested" hidden>Cartes</div>
                 <span translate="no" id="skip">Marque</span>
+                <p hidden id="shown" style="display: block">Livres</p>
               </section>`); true
             """)
         XCTAssertNotNil(PageTranslator.start(tab, to: Locale.Language(identifier: "en")))
@@ -162,6 +163,7 @@ final class TranslateRunTests: XCTestCase {
         try await check("games.textContent === 'Jeux'")
         _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden', 'false'); true")
         try await check("games.textContent === '[fr→en] Jeux' && nested.textContent === 'Cartes'")
+        try await check("shown.textContent === '[fr→en] Livres'")
         _ = try await web.evaluateJavaScript("nested.hidden = false; true")
         try await check("nested.textContent === '[fr→en] Cartes' && skip.textContent === 'Marque'")
         _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden','true'); panel.removeAttribute('aria-hidden'); true")
