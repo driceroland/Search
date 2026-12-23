@@ -624,6 +624,11 @@ enum KeptSession {
 // once the person has scrolled, clicked or typed; never once the page has
 // moved the element itself; and only for the woken document, not a later one
 // in the tab (dropped as it commits, like KeptSession). Held in memory only.
+//
+// With nothing scrolled inside the page, the window's own scroll is kept the
+// same way. WebKit puts it back as the page loads, and gives up once it has:
+// a feed or a single-page site that draws its list a moment later was still
+// too short then, and woke at its top (reported by email).
 @MainActor
 enum KeptPlace {
     private static let read = """
@@ -640,7 +645,10 @@ enum KeptPlace {
               if (a > area) { best = el; area = a; }
             }
             // Not a menu or a list off to the side: a quarter of the page at least.
-            if (!best || area < view / 4) return null;
+            if (!best || area < view / 4) {
+              const [x, y] = [Math.round(scrollX), Math.round(scrollY)];
+              return x || y ? JSON.stringify([location.href, '', '', y, x]) : null;
+            }
             const step = (el) => {
               let i = 1;
               for (let s = el.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === el.tagName) i++;
@@ -689,7 +697,11 @@ enum KeptPlace {
                 // The person's own, not one the page made up.
                 const person = (e) => { if (e.isTrusted) stop(); };
                 for (const t of kinds) addEventListener(t, person, true);
+                // No path: the window's own scroll.
+                const whole = !path;
+                let short = -1;
                 const find = () => {
+                  if (whole) return document.body && document.scrollingElement;
                   let el = null;
                   try { el = document.querySelector(path); } catch (e) {}
                   if (!el && like) { try { const all = document.querySelectorAll(like); if (all.length === 1) el = all[0]; } catch (e) {} }
@@ -702,11 +714,19 @@ enum KeptPlace {
                   const el = find();
                   if (!el) return;
                   const now = [el.scrollTop, el.scrollLeft];
+                  if (whole && !placed) {
+                    // WebKit put it back already, or as far as the page went
+                    // then: its foot, which isn't the page's own choice.
+                    if (Math.abs(now[0] - top) <= 1 && Math.abs(now[1] - left) <= 1) placed = [now[0], now[1]];
+                    else if (now[0] && Math.abs(el.scrollHeight - el.clientHeight - now[0]) <= 1) short = now[0];
+                    if (!placed && now[0] && now[0] === short) now[0] = now[1] = 0;
+                  }
                   // Moved by the page itself since: its place, not ours.
                   if (placed ? (now[0] !== placed[0] || now[1] !== placed[1]) && (now[0] || now[1])
                              : (now[0] || now[1])) return stop();
                   if (el.scrollHeight - el.clientHeight < Math.abs(top) || el.scrollWidth - el.clientWidth < Math.abs(left)) return;
-                  el.scrollTop = top; el.scrollLeft = left;
+                  if (whole) scrollTo({ top, left, behavior: 'instant' });
+                  else { el.scrollTop = top; el.scrollLeft = left; }
                   placed = [el.scrollTop, el.scrollLeft];
                   // There, and stays there a moment: an app that lays out again may move it back to the top.
                   if (placed[0] === top && placed[1] === left && !look.at) look.at = Date.now();

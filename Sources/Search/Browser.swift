@@ -7447,8 +7447,11 @@ final class Browser: NSObject, ObservableObject {
     /// window when its last tab closes, and in a space of a window that
     /// shows others, where ⌘W on a space's empty tab closed the window and
     /// every other space with it (#2470). ⇧⌘W still closes the window.
+    /// Not with Close the window with its last page: the only page closes
+    /// the window there, other spaces or not, and the new tab left beside
+    /// pins stayed whatever ⌘W was pressed (reported by email).
     var keepsEmptyTab: Bool {
-        prefs.keepWindowAfterLast || (showsSpaces && spaces.count > 1)
+        prefs.keepWindowAfterLast || (showsSpaces && spaces.count > 1 && !prefs.closesWindowWithLastPage)
     }
 
     /// Everything but this one. Pinned tabs are put down rather than removed —
