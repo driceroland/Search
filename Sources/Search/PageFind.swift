@@ -49,6 +49,12 @@ final class PageFind {
     static let limit = 1000
 
     private var newestGeneration: UInt64 = 0
+    /// The page whose sealed frames were asked too, to clear them with it.
+    private weak var reached: WKWebView?
+
+    /// What the page is asked for, in `place`: to move by `steps`, only to
+    /// count, to let go of its current match, or (0 and up) to go to that one.
+    private static let byStep = -3, leaving = -2, counting = -1
 
     /// `steps` is how far to move: on a new search, from the first match
     /// (0 lands on it); otherwise from the current one, negative for back.
@@ -68,19 +74,25 @@ final class PageFind {
         }
 
         do {
-            let value = try await evaluate(
-                on: web,
-                arguments: [
-                    "query": query,
-                    "matchCase": matchCase,
-                    "wholeWords": wholeWords,
-                    "center": centers,
-                    "steps": steps,
-                    "limit": Self.limit,
-                    "generation": NSNumber(value: generation),
-                ]
-            )
+            var question: [String: Any] = [
+                "query": query,
+                "matchCase": matchCase,
+                "wholeWords": wholeWords,
+                "center": centers,
+                "steps": steps,
+                "limit": Self.limit,
+                "generation": NSNumber(value: generation),
+                "part": false,
+                "place": Self.byStep,
+            ]
+            var value = try await evaluate(on: web, arguments: question)
             guard generation >= newestGeneration else { return Self.staleResult }
+            if let page = value as? [String: Any], page["status"] as? String == "sealed" {
+                question["steps"] = 0
+                guard let whole = await acrossFrames(of: web, page: page, question: question, steps: steps, generation: generation)
+                else { return Self.staleResult }
+                value = whole
+            }
             guard let result = value as? [String: Any], let status = result["status"] as? String else {
                 return Self.unavailableResult
             }
@@ -128,30 +140,155 @@ final class PageFind {
         }
     }
 
+    /// The whole page, when a frame on it can't be read from the page's own
+    /// (a Claude artifact, sandboxed on another origin): each such frame is
+    /// asked for itself, as the page is, and the matches are counted and
+    /// stepped through as one list, the page's first. A word that is in the
+    /// page's title bar as well as in the artifact used to stop at the title
+    /// bar's. Nil when a newer search took over meanwhile.
+    private func acrossFrames(
+        of web: WKWebView, page: [String: Any], question: [String: Any], steps: Int, generation: UInt64
+    ) async -> [String: Any]? {
+        reached = web
+        typealias Part = (frame: Frame?, count: Int, index: Int)
+        var parts: [Part] = [(nil, page["count"] as? Int ?? 0, page["index"] as? Int ?? 0)]
+        var more = page["more"] as? Bool ?? false
+        let frames = await Self.frames(of: web)
+        // Nothing to ask, or one that can't say: WebKit's own find looks.
+        var unread = frames.isEmpty
+        var ask = question
+        ask["part"] = true
+        ask["place"] = Self.counting
+        for frame in frames {
+            guard generation >= newestGeneration else { return nil }
+            let said = try? await evaluate(on: web, arguments: ask, in: frame.info) as? [String: Any]
+            switch said?["status"] as? String {
+            case "ok": parts.append((frame, said?["count"] as? Int ?? 0, said?["index"] as? Int ?? 0))
+            case "nested": continue
+            case "stale": return nil
+            default: unread = true
+            }
+            if said?["more"] as? Bool == true { more = true }
+        }
+        guard generation >= newestGeneration else { return nil }
+
+        let total = parts.reduce(0) { $0 + $1.count }
+        guard total > 0 else { return ["status": unread ? "cut" : "ok", "count": 0, "index": 0] }
+        var target = steps
+        let current = parts.firstIndex { $0.index > 0 }
+        if let current { target += parts[..<current].reduce(0) { $0 + $1.count } + parts[current].index - 1 }
+        target = ((target % total) + total) % total
+        var before = 0
+        guard let next = parts.firstIndex(where: { part in
+            if target < before + part.count { return true }
+            before += part.count
+            return false
+        }) else { return nil }
+
+        if let current, current != next {
+            ask["part"] = parts[current].frame != nil
+            ask["place"] = Self.leaving
+            _ = try? await evaluate(on: web, arguments: ask, in: parts[current].frame?.info)
+            guard generation >= newestGeneration else { return nil }
+        }
+        ask["part"] = parts[next].frame != nil
+        ask["place"] = target - before
+        let landed = try? await evaluate(on: web, arguments: ask, in: parts[next].frame?.info) as? [String: Any]
+        if let frame = parts[next].frame {
+            await bring(frame, top: frame.direct ? landed?["top"] as? Double ?? 0 : 0, on: web)
+        }
+        var whole: [String: Any] = ["status": "ok", "count": total, "index": target + 1, "more": more]
+        if let indicator = landed?["indicator"] { whole["indicator"] = indicator }
+        return whole
+    }
+
+    /// The page scrolled to a frame of its own, or to the match `top` points
+    /// down it, when that is out of sight: from inside, a sealed frame can't
+    /// move the page it is on.
+    private func bring(_ frame: Frame, top: Double, on web: WKWebView) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            web.callAsyncJavaScript("""
+                const inner = window.frames[at];
+                const element = [...document.querySelectorAll("iframe, frame")].find(item => item.contentWindow === inner);
+                if (!element) return;
+                const seen = () => {
+                    const y = element.getBoundingClientRect().top + element.clientTop + top;
+                    return y >= 24 && y <= innerHeight - 24 ? 0 : y - innerHeight / 2;
+                };
+                if (!seen()) return;
+                element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+                const off = seen();
+                if (off) document.scrollingElement?.scrollBy({ top: off, behavior: "instant" });
+                """, arguments: ["at": frame.child, "top": top], in: nil, in: Web.world) { _ in continuation.resume() }
+        }
+    }
+
+    /// `child`: which of the page's own frames it is, or is in; `direct`,
+    /// that it is that one.
+    private struct Frame {
+        let info: WKFrameInfo
+        let child: Int
+        let direct: Bool
+    }
+
+    /// Every frame in the page but the page itself, in the page's order. An
+    /// extension's own are left out: they are no part of what is read.
+    private static func frames(of web: WKWebView) async -> [Frame] {
+        let pick = NSSelectorFromString("_frames:")
+        guard web.responds(to: pick) else { return [] }
+        typealias Frames = @convention(c) (AnyObject, Selector, @escaping @convention(block) (AnyObject?) -> Void) -> Void
+        let query = unsafeBitCast(web.method(for: pick), to: Frames.self)
+        return await withCheckedContinuation { continuation in
+            query(web, pick) { root in
+                MainActor.assumeIsolated {
+                    let kids = { (node: AnyObject?) in (node?.value(forKey: "childFrames") as? [AnyObject]) ?? [] }
+                    var nodes = kids(root).enumerated().map { (node: $1, child: $0, direct: true) }.reversed() as [(node: AnyObject, child: Int, direct: Bool)]
+                    var found: [Frame] = []
+                    var seen = 0
+                    while let (node, child, direct) = nodes.popLast(), seen < 200 {
+                        seen += 1
+                        if let info = node.value(forKey: "info") as? WKFrameInfo,
+                           !info.securityOrigin.protocol.hasSuffix("-extension") {
+                            found.append(Frame(info: info, child: child, direct: direct))
+                        }
+                        nodes += kids(node).reversed().map { (node: $0, child: child, direct: false) }
+                    }
+                    continuation.resume(returning: found)
+                }
+            }
+        }
+    }
+
     func clear(on web: WKWebView, generation: UInt64) async -> Result {
         newestGeneration = max(newestGeneration, generation)
+        let nothing: [String: Any] = [
+            "query": "",
+            "matchCase": false,
+            "wholeWords": false,
+            "center": false,
+            "steps": 0,
+            "limit": Self.limit,
+            "generation": NSNumber(value: generation),
+            "part": false,
+            "place": Self.byStep,
+        ]
         do {
-            _ = try await evaluate(
-                on: web,
-                arguments: [
-                    "query": "",
-                    "matchCase": false,
-                    "wholeWords": false,
-                    "center": false,
-                    "steps": 0,
-                    "limit": Self.limit,
-                    "generation": NSNumber(value: generation),
-                ]
-            )
+            _ = try await evaluate(on: web, arguments: nothing)
         } catch {
             // A page may have gone away between the clear and WebKit's reply.
+        }
+        if reached === web {
+            reached = nil
+            for frame in await Self.frames(of: web) {
+                _ = try? await evaluate(on: web, arguments: nothing, in: frame.info)
+            }
         }
         return generation >= newestGeneration ? Self.emptyResult : Self.staleResult
     }
 
-    private func evaluate(on web: WKWebView, arguments: [String: Any]) async throws -> Any {
+    private func evaluate(on web: WKWebView, arguments: [String: Any], in frame: WKFrameInfo? = nil) async throws -> Any {
         try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(Self.script, arguments: arguments, in: nil, in: Web.world) {
+            web.callAsyncJavaScript(Self.script, arguments: arguments, in: frame, in: Web.world) {
                 (result: Swift.Result<Any, Error>) in
                 continuation.resume(with: result)
             }
@@ -204,6 +341,7 @@ final class PageFind {
     const epoch = Number(generation ?? 0);
     const moves = Math.trunc(Number(steps ?? 0)) || 0;
     const cap = Math.max(1, Math.trunc(Number(limit ?? 1000)) || 1000);
+    const spot = Math.trunc(Number(place));
     const key = "__searchPageFindState_v2";
     let state = globalThis[key];
     if (!state) {
@@ -219,6 +357,13 @@ final class PageFind {
 
     const answer = (status, count = 0, index = 0, more = false) => ({ status, count, index, more });
     if (epoch < state.generation) return answer("stale");
+    if (part && needle.trim()) {
+        // Read already, with the frame that holds it; or not on screen.
+        let held = false;
+        try { held = !!parent.document; } catch (_) {}
+        if (held) return answer("nested");
+        if (innerWidth <= 1 || innerHeight <= 1) return answer("ok");
+    }
 
     function sameRange(left, right) {
         try {
@@ -341,8 +486,8 @@ final class PageFind {
         }
         // A frame on screen whose page this world can't read (another
         // origin, or sandboxed without allow-same-origin, as Claude's
-        // artifacts are): nothing found here may still be in it, so WebKit's
-        // own find, which reaches every frame, gets to look.
+        // artifacts are): it is asked for itself (acrossFrames), and WebKit's
+        // own find, which reaches every frame, looks when it can't be.
         let sealed = false;
         function sealedFrames(doc) {
             if (sealed) return;
@@ -351,7 +496,7 @@ final class PageFind {
                 try { readable = !!element.contentDocument; } catch (_) {}
                 if (readable) continue;
                 const box = element.getBoundingClientRect();
-                if (box.width > 0 && box.height > 0) { sealed = true; return; }
+                if (box.width > 1 && box.height > 1 && layout(element, doc)?.shown) { sealed = true; return; }
             }
         }
         visit(window);
@@ -744,6 +889,10 @@ final class PageFind {
     // cleared and added to. A highlight repaints the ranges it gains or
     // loses, whereas one set into or deleted from `CSS.highlights` could
     // stay on screen, or stay off it, until something else was drawn.
+    function boxOf(match) {
+        try { return (match.range ?? match.control).getBoundingClientRect(); } catch (_) { return null; }
+    }
+
     function unpaint() {
         for (const painter of state.fieldPainters.values()) {
             try { painter.dispose(); } catch (_) {}
@@ -1150,7 +1299,7 @@ final class PageFind {
             catch (_) {}
             child = child.parent;
         }
-        if (!center || win !== window) return null;
+        if (!center || part || win !== window) return null;
         const rect = range.getBoundingClientRect();
         const viewport = win.visualViewport;
         return {
@@ -1225,11 +1374,32 @@ final class PageFind {
         // A page too big to read through within the budget may hold
         // it past where the walk stopped, or a frame this world can't read
         // may hold it; WebKit's own find looks there.
-        return answer(state.cut || currentContexts.sealed ? "cut" : "ok", 0, 0);
+        if (state.cut) return answer("cut");
+        return answer(currentContexts.sealed && !part ? "sealed" : "ok");
+    }
+
+    if (spot === -2) {
+        unmarkCurrent();
+        state.savedSelections = [];
+        state.index = -1;
+        paint();
+        return answer("ok", state.matches.length);
+    }
+    // Only counted: by the frame's own answer, or because the page has a
+    // sealed frame to count with it before anything is moved to.
+    if (spot === -1 || (spot === -3 && currentContexts.sealed && !part)) {
+        if (changed || rebuilt) paint();
+        return answer(spot === -1 ? "ok" : "sealed", state.matches.length, state.index + 1, !state.complete || !!state.cut);
     }
 
     let target;
-    if (changed) {
+    if (spot >= 0) {
+        if (state.index < 0) {
+            unmarkCurrent();
+            saveSelections(currentContexts);
+        }
+        target = spot;
+    } else if (changed) {
         saveSelections(currentContexts);
         target = moves;
     } else if (state.index < 0) {
@@ -1248,6 +1418,8 @@ final class PageFind {
     const indicator = mark(state.matches[state.index]);
     paint();
     const result = answer("ok", total, state.index + 1, !state.complete || !!state.cut);
+    // Where it stands in the frame, for the page to bring that into view.
+    if (part) result.top = boxOf(state.matches[state.index])?.top ?? 0;
     if (indicator) result.indicator = indicator;
     return result;
     """#
