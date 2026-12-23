@@ -2571,6 +2571,115 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(ledger.unconfirmed { _ in saved }, ["spaces", key])
     }
 
+    /// Bookmarks refused before `unsent` was kept: told by what iCloud has.
+    func testAnOlderLedgerFindsBookmarksThatNeverWentUp() {
+        var ledger = ICloudLedger()
+        ledger.values["bookmarks"] = Data("[1]".utf8)
+        XCTAssertEqual(ledger.unconfirmed { _ in nil }, [])
+        ledger.bookmarks = BookmarkSync(agreed: ["bookmarks": Data("[1]".utf8)])
+        XCTAssertEqual(ledger.unconfirmed { _ in nil }, [])
+        ledger.bookmarks = BookmarkSync(agreed: ["bookmarks": Data("[]".utf8)])
+        XCTAssertEqual(ledger.unconfirmed { _ in nil }, ["bookmarks"])
+    }
+
+    /// Refused for good (too big): asked less and less, never in a loop.
+    func testARecordRefusedForGoodIsOfferedLessAndLess() async {
+        XCTAssertEqual([0, 1, 2, 3, 4, 5, 6, 500].map(ICloudSync.resendWait),
+                       [900, 900, 1800, 3600, 7200, 14400, 14400, 14400])
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        engine.saved = []
+        let start = Date()
+        var rounds = 0
+        for minute in stride(from: 0, to: 24 * 60, by: 5) {
+            sync.resend(now: start.addingTimeInterval(Double(minute) * 60))
+            if !engine.saved.isEmpty { rounds += 1; sync.failed("full", ["spaces"]) }
+            engine.saved = []
+        }
+        XCTAssertLessThanOrEqual(rounds, 11)
+        XCTAssertGreaterThanOrEqual(rounds, 8)
+        // One refused gets in: iCloud has room, the others go soon.
+        sync.saved("spaces", fields: nil)
+        sync.resend(now: start.addingTimeInterval(25 * 3600))
+        XCTAssertTrue(engine.saved.contains("settings"))
+        XCTAssertFalse(engine.saved.contains("spaces"))
+    }
+
+    /// Offered again with the date it had: a version another device wrote
+    /// since is taken in the conflict, not written over.
+    func testARecordOfferedAgainNeverWinsOverANewerOne() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let id = UUID()
+        mac.pinList[first] = [pin("a", "https://a.example/", id: id)]
+        let sync = await joined(mac, engine)
+        let key = "pins.\(first.uuidString)"
+        let before = try XCTUnwrap(sync.outgoing(key)).at
+        engine.saved = []
+        sync.failed("full", [key])
+        sync.resend(now: Date().addingTimeInterval(3600))
+        XCTAssertTrue(engine.saved.contains(key))
+        XCTAssertEqual(sync.outgoing(key)?.at, before)
+        engine.saved = []
+        let theirs = [pin("b", "https://b.example/")]
+        sync.conflict(key, serverData: json(theirs), serverAt: before.addingTimeInterval(5), fields: nil)
+        XCTAssertEqual(mac.pinList[first]?.map(\.letter), ["b"])
+        XCTAssertFalse(engine.saved.contains(key))
+        XCTAssertEqual(sync.ledger.unsent?.contains(key), false)
+    }
+
+    /// A space deleted on another Mac while ours waited isn't brought back.
+    func testASpaceDeletedElsewhereStaysDeletedWhenOursIsOfferedAgain() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let gone = Space(id: UUID(), name: "gone", colour: 1, sharesSignIns: true)
+        mac.spaceList = [Space.first(), gone]
+        let sync = await joined(mac, engine)
+        let sent = try XCTUnwrap(sync.outgoing("spaces"))
+        sync.saved("spaces", fields: nil, data: sent.data)
+        sync.failed("full", ["spaces"])
+        engine.saved = []
+        engine.cloud = [("spaces", json([ICloudMerge.forCloud(Space.first())]), sent.at.addingTimeInterval(5))]
+        sync.refresh()
+        for _ in 0..<200 where mac.spaceList.count > 1 { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(mac.spaceList.map(\.id), [first])
+        XCTAssertFalse(engine.saved.contains("spaces"))
+    }
+
+    /// A newer version this Search can't read isn't written over.
+    func testAVersionThatCantBeReadIsNotWrittenOver() async {
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        engine.saved = []
+        sync.conflict("settings", serverData: Data("{\"engine\":7}".utf8), serverAt: Date().addingTimeInterval(60), fields: nil)
+        sync.resend()
+        XCTAssertFalse(engine.saved.contains("settings"))
+        XCTAssertTrue(engine.saved.contains("spaces"))
+    }
+
+    /// A refused deletion, or a record settled since, doesn't hold the line.
+    func testOnlyWhatStillHasToGoHoldsTheLine() async {
+        let sync = await joined(FakeMac(), FakeEngine())
+        sync.failed("Couldn\u{2019}t send bookmarks: full", ["bookmarks.3"])
+        XCTAssertEqual(sync.ledger.unsent?.contains("bookmarks.3"), false)
+        sync.sent()
+        XCTAssertNil(sync.problem)
+    }
+
+    /// Signed out, or off: nothing is offered, and nothing carries over.
+    func testNothingIsOfferedAgainSignedOutOrOff() async {
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        sync.failed("full", ["spaces"])
+        engine.saved = []
+        sync.accountChanged(.signedOut)
+        XCTAssertNil(sync.ledger.unsent)
+        sync.resend()
+        XCTAssertEqual(engine.saved, [])
+        sync.turnOff()
+        sync.resend()
+        XCTAssertEqual(engine.saved, [])
+    }
+
     func testTheLineGoesWhenRecordsGoUpAgain() async {
         let sync = await joined(FakeMac(), FakeEngine())
         sync.failed("Couldn\u{2019}t send bookmarks: too big")
