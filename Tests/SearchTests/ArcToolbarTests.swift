@@ -14,7 +14,7 @@ final class ArcToolbarTests: XCTestCase {
     }
 
     func testOffByDefaultAndShowToolbarToggles() throws {
-        let keys = ["address.siteOnly", "address.paneToolbars", "address.shown", "address.place", "sidebar"]
+        let keys = ["address.siteOnly", "address.pageColour", "address.paneToolbars", "address.shown", "address.place", "sidebar"]
         let saved = keys.map { Store.settings.object(forKey: $0) }
         defer { for (key, value) in zip(keys, saved) { Store.settings.set(value, forKey: key) } }
         for key in keys { Store.settings.removeObject(forKey: key) }
@@ -22,6 +22,8 @@ final class ArcToolbarTests: XCTestCase {
         let prefs = Preferences()
         XCTAssertFalse(prefs.siteOnlyAddress)
         XCTAssertFalse(prefs.paneToolbars)
+        XCTAssertFalse(prefs.pageColourAddress)
+        XCTAssertFalse(prefs.tintsAddress)
 
         prefs.sidebar = true
         prefs.addressLine = false
@@ -36,7 +38,9 @@ final class ArcToolbarTests: XCTestCase {
 
         prefs.siteOnlyAddress = true
         prefs.paneToolbars = true
+        prefs.pageColourAddress = true
         let again = Preferences()
+        XCTAssertTrue(again.pageColourAddress)
         XCTAssertTrue(again.siteOnlyAddress)
         XCTAssertTrue(again.paneToolbars)
 
@@ -56,14 +60,25 @@ final class ArcToolbarTests: XCTestCase {
     }
 
     func testBackgroundPageGetsItsHeaderColourWhenAttached() async throws {
+        try await headerColourWhenAttached(siteOnly: true)
+    }
+
+    /// The address bar in the page's colour samples the header as Show only
+    /// the site does, with the whole address still shown.
+    func testPageColourWithTheWholeAddress() async throws {
+        try await headerColourWhenAttached(siteOnly: false)
+    }
+
+    private func headerColourWhenAttached(siteOnly: Bool) async throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs
-        let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress)
-        defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress) = old }
+        let old = (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress)
+        defer { (prefs.sidebar, prefs.addressLine, prefs.addressPlace, prefs.siteOnlyAddress, prefs.pageColourAddress) = old }
         prefs.sidebar = true
         prefs.addressLine = true
         prefs.addressPlace = .page
-        prefs.siteOnlyAddress = true
+        prefs.siteOnlyAddress = siteOnly
+        prefs.pageColourAddress = !siteOnly
         let server = try LocalPageServer(["/": .init(type: "text/html", body: """
             <!doctype html><style>body{margin:0;background:white}header{height:60px;background:black}</style>
             <header></header>
@@ -95,6 +110,26 @@ final class ArcToolbarTests: XCTestCase {
     func testPageTintInkFollowsTheColour() {
         XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.05, green: 0.07, blue: 0.09, alpha: 1)))
         XCTAssertFalse(PageTint.dark(.white))
+    }
+
+    /// Mid greys take the ink with the better contrast ratio, not a plain
+    /// half of the encoded luminance: dark ink reads better on 0.47 grey.
+    func testPageTintInkOnMidGreys() {
+        XCTAssertFalse(PageTint.dark(NSColor(white: 0.5, alpha: 1)))
+        XCTAssertFalse(PageTint.dark(NSColor(srgbRed: 0.47, green: 0.47, blue: 0.47, alpha: 1)))
+        XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.44, green: 0.44, blue: 0.44, alpha: 1)))
+        XCTAssertTrue(PageTint.dark(NSColor(srgbRed: 0.8, green: 0.0, blue: 0.0, alpha: 1)), "Red reads with white")
+        XCTAssertFalse(PageTint.dark(NSColor(srgbRed: 1.0, green: 0.8, blue: 0.0, alpha: 1)), "Yellow reads with black")
+    }
+
+    /// A colour that isn't opaque is judged as drawn, over the window's ground.
+    func testPageTintInkOverTheGround() {
+        let faintBlack = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.2)
+        XCTAssertFalse(PageTint.dark(faintBlack, over: 1), "A faint black over white is still light")
+        XCTAssertTrue(PageTint.dark(faintBlack, over: PageTint.darkGround))
+        let clear = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0)
+        XCTAssertTrue(PageTint.dark(clear, over: PageTint.darkGround), "A clear colour is the ground")
+        XCTAssertFalse(PageTint.dark(clear, over: 1))
     }
 
     func testTheCommonColourIgnoresALogo() throws {

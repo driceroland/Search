@@ -19,6 +19,38 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("대한민국", "대한사회"))
     }
 
+    func testTypoAcrossTitleAndAddressKeepsWordBoundaries() {
+        let address = "https://example.org/notes/1234"
+        XCTAssertTrue(nearly("대한국민", "대한민국 기사 " + address))
+        XCTAssertTrue(nearly("대한국민", address + " " + "한대국민".decomposedStringWithCanonicalMapping))
+        XCTAssertFalse(nearly("대한국민", address + " x대한민국"))
+        XCTAssertTrue(nearly("école", "archive e\u{301}cloe " + address))
+        XCTAssertTrue(nearly("a한글날", address + " a한날글"))
+        XCTAssertTrue(nearly("여행ab", "여행ba " + address))
+        let query = ["대한국민", "notes"].map { Fuzzy.Word(Array($0.utf8)) }
+        XCTAssertEqual(Fuzzy.match(query, in: "대한국민 " + address), 1)
+        XCTAssertEqual(Fuzzy.match(query, in: "대한민국 " + address), 0)
+        XCTAssertNil(Fuzzy.match(query, in: "대한민국 기사"))
+    }
+
+    func testTypoMatchingIgnoresHowAccentsAreSpelled() {
+        let address = "https://example.org/notes/1234"
+        // Typed decomposed, page precomposed, and the other way round.
+        XCTAssertTrue(nearly("e\u{301}cole", "archive écloe " + address))
+        XCTAssertTrue(nearly("école", address + " e\u{301}colr"))
+        XCTAssertTrue(nearly("n\u{303}andu\u{301}", "ñadnú " + address))
+        XCTAssertTrue(nearly("bäcker", address + " ba\u{308}ckr"))
+        // A different accent is a different letter, not a match.
+        XCTAssertFalse(nearly("école", address + " ècolx"))
+        // Japanese and Chinese words, with the address after or before.
+        XCTAssertTrue(nearly("日本語です", "日語本です " + address))
+        XCTAssertTrue(nearly("かがやく", address + " か\u{3099}かやく".precomposedStringWithCanonicalMapping))
+        XCTAssertTrue(nearly("かがやく", address + " かか\u{3099}やく"))
+        XCTAssertFalse(nearly("日本語です", address + " 中本語です"))
+        // The word must still start a word, not sit inside a Latin one.
+        XCTAssertFalse(nearly("école", address + " xécloe"))
+    }
+
     func testASlipFindsTheWordItMeant() {
         XCTAssertTrue(nearly("githb", "GitHub"), "a letter left out")
         XCTAssertTrue(nearly("gihtub", "github.com"), "two letters swapped")

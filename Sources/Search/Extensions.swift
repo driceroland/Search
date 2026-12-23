@@ -926,6 +926,9 @@ final class Extensions: NSObject, ObservableObject {
         Store.network()
         let ticket = loadTickets[item.id, default: 0] + 1
         loadTickets[item.id] = ticket
+        // Loaded by someone (launch, switched on, Reload): its fresh starts
+        // are counted from nothing again.
+        restarts[item.id] = nil
         if let forgetting = forgetting[item.id] { await forgetting.value }
         // The shim this build of Search carries, in place of whatever the
         // build that installed it carried — away from the main thread: the
@@ -1305,9 +1308,14 @@ final class Extensions: NSObject, ObservableObject {
     }
 
     /// An extension whose worker won't start again: unloaded and loaded,
-    /// as a relaunch would — at most once a minute, so one that can never
-    /// start doesn't go round in circles.
-    private var revived: [String: Date] = [:]
+    /// as a relaunch would — never twice within a minute, later turns
+    /// further apart, and only so many in a row, so one that can never
+    /// start doesn't go round in circles (see ExtensionWorkerRestarts).
+    private var restarts: [String: ExtensionWorkerRestarts] = [:]
+    /// Extensions whose worker Search is asking WebKit to start right now,
+    /// and when it last did so because WebKit said a start failed.
+    private var checking: Set<String> = []
+    private var checkedAt: [String: Date] = [:]
     private var reloading: Set<String> = []
     /// Recent failed native messages, per extension and host.
     private var failures: [String: [Date]] = [:]
@@ -1371,13 +1379,33 @@ final class Extensions: NSObject, ObservableObject {
         }
     }
 
+    /// Takes the extension up afresh now if its turn has come; otherwise
+    /// its turn is kept and taken up then (see ExtensionWorkerRestarts) —
+    /// a request inside the minute used to be dropped, and nothing asked
+    /// again. `checkFirst`: when the turn comes, ask WebKit to start the
+    /// worker first and restart only if that fails, as it may have come
+    /// back on its own meanwhile. Not for a worker that stopped answering
+    /// though WebKit believes it runs: WebKit says it started at once.
     @discardableResult
-    func revive(_ id: String, because reason: String) -> Bool {
+    func revive(_ id: String, because reason: String, checkFirst: Bool = true) -> Bool {
         guard let item = installed.first(where: { $0.id == id }), item.enabled,
-              let context = contexts[id],
-              Date().timeIntervalSince(revived[id] ?? .distantPast) > 60 else { return false }
+              let context = contexts[id] else { return false }
+        var state = restarts[id] ?? ExtensionWorkerRestarts()
+        let decision = state.ask(at: Date())
+        restarts[id] = state
+        switch decision {
+        case .now:
+            break
+        case .later(let turn):
+            later(id, context, at: turn, because: reason, checkFirst: checkFirst)
+            return false
+        case .giveUp:
+            noteError("stopped restarting the extension after \(ExtensionWorkerRestarts.limit) tries in a row (\(reason)): Reload it here, or quit and reopen Search", for: id)
+            return false
+        case .waiting, .stopped:
+            return false
+        }
         let popup = ExtensionPopup.shared.owner === self && ExtensionPopup.shared.extensionID == id ? ExtensionPopup.shared.view?.url : nil
-        revived[id] = Date()
         // chrome.storage.session lives for the browser's session, and Chrome
         // never empties it when it restarts a worker. WebKit empties it with
         // the unload below, so a restart Search made itself signed Dashlane
@@ -1413,6 +1441,18 @@ final class Extensions: NSObject, ObservableObject {
             watch(context)
             ShortcutStore.shared.adopt(context, id: id)
             actionsChanged += 1
+            // Whether the fresh start took: a worker that still won't start
+            // asks for the next turn. Asked again once it has had time to
+            // prove itself: running then begins the count of fresh starts
+            // again (ExtensionWorkerRestarts.healthy).
+            // Weak: a removed or switched-off extension's context isn't
+            // kept alive ten minutes by its follow-up.
+            for delay in [15, ExtensionWorkerRestarts.healthy + 5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak context] in
+                    guard let self, let context, self.contexts[id] === context, context.isLoaded else { return }
+                    self.check(id, context, because: "its worker didn't start after a restart")
+                }
+            }
             if let popup {
                 Task { [weak self] in
                     guard let self, self.contexts[id] === context, context.isLoaded else { return }
@@ -1424,6 +1464,59 @@ final class Extensions: NSObject, ObservableObject {
                 recovery.unregister(id)
             }
             noteError("couldn't reload the extension: \(error.localizedDescription)", for: id)
+        }
+    }
+
+    /// A turn handed out by ExtensionWorkerRestarts, taken up when it comes
+    /// (a second late, so it is never early by the clock that set it). The
+    /// timer's clock stands still while the Mac sleeps, so it can only come
+    /// late; should the wall clock have been set back meanwhile, it waits
+    /// again rather than ask early and find its turn still "waiting".
+    private func later(_ id: String, _ context: WKWebExtensionContext, at turn: Date, because reason: String, checkFirst: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, turn.timeIntervalSinceNow) + 1) { [weak self, weak context] in
+            guard let self, let context, self.contexts[id] === context, context.isLoaded,
+                  self.restarts[id]?.isPending(turn) == true else { return }
+            if turn.timeIntervalSinceNow > 0 {
+                self.later(id, context, at: turn, because: reason, checkFirst: checkFirst)
+                return
+            }
+            if checkFirst { self.check(id, context, because: reason) }
+            else { self.revive(id, because: reason, checkFirst: false) }
+        }
+    }
+
+    /// Asks WebKit to start the extension's worker: one that starts is
+    /// noted as running, one that doesn't is taken up afresh (or gets its
+    /// turn). One question at a time per extension.
+    private func check(_ id: String, _ context: WKWebExtensionContext, because reason: String) {
+        guard context.webExtension.hasBackgroundContent, checking.insert(id).inserted else { return }
+        Task { [weak self] in
+            let error = await Extensions.startBackground(of: context)
+            guard let self else { return }
+            self.checking.remove(id)
+            guard self.contexts[id] === context, context.isLoaded else { return }
+            if error == nil { self.workerStarted(id) } else { self.revive(id, because: reason) }
+        }
+    }
+
+    /// Its worker started when asked: a turn still waiting isn't needed.
+    func workerStarted(_ id: String) {
+        restarts[id]?.started(at: Date())
+    }
+
+    /// Asks WebKit to start an extension's worker, and what it answered:
+    /// nil once it runs. WebKit never calls back after some failed starts;
+    /// eight seconds without an answer counts as a failure.
+    static func startBackground(of context: WKWebExtensionContext) async -> Error? {
+        await withCheckedContinuation { done in
+            var finished = false
+            let finish: (Error?) -> Void = { result in
+                guard !finished else { return }
+                finished = true
+                done.resume(returning: result)
+            }
+            context.loadBackgroundContent { error in MainActor.assumeIsolated { finish(error) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish(ExtensionShims.Unsupported(what: "no answer from WebKit")) }
         }
     }
 
@@ -1508,9 +1601,17 @@ final class Extensions: NSObject, ObservableObject {
                     $0.domain == WKWebExtensionContext.errorDomain && $0.code == WKWebExtensionContext.Error.backgroundContentFailedToLoad.rawValue
                 }
                 guard failed else { return }
+                // WebKit's own start failed. Search asks for one more start
+                // a moment later; only if that fails too — two failed starts
+                // in a row — is the extension taken up afresh. WebKit can
+                // also succeed on a later try by itself (#2592), and every
+                // later update of the list still holds the old error, so
+                // that is asked at most every half minute.
+                if let at = self.checkedAt[id], Date().timeIntervalSince(at) < 30 { return }
+                self.checkedAt[id] = Date()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                     guard let self, self.contexts[id] === context else { return }
-                    self.revive(id, because: "its worker failed to start")
+                    self.check(id, context, because: "its worker failed to start")
                 }
             }
         }
@@ -2890,6 +2991,10 @@ extension Extensions: WKWebExtensionControllerDelegate {
             try ExtensionWatch.connect(port, from: extensionContext, owner: self)
             return
         }
+        if port.applicationIdentifier == ExtensionProxyAuth.name {
+            try ExtensionProxyAuth.connect(port, from: extensionContext, owner: self)
+            return
+        }
         // The port a worker's shim opens only to find what ports share; it
         // lets go at once.
         if port.applicationIdentifier == ExtensionShims.application { return }
@@ -3276,7 +3381,10 @@ private struct ExtensionButtons: View {
                      help: "Extensions", alternate: { extensions.openManager(in: browser) }, nudge: 1) {
                     extensions.menuOwner = PuzzleList.pressed(owner: extensions.menuOwner, key: key, live: live)
                 }
-                .background(Anchor(id: Extensions.menuAnchor, browser: browser))
+                // The anchor popups hang from goes with the copy in use: with
+                // the puzzle at the top, the foot's copy is neither live nor
+                // shown, so only the top one registers.
+                .background { if live || puzzle { Anchor(id: Extensions.menuAnchor, browser: browser) } }
                 // This window's list, from the copy in sight only: closing,
                 // it lets go of the flag only if the list was its own.
                 .popover(isPresented: Binding(get: { PuzzleList.open(owner: extensions.menuOwner, key: key, live: live) },
@@ -3289,6 +3397,7 @@ private struct ExtensionButtons: View {
                 .opacity(puzzle ? 1 : 0)
                 .frame(width: puzzle || vertical ? nil : 0, height: puzzle || !vertical ? nil : 0)
                 .allowsHitTesting(puzzle)
+                .accessibilityHidden(!puzzle)
             }
         }
     }

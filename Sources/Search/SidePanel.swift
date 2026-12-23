@@ -51,6 +51,71 @@ enum PanelSites {
         guard let scheme = url?.scheme?.lowercased() else { return false }
         return scheme == "https" || scheme == "http"
     }
+
+    /// Your own sites in View › Side Panel, under the offered ones (#2681):
+    /// kept from the menu with the page you're on, none until you keep one.
+    struct Own: Equatable {
+        var name: String
+        var url: URL
+
+        var plist: [String: String] { ["name": name, "url": url.absoluteString] }
+
+        init(name: String, url: URL) {
+            self.name = name
+            self.url = url
+        }
+
+        init?(plist: Any) {
+            guard let fields = plist as? [String: String], let name = fields["name"], !name.isEmpty,
+                  let url = fields["url"].flatMap(URL.init(string:)), PanelSites.allowed(url) else { return nil }
+            self.init(name: name, url: url)
+        }
+    }
+
+    nonisolated static let ownKey = "panel.ownSites"
+
+    /// One site, as the panel tells them apart (Browser.showSiteInPanel):
+    /// by host, www. or not.
+    private static func site(_ url: URL?) -> String? {
+        guard let host = url?.host()?.lowercased(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Whether a page's site is already in the menu, offered or yours.
+    static func listed(_ url: URL?, own: [Own]) -> Bool {
+        guard let site = site(url) else { return false }
+        return (offered.map(\.url) + own.map(\.url)).contains { Self.site($0) == site }
+    }
+
+    /// The menu's name for a page: its title, else its site; short enough
+    /// for a menu.
+    static func name(for url: URL, title: String) -> String {
+        // A page names itself: no line breaks, control or direction
+        // characters in a menu item, which could make it read as another.
+        let plain = String(String.UnicodeScalarView(title.unicodeScalars.map { scalar in
+            CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar) ? " " : scalar
+        }.filter { !(0x200E...0x200F).contains($0.value) && !(0x202A...0x202E).contains($0.value) && !(0x2066...0x2069).contains($0.value) }))
+        let trimmed = plain.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let name = trimmed.isEmpty ? site(url) ?? url.absoluteString : trimmed
+        return name.count > 40 ? String(name.prefix(39)) + "…" : name
+    }
+
+    /// The list with a page kept at its end: only the web, and once per
+    /// site, offered ones included.
+    static func keeping(_ url: URL, title: String, in own: [Own]) -> [Own] {
+        guard allowed(url), !listed(url, own: own) else { return own }
+        // Kept without a name and password in the address, if it had one.
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.user = nil
+        parts?.password = nil
+        return own + [Own(name: name(for: url, title: title), url: parts?.url ?? url)]
+    }
+
+    /// Yours, of the site a page is on: the one Remove takes out.
+    static func own(_ url: URL?, in own: [Own]) -> Own? {
+        guard let site = site(url) else { return nil }
+        return own.first { Self.site($0.url) == site }
+    }
 }
 
 extension Preferences {
@@ -130,6 +195,30 @@ extension Browser {
         sidePanelShown = true
         prefs.panelSite = url.absoluteString
         return true
+    }
+
+    /// View › Side Panel › Keep This Page in Side Panel (#2681): the page in
+    /// front, under the offered sites from then on. Never a private tab's.
+    var canKeepInPanel: Bool {
+        guard let tab = active, tab.isWeb, !tab.shy, let url = tab.address else { return false }
+        return PanelSites.allowed(url) && !PanelSites.listed(url, own: prefs.panelOwnSites)
+    }
+
+    func keepInPanel() {
+        guard canKeepInPanel, let tab = active, let url = tab.address else { return }
+        prefs.panelOwnSites = PanelSites.keeping(url, title: tab.title, in: prefs.panelOwnSites)
+        announce("In View › Side Panel")
+    }
+
+    /// Yours, of the site in the panel now: what Remove offers to take out.
+    var panelOwnSite: PanelSites.Own? {
+        guard sidePanelShown, case .site(let url, _) = sidePanel else { return nil }
+        return PanelSites.own(SidePanelPages.shared.siteArrived(in: self) ?? url, in: prefs.panelOwnSites)
+            ?? PanelSites.own(url, in: prefs.panelOwnSites)
+    }
+
+    func removeFromPanel(_ site: PanelSites.Own) {
+        prefs.panelOwnSites.removeAll { $0 == site }
     }
 
     /// View › Side Panel › Show Side Panel: the site last there, or Claude,
@@ -433,6 +522,11 @@ final class SidePanelPages: NSObject {
         Web.inspectable(web)
         SidePanelPages.holdForFirstFrame(web)
         SidePanelPages.leaveKeys(web)
+        // The blocker, as on a tab's page (Tab.build): its lists and your
+        // own filters, on or off for the site it opens on (#2660). Left
+        // out, the panel loaded what every tab blocked.
+        Shield.shared.protect(web.configuration.userContentController)
+        Shield.shared.tune(web.configuration.userContentController, for: browser.curtain.host(of: url))
         web.load(URLRequest(url: url))
         pages[ObjectIdentifier(browser)] = Page(web: web, delegate: delegate)
     }
@@ -627,7 +721,10 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     private func updateScripts(in web: WKWebView, for url: URL?) {
-        let next = UserScripts.shared.scripts(for: url)
+        var next = UserScripts.shared.scripts(for: url)
+        // Your filters' answers for this site, as a tab's page gets them
+        // (Tab's scripts, Shield.responseScript).
+        if let shield = Shield.shared.responseScript(for: url, in: web) { next.append(shield) }
         guard !pageScripts.elementsEqual(next, by: ===) else { return }
         let controller = web.configuration.userContentController
         if !pageScripts.isEmpty {
@@ -646,14 +743,24 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     private var crashes = CrashCount()
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel) }
-        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow) }
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if navigationAction.shouldPerformDownload { return decisionHandler(.cancel, preferences) }
+        guard navigationAction.targetFrame?.isMainFrame == true else { return decisionHandler(.allow, preferences) }
         let url = navigationAction.request.url
-        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel) }
+        guard PanelSites.allowed(url) || url?.scheme?.lowercased() == "about" else { return decisionHandler(.cancel, preferences) }
         refreshStyleOnCommit = navigationAction.navigationType == .backForward
         prepareStyle(for: url, in: webView)
-        decisionHandler(.allow)
+        // The blocker on or off for where it is going, a site paused in
+        // its card as well, as for a tab (Browser's decidePolicyFor).
+        if let browser {
+            Shield.shared.tune(webView.configuration.userContentController, for: browser.curtain.host(of: url))
+        }
+        // Settings › Privacy › Tell sites not to sell or share your data,
+        // as for a tab: from this navigation, a switch moved since included
+        // (#2666). A store that keeps nothing always has it, as private tabs.
+        PrivacySignal.apply(to: preferences, shy: !webView.configuration.websiteDataStore.isPersistent)
+        decisionHandler(.allow, preferences)
     }
 
     /// A link to a new window: a tab, after a click in the panel.

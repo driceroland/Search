@@ -3955,6 +3955,54 @@ enum ExtensionShims {
             });
           });
         }
+        // document.execCommand("copy") in an extension's own page, as Paper
+        // Snapshot and other clipboard offscreen documents copy (idea 1130):
+        // Chrome lets an extension with clipboardWrite copy that way with no
+        // click, WebKit refuses and returns false, and the offscreen page
+        // never has focus to get one. Only when WebKit refuses, only for an
+        // extension that declares clipboardWrite (Search checks the grant
+        // again), and only plain text: what the page's own copy listener puts
+        // as text/plain, else the selected text. The copy goes through the
+        // same native write as writeText above.
+        const DocumentProto = typeof root.Document === "function" ? root.Document.prototype : null;
+        const realExec = DocumentProto && typeof DocumentProto.execCommand === "function" ? DocumentProto.execCommand : null;
+        if (realExec && declares("clipboardWrite")) {
+          const selectedText = (doc) => {
+            try {
+              const field = doc.activeElement;
+              if (field && typeof field.value === "string" && typeof field.selectionStart === "number"
+                  && typeof field.selectionEnd === "number" && field.selectionEnd > field.selectionStart) {
+                return field.value.slice(field.selectionStart, field.selectionEnd);
+              }
+              const selection = typeof doc.getSelection === "function" ? doc.getSelection() : null;
+              return selection ? String(selection) : "";
+            } catch (e) { return ""; }
+          };
+          const listenedText = (doc) => {
+            try {
+              if (typeof root.DataTransfer !== "function" || typeof root.ClipboardEvent !== "function") return null;
+              const data = new root.DataTransfer();
+              const event = new root.ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
+              const at = doc.activeElement || doc.body || doc;
+              at.dispatchEvent(event);
+              if (!event.defaultPrevented) return null;
+              const text = data.getData("text/plain");
+              return typeof text === "string" ? text : null;
+            } catch (e) { return null; }
+          };
+          let bridging = false;
+          put(DocumentProto, "execCommand", function (command, ...rest) {
+            const done = realExec.call(this, command, ...rest);
+            if (done || bridging || typeof command !== "string" || command.toLowerCase() !== "copy") return done;
+            // A copy listener that copies again is answered by WebKit alone.
+            bridging = true;
+            let text;
+            try { text = listenedText(this) ?? selectedText(this); } finally { bridging = false; }
+            if (!text) return done;
+            askNative("clipboard.writeText", [text]).catch(() => {});
+            return true;
+          });
+        }
       }
       if (declares("desktopCapture")) {
         let asks = 0;
@@ -5497,6 +5545,106 @@ enum ExtensionShims {
             ? answers : null;
         };
       });
+
+      // A proxy's sign-in (ExtensionProxyAuth.swift). WebKit never asks a
+      // blocking onAuthRequired listener, and a proxy an extension set goes
+      // through Search's relay, which WebKit doesn't see. So the listeners
+      // that asked to block are kept here, and while there are any a port
+      // is open to the browser, which asks them when a proxy answers 407:
+      // the answer goes back on the same port. Tailchrome waits on exactly
+      // this before it lets a page through its helper.
+      if (background && chrome.webRequest && runtime && typeof runtime.connectNative === "function") {
+        const web = chrome.webRequest;
+        let auth = web.onAuthRequired;
+        if (!auth || typeof auth.addListener !== "function") {
+          auth = event();
+          try { put(web, "onAuthRequired", auth); } catch (e) {}
+        }
+        const askers = [];
+        const addAuth = auth.addListener.bind(auth);
+        const removeAuth = typeof auth.removeListener === "function" ? auth.removeListener.bind(auth) : () => {};
+        let authPort = null;
+        const respond = async (to, question, details) => {
+          let url = null;
+          try { url = new URL(details.url); } catch (e) {}
+          let result = {};
+          for (const entry of askers.slice()) {
+            const filter = entry.filter || {};
+            if (url && Array.isArray(filter.urls) && !filter.urls.some((p) => patternMatches(p, url))) continue;
+            let got = {};
+            try {
+              got = await new Promise((resolve) => {
+                let done = false;
+                const finish = (r) => { if (!done) { done = true; resolve(r || {}); } };
+                const r = entry.listener({ ...details }, entry.async ? finish : undefined);
+                if (!entry.async) {
+                  if (r && typeof r.then === "function") r.then(finish, () => finish({})); else finish(r);
+                } else if (r && typeof r.then === "function") r.then((v) => { if (v) finish(v); }, () => {});
+              });
+            } catch (e) { setTimeout(() => { throw e; }); }
+            if (got && (got.authCredentials || got.cancel)) { result = got; break; }
+          }
+          const given = result.authCredentials;
+          try {
+            to.postMessage({ answer: question, cancel: !!result.cancel,
+              authCredentials: given ? { username: String(given.username), password: String(given.password) } : null });
+          } catch (e) {}
+        };
+        // A port WebKit opens as a worker starts again can carry nothing
+        // either way (see watching): one never heard is let go and another
+        // opened, a few times running.
+        let reopened = 0;
+        const openAuth = () => {
+          if (authPort || !askers.length) return;
+          let mine;
+          try { mine = runtime.connectNative("search.proxyauth"); } catch (e) { return; }
+          authPort = mine;
+          let answered = false, tries = 0;
+          const greet = () => { try { mine.postMessage({ listen: true, worker }); } catch (e) {} };
+          const again = () => {
+            if (answered || authPort !== mine) return;
+            if (tries++ >= 20) {
+              if (reopened++ < 5) { authPort = null; try { mine.disconnect(); } catch (e) {} openAuth(); }
+              return;
+            }
+            greet();
+            setTimeout(again, 100 * Math.min(tries, 5));
+          };
+          mine.onMessage.addListener((m) => {
+            // Its own messages, come back to it (see watching).
+            if (authPort !== mine || !m || typeof m !== "object" || m.listen || m.answer !== undefined) return;
+            if (m.ready) { if (!answered) greet(); return; }
+            answered = true;
+            reopened = 0;
+            if (typeof m.ask === "string") respond(mine, m.ask, m.details || {});
+          });
+          mine.onDisconnect.addListener(() => {
+            if (authPort !== mine) return;
+            // Let go by the browser, as it lets go one it can't hear:
+            // another, while there are listeners to answer for.
+            authPort = null;
+            setTimeout(openAuth, 200);
+          });
+          again();
+        };
+        put(auth, "addListener", (listener, filter, spec) => {
+          const blocks = Array.isArray(spec) && (spec.includes("blocking") || spec.includes("asyncBlocking"));
+          if (blocks && typeof listener === "function" && !askers.some((e) => e.listener === listener)) {
+            askers.push({ listener, filter, async: spec.includes("asyncBlocking") });
+            openAuth();
+          }
+          try { return addAuth(listener, filter, spec); } catch (e) {}
+        });
+        put(auth, "removeListener", (listener) => {
+          for (let i = askers.length - 1; i >= 0; i--) if (askers[i].listener === listener) askers.splice(i, 1);
+          if (!askers.length && authPort) {
+            const old = authPort;
+            authPort = null;
+            try { old.disconnect(); } catch (e) {}
+          }
+          try { return removeAuth(listener); } catch (e) {}
+        });
+      }
 
       // Tabs as Chrome describes them. Every tab has a groupId, which code
       // tests before anything else: -1 when in no group, and the group's
@@ -7797,19 +7945,10 @@ enum ExtensionShims {
             // it, and then never tries again: every message waits for ever.
             // Tried twice more, then the extension is taken up afresh.
             for attempt in 0..<3 {
-                // WebKit never calls back after some failed starts; eight
-                // seconds without an answer counts as a failure.
-                let error: Error? = await withCheckedContinuation { done in
-                    var finished = false
-                    let finish: (Error?) -> Void = { result in
-                        guard !finished else { return }
-                        finished = true
-                        done.resume(returning: result)
-                    }
-                    context.loadBackgroundContent { error in MainActor.assumeIsolated { finish(error) } }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish(Unsupported(what: "no answer from WebKit")) }
+                guard await Extensions.startBackground(of: context) != nil else {
+                    owner.workerStarted(id)
+                    return nil
                 }
-                guard error != nil else { return nil }
                 if attempt < 2 { try? await Task.sleep(for: .milliseconds(400)) }
             }
             owner.revive(id, because: "its worker wouldn't start")
@@ -7821,7 +7960,7 @@ enum ExtensionShims {
         // A page found the worker gone though WebKit believes it runs (see
         // the shim's ping).
         case "background.revive":
-            return owner.revive(id, because: "its worker stopped answering")
+            return owner.revive(id, because: "its worker stopped answering", checkFirst: false)
 
         // MARK: session rules kept as dynamic ones (see the shim)
         // "given": this load's set has been given. "kept": whether any are
@@ -8458,9 +8597,19 @@ enum ExtensionShims {
     private static func levelOfControl(_ name: String, set: Bool, by id: String, owner: Extensions) -> String {
         if name == "proxy.settings" {
             if BrowserProxy.shared.value.mode != .system { return "not_controllable" }
-            if let holder = BrowserProxy.controller(in: owner), holder != id { return "controlled_by_other_extensions" }
+            if heldAbove(id, by: BrowserProxy.controller(in: owner), order: owner.installed.map(\.id)) {
+                return "controlled_by_other_extensions"
+            }
         }
         return set ? "controlled_by_this_extension" : "controllable_by_this_extension"
+    }
+
+    /// Whether the proxy is held by an extension installed after this one,
+    /// which it can't take over; one installed later can, as in Chrome.
+    nonisolated static func heldAbove(_ id: String, by holder: String?, order: [String]) -> Bool {
+        guard let holder, holder != id else { return false }
+        guard let mine = order.firstIndex(of: id), let theirs = order.firstIndex(of: holder) else { return true }
+        return theirs > mine
     }
 
     private static func defaultSetting(_ name: String, owner: Extensions) -> Any? {

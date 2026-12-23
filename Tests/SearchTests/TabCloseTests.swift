@@ -194,6 +194,9 @@ final class TabCloseTests: XCTestCase {
     }
 
     func testTabMovedToAnotherWindowIsNotGoneBackTo() {
+        // setUp's closeAll retires the window, and a retired window moves
+        // nothing (#2535): this one is still open. showRow sets its row.
+        browser = Browser(record: WindowRecord())
         let other = Browser(record: WindowRecord(space: browser.spaceID))
         defer { other.closeAll() }
         let (a, b, c) = viewedBAC()

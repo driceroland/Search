@@ -14,6 +14,8 @@ enum Fuzzy {
         let bytes: [UInt8]
         let letters: [Character]?
 
+        var allowsTypo: Bool { (letters?.count ?? bytes.count) >= 4 }
+
         init(_ bytes: [UInt8]) {
             self.bytes = bytes
             letters = bytes.contains { $0 >= 0x80 } ? Array(String(decoding: bytes, as: UTF8.self)) : nil
@@ -78,10 +80,22 @@ enum Fuzzy {
             return nearly(word.bytes, in: text, inWord: inWord)
         }
         guard letters.count >= 4 else { return false }
-        // Most addresses contain no possible first letter for a word in
-        // another script. Avoid decoding them just to reject them.
-        if !letters[0].isASCII, !letters[1].isASCII, !text.contains(where: { $0 >= 0x80 }) { return false }
-        let characters = Array(String(decoding: text, as: UTF8.self))
+        // Either of the first two letters can start the word. If both
+        // need non-ASCII text, skip whole ASCII fields (usually the URL).
+        // Keep the bordering spaces so combining marks stay attached.
+        var range = text.indices
+        if !letters[0].isASCII, !letters[1].isASCII {
+            guard let first = text.firstIndex(where: { $0 >= 0x80 }),
+                  let last = text.lastIndex(where: { $0 >= 0x80 }) else { return false }
+            let start = text[..<first].lastIndex(of: 0x20) ?? 0
+            let end = text[last...].firstIndex(of: 0x20).map { $0 + 1 } ?? text.count
+            range = start..<end
+        }
+        let source = String(decoding: text[range], as: UTF8.self)
+        // Even a swap needs the first letter. Compare Characters here:
+        // the same letter can have different UTF-8 spellings.
+        guard source.contains(letters[0]) else { return false }
+        let characters = Array(source)
         return characters.withUnsafeBufferPointer { buffer in
             nearly(letters, in: buffer) { $0.isLetter || $0.isNumber }
         }

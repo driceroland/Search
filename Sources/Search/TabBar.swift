@@ -2491,10 +2491,11 @@ struct TabMenu: View {
             }
             Button("Replace Pinned Page with Current URL") { browser.rehome(tab) }
                 .disabled(!tab.isWeb || tab.home.map { Browser.samePage($0, tab.address) } ?? false)
-            // A pinned pair can't be shared: a shared pin lives in every space,
-            // but the pair's partner wouldn't — one would stay here, breaking
-            // the pair in every other space.
-            if browser.prefs.showsSharedPins, browser.pinnedPair(of: tab) == nil {
+            // On a pinned Split View, every page of it goes (#2663): one page
+            // alone in every space would leave its partner here, breaking the
+            // split in every other space. A pin in a split with a page that
+            // isn't one (Add Page to Split View) goes alone, as it always has.
+            if browser.prefs.showsSharedPins {
                 Button(tab.everywhere ? "Only in This Space" : "Keep in Every Space") {
                     if tab.everywhere { browser.keepHere(tab) } else { browser.shareEverywhere(tab) }
                 }
@@ -2960,7 +2961,7 @@ struct MiddleClick: NSViewRepresentable {
         (view as? Catch)?.command = command
     }
 
-    final class Catch: NSView {
+    class Catch: NSView {
         var act: () -> Void = {}
         var command = false
         private var pressed = false

@@ -3790,6 +3790,12 @@ final class Bench {
                 guard let menu = item.submenu else { continue }
                 menu.delegate?.menuNeedsUpdate?(menu)
                 menus[item.title] = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)
+                // A submenu's own items too, as "View › Side Panel" (#2681).
+                for entry in menu.items where !entry.isHidden {
+                    guard let sub = entry.submenu else { continue }
+                    sub.delegate?.menuNeedsUpdate?(sub)
+                    menus["\(item.title) › \(entry.title)"] = sub.items.filter { !$0.isSeparatorItem && !$0.isHidden }.map(\.title)
+                }
                 for entry in menu.items where entry.action == #selector(NSWindow.toggleFullScreen(_:))
                     || (entry.keyEquivalent == "f" && entry.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == [.control, .command]) {
                     fullScreen.append(["menu": item.title, "title": entry.title, "key": entry.keyEquivalent,
@@ -7436,6 +7442,14 @@ final class Bench {
                 guard Store.testing else { answer(["error": "sidepanel touch only works on a --test run"]); return }
                 if #available(macOS 15.4, *), case .page(let id, _, _) = browser.sidePanel { Extensions.touched[Extensions.of(browser.profileID).scoped(id)] = Date() }
                 answer(state)
+            case "keep", "remove":
+                // View › Side Panel's Keep This Page in Side Panel, or Remove
+                // of yours in the panel now (#2681). Test runs only.
+                guard Store.testing else { answer(["error": "sidepanel keep and remove only work on a --test run"]); return }
+                if request["action"] as? String == "keep" { browser.keepInPanel() }
+                else if let mine = browser.panelOwnSite { browser.removeFromPanel(mine) }
+                answer(["own": browser.prefs.panelOwnSites.map { ["name": $0.name, "url": $0.url.absoluteString] },
+                        "canKeep": browser.canKeepInPanel, "removable": browser.panelOwnSite?.name ?? ""])
             case "close":
                 guard Store.testing else { answer(["error": "sidepanel close only works on a --test run"]); return }
                 browser.closeSidePanel()

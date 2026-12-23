@@ -671,7 +671,9 @@ struct SettingsPanel: View {
     }
 
     /// In its section, a dependent row is there only while it counts.
-    private func shown(_ item: SettingsItem) -> Bool { SettingsIndex.applies(item, prefs) }
+    private func shown(_ item: SettingsItem) -> Bool {
+        SettingsIndex.applies(item, prefs) || SettingsIndex.staysDimmed.contains(item.id)
+    }
 
     private func rows(_ items: [SettingsItem], searched: Bool) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -1044,6 +1046,7 @@ struct SettingsPanel: View {
         case "window.squareFolded": Switch(on: $prefs.squareFolded)
         case "address.shown": Switch(on: $prefs.addressLine)
         case "address.siteOnly": Switch(on: $prefs.siteOnlyAddress)
+        case "address.pageColour": Switch(on: $prefs.pageColourAddress)
         case "address.paneToolbars": Switch(on: $prefs.paneToolbars)
         case "address.panelBeside": Switch(on: $prefs.panelToolbarBeside)
         case "address.panelToolbar": Switch(on: $prefs.panelToolbar)
@@ -1117,6 +1120,11 @@ struct SettingsPanel: View {
             Switch(on: Binding(
                 get: { prefs.extensionsAtAddress },
                 set: { on in withAnimation(Motion.glide) { prefs.extensionsAtAddress = on } }
+            ))
+        case "extensions.atTop":
+            Switch(on: Binding(
+                get: { prefs.extensionsAtTop },
+                set: { on in withAnimation(Motion.glide) { prefs.extensionsAtTop = on } }
             ))
         case "helm.shown":
             Ticks(items: [("Back", Binding(get: { !prefs.hidesBack }, set: { on in withAnimation(Motion.glide) { prefs.hidesBack = !on } })),
@@ -1412,6 +1420,7 @@ struct SettingsPanel: View {
                 if HTTPSFirst.possible { LabelledSwitch(title: "HTTPS first", on: $prefs.triesHTTPSFirst) }
             }
         case "notifications.ask": Switch(on: $prefs.siteNotifications)
+        case WebMIDI.key: Switch(on: $prefs.webMIDI)
         case "privacy.forget": Pill("Forget choices") { browser.forgetCaptureChoices() }
         case "clear.history":
             HStack(spacing: 8) {

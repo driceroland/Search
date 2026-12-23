@@ -15,7 +15,7 @@ final class ExtensionClipboardTests: XCTestCase {
         super.setUp()
     }
 
-    private func page(inContent: Bool = false) throws -> JSContext {
+    private func page(inContent: Bool = false, prelude: String = "") throws -> JSContext {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
@@ -68,6 +68,7 @@ final class ExtensionClipboardTests: XCTestCase {
           return Promise.resolve(nativeReply);
         };
         """#)
+        if !prelude.isEmpty { js.evaluateScript(prelude) }
         let full = ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0")
         let script = inContent ? ExtensionShims.contentShim(full) : full
         js.evaluateScript(script)
@@ -140,6 +141,93 @@ final class ExtensionClipboardTests: XCTestCase {
 
         js.evaluateScript("nativeReply = { error: 'Refused' };")
         XCTAssertEqual(settle(js, "navigator.clipboard.readText()"), "err:NotAllowedError:Refused")
+    }
+
+    /// A page with a DOM just big enough for execCommand("copy"): WebKit's
+    /// answer is `webkitCopies`, a copy listener can be added, and a
+    /// selected textarea can be the active element.
+    private func copyPage(clipboardWrite: Bool, inContent: Bool = false) throws -> JSContext {
+        try page(inContent: inContent, prelude: #"""
+        chrome.runtime.getManifest = () => ({ background: { service_worker: "worker.js" },
+          permissions: \#(clipboardWrite ? #"["clipboardWrite", "offscreen"]"# : #"["offscreen"]"#) });
+        globalThis.webkitCopies = false;
+        globalThis.execCalls = [];
+        class DataTransfer {
+          constructor() { this.store = {}; }
+          setData(type, value) { this.store[type] = String(value); }
+          getData(type) { return this.store[type] ?? ""; }
+        }
+        class ClipboardEvent {
+          constructor(type, init) { this.type = type; this.clipboardData = init.clipboardData; this.defaultPrevented = false; }
+          preventDefault() { this.defaultPrevented = true; }
+        }
+        class Document {
+          constructor() { this.listeners = []; this.activeElement = null; this.body = this; this.selection = ""; }
+          addEventListener(type, f) { if (type === "copy") this.listeners.push(f); }
+          dispatchEvent(event) { for (const f of this.listeners) f(event); return !event.defaultPrevented; }
+          getSelection() { const text = this.selection; return { toString: () => text }; }
+          execCommand(command) { execCalls.push(command); return webkitCopies; }
+        }
+        Object.assign(globalThis, { DataTransfer, ClipboardEvent, Document });
+        globalThis.document = new Document();
+        """#)
+    }
+
+    func testOffscreenExecCommandCopyFallsBackForClipboardWrite() throws {
+        let js = try copyPage(clipboardWrite: true)
+        js.evaluateScript("nativeReply = { value: null };")
+        // As Paper Snapshot's offscreen document: a selected textarea.
+        js.evaluateScript(#"document.activeElement = { value: "<paper snapshot>", selectionStart: 0, selectionEnd: 16 };"#)
+        XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
+        for _ in 0..<20 { js.evaluateScript("void 0") }
+        XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 1)
+        XCTAssertEqual(js.evaluateScript("nativeCalls[0].api")?.toString(), "clipboard.writeText")
+        XCTAssertEqual(js.evaluateScript("nativeCalls[0].args[0]")?.toString(), "<paper snapshot>")
+
+        // A copy listener's text/plain wins over the selection.
+        js.evaluateScript(#"""
+        document.activeElement = null;
+        document.selection = "selected words";
+        document.addEventListener("copy", (e) => { e.clipboardData.setData("text/plain", "from listener"); e.preventDefault(); });
+        """#)
+        XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
+        for _ in 0..<20 { js.evaluateScript("void 0") }
+        XCTAssertEqual(js.evaluateScript("nativeCalls[1].args[0]")?.toString(), "from listener")
+    }
+
+    func testExecCommandLeftAloneWhenWebKitCopiesOrNothingToCopy() throws {
+        let js = try copyPage(clipboardWrite: true)
+        js.evaluateScript("webkitCopies = true;")
+        XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
+        js.evaluateScript("webkitCopies = false;")
+        // Nothing selected and no listener: WebKit's false stands.
+        XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), false)
+        // Other commands are WebKit's alone.
+        js.evaluateScript("document.selection = 'chosen';")
+        XCTAssertEqual(js.evaluateScript("document.execCommand('bold')")?.toBool(), false)
+        for _ in 0..<20 { js.evaluateScript("void 0") }
+        XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 0)
+    }
+
+    func testExecCommandCopyNotBridgedWithoutClipboardWriteOrInContentScripts() throws {
+        for js in [try copyPage(clipboardWrite: false), try copyPage(clipboardWrite: true, inContent: true)] {
+            js.evaluateScript("document.selection = 'page text';")
+            XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), false)
+            for _ in 0..<20 { js.evaluateScript("void 0") }
+            XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 0)
+        }
+    }
+
+    func testCopyListenerThatCopiesAgainDoesNotLoop() throws {
+        let js = try copyPage(clipboardWrite: true)
+        js.evaluateScript("nativeReply = { value: null };")
+        js.evaluateScript(#"""
+        document.addEventListener("copy", (e) => { document.execCommand("copy"); e.clipboardData.setData("text/plain", "once"); e.preventDefault(); });
+        """#)
+        XCTAssertEqual(js.evaluateScript("document.execCommand('copy')")?.toBool(), true)
+        for _ in 0..<20 { js.evaluateScript("void 0") }
+        XCTAssertEqual(js.evaluateScript("nativeCalls.length")?.toInt32(), 1)
+        XCTAssertEqual(js.evaluateScript("execCalls.length")?.toInt32(), 2)
     }
 
     func testContentScriptsDoNotPatchNavigatorClipboard() throws {

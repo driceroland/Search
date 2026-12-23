@@ -567,6 +567,20 @@ $(cat "$ENTRY")"
 sign_postquantum() {
   local PUBLIC
   PUBLIC="$(sed -n 's/.*static let postQuantumKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+  # SEARCH_MLDSA_WITH_BACKUP=1: sign with the backup key (its private half
+  # kept apart), should the first one be lost.
+  if [ "${SEARCH_MLDSA_WITH_BACKUP:-}" = 1 ]; then
+    PUBLIC="$(sed -n 's/.*static let postQuantumBackupKey = "\([A-Za-z0-9+/=]*\)".*/\1/p' Sources/Search/Updater.swift)"
+  fi
+  # SEARCH_MLDSA_UNSIGNED=1: no ML-DSA signature at all, for the one release
+  # that carries new keys after the old one was lost (see publish.sh).
+  if [ "${SEARCH_MLDSA_UNSIGNED:-}" = 1 ]; then
+    if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ] || [ -n "${SEARCH_MLDSA_KEYCHAIN:-}" ] || [ -n "${SEARCH_MLDSA_WITH_BACKUP:-}" ]; then
+      echo "SEARCH_MLDSA_UNSIGNED=1 and a key to sign with: pick one" >&2; exit 1
+    fi
+    echo "warning: the feed goes out WITHOUT its ML-DSA signature (SEARCH_MLDSA_UNSIGNED=1)" >&2
+    return 0
+  fi
   if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ] || [ -n "${SEARCH_MLDSA_KEYCHAIN:-}" ]; then
     [ -n "$PUBLIC" ] || { echo "asked to sign the feed with ML-DSA, but Updater.postQuantumKey is empty — paste the key scripts/mldsa-keygen printed" >&2; exit 1; }
     if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ]; then

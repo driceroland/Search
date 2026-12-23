@@ -143,6 +143,10 @@ enum SettingsIndex {
             return !applies(line, prefs)
         }
     }
+    /// Rows their page keeps in sight, dimmed with what they need, rather
+    /// than hiding while they don't apply: a switch that only works with
+    /// another setting is easier to find beside it.
+    static let staysDimmed: Set<String> = ["extensions.atTop"]
     /// Every row a page draws, Advanced included: what the cut in half
     /// of 27 Nov 2026 counted.
     static var drawn: [SettingsItem] { items.filter { !$0.findOnly && $0.within == nil } }
@@ -349,6 +353,11 @@ enum SettingsIndex {
               more: "As Arc does with Show Full URLs off. A click on the address bar still gives you the whole address to type in.",
               keys: ["address.siteOnly"], words: ["address bar", "url", "domain", "host", "site", "full url", "short", "minimal", "copy link", "arc"],
               parent: "address.shown", within: "address.shown"),
+        .init(id: "address.pageColour", group: "window", icon: "paintbrush",
+              title: "The address bar in the page's colour", detail: "With the address bar above the page: the row takes the colour along the page's top",
+              more: "As Show only the site does, with the whole address still shown. A dark page gets a dark bar.",
+              keys: ["address.pageColour"], words: ["address bar", "toolbar", "colour", "color", "tint", "blend", "theme", "page colour", "dark", "safari"],
+              parent: "address.shown", within: "address.shown"),
         .init(id: "address.paneToolbars", group: "window", icon: "rectangle.split.2x1",
               title: "A toolbar on each page in Split View", detail: "With the address bar above the page: back, forward, reload and the address over each page",
               more: "As in Arc: each page of a split has its own row, its own address and a button to close it, rather than one row for the page you clicked last.",
@@ -372,6 +381,10 @@ enum SettingsIndex {
               more: "Above the page, the address has a row of its own across the top of the page, as in Chrome: back, forward and reload before it, and the extensions after it. The sidebar gives those up while the row has them.",
               keys: ["address.place"],
               words: ["address bar", "url", "toolbar", "top", "above", "chrome", "position", "extensions", "back", "reload"],
+              parent: "address.shown", advanced: true),
+        .init(id: "extensions.atTop", group: "window", icon: "puzzlepiece.extension",
+              title: "Extensions button at the top", detail: "Beside back, forward and reload, leaving the sidebar's bottom row to the spaces",
+              keys: ["extensions.atTop"], words: ["extensions", "puzzle", "button", "top", "toolbar", "footer", "bottom", "spaces", "address bar", "sidebar"],
               parent: "address.shown", advanced: true),
         .init(id: "scrollbars.fade", group: "window", icon: "scroll",
               title: "Fade scroll bars when scrolling stops", detail: "Thin bars over the page that come up only as it scrolls, even with a mouse",
@@ -1114,6 +1127,11 @@ enum SettingsIndex {
         .init(id: "notifications.ask", group: "permissions", icon: "bell.badge",
               title: "Let sites ask to send notifications", detail: "Only a site you allow reaches your Mac's notifications",
               keys: ["notifications.ask"], words: ["notifications", "alerts", "push"]),
+        .init(id: "sites.midi", group: "permissions", icon: "pianokeys",
+              title: "Let sites ask to read a MIDI keyboard", detail: "Off unless turned on. Never in private tabs",
+              more: "On, a secure site can ask, after a click or a key press on it, to read the notes and controls of your MIDI instruments (no sending, no SysEx). A sheet names the site, and a yes lasts until the page is reloaded, left, put to sleep or closed. Off, pages don't see Web MIDI at all.",
+              keys: ["sites.midi"], words: ["midi", "web midi", "piano", "keyboard", "synth", "instrument", "music", "controller"],
+              within: "notifications.ask"),
         .init(id: "privacy.forget", group: "permissions", icon: "arrow.uturn.backward.circle",
               title: "Camera, microphone, location and notifications", detail: "What each site was allowed or refused",
               words: ["permissions", "camera", "microphone", "location", "reset"]),
@@ -1288,8 +1306,8 @@ enum SettingsIndex {
               title: "Tab groups", detail: "Always there: right-click a tab › Move to Group › New Group",
               keys: ["tabs.groups"], words: ["groups", "folders"], kind: .note, findOnly: true),
         .init(id: "note.panel", group: "links", icon: "sidebar.right",
-              title: "Websites in the side panel", detail: "Always there: View › Side Panel, or right-click a tab",
-              keys: ["panel.sites"], words: ["side panel", "claude", "chatgpt"], kind: .note, findOnly: true),
+              title: "Websites in the side panel", detail: "Always there: View › Side Panel, or right-click a tab; keep your own sites there too",
+              keys: ["panel.sites"], words: ["side panel", "claude", "chatgpt", "own sites", "add site", "custom"], kind: .note, findOnly: true),
         .init(id: "note.translate", group: "pages", icon: "translate",
               title: "Translate pages on this Mac", detail: "Always there: right-click a page › Translate Page",
               keys: ["translate.pages"], words: ["translate", "language"], kind: .note, findOnly: true),
@@ -1424,6 +1442,7 @@ enum SettingsIndex {
         case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
+        case "extensions.atTop": return prefs.extensionsAtTopOffered
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
         case "sidebar.floating": return prefs.sidebar && !prefs.cards
         case "window.squareFolded": return prefs.sidebar
@@ -1495,6 +1514,9 @@ enum SettingsIndex {
         if ["window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
         }
+        if item.id == "extensions.atTop", !(prefs.addressLine && prefs.sidebar && !prefs.toolbar) {
+            return "Only with Always show the address bar on and Address bar position set to Sidebar"
+        }
         if item.id == SpotifyRowStyle.key, prefs.sidebar, !prefs.sideIcons, !prefs.showsSpotifyPlayer {
             return "Turn on Spotify in the sidebar"
         }
@@ -1517,6 +1539,7 @@ enum SettingsIndex {
         case "sidebar.roomy.squares": return "Only with Roomier tabs on and titles in the column"
         case "pins.corner", "pins.size": return "Only with titles in the column"
         case "extensions.atAddress": return "Only with the address in the column"
+        case "extensions.atTop": return "Only with titles in the column, Buttons at the top off and the extensions button shown"
         case "address.floatingOnCommand", "address.floatingOnClick": return "Only with Always show the address bar on"
         case "tabs.livePages": return "Only with Same tabs in every window on"
         case "address.paneToolbars": return "Only with Split View on and the address bar above the page"

@@ -444,12 +444,18 @@ final class BrowserProxy: ObservableObject {
         follow(holder, named: owner.installed.first { $0.id == holder }?.name,
                set: holder.flatMap { owner.settings(for: $0)["proxy.settings"] } as? NSObject,
                private: holder.flatMap { owner.contexts[$0] }.map(owner.mayGoPrivate) ?? false,
-               in: owner.profile) { [weak owner] in (owner?.browser ?? Browsers.front)?.announce($0) }
+               in: owner.profile, say: { [weak owner] in (owner?.browser ?? Browsers.front)?.announce($0) },
+               signIn: { [weak owner] challenge, holder in
+                   await ExtensionProxyAuth.ask(challenge, controller: holder, in: owner)
+               })
     }
 
     /// What a profile's extension in control set, or nil when none is.
+    /// `signIn` asks the profile's extensions when a proxy wants a sign-in,
+    /// the one in control (by id) first.
     func follow(_ holder: String?, named name: String?, set: NSObject?, private goes: Bool, in profile: UUID,
-                say: @escaping @MainActor (String) -> Void) {
+                say: @escaping @MainActor (String) -> Void,
+                signIn: @escaping @MainActor @Sendable (ProxyChallenge, String) async -> ProxyCredentials? = { _, _ in nil }) {
         let was = held[profile]
         // Nothing held before and nothing now is no change either.
         if was?.id == holder, was?.value == set, was?.goesPrivate == goes { return }
@@ -461,6 +467,7 @@ final class BrowserProxy: ObservableObject {
             return
         }
         if let was {
+            if was.id != holder { was.relay.forgetSignIns() }
             was.id = holder
             was.value = set
             was.goesPrivate = goes
@@ -469,7 +476,12 @@ final class BrowserProxy: ObservableObject {
             apply()
             return
         }
-        let made = ExtensionProxyRelay()
+        // Whoever is in control when the proxy asks, not when the relay
+        // was made: another extension may have taken over since.
+        let made = ExtensionProxyRelay { [weak self] challenge in
+            guard let holder = await self?.held[profile]?.id else { return nil }
+            return await signIn(challenge, holder)
+        }
         made.rules = rules
         made.privateLetIn = goes
         held[profile] = Held(id: holder, value: set, goesPrivate: goes, relay: made)

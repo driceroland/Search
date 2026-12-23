@@ -538,6 +538,11 @@ final class Preferences: ObservableObject {
     @Published var extensionsAtAddress: Bool {
         didSet { store.set(extensionsAtAddress, forKey: "extensions.atAddress") }
     }
+    /// The extensions' puzzle at the far end of the column's top row, beside back, forward and reload,
+    /// leaving the foot to the spaces. Off unless chosen.
+    @Published var extensionsAtTop: Bool {
+        didSet { store.set(extensionsAtTop, forKey: "extensions.atTop") }
+    }
     /// A door right of the window's buttons that folds the column away, as
     /// ⌘S does (see FoldDoor). Only with titles in the column; off unless
     /// asked for.
@@ -760,6 +765,13 @@ final class Preferences: ObservableObject {
     @Published var siteOnlyAddress: Bool {
         didSet { store.set(siteOnlyAddress, forKey: "address.siteOnly") }
     }
+    /// The address bar above the page in the page's own colour with the
+    /// whole address shown too, not only with Show only the site. Off unless chosen.
+    @Published var pageColourAddress: Bool {
+        didSet { store.set(pageColourAddress, forKey: "address.pageColour") }
+    }
+    /// The row above the page takes the colour along the page's top.
+    var tintsAddress: Bool { siteOnlyAddress || pageColourAddress }
     /// With the address above the page, each page of a split has a row of
     /// its own, as in Arc, rather than one row for all. Off unless chosen.
     @Published var paneToolbars: Bool {
@@ -815,6 +827,13 @@ final class Preferences: ObservableObject {
         if toolbar { addressLine = false } else { addressPlace = .page; addressLine = true }
     }
     var extensionsAtAddressShown: Bool { extensionsAtAddress && sidebar && !iconColumn && addressLine && !toolbar }
+    /// Where it can apply: address in the column (not above the page), titles in the column, Buttons at
+    /// the top off (it takes the puzzle up already), the puzzle not hidden, and macOS 15.4 for extensions.
+    var extensionsAtTopOffered: Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return addressLine && sidebar && !toolbar && !iconColumn && !iconsOpened && !doorsUp && !hidesExtensionsDoor
+    }
+    var extensionsAtTopShown: Bool { extensionsAtTop && extensionsAtTopOffered }
     /// The ground the card and the column sit on as glass: what is behind
     /// the window shows through, blurred (see Glass.swift). Off unless
     /// turned on.
@@ -954,7 +973,7 @@ final class Preferences: ObservableObject {
     var rowHelmDoors: Int { toolbar ? 0 : helmDoors }
     /// The puzzle at the column's foot: not hidden, and not gone up to the
     /// row above the page with the pinned extensions.
-    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar }
+    var footPuzzle: Bool { !hidesExtensionsDoor && !toolbar && !extensionsAtTopShown }
     /// The buttons at the column's foot (and the strip's end), each hidden on
     /// its own: the extensions' puzzle, bookmarks and the profile (idea 426).
     /// Shown unless hidden. A pinned extension keeps its button.
@@ -983,6 +1002,16 @@ final class Preferences: ObservableObject {
     /// asks on a card, and only what you allow ever reaches the Mac.
     @Published var siteNotifications: Bool {
         didSet { store.set(siteNotifications, forKey: "notifications.ask") }
+    }
+    /// Settings › Privacy › Let sites ask to read a MIDI keyboard (#2704).
+    /// Off unless turned on: off, pages see no Web MIDI at all, and private
+    /// tabs never do.
+    @Published var webMIDI: Bool {
+        didSet {
+            store.set(webMIDI, forKey: WebMIDI.key)
+            // Turned off: every page let in loses it at once.
+            if !webMIDI { WebMIDI.endAll() }
+        }
     }
     @Published var lazyTabs: Bool {
         didSet { store.set(lazyTabs, forKey: "tabs.lazy") }
@@ -1969,6 +1998,10 @@ final class Preferences: ObservableObject {
     /// adds a command, so there is no switch. Still a property, for the
     /// code that asks and the tests that turn it off; never written.
     @Published var sitesInPanel = true
+    /// Your own websites in View › Side Panel (PanelSites.Own, #2681).
+    @Published var panelOwnSites: [PanelSites.Own] {
+        didSet { store.set(panelOwnSites.map(\.plist), forKey: PanelSites.ownKey) }
+    }
     /// The website last put in the side panel, for View › Side Panel.
     @Published var panelSite: String {
         didSet { store.set(panelSite, forKey: "panel.site") }
@@ -2392,6 +2425,7 @@ final class Preferences: ObservableObject {
         columnStill = store.bool(forKey: "sidebar.still")
         wheelZoom = store.bool(forKey: "wheel.zoom")
         extensionsAtAddress = store.bool(forKey: "extensions.atAddress")
+        extensionsAtTop = store.bool(forKey: "extensions.atTop")
         foldButton = store.bool(forKey: "sidebar.foldButton")
         arcSidebar = store.bool(forKey: Preferences.arcSidebarKey)
         sideIcons = store.bool(forKey: "sidebar.icons")
@@ -2419,6 +2453,7 @@ final class Preferences: ObservableObject {
         squareFolded = store.bool(forKey: "window.squareFolded")
         addressLine = store.bool(forKey: "address.shown")
         siteOnlyAddress = store.bool(forKey: "address.siteOnly")
+        pageColourAddress = store.bool(forKey: "address.pageColour")
         paneToolbars = store.bool(forKey: "address.paneToolbars")
         panelToolbarBeside = store.bool(forKey: "address.panelBeside")
         panelToolbar = store.bool(forKey: "address.panelToolbar")
@@ -2501,6 +2536,7 @@ final class Preferences: ObservableObject {
         findCenters = store.bool(forKey: Preferences.findCenterKey)
         engineSuggests = store.bool(forKey: "search.suggest")
         siteNotifications = store.object(forKey: "notifications.ask") as? Bool ?? true
+        webMIDI = store.bool(forKey: WebMIDI.key)
         showsTabShortcuts = store.bool(forKey: "tabs.shortcuts")
         copiesSelectedTabAddresses = store.bool(forKey: "tabs.copySelectedAddresses")
         showsPullRequestStatus = store.bool(forKey: "tabs.pullRequestStatus")
@@ -2697,6 +2733,7 @@ final class Preferences: ObservableObject {
         spreadDoor = store.bool(forKey: Preferences.spreadDoorKey)
         spreadPages = store.bool(forKey: Preferences.spreadPagesKey)
         spaceRoutes = (store.array(forKey: SpaceRoutes.rulesKey) ?? []).compactMap(SpaceRoute.init(plist:))
+        panelOwnSites = (store.array(forKey: PanelSites.ownKey) ?? []).compactMap(PanelSites.Own.init(plist:))
         spaceForOtherLinks = store.string(forKey: SpaceRoutes.otherKey).flatMap(UUID.init)
         asksSpaceForLinks = store.bool(forKey: "links.ask")
         linkChoices = (store.array(forKey: "links.ask.last") ?? []).compactMap(LinkChooser.Choice.init(plist:))
@@ -2855,6 +2892,7 @@ final class Preferences: ObservableObject {
         take(\.columnStill, store.bool(forKey: "sidebar.still"))
         take(\.wheelZoom, store.bool(forKey: "wheel.zoom"))
         take(\.extensionsAtAddress, store.bool(forKey: "extensions.atAddress"))
+        take(\.extensionsAtTop, store.bool(forKey: "extensions.atTop"))
         take(\.foldButton, store.bool(forKey: "sidebar.foldButton"))
         take(\.arcSidebar, store.bool(forKey: Preferences.arcSidebarKey))
         // Read before sideIcons is taken: a layout taken as chosen clears it.
@@ -2883,6 +2921,7 @@ final class Preferences: ObservableObject {
         take(\.squareFolded, store.bool(forKey: "window.squareFolded"))
         take(\.addressLine, store.bool(forKey: "address.shown"))
         take(\.siteOnlyAddress, store.bool(forKey: "address.siteOnly"))
+        take(\.pageColourAddress, store.bool(forKey: "address.pageColour"))
         take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
         take(\.panelToolbarBeside, store.bool(forKey: "address.panelBeside"))
         take(\.panelToolbar, store.bool(forKey: "address.panelToolbar"))

@@ -551,18 +551,21 @@ final class History: ObservableObject {
 
     /// A selection and a time range both remove a batch. Keep a single
     /// removal cheap, and publish once after all the indexes agree.
-    private func removeVisits(_ doomed: [Visit]) {
+    /// `iconless` are hidden homes taken along: a site's "/" icon also
+    /// stands for the whole site (imported, or kept from before pages),
+    /// and bookmarks wear it, so it stays.
+    private func removeVisits(_ doomed: [Visit], iconless: Set<String> = []) {
         guard !doomed.isEmpty else { return }
         if doomed.count == 1 {
             let visit = doomed[0]
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
             forgetText(for: visit.key)
             visits[visit.key] = nil
             save()
             return
         }
         for visit in doomed {
-            if let url = URL(string: visit.url) { Favicons.shared.forget(url) }
+            if !iconless.contains(visit.key), let url = URL(string: visit.url) { Favicons.shared.forget(url) }
             if let old = pageText.removeValue(forKey: visit.key) { credit(old, by: -old.weight) }
         }
         // As in prune(), rebuild the host set once. Publish the completed change
@@ -620,10 +623,40 @@ final class History: ObservableObject {
         forget(keys: [key])
     }
 
-    func forget(keys: Set<String>) {
+    /// A deep page also gave its home a visit that the History list hides.
+    /// Remove that credit with the last page that could have earned it.
+    /// A named home is a visit of its own. Use the full home key here:
+    /// the host shown in the field folds www, schemes and ports together.
+    private func unreferencedHomes(removing keys: Set<String>) -> Set<String> {
+        func homeKey(_ key: String) -> String? {
+            guard let url = URL(string: key), let home = History.homepage(of: url) else { return nil }
+            return History.identity(for: home)
+        }
+
+        var candidates = Set<String>()
+        var hosts = Set<String>()
+        for key in keys {
+            guard let text = pageText[key], !text.homepage, let home = homeKey(key),
+                  visits[home]?.title.isEmpty == true else { continue }
+            candidates.insert(home)
+            hosts.insert(text.host)
+        }
+        guard !candidates.isEmpty else { return [] }
+        for (key, text) in pageText where !text.homepage && hosts.contains(text.host) && !keys.contains(key) {
+            if let home = homeKey(key) { candidates.remove(home) }
+            if candidates.isEmpty { break }
+        }
+        return candidates
+    }
+
+    func forget(keys selected: Set<String>) {
+        // Replay the original selection against the full history. A page
+        // still on disk might be keeping the same home in the field.
+        let homes = loading == nil ? unreferencedHomes(removing: selected).subtracting(selected) : []
+        let keys = selected.union(homes)
         if keys.isEmpty { return }
         if loading != nil { duringLoad.append { $0.forget(keys: keys) } }
-        removeVisits(keys.compactMap { visits[$0] })
+        removeVisits(keys.compactMap { visits[$0] }, iconless: homes)
     }
 
     /// The last eight places, newest first; worked out again only once the
@@ -703,9 +736,10 @@ final class History: ObservableObject {
             known(site, fit)
         }
 
-        // Room left: a typo (#762), fit 1. Slowest, so only then, from three letters.
-        guard best.count < limit, needle.count >= 3 else { return best.map(\.0) }
+        // Room left: a typo (#762), fit 1. Only words of four or more letters can slip.
+        guard best.count < limit, needle.count >= 4 else { return best.map(\.0) }
         let fuzzy = words.map(Fuzzy.Word.init)
+        guard fuzzy.contains(where: \.allowsTypo) else { return best.map(\.0) }
         for (key, text) in pageText {
             guard Fuzzy.match(fuzzy, in: text.findable) == 0, let visit = visits[key] else { continue }
             visited(visit, text, 1)
