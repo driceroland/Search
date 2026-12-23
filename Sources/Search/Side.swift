@@ -3354,6 +3354,15 @@ private struct PinSquare: View, Equatable {
     /// stretching to chase the width.
     private var scale: CGFloat { min(width, height) }
 
+    /// A calendar pin with the countdown on, where the badge may be a meeting
+    /// (not gated by Pin counts); only then is the clock watched.
+    private var showsMeeting: Bool {
+        prefs.showsMeetingCountdown && Meetings.isCalendar(tab.home)
+    }
+    /// Whether the badge may be a meeting right now. Kept out of `showsMeeting`
+    /// because that picks a view branch: holding ⌘ or opening a peek must not
+    /// rebuild the square (a press is lost).
+    private var meetingFits: Bool { peek == nil && !lettering && shortcutNumbers[tab.id] == nil }
     private var iconSize: CGFloat { arc ? min(scale * 19 / 34, 21) : scale * 16 / 34 }
     private var tileRadius: CGFloat { arc ? 12 : scale * corner }
 
@@ -3442,8 +3451,8 @@ private struct PinSquare: View, Equatable {
                             size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
         // it: from the icon, not the square (UnreadBadge).
-        .unreadBadge(prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
-                     icon: iconSize, ring: squareGround)
+        .meetingBadge(showsMeeting, fits: meetingFits, unread: prefs.showsPinCounts && peek == nil && !lettering && shortcutNumbers[tab.id] == nil ? tab.unread : nil,
+                      icon: iconSize, ring: squareGround)
         .frame(width: width, height: height)
         .background {
             Group {
@@ -3555,7 +3564,8 @@ private struct PinSquare: View, Equatable {
         // where they are.
         .modifier(SiteCardPanel.Square(id: tab.id, on: !inMap && browser.tabs.contains { $0 === tab }))
         // The glance says its name, and more.
-        .help(prefs.pinPreviews ? "" : tab.label)
+        // With the glance on, the tooltip stays empty so it isn't covered; VoiceOver still has the meeting.
+        .meetingHelp(showsMeeting && !prefs.pinPreviews, prefs.pinPreviews ? "" : tab.label)
         .animation(nil, value: hovering)
         .transition(.scale(scale: 0.8).combined(with: .opacity))
     }

@@ -2097,6 +2097,24 @@ final class Preferences: ObservableObject {
     @Published var listsPins: Bool {
         didSet { store.set(listsPins, forKey: "pins.list") }
     }
+    /// Calendars (their ids on this Mac) left out of the countdown: the ones
+    /// chosen off, so a calendar added later counts. Not in reread() and not
+    /// synced, as the ids are this Mac's.
+    @Published var skippedMeetingCalendars: [String] {
+        didSet {
+            store.set(skippedMeetingCalendars, forKey: "pins.meetings.skip")
+            MeetingClock.shared.skipped = Set(skippedMeetingCalendars)
+        }
+    }
+    /// The next meeting from the Mac's Calendar on a pinned calendar site's
+    /// square (Meetings.swift, #2711). Off unless turned on, which is when
+    /// macOS asks; not in reread(), so a settings file can't skip the ask.
+    @Published var showsMeetingCountdown: Bool {
+        didSet {
+            store.set(showsMeetingCountdown, forKey: "pins.meetings")
+            MeetingClock.shared.run(showsMeetingCountdown)
+        }
+    }
     /// With Pinned rows on, the space's own pins (outside folders) draw as
     /// a bare tile grid under the squares, as Zen's Essentials do (#2529).
     /// Off unless turned on: today's tall rows stay.
@@ -2636,6 +2654,10 @@ final class Preferences: ObservableObject {
         profileExtensions = store.bool(forKey: "profiles.extensions")
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
         listsPins = store.bool(forKey: "pins.list")
+        let meetings = store.bool(forKey: "pins.meetings")
+        showsMeetingCountdown = meetings
+        let skipped = store.stringArray(forKey: "pins.meetings.skip") ?? []
+        skippedMeetingCalendars = skipped
         listedPinsTiles = store.bool(forKey: Preferences.listedPinsTilesKey)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         pinFolders = Retired.on("pins.folders", store)
@@ -2829,6 +2851,8 @@ final class Preferences: ObservableObject {
             store.removeObject(forKey: key)
         }
         SpotifyPlayer.shared.setEnabled(showsSpotifyPlayer)
+        MeetingClock.shared.skipped = Set(skipped)
+        if meetings { MeetingClock.shared.run(true) }
     }
 
     /// The folder the settings file is in, watched for as long as the app
