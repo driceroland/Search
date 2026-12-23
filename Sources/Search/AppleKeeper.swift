@@ -752,24 +752,33 @@ final class KeeperProcess: @unchecked Sendable {
         pid = child
         // Reaped as it ends, so none is left a zombie while Search runs on.
         let source = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
-        source.setEventHandler { [self] in _ = isRunning }
+        // Told once, and a moment before the child can be collected: waited
+        // for there, or it could stay uncollected.
+        source.setEventHandler { [self] in collect(0) }
+        lock.withLock { exit = source }
         source.resume()
-        exit = source
+        // Gone before it was watched.
         _ = isRunning
     }
 
     /// Whether it still runs; its end is collected on the way.
-    var isRunning: Bool {
+    var isRunning: Bool { !collect(WNOHANG) }
+
+    /// Whether it has ended and been collected. Never asked about again once
+    /// it has: its number may be another process's by then.
+    @discardableResult
+    private func collect(_ how: Int32) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !gone else { return false }
+        guard !gone else { return true }
         var status: Int32 = 0
-        let got = waitpid(pid, &status, WNOHANG)
-        if got == 0 || (got < 0 && errno == EINTR) { return true }
+        var got: pid_t
+        repeat { got = waitpid(pid, &status, how) } while got < 0 && errno == EINTR
+        if got == 0 { return false }
         gone = true
         exit?.cancel()
         exit = nil
-        return false
+        return true
     }
 }
 

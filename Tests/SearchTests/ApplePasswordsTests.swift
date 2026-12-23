@@ -983,6 +983,29 @@ final class ApplePasswordsTests: XCTestCase {
         XCTAssertTrue(ended)
         XCTAssertEqual(kill(child.pid, 0), -1, "collected, not left a zombie")
         XCTAssertThrowsError(try KeeperProcess(URL(fileURLWithPath: "/nowhere/at/all"), []))
+        // Collected with nobody asking whether it runs, however soon it ends.
+        let quick = try (0..<20).map { _ in try KeeperProcess(URL(fileURLWithPath: "/usr/bin/true"), []).pid }
+        let collected = await settle { quick.allSatisfy { kill($0, 0) == -1 } }
+        XCTAssertTrue(collected)
+    }
+
+    /// The child starts with no signal ignored or held back, whatever Search
+    /// does with its own, and is in Search's login session all the same, so a
+    /// logout reaches it.
+    func testTheKeeperIgnoresNoSignalAndStaysInTheLoginSession() async throws {
+        let was = signal(SIGUSR1, SIG_IGN)
+        defer { signal(SIGUSR1, was) }
+        let child = try KeeperProcess(URL(fileURLWithPath: "/bin/sleep"), ["30"])
+        defer { if child.isRunning { kill(child.pid, SIGKILL) } }
+        var mine = auditinfo_addr(), its = auditpinfo_addr()
+        XCTAssertEqual(getaudit_addr(&mine, Int32(MemoryLayout<auditinfo_addr>.size)), 0)
+        its.ap_pid = child.pid
+        if auditon(A_GETPINFO_ADDR, &its, Int32(MemoryLayout<auditpinfo_addr>.size)) == 0 {
+            XCTAssertEqual(its.ap_asid, mine.ai_asid)
+        }
+        kill(child.pid, SIGUSR1)
+        let ended = await settle { !child.isRunning }
+        XCTAssertTrue(ended, "a signal Search ignores ends it")
     }
 
     /// The log tells a keeper that ended by itself (its socket gone with it)
