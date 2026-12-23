@@ -194,7 +194,7 @@ final class SettingsIndexTests: XCTestCase {
         let row = try XCTUnwrap(SettingsIndex.item(key))
         XCTAssertEqual(row.group, "closing")
         XCTAssertEqual(row.page, .tabs)
-        XCTAssertNil(row.within)
+        XCTAssertEqual(row.within, "tabs.closeGoesBack")
         XCTAssertFalse(row.advanced)
         XCTAssertEqual(row.keys, [key])
         for words in ["zoom", "teams", "meeting", "open in app", "leftover"] {
@@ -715,7 +715,7 @@ final class SettingsIndexTests: XCTestCase {
         let drawn = SettingsIndex.drawn
         let shown = drawn.filter { !$0.advanced }
         XCTAssertLessThanOrEqual(shown.count, 163 / 2, "rows on the pages")
-        XCTAssertLessThanOrEqual(drawn.count, 113, "rows with Advanced open")
+        XCTAssertLessThanOrEqual(drawn.count, 112, "rows with Advanced open")
         // Each page's Advanced holds what it says.
         for page in SettingsPanel.Page.allCases {
             XCTAssertTrue(SettingsIndex.advanced(of: page).allSatisfy { $0.advanced && $0.page == page && $0.within == nil })

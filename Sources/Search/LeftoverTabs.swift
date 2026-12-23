@@ -16,9 +16,12 @@ import WebKit
 // peek — and only once the app really has the link: after Open in the
 // Open app question, or at once for a site always allowed to open it (see
 // Browser.handOff). A tab you opened yourself may be the site itself, open
-// to be used, and stays; so do a pin, a tab lifted into a small window, and
-// a coding agent's tab. Email, phone and message links do something on the
-// page you are on rather than send you away from it, and leave it be.
+// to be used, and stays; so do a pin, a tab lifted into a small window,
+// a coding agent's tab, and a page with something typed in it that isn't
+// sent. A page can only ever close itself this way, never another tab, and
+// one that goes behind the tab you are on brings nothing forward. Email,
+// phone and message links do something on the page you are on rather than
+// send you away from it, and leave it be.
 
 enum LeftoverTabs {
     /// Links that act on the page you are on rather than take you elsewhere:
@@ -57,16 +60,24 @@ extension Browser {
                 return
             }
             guard LeftoverTabs.closes(tab) else { return }
-            // A pop-up window is the one page it opened: it goes whole.
-            if isPopup, tabs.count == 1 {
-                window?.close()
-                return
+            tab.unsaved { [weak self, weak tab] unsaved in
+                guard !unsaved, let self, let tab, self.tabs.contains(where: { $0 === tab }) else { return }
+                self.dropLeftover(tab)
             }
-            // Back to the page whose link it was, where you were.
-            if let opener = tab.opener, let home = tabs.first(where: { $0.id == opener }) {
-                select(home)
-            }
-            close(tab)
         }
+    }
+
+    private func dropLeftover(_ tab: Tab) {
+        // A pop-up window is the one page it opened: it goes whole.
+        if isPopup, tabs.count == 1 {
+            window?.close()
+            return
+        }
+        // Back to the page whose link it was, where you were; you stay where
+        // you are if you have gone to another tab since.
+        if tab.id == activeID, let opener = tab.opener, let home = tabs.first(where: { $0.id == opener }) {
+            select(home)
+        }
+        close(tab)
     }
 }
