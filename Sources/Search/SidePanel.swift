@@ -654,11 +654,13 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
             applyStyle(to: webView, host: host)
         }
         refreshStyleOnCommit = false
+        SiteFonts.hand(SiteStyles.shared.css(on: SiteStyles.host(of: arrived)), to: webView)
     }
 
     private func applyStyle(to web: WKWebView, host: String) {
         let css = SiteStyles.shared.css(on: host) ?? ""
         web.callInSearch(Self.onSite(SiteStyles.live), arguments: ["host": host, "css": css])
+        SiteFonts.hand(css, to: web)
     }
 
     /// Check the document itself too: a redirect or a live edit can race a load.

@@ -614,6 +614,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if let built {
             if let url = built.url { committed = url }
             PrintSheet.didCommit(self)
+            SiteFonts.hand(SiteStyles.shared.css(on: SiteStyles.host(of: built.url)), to: built)
             DevToolsPackages.documentChanged(built)
         }
         // A link followed out of an article is a page, not an article: ⇧⌘R

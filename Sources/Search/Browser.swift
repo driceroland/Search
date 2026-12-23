@@ -1081,7 +1081,10 @@ final class Browser: NSObject, ObservableObject {
             let here = SiteStyles.host(of: tab.pageAddress)
             guard host == nil || here == host else { continue }
             tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
-            tab.built?.callInSearch(SiteStyles.live, arguments: ["css": SiteStyles.shared.css(on: here) ?? ""])
+            guard let page = tab.built else { continue }
+            let css = SiteStyles.shared.css(on: here)
+            page.callInSearch(SiteStyles.live, arguments: ["css": css ?? ""])
+            SiteFonts.hand(css, to: page)
         }
     }
 
