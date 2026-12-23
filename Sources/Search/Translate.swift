@@ -631,7 +631,8 @@ final class PageTranslator {
       // aria-hidden alone also marks visible decorative text, so only defer
       // it on panels and menus that explicitly use that state.
       function deferred(el) {
-        return el.hidden || (el.getAttribute('aria-hidden') === 'true' &&
+        // A site's own style can show an element marked hidden: that one is read.
+        return (el.hidden && getComputedStyle(el).display === 'none') || (el.getAttribute('aria-hidden') === 'true' &&
           el.matches('[role="tabpanel"],[role="menu"],[role="listbox"]'));
       }
       function closed(el) {
