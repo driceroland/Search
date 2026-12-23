@@ -580,7 +580,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func didCommit() {
         documentGeneration &+= 1
         needsTopColor = true
-        if pageColor != nil { pageColor = nil }
+        // The last page's colour stays until this one's is read: from one
+        // dark page to the next, the row went white in between (#2729).
         passingVeils = []
         codeFieldID = nil
         built?.clearMessageCodeHint()
@@ -1474,6 +1475,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
                       self.colorRequest == request else { return }
                 guard web.window != nil, let image, let color = Tab.commonColor(in: image) else {
                     self.needsTopColor = true
+                    // Looked at, with no colour of its own: not the last page's.
+                    if web.window != nil, image != nil, self.pageColor != nil { self.pageColor = nil }
                     return
                 }
                 if color != self.pageColor { self.pageColor = color }
