@@ -209,10 +209,11 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
 
     /// The size of a page with nothing in it yet: no width of its own, or
     /// a margin's. Its height says nothing: an empty page as tall as its
-    /// view (`height: 100%`, `100vh`) measures 25 × 600, and came up as a
+    /// view (`min-height: 100vh`, or a set height) measures 25 × 600, and came up as a
     /// tall white strip over the column, kept for every opening after
-    /// (23 Dec 2026). No popup anyone can read is under 50 points wide.
-    static func isEmpty(_ size: NSSize) -> Bool { size.width < 50 }
+    /// (23 Dec 2026). Or no height: measured at a popover's width, it
+    /// became a line 25 points tall. No popup anyone can read is either.
+    static func isEmpty(_ size: NSSize) -> Bool { size.width < 50 || size.height <= 25 }
 
     /// Forgotten with its extension.
     static func forget(_ id: String) { lastSize[id] = nil }

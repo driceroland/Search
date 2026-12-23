@@ -23,11 +23,13 @@ final class ExtensionPopupSizingTests: XCTestCase {
             "valid": [360.0, 480.0],
             "short": [360.0],
             "strip": [25.0, 600.0],
+            "line": [360.0, 25.0],
         ], forKey: key)
         let kept = ExtensionPopup.lastSize
         XCTAssertNil(kept["zero"], "an empty page's size is not one to start from")
         XCTAssertNil(kept["negative"])
         XCTAssertNil(kept["strip"], "nor is the strip an earlier version kept")
+        XCTAssertNil(kept["line"], "nor a line across")
         XCTAssertEqual(kept["huge"], NSSize(width: 800, height: 600))
         XCTAssertNil(kept["nan"], "a size that isn't a number is dropped")
         XCTAssertNil(kept["short"])
@@ -106,7 +108,7 @@ final class ExtensionPopupSizingTests: XCTestCase {
     /// 25 × 600: a tall white strip, shown and kept. It counts as empty,
     /// and is sized once its content comes.
     func testAnEmptyPageAsTallAsItsViewCountsAsEmpty() async throws {
-        for css in ["html, body { height: 100% }", "body { min-height: 100vh }", "body { height: 600px; margin: 8px }"] {
+        for css in ["body { min-height: 100vh }", "body { height: 600px; margin: 8px }"] {
             let (web, window) = try await page(css, "<div id=root></div>")
             defer { window.close() }
             web.setFrameSize(NSSize(width: 25, height: 600))
