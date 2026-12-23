@@ -565,6 +565,9 @@ enum ICloudMerge {
             var folder = folder
             let mine = local.first { $0.id == folder.id }
             folder.collapsed = mine?.collapsed ?? false
+            // Its place among the pins stays on each Mac too (CloudFolder
+            // doesn't carry it), while it is in the same folder.
+            folder.afterPin = mine.flatMap { $0.parent == folder.parent ? $0.afterPin : nil }
             folder.items = folder.feed != nil && mine?.feed == folder.feed ? mine?.items : nil
             return folder
         }
