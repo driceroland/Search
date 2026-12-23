@@ -1945,6 +1945,11 @@ final class Preferences: ObservableObject {
     @Published var bookmarksInSidebar: Bool {
         didSet { store.set(bookmarksInSidebar, forKey: "bookmarks.side") }
     }
+    /// A click on a bookmark in the sidebar goes to the tab already on it.
+    /// Off unless asked for.
+    @Published var sideBookmarksReuse: Bool {
+        didSet { store.set(sideBookmarksReuse, forKey: "bookmarks.side.reuse") }
+    }
     /// The bookmarks bar above the page only while the tab on screen is a
     /// new one, as Chrome's and Edge's "Only on new tab" (idea 1082). Off
     /// unless asked for.
@@ -2818,6 +2823,7 @@ final class Preferences: ObservableObject {
         linkChoices = (store.array(forKey: "links.ask.last") ?? []).compactMap(LinkChooser.Choice.init(plist:))
         bookmarksBar = store.bool(forKey: "bookmarks.bar")
         bookmarksInSidebar = store.bool(forKey: "bookmarks.side")
+        sideBookmarksReuse = store.bool(forKey: "bookmarks.side.reuse")
         bookmarksIconsOnly = store.bool(forKey: "bookmarks.iconsOnly")
         bookmarksNewTabOnly = store.bool(forKey: "bookmarks.newTabOnly")
         bookmarksFromMenu = store.bool(forKey: "bookmarks.fromMenu")
@@ -3037,6 +3043,7 @@ final class Preferences: ObservableObject {
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))
         take(\.bookmarksBar, store.bool(forKey: "bookmarks.bar"))
         take(\.bookmarksInSidebar, store.bool(forKey: "bookmarks.side"))
+        take(\.sideBookmarksReuse, store.bool(forKey: "bookmarks.side.reuse"))
         take(\.bookmarksIconsOnly, store.bool(forKey: "bookmarks.iconsOnly"))
         take(\.bookmarksNewTabOnly, store.bool(forKey: "bookmarks.newTabOnly"))
         take(\.folderKeepsOpen, store.bool(forKey: "pins.folderKeepsOpen"))

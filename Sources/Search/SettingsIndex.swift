@@ -521,6 +521,10 @@ enum SettingsIndex {
               keys: ["bookmarks.side"], words: ["favorites bar", "bookmarks toolbar", "sidebar", "column", "folders",
                                                  "inline", "tree", "expand", "nested", "fold", "outline"],
               parent: "bookmarks.bar"),
+        .init(id: "bookmarks.side.reuse", group: "tablook", icon: "arrow.right.square",
+              title: "Go to a tab that has the bookmark", detail: "A click in the sidebar switches to that tab instead of opening another",
+              keys: ["bookmarks.side.reuse"], words: ["switch to tab", "already open", "duplicate", "existing tab", "reuse"],
+              within: "bookmarks.side"),
         .init(id: "bookmarks.extras", group: "tablook", icon: "bookmark",
               title: "Bookmarks bar", detail: "Icons only, or only on new tabs",
               kind: .wide, advanced: true),
@@ -1507,6 +1511,7 @@ enum SettingsIndex {
         case "sidebar.foldIcons", "sidebar.foldStays": return prefs.sidebar && !prefs.sideHides
         case "sidebar.icons.pills": return prefs.sidebar && !prefs.sideHides && prefs.foldsToIcons
         case "bookmarks.side": return prefs.sidebar && prefs.bookmarksBar
+        case "bookmarks.side.reuse": return prefs.sideBookmarks
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
@@ -1620,6 +1625,7 @@ enum SettingsIndex {
         case "tabs.splitRow": return "Only with Drop a tab onto another to split them on"
         case "launcher.key", "launcher.inSearch": return "Only with the address field from any app on"
         case "bookmarks.side": return "Only with the bookmarks bar shown and the tabs down a side"
+        case "bookmarks.side.reuse": return "Only with the bookmarks bar in the sidebar"
         case "pins.folderPeek": return "Only with the tabs down a side or tab groups on"
         case "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return "Only with Pinned rows on"
         case "fullscreen.keepsWindow": return "Only when Full screen in this window is off"
