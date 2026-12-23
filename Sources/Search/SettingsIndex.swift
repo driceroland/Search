@@ -1301,6 +1301,11 @@ enum SettingsIndex {
               title: "Let a script drive Search", detail: "Lets a program on this Mac control tabs of its own, for testing",
               more: "Its tabs open beside yours with a flask on them. See ./bench.",
               keys: ["bench"], words: ["automation", "script", "developer", "socket"], advanced: true),
+        // A line of the row above, not a row of its own (#2668).
+        .init(id: "scripting.setURL", group: "developer", icon: "link",
+              title: "Let scripts change a tab's address", detail: "AppleScript can set a tab's URL, as in Safari, for focus apps that block sites",
+              more: "Only an http or https address, or about:blank, and only in a browser window's tabs: never a private tab or window, nor a small window. Each app still needs your permission in System Settings › Privacy & Security › Automation.",
+              keys: ["scripting.setURL"], words: ["applescript", "automation", "script", "url", "focus", "block sites", "raycast"], advanced: true, within: "bench"),
         .init(id: "agents", group: "developer", icon: "cursorarrow.rays",
               title: "Let coding agents use Search", detail: "Claude Code, Codex or Hermes can ask to browse in tabs of its own, while you watch",
               more: "Each time one connects, the window asks you first, unless you ticked “Always allow” for it — offered only for Claude Code's own `claude`, signed by Anthropic; kept 30 days at most and 7 after its last use, never with your tabs, and asked again after you press Stop; forget it here. Nothing is drawn over the page: the tab it works in wears a small dot, and Stop is on the column's foot (or the tab strip) and in File › Stop Agent (⌃⌥⌘.) until it goes. It works in tabs of its own; your tabs it can read only if you tick “Let it see my open tabs”, and never uses. It never sees passwords, card numbers, one-time codes, private tabs, cookies or Settings, and can't download or choose files. It connects through a file on this Mac only, never the network: claude mcp add search -- /path/to/Search/search-mcp.",
@@ -1975,6 +1980,9 @@ extension SettingsIndex {
         case "window.lightsFullScreen":
             guard let on = value as? Bool else { return false }
             prefs.lightsInFullScreen = on
+        case "scripting.setURL":
+            guard let on = value as? Bool else { return false }
+            prefs.scriptsSetAddress = on
         case "window.menuBarOver":
             guard let on = value as? Bool else { return false }
             prefs.menuBarOverPage = on

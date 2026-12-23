@@ -430,6 +430,17 @@ final class Preferences: ObservableObject {
     static let agentsMark = SwitchMark(service: "com.officecommun.search.agents")
     /// Found on at launch without the mark, and put back to off.
     private(set) var agentsRefused = false
+    /// A script may set a tab's address (Scripting.swift, #2668): an
+    /// http or https one, or about:blank, in a tab of a browser window it
+    /// can see. Off unless turned on in Settings, which leaves the mark it
+    /// needs at launch, as the bench's switch does.
+    @Published var scriptsSetAddress: Bool {
+        didSet {
+            store.set(scriptsSetAddress, forKey: "scripting.setURL")
+            scriptsSetAddress ? Preferences.scriptsSetAddressMark.grant() : Preferences.scriptsSetAddressMark.revoke()
+        }
+    }
+    static let scriptsSetAddressMark = SwitchMark(service: "com.officecommun.search.scripting.setURL")
     /// Light, dark, or the Mac's own.
     @Published var look: Look {
         didSet {
@@ -2416,6 +2427,10 @@ final class Preferences: ObservableObject {
             agentsRefused = true
             store.set(false, forKey: "agents")
         }
+        let setAddressAsked = store.bool(forKey: "scripting.setURL")
+        let setAddressAllowed = setAddressAsked && (Store.testing || Preferences.scriptsSetAddressMark.given)
+        scriptsSetAddress = setAddressAllowed
+        if setAddressAsked, !setAddressAllowed { store.set(false, forKey: "scripting.setURL") }
         let chosen = store.string(forKey: "look").flatMap(Look.init) ?? .system
         look = chosen
         homeTheme = store.string(forKey: "home.theme").flatMap(HomeTheme.stored) ?? .off

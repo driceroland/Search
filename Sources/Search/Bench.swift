@@ -6537,6 +6537,35 @@ final class Bench {
             // and the current profile (Scripting.swift), read directly as
             // ScriptProfilesTests reads them: no Apple event is sent.
             guard Store.testing else { answer(["error": "applescript only works on a --test run"]); return }
+            // "set": `set URL of tab N of window M` (each from 1, as a script
+            // counts them; window as `windows` lists them, "little" for the
+            // newest small window), through key-value coding as AppleScript's
+            // set command does (#2668). "back": that tab's Back afterwards.
+            // Answers what was refused, if anything, and the tab's history.
+            if let text = request["set"] as? String ?? (request["back"] as? Bool == true ? "" : nil) {
+                let m = (request["window"] as? Int ?? 1) - 1, n = (request["tab"] as? Int ?? 1) - 1
+                let window = request["little"] as? Bool == true
+                    ? LittleWindow.all.last.flatMap { NSApp.window(withWindowNumber: $0.windowNumber) }
+                    : Browsers.all.indices.contains(m) ? Browsers.all[m].window : nil
+                guard let window, case let tabs = window.scriptTabs, tabs.indices.contains(n)
+                else { answer(["error": "applescript set: no such tab"]); return }
+                let tab = Scripting.shown(in: window)[n]
+                var refused: String?
+                if request["back"] as? Bool == true {
+                    tab.back()
+                } else {
+                    // Asked first, for the answer; the set itself goes the
+                    // script's way, and refuses again on its own.
+                    refused = Scripting.refusal(tab, in: window, to: text)
+                    tabs[n].setValue(text, forKey: "url")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
+                    answer(["refused": refused ?? NSNull(), "url": tabs[n].url,
+                            "back": tab.web.backForwardList.backList.map { $0.url.absoluteString },
+                            "current": tab.web.backForwardList.currentItem?.url.absoluteString ?? NSNull()])
+                }
+                return
+            }
             let read = { (window: NSWindow?) -> [String: Any] in
                 ["tabs": window?.scriptTabs.map(\.url) ?? [], "current": window?.scriptCurrentTab?.url ?? NSNull(),
                  "space": window?.scriptSpace ?? NSNull(), "profile": window?.scriptProfile ?? NSNull()]

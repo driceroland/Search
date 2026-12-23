@@ -9,6 +9,10 @@ import AppKit
 // closes a tab. The one thing a script can change is the profile in front
 // (idea 465): `set current profile to profile "Work"` does what File ›
 // Profile › Work does. There is no URL for it: a web page can open a URL.
+// And, with Settings › Developer › Let scripts change a tab's address on, a
+// tab's URL (#2668), for focus apps that send a site's tab elsewhere and
+// back: an http or https address, or about:blank, in a tab of a browser
+// window. Never a small window's page, never a private tab or window.
 //
 // Only an app allowed in System Settings › Privacy & Security › Automation
 // gets this far. Private tabs are never shown to it: they are left out of
@@ -33,13 +37,23 @@ final class ScriptTab: NSObject {
 
     /// The page that is on screen, not an address typed, loading or held.
     /// Never a name or password written into the address (user:password@).
+    /// Set, the tab goes there if it may (Scripting.go); if not, the script
+    /// gets AppleScript's "access not allowed" and the tab stays as it was.
     @objc var url: String {
-        guard let page = tab.pageAddress else { return "" }
-        guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false), parts.user != nil || parts.password != nil
-        else { return page.absoluteString }
-        parts.user = nil
-        parts.password = nil
-        return parts.url?.absoluteString ?? ""
+        get {
+            guard let page = tab.pageAddress else { return "" }
+            guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false), parts.user != nil || parts.password != nil
+            else { return page.absoluteString }
+            parts.user = nil
+            parts.password = nil
+            return parts.url?.absoluteString ?? ""
+        }
+        set {
+            guard let refused = Scripting.go(tab, in: window, to: newValue) else { return }
+            let command = NSScriptCommand.current()
+            command?.scriptErrorNumber = Int(errAEWriteDenied)
+            command?.scriptErrorString = refused
+        }
     }
     /// That page's title. The tab's own is emptied as soon as a load starts;
     /// the page's stays until the next one has arrived, as the address does.
@@ -155,6 +169,41 @@ enum Scripting {
         guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         if let id = UUID(uuidString: text), list.contains(where: { $0.id == id }) { return id }
         return (list.first { $0.name == text } ?? list.first { $0.name.caseInsensitiveCompare(text) == .orderedSame })?.id
+    }
+
+    /// Sends a tab a script named to `text`, as `set URL of tab …` asks:
+    /// with the switch on, in a browser window that isn't private (never a
+    /// small window's page), a tab the script can still see, and an http or
+    /// https address with a host, or about:blank. Anything else is refused
+    /// before the tab is touched, and its reason is what the script is told.
+    @discardableResult
+    static func go(_ tab: Tab, in window: NSWindow?, to text: String) -> String? {
+        if let refused = refusal(tab, in: window, to: text) { return refused }
+        if let url = address(text) { tab.go(to: url) }
+        return nil
+    }
+
+    /// Why `go` would refuse, or nil when it would go.
+    static func refusal(_ tab: Tab, in window: NSWindow?, to text: String) -> String? {
+        guard let window, LittleWindow.owning(window) == nil, let browser = Browsers.browser(for: window)
+        else { return "Only a browser window's tabs can be sent somewhere." }
+        guard browser.prefs.scriptsSetAddress
+        else { return "Turn on Settings › Developer › Let scripts change a tab's address first." }
+        guard !browser.privateWindow, !tab.shy, shown(in: window).contains(where: { $0 === tab })
+        else { return "Can't get that tab." }
+        guard address(text) != nil else { return "Only an http or https address, or about:blank." }
+        return nil
+    }
+
+    /// What a script may send a tab to: http or https with a host, or
+    /// about:blank; never javascript:, file:, data: or Search's own pages.
+    static func address(_ text: String) -> URL? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.lowercased() == "about:blank" { return URL(string: "about:blank") }
+        guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host(), !host.isEmpty
+        else { return nil }
+        return url
     }
 
     /// The tabs a script may see in a window: its browser's, or a small
