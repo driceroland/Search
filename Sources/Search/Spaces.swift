@@ -1734,12 +1734,20 @@ struct SpaceButtons: View {
     @MainActor static func shown(for browser: Browser, width: CGFloat? = nil) -> [Space] {
         let all = browser.buttonSpaces
         guard all.count != browser.spaces.count else { return all }
-        let room = room(for: browser, width: width ?? browser.prefs.columnWidth)
-        guard all.count > room else { return all }
+        // Beside the tabs across the top, and down the column of icons, the
+        // foot's width says nothing: as many as there are ⌃ keys for.
+        let room = browser.prefs.sidebar && !browser.prefs.iconColumn
+            ? room(for: browser, width: width ?? browser.prefs.columnWidth) : 9
         let here = browser.spaceHeading ?? browser.spaceID
-        let at = all.firstIndex { $0.id == here } ?? 0
-        let start = min(max(0, at - (room - 1) / 2), all.count - room)
-        return Array(all[start ..< start + room])
+        return Array(all[around(all.firstIndex { $0.id == here } ?? 0, of: all.count, room: room)])
+    }
+
+    /// `room` places out of `count`, the one `at` in the middle of them, or
+    /// as near it as either end lets it be.
+    nonisolated static func around(_ at: Int, of count: Int, room: Int) -> Range<Int> {
+        guard count > room else { return 0 ..< count }
+        let start = min(max(0, at - (room - 1) / 2), count - room)
+        return start ..< start + room
     }
 
     /// The space whose button is in hand, dragged along the row to move it
@@ -2093,7 +2101,10 @@ private struct SpaceButton: View {
         // Dots have SpaceTip instead: the Mac's didn't come up over them.
         .shortcutHelp { keys in
             guard !dots else { return "" }
-            let named = keys.tip(space.name, index < 9 ? "spaces.\(index + 1)" : nil)
+            // Its place among all the ⌃ keys go through, not along a row
+            // that shows only some of them.
+            let place = browser.buttonSpaces.firstIndex { $0.id == space.id } ?? index
+            let named = keys.tip(space.name, place < 9 ? "spaces.\(place + 1)" : nil)
             return current ? named + " — click for the space’s menu" : named
         }
         .accessibilityLabel(space.name)
