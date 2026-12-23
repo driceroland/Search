@@ -2985,7 +2985,7 @@ private struct SideFoot: View {
                 if browser.showsSpaces && !buttonsShown { SpaceDot(browser: browser) }
                 if !prefs.toolbar { ExtensionSlot(browser: browser, edge: prefs.sidePosition == .right ? .leading : .trailing, room: prefs.extensionsAtAddressShown ? 0 : room, puzzle: prefs.footPuzzle, live: live && !prefs.extensionsAtTopShown, rows: 2) }
                 if !prefs.hidesBookmarksDoor { BookmarkDoor(browser: browser, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing) }
-                if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false) }
+                if buttonsShown { SpaceButtons(browser: browser, squeezes: true, plus: false, width: width) }
                 // Only while a download is running, and a moment after.
                 FetchDoor(browser: browser, gauge: gauge, arrowEdge: prefs.sidePosition == .right ? .leading : .trailing, live: live)
                 // With a button per space the row is centred under the
@@ -3045,7 +3045,7 @@ private struct SideFoot: View {
     private var buttonsShown: Bool {
         guard prefs.showsSpaceButtons else { return false }
         guard !vertical, !up else { return true }
-        let spaces = SpaceButtons.count(for: browser)
+        let spaces = SpaceButtons.count(for: browser, width: width)
         guard spaces > 0 else { return true }
         var doors = 0
         if puzzleDrawn { doors += 1 }
@@ -3053,7 +3053,11 @@ private struct SideFoot: View {
         if browser.showsSpaces && prefs.showsSpreadDoor { doors += 1 }  // every space side by side
         if prefs.showsProfileDoor { doors += 1 }
         if FetchDoor.shows(gauge, prefs, hanging: browser.downloadsHanging) { doors += 1 }
-        return CGFloat(doors) * (26 + 2) + CGFloat(spaces) * (20 + 2) - 2 <= width - 2 * 10
+        // With dots, every space but the one on screen takes a dot's slot
+        // (SpaceButtons.dotSlot), and the + its button's.
+        let dotted = prefs.spaceDots ? max(0, spaces - (prefs.spacePlus ? 1 : 0) - 1) : 0
+        return CGFloat(doors) * (26 + 2) + CGFloat(spaces - dotted) * (20 + 2)
+            + CGFloat(dotted) * (SpaceButtons.dotSlot + 2) - 2 <= width - 2 * 10
     }
 
     /// The puzzle, drawn only with an extension installed (ExtensionButtons).
@@ -4618,5 +4622,19 @@ struct SwipeHold: ViewModifier {
         return content
             .offset(x: holds ? -(shift * scale).rounded() / scale : 0)
             .opacity(!holds || (shift > -page / 2 && shift <= page / 2) ? 1 : 0)
+    }
+}
+
+extension SpaceButtons {
+    /// How many of every profile's spaces the foot has room for, beside
+    /// its other doors and the + at its corner: the one on screen as a
+    /// squeezed button, the rest as dots or squeezed buttons. One at least.
+    @MainActor static func room(for browser: Browser, width: CGFloat) -> Int {
+        let prefs = browser.prefs
+        let doors = SideFoot.doors(prefs, browser.gauge, hanging: browser.downloadsHanging, dot: browser.showsSpaces)
+            + (prefs.spacePlus ? 1 : 0)
+        let free = width - 2 * 10 + 2 - CGFloat(doors) * (26 + 2) - (20 + 2)
+        let each = (prefs.spaceDots ? dotSlot : 20) + 2
+        return max(1, 1 + Int((max(0, free) / each).rounded(.down)))
     }
 }
