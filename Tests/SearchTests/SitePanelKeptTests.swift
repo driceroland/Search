@@ -149,6 +149,16 @@ final class SitePanelKeptTests: XCTestCase {
         XCTAssertNil(pages.keptSite(in: browser))
     }
 
+    func testNothingIsKeptOfThePrivateWindow() async throws {
+        let shown = browser!
+        browser = Browser(record: WindowRecord(), privateWindow: true)
+        defer { pages.drop(in: browser); pages.forget(in: browser); browser = shown }
+        try await open()
+        browser.closeSidePanel()
+        XCTAssertNil(pages.keptSite(in: browser))
+        XCTAssertTrue(browser.prefs.panelLast.isEmpty)
+    }
+
     func testMovedToATabIsNotKept() async throws {
         try await open()
         browser.sitePanelToTab()

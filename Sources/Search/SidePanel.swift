@@ -315,10 +315,11 @@ extension Browser {
 
     /// Closed: an extension's page is let go, as Chrome does. A website's is
     /// kept for next time if Settings says so (SidePanelPages.keepSite),
-    /// unless not `keeping`.
+    /// unless not `keeping`, and never in the private window: nothing of
+    /// it is written down.
     func closeSidePanel(keeping: Bool = true) {
         if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
-        if case .site = sidePanel, keeping, prefs.keepsPanelSite, let url = SidePanelPages.shared.keepSite(in: self) {
+        if case .site = sidePanel, keeping, !privateWindow, prefs.keepsPanelSite, let url = SidePanelPages.shared.keepSite(in: self) {
             // For once the page is gone. Never a password in an address.
             prefs.panelLast = url.user == nil ? ["place": panelPlace, "url": url.absoluteString] : [:]
         }

@@ -225,6 +225,7 @@ final class Profiles: ObservableObject {
         }
         for browser in Browsers.all where browser.profileID == id { Browsers.discard(browser) }
         OneWindow.tidy()
+        SidePanelPages.shared.forgetKept()
         let all = Spaces.read()
         let gone = all.filter { $0.profileID == id }
         Spaces.write(all.filter { $0.profileID != id })
