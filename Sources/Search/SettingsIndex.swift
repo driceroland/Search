@@ -402,6 +402,9 @@ enum SettingsIndex {
               title: "Pages on the glass", detail: "Pages leave out the ground they draw under themselves",
               more: "Where a site, or an extension's styles, leaves its own background out, the glass shows through the page. Most sites paint their own background and look the same.",
               keys: ["window.glass.pages"], words: ["glass", "transparent", "see through", "page", "background", "zen internet", "extension"], within: "window.glass"),
+        .init(id: "window.glass.dark", group: "window", icon: "circle.bottomhalf.filled",
+              title: "Dark layer", detail: "Black over the glass, so text reads over a bright desktop",
+              keys: ["window.glass.dark"], words: ["dark", "darker", "dim", "black", "contrast", "readable", "opacity", "glass"], within: "window.glass"),
         .init(id: "window.glass.style", group: "window", icon: "drop",
               title: "Glass style", detail: "Frosted, or the Mac's Liquid Glass",
               keys: ["window.glass.style"], words: ["liquid glass", "liquid", "frosted", "glass", "tahoe"], parent: "window.glass"),
@@ -1465,7 +1468,7 @@ enum SettingsIndex {
         case "tabs.liquid": return LiquidTab.available && !(prefs.sidebar && prefs.sideIcons)
         case "tabs.liquid.pins": return LiquidTab.available && prefs.liquidTabs && !(prefs.sidebar && prefs.sideIcons)
         case "window.glass.style": return prefs.glass && GlassStyle.liquidAvailable
-        case "window.glass.pages": return prefs.glass
+        case "window.glass.pages", "window.glass.dark": return prefs.glass
         // With spaces on they are in the space's Colour…, beside its colour.
         case "window.glass.clear", "window.glass.grain": return prefs.glass && !prefs.usesSpaces
         case "pins.folders", "pins.slash", "pins.listedTiles", "pins.folderKeepsOpen": return prefs.sidebar && prefs.listsPins
@@ -1519,7 +1522,7 @@ enum SettingsIndex {
     /// with Glass off the space's Colour… has no Glass section to send you to.
     @MainActor static func needs(_ item: SettingsItem, _ prefs: Preferences) -> String {
         // Not a `case … where`: its condition would hold for the last name only.
-        if ["window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
+        if ["window.glass.dark", "window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
         }
         if item.id == "extensions.atTop", !(prefs.addressLine && prefs.sidebar && !prefs.toolbar) {

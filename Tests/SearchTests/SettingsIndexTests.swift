@@ -291,6 +291,27 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    /// Dark layer: none until asked for, inside the Glass row with spaces on
+    /// or off, and kept.
+    func testDarkLayerSitsInTheGlassRow() {
+        fresh {
+            let prefs = Preferences()
+            guard let row = SettingsIndex.item("window.glass.dark") else { return XCTFail("no row") }
+            XCTAssertEqual(prefs.glassDark, 0)
+            XCTAssertEqual(row.within, "window.glass")
+            prefs.glass = false
+            XCTAssertFalse(SettingsIndex.applies(row, prefs))
+            XCTAssertEqual(SettingsIndex.needs(row, prefs), "Only with Glass on, in Appearance › Window")
+            prefs.glass = true
+            for spaces in [true, false] {
+                prefs.usesSpaces = spaces
+                XCTAssertTrue(SettingsIndex.applies(row, prefs))
+            }
+            prefs.glassDark = 0.5
+            XCTAssertEqual(Preferences().glassDark, 0.5)
+        }
+    }
+
     /// Grain and Transparency found with Glass off said to look in the
     /// space's Colour…, which has no Glass section then: they name Glass.
     func testGlassLinesDimmedSayWhatTheyNeed() {
