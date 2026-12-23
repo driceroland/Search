@@ -371,16 +371,17 @@ struct SideBar: View {
             // everywhere but over the three doors, which take their own
             // clicks. The lights are the title bar's own and answer first.
             // In full screen, with Settings asking, the buttons themselves
-            // are Search's, laid over the band (FullScreenLights, idea 1679).
+            // are Search's, laid over the band (FullScreenLights, idea 1679),
+            // and shown while the pointer brings the top bar down.
             if icons {
                 DragStrip(menu: columnMenu)
                     .frame(height: lightsBand)
-                    .overlay { if browser.ownLights { FullScreenLights(vertical: true) } }
+                    .overlay { if browser.showsOwnLights { FullScreenLights(vertical: true) } }
             } else {
                 HStack(spacing: 0) {
                     DragStrip(menu: columnMenu)
                         .frame(width: 10 + lights)
-                        .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
+                        .overlay { if browser.showsOwnLights { FullScreenLights(vertical: false) } }
                     // Back, forward and reload's, as tall as they are: above
                     // and below them the band is still title bar.
                     DragStrip(reserved: SideBar.foldDoor(fold) + rowHelm, band: 30, menu: columnMenu)

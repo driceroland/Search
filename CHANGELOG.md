@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- In full screen with Settings › Appearance › Advanced › The column › **Window buttons beside the tabs in full screen** on, Search's own three buttons stay out of sight until the pointer brings the top bar down, as in Safari, instead of showing all the time. `swift test --filter FullScreenLightsTests`, `python3 Tests/fullscreen_lights.py`
+
 ### Held back
 
 Not in this version, kept on main for a later one:

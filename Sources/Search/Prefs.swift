@@ -729,9 +729,10 @@ final class Preferences: ObservableObject {
         didSet { store.set(cardsInFullScreen, forKey: "layout.cardsFullScreen") }
     }
     /// The window's three buttons stay in the column's or the tab bar's
-    /// corner when the window fills the screen, where macOS would otherwise
-    /// keep them in the bar that comes down with the menu bar (idea 1679,
-    /// see FullScreenLights). Off unless turned on.
+    /// corner when the window fills the screen, shown with the top bar when
+    /// the pointer goes up there, where macOS would otherwise keep them in
+    /// the bar that comes down with the menu bar (idea 1679, see
+    /// FullScreenLights). Off unless turned on.
     @Published var lightsInFullScreen: Bool {
         didSet { store.set(lightsInFullScreen, forKey: "window.lightsFullScreen") }
     }

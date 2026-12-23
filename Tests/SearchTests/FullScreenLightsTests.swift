@@ -41,6 +41,37 @@ final class FullScreenLightsTests: XCTestCase {
         XCTAssertFalse(browser.ownLights, "out of full screen the buttons are macOS's again")
     }
 
+    /// On, Search's own buttons stay out of sight in full screen until the
+    /// pointer brings the top bar down, as in Safari; out of full screen
+    /// there are none either way.
+    func testOwnButtonsComeOutOnlyWithTheTopBarDown() {
+        let saved = Store.settings.object(forKey: "window.lightsFullScreen")
+        defer { Store.settings.set(saved, forKey: "window.lightsFullScreen") }
+        Store.settings.removeObject(forKey: "window.lightsFullScreen")
+
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        XCTAssertTrue(SettingsIndex.apply("window.lightsFullScreen", true, to: browser.prefs))
+
+        browser.revealInset = 60
+        XCTAssertFalse(browser.showsOwnLights, "not in full screen")
+
+        browser.fullScreen = true
+        browser.revealInset = 0
+        XCTAssertTrue(browser.ownLights)
+        XCTAssertFalse(browser.showsOwnLights, "in full screen, hidden until the pointer goes up")
+
+        browser.revealInset = 24
+        XCTAssertTrue(browser.showsOwnLights, "shown while the top bar is down")
+
+        browser.revealInset = 0
+        XCTAssertFalse(browser.showsOwnLights, "hidden again once it goes")
+
+        browser.fullScreen = false
+        browser.revealInset = 24
+        XCTAssertFalse(browser.showsOwnLights, "out of full screen the buttons are macOS's again")
+    }
+
     func testFindable() {
         let row = SettingsIndex.item("window.lightsFullScreen")
         XCTAssertEqual(row?.advanced, true)

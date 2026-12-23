@@ -91,7 +91,7 @@ enum WhatsNew {
                since: "1.0.27", get: { $0.newTabAfterCurrent }, set: { $0.newTabAfterCurrent = $1 },
                shown: { $0.newTabPlace == .next }, settingsID: "tabs.newAfterCurrent"),
 
-        Toggle(title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen without the pointer going to the top.",
+        Toggle(title: "Window buttons beside the tabs in full screen", detail: "Close and leave full screen when the pointer brings the top bar down.",
                since: "1.0.25", get: { $0.lightsInFullScreen }, set: { $0.lightsInFullScreen = $1 }, settingsID: "window.lightsFullScreen"),
 
         Toggle(title: "Float the hidden column as a card", detail: "Edge to edge, the column comes out over the page as a rounded card.",

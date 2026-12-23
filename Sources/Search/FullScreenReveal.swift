@@ -21,6 +21,8 @@ import Combine
 /// comes down (idea 934, see makeAccessory).
 /// With the buttons beside the tabs, only the menu bar comes down. The
 /// native title bar stays hidden and the browser stays in place (#2135).
+/// How far it is out is still measured, and Search's own buttons show only
+/// then, as in Safari (Browser.showsOwnLights).
 @MainActor
 final class FullScreenReveal: NSObject {
     private weak var window: NSWindow?
@@ -87,15 +89,18 @@ final class FullScreenReveal: NSObject {
     }
 
     /// Entering full screen: the accessory goes in, so there is something in
-    /// the title bar to say how far the reveal is out.
+    /// the title bar to say how far the reveal is out. Measured again when
+    /// called on didEnterFullScreen, once the style mask says full screen.
     func entering() {
-        guard let window, accessory == nil else { return }
-        let bar = Self.makeAccessory()
-        window.addTitlebarAccessoryViewController(bar)
-        accessory = bar
-        if bar.responds(to: NSSelectorFromString(Self.revealKey)) {
-            bar.addObserver(self, forKeyPath: Self.revealKey, options: [.new], context: nil)
-            sliding = true
+        guard let window else { return }
+        if accessory == nil {
+            let bar = Self.makeAccessory()
+            window.addTitlebarAccessoryViewController(bar)
+            accessory = bar
+            if bar.responds(to: NSSelectorFromString(Self.revealKey)) {
+                bar.addObserver(self, forKeyPath: Self.revealKey, options: [.new], context: nil)
+                sliding = true
+            }
         }
         measure()
     }
@@ -214,9 +219,13 @@ final class FullScreenReveal: NSObject {
             let contentTop = window.convertToScreen(content.convert(content.bounds, to: nil)).maxY
             let barBottom = barWindow.convertToScreen(bar.convert(bar.bounds, to: nil)).minY
             let amount = sliding ? (accessory?.value(forKey: Self.revealKey) as? NSNumber).map { CGFloat($0.doubleValue) } : nil
+            // Hidden by us while Search draws its own buttons: the title bar
+            // still comes down, and how far it is out is what shows them.
+            let hiddenByUs = browser.ownLights && bar === hiddenTitleBar
             inset = FullScreenReveal.inset(
                 fullScreen: true,
-                shown: barWindow.isVisible && barWindow.alphaValue > 0.01 && !bar.isHiddenOrHasHiddenAncestor,
+                shown: barWindow.isVisible && barWindow.alphaValue > 0.01
+                    && (!bar.isHiddenOrHasHiddenAncestor || hiddenByUs),
                 inContent: bar.isDescendant(of: content),
                 revealAmount: amount,
                 contentTop: contentTop,

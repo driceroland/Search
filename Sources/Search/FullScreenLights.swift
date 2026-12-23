@@ -3,7 +3,9 @@ import SwiftUI
 
 /// The window's three buttons in full screen, where they sit in a window:
 /// the column's corner, or the start of the tabs across the top (idea 1679).
-/// FullScreenReveal hides the native title bar while these are shown.
+/// FullScreenReveal hides the native title bar while these are used, and
+/// they come out only while the pointer brings macOS's top bar down, as in
+/// Safari (Browser.showsOwnLights).
 /// These are AppKit's buttons made apart from any title bar
 /// (NSWindow.standardWindowButton(_:for:)), which act on the window they
 /// are in: close closes it and zoom leaves full screen (measured in a
