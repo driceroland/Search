@@ -44,4 +44,52 @@ final class LeftoverTabsTests: XCTestCase {
         script.forLink = true
         XCTAssertFalse(LeftoverTabs.closes(script), "a script's or a coding agent's tab")
     }
+
+    /// The page itself goes, never another; from behind, it moves nobody.
+    func testThePageThatHandedItsLinkOnGoesAndNothingElse() async throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let was = browser.prefs.closesLeftoverTabs
+        browser.prefs.closesLeftoverTabs = true
+        defer {
+            browser.prefs.closesLeftoverTabs = was
+            browser.closeAll()
+        }
+        func add(from opener: Tab? = nil) -> Tab {
+            let made = tab()
+            made.setAddressOptimistically(URL(string: "https://page.example")!)
+            _ = made.web
+            made.opener = opener?.id
+            browser.prepare(made)
+            browser.insert(made, at: browser.tabs.count)
+            return made
+        }
+        func handsOn(_ tab: Tab, _ scheme: String = "zoommtg") async throws {
+            browser.closeLeftover(tab.web, scheme: scheme)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        func open(_ tab: Tab) -> Bool { browser.tabs.contains { $0 === tab } }
+
+        let invite = add(), reading = add()
+        let front = add(from: invite)
+        browser.select(front)
+        try await handsOn(front, "tel")
+        XCTAssertTrue(open(front), "a phone link's page stays")
+        try await handsOn(front)
+        XCTAssertFalse(open(front))
+        XCTAssertEqual(browser.activeID, invite.id, "back to the page with the link")
+
+        let behind = add(from: invite)
+        browser.select(reading)
+        try await handsOn(behind)
+        XCTAssertFalse(open(behind))
+        XCTAssertEqual(browser.activeID, reading.id, "one behind doesn't take you from what you read")
+
+        try await handsOn(reading)
+        XCTAssertTrue(open(reading), "a tab you opened yourself")
+        browser.prefs.closesLeftoverTabs = false
+        let off = add(from: invite)
+        try await handsOn(off)
+        XCTAssertTrue(open(off), "off, everything stays")
+    }
 }
