@@ -11,6 +11,9 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+### Fixed
+- The hammer in the Developer Mode bar opens the inspector chosen in View › Inspect with, as ⌥⌘I does: with Developer Tools Full chosen it opened Web Inspector, and closing Full from it brought Web Inspector up. `swift test --filter 'DevModeTests|InspectorKeysTests'` ([#2753](https://github.com/driceroland/Search/issues/2753)) Thanks [@kudala-bharani](https://github.com/kudala-bharani) ([#2754](https://github.com/driceroland/Search/pull/2754))
+
 ### Held back
 
 Not in this version, kept on main for a later one:
