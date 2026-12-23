@@ -35,15 +35,62 @@ final class MediaKeysKeeperTests: XCTestCase {
         XCTAssertNil(keeper.left(), "nothing was kept")
     }
 
-    func testGoingToTheBackgroundHandsBackTheKeptTab() {
+    func testBriefSwitchBetweenWindowsKeepsAnOlderPause() throws {
         let (keeper, flip) = keeper(active: true)
         let tab = FakeTab()
         _ = keeper.paused(tab)
         XCTAssertFalse(keeper.handsBack(tab))
         flip()
-        XCTAssertTrue(keeper.left() === tab)
-        XCTAssertNil(keeper.left(), "handed back once")
+        keeper.resigned()
+        let first = try XCTUnwrap(keeper.grace)
+        XCTAssertEqual(tab.handed, 0)
+        flip()
+        keeper.cancelGrace()
+        XCTAssertFalse(first.isValid)
+        XCTAssertTrue(keeper.keeping)
+
+        flip()
+        keeper.resigned()
+        first.fire()
+        XCTAssertEqual(tab.handed, 0)
+        try XCTUnwrap(keeper.grace).fire()
+        XCTAssertEqual(tab.handed, 1)
         XCTAssertFalse(keeper.keeping)
+        XCTAssertNil(keeper.left())
+    }
+
+    func testQuietTimerExpiringDuringWindowSwitchWaitsForGrace() throws {
+        let (keeper, flip) = keeper(active: true)
+        let tab = FakeTab()
+        _ = keeper.paused(tab)
+        flip()
+        keeper.resigned()
+        XCTAssertFalse(keeper.handsBack(tab))
+        try XCTUnwrap(keeper.grace).fire()
+        XCTAssertEqual(tab.handed, 1)
+    }
+
+    func testResumingOrPausingAnotherWindowCancelsPendingRelease() throws {
+        let (keeper, flip) = keeper(active: true)
+        let first = FakeTab(), second = FakeTab()
+        _ = keeper.paused(first)
+        XCTAssertFalse(keeper.handsBack(first))
+        flip()
+        keeper.resigned()
+        let pending = try XCTUnwrap(keeper.grace)
+        keeper.played(first)
+        XCTAssertFalse(pending.isValid)
+        XCTAssertEqual(first.handed, 0)
+
+        flip()
+        _ = keeper.paused(first)
+        XCTAssertFalse(keeper.handsBack(first))
+        flip()
+        keeper.resigned()
+        let next = try XCTUnwrap(keeper.grace)
+        XCTAssertTrue(keeper.paused(second) === first)
+        XCTAssertFalse(next.isValid)
+        XCTAssertTrue(keeper.handsBack(second))
     }
 
     func testOnlyTheTabPausedLastKeepsThem() {
