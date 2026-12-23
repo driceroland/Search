@@ -7484,6 +7484,7 @@ final class Bench {
             state["frame"] = spot(web)
             state["pages"] = all.filter { $0 !== web }.map(spot)
             state["cards"] = browser.asCards
+            state["kept"] = SidePanelPages.shared.keptSite(in: browser)?.url?.absoluteString ?? ""
             state["windowWidth"] = Int((browser.window ?? Links.window)?.frame.width ?? 0)
             state["tabs"] = browser.tabs.count
             switch request["action"] as? String ?? "state" {
@@ -7493,6 +7494,11 @@ final class Bench {
                 web.evaluateJavaScript(js) { value, error in
                     if let error { answer(["error": error.localizedDescription]) } else { answer(["value": Bench.plain(value)]) }
                 }
+            case "toggle":
+                // View › Side Panel › Show Side Panel. Test runs only.
+                guard Store.testing else { answer(["error": "sidepanel toggle only works on a --test run"]); return }
+                browser.toggleSitePanel()
+                answer(["shown": browser.sidePanelShown])
             case "touch":
                 // A real click in the panel's page, as the event watcher
                 // records one (Extensions.touched). Test runs only.

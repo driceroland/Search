@@ -1250,6 +1250,7 @@ extension Browser {
             }
         }
         LittleWindow.rehome(in: id)
+        SidePanelPages.shared.forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:
         // its cookies and sign-ins go, and the history it kept alone.
@@ -1330,6 +1331,7 @@ extension Browser {
         for other in Browsers.all where other !== self { other.forget(space: id) }
         Pins.forget(id)
         Twins.forget(id)
+        SidePanelPages.shared.forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.
         if !shared { Spaces.erase(id) }

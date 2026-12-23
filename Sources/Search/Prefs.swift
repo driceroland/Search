@@ -2037,6 +2037,20 @@ final class Preferences: ObservableObject {
     @Published var panelSite: String {
         didSet { store.set(panelSite, forKey: "panel.site") }
     }
+    /// A website in the side panel is kept as it is when the panel closes,
+    /// rather than starting over. Off unless chosen.
+    @Published var keepsPanelSite: Bool {
+        didSet {
+            store.set(keepsPanelSite, forKey: "panel.keeps")
+            if !keepsPanelSite { SidePanelPages.shared.forgetKept() }
+        }
+    }
+    /// Where it was as the panel closed ("url"), and the profile and space
+    /// it was in ("place").
+    var panelLast: [String: String] {
+        get { store.dictionary(forKey: "panel.last") as? [String: String] ?? [:] }
+        set { store.set(newValue, forKey: "panel.last") }
+    }
     /// Which window a floating video goes into: Search's own, as it always
     /// was, or macOS's picture in picture (see NativePiP.swift).
     @Published var floatStyle: FloatStyle {
@@ -2725,6 +2739,7 @@ final class Preferences: ObservableObject {
         floatsAway = store.bool(forKey: "float.away")
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
+        keepsPanelSite = store.bool(forKey: "panel.keeps")
         floatStyle = store.string(forKey: "float.style").flatMap(FloatStyle.init(rawValue:)) ?? .search
         floatYouTubeSkipAd = store.bool(forKey: YouTubePiPSkip.key)
         escapeTwice = store.bool(forKey: "fullscreen.escapeTwice")
@@ -2965,6 +2980,7 @@ final class Preferences: ObservableObject {
         take(\.pageColourAddress, store.bool(forKey: "address.pageColour"))
         take(\.paneToolbars, store.bool(forKey: "address.paneToolbars"))
         take(\.panelToolbarBeside, store.bool(forKey: "address.panelBeside"))
+        take(\.keepsPanelSite, store.bool(forKey: "panel.keeps"))
         take(\.panelToolbar, store.bool(forKey: "address.panelToolbar"))
         take(\.floatingAddressOnCommand, store.bool(forKey: "address.floatingOnCommand"))
         take(\.floatingAddressOnClick, store.bool(forKey: "address.floatingOnClick"))

@@ -283,13 +283,13 @@ struct SearchApp: App {
                             .shortcut("view.sitePanel")
                         Divider()
                         ForEach(PanelSites.offered, id: \.name) { site in
-                            Button(site.name) { browser.showSiteInPanel(site.url) }
+                            Button(site.name) { browser.showSiteInPanel(site.url, resuming: true) }
                         }
                         // Your own, kept with the page you're on (#2681).
                         if !browser.prefs.panelOwnSites.isEmpty {
                             Divider()
                             ForEach(browser.prefs.panelOwnSites, id: \.url) { site in
-                                Button(site.name) { browser.showSiteInPanel(site.url) }
+                                Button(site.name) { browser.showSiteInPanel(site.url, resuming: true) }
                             }
                         }
                         Divider()
