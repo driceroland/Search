@@ -104,11 +104,11 @@ struct SplitStage: View {
                 if head > 0 {
                     ForEach(shown) { tab in
                         if shown.count == 1, browser.prefs.liveReflow {
-                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                            PaneToolbar(browser: browser, tab: tab, corner: corner, atTop: true)
                                 .frame(height: head)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
                         } else if let frame = frames[tab.id] {
-                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                            PaneToolbar(browser: browser, tab: tab, corner: corner, atTop: frame.minY - head < 1)
                                 .frame(width: frame.width, height: head)
                                 .offset(x: frame.minX, y: frame.minY - head)
                                 .transaction { $0.animation = nil }
