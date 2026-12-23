@@ -351,7 +351,11 @@ final class PageLimitTests: XCTestCase {
                       parked: Bool = false) async throws -> Tab {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = opener?.web.configuration.websiteDataStore ?? .nonPersistent()
-        if let opener { configuration.setValue(opener.web, forKey: "relatedWebView") }
+        // One pool for both, or macOS 26's WebKit refuses with an exception.
+        if let opener {
+            configuration.processPool = opener.web.configuration.processPool
+            configuration.setValue(opener.web, forKey: "relatedWebView")
+        }
         let tab = Tab(configuration: configuration)
         tab.setAddressOptimistically(URL(string: url)!)
         _ = tab.web
