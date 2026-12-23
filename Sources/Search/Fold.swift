@@ -722,8 +722,8 @@ struct Fold: View {
     // The menu can lie over the page without pushing it. With Search's own
     // buttons, the native title bar is hidden and only the menu comes down.
     private var menuReach: CGFloat {
-        guard browser.peeking || browser.revealInset > 0 else { return 0 }
-        return max(browser.revealInset, browser.ownLights ? max(NSApp.mainMenu?.menuBarHeight ?? 0, 28) : 0)
+        guard inFullScreen || browser.peeking || browser.revealInset > 0 else { return 0 }
+        return max(browser.revealInset, NSApp.mainMenu?.menuBarHeight ?? 0, 28)
     }
 
     var body: some View {
@@ -755,6 +755,8 @@ struct Fold: View {
                 // than from the row's edge.
                 let tabOffset = browser.peeking ? (inFullScreen && browser.revealPush == 0 ? menuReach : 0) : -Metrics.strip
                 TabBar(browser: browser)
+                    .frame(height: Metrics.strip)
+                    .background(Palette.ground)
                     .modifier(FoldShadow(y: 4, behind: true, strength: browser.peeking ? 1 : 0))
                     .modifier(PixelOffset(offset: CGSize(width: 0, height: tabOffset), scale: displayScale))
                     .animation(Motion.glide, value: browser.peeking)
@@ -978,7 +980,7 @@ struct Fold: View {
     }
 
     private var inFullScreen: Bool {
-        browser.window?.styleMask.contains(.fullScreen) == true
+        (pointer.window ?? browser.window)?.styleMask.contains(.fullScreen) == true
     }
 
     private var onRight: Bool {
@@ -1025,8 +1027,10 @@ struct Fold: View {
         // The strip follows the menu bar down, by the same amount as the page.
         let distance = prefs.sidebar ? (onRight ? size.width - point.x : point.x)
                                      : size.height - point.y - browser.revealPush
-        let menuEdge = !prefs.sidebar && Fold.menuEdge(point, in: size, fullScreen: inFullScreen,
-                                                       key: window.isKeyWindow, through: menuReach)
+        let edgePoint = inFullScreen && point.y > size.height && point.y <= size.height + 2
+            ? NSPoint(x: point.x, y: size.height) : point
+        let menuEdge = !prefs.sidebar && Fold.menuEdge(edgePoint, in: size, fullScreen: inFullScreen,
+                                                       key: window.isKeyWindow || window.isMainWindow, through: menuReach)
         // Just past the column's edge, beside the window rather than above
         // or below it, come off the window to get there, and not on the Dock
         // or the menu bar.
@@ -1069,7 +1073,8 @@ struct Fold: View {
             let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
             // Floating, the column stands a gap in from the edge, and its
             // edge to pull reaches half its width past it.
-            let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : Metrics.strip
+            let tabShift = (inFullScreen && browser.revealPush == 0) ? menuReach : 0
+            let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : Metrics.strip + tabShift
             // An extension's popup hangs from its button in the column: the
             // column stays out while it is up, or the popup is left hanging
             // from nothing (see ExtensionPopup).
@@ -1098,7 +1103,7 @@ struct Fold: View {
             // so position decides, even with picture in picture over the edge.
             guard menuEdge || frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
             else { return pass() }
-            if !prefs.sidebar, inFullScreen, Fold.rising(from: last, to: point) { pass() }
+            if !prefs.sidebar, inFullScreen, !menuEdge, Fold.rising(from: last, to: point) { pass() }
             // Off the very edge of a column hidden for good: ask the page
             // what is there before the dwell is out (idea 1308).
             if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { EdgeAsk.ask(window, at: point) }
