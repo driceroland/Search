@@ -1739,6 +1739,7 @@ final class Extensions: NSObject, ObservableObject {
         defaults.removeObject(forKey: "extensions.kept.\(id)")
         BrowserProxy.forgetDeclined(id, in: defaults)
         ExtensionPopup.forget(id)
+        ExtensionAuthenticator.forget(id, in: defaults)
         if pinnedOrder.contains(id) { pinnedOrder.removeAll { $0 == id } }
         installed.removeAll { $0.id == id }
         save()
