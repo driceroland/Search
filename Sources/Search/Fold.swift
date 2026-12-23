@@ -722,8 +722,8 @@ struct Fold: View {
     // The menu can lie over the page without pushing it. With Search's own
     // buttons, the native title bar is hidden and only the menu comes down.
     private var menuReach: CGFloat {
-        guard browser.peeking else { return 0 }
-        return browser.ownLights ? (NSApp.mainMenu?.menuBarHeight ?? 0) : browser.revealInset
+        guard browser.peeking || browser.revealInset > 0 else { return 0 }
+        return max(browser.revealInset, browser.ownLights ? max(NSApp.mainMenu?.menuBarHeight ?? 0, 28) : 0)
     }
 
     var body: some View {
@@ -753,9 +753,12 @@ struct Fold: View {
                 // as the column does, or the page showed through between the
                 // tabs, and the shadow fell from every title and icon rather
                 // than from the row's edge.
+                let tabOffset = browser.peeking ? (inFullScreen && browser.revealPush == 0 ? menuReach : 0) : -Metrics.strip
                 TabBar(browser: browser)
                     .modifier(FoldShadow(y: 4, behind: true, strength: browser.peeking ? 1 : 0))
-                    .offset(y: browser.peeking ? 0 : -Metrics.strip)
+                    .modifier(PixelOffset(offset: CGSize(width: 0, height: tabOffset), scale: displayScale))
+                    .animation(Motion.glide, value: browser.peeking)
+                    .animation(Motion.glide, value: menuReach)
                     .allowsHitTesting(browser.peeking)
             }
             ZStack(alignment: onRight ? .trailing : .leading) {
@@ -1028,8 +1031,10 @@ struct Fold: View {
         // or below it, come off the window to get there, and not on the Dock
         // or the menu bar.
         let past = onRight ? point.x - size.width : -point.x
-        let beside = prefs.sidebar && past > 0 && past < Fold.overshoot
-            && point.y >= 0 && point.y < size.height
+        let topPast = point.y - size.height
+        let beside = prefs.sidebar
+            ? (past > 0 && past < Fold.overshoot && point.y >= 0 && point.y < size.height)
+            : (!inFullScreen && topPast >= 0 && topPast < Fold.overshoot && point.x >= 0 && point.x < size.width)
         let overshot = beside && pointer.crossing
             && NSScreen.screens.contains { $0.visibleFrame.contains(screen) }
         pointer.crossing = inWindow || overshot
@@ -1093,7 +1098,7 @@ struct Fold: View {
             // so position decides, even with picture in picture over the edge.
             guard menuEdge || frontColumn || NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
             else { return pass() }
-            if !prefs.sidebar, Fold.rising(from: last, to: point) { pass() }
+            if !prefs.sidebar, inFullScreen, Fold.rising(from: last, to: point) { pass() }
             // Off the very edge of a column hidden for good: ask the page
             // what is there before the dwell is out (idea 1308).
             if prefs.sidebar, prefs.sideHides, distance >= Fold.trueEdge { EdgeAsk.ask(window, at: point) }
@@ -1114,7 +1119,7 @@ struct Fold: View {
             // otherwise always waited here, and a hand still settling after
             // the fling started the wait again with every move. Not with the
             // Dock hidden on that side, which the same push brings out.
-            let further = NSPoint(x: screen.x + (onRight ? 1 : -1), y: screen.y)
+            let further = prefs.sidebar ? NSPoint(x: screen.x + (onRight ? 1 : -1), y: screen.y) : NSPoint(x: screen.x, y: screen.y + 1)
             if NSScreen.screens.contains(where: { NSMouseInRect(further, $0.frame, false) })
                 || Fold.dockHides(right: onRight) {
                 arrive(resting: true)
