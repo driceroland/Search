@@ -171,6 +171,10 @@ enum Spaces {
         return list
     }
 
+    /// A profile made, deleted or given another home: its spaces may come
+    /// in another order, with nothing written to the list itself.
+    @MainActor static func forgetCached() { readByProfile = [:] }
+
     /// spaces.json as it is. One that is there but doesn't read is not no
     /// spaces (idea 1458): read as none, every space but the first was gone
     /// from every window, the next write of the list made that so for
