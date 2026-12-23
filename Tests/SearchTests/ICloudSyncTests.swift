@@ -57,6 +57,9 @@ final class ICloudSyncTests: XCTestCase {
         func eraseZone() async throws { check("eraseZone"); erased = true }
         var accountAsks = 0
         func account() async -> ICloudSync.Account { check("account"); accountAsks += 1; return state }
+        /// Saves the engine still holds, to try again by itself.
+        var waiting: Set<String> = []
+        func unsent() -> Set<String> { waiting }
         func close() {}
     }
 
@@ -2471,6 +2474,101 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertNotNil(ICloudSync.upload("settings", failed: CKError(.internalError)), "nothing is a quiet default")
         XCTAssertNil(ICloudSync.upload("bookmarks", failed: CKError(.networkFailure)), "the engine tries these again itself")
         XCTAssertNil(ICloudSync.upload("bookmarks", failed: CKError(.serviceUnavailable)))
+    }
+
+    /// iCloud full as this Mac joined: CKSyncEngine drops a save it won't
+    /// retry, so the spaces never went, and with the open tabs going up
+    /// later Settings said all was well. The other Mac showed one space.
+    func testSpacesICloudRefusedGoUpLaterAndReachTheOtherMac() async throws {
+        let a = FakeMac(), ea = FakeEngine()
+        let design = Space(id: UUID(), name: "design", colour: 1, sharesSignIns: true)
+        let ai = Space(id: UUID(), name: "AI", colour: 2, sharesSignIns: true)
+        a.spaceList = [Space.first(), design, ai]
+        a.tabs = [.init(url: "https://a.example/", title: "A")]
+        let sa = await joined(a, ea)
+        XCTAssertTrue(ea.saved.contains("spaces"))
+        // Refused, all of it; then only the open tabs go through.
+        ea.saved = []
+        sa.failed("Couldn\u{2019}t send spaces: your iCloud is full", ["spaces"])
+        sa.saved(sa.ledger.deviceKey, fields: nil)
+        sa.sent()
+        XCTAssertNotNil(sa.problem, "the spaces still aren't in iCloud")
+
+        sa.refresh()
+        for _ in 0..<200 where !ea.saved.contains("spaces") { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(ea.saved.contains("spaces"), "offered again, though nothing changed here")
+        XCTAssertFalse(ea.saved.contains(sa.ledger.deviceKey), "what is in iCloud isn't sent again")
+
+        let b = FakeMac(), eb = FakeEngine()
+        _ = await join(b, eb, from: sa, ea)
+        XCTAssertEqual(b.spaceList.map(\.name), ["Personal", "design", "AI"])
+
+        for key in sa.ledger.unsent ?? [] { sa.saved(key, fields: nil) }
+        sa.sent()
+        XCTAssertNil(sa.problem)
+        XCTAssertEqual(sa.ledger.unsent, [])
+    }
+
+    func testARefusedRecordIsOfferedAgainAtMostEveryQuarterHour() async {
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        engine.saved = []
+        let now = Date()
+        sync.resend(now: now)
+        XCTAssertTrue(engine.saved.contains("spaces"))
+        engine.saved = []
+        sync.resend(now: now.addingTimeInterval(60))
+        XCTAssertEqual(engine.saved, [])
+        // Still with the engine, which tries again by itself: left to it.
+        engine.waiting = Set(sync.ledger.values.keys)
+        sync.resend(now: now.addingTimeInterval(1000))
+        XCTAssertEqual(engine.saved, [])
+        engine.waiting = []
+        sync.resend(now: now.addingTimeInterval(1000))
+        XCTAssertTrue(engine.saved.contains("spaces"))
+    }
+
+    /// A newer list offered while a save was on its way isn't confirmed by it.
+    func testASaveOfAnOlderValueConfirmsNothing() async throws {
+        let mac = FakeMac(), engine = FakeEngine()
+        let sync = await joined(mac, engine)
+        let old = try XCTUnwrap(sync.outgoing("spaces")).data
+        mac.spaceList.append(Space(id: UUID(), name: "design", colour: 1))
+        sync.publish()
+        sync.saved("spaces", fields: nil, data: old)
+        XCTAssertEqual(sync.ledger.unsent?.contains("spaces"), true)
+        sync.saved("spaces", fields: nil, data: try XCTUnwrap(sync.outgoing("spaces")).data)
+        XCTAssertEqual(sync.ledger.unsent?.contains("spaces"), false)
+    }
+
+    /// Another device's version taken: nothing of ours left to send for it.
+    func testAVersionTakenIsNotSentBack() async {
+        let engine = FakeEngine()
+        let sync = await joined(FakeMac(), engine)
+        engine.saved = []
+        sync.arrived("settings", data: json(SharedSettings(engine: "bing", custom: "", suggest: "", look: "dark")),
+                     at: Date().addingTimeInterval(60), fields: nil)
+        sync.resend()
+        XCTAssertFalse(engine.saved.contains("settings"))
+    }
+
+    /// A ledger from before `unsent`: what iCloud never had, or had only in
+    /// an older version, is found by the server's own dates.
+    func testAnOlderLedgerFindsWhatNeverWentUp() {
+        var ledger = ICloudLedger()
+        let saved = Date(timeIntervalSince1970: 1000), key = "pins.\(UUID().uuidString)"
+        for name in ["spaces", "settings", key, "bookmarks", "device.OTHER", "newer.thing"] {
+            ledger.values[name] = Data("[]".utf8)
+            ledger.at[name] = saved.addingTimeInterval(-10)
+            ledger.fields[name] = Data(name.utf8)
+        }
+        XCTAssertEqual(ledger.unconfirmed { _ in saved }, [])
+        ledger.at["spaces"] = saved.addingTimeInterval(500)
+        ledger.fields[key] = nil
+        ledger.fields["bookmarks"] = nil
+        ledger.fields["device.OTHER"] = nil
+        ledger.fields["newer.thing"] = nil
+        XCTAssertEqual(ledger.unconfirmed { _ in saved }, ["spaces", key])
     }
 
     func testTheLineGoesWhenRecordsGoUpAgain() async {
