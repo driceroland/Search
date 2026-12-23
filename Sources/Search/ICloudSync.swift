@@ -143,6 +143,7 @@ struct ICloudLedger: Codable, Equatable {
     /// ledger without it still reads; without it there is no merge, and
     /// the latest list wins as before.
     var spacesAgreed: [UUID]?
+    var bookmarks: BookmarkSync?
 
     var deviceKey: String { "device." + device }
 
@@ -485,26 +486,6 @@ enum ICloudMerge {
         return kept + ours.filter { mine in !theirs.contains { $0.id == mine.id || $0.home == mine.home } }
     }
 
-    /// Joining: iCloud's bookmarks, then ours that aren't there by id or by
-    /// address. A folder of ours that isn't there comes with only what in
-    /// it isn't there either, and not at all once that is nothing.
-    static func union(bookmarks theirs: [Bookmark], _ ours: [Bookmark]) -> [Bookmark] {
-        func flat(_ nodes: [Bookmark]) -> [Bookmark] { nodes.flatMap { [$0] + flat($0.children ?? []) } }
-        let known = flat(theirs)
-        let ids = Set(known.map(\.id))
-        let urls = Set(known.compactMap(\.url))
-        func missing(_ nodes: [Bookmark]) -> [Bookmark] {
-            nodes.compactMap { node in
-                guard !ids.contains(node.id) else { return nil }
-                if let url = node.url { return urls.contains(url) ? nil : node }
-                var folder = node
-                folder.children = missing(node.children ?? [])
-                return (folder.children ?? []).isEmpty && !(node.children ?? []).isEmpty ? nil : folder
-            }
-        }
-        return theirs + missing(ours)
-    }
-
     /// Joining: iCloud's spaces, then ours it doesn't have.
     /// Whether a spaces list takes away two or more of the spaces here
     /// (the first never counts: it is never taken away).
@@ -721,6 +702,7 @@ protocol ICloudLocal: AnyObject {
     func showSpaces()
     func bookmarks() -> [Bookmark]
     func adopt(bookmarks: [Bookmark])
+    func backUpBookmarks(_ roots: [Bookmark]) throws
     func settings() -> SharedSettings
     func adopt(settings: SharedSettings)
     /// Whether spaces are on (Settings › Spaces): off, a window shows only
@@ -824,6 +806,7 @@ final class ICloudSync: ObservableObject {
     @Published private(set) var others: [String: DeviceTabs] = [:]
     @Published private(set) var lastSynced: Date?
     @Published private(set) var problem: String?
+    @Published private(set) var bookmarkProblem: String?
     @Published private(set) var account: Account = .unknown
 
     /// This build can: signed with the iCloud entitlements, not a test run.
@@ -911,6 +894,18 @@ final class ICloudSync: ObservableObject {
         guard on, available, engine == nil else { return }
         if let saved = load() {
             ledger = saved.claimed(by: mac)
+            if ledger.joined {
+                let cache = BookmarkSync.parts(ledger.values)
+                if ledger.bookmarks == nil { ledger.bookmarks = BookmarkSync(agreed: cache) }
+                do {
+                    let localTree = local.bookmarks()
+                    let cached = try BookmarkSync.read(cache)
+                    try adoptBookmarks(BookmarkSync.join(localTree, cached))
+                } catch { bookmarkFailure(error) }
+            }
+            if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
+                bookmarkProblem = "Waiting to retry bookmark sync."
+            }
             if ledger != saved { save() }
         } else {
             ledger = ledger.fresh()
@@ -1032,6 +1027,7 @@ final class ICloudSync: ObservableObject {
         timer = nil
         pending?.cancel()
         pending = nil
+        bookmarkProblem = nil
         engine = nil
         joining = false
         retry?.cancel()
@@ -1113,6 +1109,9 @@ final class ICloudSync: ObservableObject {
     /// Back in front, or now and then: anything new from the other devices.
     func refresh() {
         guard let engine else { return }
+        if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
+            receiveBookmarks(Array(waiting.values))
+        }
         guard ledger.joined else { detach { await $0.join() }; return }
         detach { sync in
             do {
@@ -1150,6 +1149,7 @@ final class ICloudSync: ObservableObject {
         // their space.
         let keys = ledger.values.keys.sorted { order($0) < order($1) }
         for key in keys { apply(key, joining: true) }
+        ledger.bookmarks = BookmarkSync(agreed: bookmarkProblem == nil ? BookmarkSync.parts(ledger.values) : [:])
         ledger.joined = true
         // The base a later conflict over spaces merges against: iCloud's
         // list, the one both sides have read. Not ours: a space only this
@@ -1252,9 +1252,10 @@ final class ICloudSync: ObservableObject {
     /// is what the parts already say, however they were cut by the device
     /// that wrote them. Returns the parts that are no more.
     private func offerBookmarks(_ roots: [Bookmark], now: Date, into due: inout [String]) -> [String] {
+        guard bookmarkProblem == nil else { return [] }
         let kept = ICloudMerge.bookmarksParts(in: ledger.values)
         let last = ICloudMerge.joinBookmarks(kept.map(\.data))
-        guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks), whole != last else { return [] }
+        guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks), whole != last.flatMap(ICloudMerge.canonical) else { return [] }
         let parts = ICloudMerge.splitBookmarks(whole)
         for (n, data) in parts.enumerated() {
             let key = ICloudMerge.bookmarksKey(n + 1)
@@ -1267,9 +1268,82 @@ final class ICloudSync: ObservableObject {
 
     // MARK: what comes in
 
+    func fetched(_ arrivals: [(String, Data, Date, Data)], gone: [String]) {
+        var marks: [BookmarkSync.Change] = []
+        for (key, data, at, fields) in arrivals {
+            if ICloudMerge.bookmarksPart(key) != nil {
+                ledger.fields[key] = fields
+                marks.append(.init(key: key, data: data, at: at))
+            } else { arrived(key, data: data, at: at, fields: fields) }
+        }
+        for key in gone {
+            if ICloudMerge.bookmarksPart(key) != nil {
+                ledger.fields[key] = nil
+                marks.append(.init(key: key, data: nil, at: .distantPast))
+            } else { removed(key) }
+        }
+        receiveBookmarks(marks)
+    }
+
+    func deletedBookmarks(_ keys: [String]) {
+        for key in keys where ICloudMerge.bookmarksPart(key) != nil { ledger.bookmarks?.agreed[key] = nil }
+        save()
+    }
+
+    private func bookmarkFailure(_ error: Error) {
+        bookmarkProblem = error as? BookmarkSync.Failure == .backup
+            ? "Couldn't back up bookmarks. Sync paused for bookmarks."
+            : "Couldn't read all bookmark records. Sync paused for bookmarks."
+    }
+
+    private func adoptBookmarks(_ roots: [Bookmark]) throws {
+        let mine = local.bookmarks()
+        guard mine != roots else { return }
+        if BookmarkSync.losesItems(mine, roots) { try local.backUpBookmarks(mine) }
+        local.adopt(bookmarks: roots)
+    }
+
+    /// Keep a copy of the exact server tree. The local one may already
+    /// contain an edit that hasn't made it through the two-second delay.
+    private func receiveBookmarks(_ changes: [BookmarkSync.Change]) {
+        guard !changes.isEmpty else { return }
+        defer { save() }
+        if !ledger.joined {
+            for change in changes {
+                ledger.values[change.key] = change.data
+                ledger.at[change.key] = change.at
+            }
+            return
+        }
+        var state = ledger.bookmarks ?? BookmarkSync(agreed: BookmarkSync.parts(ledger.values))
+        for change in changes { state.waiting[change.key] = change }
+        ledger.bookmarks = state
+        let changes = Array(state.waiting.values)
+        state.waiting.removeAll()
+        let localDate = changes.compactMap { ledger.at[$0.key] }.max() ?? .distantPast
+        do {
+            let roots = try state.receive(changes, local: local.bookmarks(), localDate: localDate)
+            try adoptBookmarks(roots)
+            bookmarkProblem = nil
+            ledger.bookmarks = state
+            for key in BookmarkSync.parts(ledger.values).keys { ledger.values[key] = nil }
+            for (key, data) in state.agreed { ledger.values[key] = data }
+            for change in changes { ledger.at[change.key] = change.data == nil ? nil : change.at }
+            var due: [String] = []
+            let after = max(localDate, changes.map(\.at).max() ?? .distantPast).addingTimeInterval(0.001)
+            let gone = offerBookmarks(roots, now: max(Date(), after), into: &due)
+            if !gone.isEmpty { engine?.delete(gone) }
+            if !due.isEmpty { engine?.save(due) }
+        } catch { bookmarkFailure(error) }
+    }
+
     /// A record fetched from iCloud, by the engine.
     func arrived(_ key: String, data: Data, at stamp: Date, fields: Data?) {
         if let fields { ledger.fields[key] = fields }
+        if ICloudMerge.bookmarksPart(key) != nil {
+            receiveBookmarks([.init(key: key, data: data, at: stamp)])
+            return
+        }
         guard let canonical = canonical(key, data) else { save(); return }
         guard ledger.joined else {
             // Before the first fetch is over: kept, merged when it is.
@@ -1419,20 +1493,12 @@ final class ICloudSync: ObservableObject {
                     apply(key, joining: joining)
                 }
             }
-        } else if ICloudMerge.bookmarksPart(key) != nil {
-            // Every part kept, as the one list (idea 1423).
-            guard let whole = ICloudMerge.joinBookmarks(ICloudMerge.bookmarksParts(in: ledger.values).map(\.data)),
-                  var roots = ICloudMerge.decode([Bookmark].self, whole) else { return }
-            let mine = local.bookmarks()
-            if !joining, roots.isEmpty, !mine.isEmpty {
-                let parts = ICloudMerge.outgoing(mine, over: nil, shape: .bookmarks).map { ICloudMerge.splitBookmarks($0) } ?? []
-                var keys: [String: Data?] = [:]
-                for (n, part) in parts.enumerated() { keys[ICloudMerge.bookmarksKey(n + 1)] = part }
-                refuseEmpty(keys)
-                return
-            }
-            if joining { roots = ICloudMerge.union(bookmarks: roots, mine) }
-            if roots != mine { local.adopt(bookmarks: roots) }
+        } else if joining, key == "bookmarks" || (ledger.values["bookmarks"] == nil && ICloudMerge.bookmarksPart(key) != nil) {
+            do {
+                let cloud = try BookmarkSync.read(ledger.values)
+                try adoptBookmarks(BookmarkSync.join(cloud, local.bookmarks(), importing: true))
+                bookmarkProblem = nil
+            } catch { bookmarkFailure(error) }
         } else if key == "settings" {
             // iCloud's win, joining or not.
             if let settings = ICloudMerge.decode(SharedSettings.self, data), settings != local.settings() {
@@ -1467,16 +1533,20 @@ final class ICloudSync: ObservableObject {
 
     /// A record gone from iCloud.
     func removed(_ key: String) {
+        if ICloudMerge.bookmarksPart(key) != nil {
+            ledger.fields[key] = nil
+            receiveBookmarks([.init(key: key, data: nil, at: .distantPast)])
+            return
+        }
         ledger.removed(key)
         if key.hasPrefix("device.") { others[String(key.dropFirst("device.".count))] = nil }
-        // A part gone: the list is what the others say.
-        if ledger.joined, key != "bookmarks", ICloudMerge.bookmarksPart(key) != nil { apply("bookmarks", joining: false) }
         save()
     }
 
     /// The engine's record for a key, to send: its JSON and its stamp.
     func outgoing(_ key: String) -> (data: Data, at: Date, fields: Data?)? {
         guard let data = ledger.values[key] else { return nil }
+        if ICloudMerge.bookmarksPart(key) != nil, bookmarkProblem != nil { return nil }
         return (data, ledger.at[key] ?? Date(), ledger.fields[key])
     }
 
@@ -1490,6 +1560,9 @@ final class ICloudSync: ObservableObject {
     /// another Mac's list written before it got there.
     func saved(_ key: String, fields: Data?, data: Data? = nil) {
         ledger.fields[key] = fields
+        if ICloudMerge.bookmarksPart(key) != nil, let data {
+            ledger.bookmarks?.agreed[key] = data
+        }
         if key == "spaces", let data = data ?? ledger.values[key] {
             ledger.spacesAgreed = ICloudMerge.decode([Space].self, data)?.map(\.id)
         }
@@ -1499,6 +1572,11 @@ final class ICloudSync: ObservableObject {
     /// A save refused for another version on the server: the newer stays.
     func conflict(_ key: String, serverData: Data?, serverAt: Date, fields: Data?) {
         ledger.fields[key] = fields
+        if ICloudMerge.bookmarksPart(key) != nil {
+            guard let serverData else { bookmarkFailure(BookmarkSync.Failure.incomplete); return }
+            receiveBookmarks([.init(key: key, data: serverData, at: serverAt)])
+            return
+        }
         if ledger.oursWins(key, serverAt: serverAt) {
             if key == "spaces", let serverData, let theirs = canonical(key, serverData),
                mergeSpaces(theirs, at: serverAt, oursWins: true) {
@@ -1554,6 +1632,7 @@ final class ICloudSync: ObservableObject {
             // it starts detached (see `detach`).
             detach { await $0.join() }
         case .signedOut, .restricted, .offForSearch:
+            bookmarkProblem = nil
             // Another person's iCloud, or none: nothing of the last one stays.
             noted(now)
             ledger = ledger.fresh()
@@ -1656,6 +1735,7 @@ final class ICloudSync: ObservableObject {
             return Store.testing && ICloudSync.entitled ? "Off in a test run" : "Needs a build of Search signed for iCloud"
         }
         guard on else { return offReason ?? otherwise }
+        if let bookmarkProblem { return bookmarkProblem }
         switch account {
         case .unknown: return problem ?? "Checking iCloud…"
         case .signedOut, .offForSearch, .restricted, .needsAttention, .unreachable:
@@ -1798,6 +1878,11 @@ final class MacSide: ICloudLocal {
 
     func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }
 
+    func backUpBookmarks(_ roots: [Bookmark]) throws {
+        let data = try JSONEncoder().encode(roots)
+        guard Backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
+    }
+
     func adopt(bookmarks roots: [Bookmark]) { Profiles.bookmarks(Profile.personalID).adopt(roots) }
 
     func settings() -> SharedSettings { ICloudMerge.settings(Shared.prefs) }
@@ -1930,21 +2015,26 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
         case .fetchedRecordZoneChanges(let changes):
             let arrivals = changes.modifications.compactMap { modification -> (String, Data, Date, Data)? in
                 let record = modification.record
-                guard let found = CloudKitEngine.contents(record) else { return nil }
+                guard let found = CloudKitEngine.contents(record) else {
+                    let key = record.recordID.recordName
+                    guard ICloudMerge.bookmarksPart(key) != nil else { return nil }
+                    return (key, Data(), .distantPast, CloudKitEngine.fields(of: record))
+                }
                 return (record.recordID.recordName, found.data, found.at, CloudKitEngine.fields(of: record))
             }
             let gone = changes.deletions.map(\.recordID.recordName)
             await MainActor.run {
-                for (key, data, at, fields) in arrivals { owner.arrived(key, data: data, at: at, fields: fields) }
-                for key in gone { owner.removed(key) }
+                owner.fetched(arrivals, gone: gone)
                 owner.synced()
             }
         case .sentRecordZoneChanges(let changes):
             let saved = changes.savedRecords.map {
                 ($0.recordID.recordName, CloudKitEngine.fields(of: $0), $0.encryptedValues["data"] as? Data)
             }
+            let deleted = changes.deletedRecordIDs.map(\.recordName)
             var problems: [String] = []
             var actions: [@MainActor () -> Void] = []
+            var bookmarkConflicts: [(String, Data, Date, Data)] = []
             for failure in changes.failedRecordSaves {
                 let key = failure.record.recordID.recordName
                 switch failure.error.code {
@@ -1952,6 +2042,10 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
                     if let theirs = failure.error.serverRecord {
                         let found = CloudKitEngine.contents(theirs)
                         let fields = CloudKitEngine.fields(of: theirs)
+                        if ICloudMerge.bookmarksPart(key) != nil, let found {
+                            bookmarkConflicts.append((key, found.data, found.at, fields))
+                            continue
+                        }
                         actions.append { owner.conflict(key, serverData: found?.data, serverAt: found?.at ?? .distantPast, fields: fields) }
                     }
                 case .zoneNotFound:
@@ -1971,6 +2065,8 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
             }
             await MainActor.run {
                 for (key, fields, data) in saved { owner.saved(key, fields: fields, data: data) }
+                if !deleted.isEmpty { owner.deletedBookmarks(deleted) }
+                if !bookmarkConflicts.isEmpty { owner.fetched(bookmarkConflicts, gone: []) }
                 for action in actions { action() }
                 if let problem = problems.first { owner.failed(problem) } else if !saved.isEmpty { owner.sent() }
             }

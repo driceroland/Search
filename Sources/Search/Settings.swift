@@ -212,6 +212,37 @@ struct SettingsPanel: View {
         }
     }
 
+    private func restoreBookmarks() {
+        let copies = Backups.bookmarkCopies(of: "bookmarks.json")
+        guard !copies.isEmpty else {
+            browser.announce("No bookmark backups on this Mac yet")
+            return
+        }
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        for file in copies {
+            let when = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            picker.menu?.addItem(withTitle: when?.formatted(date: .abbreviated, time: .standard) ?? file.lastPathComponent,
+                                  action: nil, keyEquivalent: "")
+        }
+        picker.selectItem(at: 0)
+        let alert = NSAlert()
+        alert.messageText = "Restore missing bookmarks?"
+        alert.informativeText = "Choose a backup on this Mac. Current bookmarks stay. With sync on, restored bookmarks go to your other devices too."
+        alert.accessoryView = picker
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, copies.indices.contains(picker.indexOfSelectedItem) else { return }
+        do {
+            let data = try Data(contentsOf: copies[picker.indexOfSelectedItem])
+            let backup = try JSONDecoder().decode([Bookmark].self, from: data)
+            let store = Profiles.bookmarks(Profile.personalID)
+            let restored = BookmarkSync.join(store.roots, backup)
+            let count = Bookmarks.count(restored) - store.count
+            store.adopt(restored)
+            browser.announce(count == 1 ? "Restored 1 bookmark" : "Restored \(count) bookmarks")
+        } catch { browser.announce("Couldn't read that bookmark backup") }
+    }
+
     private func follow(_ asked: String?) {
         guard let asked, let wanted = Page.named(asked), wanted != .ai || AI.shipped, wanted != page else { return }
         if found == nil { query = "" }
@@ -964,6 +995,9 @@ struct SettingsPanel: View {
         case "handoff": Switch(on: $prefs.handoff)
         case "news.note": Switch(on: $prefs.updateNote)
         case "icloud":
+            if browser.profileID == Profile.personalID {
+                Pill("Restore Bookmarks…") { restoreBookmarks() }
+            }
             // Off limits in a build not signed for iCloud.
             let locked = !icloud.on && !icloud.available
             Switch(on: Binding(get: { icloud.on }, set: { $0 ? icloud.turnOn() : icloud.turnOff() }))

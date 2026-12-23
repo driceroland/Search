@@ -11,6 +11,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Unreleased
 
+- iCloud bookmarks (#2755). A new bookmark on an iPhone with a missing list could replace the Mac’s entire collection. Search now merges changes from both devices and saves a local backup before sync removes or changes existing bookmarks. Restore Bookmarks in Settings adds missing sites back.
+
 ### Held back
 
 Not in this version, kept on main for a later one:
