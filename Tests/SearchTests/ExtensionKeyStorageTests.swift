@@ -24,6 +24,15 @@ final class ExtensionKeyStorageTests: XCTestCase {
         XCTAssertTrue(document("api.clients.get(1);"))
         XCTAssertTrue(document("e.addEventListener(\"message\",f);port.onmessage=f;"))
         XCTAssertTrue(document("w.onmessage=f;if(onmessage==null){}"))
+        XCTAssertTrue(document("const t=['self.clients','importScripts(',\"skipWaiting()\"];"))
+    }
+
+    /// The global under another name reads like any other object. Kept a
+    /// worker, for one that is would break as a page.
+    func testInDoubtAWorkers() {
+        for used in ["(function(e){e.addEventListener('install',f)})(self)", "const g=self;g.skipWaiting()", "registration.update()"] {
+            XCTAssertFalse(document(";" + used), used)
+        }
     }
 
     func testAWorkersOwn() {

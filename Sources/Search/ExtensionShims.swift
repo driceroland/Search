@@ -399,15 +399,21 @@ enum ExtensionShims {
     }
 
     /// What only a service worker's global has, called or set as such.
-    /// NSRegularExpression, for the look behind: another object's property
-    /// of the same name, and one inside a quoted text, don't count.
+    /// NSRegularExpression, for the look behind: another object's `clients`
+    /// or `registration`, and a name right after a quote, don't count.
+    ///
+    /// When in doubt it is a worker's. One kept on the guard is as it was; a
+    /// worker run as a page without what it uses breaks. So a call on an
+    /// object that may be the global by another name counts, and so does one
+    /// in a comment: telling those apart takes reading the script whole.
     nonisolated private static let workerOnly: NSRegularExpression? = {
         let bare = #"(?<![\w$."'`/-])"#
-        let global = #"(?<![\w$.])(?:self|globalThis)\s*\.\s*"#
+        let unquoted = #"(?<!["'`])"#
+        let global = #"(?<![\w$."'`])(?:self|globalThis)\s*\.\s*"#
         let patterns = [
-            #"\bimportScripts\s*\("#,
+            unquoted + #"\bimportScripts\s*\("#,
             #"\bServiceWorkerGlobalScope\b"#,
-            #"\bskipWaiting\s*\("#,
+            unquoted + #"\bskipWaiting\s*\("#,
             global + #"(?:clients|registration)\b"#,
             bare + #"clients\s*\.\s*(?:matchAll|claim|openWindow|get)\s*\("#,
             bare + #"registration\s*\.\s*(?:showNotification|getNotifications|update|unregister|pushManager|sync|periodicSync|navigationPreload|scope|active|waiting|installing|addEventListener)\b"#,
