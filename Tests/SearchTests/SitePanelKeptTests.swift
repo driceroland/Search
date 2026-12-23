@@ -159,6 +159,27 @@ final class SitePanelKeptTests: XCTestCase {
         XCTAssertTrue(browser.prefs.panelLast.isEmpty)
     }
 
+    func testThePrivateWindowIsNotToldWhereAnotherWasLeft() async throws {
+        try await open()
+        browser.closeSidePanel()
+        XCTAssertFalse(browser.prefs.panelLast.isEmpty)
+        let shown = browser!, place = browser.spaceID
+        browser = Browser(record: WindowRecord(), privateWindow: true)
+        defer { pages.drop(in: browser); pages.forget(in: browser); browser = shown }
+        browser.spaceID = place
+        browser.toggleSitePanel()
+        XCTAssertEqual(browser.sidePanel, .site(url: site, space: place), "its start, not the page left in the other window")
+    }
+
+    func testAStoreErasedLetsTheKeptPageGo() async throws {
+        try await open()
+        browser.closeSidePanel()
+        // A space deleted on another Mac, with no window showing it.
+        Spaces.eraseStore(nil, id: UUID())
+        XCTAssertNil(pages.keptSite(in: browser))
+        XCTAssertTrue(browser.prefs.panelLast.isEmpty)
+    }
+
     func testMovedToATabIsNotKept() async throws {
         try await open()
         browser.sitePanelToTab()

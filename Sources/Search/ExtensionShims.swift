@@ -8650,6 +8650,9 @@ enum ExtensionShims {
             "webSQL": [WKWebsiteDataTypeWebSQLDatabases], "fileSystems": [WKWebsiteDataTypeFileSystem],
         ]
         for (key, on) in what where on { types.formUnion(map[key] ?? []) }
+        // As Clear Browsing Data does: no website kept behind the side panel
+        // writes back what goes, nor is its address left with history gone.
+        if what["history"] == true || !types.isEmpty { SidePanelPages.shared.forgetKept() }
         // The window's profile's sites: its spaces' stores, never another
         // profile's (see Profiles.swift).
         let stores = Spaces.stores(of: browser.profileID)

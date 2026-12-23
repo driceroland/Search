@@ -253,8 +253,9 @@ extension Browser {
         if sidePanelShown { return closeSidePanel() }
         if !isPopup, resumeSitePanel() { return }
         let site = URL(string: prefs.panelSite).flatMap { PanelSites.allowed($0) ? $0 : nil } ?? PanelSites.offered[0].url
-        // Where it was left, unless it had wandered off to another site.
-        let last = prefs.panelLast["place"] == panelPlace ? prefs.panelLast["url"].flatMap(URL.init(string:)) : nil
+        // Where it was left, unless it had wandered off to another site; and
+        // never in the private window, told nothing of the others'.
+        let last = !privateWindow && prefs.panelLast["place"] == panelPlace ? prefs.panelLast["url"].flatMap(URL.init(string:)) : nil
         showSiteInPanel(site, at: PanelSites.same(last, as: site) ? last : nil)
     }
 
