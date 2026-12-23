@@ -122,12 +122,40 @@ additively:
   the tree it has equals the tree the records it holds say, however they
   were cut (so two devices that cut a little differently never answer each
   other forever).
-- Per-record rules (latest wins, no echo) are unchanged; unknown fields on a
+- The bookmark merge below applies to the combined tree. Unknown fields on a
   bookmark ride along as before, wherever in the parts it sits.
+
+## Bookmark changes (#2755)
+
+Bookmarks still use the same records, fields and JSON. Both apps keep a
+local copy of the last bookmark parts fetched or acknowledged by the server.
+An edit waiting to upload never advances that copy. Older installations use
+their cached parts as the starting point on upgrade.
+
+- On first join, combine both collections, matching by ID and then address.
+  On relaunch, restore missing items from the device's cache before sending
+  changes. An iPhone with a saved change token but no bookmark record checks
+  the numbered records directly if the ordinary fetch returns none.
+- On a fetch or a save conflict, compare both trees with the confirmed
+  version by ID. Keep additions from either device. Merge edits to titles,
+  addresses and folder placement separately. If both versions changed the
+  same field, prefer the newer record. Preserve sibling order from the
+  changed list and append other additions in their original order.
+- A missing, previously agreed item is a deletion unless it changed on the
+  other side. An empty or entirely unrelated incoming tree, or a new item
+  accompanied by several independent removals, can come from an older
+  client that lost its list. Keep the missing local items in those cases.
+  As a result, a deliberate bulk replacement can bring old items back.
+- Apply all bookmark parts from a fetch batch together. Pause bookmark
+  uploads and report a problem in Settings on a gap, unreadable data, or
+  failure to back up a destructive change. Retry held changes on refresh.
+- The backup stays on the device. Restore Bookmarks in Settings adds
+  missing items to the current collection. It never replaces existing
+  entries with older versions of the same ID.
 
 ## Rules
 
-- **Latest wins, per record.** A change sets `at` to now. A record that
+- **Latest wins, per record, except for the bookmark merge above.** A change sets `at` to now. A record that
   arrives with an older `at` than the local one is ignored and the local
   one is sent again. A `serverRecordChanged` conflict keeps whichever has
   the newer `at`.

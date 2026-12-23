@@ -69,6 +69,12 @@ final class ICloudSyncTests: XCTestCase {
         var pinList: [UUID: [PinDef]] = [:]
         var folderList: [UUID: [PinFolder]] = [:]
         var marks: [Bookmark] = []
+        var copies: [[Bookmark]] = []
+        var refuseBackup = false
+        func backUpBookmarks(_ roots: [Bookmark]) throws {
+            if refuseBackup { throw BookmarkSync.Failure.backup }
+            copies.append(roots)
+        }
         var shared = SharedSettings(engine: "google", custom: "", suggest: "", look: "system")
         var adopted: [String] = []
         var removedSpaces = false
@@ -588,7 +594,7 @@ final class ICloudSyncTests: XCTestCase {
 
     // MARK: - after joining
 
-    func testLatestWinsRecordByRecord() async {
+    func testLatestWinsConflictingEditsOfTheSameBookmark() async {
         let mac = FakeMac(), engine = FakeEngine()
         let sync = await joined(mac, engine)
         engine.saved = []
@@ -599,17 +605,120 @@ final class ICloudSyncTests: XCTestCase {
         let ourAt = sync.ledger.at["bookmarks"]!
 
         // Older than ours: ignored, and ours goes up again.
-        sync.arrived("bookmarks", data: json([Bookmark.site("Old", URL(string: "https://old.example/")!)]),
+        var other = mac.marks[0]
+        other.title = "Old"
+        sync.arrived("bookmarks", data: json([other]),
                      at: ourAt.addingTimeInterval(-10), fields: nil)
         XCTAssertEqual(mac.marks.map(\.title), ["Ours"])
         XCTAssertEqual(engine.saved, ["bookmarks"])
 
         // Newer: taken.
         engine.saved = []
-        sync.arrived("bookmarks", data: json([Bookmark.site("New", URL(string: "https://new.example/")!)]),
+        other.title = "New"
+        sync.arrived("bookmarks", data: json([other]),
                      at: ourAt.addingTimeInterval(10), fields: nil)
         XCTAssertEqual(mac.marks.map(\.title), ["New"])
         XCTAssertEqual(engine.saved, [])
+    }
+
+    func testOnePhoneBookmarkDoesNotReplaceTwentyEvenAfterConfirmation() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let mine = (1...20).map { Bookmark(title: "Site \($0)", url: "https://example.test/\($0)") }
+        let phone = Bookmark(title: "Phone", url: "https://phone.test")
+        engine.cloud = [("bookmarks", json(mine), .now)]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        sync.arrived("bookmarks", data: json([phone]), at: .now, fields: nil)
+        XCTAssertEqual(Set(mac.marks), Set(mine + [phone]))
+        XCTAssertEqual(engine.saved, ["bookmarks"])
+        let merged = mac.marks
+        sync.saved("bookmarks", fields: nil, data: json(merged))
+        engine.saved = []
+        sync.arrived("bookmarks", data: json(merged), at: .now, fields: nil)
+        sync.publish()
+        XCTAssertEqual(mac.marks, merged)
+        XCTAssertTrue(engine.saved.isEmpty)
+    }
+
+    func testPartialPhoneListAndOlderAcknowledgement() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let mine = (1...10).map { Bookmark(title: "Site \($0)", url: "https://example.test/\($0)") }
+        engine.cloud = [("bookmarks", json(mine), .now)]
+        let sync = await joined(mac, engine)
+        let local = Bookmark(title: "Mine", url: "https://local.test")
+        let phone = Bookmark(title: "Phone", url: "https://phone.test")
+        mac.marks.append(local)
+        sync.publish()
+        sync.saved("bookmarks", fields: nil, data: json(mine))
+        sync.arrived("bookmarks", data: json([mine[0], phone]), at: .now, fields: nil)
+        XCTAssertEqual(Set(mac.marks), Set(mine + [local, phone]))
+    }
+
+    func testBookmarkBatchMergesBeforeApplyingAndRetiresTrailingParts() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let a = Bookmark(title: "A", url: "https://a.test")
+        let b = Bookmark(title: "B", url: "https://b.test")
+        let sync = await joined(mac, engine)
+        sync.fetched([("bookmarks.2", json([b]), .now, Data()), ("bookmarks", json([a]), .now, Data())], gone: [])
+        XCTAssertEqual(mac.marks, [a, b])
+        sync.fetched([("bookmarks", json([b]), .now, Data())], gone: ["bookmarks.2"])
+        XCTAssertEqual(mac.marks, [b])
+        XCTAssertEqual(mac.copies, [[a, b]])
+    }
+
+    func testConcurrentBookmarkChangesAndRestore() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let a = Bookmark(title: "A", url: "https://a.test")
+        let b = Bookmark(title: "B", url: "https://b.test")
+        let c = Bookmark(title: "C", url: "https://c.test")
+        let d = Bookmark(title: "D", url: "https://d.test")
+        let start = Bookmark.folder("Folder", [a, b])
+        engine.cloud = [("bookmarks", json([start]), .now)]
+        let sync = await joined(mac, engine)
+        var here = start, there = start
+        here.children = [b, a, c]
+        there.children = [b, d]
+        there.title = "Renamed"
+        mac.marks = [here]
+        sync.publish()
+        sync.conflict("bookmarks", serverData: json([there]), serverAt: .distantPast, fields: nil)
+        XCTAssertEqual(mac.marks.first?.title, "Renamed")
+        XCTAssertEqual(mac.marks.first?.children, [b, c, d])
+        XCTAssertEqual(mac.copies, [[here]])
+        let restored = BookmarkSync.join(mac.marks, mac.copies.first ?? [])
+        XCTAssertEqual(restored.first?.title, "Renamed")
+        XCTAssertEqual(Set(restored.first?.children ?? []), Set([a, b, c, d]))
+        XCTAssertEqual(BookmarkSync.join(restored, [here]), restored)
+    }
+
+    func testMissingPartsAndBackupFailureNeverReplaceTheLocalList() async {
+        let mac = FakeMac(), engine = FakeEngine()
+        let mine = [Bookmark(title: "A", url: "https://a.test"), Bookmark(title: "B", url: "https://b.test")]
+        engine.cloud = [("bookmarks", json(mine), .now)]
+        let sync = await joined(mac, engine)
+        engine.saved = []
+        mac.refuseBackup = true
+        sync.arrived("bookmarks", data: json([mine[0]]), at: .now, fields: nil)
+        XCTAssertNotNil(sync.bookmarkProblem)
+        XCTAssertEqual(mac.marks, mine)
+        mac.refuseBackup = false
+        sync.arrived("bookmarks.3", data: json([mine[0]]), at: .now, fields: nil)
+        XCTAssertNotNil(sync.bookmarkProblem)
+        sync.publish()
+        XCTAssertTrue(engine.saved.isEmpty)
+        XCTAssertEqual(mac.marks, mine)
+    }
+
+    func testLateBookmarkAcknowledgementAndRestartKeepLocalAddition() throws {
+        let a = Bookmark(title: "A", url: "https://a.test")
+        let b = Bookmark(title: "B", url: "https://b.test")
+        let c = Bookmark(title: "C", url: "https://c.test")
+        var state = BookmarkSync(agreed: ["bookmarks": json([a])])
+        state = try JSONDecoder().decode(BookmarkSync.self, from: json(state))
+        let edit = BookmarkSync.Change(key: "bookmarks", data: json([a, c]), at: .now)
+        let result = try state.receive([edit], local: [a, b], localDate: .distantPast)
+        XCTAssertEqual(result, [a, c, b])
+        XCTAssertEqual(try BookmarkSync.read(state.agreed), [a, c])
     }
 
     func testNoEcho() async {
@@ -824,6 +933,8 @@ final class ICloudSyncTests: XCTestCase {
         // Deleting one bookmark of two elsewhere still carries.
         mac.marks.append(Bookmark.site("Two", URL(string: "https://two.example/")!))
         sync.publish()
+        // The second device saw this version before it removed Mine.
+        sync.saved("bookmarks", fields: nil, data: json(mac.marks))
         sync.arrived("bookmarks", data: json([mac.marks[1]]), at: Date(timeIntervalSinceNow: 120), fields: nil)
         XCTAssertEqual(mac.marks.map(\.title), ["Two"])
     }
