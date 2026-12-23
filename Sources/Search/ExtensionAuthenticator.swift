@@ -95,7 +95,14 @@ enum ExtensionAuthenticator {
         // the question was up.
         keep(credentials(of: id, in: owner.defaults) + [made], for: id, in: owner.defaults)
         let data = authenticatorData(rp: rp, new: (made.id, key.publicKey))
-        return Passkeys.registrationReply(id: made.id, clientData: client, attestation: attestation(data),
+        // Asked for more than none, Chrome's authenticator signs with the new
+        // key itself; there is no other key to vouch for it.
+        var signature: Data?
+        if let wish = body["attestation"] as? String, wish != "none" {
+            guard let signed = try? key.signature(for: data + Data(SHA256.hash(data: client))) else { throw Refusal.notAllowed }
+            signature = signed.derRepresentation
+        }
+        return Passkeys.registrationReply(id: made.id, clientData: client, attestation: attestation(data, signature: signature),
                                           transports: ["internal"], attachment: "platform")
     }
 
@@ -126,8 +133,16 @@ enum ExtensionAuthenticator {
         guard may(rp, host: host, reaches: { ExtensionFetch.granted($0, to: context, allowDeclaredLoopback: false) }) else {
             throw Refusal(name: "SecurityError", message: "The relying party ID is not a registrable domain suffix of, nor equal to the current domain.")
         }
-        return (rp, clientData(kind, challenge: challenge, origin: scheme + "://" + host, crossOrigin: body["crossOrigin"] as? Bool == true))
+        let origin = scheme + "://" + host
+        return (effective(rp, host: host, origin: origin),
+                clientData(kind, challenge: challenge, origin: origin, crossOrigin: body["crossOrigin"] as? Bool == true))
     }
+
+    /// An extension's own id as the relying party stands for its whole
+    /// origin, as in Chrome, which keeps it apart from a site's name that
+    /// way. The server checks the hash of that: NordPass's refused a passkey
+    /// made for the bare id ("invalid attestation").
+    static func effective(_ rp: String, host: String, origin: String) -> String { rp == host ? origin : rp }
 
     /// Its own id, or a site it has access to, as in Chrome; never an
     /// address, nor a suffix anyone can register under.
@@ -206,13 +221,20 @@ enum ExtensionAuthenticator {
         return data
     }
 
-    /// An attestation object that attests nothing (`none`), as Chrome gives
-    /// unless a site insists.
-    static func attestation(_ data: Data) -> Data {
-        var object = Data([0xA3, 0x63]) + Data("fmt".utf8) + Data([0x64]) + Data("none".utf8)
-        object += Data([0x67]) + Data("attStmt".utf8) + Data([0xA0])
-        object += Data([0x68]) + Data("authData".utf8)
-        object += data.count < 256 ? Data([0x58, UInt8(data.count)]) : Data([0x59, UInt8(data.count >> 8), UInt8(data.count & 0xFF)])
-        return object + data
+    /// The attestation object: one that attests nothing (`none`), or with a
+    /// signature the new key's own over what was made (`packed`).
+    static func attestation(_ data: Data, signature: Data? = nil) -> Data {
+        let bytes = { (value: Data) in
+            (value.count < 256 ? Data([0x58, UInt8(value.count)]) : Data([0x59, UInt8(value.count >> 8), UInt8(value.count & 0xFF)])) + value
+        }
+        var object = Data([0xA3, 0x63]) + Data("fmt".utf8)
+        object += signature == nil ? Data([0x64]) + Data("none".utf8) : Data([0x66]) + Data("packed".utf8)
+        object += Data([0x67]) + Data("attStmt".utf8)
+        if let signature {
+            object += Data([0xA2, 0x63]) + Data("alg".utf8) + Data([0x26, 0x63]) + Data("sig".utf8) + bytes(signature)
+        } else {
+            object += Data([0xA0])
+        }
+        return object + Data([0x68]) + Data("authData".utf8) + bytes(data)
     }
 }

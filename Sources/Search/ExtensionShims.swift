@@ -1158,6 +1158,7 @@ enum ExtensionShims {
               rp: options.rp.id, user: encode(options.user.id),
               algorithms: (options.pubKeyCredParams || []).filter((p) => p.type === "public-key").map((p) => p.alg),
               attachment: options.authenticatorSelection && options.authenticatorSelection.authenticatorAttachment,
+              attestation: options.attestation,
             } : { rp: options.rpId }),
           };
           let stop;
