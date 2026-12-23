@@ -276,7 +276,7 @@ struct Omnibox: View {
                     .onTapGesture { _ = browser.lockSiteOffer() }
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
-                Row(offer: offer, picked: browser.picked == index)
+                Row(offer: offer, picked: browser.picked == index, switchesToTab: browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
             }
@@ -305,6 +305,7 @@ struct Omnibox: View {
         /// Where the arrow keys have walked to. The pointer gets its own,
         /// quieter mark, and changes nothing but the look of the row.
         let picked: Bool
+        var switchesToTab = false
 
         @State private var hovering = false
 
@@ -365,6 +366,13 @@ struct Omnibox: View {
                     Text(key)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
+                }
+                if picked && switchesToTab {
+                    Text("Switch to Tab")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .layoutPriority(2)
                 }
                 if offer.kind == .bookmark {
                     // Kept by you, not only visited: the bookmark's mark,

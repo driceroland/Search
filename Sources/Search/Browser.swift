@@ -11555,6 +11555,15 @@ final class Browser: NSObject, ObservableObject {
             }
     }
 
+    func switchesToTab(_ offer: Suggestion) -> Bool {
+        guard !offer.kind.isCommand, let id = offer.tab, id != activeID,
+              let tab = tabs.first(where: { $0.id == id }) else { return false }
+        // A tab offered to an empty pane is brought into the pair instead.
+        if let blank = active, blank.isBlank, split(for: blank) != nil,
+           tab.shy == blank.shy, split(for: tab)?.contains(blank.id) != true { return false }
+        return true
+    }
+
     /// A row clicked in the list, taken directly rather than through the
     /// keyboard's selection. The pointer and the arrow keys are answering the
     /// same question but must not share an answer: a list that appears under a
