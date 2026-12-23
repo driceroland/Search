@@ -81,6 +81,7 @@ enum SyncSettings {
         coded("privacy.gpc", \.sendsPrivacySignal),
         coded("bookmarks.bar", \.bookmarksBar),
         coded("bookmarks.side", \.bookmarksInSidebar),
+        coded("bookmarks.side.reuse", \.sideBookmarksReuse),
         coded("quit.confirm", \.confirmsQuit),
     ]
 
@@ -89,7 +90,8 @@ enum SyncSettings {
         "look", "glyph", "search.engine", "search.custom", "search.customSuggest", "search.suggest",
         "search.keywords", "spaces",
         "pins.list", "pins.home", "tabs.close.after", "tabs.newPlace", "tabs.shortcuts", "shield",
-        "privacy.clickIDs", "privacy.gpc", "bookmarks.bar", "bookmarks.side", "quit.confirm",
+        "privacy.clickIDs", "privacy.gpc", "bookmarks.bar", "bookmarks.side", "bookmarks.side.reuse",
+        "quit.confirm",
     ]
 
     /// A setting whose switch was taken out: read and sent as before, never

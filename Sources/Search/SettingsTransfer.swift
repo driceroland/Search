@@ -110,6 +110,7 @@ struct SettingsTransfer: Codable, Equatable {
             "spaceHeading": \.spaceHeading,
             "spreadDoor": \.spreadDoor,
             "bookmarksInSidebar": \.bookmarksInSidebar,
+            "sideBookmarksReuse": \.sideBookmarksReuse,
             "bookmarksNewTabOnly": \.bookmarksNewTabOnly,
             "bookmarksIconsOnly": \.bookmarksIconsOnly,
 

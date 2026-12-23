@@ -9472,7 +9472,9 @@ final class Browser: NSObject, ObservableObject {
     /// A new tab's site tile whose page is pinned in this space: that pin,
     /// rather than the page a second time in a tab of its own (#1854). Its
     /// home address, or the page it is on now. ⌘-click still opens a tab.
-    func openTile(_ url: URL, behind: Bool = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false) {
+    func openTile(_ url: URL, behind: Bool? = nil) {
+        let behind = behind ?? NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
+
         if !behind, let pin = pinned(at: url) {
             editing = false
             typed = ""
@@ -9484,12 +9486,14 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
-    /// A bookmark in the sidebar: return to its tab in this space when it is
-    /// already open, unless ⌘ asks for another tab.
-    func openSideBookmark(_ url: URL) {
-        let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
-        if !behind, let tab = tabs.first(where: {
-            !$0.shy && !$0.bench && !hides($0) && Browser.samePage(url, $0.address)
+    /// A bookmark in the sidebar. With Go to a tab that has the bookmark on,
+    /// a plain click selects the tab of this space already on it, the one in
+    /// front first. Nothing ties that tab to the bookmark. ⌘ opens another.
+    func openSideBookmark(_ url: URL, behind: Bool? = nil) {
+        let behind = behind ?? NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
+        let candidates = [active].compactMap { $0 } + tabs
+        if prefs.sideBookmarksReuse, !behind, let tab = candidates.first(where: {
+            !$0.shy && !$0.bench && !hides($0) && shows(url, in: $0)
         }) {
             editing = false
             typed = ""
@@ -9497,6 +9501,13 @@ final class Browser: NSObject, ObservableObject {
         } else {
             openBookmark(url)
         }
+    }
+
+    /// Whether `tab` is on `url`, or asked for it and was redirected. `built`,
+    /// not `web`, so looking never wakes a sleeping tab.
+    private func shows(_ url: URL, in tab: Tab) -> Bool {
+        Browser.samePage(url, tab.address)
+            || Browser.samePage(url, tab.built?.backForwardList.currentItem?.initialURL)
     }
 
     /// The pin of this space kept for `url`, or on it.
