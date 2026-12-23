@@ -2944,7 +2944,12 @@ enum ExtensionShims {
           if (!inContent) return track(connect(...args));
           // A content script's port goes keyed (see `keyed`), its name
           // carrying the key to the other end, which takes it off.
-          const at = typeof args[0] === "string" ? 1 : 0;
+          // connect(undefined or null, {name}) is Chrome's own extension too:
+          // webext-redux's Store opens its port with a null id. The info is
+          // still the second argument then, and never goes in the id's
+          // place: WebKit throws on that, and Keeper's script stopped
+          // there, on every page.
+          const at = args[0] && typeof args[0] === "object" ? 0 : args.length > 1 || typeof args[0] === "string" ? 1 : 0;
           const info = args[at] && typeof args[at] === "object" ? args[at] : {};
           const name = typeof info.name === "string" ? info.name : "";
           // From crypto: no page, and no other frame, can learn or guess it.
