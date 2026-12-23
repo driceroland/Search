@@ -432,11 +432,15 @@ extension Browser {
         }
         guard folded, !frontFillsHere, let size = window.contentView?.bounds.size else { return false }
         let fromTop = size.height - point.y - revealPush
+        let full = window.styleMask.contains(.fullScreen)
+        let tabShift: CGFloat = !prefs.sidebar
+            ? ((full && revealPush == 0) ? max(revealInset, NSApp.mainMenu?.menuBarHeight ?? 0, 30) : desktopMenuOverlap)
+            : 0
         if !prefs.sidebar, fromTop < 0 { return false }
         let right = prefs.sidebar && prefs.sidePosition == .right
         // Out, or still sliding back in: where it lies.
         func lies() -> Bool {
-            if !prefs.sidebar { return fromTop <= Metrics.strip }
+            if !prefs.sidebar { return fromTop >= tabShift && fromTop <= Metrics.strip + tabShift }
             // A floating card stands a gap in, its edge to pull just past it.
             let reach = prefs.columnWidth + (asCards ? Metrics.cardGap + 5 : 0)
             return right ? point.x >= size.width - reach : point.x <= reach
@@ -753,7 +757,9 @@ struct Fold: View {
                 // as the column does, or the page showed through between the
                 // tabs, and the shadow fell from every title and icon rather
                 // than from the row's edge.
-                let tabOffset = browser.peeking ? (inFullScreen && browser.revealPush == 0 ? menuReach : 0) : -Metrics.strip
+                let tabOffset = browser.peeking
+                    ? ((inFullScreen && browser.revealPush == 0) ? menuReach : browser.desktopMenuOverlap)
+                    : -Metrics.strip
                 TabBar(browser: browser)
                     .frame(height: Metrics.strip)
                     .background(Palette.ground)
@@ -761,6 +767,7 @@ struct Fold: View {
                     .modifier(PixelOffset(offset: CGSize(width: 0, height: tabOffset), scale: displayScale))
                     .animation(Motion.glide, value: browser.peeking)
                     .animation(Motion.glide, value: menuReach)
+                    .animation(Motion.glide, value: browser.desktopMenuOverlap)
                     .allowsHitTesting(browser.peeking)
             }
             ZStack(alignment: onRight ? .trailing : .leading) {
@@ -1025,12 +1032,23 @@ struct Fold: View {
         let size = window.frame.size
         let inWindow = point.x >= 0 && point.x < size.width && point.y >= 0 && point.y < size.height
         // The strip follows the menu bar down, by the same amount as the page.
+        let barH = max(NSApp.mainMenu?.menuBarHeight ?? 0, 30)
+        var nextOverlap: CGFloat = 0
+        var atScreenTop = false
+        if !inFullScreen, !prefs.sidebar, let sc = window.screen {
+            let topOverlap = max(0, barH - (sc.frame.maxY - window.frame.maxY))
+            let fromScreenTop = sc.frame.maxY - screen.y
+            atScreenTop = topOverlap > 0 && point.x >= 0 && point.x < size.width && fromScreenTop >= -1 && fromScreenTop <= 3
+            let kept = (browser.peeking || arriving != nil) && browser.desktopMenuOverlap > 0 && fromScreenTop >= -1 && fromScreenTop <= topOverlap + Metrics.strip
+            if topOverlap > 0 && (atScreenTop || kept) { nextOverlap = topOverlap }
+        }
+        if browser.desktopMenuOverlap != nextOverlap { browser.desktopMenuOverlap = nextOverlap }
         let distance = prefs.sidebar ? (onRight ? size.width - point.x : point.x)
                                      : size.height - point.y - browser.revealPush
         let edgePoint = inFullScreen && point.y > size.height && point.y <= size.height + 2
             ? NSPoint(x: point.x, y: size.height) : point
-        let menuEdge = !prefs.sidebar && Fold.menuEdge(edgePoint, in: size, fullScreen: inFullScreen,
-                                                       key: window.isKeyWindow || window.isMainWindow, through: menuReach)
+        let menuEdge = (!prefs.sidebar && Fold.menuEdge(edgePoint, in: size, fullScreen: inFullScreen,
+                                                       key: window.isKeyWindow || window.isMainWindow, through: menuReach)) || atScreenTop
         // Just past the column's edge, beside the window rather than above
         // or below it, come off the window to get there, and not on the Dock
         // or the menu bar.
@@ -1073,7 +1091,7 @@ struct Fold: View {
             let onOwnPanel = top != window.windowNumber && NSApp.windows.contains { $0.windowNumber == top }
             // Floating, the column stands a gap in from the edge, and its
             // edge to pull reaches half its width past it.
-            let tabShift = (inFullScreen && browser.revealPush == 0) ? menuReach : 0
+            let tabShift = (inFullScreen && browser.revealPush == 0) ? menuReach : browser.desktopMenuOverlap
             let reach = prefs.sidebar ? prefs.columnWidth + (floating ? Metrics.cardGap + 5 : 0) : Metrics.strip + tabShift
             // An extension's popup hangs from its button in the column: the
             // column stays out while it is up, or the popup is left hanging

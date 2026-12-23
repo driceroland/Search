@@ -4208,6 +4208,7 @@ final class Browser: NSObject, ObservableObject {
     /// they move down with it instead of lying under it (see
     /// FullScreenReveal). Zero when nothing is revealed.
     @Published var revealInset: CGFloat = 0
+    @Published var desktopMenuOverlap: CGFloat = 0
     /// Follow the native title bar when it is used and the menu bar is set
     /// to push the page down (#2112).
     var revealPush: CGFloat { ownLights || prefs.menuBarOverPage ? 0 : revealInset }
