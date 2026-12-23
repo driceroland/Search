@@ -71,7 +71,19 @@ struct SplitStage: View {
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ForEach(shown) { tab in
-                    if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
+                    if shown.count == 1, browser.prefs.liveReflow {
+                        // Live reflow: one page fills the stage and follows
+                        // its layout animation as the column slides, rather
+                        // than taking the frames PaneStage reports a turn
+                        // later with animation off — which snapped the New
+                        // Tab page ahead of the column and left its ground
+                        // showing between them.
+                        PaneLayers(browser: browser, tab: tab, paired: false,
+                                   width: frames[tab.id]?.width ?? 0,
+                                   hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .transition(tab.isBlank ? .opacity : .identity)
+                    } else if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
                         PaneLayers(browser: browser, tab: tab, paired: shown.count > 1, width: frame.width,
                                    hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
@@ -90,7 +102,11 @@ struct SplitStage: View {
                 // Each page's own toolbar, in the room the stage left above it.
                 if head > 0 {
                     ForEach(shown) { tab in
-                        if let frame = frames[tab.id] {
+                        if shown.count == 1, browser.prefs.liveReflow {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                                .frame(height: head)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        } else if let frame = frames[tab.id] {
                             PaneToolbar(browser: browser, tab: tab, corner: corner)
                                 .frame(width: frame.width, height: head)
                                 .offset(x: frame.minX, y: frame.minY - head)

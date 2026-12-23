@@ -288,6 +288,10 @@ enum SettingsIndex {
               title: "Slide the column in and out", detail: "A gentler slide when ⌘S or the window's edge brings the column out or puts it away",
               more: "With Reduce Motion on in System Settings › Accessibility › Display, the column fades in and out instead. With Reduce animations on, it comes and goes at once.",
               keys: [Motion.slidesKey], words: ["animation", "animate", "smooth", "slide", "sidebar", "arc"], advanced: true, within: "window.column"),
+        .init(id: "sidebar.liveReflow", group: "window", icon: "arrow.left.and.right",
+              title: "Reflow the page while the column slides", detail: "The page follows the column on every frame, instead of resizing once it stops",
+              more: "Off, the page keeps its size while the column slides over it and takes its new room once the slide is over, as before. On, New Tab pages and websites reflow frame by frame with the column; heavy pages may drop frames while it does.",
+              keys: [Preferences.liveReflowKey], words: ["live", "reflow", "resize", "smooth", "sidebar", "slide", "animation", "jank"], advanced: true, within: "window.column"),
         .init(id: "sidebar.foldIcons", group: "window", icon: "arrow.down.right.and.arrow.up.left",
               title: "⌘S makes the column icons only", detail: "The tabs stay in sight as a narrow column of icons; ⌘S again brings the titles back",
               more: "Off, ⌘S hides the column and the page takes the whole window. On, the pointer pushed against the window's edge opens the icons with their titles over the page, unless Only ⌘S brings the folded column back is on.",
@@ -1444,7 +1448,7 @@ enum SettingsIndex {
         case "tabs.sleep.selfSaving": return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "downloads.rememberFolder": return prefs.asksWhereToSave
-        case "sidebar.hides", "sidebar.slides", "layout.cards", "pins.list": return prefs.sidebar
+        case "sidebar.hides", "sidebar.slides", "sidebar.liveReflow", "layout.cards", "pins.list": return prefs.sidebar
         case "extensions.atAddress": return prefs.sidebar && !prefs.iconColumn && prefs.addressLine && !prefs.toolbar
         case "extensions.atTop": return prefs.extensionsAtTopOffered
         case "layout.cardsFullScreen": return prefs.sidebar && prefs.cards
@@ -1847,6 +1851,7 @@ extension SettingsIndex {
             "tabs.mirror": prefs.mirrorsTabs,
             "tabs.livePages": prefs.movesLivePages,
             "sidebar.slides": prefs.slidesColumn,
+            "sidebar.liveReflow": prefs.liveReflow,
             "always": [
                 "splitView": prefs.splitView, "tabs.groups": prefs.usesTabGroups,
                 "panel.sites": prefs.sitesInPanel, "translate": PageTranslator.enabled,
@@ -1939,6 +1944,9 @@ extension SettingsIndex {
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on
+        case "sidebar.liveReflow":
+            guard let on = value as? Bool else { return false }
+            prefs.liveReflow = on
         case "downloads.rememberFolder":
             guard let on = value as? Bool else { return false }
             prefs.remembersDownloadFolder = on

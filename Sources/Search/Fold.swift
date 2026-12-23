@@ -122,7 +122,7 @@ extension Browser {
         // Going away, however the column or the strip moves, what a page
         // grows into is in its own colour until WebKit has drawn it there
         // (see cover). Called off, it shrinks back and the cover goes.
-        if !folded, !foldingAway { Browser.cover(shownPages) }
+        if !folded, !foldingAway, !prefs.liveReflow { Browser.cover(shownPages) }
         // Pressed again before the column went: it stays.
         if foldingAway {
             foldingAway = false
@@ -144,7 +144,7 @@ extension Browser {
         // single step. Not when it fades instead (Motion.fadesColumn),
         // which gives the page its room at once and fades over it.
         let pages = shownPages
-        if !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
+        if !prefs.liveReflow, !folded, prefs.sidebar, !Motion.fadesColumn, !pages.isEmpty {
             let ticket = foldTicket
             foldingAway = true
             Browser.drawn(pages, within: 0.12) { [weak self] in
