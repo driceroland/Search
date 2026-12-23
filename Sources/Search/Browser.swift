@@ -13865,6 +13865,7 @@ extension Browser: WKDownloadDelegate {
             return answerTwice(twice, download: download) { [weak self] again in
                 guard let self else { return completionHandler(nil) }
                 if again {
+                    self.fetches.entry(for: download)?.heldForAnswer = true
                     self.place(download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
                 } else {
                     self.dropBeforePlacing(download)
@@ -13973,6 +13974,7 @@ extension Browser: WKDownloadDelegate {
         // gave it: never from "report 2.pdf", whose own " 2" is not its name.
         if chosen == nil { fetches.entry(for: download)?.retryName = prefs.asksWhereToSave || askedInstead ? file.lastPathComponent : name }
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
+        if chosen == nil, prefs.asksWhereToSave || askedInstead { fetches.entry(for: download)?.heldForAnswer = true }
         completionHandler(file)
         announce("Downloading \(file.lastPathComponent)")
     }
@@ -14204,14 +14206,35 @@ extension Browser: WKDownloadDelegate {
         // One that can be resumed is still the extension's.
         if resumeData == nil { forgetAsked(download) }
         let entry = fetches.entry(for: download)
+        // A private one has no row to go on in.
+        let listed = !unlisted.contains(ObjectIdentifier(download))
         guard let ended = fetches.fail(download, error: error, resumeData: resumeData) else { return }
         ended.owner.relinquish(download)
+        if let entry, listed, Browser.asksAgainAfterAnswer(entry, error) {
+            entry.heldForAnswer = false
+            DispatchQueue.main.async { [weak self] in self?.retryDownload(entry) }
+            return
+        }
         if let entry, Browser.movesAfterRefusal(entry, error) {
             entry.askedAfterRefusal = true
             DispatchQueue.main.async { [weak self] in self?.moveAfterRefusal(entry) }
             return
         }
         if ended.announceFailure { announce("Download failed") }
+    }
+
+    /// A download whose server hung up while you were choosing where to save
+    /// it (#2767). WebKit takes the first megabyte or so and leaves the rest
+    /// waiting until it has a place to write; a server that gives up on a
+    /// line nobody reads closes it, and the download then failed the moment
+    /// the panel did, with "The network connection was lost". Asked for once
+    /// more, to the place picked, now that nothing holds it up. Not one that
+    /// had got well under way: that is the line's doing, and Resume's.
+    static func asksAgainAfterAnswer(_ entry: FetchEntry, _ error: Error) -> Bool {
+        let error = error as NSError
+        return entry.heldForAnswer && entry.canRetry && entry.completedBytes < 16 << 20
+            && error.domain == NSURLErrorDomain
+            && [NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut].contains(error.code)
     }
 
     /// A download the downloads folder refused before a byte was written

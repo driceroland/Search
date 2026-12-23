@@ -65,11 +65,21 @@ final class FetchEntry: ObservableObject, Identifiable {
         speedSample = (completed, time)
     }
 
-    private struct PartialFileVersion: Equatable {
+    struct PartialFileVersion: Equatable {
         let volume: UInt64
         let inode: UInt64
         let size: UInt64
         let modified: Date
+
+        /// Written to since, but the same file. On an exFAT or FAT drive a
+        /// file with nothing in it yet has no place on the disk to be numbered
+        /// by: macOS gives it a stand-in from the very top, and its own number
+        /// with its first byte. Taken for another file, a download to an
+        /// external drive could be neither resumed nor cleared away (#2767).
+        func isSameFile(as later: PartialFileVersion) -> Bool {
+            guard volume == later.volume else { return false }
+            return inode == later.inode || (size == 0 && inode > UInt64(Int64.max))
+        }
     }
 
     /// What the row says while WebKit is stopping it.
@@ -114,6 +124,10 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// Going to the downloads folder of its own accord, not to one you
     /// picked: a refusal there is the folder's, and is asked about once.
     var inDefaultFolder = false
+    /// Its answer waited while you were asked something: where to save it,
+    /// or whether to download it again. Some servers hang up meanwhile
+    /// (see Browser.asksAgainAfterAnswer, #2767).
+    var heldForAnswer = false
     /// Already asked about once after the folder refused it (idea 1324).
     var askedAfterRefusal = false
     var download: WKDownload?
@@ -184,7 +198,7 @@ final class FetchEntry: ObservableObject, Identifiable {
         guard destinationWasAbsent == true, let destination,
               let expected = partialFileVersion,
               let current = Self.partialFileVersion(at: destination),
-              current.volume == expected.volume, current.inode == expected.inode else { return }
+              expected.isSameFile(as: current) else { return }
         partialFileVersion = current
     }
 
@@ -343,10 +357,7 @@ final class FetchEntry: ObservableObject, Identifiable {
     private func trackPartialFile() {
         guard completedBytes > 0, destinationWasAbsent == true, let destination,
               let current = Self.partialFileVersion(at: destination) else { return }
-        if let previous = partialFileVersion,
-           (previous.volume != current.volume || previous.inode != current.inode) {
-            return
-        }
+        if let previous = partialFileVersion, !previous.isSameFile(as: current) { return }
         partialFileVersion = current
     }
 
