@@ -34,6 +34,7 @@ struct Omnibox: View {
 
     @State private var shake: CGFloat = 0
     @State private var refused = false
+    @State private var wideInitialHeight: CGFloat?
 
     /// Sized to a pane of a split rather than to the window.
     var fitted = false
@@ -46,6 +47,7 @@ struct Omnibox: View {
     /// Centred on the window and nearer its top, as Spotlight's, for
     /// Settings › The field in the middle of the window (idea 753).
     var high = false
+    var wideAnchor: CGRect?
 
     /// The page's card corners, for the cover over a pane (see CardClip):
     /// cut to them, as the page under it is, not square over them. Nought
@@ -55,8 +57,9 @@ struct Omnibox: View {
     @Environment(\.blankPreview) private var preview
 
     init(browser: Browser, over: Bool, fitted: Bool = false, tab: Tab.ID? = nil, listOnly: CGFloat? = nil, high: Bool = false,
-         corner: CGFloat = 0, squareTop: Bool = false) {
+         corner: CGFloat = 0, squareTop: Bool = false, wideAnchor: CGRect? = nil) {
         self.high = high
+        self.wideAnchor = wideAnchor
         self.corner = corner
         self.squareTop = squareTop
         self.browser = browser
@@ -78,6 +81,13 @@ struct Omnibox: View {
             if let width = listOnly {
                 if browser.fieldShowing, showsList {
                     list.frame(width: width)
+                }
+            } else if prefs.wideCommandField && over && !preview {
+                GeometryReader { geometry in
+                    if browser.fieldShowing, !browser.editingInline, high || !browser.fieldOnWindow {
+                        let origin = geometry.frame(in: .global).origin
+                        wideContent(in: geometry.size, anchor: wideAnchor?.offsetBy(dx: -origin.x, dy: -origin.y))
+                    }
                 }
             } else if fitted || high || tuning != nil {
                 GeometryReader { geometry in
@@ -196,7 +206,113 @@ struct Omnibox: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: top == nil || high ? .center : .top)
     }
 
-    private func field(scale: CGFloat) -> some View {
+    static let wideFieldWidth: CGFloat = 760
+    static let wideRowHeight: CGFloat = 44
+
+    /// A single card, sized to its room. The list may grow until it reaches
+    /// the window edge; the address field itself never shifts during typing.
+    static func wideLayout(in size: CGSize, initialHeight: CGFloat, resultsHeight: CGFloat, anchor: CGRect? = nil)
+    -> (width: CGFloat, x: CGFloat, top: CGFloat, results: CGFloat) {
+        // With the column in sight, a click on its address can grow rightwards from the line.
+        // Fall back to the centred card if the anchor is stale or doesn't
+        // leave enough room for an address and its suggestions.
+        let usable = anchor.flatMap { box in
+            box.width > 0 && box.minX >= 0 && box.minY >= 0
+                && size.width - box.minX - 14 >= 280
+                && size.height - box.minY >= fieldHeight + 60 ? box : nil
+        }
+        let width = min(wideFieldWidth, max(0, size.width - (usable?.minX ?? 14) - 14))
+        let x = usable?.minX ?? (size.width - width) / 2
+        let top = usable?.minY ?? max(14, min((size.height - initialHeight) / 2, size.height - fieldHeight - 14))
+        let room = max(0, size.height - top - fieldHeight - 15)
+        return (width, x, top, min(resultsHeight, room))
+    }
+
+    struct WideOfferID: Hashable {
+        let suggestion: String
+        let repeatedAt: Int?
+    }
+
+    struct WideOffer: Identifiable {
+        let index: Int
+        let offer: Suggestion
+        let id: WideOfferID
+    }
+
+    static func wideOffers(_ suggestions: [Suggestion]) -> [WideOffer] {
+        var seen = Set<String>()
+        return suggestions.enumerated().map { index, offer in
+            // The scroll view must not confuse two rows if they happen to
+            // share a suggestion's id. Otherwise keep its stable identity.
+            let repeated = !seen.insert(offer.id).inserted
+            return WideOffer(index: index, offer: offer,
+                             id: WideOfferID(suggestion: offer.id, repeatedAt: repeated ? index : nil))
+        }
+    }
+
+    private func wideContent(in size: CGSize, anchor: CGRect?) -> some View {
+        let offers = Self.wideOffers(browser.offers)
+        let tiles = HomeTiles.showing(browser)
+        let rows = browser.offers.count + (browser.siteOffer == nil ? 0 : 1) + (browser.switcherNote == nil ? 0 : 1)
+        let resultsHeight = CGFloat(rows) * Self.wideRowHeight + (rows > 0 ? 12 : 0) + (tiles ? 88 : 0)
+        let initialHeight = wideInitialHeight ?? (Self.fieldHeight + resultsHeight + (resultsHeight > 0 ? 1 : 0))
+        let layout = Self.wideLayout(in: size, initialHeight: initialHeight, resultsHeight: resultsHeight, anchor: anchor)
+        return ZStack(alignment: .topLeading) {
+            CursorGround()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.all, edges: fitted ? [] : .all)
+            Metrics.cardOutline(corner, squareTop: squareTop)
+                .fill(Palette.ground.opacity(prefs.fieldHidesPage ? 1 : 0.74))
+                .contentShape(Rectangle())
+                .onTapGesture { browser.dismiss() }
+            VStack(spacing: 0) {
+                field(scale: 1, unified: true)
+                if showsList || tiles {
+                    Divider()
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                if showsList { offerRows(roomy: true, wideOffers: offers).padding(6) }
+                                if tiles {
+                                    HomeTiles(browser: browser, floating: true, floatingWidth: layout.width)
+                                        .padding(.bottom, 8)
+                                }
+                            }
+                        }
+                        .frame(height: layout.results)
+                        .onChange(of: browser.picked) { _, selected in
+                            if let selected, offers.indices.contains(selected) {
+                                proxy.scrollTo(offers[selected].id)
+                            }
+                        }
+                        .onChange(of: browser.offers) { _, _ in
+                            if let picked = browser.picked, offers.indices.contains(picked) {
+                                proxy.scrollTo(offers[picked].id)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(width: layout.width)
+            .background { PanelGround(glassy: browser.glassy, style: prefs.glassStyle, cornerRadius: 14) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(refused ? Color.red.opacity(0.35) : Palette.hairline, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.08), radius: 24, y: 8)
+            .offset(x: layout.x, y: layout.top)
+            .onAppear { wideInitialHeight = initialHeight }
+            .onChange(of: browser.fieldMode) { _, _ in
+                wideInitialHeight = Self.fieldHeight + resultsHeight + (resultsHeight > 0 ? 1 : 0)
+            }
+            .onDisappear { wideInitialHeight = nil }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func field(scale: CGFloat, unified: Bool = false) -> some View {
         let clarity = over ? 0 : Self.themedTuning(prefs, high: high)?.fieldClarity ?? 0
         let size = AddressField.defaultSize * scale
         return HStack(spacing: 8) {
@@ -220,7 +336,7 @@ struct Omnibox: View {
             .padding(.horizontal, 22 * scale)
             .padding(.vertical, 14 * scale)
             .background {
-                ZStack {
+                if !unified { ZStack {
                     // A slow, almost invisible breath under the field. It is
                     // the only thing on an empty tab, and a thing that never
                     // moves at all reads as a picture of an app rather than
@@ -233,7 +349,7 @@ struct Omnibox: View {
                     // what is typed on it still reads over any picture.
                     PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14 * scale)
                         .opacity(1 - clarity * 0.7)
-                }
+                } }
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 14 * scale, style: .continuous)
@@ -241,10 +357,11 @@ struct Omnibox: View {
                         refused ? Color.red.opacity(0.35) : Palette.hairline,
                         lineWidth: 1
                     )
+                    .opacity(unified ? 0 : 1)
                     .allowsHitTesting(false)
             )
             // Under a see-through field the shadow would show through as a smudge.
-            .shadow(color: .black.opacity(0.06 * (1 - clarity)), radius: 24, y: 8)
+            .shadow(color: .black.opacity(unified ? 0 : 0.06 * (1 - clarity)), radius: 24, y: 8)
             .animation(Motion.settle, value: clarity)
             .modifier(Shake(travel: shake))
             .onAppear {
@@ -268,17 +385,23 @@ struct Omnibox: View {
     /// It lives below the field, in an overlay, so arriving or leaving never
     /// moves the field — and the transition that carried it in and out before
     /// is kept, only anchored to its own top edge.
-    private var list: some View {
+    private func offerRows(roomy: Bool = false, wideOffers: [WideOffer] = []) -> some View {
         VStack(spacing: 0) {
             if let site = browser.siteOffer {
                 SiteOfferRow(site: site)
+                    .frame(height: roomy ? Self.wideRowHeight : nil)
                     .contentShape(Rectangle())
                     .onTapGesture { _ = browser.lockSiteOffer() }
             }
-            ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
-                Row(offer: offer, picked: browser.picked == index)
-                    .contentShape(Rectangle())
-                    .onTapGesture { browser.take(offer) }
+            if roomy {
+                ForEach(wideOffers) { row in
+                    offerRow(row.offer, index: row.index, roomy: true)
+                        .id(row.id)
+                }
+            } else {
+                ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
+                    offerRow(offer, index: index, roomy: false)
+                }
             }
             if let note = browser.switcherNote {
                 Text(note)
@@ -287,8 +410,19 @@ struct Omnibox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
+                    .frame(height: roomy ? Self.wideRowHeight : nil)
             }
         }
+    }
+
+    private func offerRow(_ offer: Suggestion, index: Int, roomy: Bool) -> some View {
+        Row(offer: offer, picked: browser.picked == index, roomy: roomy)
+            .contentShape(Rectangle())
+            .onTapGesture { browser.take(offer) }
+    }
+
+    private var list: some View {
+        offerRows()
         .padding(6)
         .background { PanelGround(glassy: browser.glassy, style: browser.prefs.glassStyle, cornerRadius: 14) }
         .overlay(
@@ -305,6 +439,7 @@ struct Omnibox: View {
         /// Where the arrow keys have walked to. The pointer gets its own,
         /// quieter mark, and changes nothing but the look of the row.
         let picked: Bool
+        var roomy = false
 
         @State private var hovering = false
 
@@ -379,6 +514,7 @@ struct Omnibox: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
+            .frame(height: roomy ? Omnibox.wideRowHeight : nil)
             .background {
                 if picked {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)

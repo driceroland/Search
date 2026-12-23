@@ -115,6 +115,9 @@ struct AddressLine: View {
         let towardsWindow: Bool
         @Environment(\.greys) private var greys
         @State private var frame: CGRect = .zero
+        // A tab switch can bring a new line in before the old one leaves,
+        // with exactly the same rectangle.
+        @State private var columnOwner = UUID()
         @State private var hovered = false
         /// The pill's link just copied: a check for a moment, as Arc's.
         @State private var copied = false
@@ -259,10 +262,7 @@ struct AddressLine: View {
                 // A split page's line edits that page's address.
                 if pane, browser.activeID != tab.id { browser.focusPane(tab) }
                 // Or over the page, as Arc's (Preferences.floatingAddressOnClick).
-                if !browser.editing {
-                    let floating = prefs.floatingAddressOnClick
-                    browser.edit(inAddressLine: !floating, floating: floating)
-                }
+                browser.editAddressLine()
             }
             .shortcutHelp("Type an address or a search", "file.openAddress")
             // ⌘L's suggestions, hanging under the line at its width.
@@ -274,13 +274,17 @@ struct AddressLine: View {
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                 frame = $0
+                if !pane && !towardsWindow { browser.columnAddress = (columnOwner, $0) }
                 if Store.testing {
                     AddressLine.drawnLine = $0
                     AddressLine.drawnLook = pill ? .pill : look == .pill ? .centred : look
                 }
             }
             .onChange(of: editing, initial: true) { _, on in watch(on) }
-            .onDisappear { watch(false) }
+            .onDisappear {
+                watch(false)
+                if !pane && !towardsWindow && browser.columnAddress?.owner == columnOwner { browser.columnAddress = nil }
+            }
         }
 
         /// While it is being typed in, a click anywhere but the line and its

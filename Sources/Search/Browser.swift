@@ -707,7 +707,7 @@ final class Browser: NSObject, ObservableObject {
     /// The field in the middle of the window, idea 753): drawn by the
     /// window rather than by the page's pane.
     var fieldOnWindow: Bool {
-        prefs.fieldOnWindow && editing && !editingInline && active.map { !$0.isBlank } ?? false
+        (prefs.fieldOnWindow || prefs.wideCommandField) && editing && !editingInline && active.map { !$0.isBlank } ?? false
     }
     /// An empty tab can also use the window's centre. An empty side of a
     /// split keeps its own field so it is clear where typing will open a page.
@@ -725,6 +725,9 @@ final class Browser: NSObject, ObservableObject {
     /// by ⌘L: the field is that line's, and its suggestions hang under it.
     @Published var inlineEdit = false
     var editingInline: Bool { editing && inlineEdit }
+    /// Where a floating address edit came from. A shortcut centres its
+    /// card; a click on the visible line may let the card grow from it.
+    private var fieldFromAddressClick = false
 
     /// What Return in the field will do, which the field says with its
     /// placeholder and a mark before the words: ⌘T, ⌘L and ⌘K raise one field
@@ -4061,6 +4064,8 @@ final class Browser: NSObject, ObservableObject {
     /// still. Not published: it changes as the rows are laid out, and must
     /// not redraw the window.
     var columnRows: CGRect?
+    /// The left column's actual address line, in the window's view coordinates.
+    var columnAddress: (owner: UUID, frame: CGRect)?
     var mapScrolled: [UUID: CGFloat] = [:]
     /// What the map was last told of the column's scroll (mapScroll).
     var mapDrew: (fits: Bool, scrolled: CGFloat?) = (true, nil)
@@ -11639,11 +11644,29 @@ final class Browser: NSObject, ObservableObject {
         return !prefs.iconColumn
     }
 
+    var wideFieldCanAnchorToAddress: Bool {
+        prefs.wideCommandField && addressLineInSight && prefs.sidebar && prefs.sidePosition == .left
+            && !prefs.toolbar && !spacesSpread && !peekInFront
+    }
+
+    var wideFieldUsesAddressAnchor: Bool {
+        fieldFromAddressClick && fieldMode == .thisTab && !editingInline && wideFieldCanAnchorToAddress
+    }
+
+    /// The tap on the visible address line obeys its own choice, even
+    /// when the wide field is on. Only this route can anchor to the line.
+    func editAddressLine() {
+        guard !editing else { return }
+        let floating = prefs.floatingAddressOnClick
+        edit(inAddressLine: !floating, floating: floating, fromAddressClick: floating)
+    }
+
     /// ⌘L selects the current address. With the bar on screen it gets
-    /// the keys unless the floating field was chosen in Settings (#2200).
-    /// A click in the bar edits there, including when it is over the page.
-    func edit(inAddressLine: Bool = false, floating: Bool = false) {
-        inlineEdit = !floating && (inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand))
+    /// the keys unless a floating field was chosen. The wide field centres
+    /// the shortcut over the window; an ordinary click stays independent.
+    func edit(inAddressLine: Bool = false, floating: Bool = false, fromAddressClick: Bool = false) {
+        fieldFromAddressClick = fromAddressClick
+        inlineEdit = !floating && (inAddressLine || (addressLineInSight && !prefs.floatingAddressOnCommand && !prefs.wideCommandField))
         // Again while it is up over the page: put away, as Escape would.
         if editing, !summoning, !launching, active?.isBlank == false {
             putAway()

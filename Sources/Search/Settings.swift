@@ -1399,6 +1399,7 @@ struct SettingsPanel: View {
         case "pins.linksNewTab": Switch(on: $prefs.pinLinksOpenTabs)
         case "pins.crossDeletes": Switch(on: $prefs.pinCrossDeletes)
         case "newtab.floating": Switch(on: $prefs.floatingNewTab)
+        case "field.wide": Switch(on: $prefs.wideCommandField)
         case "field.window": Switch(on: $prefs.fieldOnWindow)
         case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)

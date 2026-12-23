@@ -115,6 +115,7 @@ struct SettingsTransfer: Codable, Equatable {
 
             "floatingNewTab": \.floatingNewTab,
             "fieldOnWindow": \.fieldOnWindow,
+            "wideCommandField": \.wideCommandField,
             "newTabFieldHigh": \.newTabFieldHigh,
             "fieldHidesPage": \.fieldHidesPage,
             "homeThemeBehindSidebar": \.homeThemeBehindSidebar,

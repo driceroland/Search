@@ -1714,6 +1714,14 @@ final class Bench {
                 let r = shown.convert(shown.bounds, to: nil)
                 out["fieldFrame"] = [Int(r.minX), Int(window.frame.height - r.maxY), Int(r.width), Int(r.height)]
             }
+            if Store.testing, browser.prefs.wideCommandField {
+                out["wideFieldOnWindow"] = browser.fieldOnWindow
+                out["wideFieldCanAnchor"] = browser.wideFieldCanAnchorToAddress
+                out["wideFieldUsesAddressAnchor"] = browser.wideFieldUsesAddressAnchor
+                out["wideFieldAnchor"] = browser.columnAddress.map {
+                    [Double($0.frame.minX), Double($0.frame.minY), Double($0.frame.width), Double($0.frame.height)]
+                } ?? []
+            }
             out["windows"] = NSApp.windows.map { window -> [String: Any] in
                 [
                     "kind": "\(type(of: window))",
@@ -3059,8 +3067,9 @@ final class Bench {
             }
             if let on = request["on"] as? Bool { browser.prefs.engineSuggests = on }
             switch request["action"] as? String ?? "state" {
-            case "edit":
-                browser.edit(floating: request["floating"] as? Bool ?? false)
+            case "edit", "addressClick":
+                if request["action"] as? String == "addressClick" { browser.editAddressLine() }
+                else { browser.edit(floating: request["floating"] as? Bool ?? false) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     let field = Bench.addressField(in: browser.window?.contentView)?.stringValue
                     let copied = field.flatMap { text in

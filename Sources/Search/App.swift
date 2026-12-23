@@ -1361,8 +1361,11 @@ struct ContentView: View {
             // And over a peek, whose panel covers the pane's field. It
             // keeps the place the setting gives it (see fieldOverPeek).
             ActiveWindowWidth(windowRoom: windowRoom) { width in
-                let inset = windowFieldInset(for: width)
-                Omnibox(browser: browser, over: true, high: browser.prefs.fieldOnWindow)
+                let wide = browser.prefs.wideCommandField
+                let inset = wide ? 0 : windowFieldInset(for: width)
+                let anchor = wide && sidebar && browser.wideFieldUsesAddressAnchor
+                    ? browser.columnAddress?.frame : nil
+                Omnibox(browser: browser, over: true, high: wide || browser.prefs.fieldOnWindow, wideAnchor: anchor)
                     .padding(.leading, sideOnRight ? 0 : inset)
                     .padding(.trailing, sideOnRight ? inset : 0)
             }

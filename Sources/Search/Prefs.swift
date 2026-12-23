@@ -2366,6 +2366,11 @@ final class Preferences: ObservableObject {
     @Published var floatingNewTab: Bool {
         didSet { store.set(floatingNewTab, forKey: "newtab.floating") }
     }
+    /// A wider floating address card, in place only when asked for.
+    @Published var wideCommandField: Bool {
+        didSet { store.set(wideCommandField, forKey: "field.wide") }
+    }
+
     /// The field raised over a page (⌘T floating, ⌘L) centred on the whole
     /// window and nearer the top, as Arc and Zen have it, rather than on
     /// the page beside the column (idea 753). Off unless asked for.
@@ -2736,6 +2741,7 @@ final class Preferences: ObservableObject {
         handoff = store.bool(forKey: "handoff")
         updateNote = store.object(forKey: Self.updateNoteKey) as? Bool ?? true
         floatingNewTab = store.bool(forKey: "newtab.floating")
+        wideCommandField = store.bool(forKey: "field.wide")
         fieldOnWindow = store.bool(forKey: "field.window")
         newTabFieldHigh = store.bool(forKey: "newtab.high")
         fieldHidesPage = Retired.off("field.hidesPage", store)
