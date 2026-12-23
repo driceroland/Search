@@ -159,6 +159,25 @@ final class SettingsTransferLayoutTests: XCTestCase {
         XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
     }
 
+    /// Whatever a file from someone else names, only looks move: nothing
+    /// that lets a program in, keeps or fills a secret, or guards a page.
+    func testAFileCanTurnOnNothingSensitive() throws {
+        let prefs = Preferences()
+        let known = try XCTUnwrap(SettingsTransfer.Layout.capture(prefs).switches)
+        let sensitive = ["bench", "agents", "scriptsSetAddress", "developerLocal", "savesPasswords", "savesCards", "shielded",
+                         "removesClickIDs", "sendsPrivacySignal", "keepsPanelSite", "sleepsTabs"]
+        for name in sensitive { XCTAssertNil(known[name], name) }
+        let before = (prefs.bench, prefs.agents, prefs.savesPasswords, prefs.shielded)
+        let names = sensitive.map { "\"\($0)\":true,\"\($0).off\":false" }.joined(separator: ",")
+        let file = try JSONDecoder().decode(SettingsTransfer.self, from: Data(
+            "{\"format\":\"search-settings\",\"version\":1,\"bench\":true,\"agents\":true,\"layout\":{\"agents\":true,\"switches\":{\(names)}}}".utf8))
+        file.apply(to: prefs, filters: .shared, addSubscriptions: false)
+        XCTAssertTrue(before == (prefs.bench, prefs.agents, prefs.savesPasswords, prefs.shielded))
+        // A switch that isn't a yes or no refuses the whole file.
+        XCTAssertThrowsError(try JSONDecoder().decode(SettingsTransfer.self, from: Data(
+            #"{"format":"search-settings","version":1,"layout":{"switches":{"cards":"yes"}}}"#.utf8)))
+    }
+
     func testTemporaryFoldAndLocalImageStayOnThisMac() {
         let prefs = Preferences()
         let original = SettingsTransfer.Layout.capture(prefs)
