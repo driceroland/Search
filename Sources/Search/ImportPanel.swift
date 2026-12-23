@@ -95,9 +95,12 @@ struct ImportPanel: View {
             }
 
             Card {
-                Line("Search settings", "Save appearance, tabs, privacy and ad blocking choices to a file") {
-                    Pill("Export Settings…") { browser.exportSettings() }
-                        .disabled(bringing)
+                Line("Search settings", "Save or restore layout, tab, privacy and ad blocking choices") {
+                    HStack(spacing: 8) {
+                        Pill("Export…") { browser.exportSettings() }
+                        Pill("Import…") { browser.importSettings() }
+                    }
+                    .disabled(bringing)
                 }
             }
 

@@ -91,3 +91,92 @@ final class SettingsTransferTurnsOffTests: XCTestCase {
         XCTAssertEqual(SettingsTransfer().turnsOff(prefs, filters: .shared), [])
     }
 }
+
+@MainActor
+final class SettingsTransferLayoutTests: XCTestCase {
+    override class func setUp() {
+        TestWorld.enter()
+        super.setUp()
+    }
+
+    func testLayoutSurvivesExportImportAndRelaunch() throws {
+        let prefs = Preferences()
+        let original = SettingsTransfer.Layout.capture(prefs)
+        defer { original.apply(to: prefs) }
+        prefs.sideWidth = 278
+        prefs.addressPlace = .page
+        prefs.pinCorner = .round
+        prefs.glassGrain = 0.75
+        prefs.homeTheme = .gradient
+        prefs.homeTuning.gradientA = "#112233"
+        prefs.floatingNewTab = true
+        prefs.bookmarksIconsOnly = true
+        let sent = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: false)
+        XCTAssertNil(sent.usesCustomFilters)
+        XCTAssertNil(sent.customFilters)
+        XCTAssertNil(sent.filterSubscriptions)
+        let full = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true)
+        XCTAssertEqual(full.customFilters, CustomFilters.shared.myFilters)
+        XCTAssertEqual(full.filterSubscriptions, CustomFilters.shared.lists)
+        let file = TestWorld.home.appendingPathComponent("settings-layout.json")
+        try sent.write(to: file)
+        prefs.sideWidth = 150
+        prefs.addressPlace = .side
+        prefs.pinCorner = .sharp
+        prefs.glassGrain = 0
+        prefs.homeTheme = .off
+        prefs.homeTuning.gradientA = "#FFFFFF"
+        prefs.floatingNewTab = false
+        prefs.bookmarksIconsOnly = false
+        let received = try XCTUnwrap(SettingsTransfer.read(file))
+        XCTAssertEqual(sent, received)
+        // Apply just the layout, leaving the test world's filters untouched.
+        SettingsTransfer(layout: received.layout).apply(to: prefs, filters: .shared, addSubscriptions: false)
+        let restored = Preferences()
+        XCTAssertEqual(restored.sideWidth, 278)
+        XCTAssertEqual(restored.addressPlace, .page)
+        XCTAssertEqual(restored.pinCorner, .round)
+        XCTAssertEqual(restored.glassGrain, 0.75)
+        XCTAssertEqual(restored.homeTheme, .gradient)
+        XCTAssertEqual(restored.homeTuning.gradientA, "#112233")
+        XCTAssertTrue(restored.floatingNewTab)
+        XCTAssertTrue(restored.bookmarksIconsOnly)
+    }
+
+    func testLegacyAndUnsupportedChoicesLeaveLayoutAlone() throws {
+        let prefs = Preferences()
+        let original = SettingsTransfer.Layout.capture(prefs)
+        let legacy = try JSONDecoder().decode(SettingsTransfer.self, from: Data(#"{"format":"search-settings","version":1}"#.utf8))
+        legacy.apply(to: prefs, filters: .shared, addSubscriptions: false)
+        XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
+        let before = prefs.bench
+        var invalid = HomeTuning()
+        invalid.angle = -1
+        SettingsTransfer.Layout(switches: ["bench": !before], sideWidth: -10, sidePanelWidth: 100000,
+                                pinCorner: "unknown", addressPlace: "unknown", glassGrain: 2,
+                                homeTheme: "custom", homeTuning: invalid).apply(to: prefs)
+        XCTAssertEqual(prefs.bench, before)
+        XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
+    }
+
+    func testTemporaryFoldAndLocalImageStayOnThisMac() {
+        let prefs = Preferences()
+        let original = SettingsTransfer.Layout.capture(prefs)
+        let theme = prefs.homeTheme
+        defer {
+            original.apply(to: prefs)
+            prefs.homeTheme = theme
+        }
+        prefs.homeTheme = .custom
+        prefs.turnIconsByFold()
+        let layout = SettingsTransfer.Layout.capture(prefs)
+        XCTAssertEqual(layout.sideIcons, original.sideIcons)
+        XCTAssertNil(layout.homeTheme)
+    }
+
+    func testSettingsSearchFindsBothActions() {
+        for query in ["export settings", "import settings", "restore"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == "general.settingsFile" })
+        }
+    }
+}
