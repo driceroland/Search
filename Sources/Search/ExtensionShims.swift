@@ -5980,14 +5980,28 @@ enum ExtensionShims {
         const extensionPages = (origins) => origins.some((o) => /^((chrome|webkit)-extension|file):/i.test(String(o)));
         // <all_urls> is reached as *://*/* once given (see Extensions.fence).
         const websites = (origins) => origins.map((o) => (o === "<all_urls>" ? "*://*/*" : o));
+        // ftp:, ws: and wss: patterns, valid in Chrome, make WebKit throw
+        // the whole request away: Proton VPN's Next, which asks for them
+        // beside every website, closed its popup and led nowhere. Named by
+        // the manifest, they are left out of the question, as a permission
+        // nobody knows is: nothing is given for them, a site's sockets
+        // going with its http(s) pattern. Never named, the answer is no.
+        const otherScheme = (o) => /^(ftp|wss?):/i.test(String(o));
+        const schemesNamed = new Set([...(manifest.host_permissions || []), ...(manifest.optional_host_permissions || []),
+          ...named].filter(otherScheme).map((o) => String(o).toLowerCase().split(":")[0]));
+        const unnamedScheme = (origins) => origins.some((o) => otherScheme(o) && !schemesNamed.has(String(o).toLowerCase().split(":")[0]));
+        const asked = (origins) => origins.filter((o) => !otherScheme(o));
         put(p, "contains", withCb(async ({ permissions = [], origins = [] }) => {
-          origins = websites(origins);
+          if (unnamedScheme(origins)) return false;
+          origins = websites(asked(origins));
           const { theirs, mine, unknown } = split(permissions);
           if (unknown.length || extensionPages(origins)) return false;
           if (mine.length) { const have = await granted(); if (!mine.every((m) => have.has(m))) return false; }
           return theirs.length || origins.length ? contains({ permissions: theirs, origins }) : true;
         }));
         put(p, "request", withCb(async ({ permissions = [], origins = [] }) => {
+          if (unnamedScheme(origins)) return false;
+          origins = asked(origins);
           const { theirs, mine, unknown } = split(permissions);
           if (unknown.length || extensionPages(origins)) return false;
           if (mine.length) {
