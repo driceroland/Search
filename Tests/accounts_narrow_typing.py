@@ -10,14 +10,14 @@ as a person's typing (isTrusted), which a WKWebView test can't send. Four
 made-up accounts are kept for a local sign-in page under this test world's
 own label ("Search (sec-narrow-<checkout>)"), and removed at the end.
 
-What the name box holds narrows the rows to the accounts whose name, or a part
-of it (what follows the @), starts with it; ⌫ widens them again; nothing
-matching takes the list aside. In a password box, a password shown with its eye, a name step's box the page
-turns into the password step, and a password box shown in clear from the
-start, what is typed is never said: the bench's `typed` stays empty, and
-every account stays under the box. The passwords typed use only q, z, j
-and 3, which no account's name has, so a single character getting through
-shows.
+What the name box holds narrows the rows to the accounts whose name has it
+anywhere, those that start with it first; ⌫ widens them again; nothing
+matching takes the list aside. In a password box, a password shown with its
+eye, a name step's box the page turns into the password step, and a password
+box shown in clear from the start, what is typed is never said: the bench's
+`typed` stays empty, and every account stays under the box. The passwords
+typed use only q, z, j and 3, which no account's name has, so a single
+character getting through shows.
 """
 import re
 import subprocess
@@ -151,6 +151,9 @@ def main():
         backspace(a); backspace(a)
         r = key(a, "north")
         t.ok("'north': carl alone, by what follows the @", r.get("typed") == "north" and r.get("drawn") == ["carl@northwind.example"], r)
+        for _ in "north": backspace(a)
+        r = key(a, "wind")
+        t.ok("'wind': carl again, by the middle of a word", r.get("typed") == "wind" and r.get("drawn") == ["carl@northwind.example"], r)
 
         # The password box: never said, never narrowed.
         r = focus(a, "pass")
