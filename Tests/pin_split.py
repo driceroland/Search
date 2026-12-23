@@ -2,6 +2,9 @@
 """A split pinned as a split, from the right-click menu of one of its rows,
 in a hidden probe: both pages become pins, in their order, and stay one
 split; ⌘W puts it down whole and it is still one split after a relaunch.
+Remove from Split View on the middle page of a pinned split of three (what
+the tab's menu and the capsule over a page call) puts that pin after the
+other two, which stay one split, after a relaunch too.
 With Spaces on (#2663), the pinned split's menu offers Keep in Every Space:
 picked, another space shows its pages as one split, sizes and all, still
 so after a relaunch; Only in This Space takes it back whole.
@@ -105,6 +108,27 @@ try:
     t.ok("merged into a pinned pair, in their order, one square",
          pins(st) == ["a", "b"] and rows(st) == [] and pairs(st) == [["a", "b"]],
          (pins(st), rows(st), pairs(st)))
+
+    # The middle page of a pinned split of three out: after the other two
+    # among the pins, so they stand side by side as pins.json has them.
+    # Left between them, the three came back after a relaunch as pins apart.
+    sv.quit()
+    sv.setup(sidebar=True, splitView=True, **{"pins.list": True}); sv.launch()
+    g = sv.page("g"); h = sv.page("h"); i = sv.page("i")
+    sv.sp("pair", id=h, **{"with": g}, side="right")
+    sv.sp("pair", id=i, **{"with": h}, side="right"); until(lambda: pairs(state()) == [["g", "h", "i"]])
+    sv.cmd({"do": "pin", "id": g}); until(lambda: pins(state()) == ["g", "h", "i"])
+    st = state()
+    t.ok("three pinned as one split", pins(st) == ["g", "h", "i"] and pairs(st) == [["g", "h", "i"]], (pins(st), pairs(st)))
+    sv.sp("leave", id=h); until(lambda: pins(state()) == ["g", "i", "h"])
+    st = state()
+    t.ok("Remove from Split View on the middle pin: still a pin, after the other two",
+         pins(st) == ["g", "i", "h"], pins(st))
+    t.ok("…the other two one split", pairs(st) == [["g", "i"]], pairs(st))
+    sv.sp("save"); sv.quit(); sv.launch(); until(lambda: pairs(state()) == [["g", "i"]])
+    st = state()
+    t.ok("after a relaunch: the same pins, the other two still one split",
+         pins(st) == ["g", "i", "h"] and pairs(st) == [["g", "i"]], (pins(st), pairs(st)))
 
     # Kept in every space (#2663): the whole split, with its sizes, from
     # the pinned split's own menu.

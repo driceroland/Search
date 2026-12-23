@@ -316,6 +316,52 @@ final class SharedPinSplitTests: XCTestCase {
                        "the same two pages")
     }
 
+    /// The same on the middle page: it goes after the other two among the
+    /// pins, so they stand side by side as pins.json has them, and stay
+    /// one split in every space and here after a relaunch. Left between
+    /// them, every space took the split apart.
+    func testRemoveFromSplitViewOnTheMiddlePageLeavesTheOtherTwoASplitInEverySpace() throws {
+        let browser = makeBrowser()
+        let t = made
+        browser.pair(t[1], with: t[0], on: .right)
+        browser.pair(t[2], with: t[1], on: .right)
+        browser.pin(t[0])
+        let pair = try XCTUnwrap(browser.pinnedPair(of: t[0]), "pinned whole")
+        XCTAssertEqual(pair.tabs, [t[0].id, t[1].id, t[2].id], "one split of three, side by side")
+        let parked = addSpace("Parked", to: browser, loaded: true)
+        browser.shareEverywhere(t[0])
+
+        browser.leaveSplit(t[1], inRow: true)
+        browser.writeSession(now: true)
+        XCTAssertNil(browser.split(for: t[1]), "the middle page out of the split")
+        XCTAssertEqual(browser.pinnedPair(of: t[0])?.tabs, [t[0].id, t[2].id], "the other two one split here")
+        XCTAssertEqual(browser.tabs.filter(\.everywhere).map(\.id), [t[0].id, t[2].id, t[1].id],
+                       "the page out after the other two among the pins")
+        let shared = Pins.shared(browser.profileID)
+        XCTAssertEqual(shared.map(\.id), [t[0].pinID, t[2].pinID, t[1].pinID], "pins.json in that order")
+        XCTAssertEqual(shared.map(\.pair), [pair.id, pair.id, nil], "the other two one split there")
+        let row = try XCTUnwrap(browser.parked[parked.id], "the parked space's row")
+        let theirs = try XCTUnwrap(sharedSplit(row.splits, in: row.tabs), "the parked space still shows a split")
+        XCTAssertEqual(theirs.id, pair.id, "the same split")
+        XCTAssertEqual(theirs.tabs.compactMap { id in row.tabs.first { $0.id == id }?.pinID }, [t[0].pinID, t[2].pinID],
+                       "of the other two, in their order")
+
+        let first = browser.spaceID
+        let fresh = addSpace("Fresh", to: browser)
+        browser.switchSpace(to: fresh.id)
+        let there = try XCTUnwrap(sharedSplit(browser.splits, in: browser.tabs), "a space read afresh shows the split too")
+        XCTAssertEqual(there.tabs.compactMap { id in browser.tabs.first { $0.id == id }?.pinID }, [t[0].pinID, t[2].pinID],
+                       "the same two pages")
+        browser.switchSpace(to: first)
+        Disk.drain()
+
+        let again = browser.loadRow(first)
+        defer { again.tabs.forEach { $0.close() } }
+        let read = try XCTUnwrap(sharedSplit(again.splits, in: again.tabs), "read back from its file, as after a relaunch, still the split")
+        XCTAssertEqual(read.tabs.compactMap { id in again.tabs.first { $0.id == id }?.pinID }, [t[0].pinID, t[2].pinID],
+                       "of the same two pages")
+    }
+
     // MARK: - from its files
 
     /// A row read from its file has the pins' split, and going to a space

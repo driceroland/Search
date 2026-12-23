@@ -7902,7 +7902,7 @@ final class Bench {
             // A tab menu's Remove from Split View: this page out, the
             // others together (of two, both apart).
             guard let page = tab() else { answer(["error": "split leave needs id"]); return }
-            browser.leaveSplit(page)
+            browser.leaveSplit(page, inRow: true)
             reply()
         case "sizes":
             guard let pair = request["split"] as? String, let id = UUID(uuidString: pair),
