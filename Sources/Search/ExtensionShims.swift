@@ -8567,7 +8567,7 @@ enum ExtensionShims {
     /// launches as Chrome keeps it. Search acts on two of them — an
     /// extension turning the browser's own offer to save passwords off,
     /// which is how every password manager asks Chrome to step aside, and
-    /// the proxy (ExtensionProxy.swift).
+    /// the proxy (ExtensionProxy.swift) — and refuses one it can't keep.
     private static func setting(_ api: String, _ details: [String: Any], extension id: String, owner: Extensions) throws -> Any? {
         let parts = api.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return nil }
@@ -8578,10 +8578,14 @@ enum ExtensionShims {
             // A proxy Search can't follow is refused now, as Chrome refuses
             // a malformed one, rather than taken and never used.
             if name == "proxy.settings" { try ExtensionProxyRules.checkWhenSet(details["value"]) }
+            try checkWhenSet(name, details["value"])
             mine[name] = details["value"]
         case "setting.clear":
             mine[name] = nil
         default:
+            // One kept by an older Search, before it was refused, isn't
+            // said to hold.
+            if (try? checkWhenSet(name, mine[name])) == nil { mine[name] = nil }
             let value = mine[name] ?? defaultSetting(name, owner: owner)
             return ["value": value ?? NSNull(), "levelOfControl": levelOfControl(name, set: mine[name] != nil, by: id, owner: owner)]
         }
@@ -8589,6 +8593,15 @@ enum ExtensionShims {
         if name == "proxy.settings" { BrowserProxy.shared.extensionsChanged(owner) }
         owner.objectWillChange.send()
         return nil
+    }
+
+    /// WebRTC kept to the proxy ("disable_non_proxied_udp"), as Tailchrome
+    /// asks with an exit node. Search's relay carries no WebRTC and calls
+    /// are kept working, so it is refused, and the extension knows; WebKit
+    /// already keeps local addresses from pages, as the other policies ask.
+    nonisolated static func checkWhenSet(_ name: String, _ value: Any?) throws {
+        guard name == "privacy.network.webRTCIPHandlingPolicy", value as? String == "disable_non_proxied_udp" else { return }
+        throw Unsupported(what: "Search doesn't keep WebRTC to the proxy: video calls go around it.")
     }
 
     /// Whose a setting is, as Chrome says it. The proxy can be held by
