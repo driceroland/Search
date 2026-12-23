@@ -3970,9 +3970,10 @@ enum ExtensionShims {
         // click, WebKit refuses and returns false, and the offscreen page
         // never has focus to get one. Only when WebKit refuses, only for an
         // extension that declares clipboardWrite (Search checks the grant
-        // again), and only plain text: what the page's own copy listener puts
-        // as text/plain, else the selected text. The copy goes through the
-        // same native write as writeText above.
+        // again), and only text and HTML: what the page's own copy listener
+        // puts as text/plain and text/html, else the selected text. The copy
+        // goes through the same native write as writeText above. Paper
+        // Snapshot's listener puts text/html alone.
         const DocumentProto = typeof root.Document === "function" ? root.Document.prototype : null;
         const realExec = DocumentProto && typeof DocumentProto.execCommand === "function" ? DocumentProto.execCommand : null;
         if (realExec && declares("clipboardWrite")) {
@@ -3987,16 +3988,35 @@ enum ExtensionShims {
               return selection ? String(selection) : "";
             } catch (e) { return ""; }
           };
-          const listenedText = (doc) => {
+          const listened = (doc) => {
             try {
               if (typeof root.DataTransfer !== "function" || typeof root.ClipboardEvent !== "function") return null;
               const data = new root.DataTransfer();
+              // What the listener puts is noted as it puts it: WebKit cleans
+              // text/html up on its way into a DataTransfer, and an app's
+              // own elements and attributes have to arrive as written.
+              const written = new Map();
+              const kind = (type) => {
+                const t = String(type).trim().toLowerCase().split(";")[0];
+                return t === "text" ? "text/plain" : t;
+              };
+              const { setData, clearData } = data;
+              put(data, "setData", (type, value) => { setData.call(data, type, value); written.set(kind(type), String(value)); });
+              if (typeof clearData === "function") {
+                put(data, "clearData", (...type) => {
+                  clearData.apply(data, type);
+                  if (type.length && type[0] !== undefined) written.delete(kind(type[0])); else written.clear();
+                });
+              }
               const event = new root.ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
               const at = doc.activeElement || doc.body || doc;
               at.dispatchEvent(event);
               if (!event.defaultPrevented) return null;
-              const text = data.getData("text/plain");
-              return typeof text === "string" ? text : null;
+              const got = (type) => {
+                const value = written.has(type) ? written.get(type) : data.getData(type);
+                return typeof value === "string" ? value : "";
+              };
+              return { text: got("text/plain"), html: got("text/html") };
             } catch (e) { return null; }
           };
           let bridging = false;
@@ -4005,10 +4025,10 @@ enum ExtensionShims {
             if (done || bridging || typeof command !== "string" || command.toLowerCase() !== "copy") return done;
             // A copy listener that copies again is answered by WebKit alone.
             bridging = true;
-            let text;
-            try { text = listenedText(this) ?? selectedText(this); } finally { bridging = false; }
-            if (!text) return done;
-            askNative("clipboard.writeText", [text]).catch(() => {});
+            let copied;
+            try { copied = listened(this) ?? { text: selectedText(this), html: "" }; } finally { bridging = false; }
+            if (!copied.text && !copied.html) return done;
+            (copied.html ? askNative("clipboard.writeHTML", [copied.text, copied.html]) : askNative("clipboard.writeText", [copied.text])).catch(() => {});
             return true;
           });
         }
@@ -7281,7 +7301,12 @@ enum ExtensionShims {
 
     /// Where extension clipboard shims read and write: the Mac's clipboard,
     /// or a private pasteboard in tests so unit tests never touch the user's.
-    static var clipboardBoard: NSPasteboard = .general
+    /// A probe started with SEARCH_CLIPBOARD=name keeps to the pasteboard of
+    /// that name (Tests/extension_offscreen_html.py).
+    static var clipboardBoard: NSPasteboard = {
+        guard Store.testing, let name = ProcessInfo.processInfo.environment["SEARCH_CLIPBOARD"], !name.isEmpty else { return .general }
+        return NSPasteboard(name: NSPasteboard.Name(name))
+    }()
     /// Extensions refused clipboard reading this run, so one can't nag.
     private static var clipboardReadRefused: Set<String> = []
     /// How long after a real click or key an extension page may use the clipboard.
@@ -7448,26 +7473,35 @@ enum ExtensionShims {
         return nil
     }
 
-    static func writeClipboardText(_ text: String, passing: Bool, to board: NSPasteboard? = nil) {
+    /// `html` goes on beside the text, or alone when there is no text, just
+    /// as the extension wrote it: only Chrome's own charset mark comes before
+    /// it, without which Mac apps read its accents as another encoding.
+    static func writeClipboardText(_ text: String, html: String? = nil, passing: Bool, to board: NSPasteboard? = nil) {
         let board = board ?? clipboardBoard
         if passing {
             board.prepareForNewContents(with: .currentHostOnly)
-            board.setString(text, forType: .string)
-            board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         } else {
             board.clearContents()
+        }
+        if let html, !html.isEmpty {
+            board.setString("<meta charset='utf-8'>" + html, forType: .html)
+            if !text.isEmpty { board.setString(text, forType: .string) }
+        } else {
             board.setString(text, forType: .string)
+        }
+        if passing {
+            board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         }
     }
 
     static func writeClipboard(
-        _ text: String, id: String, token: String, hasWritePermission: Bool,
+        _ text: String, html: String? = nil, id: String, token: String, hasWritePermission: Bool,
         activeShy: Bool, context: WKWebExtensionContext? = nil, owner: Extensions,
         now: Date = Date(), to board: NSPasteboard? = nil,
         claimInWeb: (@MainActor (WKWebView, String, Bool) async -> Bool)? = nil
     ) async throws {
         if hasWritePermission {
-            writeClipboardText(text, passing: activeShy, to: board)
+            writeClipboardText(text, html: html, passing: activeShy, to: board)
             return
         }
         guard let source = await verifyAndConsumeClipboardGesture(
@@ -7480,7 +7514,7 @@ enum ExtensionShims {
         case .touchedTabFrame(let shy): passing = shy
         case .touchedExtensionPage: passing = activeShy
         }
-        writeClipboardText(text, passing: passing, to: board)
+        writeClipboardText(text, html: html, passing: passing, to: board)
     }
 
     static func readClipboard(
@@ -8224,12 +8258,15 @@ enum ExtensionShims {
             return true
 
         // MARK: clipboard for hidden or framed extension pages (#2311)
-        case "clipboard.writeText":
+        case "clipboard.writeText", "clipboard.writeHTML":
             let text = first as? String ?? ""
-            let token = args.dropFirst().first as? String ?? ""
+            // writeHTML: the text, the HTML, then the token.
+            let rest = args.dropFirst()
+            let html = api == "clipboard.writeHTML" ? rest.first as? String : nil
+            let token = (api == "clipboard.writeHTML" ? rest.dropFirst().first : rest.first) as? String ?? ""
             let hasWrite = context.hasPermission(.clipboardWrite) || allowed(id, context: context).contains("clipboardWrite")
             try await writeClipboard(
-                text, id: id, token: token,
+                text, html: html, id: id, token: token,
                 hasWritePermission: hasWrite, activeShy: browser.active?.shy == true,
                 context: context, owner: owner
             )
