@@ -2129,7 +2129,8 @@ final class Preferences: ObservableObject {
         didSet { store.set(pinFolderPeek, forKey: "pins.folderPeek") }
     }
     /// A folded pin folder keeps its own pins that are open listed under
-    /// its heading, as Arc does, until ⌘W puts one away (Tab.keptInView,
+    /// its heading, and those of the folders inside it, as Arc does, until ⌘W
+    /// puts one away (Tab.keptInView,
     /// #1603). Off unless turned on: off, only the page in front shows there.
     @Published var folderKeepsOpen: Bool {
         didSet { store.set(folderKeepsOpen, forKey: "pins.folderKeepsOpen") }

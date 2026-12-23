@@ -155,20 +155,23 @@ final class PinFoldersTests: XCTestCase {
                        [.folder(open, depth: 0), .pin(e.id, depth: 1), .pin(f.id, depth: 1)])
     }
 
-    /// Only the pins right in the folded folder: a folder inside it, folded
-    /// or not, stays out of sight with everything in it (later, #1603). A
-    /// folded folder inside an open one keeps its own.
-    func testAFolderInsideAFoldedFolderIsUnchanged() {
+    /// The open pins of a folder inside the folded one stay too, that folder
+    /// folded or not: its heading goes, they are listed as the page you are
+    /// on is. A folded folder inside an open one keeps its own.
+    func testAFoldedFolderKeepsTheOpenPinsOfTheFoldersInside() {
         let outer = folder("Outer", collapsed: true)
         let inner = folder("Inner", in: outer.id, collapsed: true)
         let x = def("X", folder: inner.id), y = def("Y", folder: outer.id)
         let pins = [x, y].map { ($0.id, $0.folder) }
-        XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, inner], kept: [x.id]), [.folder(outer, depth: 0)])
+        XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, inner], kept: [x.id]),
+                       [.folder(outer, depth: 0), .pin(x.id, depth: 2)])
         XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, inner], kept: [x.id, y.id]),
-                       [.folder(outer, depth: 0), .pin(y.id, depth: 1)])
+                       [.folder(outer, depth: 0), .pin(x.id, depth: 2), .pin(y.id, depth: 1)])
+        XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, inner]), [.folder(outer, depth: 0)])
         var unfolded = inner
         unfolded.collapsed = false
-        XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, unfolded], kept: [x.id]), [.folder(outer, depth: 0)])
+        XCTAssertEqual(PinTree.lines(pins: pins, folders: [outer, unfolded], kept: [x.id]),
+                       [.folder(outer, depth: 0), .pin(x.id, depth: 2)])
         var opened = outer
         opened.collapsed = false
         XCTAssertEqual(PinTree.lines(pins: pins, folders: [opened, inner], kept: [x.id]),

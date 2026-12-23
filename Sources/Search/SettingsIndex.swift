@@ -983,7 +983,7 @@ enum SettingsIndex {
               advanced: true, within: "pins.folderPeek"),
         .init(id: "pins.folderKeepsOpen", group: "pins", icon: "eye",
               title: "Open pins stay under a folded folder", detail: "Its pages you have open stay listed under its heading, as in Arc, until ⌘W",
-              more: "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with ⌘W, or not opened since Search started, goes back in, still in the folder. Pins in a folder inside it stay folded away, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
+              more: "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with ⌘W, or not opened since Search started, goes back in, still in the folder. Those in a folder inside it stay listed too, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
               keys: ["pins.folderKeepsOpen"],
               words: ["arc", "folder", "folded", "collapsed", "open", "opened", "loaded", "awake", "visible", "keep", "pinned folder", "tabs"],
               advanced: true, within: "pins.folderPeek"),

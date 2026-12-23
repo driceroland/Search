@@ -216,9 +216,8 @@ enum PinTree {
     /// pins. A pin whose folder is gone is at the top. `pins` are the rows
     /// only, in their order; `showing`, a pin drawn even inside a folded
     /// folder, as Arc keeps the page you are on in sight; `kept`, pins
-    /// drawn under their folder's heading while it is folded, as Arc keeps
-    /// the pages you have open (#1603): only a folded folder's own, not
-    /// those of a folder inside one.
+    /// drawn under the heading in sight while their folder, or one it is
+    /// in, is folded, as Arc keeps the pages you have open (#1603).
     static func lines(pins: [(id: UUID, folder: UUID?)], folders: [PinFolder], showing: UUID? = nil,
                       kept: Set<UUID> = []) -> [Line] {
         if folders.isEmpty { return pins.map { .pin($0.id, depth: 0) } }
@@ -231,8 +230,7 @@ enum PinTree {
             pin.folder.flatMap { ids.contains($0) ? $0 : nil }
         }
         var out: [Line] = []
-        // `heading`: the folder whose level this is has its heading drawn.
-        func walk(_ parent: UUID?, depth: Int, folded: Bool, heading: Bool) {
+        func walk(_ parent: UUID?, depth: Int, folded: Bool) {
             for folder in children[parent] ?? [] {
                 if !folded { out.append(.folder(folder, depth: depth)) }
                 if folder.isLive {
@@ -241,13 +239,13 @@ enum PinTree {
                     }
                     continue
                 }
-                walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed, heading: !folded)
+                walk(folder.id, depth: depth + 1, folded: folded || folder.collapsed)
             }
-            for pin in rows[parent] ?? [] where !folded || pin.id == showing || (heading && kept.contains(pin.id)) {
+            for pin in rows[parent] ?? [] where !folded || pin.id == showing || kept.contains(pin.id) {
                 out.append(.pin(pin.id, depth: depth))
             }
         }
-        walk(nil, depth: 0, folded: false, heading: true)
+        walk(nil, depth: 0, folded: false)
         return out
     }
 
