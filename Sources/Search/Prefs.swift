@@ -1093,6 +1093,11 @@ final class Preferences: ObservableObject {
     @Published var closeGoesBack: Bool {
         didSet { store.set(closeGoesBack, forKey: "tabs.closeGoesBack") }
     }
+    /// A tab a link opened closes once its page has sent you on to an app,
+    /// a meeting's or a sign-in's (see LeftoverTabs.swift). Off unless asked for.
+    @Published var closesLeftoverTabs: Bool {
+        didSet { store.set(closesLeftoverTabs, forKey: "tabs.closeAfterApp") }
+    }
     /// A blank tab shows the sites of the bookmark folder called Home
     /// (HomeGrid.swift). On unless turned off.
     @Published var homeGrid: Bool {
@@ -2578,6 +2583,7 @@ final class Preferences: ObservableObject {
         closeUnderField = store.bool(forKey: "tabs.closeUnderField")
         closesGroupedTabs = store.bool(forKey: "tabs.closeGroupedTabs")
         closeGoesBack = store.bool(forKey: "tabs.closeGoesBack")
+        closesLeftoverTabs = store.bool(forKey: "tabs.closeAfterApp")
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
         undoReopensTab = Retired.on("tabs.undoReopens", store)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
