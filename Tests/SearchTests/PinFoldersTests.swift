@@ -383,6 +383,26 @@ final class PinFoldersTests: XCTestCase {
         XCTAssertEqual(kept.map(\.afterPin), [a.id, a.id, a.id])
     }
 
+    /// Two Macs with the folder in two places keep and send the same list,
+    /// and each still draws its own: neither writes the other's again.
+    func testWhereAFolderStandsNeverChangesTheListKept() {
+        var square = def("S")
+        square.listed = nil
+        let work = folder("Work"), docs = folder("Docs", in: work.id)
+        let a = def("A"), b = def("B", folder: work.id), c = def("C", folder: docs.id), d = def("D")
+        var here = work, inner = docs
+        here.afterPin = a.id
+        inner.afterPin = b.id
+        let there = [work, docs], mine = [here, inner]
+        let shownThere = PinTree.ordered([a, b, c, d], folders: there), shownHere = PinTree.ordered([a, b, c, d], folders: mine)
+        XCTAssertEqual(shownThere, [c, b, a, d])
+        XCTAssertEqual(shownHere, [a, b, c, d])
+        let kept = PinTree.kept([square] + shownHere, folders: mine)
+        XCTAssertEqual(kept, [square] + shownThere)
+        XCTAssertEqual(PinTree.kept([square] + shownThere, folders: there), kept)
+        XCTAssertEqual(PinTree.ordered(Array(kept.dropFirst()), folders: mine), shownHere, "drawn as it was")
+    }
+
     func testNestedGapsStayLocalAndSurviveRemovingTheirParent() {
         let a = def("A")
         var group = folder("Group")

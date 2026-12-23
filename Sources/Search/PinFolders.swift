@@ -275,6 +275,21 @@ enum PinTree {
         return orderedIDs(pins.map { ($0.id, $0.folder) }, folders: folders).compactMap { byID[$0] }
     }
 
+    /// A space's pins in the order pins.json and sync keep them: each
+    /// level's folders first, wherever this Mac shows them among the pins
+    /// (afterPin). In the order shown here, two Macs with a folder in two
+    /// places would each write the other's list again, for ever. Every
+    /// level's own order is the same either way, so the rows are too.
+    static func kept(_ pins: [PinDef], folders: [PinFolder]) -> [PinDef] {
+        guard folders.contains(where: { $0.afterPin != nil }) else { return pins }
+        let plain = folders.map { folder -> PinFolder in
+            var folder = folder
+            folder.afterPin = nil
+            return folder
+        }
+        return pins.filter { $0.listed != true } + ordered(pins.filter { $0.listed == true }, folders: plain)
+    }
+
     /// The same, by id: every pin, each once, folded folders opened.
     static func orderedIDs(_ pins: [(id: UUID, folder: UUID?)], folders: [PinFolder],
                            pinID: (UUID) -> UUID = { $0 }) -> [UUID] {

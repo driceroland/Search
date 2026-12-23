@@ -302,7 +302,7 @@ final class PinFolderColumnTests: XCTestCase {
         let defs = try XCTUnwrap(Pins.decode(Data(contentsOf: Store.file("pins.json")))?.bySpace[browser.spaceID])
         XCTAssertEqual(saved.first { $0.id == work }?.afterPin, try XCTUnwrap(four.pinID))
         XCTAssertEqual(PinTree.ordered(defs, folders: saved).map(\.title), ["one", "four", "three", "two"])
-        XCTAssertEqual(defs.map(\.folder), [nil, nil, docs, work])
+        XCTAssertEqual(defs.map(\.folder), [docs, work, nil, nil], "kept, and synced, folders first on every Mac")
 
         // Now between the same two pins, still open.
         try await drag(from: at(work), through: [at(four.id, -8)], in: window)

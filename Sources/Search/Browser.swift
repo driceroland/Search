@@ -5006,7 +5006,8 @@ final class Browser: NSObject, ObservableObject {
         let defs = pinDefs(tabs)
         let everywhere = Set(tabs.filter(\.everywhere).compactMap(\.pinID))
         let parts = Pins.split(defs, shared: everywhere)
-        Pins.set(spaceID, parts.own, from: self)
+        let folders = prefs.pinFolders ? PinFolders.folders(spaceID) : []
+        Pins.set(spaceID, PinTree.kept(parts.own, folders: folders), from: self)
         if let shared = Pins.sharedToWrite(parts.shared, showing: prefs.showsSharedPins),
            Pins.setShared(shared, from: self) {
             for space in Array(parked.keys) { pinsChanged(in: space) }
