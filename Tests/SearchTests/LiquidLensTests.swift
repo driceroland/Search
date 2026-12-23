@@ -10,6 +10,55 @@ final class LiquidLensTests: XCTestCase {
         super.setUp()
     }
 
+    func testGlassTargetsTheNewEndOfTheRunOnlyWhenItFits() {
+        let last = CGRect(x: 376, y: 1.5, width: 186, height: 27)
+        let previous = last.offsetBy(dx: -188, dy: 0)
+        XCTAssertEqual(LiquidTab.target(last, runWidth: previous.maxX), previous)
+        XCTAssertEqual(LiquidTab.target(previous, runWidth: last.maxX), previous)
+        XCTAssertEqual(LiquidTab.target(last, runWidth: nil), last)
+    }
+
+    func testClosingFirstOfTwoTabsKeepsGlassInTheVacatedPlace() async throws {
+        guard #available(macOS 26, *) else { throw XCTSkip("Liquid Glass needs macOS 26") }
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        defer { browser.closeAll() }
+        browser.welcoming = false
+        let original = (Motion.instant, Motion.testReduceMotion, browser.prefs.sidebar)
+        defer { (Motion.instant, Motion.testReduceMotion, browser.prefs.sidebar) = original }
+        Motion.instant = false
+        Motion.testReduceMotion = false
+        browser.prefs.sidebar = false
+        let next = try XCTUnwrap(browser.active)
+        let first = Search.Tab(configuration: Web.configuration(space: browser.spaceID))
+        browser.prepare(first)
+        browser.insert(first, at: 0)
+        browser.select(first)
+        // The pane's display link needs a screen to tick. NoWindows keeps
+        // the window transparent.
+        let host = NSHostingView(rootView: TabBar(browser: browser).environment(\.liquidTabs, true))
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 1100, height: Metrics.strip),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(300))
+        let glass = try XCTUnwrap(panes(host).first)
+        let initial = glass.frame
+        XCTAssertEqual(browser.tabs.count, 2)
+        browser.close(first)
+        XCTAssertEqual(browser.activeID, next.id)
+        var travel: CGFloat = 0
+        for _ in 0..<65 {
+            try await Task.sleep(for: .milliseconds(8))
+            let frame = try XCTUnwrap(glass.layer?.frame)
+            travel = max(travel, abs(frame.maxX - initial.maxX))
+        }
+        XCTAssertLessThanOrEqual(travel, 1)
+        XCTAssertEqual(glass.frame, initial)
+    }
+
     func testScrollSpaceAndReducedMotionLandImmediately() async throws {
         guard #available(macOS 26, *) else { throw XCTSkip("Liquid Glass needs macOS 26") }
         try await withLens { motion, glass, tab, space, host in

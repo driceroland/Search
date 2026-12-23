@@ -60,6 +60,17 @@ enum LiquidTab {
     /// or the top row's room above and below its tabs.
     static let spill: CGFloat = 4
 
+    /// The last tab still reports its old place as it slides into the one
+    /// just closed. Don't send the glass past the new end of the run and
+    /// back (#2742). A tab can be outside the run while scrolling or
+    /// being carried, so neither gives a limit.
+    static func target(_ rect: CGRect, runWidth: CGFloat?) -> CGRect {
+        guard let runWidth else { return rect }
+        var target = rect
+        target.origin.x = max(0, min(rect.minX, runWidth - rect.width))
+        return target
+    }
+
     /// The edges the glass reaches past, from the ways it spills.
     static func reach(_ spills: Axis.Set) -> Edge.Set {
         var edges: Edge.Set = []
@@ -92,13 +103,14 @@ extension View {
     /// them: a tab as wide as the room had its glass's rim shaved off a
     /// point at each end, jagged, and whole again only while pressed in
     /// (#2125).
-    func liveLens(_ browser: Browser, motion: LensMotion, spills: Axis.Set = []) -> some View {
+    func liveLens(_ browser: Browser, motion: LensMotion, spills: Axis.Set = [], runWidth: CGFloat? = nil) -> some View {
         backgroundPreferenceValue(LiveLensKey.self) { marks in
             if !marks.isEmpty {
                 GeometryReader { geo in
                     let active: AnyHashable? = browser.activeID
                     if let mark = marks.first(where: { $0.tab == active }) ?? marks.first {
-                        let aim = LensAim(rect: geo[mark.anchor], tab: mark.tab, space: browser.spaceID)
+                        let rect = LiquidTab.target(geo[mark.anchor], runWidth: runWidth)
+                        let aim = LensAim(rect: rect, tab: mark.tab, space: browser.spaceID)
                         LiquidPane(motion: motion, over: false)
                             .onAppear { motion.aim(aim.rect, tab: aim.tab, space: aim.space) }
                             .onChange(of: aim) { _, now in motion.aim(now.rect, tab: now.tab, space: now.space) }
