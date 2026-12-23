@@ -40,6 +40,11 @@ import WebKit
 // When macOS says memory is short, the wait shrinks, whatever was chosen: to
 // five minutes on a warning, to nothing when it is critical.
 //
+// With Settings › Tabs › Limit memory of open pages on (off unless chosen),
+// tabs also sleep before their wait is up while the pages together hold more
+// than the share of memory chosen, pins in the space on screen among them
+// (#998, see PageLimit.swift).
+//
 // A page that played sound and was paused, a track on SoundCloud or a
 // podcast, waits at least Later's two hours from when it was last heard
 // (#1906): woken, its page starts again and the player is back at the start
@@ -122,6 +127,8 @@ extension Browser {
         }
         source.resume()
         pressure = source
+
+        PageLimit.follow()
     }
 
     /// Every tab that has gone long enough without being looked at, the one
@@ -425,7 +432,9 @@ extension Browser {
     /// `typedOK`: something typed doesn't keep it awake, as after Put to
     /// Sleep asked and was answered yes. Nor does it on a page that saves by
     /// itself with the switch for those on (`savesByItself`).
-    func sleep(_ tab: Tab, byHand: Bool = false, typedOK: Bool = false, done: ((String) -> Void)? = nil) {
+    /// `quiet`: by hand's rule for pins without the moon that says it's done,
+    /// for the memory limit, which nobody pressed (PageLimit.swift).
+    func sleep(_ tab: Tab, byHand: Bool = false, typedOK: Bool = false, quiet: Bool = false, done: ((String) -> Void)? = nil) {
         if let reason = awake(because: tab, byHand: byHand) {
             done?(reason)
             return
@@ -457,7 +466,7 @@ extension Browser {
                         if let reason = self.awake(because: tab, byHand: byHand) { done?(reason); return }
                         tab.sleepingSession = storage
                         tab.sleepingPlace = place
-                        tab.sleep(picture: picture, showingConfirmation: byHand)
+                        tab.sleep(picture: picture, showingConfirmation: byHand && !quiet)
                         done?("asleep")
                     }
                   }

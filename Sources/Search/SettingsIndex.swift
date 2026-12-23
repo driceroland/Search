@@ -651,8 +651,13 @@ enum SettingsIndex {
               keys: ["tabs.popupWindows"], words: ["popup", "pop-up", "window"], kind: .note, findOnly: true),
         .init(id: "tabs.sleep", group: "memory", icon: "moon.zzz",
               title: "Sleep tabs you aren't using", detail: "A resting tab lets its page go and comes back where you left it",
-              more: "Pinned tabs in the space you're in, sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
+              more: "Pinned tabs in the space you're in (unless there's a memory limit), sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
               keys: ["tabs.sleep", SleepPace.key], words: ["memory", "discard", "suspend", "ram"], kind: .wide),
+        .init(id: PageLimit.key, group: "memory", icon: "gauge.with.dots.needle.67percent",
+              title: "Limit memory of open pages", detail: "Past it, the tabs used longest ago sleep first, until the others fit",
+              more: "Pinned tabs in the space you're in sleep too, in their place. The page you're on, tabs used in the last five minutes, sound, calls, downloads, anything typed, sites kept awake and pins that may notify stay awake, so the total can still go over.",
+              keys: [PageLimit.key], words: ["memory saver", "ram", "budget", "cap", "maximum", "least recently used", "pins", "sleep", "awake"],
+              within: "tabs.sleep"),
         .init(id: "tabs.sleep.selfSaving", group: "memory", icon: "doc.text",
               title: "Sleep pages that save by themselves, like Google Docs",
               detail: "Docs, Sheets and Slides sleep even with something typed in them",
@@ -673,7 +678,7 @@ enum SettingsIndex {
               keys: ["tabs.sleep.dim"], words: ["sleep", "dim", "fade", "inactive", "suspend"], advanced: true, within: "tabs.marks"),
         .init(id: "tabs.sleep.dimWaitingPins", group: "memory", icon: "pin.slash",
               title: "Dim pins not opened since launch", detail: "A pin holding no page yet fades until you open it",
-              more: "Pinned squares fade by themselves; pins listed as rows fade with Dim sleeping tabs on. Pins stay awake once opened. Off, a pin waiting since launch looks like the others.",
+              more: "Pinned squares fade by themselves; pins listed as rows fade with Dim sleeping tabs on. Pins in the space you're in stay awake once opened, unless there's a memory limit. Off, a pin waiting since launch looks like the others.",
               keys: ["tabs.sleep.dimWaitingPins"], words: ["pins", "pinned", "dim", "fade", "launch", "loaded", "unloaded", "sleep"],
               advanced: true, within: "tabs.marks"),
         .init(id: "tabs.keepAwakeRing", group: "tabbar", icon: "sun.max",
@@ -1468,7 +1473,7 @@ enum SettingsIndex {
         case "sidebar.evenHelm": return prefs.sidebar && !prefs.sideIcons && !prefs.toolbar && prefs.helmDoors >= 2
         case "sidebar.roomy.squares": return prefs.sidebar && !prefs.sideIcons && prefs.roomyTabs
         case "pins.corner", "pins.size": return prefs.sidebar && !prefs.sideIcons
-        case "tabs.sleep.selfSaving": return prefs.sleepsTabs
+        case "tabs.sleep.selfSaving", PageLimit.key: return prefs.sleepsTabs
         case "downloads.twice": return !prefs.asksWhereToSave
         case "downloads.rememberFolder": return prefs.asksWhereToSave
         case "sidebar.hides", "sidebar.slides", "sidebar.liveReflow", "layout.cards", "pins.list": return prefs.sidebar
