@@ -1153,6 +1153,10 @@ enum ExtensionShims {
           const above = [...(location.ancestorOrigins || [])];
           const body = {
             token, challenge: encode(options.challenge), credentials: listed.map((c) => encode(c.id)),
+            // Framed by a website it is said to be, not refused where the
+            // frame's allow names no publickey-credentials: WebKit doesn't
+            // tell the frame what it was allowed, and NordPass's sits in a
+            // closed shadow root, where Search can't read it either.
             crossOrigin: above.some((origin) => origin !== location.origin),
             ...(kind === "create" ? {
               rp: options.rp.id, user: encode(options.user.id),
