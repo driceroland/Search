@@ -96,7 +96,8 @@ struct SplitStage: View {
                             .transaction { $0.animation = nil }
                             // Only opacity moves. Keep the frame and the
                             // AppKit views inside the animation-free subtree.
-                            .transition(tab.isBlank ? .opacity : .identity)
+                            // Gone at once, as a closed page's picture is.
+                            .transition(tab.isBlank ? .asymmetric(insertion: .opacity, removal: .identity) : .identity)
                     }
                 }
                 // Each page's own toolbar, in the room the stage left above it.
@@ -479,6 +480,9 @@ private struct OpenTabsUntilTyped: View {
 private struct OpenTabs: View {
     @ObservedObject var browser: Browser
     let blank: Tab
+    /// The list as it last stood while the blank page was in a pair. Kept
+    /// while the pair comes apart, so the list goes as it was, not re-sorted.
+    @State private var kept: [Tab.ID] = []
 
     private var candidates: [Tab] {
         let pair = browser.split(for: blank)
@@ -501,7 +505,10 @@ private struct OpenTabs: View {
     }
 
     var body: some View {
-        let list = candidates
+        let paired = browser.split(for: blank) != nil
+        let live = candidates
+        let list = paired || kept.isEmpty ? live
+            : kept.compactMap { id in browser.tabs.first { $0.id == id } }
         GeometryReader { geo in
             if !list.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -523,6 +530,8 @@ private struct OpenTabs: View {
                 .offset(y: geo.size.height / 2 + 10 + below)
             }
         }
+        .onAppear { if paired { kept = live.map(\.id) } }
+        .onChange(of: live.map(\.id)) { _, ids in if paired { kept = ids } }
     }
 }
 
