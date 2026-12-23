@@ -6593,7 +6593,10 @@ final class Browser: NSObject, ObservableObject {
         // From ⌘K or ⌘L the words already typed come along, only where they
         // go changes; or else the words a ⌘T put away was left with, selected
         // whole when the field takes the keys, so typing over them costs nothing.
-        let words = wordsToCarry ?? launchDraft
+        // Never words from over a private page to a regular one: they would
+        // be on screen there, and asked of the search engine for suggestions
+        // (#2771).
+        let words = wordsToCarry ?? (launchDraftIsPrivate && !tab.shy ? "" : launchDraft)
         launchDraft = ""
         // Over the page, even from the address line's field (#1374).
         inlineEdit = false
@@ -6631,6 +6634,8 @@ final class Browser: NSObject, ObservableObject {
     /// What was typed into ⌘T's field when it was put away without opening
     /// anything: Escape, a click outside, ⌘W or ⌘T again.
     private var launchDraft = ""
+    /// Typed over a private page: only another private page gets it back.
+    private var launchDraftIsPrivate = false
 
     /// The words in the field now up, for another of its keys to carry on
     /// with: ⌘T, ⌘L and ⌘K change where Return goes, not what was typed.
@@ -11643,6 +11648,7 @@ final class Browser: NSObject, ObservableObject {
         // what was typed, for the next ⌘T to carry on with.
         if launching {
             launchDraft = typed
+            launchDraftIsPrivate = active?.shy == true
             launching = false
             siteChip = nil
             editing = false
