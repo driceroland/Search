@@ -12,6 +12,8 @@ in [ROADMAP.md](ROADMAP.md).
 ## Unreleased
 
 ### Added
+- **Arc-style sidebar** fits four favourites across a standard column, with full rows of three for three, six or nine. Resizing changes how many fit, and a short last row keeps the same tile size and spacing. Large pinned squares still get extra width. With Extensions at the address on, two extensions fit beside a 176pt address. `swift test --filter 'ArcSidebarTests|ExtensionsAtAddressTests'` Thanks [@eburinu](https://github.com/eburinu) ([#2739](https://github.com/driceroland/Search/pull/2739))
+- In the **Arc-style sidebar**, dragging a favourite to another cell gives a light trackpad tap. Compact favourites switch between three and two columns as the navigation buttons change rows. The divider catches at four square tiles across. The line thickens and the trackpad taps once as it catches. `swift test --filter 'ExtensionPinOrderTests|ColumnDragTests'` Thanks [@eburinu](https://github.com/eburinu) ([#2739](https://github.com/driceroland/Search/pull/2739))
 - Settings › Browsing › Pages › **Automatically translate pages**, off unless turned on: choose the languages to translate as their pages open, before you ever visit one, and pause it without losing your choices. Translated on this Mac, as Translate Page is; languages you had set to Always Translate carry on. Menus and tab panels that open later are translated too, and a language already downloaded is used rather than asking for another download. `swift test --filter 'TranslateTests|TranslateRunTests|SettingsIndexTests'` ([#2705](https://github.com/driceroland/Search/pull/2705)) Thanks [@ZahinTapadar](https://github.com/ZahinTapadar) ([#2709](https://github.com/driceroland/Search/pull/2709))
 
 ### Fixed

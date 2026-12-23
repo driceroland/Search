@@ -443,7 +443,7 @@ enum SettingsIndex {
               keys: ["sidebar.still"], words: ["drag", "move", "window", "misclick", "empty", "sidebar", "background", "title bar"],
               advanced: true, within: "window.column"),
         .init(id: "sidebar.arc", group: "window", icon: "sidebar.left",
-              title: "Arc-style sidebar", detail: "Airier pinned squares, the tab you're on as a raised card, guides in pin folders",
+              title: "Arc-style sidebar", detail: "A compact grid of favourites, the tab you're on as a raised card, guides in pin folders",
               keys: [Preferences.arcSidebarKey], words: ["arc", "sidebar", "favorites", "pins", "folders", "look", "cards"],
               advanced: true, within: "window.column"),
         .init(id: "extensions.atAddress", group: "tablook", icon: "puzzlepiece.extension",
