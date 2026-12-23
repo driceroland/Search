@@ -137,6 +137,8 @@ final class FetchEntry: ObservableObject, Identifiable {
     @Published var spotlit = false
     var operationID = UUID()
     private var destinationWasAbsent: Bool?
+    /// When it was given that place, nothing being there yet.
+    private var placed: Date?
     private var partialFileVersion: PartialFileVersion?
 
     init(name: String, request: URLRequest?, webView: WKWebView?) {
@@ -192,9 +194,20 @@ final class FetchEntry: ObservableObject, Identifiable {
 
     /// At a terminal callback progress can be ahead of the last queued KVO
     /// measurement. Refresh size and date only for a file identity already
-    /// claimed during active progress; never claim an unknown path here.
+    /// claimed during active progress; never claim an unknown path here,
+    /// but for a download that failed before its first measurement: a file
+    /// made since it was given its place, holding no more than it received,
+    /// is the one it began.
     func recordTerminal(_ progress: Progress) {
         record(progress, trackFile: false)
+        if partialFileVersion == nil, destinationWasAbsent == true, let destination, let placed,
+           let made = (try? FileManager.default.attributesOfItem(atPath: destination.path))?[.creationDate] as? Date,
+           // An exFAT or FAT drive keeps the time to two seconds.
+           made.timeIntervalSince(placed) > -2,
+           let current = Self.partialFileVersion(at: destination), current.size <= UInt64(completedBytes) {
+            partialFileVersion = current
+            return
+        }
         guard destinationWasAbsent == true, let destination,
               let expected = partialFileVersion,
               let current = Self.partialFileVersion(at: destination),
@@ -206,8 +219,10 @@ final class FetchEntry: ObservableObject, Identifiable {
         if destination != file {
             destinationWasAbsent = !FileManager.default.fileExists(atPath: file.path)
             partialFileVersion = nil
+            placed = Date()
         } else if destinationWasAbsent == nil {
             destinationWasAbsent = !FileManager.default.fileExists(atPath: file.path)
+            placed = Date()
         }
         destination = file
         name = file.lastPathComponent
