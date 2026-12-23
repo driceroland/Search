@@ -673,7 +673,13 @@ protocol ICloudEngine: AnyObject {
     /// Search's zone, gone from iCloud for every device.
     func eraseZone() async throws
     func account() async -> ICloudSync.Account
+    /// The records still waiting to be saved, from this run or the last.
+    func unsent() -> Set<String>
     func close()
+}
+
+extension ICloudEngine {
+    func unsent() -> Set<String> { [] }
 }
 
 /// What sync reads and changes on this Mac, or a stand-in in the tests.
@@ -893,20 +899,24 @@ final class ICloudSync: ObservableObject {
     /// At launch: carries on if it was on.
     func start() {
         guard on, available, engine == nil else { return }
+        var upgraded = false
         if let saved = load() {
             ledger = saved.claimed(by: mac)
             if ledger.joined {
                 let cache = BookmarkSync.parts(ledger.values)
-                if ledger.bookmarks == nil { ledger.bookmarks = BookmarkSync(agreed: cache) }
-                do {
-                    // A list that didn't read here (#2755): put back from
-                    // what iCloud and this Mac last had, not sent up as if
-                    // every bookmark had been deleted. Fewer gone than that
-                    // were deleted just before quitting.
-                    let mine = local.bookmarks()
-                    let cached = try BookmarkSync.read(cache)
-                    if BookmarkSync.wiped(cached, in: mine) { try adoptBookmarks(BookmarkSync.join(mine, cached)) }
-                } catch { bookmarkFailure(error) }
+                if ledger.bookmarks == nil {
+                    ledger.bookmarks = BookmarkSync(agreed: cache)
+                    upgraded = true
+                }
+                // A list that didn't read here (#2755): put back from what
+                // iCloud and this Mac last had, not sent up as if every
+                // bookmark had been deleted. Fewer gone than that were
+                // deleted just before quitting. Cached parts that can't be
+                // read are nothing to go by: the first fetch sorts them out.
+                let mine = local.bookmarks()
+                if let cached = try? BookmarkSync.read(cache), BookmarkSync.wiped(cached, in: mine) {
+                    do { try adoptBookmarks(BookmarkSync.join(mine, cached)) } catch { bookmarkFailure(error) }
+                }
             }
             if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
                 bookmarkProblem = "Waiting to retry bookmark sync."
@@ -916,6 +926,10 @@ final class ICloudSync: ObservableObject {
             ledger = ledger.fresh()
         }
         begin()
+        if upgraded, engine?.unsent().contains(where: { ICloudMerge.bookmarksPart($0) != nil }) == true {
+            ledger.bookmarks?.unsure = true
+            save()
+        }
     }
 
     /// The switch turned on: always as a device joining.
@@ -1257,8 +1271,16 @@ final class ICloudSync: ObservableObject {
     private func offerBookmarks(_ roots: [Bookmark], now: Date, into due: inout [String]) -> [String] {
         guard bookmarkProblem == nil else { return [] }
         let kept = ICloudMerge.bookmarksParts(in: ledger.values)
+        // Always after the version it is written over: a device whose clock
+        // runs ahead would otherwise take ours for the older one and send
+        // its own again, without what was just added here.
+        let now = max(now, (kept.compactMap { ledger.at[$0.key] }.max() ?? .distantPast).addingTimeInterval(0.001))
         let last = ICloudMerge.joinBookmarks(kept.map(\.data))
-        guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks), whole != last.flatMap(ICloudMerge.canonical) else { return [] }
+        // Parts with a gap between them are cut again, or no device would
+        // ever read them as whole.
+        guard let whole = ICloudMerge.outgoing(roots, over: last, shape: .bookmarks),
+              whole != last.flatMap(ICloudMerge.canonical) || !BookmarkSync.whole(ledger.values),
+              !BookmarkSync.says(ledger.values, roots) else { return [] }
         let parts = ICloudMerge.splitBookmarks(whole)
         for (n, data) in parts.enumerated() {
             let key = ICloudMerge.bookmarksKey(n + 1)
@@ -1275,6 +1297,10 @@ final class ICloudSync: ObservableObject {
         var marks: [BookmarkSync.Change] = []
         for (key, data, at, fields) in arrivals {
             if ICloudMerge.bookmarksPart(key) != nil {
+                // A fetch that left before our last save landed brings the
+                // version from before it: what we just added isn't in it,
+                // and wasn't deleted.
+                if CloudKitEngine.isOlder(fields, than: ledger.fields[key]) { continue }
                 ledger.fields[key] = fields
                 marks.append(.init(key: key, data: data, at: at))
             } else { arrived(key, data: data, at: at, fields: fields) }
@@ -1584,7 +1610,8 @@ final class ICloudSync: ObservableObject {
     func saved(_ key: String, fields: Data?, data: Data? = nil) {
         ledger.fields[key] = fields
         if ICloudMerge.bookmarksPart(key) != nil, let data {
-            ledger.bookmarks?.agreed[key] = data
+            let sending = BookmarkSync.parts(ledger.values)
+            ledger.bookmarks?.saved(key, data, sending: sending)
         }
         if key == "spaces", let data = data ?? ledger.values[key] {
             ledger.spacesAgreed = ICloudMerge.decode([Space].self, data)?.map(\.id)
@@ -1996,6 +2023,13 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
         return ICloudSync.account(status, signedInToICloud: signedIn)
     }
 
+    func unsent() -> Set<String> {
+        Set(engine.state.pendingRecordZoneChanges.compactMap {
+            if case .saveRecord(let id) = $0 { return id.recordName }
+            return nil
+        })
+    }
+
     func close() { owner = nil }
 
     // MARK: records
@@ -2012,6 +2046,13 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
         coder.requiresSecureCoding = true
         defer { coder.finishDecoding() }
         return CKRecord(coder: coder)
+    }
+
+    /// By the server's own clock, which the fields carry.
+    nonisolated static func isOlder(_ fields: Data, than known: Data?) -> Bool {
+        guard let known = known.flatMap({ record(fields: $0) })?.modificationDate,
+              let came = record(fields: fields)?.modificationDate else { return false }
+        return came < known
     }
 
     nonisolated private static func contents(_ record: CKRecord) -> (data: Data, at: Date)? {

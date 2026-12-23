@@ -835,6 +835,78 @@ final class ICloudSyncTests: XCTestCase {
         XCTAssertEqual(last.saved.filter { $0 == "bookmarks" }.count, 1)
     }
 
+    /// The only bookmark, or the only small folder, deleted elsewhere is
+    /// deleted here; a folder of many still counts for what it holds, and
+    /// the record itself gone is nobody's deletion.
+    func testTheOnlyBookmarkDeletedElsewhereGoes() async {
+        for (mine, goes) in [(sites(1...1), true), ([.folder("Few", sites(1...2))], true), ([.folder("Many", sites(1...20))], false)] {
+            let mac = FakeMac(), engine = FakeEngine()
+            engine.cloud = [("bookmarks", json(mine), .now)]
+            let sync = await joined(mac, engine)
+            sync.removed("bookmarks")
+            XCTAssertEqual(mac.marks, mine)
+            sync.saved("bookmarks", fields: nil, data: json(mine))
+            sync.arrived("bookmarks", data: Data("[]".utf8), at: .now, fields: nil)
+            XCTAssertEqual(mac.marks, goes ? [] : mine)
+            XCTAssertEqual(mac.copies.count, goes ? 1 : 0)
+            sync.turnOff()
+        }
+    }
+
+    /// An agreed copy that doesn't read, or has a gap, doesn't hold
+    /// bookmarks for good, nor delete anything; the records are whole after.
+    func testAnAgreedCopyThatDoesntReadIsNothing() async throws {
+        let mine = sites(1...4), new = Bookmark(title: "New", url: "https://new.test")
+        for bad in [["bookmarks": Data("no".utf8)], ["bookmarks": json(mine), "bookmarks.3": json(sites(9...9))]] {
+            let mac = FakeMac(), engine = FakeEngine()
+            engine.cloud = [("bookmarks", json(mine), .now)]
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("prep-\(UUID().uuidString).json")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let before = await joined(mac, engine)
+            var ledger = before.ledger
+            before.turnOff()
+            defaults.set(true, forKey: ICloudSync.onKey)
+            ledger.bookmarks = BookmarkSync(agreed: bad)
+            for (key, data) in bad { ledger.values[key] = data }
+            try JSONEncoder().encode(ledger).write(to: file)
+            let next = FakeEngine()
+            let sync = ICloudSync(local: mac, defaults: defaults, file: file, available: true) { sync, _ in next.sync = sync; return next }
+            sync.start()
+            sync.arrived("bookmarks", data: json([mine[0], new]), at: .now, fields: nil)
+            for _ in 0..<100 where sync.bookmarkProblem != nil { sync.refresh(); try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertNil(sync.bookmarkProblem)
+            XCTAssertTrue(Set(mac.marks).isSuperset(of: mine + [new]))
+            sync.publish()
+            XCTAssertTrue(BookmarkSync.whole(sync.ledger.values))
+            XCTAssertEqual(try BookmarkSync.read(sync.ledger.values), mac.marks)
+            sync.turnOff()
+        }
+    }
+
+    /// Two different bookmarks under one id: both stay, and two devices give
+    /// the second the same new id.
+    func testTwoBookmarksWithOneIDBothStay() async throws {
+        let id = UUID()
+        let twins = [Bookmark(id: id, title: "A", url: "https://a.test"), Bookmark(id: id, title: "B", url: "https://b.test"),
+                     Bookmark(id: id, title: "F", url: nil, children: sites(1...1))]
+        let new = Bookmark(title: "New", url: "https://new.test")
+        var ends: [[Bookmark]] = []
+        for _ in 0..<2 {
+            let mac = FakeMac(), engine = FakeEngine()
+            mac.marks = twins
+            engine.cloud = [("bookmarks", json(twins), .now)]
+            let sync = await joined(mac, engine)
+            sync.arrived("bookmarks", data: json(twins + [new]), at: .now, fields: nil)
+            XCTAssertNil(sync.bookmarkProblem)
+            XCTAssertEqual(Set(mac.marks.map(\.title)), ["A", "B", "F", "New"])
+            XCTAssertEqual(Set(mac.marks.map(\.id)).count, 4)
+            ends.append(mac.marks)
+            sync.turnOff()
+        }
+        XCTAssertEqual(ends[0], ends[1])
+        XCTAssertEqual(BookmarkSync.distinct(ends[0]), ends[0])
+    }
+
     func testLateBookmarkAcknowledgementAndRestartKeepLocalAddition() throws {
         let a = Bookmark(title: "A", url: "https://a.test")
         let b = Bookmark(title: "B", url: "https://b.test")
@@ -1042,8 +1114,10 @@ final class ICloudSyncTests: XCTestCase {
         let mac = FakeMac(), engine = FakeEngine()
         let work = Space(id: UUID(), name: "Work", colour: 1)
         mac.spaceList = [Space.first(), work]
-        mac.marks = [Bookmark.site("Mine", URL(string: "https://mine.example/")!)]
+        mac.marks = [Bookmark.site("Mine", URL(string: "https://mine.example/")!),
+                     Bookmark.site("Two", URL(string: "https://two.example/")!)]
         let sync = await joined(mac, engine)
+        sync.saved("bookmarks", fields: nil, data: json(mac.marks))
         engine.saved = []
         mac.adopted = []
         let later = Date(timeIntervalSinceNow: 60)
@@ -1051,14 +1125,12 @@ final class ICloudSyncTests: XCTestCase {
         sync.arrived("bookmarks", data: Data("[]".utf8), at: later, fields: nil)
         XCTAssertEqual(mac.spaceList.map(\.id), [Space.firstID, work.id])
         XCTAssertFalse(mac.removedSpaces)
-        XCTAssertEqual(mac.marks.map(\.title), ["Mine"])
+        XCTAssertEqual(mac.marks.map(\.title), ["Mine", "Two"])
         XCTAssertEqual(mac.adopted, [])
         XCTAssertEqual(Set(engine.saved), ["spaces", "bookmarks"])
         XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["spaces"]), later)
         XCTAssertGreaterThan(try XCTUnwrap(sync.ledger.at["bookmarks"]), later)
         // Deleting one bookmark of two elsewhere still carries.
-        mac.marks.append(Bookmark.site("Two", URL(string: "https://two.example/")!))
-        sync.publish()
         // The second device saw this version before it removed Mine.
         sync.saved("bookmarks", fields: nil, data: json(mac.marks))
         sync.arrived("bookmarks", data: json([mac.marks[1]]), at: Date(timeIntervalSinceNow: 120), fields: nil)

@@ -142,7 +142,8 @@ their cached parts as the starting point on upgrade.
 - **Deletions.** A site in the confirmed copy that the incoming tree lacks
   was deleted there and goes here, unless it was edited or moved here since.
 - **Except from a list that was wiped.** The incoming tree has nothing at
-  all from the confirmed copy (an empty one included), or lacks **at least
+  all from the confirmed copy (an empty one included) when that held more
+  than one thing at its top level, or lacks **at least
   three sites and at least half** of them, counted in sites, so a folder
   counts for all it held. That is taken for a device that lost its list or
   sends an old one: its additions and edits are taken, nothing is deleted,
@@ -155,7 +156,27 @@ their cached parts as the starting point on upgrade.
 - **Parts.** All the parts of a fetch batch are applied together. A part
   missing between two, or one that can't be read, holds bookmarks (nothing
   applied or sent, and Settings says so) until the next whole fetch is over;
-  then what can be read is merged, with nothing deleted for it, and goes up.
+  then what can be read is merged, with nothing deleted for it, and goes up
+  if it says more than those records do.
+  Parts with a gap between them are cut and written again. A confirmed copy
+  kept on the device that can't be read counts as nothing confirmed.
+  A device with some parts of its last upload in iCloud and others not yet
+  deletes nothing for the next batch that comes: iCloud may hold one device's
+  first part beside another's second, and a bookmark each had cut into the
+  other part. For the same reason a bookmark in two parts at once is one, and
+  isn't by itself something to write.
+- **One id, two bookmarks.** The same bookmark twice is one. Two different
+  ones (another address, or a folder and a site) under one id on this device
+  both stay: the second takes the first 16 bytes of the SHA-256 of
+  `<ID> <url> 0` (the id in capitals; `folder` for a folder; then 1, 2… while
+  that is taken) as its id, so every device gives it the same one.
+- **Stamps.** Bookmarks are written with an `at` later than the `at` of every
+  part they were last read from, whatever the device's clock says, so a
+  device still on the older rule never takes them for the older list.
+- **Never backwards.** A fetched part older than the version this device
+  last read or saved, by the server's own modification date, is passed over.
+- **Upgrading with an edit still to go up.** The cached parts may hold what
+  iCloud never had: nothing is deleted for the first list that comes after.
 - **A copy first.** The Mac keeps a copy of its list before sync takes
   bookmarks away: one a day, and one each time three or more go at once, the
   last five. If it can't be written, bookmarks wait. Restore Bookmarks…
@@ -182,7 +203,8 @@ their cached parts as the starting point on upgrade.
   `pins.<space>`, `bookmarks` or `spaces` as `[]` only for a deliberate
   removal of the last ones, never because its own list hasn't loaded, didn't
   read, or a fetch brought nothing new. The Mac doesn't take an empty list
-  over a non-empty one of its own: it keeps its own and writes it again with
+  over a non-empty one of its own (but for an only bookmark deleted, see
+  "Bookmark changes"): it keeps its own and writes it again with
   `at` later than the empty one's, so every device gets it back. (So
   removing a list's last items on another device doesn't carry to a Mac
   that still has them; `spaces` is never empty.) The iPhone sends `[]` for
