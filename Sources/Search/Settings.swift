@@ -962,7 +962,6 @@ struct SettingsPanel: View {
             // Sync with iCloud too, this Mac bridges the two (ICloudSync).
             Switch(on: Binding(get: { sync.on }, set: { $0 ? sync.choose() : sync.turnOff() }))
         case "handoff": Switch(on: $prefs.handoff)
-        case "news.note": Switch(on: $prefs.updateNote)
         case "icloud":
             // Off limits in a build not signed for iCloud.
             let locked = !icloud.on && !icloud.available
@@ -991,8 +990,6 @@ struct SettingsPanel: View {
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.speed": Switch(on: $prefs.showsDownloadSpeed)
-        case "tabs.numberStays": Switch(on: $prefs.tabNumberStays)
-        case "field.bookmarksAfter": Switch(on: $prefs.bookmarksAfterHistory)
         case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs)
         case "downloads.open":
             Picker("Open Downloads", selection: $prefs.downloadsOpening) {
@@ -1179,6 +1176,7 @@ struct SettingsPanel: View {
         case "home.tiles": Switch(on: $prefs.homeTiles)
         case "tabs.switcherBehindFirst": Switch(on: $prefs.switcherBehindFirst)
         case "tabs.switcherLeavesOutPins": Switch(on: $prefs.switcherLeavesOutPins)
+        case "tabs.numberStays": Switch(on: $prefs.tabNumberStays)
         case "tabs.keysLeaveOutPins":
             Picker("Pins counted by tab shortcuts", selection: $prefs.tabKeyPins) {
                 Text("All pinned tabs").tag(TabKeyPins.all)
@@ -1360,6 +1358,8 @@ struct SettingsPanel: View {
         case "field.window": Switch(on: $prefs.fieldOnWindow)
         case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)
+        case "field.bookmarksAfter": Switch(on: $prefs.bookmarksAfterHistory)
+        case "news.note": Switch(on: $prefs.updateNote)
         case "start.fresh":
             Picker("", selection: $prefs.startupMode) {
                 Text("Continue where you left off").tag(Preferences.StartupMode.continueLast)
