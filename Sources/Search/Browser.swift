@@ -4214,6 +4214,17 @@ final class Browser: NSObject, ObservableObject {
     /// Follow the native title bar when it is used and the menu bar is set
     /// to push the page down (#2112).
     var revealPush: CGFloat { ownLights || prefs.menuBarOverPage ? 0 : revealInset }
+    /// How far down the tabs hidden with ⌘S come out in full screen where
+    /// the menu bar lies over the window instead (#2718): under what came
+    /// down, or with Search's own buttons, whose title bar isn't measured,
+    /// under the menu bar.
+    var stripDrop: CGFloat {
+        guard fullScreen, folded, !prefs.sidebar, revealPush == 0 else { return 0 }
+        guard ownLights else { return prefs.menuBarOverPage ? revealInset : 0 }
+        guard let window, let screen = window.screen else { return 0 }
+        return Fold.menuOverlap(menuBar: max(NSApp.mainMenu?.menuBarHeight ?? 0, NSStatusBar.system.thickness),
+                                above: max(0, screen.frame.maxY - window.frame.maxY))
+    }
     /// The page as a card on the window's ground, the one switch for it
     /// (see CardEdge): with the tabs down the side, unless Settings › Tabs ›
     /// The page as a card is off, and never with the window filling the

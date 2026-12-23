@@ -18,6 +18,40 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertEqual(Fold.dwell, 0.05, accuracy: 0.0001)
     }
 
+    func testOnlyTheFrontFullScreenStripCanComeFromBehindTheMenuBar() {
+        let size = CGSize(width: 1200, height: 800)
+        func at(_ y: CGFloat, x: CGFloat = 400, full: Bool = true, key: Bool = true, through: CGFloat = 0) -> Bool {
+            Fold.menuEdge(NSPoint(x: x, y: y), in: size, fullScreen: full, key: key, through: through)
+        }
+        XCTAssertTrue(at(800))
+        XCTAssertTrue(at(799))
+        XCTAssertFalse(at(800, full: false))
+        XCTAssertFalse(at(800, key: false))
+        XCTAssertFalse(at(801))
+        XCTAssertFalse(at(800, x: -1))
+        XCTAssertFalse(at(800, x: 1200))
+        // Passing over the menu doesn't bring the tabs out. Crossing it
+        // on the way back to the tabs already out keeps them there.
+        XCTAssertFalse(at(770))
+        XCTAssertTrue(at(770, through: 63))
+        XCTAssertTrue(at(737, through: 63))
+        XCTAssertFalse(at(736, through: 63))
+        // Resting a few points short of the edge brings them too.
+        XCTAssertTrue(at(795))
+        XCTAssertFalse(at(793))
+        // With the camera's band over the window, the menu bar is up there:
+        // its top edge brings the tabs, its middle doesn't.
+        func notch(_ y: CGFloat, through: CGFloat = 0) -> Bool {
+            Fold.menuEdge(NSPoint(x: 400, y: y), in: size, above: 37, fullScreen: true, key: true, through: through)
+        }
+        XCTAssertTrue(notch(837))
+        XCTAssertFalse(notch(820))
+        XCTAssertTrue(notch(820, through: 28))
+        XCTAssertFalse(notch(838))
+        XCTAssertEqual(Fold.menuOverlap(menuBar: 24, above: 0), 24)
+        XCTAssertEqual(Fold.menuOverlap(menuBar: 37, above: 37), 0)
+    }
+
     func testAPointerStillRisingIsOnItsWayToTheMenuBar() {
         // Window coordinates, y up: from 2 points under the top to 1.
         XCTAssertTrue(Fold.rising(from: NSPoint(x: 400, y: 797), to: NSPoint(x: 402, y: 799)))
