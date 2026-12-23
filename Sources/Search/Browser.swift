@@ -9484,6 +9484,21 @@ final class Browser: NSObject, ObservableObject {
         }
     }
 
+    /// A bookmark in the sidebar: return to its tab in this space when it is
+    /// already open, unless ⌘ asks for another tab.
+    func openSideBookmark(_ url: URL) {
+        let behind = NSApp.currentEvent?.modifierFlags.contains(.command) ?? false
+        if !behind, let tab = tabs.first(where: {
+            !$0.shy && !$0.bench && !hides($0) && Browser.samePage(url, $0.address)
+        }) {
+            editing = false
+            typed = ""
+            select(entry(tab), taking: true)
+        } else {
+            openBookmark(url)
+        }
+    }
+
     /// The pin of this space kept for `url`, or on it.
     func pinned(at url: URL) -> Tab? {
         let pins = tabs.filter { $0.pin != nil && !$0.shy && !$0.bench && !hides($0) }
