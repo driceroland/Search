@@ -27,15 +27,16 @@ enum SiteFonts {
 
     /// Gives `web`'s page the fonts `css` names. Nothing at all happens for
     /// a style that names none, as nearly every style does.
-    static func hand(_ css: String?, to web: WKWebView) {
-        guard let css, css.range(of: "font", options: .caseInsensitive) != nil else { return }
+    /// `site`: the one the style was written for (SiteStyles.host), not the
+    /// view's address, which is already the next page's while that loads.
+    static func hand(_ css: String?, of site: String?, to web: WKWebView) {
+        guard let css, let site, css.range(of: "font", options: .caseInsensitive) != nil else { return }
         let names = named(in: css)
         guard !names.isEmpty else { return }
-        let host = web.url?.host() ?? ""
         Task { [weak web] in
             let ready = await loaded(names)
             guard !ready.isEmpty, let web else { return }
-            put(ready, on: host, in: web)
+            put(ready, on: site, in: web)
         }
     }
 
@@ -47,7 +48,7 @@ enum SiteFonts {
     /// Once each: a style still being written comes here on every change.
     /// Not for a page of another site come up in the meantime.
     private static let script = """
-    if (location.hostname !== host) return;
+    if (!/^https?:$/.test(location.protocol) || location.hostname.toLowerCase().replace(/^www[.]/, '') !== host) return;
     const put = globalThis.__searchSiteFonts ??= new Set();
     for (const face of faces) {
       const key = [face.family, face.weight, face.italic].join('|');

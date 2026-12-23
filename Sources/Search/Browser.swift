@@ -1084,7 +1084,7 @@ final class Browser: NSObject, ObservableObject {
             guard let page = tab.built else { continue }
             let css = SiteStyles.shared.css(on: here)
             page.callInSearch(SiteStyles.live, arguments: ["css": css ?? ""])
-            SiteFonts.hand(css, to: page)
+            SiteFonts.hand(css, of: here, to: page)
         }
     }
 

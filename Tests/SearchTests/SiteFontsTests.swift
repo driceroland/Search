@@ -51,9 +51,20 @@ final class SiteFontsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         let elsewhere = await width()
         XCTAssertEqual(elsewhere, before)
+        let count = "document.fonts.size"
+        let none = try await web.evaluateJavaScript(count) as? Int
+        XCTAssertEqual(none, 0, "nor can it see that there was one")
         await withCheckedContinuation { done in SiteFonts.put(faces, on: server.url("/").host() ?? "", in: web) { done.resume() } }
         for _ in 0..<80 {
-            if let now = await width(), now > before * 1.5 { return }
+            if let now = await width(), now > before * 1.5 {
+                // The page can see it wears a font, never the file's bytes.
+                let bytes = try await web.evaluateJavaScript("""
+                    [...document.fonts].some((f) => { for (const k in f) { const v = f[k];
+                      if (v instanceof ArrayBuffer || ArrayBuffer.isView(v) || /^(data|blob|file):/.test(String(v))) return true; } return false; })
+                    """) as? Bool
+                XCTAssertEqual(bytes, false)
+                return
+            }
             try await Task.sleep(for: .milliseconds(25))
         }
         let after = await width()
