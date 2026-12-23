@@ -983,14 +983,7 @@ struct SideBar: View {
                         SpaceHeading(space: browser.spaces[index], size: prefs.sideTitle, arc: arc,
                                      convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil)
                     }
-                    // The bookmarks bar, with it in the column: the same in
-                    // every space, so it stays put while the rows under it
-                    // scroll, and while a swipe brings another space in.
-                    if showsMarks {
-                        SideBookmarks(browser: browser, prefs: prefs, bookmarks: browser.bookmarks, compact: icons, names: titled, room: width - 20,
-                                      lined: marksLined)
-                    }
-                    // A row too long for the window scrolls between the pins
+                    // Rows too long for the window scroll between the pins
                     // and the foot, rather than running under the lights at one
                     // end and the foot at the other. While it fits it stays a
                     // plain stack, and the space under it is still the
@@ -1209,7 +1202,8 @@ struct SideBar: View {
         let bands = folders.isEmpty ? [:] : PinFolderBand.pieces(pinLines)
         let (groups, rest) = row.drawn(groupsOn: prefs.usesTabGroups, splitView: prefs.splitView)
         let keeps = showsLine(kept: pins.count + listed.count + groups.count, listed: listed.count, loose: rest.filter { !$0.isBlank }.count)
-        let (lines, tints) = previewLines(row, grid: grid, pins: pinLines, groups: groups, rest: rest, keeps: keeps)
+        let (lines, tints) = previewLines(row, marks: showsMarks ? marks : nil, grid: grid, pins: pinLines, groups: groups,
+                                          rest: rest, keeps: keeps)
         let cells = pinCells(pins.count)
         return VStack(alignment: .leading, spacing: 0) {
             if !pins.isEmpty {
@@ -1234,11 +1228,6 @@ struct SideBar: View {
             if browser.showsSpaceHeading || bare, !icons, let named = browser.spaces.first(where: { $0.id == space }) {
                 SpaceHeading(space: named, size: prefs.sideTitle, arc: arc,
                              convert: browser.regularWindow ? { browser.askFolderFromSpace($0) } : nil)
-            }
-            if showsMarks {
-                SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
-                              lined: !keeps || !pinLines.isEmpty || !grid.isEmpty || !groups.isEmpty)
-                    .allowsHitTesting(false)
             }
             // Scrolled as the column will be once the space lands, its tab
             // in the middle (see the rows' onChange), and only the lines in
@@ -1288,7 +1277,7 @@ struct SideBar: View {
     /// among them and the room after it, added up as rowsHeight adds up the
     /// column's own.
     private struct PreviewLine: Identifiable {
-        enum Kind { case pinGrid([Tab]), pin(PinRowLine), heading(TabGroup), tab(Tab, group: TabGroup? = nil), keep, newTab, newTabOnTop }
+        enum Kind { case marks(Bookmarks, lined: Bool), pinGrid([Tab]), pin(PinRowLine), heading(TabGroup), tab(Tab, group: TabGroup? = nil), keep, newTab, newTabOnTop }
         let id: AnyHashable
         let kind: Kind
         let y: CGFloat
@@ -1307,7 +1296,7 @@ struct SideBar: View {
         let bottom: CGFloat
     }
 
-    private func previewLines(_ row: Parked, grid: [Tab] = [], pins: [PinRowLine], groups: [Parked.DrawnGroup], rest: [Tab],
+    private func previewLines(_ row: Parked, marks: Bookmarks? = nil, grid: [Tab] = [], pins: [PinRowLine], groups: [Parked.DrawnGroup], rest: [Tab],
                               keeps: Bool) -> ([PreviewLine], [PreviewTint]) {
         let front = row.splits.first { pair in row.active.map(pair.tabs.contains) ?? false }?.left ?? row.active
         let heading = icons ? GroupHeading.compactHeight : GroupHeading.height
@@ -1323,6 +1312,10 @@ struct SideBar: View {
         func add(_ id: AnyHashable, _ kind: PreviewLine.Kind, _ height: CGFloat, after: CGFloat = SideBar.gap, front: Bool = false) {
             out.append(PreviewLine(id: id, kind: kind, y: y, height: height, after: after, front: front))
             y += height + after
+        }
+        if let marks {
+            let lined = !keeps || !pins.isEmpty || !grid.isEmpty || !groups.isEmpty
+            add("marks", .marks(marks, lined: lined), marksHeight(marks, lined: lined), after: 0)
         }
         // The space's own pins: their grid and one gap under it, or with
         // folders their lines, one gap apart and one under the last (the
@@ -1371,6 +1364,9 @@ struct SideBar: View {
     @ViewBuilder
     private func previewLine(_ line: PreviewLine, row: Parked, pill: Namespace.ID) -> some View {
         switch line.kind {
+        case .marks(let marks, let lined):
+            SideBookmarks(browser: browser, prefs: prefs, bookmarks: marks, compact: icons, names: titled, room: width - 20,
+                          lined: lined)
         case .pinGrid(let tabs):
             let cells = listedCells(tabs.count)
             PinGrid(cells: cells) {
@@ -1421,17 +1417,16 @@ struct SideBar: View {
     private var rowsEnd: CGFloat {
         let pins = browser.squarePins.count
         let pinBlock = pins == 0 ? 0 : (pinCells(pins).map(\.maxY).max() ?? 0) + (arc ? 12 : 10)
-        return top + (prefs.extensionsAtAddressShown ? extensionRows : 0) + pinBlock + marksHeight + rowsHeight
+        return top + (prefs.extensionsAtAddressShown ? extensionRows : 0) + pinBlock + rowsHeight
     }
 
     /// The bookmarks bar in the column (SideBookmarks), when it is there.
     private var showsMarks: Bool { prefs.sideBookmarks && !browser.bookmarks.isEmpty && !bare }
-    private var marksHeight: CGFloat {
-        guard showsMarks else { return 0 }
-        let lines = SideBookmarks.lines(browser.bookmarks.roots, tiles: SideBookmarks.tiles(prefs, compact: icons),
+    private func marksHeight(_ marks: Bookmarks, lined: Bool) -> CGFloat {
+        let lines = SideBookmarks.lines(marks.roots, tiles: SideBookmarks.tiles(prefs, compact: icons),
                                         room: width - 20, row: rowHeight,
-                                        open: SideBookmarks.open(browser.bookmarks, compact: icons))
-        return SideBookmarks.height(lines.count, row: rowHeight, lined: marksLined)
+                                        open: SideBookmarks.open(marks, compact: icons))
+        return SideBookmarks.height(lines.count, row: rowHeight, lined: lined)
     }
     /// The bookmarks' line under them, unless the keep line comes straight
     /// after: no pinned row, folder or group between (idea 1255). The one
@@ -1443,9 +1438,9 @@ struct SideBar: View {
                                      loose: looseTabs.filter { !$0.isBlank }.count)
     }
 
-    /// The pinned rows, the loose tabs and the row that makes another, added
-    /// up the same way, with a few points to spare: what decides whether
-    /// they scroll.
+    /// The bookmarks, the pinned rows, the loose tabs and the row that makes
+    /// another, added up the same way, with a few points to spare: what
+    /// decides whether they scroll.
     private var rowsHeight: CGFloat {
         let looseTabs = browser.looseRow
         let listed = browser.listedPins.count
@@ -1467,7 +1462,8 @@ struct SideBar: View {
             $0 + groupBottomInset($1.0, hasRows: !$1.1.isEmpty)
         }
         let loose = CGFloat(rows.count) * (rowHeight + SideBar.gap) + CGFloat(pairs) * rowHeight + headings + insets
-        return listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
+        let marks = showsMarks ? marksHeight(browser.bookmarks, lined: marksLined) : 0
+        return marks + listBlock + loose + (prefs.hidesNewTabRow ? 0 : rowHeight) + 8
     }
 
     /// The pinned rows' height: each row, or with pin folders each line,
@@ -2819,10 +2815,14 @@ struct SideBar: View {
         return true
     }
 
-    /// The pinned rows, the loose tabs and the row that makes another,
-    /// which scroll as one.
+    /// The bookmarks, the pinned rows, the loose tabs and the row that makes
+    /// another, which scroll as one.
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if showsMarks {
+                SideBookmarks(browser: browser, prefs: prefs, bookmarks: browser.bookmarks, compact: icons, names: titled, room: width - 20,
+                              lined: marksLined)
+            }
             listed
             loose.zIndex(arrangingRows ? 1 : 0)
             if newTabAtFoot { newTab }
