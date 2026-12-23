@@ -702,7 +702,8 @@ protocol ICloudLocal: AnyObject {
     func showSpaces()
     func bookmarks() -> [Bookmark]
     func adopt(bookmarks: [Bookmark])
-    func backUpBookmarks(_ roots: [Bookmark]) throws
+    /// Kept before sync takes `lost` of them away.
+    func backUpBookmarks(_ roots: [Bookmark], lost: Int) throws
     func settings() -> SharedSettings
     func adopt(settings: SharedSettings)
     /// Whether spaces are on (Settings › Spaces): off, a window shows only
@@ -898,9 +899,13 @@ final class ICloudSync: ObservableObject {
                 let cache = BookmarkSync.parts(ledger.values)
                 if ledger.bookmarks == nil { ledger.bookmarks = BookmarkSync(agreed: cache) }
                 do {
-                    let localTree = local.bookmarks()
+                    // A list that didn't read here (#2755): put back from
+                    // what iCloud and this Mac last had, not sent up as if
+                    // every bookmark had been deleted. Fewer gone than that
+                    // were deleted just before quitting.
+                    let mine = local.bookmarks()
                     let cached = try BookmarkSync.read(cache)
-                    try adoptBookmarks(BookmarkSync.join(localTree, cached))
+                    if BookmarkSync.wiped(cached, in: mine) { try adoptBookmarks(BookmarkSync.join(mine, cached)) }
                 } catch { bookmarkFailure(error) }
             }
             if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
@@ -1109,13 +1114,11 @@ final class ICloudSync: ObservableObject {
     /// Back in front, or now and then: anything new from the other devices.
     func refresh() {
         guard let engine else { return }
-        if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
-            receiveBookmarks(Array(waiting.values))
-        }
         guard ledger.joined else { detach { await $0.join() }; return }
         detach { sync in
             do {
                 try await ICloudSync.outside { try await engine.fetch() }
+                sync.settleBookmarks()
                 sync.synced()
             } catch {
                 sync.problem = ICloudSync.say(error)
@@ -1149,7 +1152,7 @@ final class ICloudSync: ObservableObject {
         // their space.
         let keys = ledger.values.keys.sorted { order($0) < order($1) }
         for key in keys { apply(key, joining: true) }
-        ledger.bookmarks = BookmarkSync(agreed: bookmarkProblem == nil ? BookmarkSync.parts(ledger.values) : [:])
+        ledger.bookmarks = BookmarkSync(agreed: BookmarkSync.parts(ledger.values))
         ledger.joined = true
         // The base a later conflict over spaces merges against: iCloud's
         // list, the one both sides have read. Not ours: a space only this
@@ -1290,28 +1293,48 @@ final class ICloudSync: ObservableObject {
         save()
     }
 
+    /// A whole fetch is over: bookmarks held for a part that didn't come, or
+    /// a copy that couldn't be kept, are looked at again with what there is.
+    private func settleBookmarks() {
+        guard ledger.joined, bookmarkProblem != nil else { return }
+        receiveBookmarks([], settled: true)
+    }
+
     private func bookmarkFailure(_ error: Error) {
         bookmarkProblem = error as? BookmarkSync.Failure == .backup
             ? "Couldn't back up bookmarks. Sync paused for bookmarks."
             : "Couldn't read all bookmark records. Sync paused for bookmarks."
     }
 
-    private func adoptBookmarks(_ roots: [Bookmark]) throws {
+    /// `joining` only adds, or lets a site go that iCloud has under another
+    /// id: a copy is tried, and never stands in the way.
+    private func adoptBookmarks(_ roots: [Bookmark], joining: Bool = false) throws {
         let mine = local.bookmarks()
         guard mine != roots else { return }
-        if BookmarkSync.losesItems(mine, roots) { try local.backUpBookmarks(mine) }
+        let lost = BookmarkSync.lost(mine, roots)
+        if lost > 0 {
+            do { try local.backUpBookmarks(mine, lost: lost) } catch { if !joining { throw error } }
+        }
         local.adopt(bookmarks: roots)
     }
 
     /// Keep a copy of the exact server tree. The local one may already
     /// contain an edit that hasn't made it through the two-second delay.
-    private func receiveBookmarks(_ changes: [BookmarkSync.Change]) {
-        guard !changes.isEmpty else { return }
+    private func receiveBookmarks(_ changes: [BookmarkSync.Change], settled: Bool = false) {
+        guard settled || !changes.isEmpty else { return }
         defer { save() }
         if !ledger.joined {
+            // Kept for the join, but for a record that can't be read: set
+            // aside, so the parts that can are still joined.
             for change in changes {
-                ledger.values[change.key] = change.data
-                ledger.at[change.key] = change.at
+                if let data = change.data {
+                    guard let canonical = canonical(change.key, data) else { continue }
+                    ledger.values[change.key] = canonical
+                    ledger.at[change.key] = change.at
+                } else {
+                    ledger.values[change.key] = nil
+                    ledger.at[change.key] = nil
+                }
             }
             return
         }
@@ -1322,7 +1345,7 @@ final class ICloudSync: ObservableObject {
         state.waiting.removeAll()
         let localDate = changes.compactMap { ledger.at[$0.key] }.max() ?? .distantPast
         do {
-            let roots = try state.receive(changes, local: local.bookmarks(), localDate: localDate)
+            let roots = try state.receive(changes, local: local.bookmarks(), localDate: localDate, settled: settled)
             try adoptBookmarks(roots)
             bookmarkProblem = nil
             ledger.bookmarks = state
@@ -1496,7 +1519,7 @@ final class ICloudSync: ObservableObject {
         } else if joining, key == "bookmarks" || (ledger.values["bookmarks"] == nil && ICloudMerge.bookmarksPart(key) != nil) {
             do {
                 let cloud = try BookmarkSync.read(ledger.values)
-                try adoptBookmarks(BookmarkSync.join(cloud, local.bookmarks(), importing: true))
+                try adoptBookmarks(BookmarkSync.join(cloud, local.bookmarks(), importing: true), joining: true)
                 bookmarkProblem = nil
             } catch { bookmarkFailure(error) }
         } else if key == "settings" {
@@ -1878,7 +1901,13 @@ final class MacSide: ICloudLocal {
 
     func bookmarks() -> [Bookmark] { Profiles.bookmarks(Profile.personalID).roots }
 
-    func backUpBookmarks(_ roots: [Bookmark]) throws {
+    /// One copy a day for bookmarks deleted one by one elsewhere, and one
+    /// each time several go at once: with a copy for each, five deletions
+    /// would push out the copy worth having.
+    func backUpBookmarks(_ roots: [Bookmark], lost: Int) throws {
+        if lost < 3, let last = Backups.bookmarkCopies(of: "bookmarks.json").first,
+           let when = try? last.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+           Date().timeIntervalSince(when) < 24 * 3600 { return }
         let data = try JSONEncoder().encode(roots)
         guard Backups.keepBookmarks(data, list: "bookmarks.json") != nil else { throw BookmarkSync.Failure.backup }
     }

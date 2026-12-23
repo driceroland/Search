@@ -999,7 +999,7 @@ struct SettingsPanel: View {
             Switch(on: Binding(get: { sync.on }, set: { $0 ? sync.choose() : sync.turnOff() }))
         case "handoff": Switch(on: $prefs.handoff)
         case "icloud":
-            if browser.profileID == Profile.personalID {
+            if browser.profileID == Profile.personalID, !Backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
                 Pill("Restore Bookmarks…") { restoreBookmarks() }
             }
             // Off limits in a build not signed for iCloud.

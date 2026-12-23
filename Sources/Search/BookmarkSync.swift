@@ -17,23 +17,20 @@ struct BookmarkSync: Codable, Equatable {
         values.filter { Codec.bookmarksPart($0.key) != nil }
     }
 
-    enum Failure: Error { case incomplete, duplicate, backup }
+    enum Failure: Error { case incomplete, backup }
 
+    /// The parts as one tree. A part missing between two is read past
+    /// (`whole` says so); only JSON that isn't bookmarks throws.
     @MainActor static func read(_ values: [String: Data]) throws -> [Bookmark] {
         let parts = Codec.bookmarksParts(in: values)
         if parts.isEmpty { return [] }
-        guard parts.enumerated().allSatisfy({ Codec.bookmarksPart($0.element.key) == $0.offset + 1 }),
-              let data = Codec.joinBookmarks(parts.map(\.data)) else { throw Failure.incomplete }
-        let roots = try JSONDecoder().decode([Bookmark].self, from: data)
-        var seen = Set<UUID>()
-        func check(_ list: [Bookmark]) throws {
-            for node in list {
-                guard seen.insert(node.id).inserted else { throw Failure.duplicate }
-                if let children = node.children { try check(children) }
-            }
-        }
-        try check(roots)
-        return roots
+        guard let data = Codec.joinBookmarks(parts.map(\.data)) else { throw Failure.incomplete }
+        return try JSONDecoder().decode([Bookmark].self, from: data)
+    }
+
+    /// Whether the parts follow each other from the first, none missing.
+    @MainActor static func whole(_ values: [String: Data]) -> Bool {
+        Codec.bookmarksParts(in: values).enumerated().allSatisfy { Codec.bookmarksPart($0.element.key) == $0.offset + 1 }
     }
 
     struct Change: Codable, Equatable {
@@ -44,13 +41,25 @@ struct BookmarkSync: Codable, Equatable {
 
     /// One fetched batch is one tree, including any removed trailing parts.
     /// Keep the previous agreement until the caller has safely applied it.
-    @MainActor mutating func receive(_ changes: [Change], local: [Bookmark], localDate: Date) throws -> [Bookmark] {
+    /// A part missing or unreadable throws, to wait for the rest of it.
+    /// `settled`: a whole fetch is over and this is all there is. Then an
+    /// unreadable part is left out, and nothing is taken as deleted from a
+    /// tree with a hole in it, so bookmarks never stop syncing for good.
+    @MainActor mutating func receive(_ changes: [Change], local: [Bookmark], localDate: Date, settled: Bool = false) throws -> [Bookmark] {
         let base = try Self.read(agreed)
         var incoming = agreed
-        for change in changes { incoming[change.key] = change.data }
+        var complete = true
+        for change in changes {
+            if settled, let data = change.data, (try? Self.read([change.key: data])) == nil { complete = false; continue }
+            incoming[change.key] = change.data
+        }
         let remote = try Self.read(incoming)
+        if !Self.whole(incoming) {
+            guard settled else { throw Failure.incomplete }
+            complete = false
+        }
         let newest = changes.map(\.at).max() ?? .distantPast
-        let result = Self.merge(base: base, local: local, remote: remote, preferLocal: localDate > newest)
+        let result = Self.merge(base: base, local: local, remote: remote, preferLocal: localDate > newest, complete: complete)
         agreed = incoming
         return result
     }
@@ -69,8 +78,13 @@ struct BookmarkSync: Codable, Equatable {
         init(_ roots: [Bookmark]) { visit(roots, in: nil) }
 
         private mutating func visit(_ nodes: [Bookmark], in parent: UUID?) {
-            for var node in nodes where entries[node.id] == nil {
+            for var node in nodes {
                 let kids = node.children
+                // The same folder twice is one, with what both hold.
+                guard entries[node.id] == nil else {
+                    if let kids, entries[node.id]?.node.url == nil { visit(kids, in: node.id) }
+                    continue
+                }
                 node.children = nil
                 entries[node.id] = Entry(node: node, parent: parent)
                 children[parent, default: []].append(node.id)
@@ -100,19 +114,32 @@ struct BookmarkSync: Codable, Equatable {
         return merge(base: [], local: importing ? filter(mine) : mine, remote: cloud, preferLocal: false)
     }
 
-    static func merge(base: [Bookmark], local: [Bookmark], remote: [Bookmark], preferLocal: Bool) -> [Bookmark] {
+    /// Whether `tree` is far likelier a list that didn't read, or an old
+    /// one, than bookmarks deleted one after another since `base`: nothing
+    /// of `base` is left in it, or at least three sites and half of them
+    /// are gone. Counted in sites, so a folder gone with all it held
+    /// counts for what it held. Fewer gone are deletions, whatever was
+    /// added beside them: another Mac in use for a day does both.
+    static func wiped(_ base: [Bookmark], in tree: [Bookmark]) -> Bool {
+        wiped(Tree(base), in: Tree(tree))
+    }
+
+    private static func wiped(_ before: Tree, in now: Tree) -> Bool {
+        guard !before.entries.isEmpty else { return false }
+        if before.order.allSatisfy({ now.entries[$0] == nil }) { return true }
+        let sites = before.order.filter { before.entries[$0]?.node.url != nil }
+        let gone = sites.filter { now.entries[$0] == nil }.count
+        return gone >= 3 && gone * 2 >= sites.count
+    }
+
+    /// `complete`: `remote` is the whole of the other side's tree, so what
+    /// isn't in it was deleted there.
+    static func merge(base: [Bookmark], local: [Bookmark], remote: [Bookmark], preferLocal: Bool, complete: Bool = true) -> [Bookmark] {
         if local == remote { return local }
         let before = Tree(base), here = Tree(local), there = Tree(remote)
         // Older phones can send a new site as the entire tree. Do not
-        // interpret an unrelated replacement as a series of removals.
-        let missing = before.order.filter { id in
-            guard there.entries[id] == nil else { return false }
-            // Removing a folder is one action, however many sites it held.
-            if let parent = before.entries[id]?.parent { return there.entries[parent] != nil }
-            return true
-        }
-        let unrelated = !before.entries.isEmpty && there.order.allSatisfy { before.entries[$0] == nil }
-        let suspicious = unrelated || (missing.count > 1 && there.order.contains { before.entries[$0] == nil })
+        // interpret a replacement like that as a series of removals.
+        let suspicious = !complete || wiped(before, in: there)
         let (first, second) = preferLocal ? (here, there) : (there, here)
         var chosen: [UUID: Entry] = [:]
         for id in first.order + second.order where chosen[id] == nil {
@@ -156,11 +183,10 @@ struct BookmarkSync: Codable, Equatable {
         return roots
     }
 
-    static func losesItems(_ current: [Bookmark], _ next: [Bookmark]) -> Bool {
+    /// How many sites of `current` are not in `next`; a folder of its own
+    /// that goes counts too. An edit or a move loses nothing.
+    static func lost(_ current: [Bookmark], _ next: [Bookmark]) -> Int {
         let kept = Tree(next).entries
-        return Tree(current).entries.contains { id, entry in
-            guard let fresh = kept[id] else { return true }
-            return entry.node != fresh.node || entry.parent != fresh.parent
-        }
+        return Tree(current).order.filter { kept[$0] == nil }.count
     }
 }

@@ -132,33 +132,46 @@ local copy of the last bookmark parts fetched or acknowledged by the server.
 An edit waiting to upload never advances that copy. Older installations use
 their cached parts as the starting point on upgrade.
 
-- On first join, combine both collections, matching by ID and then address.
-  On relaunch, restore missing items from the device's cache before sending
-  changes. An iPhone with a saved change token but no bookmark record checks
-  the numbered records directly if the ordinary fetch returns none.
-- On a fetch or a save conflict, compare both trees with the confirmed
-  version by ID. Keep additions from either device. Merge edits to titles,
-  addresses and folder placement separately. If both versions changed the
-  same field, prefer the newer record. Preserve sibling order from the
-  changed list and append other additions in their original order.
-- A missing, previously agreed item is a deletion unless it changed on the
-  other side. An empty or entirely unrelated incoming tree, or a new item
-  accompanied by several independent removals, can come from an older
-  client that lost its list. Keep the missing local items in those cases.
-  As a result, a deliberate bulk replacement can bring old items back.
-- Apply all bookmark parts from a fetch batch together. Pause bookmark
-  uploads and report a problem in Settings on a gap, unreadable data, or
-  failure to back up a destructive change. Retry held changes on refresh.
-- The backup stays on the device. Restore Bookmarks in Settings adds
-  missing items to the current collection. It never replaces existing
-  entries with older versions of the same ID.
+- **Joining.** Both collections are combined, matching by ID and then by
+  address; nothing is deleted. A record that can't be read is left out.
+- **A fetch or a save conflict.** Both trees are compared by ID with the
+  confirmed copy. Additions from either side stay. Edits to a title, an
+  address and a place in a folder are merged separately; if both sides
+  changed the same one, the newer record wins. Order follows the side that
+  changed it, the other's additions after.
+- **Deletions.** A site in the confirmed copy that the incoming tree lacks
+  was deleted there and goes here, unless it was edited or moved here since.
+- **Except from a list that was wiped.** The incoming tree has nothing at
+  all from the confirmed copy (an empty one included), or lacks **at least
+  three sites and at least half** of them, counted in sites, so a folder
+  counts for all it held. That is taken for a device that lost its list or
+  sends an old one: its additions and edits are taken, nothing is deleted,
+  and the merged tree goes up stamped after it. So deleting half of one's
+  bookmarks or more at once, elsewhere, doesn't carry here; doing it in
+  smaller lots, or here, does.
+- **At launch**, a device whose own list is wiped, by the same test, next
+  to its cached parts puts the missing ones back before it sends anything.
+  Anything less was deleted just before quitting, and goes up.
+- **Parts.** All the parts of a fetch batch are applied together. A part
+  missing between two, or one that can't be read, holds bookmarks (nothing
+  applied or sent, and Settings says so) until the next whole fetch is over;
+  then what can be read is merged, with nothing deleted for it, and goes up.
+- **A copy first.** The Mac keeps a copy of its list before sync takes
+  bookmarks away: one a day, and one each time three or more go at once, the
+  last five. If it can't be written, bookmarks wait. Restore Bookmarks…
+  (Settings, beside Sync with iCloud, once there is a copy) adds back what
+  is missing and never replaces what is there. Copies never leave the
+  device.
+- A device that only knows the older rule (latest wins for the whole list)
+  still works beside these: the merged tree comes back to it stamped after
+  its own.
 
 ## Rules
 
-- **Latest wins, per record, except for the bookmark merge above.** A change sets `at` to now. A record that
-  arrives with an older `at` than the local one is ignored and the local
-  one is sent again. A `serverRecordChanged` conflict keeps whichever has
-  the newer `at`.
+- **Latest wins, per record** (bookmarks merge instead, see above). A
+  change sets `at` to now. A record that arrives with an older `at` than
+  the local one is ignored and the local one is sent again. A
+  `serverRecordChanged` conflict keeps whichever has the newer `at`.
 - **Joining merges.** The first time a device turns sync on, it fetches
   everything first, and joins only once that fetch has succeeded: after a
   failed fetch it writes nothing and tries again later. Pins (per space) and bookmarks already on the device
