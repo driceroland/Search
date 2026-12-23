@@ -1495,11 +1495,7 @@ enum SettingsIndex {
         // Icons only: on the bar above the page or in the column alike.
         case "bookmarks.iconsOnly": return prefs.bookmarksBar
         case "bookmarks.newTabOnly": return prefs.bookmarksBar && !prefs.sideBookmarks
-        case "passwords.generate":
-            if #available(macOS 15.4, *) {
-                return prefs.applePasswords && prefs.savesToApplePasswords && prefs.fillsPasswords && prefs.savesPasswords
-            }
-            return false
+        case "passwords.generate": return strongPasswordHint(prefs) == nil
         case "passwords.fill.prove": return prefs.fillsPasswords
         case "passwords.apple.keep": return prefs.applePasswords
         case "passwords.apple.save":
@@ -1532,10 +1528,22 @@ enum SettingsIndex {
         }
     }
 
+    /// Settings search shows the first missing step, even when the
+    /// Passwords page still hides the switch (#2745).
+    @MainActor private static func strongPasswordHint(_ prefs: Preferences) -> String? {
+        guard #available(macOS 15.4, *) else { return "Needs macOS 15.4 or later" }
+        if !prefs.applePasswords { return "Turn on Passwords from Apple's Passwords app" }
+        if !prefs.fillsPasswords { return "Turn on Fill in sign-ins" }
+        if !prefs.savesPasswords { return "Turn on Offer to save passwords" }
+        if !prefs.savesToApplePasswords { return "Turn on Save passwords to Apple Passwords" }
+        return nil
+    }
+
     /// What a dimmed dependent row says instead of its own line, as things
     /// are set now: Transparency and Grain are dimmed for two reasons, and
     /// with Glass off the space's Colour… has no Glass section to send you to.
     @MainActor static func needs(_ item: SettingsItem, _ prefs: Preferences) -> String {
+        if item.id == "passwords.generate", let hint = strongPasswordHint(prefs) { return hint }
         // Not a `case … where`: its condition would hold for the last name only.
         if ["window.glass.dark", "window.glass.clear", "window.glass.grain"].contains(item.id), !prefs.glass {
             return "Only with Glass on, in Appearance › Window"
@@ -1552,6 +1560,7 @@ enum SettingsIndex {
     /// What a dimmed dependent row says instead of its own line.
     static func needs(_ item: SettingsItem) -> String {
         switch item.id {
+        case "passwords.generate": return item.more ?? item.detail
         case "pages.dusk": return "Only while Search isn't set to Light"
         case "inspector.dark": return "Only while Search isn't set to Dark"
         case "downloads.rememberFolder": return "Turn on Ask where to save each file in General › Downloads"

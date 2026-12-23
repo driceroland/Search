@@ -401,6 +401,36 @@ final class SettingsIndexTests: XCTestCase {
         }
     }
 
+    func testStrongPasswordHintNamesTheMissingSettingInEitherTabLayout() throws {
+        let item = try XCTUnwrap(SettingsIndex.find("Suggest strong passwords").first { $0.id == "passwords.generate" })
+        XCTAssertTrue(SettingsIndex.needs(item).contains("Apple Passwords"))
+        let requirements: [(ReferenceWritableKeyPath<Preferences, Bool>, String)] = [
+            (\.applePasswords, "passwords.apple"),
+            (\.savesPasswords, "passwords.save"),
+            (\.fillsPasswords, "passwords.fill"),
+            (\.savesToApplePasswords, "passwords.apple.save")
+        ]
+        fresh {
+            let prefs = Preferences()
+            for (key, _) in requirements { prefs[keyPath: key] = true }
+            guard #available(macOS 15.4, *) else {
+                XCTAssertFalse(SettingsIndex.applies(item, prefs))
+                XCTAssertTrue(SettingsIndex.needs(item, prefs).contains("macOS 15.4"))
+                return
+            }
+            for sidebar in [false, true] {
+                prefs.sidebar = sidebar
+                for (key, id) in requirements {
+                    prefs[keyPath: key] = false
+                    XCTAssertFalse(SettingsIndex.applies(item, prefs), id)
+                    XCTAssertEqual(SettingsIndex.needs(item, prefs), "Turn on \(SettingsIndex.item(id)?.title ?? id)")
+                    prefs[keyPath: key] = true
+                }
+                XCTAssertTrue(SettingsIndex.applies(item, prefs))
+            }
+        }
+    }
+
     func testApplePasswordsDetailNamesTheFillInSignInsSetting() throws {
         let apple = try XCTUnwrap(SettingsIndex.item("passwords.apple"))
         let fill = try XCTUnwrap(SettingsIndex.item("passwords.fill"))
