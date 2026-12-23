@@ -50,15 +50,42 @@ const un = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")),
 const failed = (e) => ({ error: e.name, message: e.message });
 const same = (a, b) => b64(a) === b64(b);
 const hash = (d) => crypto.subtle.digest("SHA-256", d);
+// Whose passkey it is, as a server checks it: a site's name, and for the
+// extension's own id its whole origin, as Chrome has it.
+const party = (rp) => hash(new TextEncoder().encode(rp && rp !== location.host ? rp : location.origin));
+const verified = async (spki, der, data, client) => {
+  const part = (at) => { const n = der[at + 1], raw = der.slice(at + 2, at + 2 + n).slice(-32), out = new Uint8Array(32); out.set(raw, 32 - raw.length); return [out, at + 2 + n]; };
+  const [r, next] = part(2), [s] = part(next);
+  const key = await crypto.subtle.importKey("spki", spki, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array([...r, ...s]), new Uint8Array([...data, ...new Uint8Array(await hash(client))]));
+};
+// An attestation object, read from its bytes, not by where Search puts them.
+const cbor = (b) => {
+  let at = 0;
+  const read = () => {
+    const kind = b[at] >> 5; let n = b[at++] & 31;
+    if (n === 24) n = b[at++]; else if (n === 25) { n = b[at] << 8 | b[at + 1]; at += 2; }
+    if (kind === 0) return n;
+    if (kind === 1) return -1 - n;
+    if (kind === 2 || kind === 3) { const v = b.slice(at, at += n); return kind === 2 ? v : new TextDecoder().decode(v); }
+    if (kind === 5) { const o = {}; while (n--) { const k = read(); o[k] = read(); } return o; }
+    throw new Error("cbor " + kind);
+  };
+  const value = read();
+  if (at !== b.length) throw new Error("bytes left over");
+  return value;
+};
 window.make = async (rp, more = {}) => {
   const challenge = crypto.getRandomValues(new Uint8Array(32));
   const c = await navigator.credentials.create({ publicKey: { challenge, rp: { name: "Finger", ...(rp ? { id: rp } : {}) },
     user: { id: new Uint8Array([1, 2, 3]), name: "a", displayName: "a" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], ...more } });
   const client = JSON.parse(new TextDecoder().decode(c.response.clientDataJSON));
   const data = new Uint8Array(c.response.getAuthenticatorData()), object = new Uint8Array(c.response.attestationObject);
-  return { id: c.id, key: b64(c.response.getPublicKey()), type: client.type, origin: client.origin === location.origin, cross: client.crossOrigin,
-    challenge: client.challenge === b64(challenge), rp: same(data.slice(0, 32), await hash(new TextEncoder().encode(rp || location.host))),
-    flags: data[32], inside: same(object.slice(-data.length), data), named: c.id === b64(c.rawId) && same(data.slice(55, 87), c.rawId),
+  const attested = cbor(object), sig = attested.attStmt.sig;
+  return { format: attested.fmt, statement: Object.keys(attested.attStmt).join(), attests: !!sig && attested.attStmt.alg === -7 && await verified(c.response.getPublicKey(), sig, data, c.response.clientDataJSON),
+    id: c.id, key: b64(c.response.getPublicKey()), type: client.type, origin: client.origin === location.origin, cross: client.crossOrigin,
+    challenge: client.challenge === b64(challenge), rp: same(data.slice(0, 32), await party(rp)),
+    flags: data[32], inside: same(attested.authData, data), named: c.id === b64(c.rawId) && same(data.slice(55, 87), c.rawId),
     classes: c instanceof PublicKeyCredential && c.response instanceof AuthenticatorAttestationResponse, json: c.toJSON().response.publicKey === b64(c.response.getPublicKey()) };
 };
 window.use = async (rp, made, more = {}) => {
@@ -66,12 +93,8 @@ window.use = async (rp, made, more = {}) => {
   const c = await navigator.credentials.get({ publicKey: { challenge, ...(rp ? { rpId: rp } : {}),
     allowCredentials: made ? [{ type: "public-key", id: un(made.id) }] : [], ...more } });
   const data = new Uint8Array(c.response.authenticatorData), der = new Uint8Array(c.response.signature);
-  const part = (at) => { const n = der[at + 1], raw = der.slice(at + 2, at + 2 + n).slice(-32), out = new Uint8Array(32); out.set(raw, 32 - raw.length); return [out, at + 2 + n]; };
-  const [r, next] = part(2), [s] = part(next);
-  const signed = new Uint8Array([...data, ...new Uint8Array(await hash(c.response.clientDataJSON))]);
-  const key = await crypto.subtle.importKey("spki", un(made.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   const client = JSON.parse(new TextDecoder().decode(c.response.clientDataJSON));
-  return { id: c.id, signed: await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array([...r, ...s]), signed),
+  return { id: c.id, signed: await verified(un(made.key), der, data, c.response.clientDataJSON), rp: same(data.slice(0, 32), await party(rp)),
     type: client.type, challenge: client.challenge === b64(challenge), flags: data[32], user: [...new Uint8Array(c.response.userHandle)],
     classes: c instanceof PublicKeyCredential && c.response instanceof AuthenticatorAssertionResponse };
 };
@@ -155,17 +178,23 @@ def main():
 
         own = run(tab, "make()")
         good = {"type": "webauthn.create", "origin": True, "cross": False, "challenge": True, "rp": True, "flags": 0x45, "inside": True,
-                "named": True, "classes": True, "json": True}
+                "named": True, "classes": True, "json": True, "format": "none", "statement": ""}
         t.ok("a passkey for the extension itself", {k: own.get(k) for k in good} == good, own)
         site = run(tab, "make('login.example.com')")
         t.ok("a passkey for a site it has access to", {k: site.get(k) for k in good} == good, site)
 
-        used = {"signed": True, "type": "webauthn.get", "challenge": True, "flags": 0x05, "user": [1, 2, 3], "classes": True}
+        named = run(tab, "make(location.host)")
+        t.ok("the same when it names its own id", {k: named.get(k) for k in good} == good, named)
+        direct = run(tab, "make(undefined, { attestation: 'direct' })")
+        t.ok("asked to attest, the new key signs for itself", {k: direct.get(k) for k in good} == {**good, "format": "packed", "statement": "alg,sig"}
+             and direct.get("attests") is True, direct)
+
+        used = {"signed": True, "rp": True, "type": "webauthn.get", "challenge": True, "flags": 0x05, "user": [1, 2, 3], "classes": True}
         for what, rp, made in (("its own", "undefined", own), ("the site's", "'login.example.com'", site)):
             got = run(tab, f"use({rp}, {json.dumps(made)})")
             t.ok(f"{what} passkey signs, and the signature holds", {k: got.get(k) for k in used} == used, got)
         found = run(tab, f"navigator.credentials.get({{ publicKey: {{ challenge: new Uint8Array(32) }} }}).then((c) => c.id)")
-        t.ok("found without being named", found == own["id"], found)
+        t.ok("the newest found without being named", found == direct["id"], found)
 
         for what, js, error in (
             ("a site it has no access to", "make('login.example.org')", "SecurityError"),
