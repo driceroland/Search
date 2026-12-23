@@ -3,6 +3,7 @@
 
     claude mcp add search -- /path/to/Search/search-mcp
     codex mcp add search -- /path/to/Search/search-mcp
+    hermes mcp add search -- /path/to/Search/search-mcp
 
 Turn on Settings › About › Developer › "Let coding agents use Search" first.
 Search then listens on agent.sock in its own folder, for this user only, and
@@ -822,7 +823,7 @@ def call(name, args):
 
 
 # How a client's own name is shown in Search's question.
-KNOWN = {"claude-code": "Claude Code", "codex": "Codex", "codex-mcp-client": "Codex"}
+KNOWN = {"claude-code": "Claude Code", "codex": "Codex", "codex-mcp-client": "Codex", "hermes-agent": "Hermes"}
 
 
 def serve():
