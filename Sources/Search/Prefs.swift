@@ -437,6 +437,9 @@ final class Preferences: ObservableObject {
             look.apply()
         }
     }
+    /// View › Toggle Dark Mode: from what is on screen now to the other, so
+    /// one press changes it whichever of the three it is set to.
+    func toggleLook() { look = look.opposite(darkNow: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua) }
     /// The painted wall behind the blank tab (see HomeTheme). Off unless chosen.
     @Published var homeTheme: HomeTheme {
         didSet { store.set(homeTheme.rawValue, forKey: "home.theme") }

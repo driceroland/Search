@@ -242,6 +242,8 @@ struct SearchApp: App {
                 ))
                 .shortcut("view.toolbar")
                 .disabled(!browser.prefs.sidebar)
+                Button("Toggle Dark Mode") { browser.prefs.toggleLook() }
+                    .shortcut("view.look")
                 Picker("Tabs Wear", selection: Binding(
                     get: { browser.prefs.glyph },
                     set: { browser.prefs.glyph = $0 }

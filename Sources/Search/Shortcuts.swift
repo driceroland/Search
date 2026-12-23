@@ -272,6 +272,8 @@ struct Command: Identifiable {
         Command("view.fold", "Hide Sidebar or Tab Bar", .view, KeyCombo("s")) { $0.toggleFold() },
         // As Arc's View › Show Toolbar: the address row above the page, on or off.
         Command("view.toolbar", "Show Toolbar", .view, nil) { $0.prefs.toggleToolbar() },
+        // Settings › Appearance's Light or Dark, whichever isn't on screen (#2758).
+        Command("view.look", "Toggle Dark Mode", .view, nil) { $0.prefs.toggleLook() },
         Command(Command.floatingSidebar, "Toggle Floating Sidebar", .view, nil) { $0.toggleFloatingSidebar() },
         // Every tab group of the space at once, as Arc's folders (⌥⌘[ and ⌥⌘],
         // beside ⌘[ and ⌘], which go back and forward).
