@@ -1820,7 +1820,7 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
         }
         var typing = editable(el);
         // What is in the name box so far: the list keeps only the accounts
-        // whose name starts with it. Capped, as no account's name is longer.
+        // whose name has it. Capped, as no account's name is longer.
         // Judged a name box when the caret came, it is checked again before
         // anything is said: one box can be a sign-in's name step and then its
         // password step without the caret leaving it.

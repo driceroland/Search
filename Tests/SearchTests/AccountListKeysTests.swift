@@ -227,7 +227,8 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
                        "whatever the case")
         list.typed = "at"
-        XCTAssertEqual(list.choices, [.offer], "the start of the name, not anywhere in it")
+        XCTAssertEqual(list.choices, [.apple(AppleLogin(user: "Cat@example.com", sites: ["mail.example.com"])), .offer],
+                       "anywhere in the name")
         list.typed = "  "
         XCTAssertEqual(list.choices.count, 5, "spaces alone narrow nothing")
     }
@@ -239,6 +240,42 @@ final class AccountListKeysTests: XCTestCase {
         XCTAssertFalse(S.narrows("bob", to: "bobby"))
         XCTAssertTrue(S.narrows("", to: ""))
         XCTAssertFalse(S.narrows("", to: "a"), "a row without a name goes once something is typed")
+    }
+
+    func testANameIsFoundByAnyPartOfIt() {
+        typealias S = Browser.Suggesting
+        let user = "sam.admin@northwind.example"
+        for typed in ["sam", "admin", "north", "NORTH", "wind", "@north", ".admin", user] {
+            XCTAssertTrue(S.narrows(user, to: typed), typed)
+        }
+        for typed in ["norte", "admin.north", "sam@"] {
+            XCTAssertFalse(S.narrows(user, to: typed), typed)
+        }
+        XCTAssertTrue(S.narrows("rené@école.example", to: "eco"), "accents aside further in too")
+        XCTAssertTrue(S.leads(user, with: "SAM"))
+        XCTAssertFalse(S.leads(user, with: "admin"))
+        XCTAssertTrue(S.leads(user, with: ""), "nothing typed: every name, so the order stays")
+    }
+
+    func testNamesThatStartWithItComeFirst() {
+        let ownAdmin = Kept(host: "mail.example.com", user: "sam.admin@northwind.example")
+        let ownNorth = Kept(host: "mail.example.com", user: "north@example.org")
+        let siteWind = Kept(host: "example.com", user: "kim@northwind.example")
+        let siteNorth = Kept(host: "example.com", user: "northern@example.org")
+        let appleNorth = AppleLogin(user: "Nora.north@example.org", sites: ["mail.example.com"])
+        let appleLead = AppleLogin(user: "Northy", sites: ["mail.example.com"])
+        var list = Browser.Suggesting(
+            tab: UUID(), spot: CGRect(x: 40, y: 120, width: 280, height: 30),
+            logins: [ownAdmin, ownNorth, siteWind, siteNorth], host: "mail.example.com", clear: false)
+        list.apple = [appleNorth, appleLead]
+        list.appleHost = "mail.example.com"
+        XCTAssertEqual(list.choices, [.login(ownAdmin), .login(ownNorth), .apple(appleNorth), .apple(appleLead),
+                                      .login(siteWind), .login(siteNorth)], "nothing typed: the order as it was")
+        list.typed = "north"
+        XCTAssertEqual(list.choices, [.login(ownNorth), .apple(appleLead), .login(ownAdmin), .apple(appleNorth),
+                                      .login(siteNorth), .login(siteWind)],
+                       "the start first, this host's own still above the rest of the site's")
+        XCTAssertEqual(list.rows.othersFrom, 4)
     }
 
     func testNoRowLeftHidesTheListUntilALetterGoes() {

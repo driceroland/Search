@@ -397,18 +397,20 @@ extension Browser.Suggesting {
         let names = Set(passkeys.map(\.name).filter { !$0.isEmpty })
         var here = passkeys.map(Choice.passkey)
         var others: [Choice] = []
-        for login in logins where fits(login.user) {
-            if !Vault.belongs(login.host, to: host, wide: false) {
-                others.append(.login(login))
-            } else if !names.contains(login.user) {
-                here.append(.login(login))
+        for starting in [true, false] {
+            for login in logins where fits(login.user, starting: starting) {
+                if !Vault.belongs(login.host, to: host, wide: false) {
+                    others.append(.login(login))
+                } else if !names.contains(login.user) {
+                    here.append(.login(login))
+                }
             }
-        }
-        for login in apple where fits(login.user) {
-            if !owns(login) {
-                others.append(.apple(login))
-            } else if !names.contains(login.user) {
-                here.append(.apple(login))
+            for login in apple where fits(login.user, starting: starting) {
+                if !owns(login) {
+                    others.append(.apple(login))
+                } else if !names.contains(login.user) {
+                    here.append(.apple(login))
+                }
             }
         }
         let split = here.isEmpty || others.isEmpty ? nil : here.count
@@ -422,18 +424,31 @@ extension Browser.Suggesting {
         return (here, split)
     }
 
-    /// Whether an account goes with what is typed in the box: its name
-    /// starts with it, whatever the case or accents, as in Safari. Nothing
-    /// typed, every account. Passkeys, codes and the rows about Apple
+    /// Whether an account goes with what is typed in the box, and in which
+    /// of the two passes: first those whose name starts with it, then those
+    /// that have it further in. Passkeys, codes and the rows about Apple
     /// Passwords stay whatever is typed.
-    private func fits(_ user: String) -> Bool {
-        Self.narrows(user, to: typed)
+    private func fits(_ user: String, starting: Bool) -> Bool {
+        Self.narrows(user, to: typed) && Self.leads(user, with: typed) == starting
     }
 
+    /// Whether a name has what is typed anywhere in it, whatever the case or
+    /// accents: "north" finds sam.admin@northwind.example, as "admin" does.
+    /// Nothing typed, every name.
     static func narrows(_ user: String, to typed: String) -> Bool {
+        has(typed, in: user, options: [])
+    }
+
+    /// Whether a name starts with what is typed. Nothing typed, every name,
+    /// so the rows keep their order.
+    static func leads(_ user: String, with typed: String) -> Bool {
+        has(typed, in: user, options: .anchored)
+    }
+
+    private static func has(_ typed: String, in user: String, options: String.CompareOptions) -> Bool {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !typed.isEmpty else { return true }
-        return user.range(of: typed, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+        return user.range(of: typed, options: options.union([.caseInsensitive, .diacriticInsensitive])) != nil
     }
 
     private func owns(_ login: AppleLogin) -> Bool {

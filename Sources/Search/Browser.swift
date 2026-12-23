@@ -1284,9 +1284,10 @@ final class Browser: NSObject, ObservableObject {
         /// Return is the page's until then.
         var lit: Int?
         /// What is typed in the name box so far: only the accounts whose
-        /// name starts with it are rows (`choices`), as in Safari. It used
-        /// to be ignored, so a site with many accounts, Apple Passwords'
-        /// above all, offered every one of them however much was typed.
+        /// name has it are rows (`choices`), those that start with it first.
+        /// It used to be ignored, so a site with many accounts, Apple
+        /// Passwords' above all, offered every one of them however much was
+        /// typed.
         var typed = ""
     }
 
