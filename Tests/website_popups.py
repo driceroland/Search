@@ -113,6 +113,47 @@ def picture(name, window):
             sv.cmd({"do": "pages", "on": False})
 
 
+def row(tab):
+    return next(t for t in sv.sp("state")["tabs"] if t["id"] == tab)
+
+
+def within(seconds, done):
+    until = time.time() + seconds
+    while not done() and time.time() < until:
+        time.sleep(0.5)
+    return done()
+
+
+def sleeping(t):
+    """The page left behind stays awake while its pop-up window is open, and
+    sleeps by the clock once it has closed: `sleep.after` is 6 s here, looked
+    at every 5 s."""
+    sv.setup(**{"tabs.popupWindows": True})
+    subprocess.run(["defaults", "write", sv.SUITE, "sleep.after", "-float", "6"], check=True)
+    sv.launch(measure=True)
+    page = sv.page("opener")
+    tap(page, "#sized")
+    small = child(2)
+    t.ok("the pop-up has its opener", evaluate(small, "!!window.opener", 2) is True)
+    # An ordinary tab left at the same time: once it sleeps, the clock has
+    # come round for the opener too.
+    sv.cmd({"do": "windows", "action": "front", "n": 1})
+    plain = sv.page("plain")
+    sv.page("front")
+    t.ok("an ordinary tab left as long sleeps", within(40, lambda: row(plain)["asleep"]), row(plain))
+    time.sleep(12)
+    t.ok("the opener stays awake while its pop-up is open", not row(page)["asleep"], row(page)["awakeReason"])
+    t.ok("and says why", row(page)["awakeReason"] == "its pop-up window is open", row(page)["awakeReason"])
+    t.ok("the pop-up's opener is still there", evaluate(small, "!!window.opener", 2) is True)
+    evaluate(small, "if (window.opener) opener.postMessage('signed in', location.origin); true", 2)
+    time.sleep(0.5)
+    t.ok("and hears its answer", not row(page)["asleep"] and evaluate(page, "messages.includes('signed in')") is True)
+    if len(windows()) == 2:
+        sv.cmd({"do": "windows", "action": "close", "n": 2})
+    t.ok("the pop-up closed, the opener sleeps", within(40, lambda: row(page)["asleep"]), row(page)["awakeReason"])
+    sv.quit()
+
+
 def main():
     t = sv.T()
     try:
@@ -250,6 +291,9 @@ def main():
         tap(restored, "#sized")
         sv.cmd({"do":"space", "action":"delete"}); time.sleep(0.5)
         t.ok("deleting the popup's originating Space closes it", len(windows()) == 1)
+        sv.quit()
+
+        sleeping(t)
     finally:
         t.done(); sv.finish()
     return 1 if t.failed else 0
