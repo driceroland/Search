@@ -136,6 +136,14 @@ final class SettingsTransferLayoutTests: XCTestCase {
         XCTAssertNil(SettingsTransfer.review([], subscriptions: nil))
     }
 
+    func testOnlyRulesOfYoursThatGoAreWarnedAbout() {
+        XCTAssertFalse(SettingsTransfer().replacesRules("a.com##.ad"))
+        XCTAssertFalse(SettingsTransfer(customFilters: "b.com##.ad").replacesRules(""))
+        XCTAssertFalse(SettingsTransfer(customFilters: "a.com##.ad").replacesRules("a.com##.ad"))
+        XCTAssertTrue(SettingsTransfer(customFilters: "b.com##.ad").replacesRules("a.com##.ad"))
+        XCTAssertTrue(SettingsTransfer(customFilters: "").replacesRules("a.com##.ad"))
+    }
+
     func testReviewDoesNotExposeRulesOrOptInToDownloads() {
         let prefs = Preferences()
         let filters = CustomFilters.shared

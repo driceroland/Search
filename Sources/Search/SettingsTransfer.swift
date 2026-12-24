@@ -236,6 +236,12 @@ struct SettingsTransfer: Codable, Equatable {
         return off
     }
 
+    /// Whether rules you wrote yourself go, for the file's.
+    func replacesRules(_ mine: String) -> Bool {
+        guard let customFilters else { return false }
+        return !mine.isEmpty && customFilters != mine
+    }
+
     func newSubscriptions(excluding existing: [String]) -> [URL] {
         var seen = Set(existing.compactMap(CustomFilters.subscriptionURL))
         return (filterSubscriptions ?? []).compactMap(CustomFilters.subscriptionURL).filter {
@@ -404,6 +410,10 @@ extension Browser {
             alert.messageText = "Import Search settings?"
             alert.informativeText = plan.changes.isEmpty ? "Your settings already match the supported choices in this file."
                 : "Review the changes before importing."
+            // Your own rules lost: said above the list, not somewhere in it.
+            if transfer.replacesRules(filters.myFilters) {
+                alert.informativeText += " Custom rules from the file replace your current rules."
+            }
             let off = transfer.turnsOff(prefs, filters: filters)
             if !off.isEmpty {
                 alert.informativeText += " It turns off: \(off.joined(separator: ", "))."
