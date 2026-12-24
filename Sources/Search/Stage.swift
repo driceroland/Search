@@ -1698,10 +1698,32 @@ final class RestingLights: NSView {
     /// had, which with the app behind can be from before the pointer came,
     /// and the circles stayed over the lit buttons on Sequoia (#2484).
     override func draw(_ dirty: NSRect) {
-        let pointer = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
-        guard !over, RestingLights.drawn(spots: spots, pointer: pointer) else { return }
+        if !RestingLights.under {
+            let pointer = window.map { convert($0.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
+            guard !over, RestingLights.drawn(spots: spots, pointer: pointer) else { return }
+        }
         Palette.NS.resting.setFill()
-        for spot in spots { NSBezierPath(ovalIn: spot).fill() }
+        for spot in spots { NSBezierPath(ovalIn: RestingLights.disc(in: spot)).fill() }
+    }
+
+    /// On Sequoia macOS draws its own buttons over these, lit or not (both
+    /// recordings of #1838 and #2484 show it), and lights them from further
+    /// off than their frames. Stepping aside there only bared the buttons'
+    /// own faint grey before they lit, and staying showed around them: these
+    /// stay, no larger than the buttons, and what macOS lights covers them.
+    private static let under: Bool = {
+        if #available(macOS 26, *) { return false }
+        if #available(macOS 15, *) { return true }
+        return false
+    }()
+
+    /// The circle macOS draws in a button's frame. Before macOS 26 the frame
+    /// is 14 by 16 and the circle 12 across in its middle: filled whole, it
+    /// came out an oval, a grey ring around the lit button (#2800).
+    static func disc(in spot: CGRect) -> CGRect {
+        guard spot.height > spot.width else { return spot }
+        let across = spot.width - 2
+        return CGRect(x: spot.midX - across / 2, y: spot.midY - across / 2, width: across, height: across)
     }
 
     /// Whether the circles are drawn with the pointer at `pointer`: not

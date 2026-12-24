@@ -59,7 +59,7 @@ struct SplitStage: View {
                 }
             },
             hover: { hovered = $0 },
-            find: browser.finding ? browser : nil,
+            find: browser.finding && !browser.peekInFront ? browser : nil,
             accounts: browser.suggestionShown.map { (browser, $0) },
             pairing: browser.applePairing.map { (browser, $0) },
             corner: corner,

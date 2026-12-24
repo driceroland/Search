@@ -884,11 +884,11 @@ final class Browser: NSObject, ObservableObject {
 
     func openFind() {
         if toLittle("edit.find") { return }
-        if active?.page?.kind == .settings {
+        if tabInFront?.page?.kind == .settings {
             settingsFind += 1
             return
         }
-        guard active?.isWeb == true else { return }
+        guard tabInFront?.isWeb == true else { return }
         finding = true
         findFocus += 1
     }
@@ -899,7 +899,7 @@ final class Browser: NSObject, ObservableObject {
         resetFindState()
         // The keyboard back to the page, as in Safari. Left with the window,
         // the Mac's keyboard navigation handed it to the first button next.
-        if let web = active?.built, let window = web.window,
+        if let web = tabInFront?.built, let window = web.window,
            window.firstResponder === window || window.firstResponder is NSText {
             window.makeFirstResponder(web)
         }
@@ -907,7 +907,8 @@ final class Browser: NSObject, ObservableObject {
 
     func look(forward: Bool, showsIndicator: Bool = true) {
         findIndicator.dismiss()
-        guard let tab = active else {
+        // The page being read: a peek, while it is over the tab's (#2799).
+        guard let tab = tabInFront else {
             missed = false
             findResult = nil
             return
@@ -951,7 +952,7 @@ final class Browser: NSObject, ObservableObject {
         findSteps = 0
         Task { [weak self, weak web] in
             guard let self else { return }
-            guard let web, self.activeID == spec.tab, self.active?.built === web else {
+            guard let web, self.tabInFront?.id == spec.tab, self.tabInFront?.built === web else {
                 if self.findAsking == asking { self.findAsking = nil }
                 return
             }
@@ -968,7 +969,7 @@ final class Browser: NSObject, ObservableObject {
             guard self.findAsking == asking else { return }
             self.findAsking = nil
             if !result.stale, self.findGeneration == generation, self.findSpec == spec,
-               self.activeID == spec.tab, self.active?.built === web {
+               self.tabInFront?.id == spec.tab, self.tabInFront?.built === web {
                 self.findResult = result
                 self.missed = result.available && !result.found
                     && (!result.nativeFallback || !spec.wholeWords || result.wholeWordsAvailable)
@@ -1021,8 +1022,15 @@ final class Browser: NSObject, ObservableObject {
         if let web { clearFind(on: web) }
         guard retryOnActiveTab, finding,
               !needle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let tab = active, !tab.loading, tab.isWeb else { return }
+              let tab = tabInFront, !tab.loading, tab.isWeb else { return }
         look(forward: true, showsIndicator: false)
+    }
+
+    /// A peek came over the page or went: an open find bar goes with the
+    /// page now in front, as it does from one tab to the next (#2799).
+    func followFind() {
+        guard finding || findSpec != nil, findSpec?.tab != tabInFront?.id else { return }
+        invalidateFindPage(retryOnActiveTab: true)
     }
 
     /// ⌘⇧M. Whatever is making noise in this tab stops making noise.
@@ -13730,10 +13738,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         // A page that went somewhere else starts a new run of links.
         if linkRun?.opener == tab.id { linkRun = nil }
         tab.extensionReturn.finished(navigation)
-        if tab.id == activeID {
-            invalidateFindPage(retryOnActiveTab: false)
-            linkStatus.dismiss()
-        }
+        if tab.id == tabInFront?.id { invalidateFindPage(retryOnActiveTab: false) }
+        if tab.id == activeID { linkStatus.dismiss() }
         tab.failure = nil
         tab.typing = false
         // Whatever you last set this site to, before it draws a single frame

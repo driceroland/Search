@@ -189,7 +189,7 @@ struct SearchApp: App {
                 Button("Find on Page…") { browser.openFind() }
                     .shortcut("edit.find")
                     // On the Settings tab, ⌘F finds a setting.
-                    .disabled(!(browser.active?.isWeb ?? false) && browser.active?.page?.kind != .settings)
+                    .disabled(!(browser.tabInFront?.isWeb ?? false) && browser.tabInFront?.page?.kind != .settings)
                 Button("Find Next") { browser.look(forward: true) }
                     .shortcut("edit.findNext")
                     .disabled(!browser.finding)
@@ -1020,7 +1020,7 @@ struct ContentView: View {
                 // Developer Mode's bar, for a site in it (DevMode.swift).
                 .overlay(alignment: .bottomTrailing) { DevBar(browser: browser, tab: tab) }
                 .overlay(alignment: .topTrailing) {
-                    if browser.finding {
+                    if browser.finding, !browser.peekInFront {
                         FindBar(browser: browser)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -2506,6 +2506,11 @@ struct ContentView: View {
                         return true
                     }
                     browser.dismiss()
+                    return true
+                }
+                // So is the find bar, over the page it looks in.
+                if browser.finding, !browser.peekMission {
+                    browser.closeFind()
                     return true
                 }
                 browser.dismissPeek()

@@ -214,6 +214,7 @@ extension Browser {
         // The page under it stops playing, and this one takes over: the
         // window's tab in front for extensions, media and questions.
         followPeek()
+        followFind()
     }
 
     /// A pin's page going after a link it just peeked at, by script: Google's
@@ -396,6 +397,7 @@ extension Browser {
         for page in pages { closePeekPage(page) }
         if #available(macOS 15.4, *) { Extensions.of(profileID).peekChanged(in: self) }
         settlePeekMission()
+        followFind()
     }
 
     /// The peek in front put away: the one under it comes forward, and with
@@ -419,6 +421,7 @@ extension Browser {
         // The page coming forward plays again, and its questions are asked.
         followPeek()
         settlePeekMission()
+        followFind()
     }
 
     /// Its tab's page gone to another window, picked there (see
@@ -600,6 +603,7 @@ extension Browser {
             peekTab = page
         }
         followPeek()
+        followFind()
     }
 
     /// No peek left in the window while the Mission Control is up: it goes

@@ -159,6 +159,62 @@ final class PeekMissionTests: XCTestCase {
         XCTAssertNotNil(first.built?.window)
     }
 
+    /// #2798: after Close All Peeks, the next peek opened came up with its
+    /// buttons and no page: the layer still held it as one being closed.
+    func testAPeekOpenedAfterCloseAllPeeksIsSeen() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let browser = Browser(record: WindowRecord())
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 700),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let reduced = Motion.testReduceMotion
+        Motion.testReduceMotion = false
+        defer {
+            Motion.testReduceMotion = reduced
+            window.close(); browser.closeAllPeeks(); browser.closeAll()
+        }
+        let host = NSHostingView(rootView: PeekLayer(browser: browser).frame(width: 1000, height: 700))
+        window.contentView = host
+        window.orderFrontRegardless()
+        browser.window = window
+        browser.welcoming = false
+        browser.newsShowing = false
+        let server = try LocalPageServer(["/one": .init(type: "text/html", body: "<!doctype html><title>one</title><p>one")])
+        defer { server.stop() }
+        let tab = browser.benchOpen(server.url("/one"))
+        browser.activeID = tab.id
+        browser.peek(server.url("/one"), from: tab)
+        try await settle(try XCTUnwrap(browser.peekTab), at: "/one")
+        browser.openPeekMission()
+        try await Task.sleep(for: .milliseconds(600))
+        // Close All Peeks, beside Back to peek along the top.
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 570, y: 700 - 30), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        for _ in 0..<100 where browser.peekTab != nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNil(browser.peekTab, "the button was pressed (still laid out: \(browser.peekMission))")
+        try await Task.sleep(for: .milliseconds(400))
+
+        browser.peek(server.url("/one"), from: tab)
+        let next = try XCTUnwrap(browser.peekTab)
+        try await settle(next, at: "/one")
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(try seen(XCTUnwrap(next.built)), 1, accuracy: 0.01, "the page is drawn, not only its buttons")
+    }
+
+    /// How much of `view` shows through everything holding it.
+    private func seen(_ view: NSView) -> CGFloat {
+        var alpha: CGFloat = 1
+        var layer = view.layer
+        while let one = layer { alpha *= CGFloat(one.opacity); layer = one.superlayer }
+        return alpha
+    }
+
     func testABlankWindowOpensNoMission() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
