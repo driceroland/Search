@@ -517,14 +517,22 @@ struct SideBar: View {
                 }
                 // One row for each tab playing out of sight, the newest on top.
                 ForEach(browser.players, id: \.id) { tab in
-                    PlayerRow(browser: browser, prefs: prefs, tab: tab)
+                    HoverPlayer(enabled: prefs.expandPlayers, height: prefs.sideRow) {
+                        PlayerRow(browser: browser, prefs: prefs, tab: tab)
+                    } detail: { dragging in
+                        WebPlayerDetail(browser: browser, tab: tab, dragging: dragging)
+                    }
                         .padding(.horizontal, 10)
                         .padding(.bottom, SideBar.playerGap)
                         .transition(.opacity)
                 }
                 // The Spotify app's song, beside the tabs' rows (Spotify.swift).
                 if spotifyHere {
-                    SpotifyRow(prefs: prefs, player: spotify)
+                    HoverPlayer(enabled: prefs.expandPlayers, height: SpotifyRow.height(prefs: prefs)) {
+                        SpotifyRow(prefs: prefs, player: spotify)
+                    } detail: { dragging in
+                        SpotifyPlayerDetail(player: spotify, dragging: dragging)
+                    }
                         .padding(.horizontal, 10)
                         .padding(.bottom, SideBar.playerGap)
                         .transition(.opacity)

@@ -20,7 +20,7 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
                            "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow",
-                           "tabs.closeAfterApp"]
+                           "tabs.closeAfterApp", "sidebar.expandPlayers"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -107,6 +107,26 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().showsGroupColourBelowTabs)
             prefs.showsGroupColourBelowTabs = false
             XCTAssertFalse(Preferences().showsGroupColourBelowTabs)
+        }
+    }
+
+    func testExpandPlayerIsOptInAndWithinPlayerRow() throws {
+        let key = "sidebar.expandPlayers"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertEqual(row.within, "sidebar.player")
+        XCTAssertEqual(row.group, "tablook")
+        XCTAssertFalse(row.advanced)
+        for query in ["expand player", "seek", "volume"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.expandPlayers)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.expandPlayers = true
+            XCTAssertTrue(Preferences().expandPlayers)
+            prefs.expandPlayers = false
+            XCTAssertFalse(Preferences().expandPlayers)
         }
     }
 
