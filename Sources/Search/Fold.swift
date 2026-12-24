@@ -724,9 +724,19 @@ struct Fold: View {
         return abs(down) <= edge || down + above <= edge
     }
 
-    /// The menu bar over the top of a full-screen window: its height, less
-    /// what of the screen the window leaves free above it.
+    /// The menu bar over the top of a window: its height, less what of the
+    /// screen the window leaves free above it.
     static func menuOverlap(menuBar: CGFloat, above: CGFloat) -> CGFloat { max(0, menuBar - above) }
+
+    /// On the desktop, only a window overlapping an auto-hidden menu bar
+    /// whose top screen edge was reached drops the folded strip beneath it.
+    static func desktopMenuTrigger(_ point: NSPoint, in size: CGSize, above: CGFloat,
+                                   autoHiddenMenuBar: Bool, menuBar: CGFloat, key: Bool) -> Bool {
+        guard autoHiddenMenuBar, key, menuOverlap(menuBar: menuBar, above: above) > 0,
+              point.x >= 0, point.x < size.width else { return false }
+        let downToScreenTop = (size.height + above) - point.y
+        return downToScreenTop >= -1 && downToScreenTop <= edge
+    }
 
     // The menu can lie over the page without pushing it. With Search's own
     // buttons, the native title bar is hidden and only the menu comes down.
@@ -868,6 +878,7 @@ struct Fold: View {
         // (LightsRide): placed here as well, they stood at the slide's end
         // for its first frame.
         .onChange(of: lightsOff ? nil : lightsInset) { _, _ in if !ridesLights { hideLights() } }
+        .onChange(of: browser.stripDrop) { _, _ in if !prefs.sidebar, !inFullScreen { hideLights() } }
         // Into full screen, the buttons are given back to macOS; out of it,
         // they go the way the fold says again.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
@@ -1037,8 +1048,20 @@ struct Fold: View {
         let distance = prefs.sidebar ? (onRight ? size.width - point.x : point.x)
                                      : size.height - point.y - browser.revealPush
         let above = window.screen.map { max(0, $0.frame.maxY - window.frame.maxY) } ?? 0
-        let menuEdge = !prefs.sidebar && Fold.menuEdge(point, in: size, above: above, fullScreen: inFullScreen,
-                                                       key: window.isKeyWindow, through: menuReach)
+        let desktopOverlap = browser.desktopMenuOverlap
+        let barH = max(NSApp.mainMenu?.menuBarHeight ?? 0, NSStatusBar.system.thickness)
+        let atDesktopScreenTop = !inFullScreen && !prefs.sidebar
+            && Fold.desktopMenuTrigger(point, in: size, above: above, autoHiddenMenuBar: desktopOverlap > 0,
+                                       menuBar: barH, key: window.isKeyWindow || window.isMainWindow)
+        let keepDesktopDrop = !inFullScreen && !prefs.sidebar && (browser.peeking || arriving != nil)
+            && browser.desktopMenuDropped && desktopOverlap > 0
+            && (size.height + above) - point.y >= -1
+            && (size.height + above) - point.y <= desktopOverlap + Metrics.strip
+        let nextDesktopDrop = atDesktopScreenTop || keepDesktopDrop
+        if browser.desktopMenuDropped != nextDesktopDrop { browser.desktopMenuDropped = nextDesktopDrop }
+        let menuEdge = (!prefs.sidebar && Fold.menuEdge(point, in: size, above: above, fullScreen: inFullScreen,
+                                                       key: window.isKeyWindow, through: menuReach))
+            || atDesktopScreenTop
         // The menu bar goes as the pointer leaves it for the tabs, and they
         // move back up from under the pointer: they stay out for as far down
         // as they were, long enough to follow them.
@@ -1306,7 +1329,8 @@ struct Fold: View {
                 LightsRide.place(bar, offset: columnOffset, inset: lightsInset, hidden: lightsOff)
             }
         } else {
-            Fold.slide(bar, off: lightsOff, by: Metrics.strip, up: true)
+            let drop = browser.stripDrop
+            Fold.slide(bar, off: lightsOff, by: Metrics.strip + drop, up: true, inset: CGSize(width: 0, height: -drop))
         }
     }
 

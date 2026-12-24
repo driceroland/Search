@@ -64,6 +64,18 @@ final class ColumnCoverHoverTests: XCTestCase {
         XCTAssertEqual(browser.stripDrop, 0, "off every screen, no menu bar over it")
         XCTAssertNil(browser.cover(page, at: tab))
         XCTAssertEqual(browser.cover(page, at: top), .column)
+
+        // Desktop window at the top of the screen: moves nothing unless the menu bar is auto-hidden and triggered.
+        browser.fullScreen = false
+        browser.peeking = true
+        browser.testAutoHiddenMenuBar = false
+        browser.desktopMenuDropped = true
+        XCTAssertEqual(browser.stripDrop, 0)
+        browser.testAutoHiddenMenuBar = true
+        browser.desktopMenuDropped = false
+        XCTAssertEqual(browser.stripDrop, 0)
+        browser.desktopMenuDropped = true
+        XCTAssertGreaterThan(browser.stripDrop, 0)
     }
 
     func testTheColumnOutOverThePageIsAColumnCover() throws {

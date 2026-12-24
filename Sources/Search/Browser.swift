@@ -4218,12 +4218,28 @@ final class Browser: NSObject, ObservableObject {
     /// Follow the native title bar when it is used and the menu bar is set
     /// to push the page down (#2112).
     var revealPush: CGFloat { ownLights || prefs.menuBarOverPage ? 0 : revealInset }
-    /// How far down the tabs hidden with ⌘S come out in full screen where
-    /// the menu bar lies over the window instead (#2718): under what came
-    /// down, or with Search's own buttons, whose title bar isn't measured,
-    /// under the menu bar.
+    /// True while the pointer at the top screen edge brought down macOS's
+    /// auto-hidden desktop menu bar over a top-snapped window.
+    @Published var desktopMenuDropped = false
+    /// Test override for whether the screen's desktop menu bar is auto-hidden.
+    var testAutoHiddenMenuBar: Bool?
+
+    var desktopMenuOverlap: CGFloat {
+        guard !fullScreen, folded, !prefs.sidebar, let window else { return 0 }
+        let screen = window.screen
+        let autoHidden = testAutoHiddenMenuBar ?? screen.map { abs($0.visibleFrame.maxY - $0.frame.maxY) < 0.5 } ?? false
+        guard autoHidden else { return 0 }
+        let above = screen.map { max(0, $0.frame.maxY - window.frame.maxY) } ?? 0
+        return Fold.menuOverlap(menuBar: max(NSApp.mainMenu?.menuBarHeight ?? 0, NSStatusBar.system.thickness),
+                                above: above)
+    }
+
+    /// How far down the tabs hidden with ⌘S come out where the menu bar lies
+    /// over the window (#2718): in full screen under what came down, or on
+    /// the desktop when the pointer brought down an auto-hidden menu bar.
     var stripDrop: CGFloat {
-        guard fullScreen, folded, !prefs.sidebar, revealPush == 0 else { return 0 }
+        guard folded, !prefs.sidebar, revealPush == 0 else { return 0 }
+        if !fullScreen { return desktopMenuDropped ? desktopMenuOverlap : 0 }
         guard ownLights else { return prefs.menuBarOverPage ? revealInset : 0 }
         guard let window, let screen = window.screen else { return 0 }
         return Fold.menuOverlap(menuBar: max(NSApp.mainMenu?.menuBarHeight ?? 0, NSStatusBar.system.thickness),
