@@ -144,6 +144,11 @@ struct ICloudLedger: Codable, Equatable {
     /// the latest list wins as before.
     var spacesAgreed: [UUID]?
     var bookmarks: BookmarkSync?
+    /// The records iCloud hasn't confirmed as they are here. `values` alone
+    /// can't say: a value offered is kept at once, so one iCloud refused (a
+    /// full iCloud) looked sent, and never went again. Optional, so a ledger
+    /// without it still reads (see `unconfirmed`).
+    var unsent: Set<String>?
 
     var deviceKey: String { "device." + device }
 
@@ -200,6 +205,24 @@ struct ICloudLedger: Codable, Equatable {
         values[key] = nil
         at[key] = nil
         fields[key] = nil
+        unsent?.remove(key)
+    }
+
+    /// For a ledger from before `unsent`: the records this Mac may have
+    /// written that iCloud never had, by the server's own date in their
+    /// fields (none: never saved). One too many costs a save that changes
+    /// nothing: it goes up with the date it had, over the version last read
+    /// only. Bookmarks need no dates: BookmarkSync keeps what iCloud has.
+    @MainActor func unconfirmed(modified: (Data) -> Date?) -> Set<String> {
+        Set(values.keys.filter { key in
+            if ICloudMerge.bookmarksPart(key) != nil {
+                return bookmarks.map { $0.agreed[key] != values[key] } ?? false
+            }
+            guard key == deviceKey || key == "spaces" || key == "settings"
+                    || key.hasPrefix("pins.") || key.hasPrefix("pinfolders.") else { return false }
+            guard let saved = fields[key].flatMap(modified) else { return true }
+            return (at[key] ?? .distantPast) > saved
+        })
     }
 
     /// Everything forgotten but which device this is.
@@ -921,6 +944,9 @@ final class ICloudSync: ObservableObject {
                     do { try adoptBookmarks(BookmarkSync.join(mine, cached)) } catch { bookmarkFailure(error) }
                 }
             }
+            if ledger.joined, ledger.unsent == nil {
+                ledger.unsent = ledger.unconfirmed(modified: CloudKitEngine.modified)
+            }
             if let waiting = ledger.bookmarks?.waiting, !waiting.isEmpty {
                 bookmarkProblem = "Waiting to retry bookmark sync."
             }
@@ -1050,6 +1076,7 @@ final class ICloudSync: ObservableObject {
         pending?.cancel()
         pending = nil
         bookmarkProblem = nil
+        forgetRefusals()
         engine = nil
         joining = false
         retry?.cancel()
@@ -1136,11 +1163,48 @@ final class ICloudSync: ObservableObject {
             do {
                 try await ICloudSync.outside { try await engine.fetch() }
                 sync.settleBookmarks()
+                sync.resend()
                 sync.synced()
             } catch {
                 sync.problem = ICloudSync.say(error)
             }
         }
+    }
+
+    /// Records to go up, kept as unsent until iCloud has them.
+    private func queue(_ keys: [String]) {
+        ledger.unsent = (ledger.unsent ?? []).union(keys)
+        engine?.save(keys)
+    }
+
+    /// What iCloud refused, or a quit lost, offered again: CKSyncEngine
+    /// keeps a save it can retry by itself (offline, iCloud busy) and drops
+    /// any other, a full iCloud's among them. After 15 minutes, then twice
+    /// as long each time, at most four hours: a record too big for iCloud is
+    /// refused every time. Always after a fetch, and with the date it had,
+    /// so another device's newer version stays.
+    func resend(now: Date = Date()) {
+        guard let engine, ledger.joined, now.timeIntervalSince(lastResend) >= ICloudSync.resendWait(resends) else { return }
+        let lost = (ledger.unsent ?? []).subtracting(engine.unsent()).filter { ledger.values[$0] != nil }
+        guard !lost.isEmpty else { return }
+        lastResend = now
+        resends += 1
+        engine.save(lost.sorted())
+    }
+
+    private var lastResend = Date.distantPast
+    /// How many went without anything refused getting in.
+    private var resends = 0
+
+    nonisolated static func resendWait(_ resends: Int) -> TimeInterval {
+        min(900 * pow(2, Double(min(max(resends - 1, 0), 10))), 4 * 3600)
+    }
+
+    private func forgetRefusals() {
+        refused = []
+        uploadFailed = false
+        lastResend = .distantPast
+        resends = 0
     }
 
     /// The first fetch, then what is here goes up, merged. A fetch that
@@ -1249,8 +1313,8 @@ final class ICloudSync: ObservableObject {
             save()
         }
         guard !due.isEmpty else { return }
+        queue(due)
         save()
-        engine?.save(due)
     }
 
     /// With spaces off, the home the other devices show (idea 1457): see
@@ -1379,13 +1443,14 @@ final class ICloudSync: ObservableObject {
             bookmarkProblem = nil
             ledger.bookmarks = state
             for key in BookmarkSync.parts(ledger.values).keys { ledger.values[key] = nil }
+            ledger.unsent = ledger.unsent?.filter { ICloudMerge.bookmarksPart($0) == nil }
             for (key, data) in state.agreed { ledger.values[key] = data }
             for change in changes { ledger.at[change.key] = change.data == nil ? nil : change.at }
             var due: [String] = []
             let after = max(localDate, changes.map(\.at).max() ?? .distantPast).addingTimeInterval(0.001)
             let gone = offerBookmarks(roots, now: max(Date(), after), into: &due)
             if !gone.isEmpty { engine?.delete(gone) }
-            if !due.isEmpty { engine?.save(due) }
+            if !due.isEmpty { queue(due) }
         } catch { bookmarkFailure(error) }
     }
 
@@ -1396,7 +1461,13 @@ final class ICloudSync: ObservableObject {
             receiveBookmarks([.init(key: key, data: data, at: stamp)])
             return
         }
-        guard let canonical = canonical(key, data) else { save(); return }
+        guard let canonical = canonical(key, data) else {
+            // A version this Search can't read, newer than ours: ours isn't
+            // offered again over it.
+            if ledger.joined, !ledger.oursWins(key, serverAt: stamp) { confirmed(key) }
+            save()
+            return
+        }
         guard ledger.joined else {
             // Before the first fetch is over: kept, merged when it is.
             ledger.values[key] = canonical
@@ -1411,8 +1482,9 @@ final class ICloudSync: ObservableObject {
         }
         switch ledger.arrive(key, canonical: canonical, at: stamp) {
         case .stale:
-            engine?.save([key])
+            queue([key])
         case .taken:
+            confirmed(key)
             raw[key] = data
             apply(key, joining: false)
             // Taken, not refused (an empty list, one several short): agreed.
@@ -1579,8 +1651,8 @@ final class ICloudSync: ObservableObject {
             due.append(key)
         }
         guard !due.isEmpty else { return }
+        queue(due)
         save()
-        engine?.save(due)
     }
 
     /// A record gone from iCloud.
@@ -1612,6 +1684,8 @@ final class ICloudSync: ObservableObject {
     /// another Mac's list written before it got there.
     func saved(_ key: String, fields: Data?, data: Data? = nil) {
         ledger.fields[key] = fields
+        // One changed here while its save was on its way is still to go.
+        if data == nil || data == ledger.values[key] { confirmed(key) }
         if ICloudMerge.bookmarksPart(key) != nil, let data {
             let sending = BookmarkSync.parts(ledger.values)
             ledger.bookmarks?.saved(key, data, sending: sending)
@@ -1636,7 +1710,7 @@ final class ICloudSync: ObservableObject {
                 save()
                 return
             }
-            engine?.save([key])
+            queue([key])
             save()
         } else if let serverData {
             ledger.at[key] = nil
@@ -1648,7 +1722,7 @@ final class ICloudSync: ObservableObject {
     /// again as new.
     func forgetFields(_ key: String) {
         ledger.fields[key] = nil
-        engine?.save([key])
+        queue([key])
         save()
     }
 
@@ -1661,19 +1735,39 @@ final class ICloudSync: ObservableObject {
         lastSynced = Date()
     }
 
-    func failed(_ message: String) {
+    /// `keys`: the records refused, for the line to stay until they are in.
+    func failed(_ message: String, _ keys: [String] = []) {
         problem = message
         uploadFailed = true
+        refused.formUnion(keys)
+        // One queued before `unsent` was kept, too. Not a deletion refused:
+        // there is nothing here to send for it.
+        let ours = keys.filter { ledger.values[$0] != nil }
+        guard ledger.joined, !ours.isEmpty else { return }
+        ledger.unsent = (ledger.unsent ?? []).union(ours)
+        save()
     }
 
     /// Records went up and none failed: a line about one that did is out
-    /// of date.
+    /// of date, once that one is in too. The open tabs going up said all
+    /// was well while the spaces were still refused.
     func sent() {
-        if uploadFailed { problem = nil; uploadFailed = false }
+        // Only what still has to go holds the line: not a deletion, nor one
+        // settled since by what came from iCloud.
+        refused.formIntersection(ledger.unsent ?? [])
+        if uploadFailed, refused.isEmpty { problem = nil; uploadFailed = false }
         synced()
     }
 
     private var uploadFailed = false
+    private var refused: Set<String> = []
+
+    /// iCloud and this Mac hold the same for `key`.
+    private func confirmed(_ key: String) {
+        ledger.unsent?.remove(key)
+        // iCloud takes again what it refused: the others needn't wait long.
+        if refused.remove(key) != nil { resends = 0 }
+    }
 
     /// Signed in, out, or as someone else.
     func accountChanged(_ now: Account) {
@@ -1688,6 +1782,7 @@ final class ICloudSync: ObservableObject {
             bookmarkProblem = nil
             // Another person's iCloud, or none: nothing of the last one stays.
             noted(now)
+            forgetRefusals()
             ledger = ledger.fresh()
             others = [:]
             save()
@@ -2051,6 +2146,9 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
         return CKRecord(coder: coder)
     }
 
+    /// When the server last had the record these fields are from saved.
+    nonisolated static func modified(_ fields: Data) -> Date? { record(fields: fields)?.modificationDate }
+
     /// By the server's own clock, which the fields carry.
     nonisolated static func isOlder(_ fields: Data, than known: Data?) -> Bool {
         guard let known = known.flatMap({ record(fields: $0) })?.modificationDate,
@@ -2105,7 +2203,7 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
                 ($0.recordID.recordName, CloudKitEngine.fields(of: $0), $0.encryptedValues["data"] as? Data)
             }
             let deleted = changes.deletedRecordIDs.map(\.recordName)
-            var problems: [String] = []
+            var problems: [(key: String, line: String)] = []
             var actions: [@MainActor () -> Void] = []
             var bookmarkConflicts: [(String, Data, Date, Data)] = []
             for failure in changes.failedRecordSaves {
@@ -2130,18 +2228,18 @@ final class CloudKitEngine: ICloudEngine, CKSyncEngineDelegate, @unchecked Senda
                 default:
                     // Anything the engine won't try again says so under
                     // the switch, with which record (idea 1423).
-                    if let line = ICloudSync.upload(key, failed: failure.error) { problems.append(line) }
+                    if let line = ICloudSync.upload(key, failed: failure.error) { problems.append((key, line)) }
                 }
             }
             for (id, error) in changes.failedRecordDeletes where error.code != .unknownItem && error.code != .zoneNotFound {
-                if let line = ICloudSync.upload(id.recordName, failed: error) { problems.append(line) }
+                if let line = ICloudSync.upload(id.recordName, failed: error) { problems.append((id.recordName, line)) }
             }
             await MainActor.run {
                 for (key, fields, data) in saved { owner.saved(key, fields: fields, data: data) }
                 if !deleted.isEmpty { owner.deletedBookmarks(deleted) }
                 if !bookmarkConflicts.isEmpty { owner.fetched(bookmarkConflicts, gone: []) }
                 for action in actions { action() }
-                if let problem = problems.first { owner.failed(problem) } else if !saved.isEmpty { owner.sent() }
+                if let problem = problems.first { owner.failed(problem.line, problems.map(\.key)) } else if !saved.isEmpty { owner.sent() }
             }
         default:
             break
