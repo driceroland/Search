@@ -2021,6 +2021,14 @@ final class Preferences: ObservableObject {
     @Published var floatsAway: Bool {
         didSet { store.set(floatsAway, forKey: "float.away") }
     }
+    /// And when the page is scrolled past it, back once it is in sight again
+    /// (see ScrolledPast.swift). Off unless asked for.
+    @Published var floatsScrolled: Bool {
+        didSet {
+            store.set(floatsScrolled, forKey: ScrolledPast.key)
+            NativePiP.allowEverywhere()
+        }
+    }
     /// Videos wait for a click instead of starting by themselves, as Safari's
     /// Never Auto-Play has it (see Web.configuration). Off unless asked for.
     @Published var waitsForPlay: Bool {
@@ -2769,6 +2777,7 @@ final class Preferences: ObservableObject {
         floatMinimizes = minimizes
         Float.minimizes = minimizes
         floatsAway = store.bool(forKey: "float.away")
+        floatsScrolled = store.bool(forKey: ScrolledPast.key)
         floatsOnLeave = store.object(forKey: "float.leave") as? Bool ?? true
         panelSite = store.string(forKey: "panel.site") ?? ""
         keepsPanelSite = store.bool(forKey: "panel.keeps")

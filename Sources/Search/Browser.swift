@@ -4885,6 +4885,21 @@ final class Browser: NSObject, ObservableObject {
             }
             .store(in: &bag)
 
+        // And for a video scrolled past (see ScrolledPast.swift), once the
+        // setting is written, which `arm` reads.
+        prefs.$floatsScrolled
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] on in
+                guard let self else { return }
+                if !on { scrolledOut = false }
+                for tab in tabs + parkedTabs {
+                    tab.arm(hiding: curtain.css(on: curtain.host(of: tab.address)))
+                    tab.built?.evaluateInSearch(on ? ScrolledPast.watch : ScrolledPast.off)
+                }
+            }
+            .store(in: &bag)
+
         // A site's own style (see SiteStyles.swift), written or switched off.
         SiteStyles.shared.changed
             .sink { [weak self] host in self?.restyle(host) }
@@ -7021,7 +7036,8 @@ final class Browser: NSObject, ObservableObject {
         // Coming back to the tab whose video is out brings it home first, so
         // it is never lifted and landed in the same breath.
         if floating == tab.id { land() }
-        if pictured == tab.id { unpicture(tab) }
+        // Not one scrolled past: back in the page, it would play out of sight.
+        if pictured == tab.id, !scrolledOut { unpicture(tab) }
         if floatPrevious { leaving() }
         // Landed on, not picked, its page awake in another window: it stays
         // there, and this tab says so (Twins.showsAway).
@@ -10155,7 +10171,7 @@ final class Browser: NSObject, ObservableObject {
 
     func returnSpaceVideo() {
         if let id = floating, visibleTabIDs.contains(id) { land() }
-        if let id = pictured, visibleTabIDs.contains(id) { unpicture() }
+        if let id = pictured, visibleTabIDs.contains(id), !scrolledOut { unpicture() }
     }
 
     private func finishSpaceFloat(_ request: UUID?, tab: Tab, system: Bool, frame: WKFrameInfo? = nil) -> Bool {
@@ -10301,7 +10317,7 @@ final class Browser: NSObject, ObservableObject {
     private func returnLiftedAway() {
         defer { liftedAway = false }
         if liftedAway, let id = floating, id == activeID { land() }
-        if liftedAway, let id = pictured, id == activeID { unpicture() }
+        if liftedAway, let id = pictured, id == activeID, !scrolledOut { unpicture() }
     }
 
     /// ⌘⇧P, for lifting one out by hand.
@@ -10310,6 +10326,12 @@ final class Browser: NSObject, ObservableObject {
         guard spaceFloat.pending == nil else { return }
         if floater.showing {
             land()
+            return
+        }
+        // One scrolled past is in picture in picture whichever is chosen.
+        if scrolledOut, let tab = [active, otherPane].compactMap({ $0 }).first(where: { $0.id == pictured }) {
+            unpicture(tab)
+            tab.built?.evaluateInSearch(ScrolledPast.toVideo)
             return
         }
         if prefs.floatStyle == .system {
@@ -10323,16 +10345,39 @@ final class Browser: NSObject, ObservableObject {
     /// (Settings › General › The floating video), to bring back when you
     /// return to it, as Search's own window lands.
     private(set) var pictured: Tab.ID? {
-        didSet { if pictured != oldValue { picturedFrame = nil } }
+        didSet {
+            guard pictured != oldValue else { return }
+            picturedFrame = nil
+            scrolledOut = false
+        }
     }
+    /// `pictured` went there because its page was scrolled past it: it comes
+    /// back when it is in sight again, not when its tab is.
+    private(set) var scrolledOut = false
     /// The subframe holding `pictured`, when the video lives in an iframe (#851).
     private(set) var picturedFrame: WKFrameInfo?
     /// The subframe holding `floating`, when the video lives in an iframe (#851).
     private(set) var floatingFrame: WKFrameInfo?
 
+    /// The page in `tab` was scrolled past its playing video, or back to it
+    /// (ScrolledPast.swift). macOS has one picture in picture: another video
+    /// already out stays the one.
+    func scrolled(_ tab: Tab, past: Bool) {
+        if Store.testing { return ScrolledPast.said.append(past) }
+        guard past else {
+            if pictured == tab.id, scrolledOut { unpicture(tab) }
+            return
+        }
+        guard prefs.floatsScrolled, !floater.showing, spaceFloat.pending == nil,
+              window?.occlusionState.contains(.visible) == true, !Self.windowAway(window),
+              !Browsers.all.contains(where: { $0.hasPictureInPicture }) else { return }
+        picture(tab, quietly: true, scrolled: true)
+    }
+
     /// The video playing in `tab` into picture in picture (NativePiP).
     /// `toggle`: ⇧⌘P, which also brings one back.
-    private func picture(_ tab: Tab?, quietly: Bool, toggle: Bool = false, otherwise: Tab? = nil, spaceRequest: UUID? = nil) {
+    private func picture(_ tab: Tab?, quietly: Bool, toggle: Bool = false, otherwise: Tab? = nil, spaceRequest: UUID? = nil,
+                         scrolled: Bool = false) {
         guard let tab, !tab.isBlank, !tab.asleep, tab.web.fullscreenState == .notInFullscreen else {
             if let otherwise { picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
@@ -10353,7 +10398,7 @@ final class Browser: NSObject, ObservableObject {
         }
         candidates.append(nil)
         candidates.append(contentsOf: tab.mediaFrames.reversed().map { Optional($0) })
-        let script = NativePiP.script(toggle: toggle)
+        let script = NativePiP.script(toggle: toggle, scrolled: scrolled)
         var sawRefused = false
 
         func finish() {
@@ -10386,6 +10431,7 @@ final class Browser: NSObject, ObservableObject {
                         if self.finishSpaceFloat(spaceRequest, tab: tab, system: true, frame: frame) {
                             self.pictured = tab.id
                             self.picturedFrame = frame
+                            self.scrolledOut = scrolled
                             if tab.built === page { tab.expectPictureInPicture() }
                         }
                         finish()
@@ -10485,12 +10531,14 @@ final class Browser: NSObject, ObservableObject {
             switchSpace(to: space)
         }
         guard tabs.contains(where: { $0 === tab }) else { return }
+        let scrolled = pictured == tab.id && scrolledOut
         if pictured == tab.id {
             pictured = nil
             picturedFrame = nil
         }
         liftedAway = false
         select(tab, floatPrevious: false)
+        if scrolled { tab.built?.evaluateInSearch(ScrolledPast.toVideo) }
         Browsers.show(self)
         // The system PiP button can be clicked while another app is active.
         // Bring Search forward the same way as the floating window's button.
@@ -10527,6 +10575,11 @@ final class Browser: NSObject, ObservableObject {
                 return
             }
             return picture(tab, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
+        }
+        // One scrolled past is out already, in picture in picture.
+        if quietly, scrolledOut {
+            if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
+            return
         }
         // A tab just put down with ⌘W has no page to lift a video out of, and
         // asking it would only build an empty view to ask.

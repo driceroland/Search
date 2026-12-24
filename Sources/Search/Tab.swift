@@ -2145,6 +2145,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // Every frame, so a video WebKit paused as the page went out of sight
         // still floats, including embedded players (see Isolate.watch).
         add(Isolate.watch, .atDocumentStart, mainFrameOnly: false, in: Web.world)
+        // Only while Settings says so: off, pages get nothing of it.
+        if ScrolledPast.on {
+            add(ScrolledPast.watch, .atDocumentStart, mainFrameOnly: true, in: Web.world)
+        }
         // The store's "Add to Search" only where Search can add extensions.
         // Before macOS 15.4 it was drawn all the same, and pressing it did
         // nothing at all; Settings › Extensions says what they need instead.

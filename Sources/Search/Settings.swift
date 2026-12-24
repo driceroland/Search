@@ -1321,6 +1321,7 @@ struct SettingsPanel: View {
         case "links.little.tabs": Switch(on: $prefs.linksFindTabs)
         case "float.style": Segmented(options: FloatStyle.allCases.map { ($0, $0.title) }, selection: $prefs.floatStyle)
         case YouTubePiPSkip.key: Switch(on: $prefs.floatYouTubeSkipAd)
+        case ScrolledPast.key: Switch(on: $prefs.floatsScrolled)
         case "float.own":
             Segmented(options: FloatOwn.allCases.map { ($0, $0.title) }, selection: $prefs.floatOwn, wide: true)
                 .frame(maxWidth: 340)

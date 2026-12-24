@@ -5230,6 +5230,12 @@ final class Bench {
                 BenchSeams.visible = on
                 NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
             }
+            // "drawn": the page in front drawn as if seen, so it hears its
+            // video scrolled past ("past" in the answer, ScrolledPast.swift).
+            if request["drawn"] as? Bool == true, let tab = browser.active {
+                NativePiP.setOcclusionDetection(tab.web, enabled: false)
+            }
+            if let on = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = on }
             // "reopen": the Dock icon clicked, AppKit saying whether any
             // window of the app is shown (its value: the floating video's,
             // a download's): whether a browser window is brought. Only asked:
@@ -5258,6 +5264,7 @@ final class Bench {
                         "escapes": BenchSeams.escapes, "toggles": BenchSeams.toggles,
                         "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
                         "playing": browser.active?.playingVideo ?? false,
+                        "past": ScrolledPast.said,
                         "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
                         // Every window the app has, as AppKit's Dock click,
                         // ⌘` and the Window menu judge them.
