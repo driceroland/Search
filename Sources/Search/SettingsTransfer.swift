@@ -49,79 +49,79 @@ struct SettingsTransfer: Codable, Equatable {
 
         // The same allowlist drives both directions. Never read arbitrary
         // defaults or treat a file key as a preference name.
-        @MainActor private static let choices: [String: ReferenceWritableKeyPath<Preferences, Bool>] = [
-            "slidesColumn": \.slidesColumn,
-            "roomySquares": \.roomySquares,
-            "doorsUp": \.doorsUp,
-            "evenHelm": \.evenHelm,
-            "columnStill": \.columnStill,
-            "extensionsAtAddress": \.extensionsAtAddress,
-            "extensionsAtTop": \.extensionsAtTop,
-            "foldButton": \.foldButton,
-            "arcSidebar": \.arcSidebar,
-            "foldsToIcons": \.foldsToIcons,
-            "iconCrossInMiddle": \.iconCrossInMiddle,
-            "iconCrossOnEvery": \.iconCrossOnEvery,
-            "openedIconPills": \.openedIconPills,
-            "foldStaysPut": \.foldStaysPut,
-            "narrowsToIcons": \.narrowsToIcons,
-            "stripHelm": \.stripHelm,
+        @MainActor private static let choices: [String: (title: String, path: ReferenceWritableKeyPath<Preferences, Bool>)] = [
+            "slidesColumn": ("Slide the column in and out", \.slidesColumn),
+            "roomySquares": ("Bigger pinned squares", \.roomySquares),
+            "doorsUp": ("Column buttons at the top", \.doorsUp),
+            "evenHelm": ("Space out back, forward and reload", \.evenHelm),
+            "columnStill": ("Move the window by its top only", \.columnStill),
+            "extensionsAtAddress": ("Extensions by the address", \.extensionsAtAddress),
+            "extensionsAtTop": ("Extensions at the top", \.extensionsAtTop),
+            "foldButton": ("Sidebar button", \.foldButton),
+            "arcSidebar": ("Arc-style sidebar", \.arcSidebar),
+            "foldsToIcons": ("Fold the column to icons", \.foldsToIcons),
+            "iconCrossInMiddle": ("Close button in the middle of the icon", \.iconCrossInMiddle),
+            "iconCrossOnEvery": ("Close button on every tab", \.iconCrossOnEvery),
+            "openedIconPills": ("Opened icons as one pill per tab", \.openedIconPills),
+            "foldStaysPut": ("Only ⌘S brings the folded column back", \.foldStaysPut),
+            "narrowsToIcons": ("Narrow the column to icons", \.narrowsToIcons),
+            "stripHelm": ("Back, forward and reload in the strip", \.stripHelm),
 
-            "cards": \.cards,
-            "cardsInFullScreen": \.cardsInFullScreen,
-            "floatingColumn": \.floatingColumn,
-            "lightsInFullScreen": \.lightsInFullScreen,
-            "menuBarOverPage": \.menuBarOverPage,
-            "squareFolded": \.squareFolded,
-            "scrollbarsFade": \.scrollbarsFade,
-            "glass": \.glass,
-            "glassPages": \.glassPages,
-            "liquidTabs": \.liquidTabs,
-            "liquidPins": \.liquidPins,
+            "cards": ("Page cards", \.cards),
+            "cardsInFullScreen": ("Keep the card in full screen", \.cardsInFullScreen),
+            "floatingColumn": ("Float the hidden column as a card", \.floatingColumn),
+            "lightsInFullScreen": ("Window buttons beside full-screen tabs", \.lightsInFullScreen),
+            "menuBarOverPage": ("Menu bar over the full-screen page", \.menuBarOverPage),
+            "squareFolded": ("Square corners with the column folded", \.squareFolded),
+            "scrollbarsFade": ("Fade scroll bars after scrolling", \.scrollbarsFade),
+            "glass": ("Glass", \.glass),
+            "glassPages": ("Pages on the glass", \.glassPages),
+            "liquidTabs": ("Liquid Glass tab", \.liquidTabs),
+            "liquidPins": ("Glass on pinned squares", \.liquidPins),
 
-            "addressLine": \.addressLine,
-            "siteOnlyAddress": \.siteOnlyAddress,
-            "pageColourAddress": \.pageColourAddress,
-            "paneToolbars": \.paneToolbars,
-            "panelToolbarBeside": \.panelToolbarBeside,
-            "panelToolbar": \.panelToolbar,
-            "floatingAddressOnCommand": \.floatingAddressOnCommand,
-            "floatingAddressOnClick": \.floatingAddressOnClick,
-            "hidesBack": \.hidesBack,
-            "hidesForward": \.hidesForward,
-            "hidesReload": \.hidesReload,
-            "hidesExtensionsDoor": \.hidesExtensionsDoor,
-            "hidesBookmarksDoor": \.hidesBookmarksDoor,
-            "hidesProfileDoor": \.hidesProfileDoor,
-            "hidesNewTabRow": \.hidesNewTabRow,
+            "addressLine": ("Always show the address bar", \.addressLine),
+            "siteOnlyAddress": ("Show only the site in the address bar", \.siteOnlyAddress),
+            "pageColourAddress": ("Page colour in the address bar", \.pageColourAddress),
+            "paneToolbars": ("Toolbar on each split page", \.paneToolbars),
+            "panelToolbarBeside": ("Toolbar beside the Side Panel", \.panelToolbarBeside),
+            "panelToolbar": ("Side Panel toolbar", \.panelToolbar),
+            "floatingAddressOnCommand": ("Floating address field on ⌘L", \.floatingAddressOnCommand),
+            "floatingAddressOnClick": ("Floating field on address click", \.floatingAddressOnClick),
+            "hidesBack": ("Hide Back", \.hidesBack),
+            "hidesForward": ("Hide Forward", \.hidesForward),
+            "hidesReload": ("Hide Reload", \.hidesReload),
+            "hidesExtensionsDoor": ("Hide the extensions button", \.hidesExtensionsDoor),
+            "hidesBookmarksDoor": ("Hide the bookmarks button", \.hidesBookmarksDoor),
+            "hidesProfileDoor": ("Hide the profile button", \.hidesProfileDoor),
+            "hidesNewTabRow": ("Hide the new tab row", \.hidesNewTabRow),
 
-            "showsTabShortcuts": \.showsTabShortcuts,
-            "showsTabMemory": \.showsTabMemory,
-            "showsReading": \.showsReading,
-            "showsPinCounts": \.showsPinCounts,
-            "showsLoadingLine": \.showsLoadingLine,
-            "tabPreviews": \.tabPreviews,
-            "pinColours": \.pinColours,
-            "listsPins": \.listsPins,
-            "listedPinsTiles": \.listedPinsTiles,
-            "spaceButtons": \.spaceButtons,
-            "spaceDots": \.spaceDots,
-            "spacePlus": \.spacePlus,
-            "spaceHeading": \.spaceHeading,
-            "spreadDoor": \.spreadDoor,
-            "bookmarksInSidebar": \.bookmarksInSidebar,
-            "bookmarksNewTabOnly": \.bookmarksNewTabOnly,
-            "bookmarksIconsOnly": \.bookmarksIconsOnly,
+            "showsTabShortcuts": ("Tab numbers while ⌘ is held", \.showsTabShortcuts),
+            "showsTabMemory": ("Tab memory on hover", \.showsTabMemory),
+            "showsReading": ("Reading progress", \.showsReading),
+            "showsPinCounts": ("Unread counts on pins", \.showsPinCounts),
+            "showsLoadingLine": ("Loading line above the page", \.showsLoadingLine),
+            "tabPreviews": ("Tab previews", \.tabPreviews),
+            "pinColours": ("Pin colours", \.pinColours),
+            "listsPins": ("Pins as a list", \.listsPins),
+            "listedPinsTiles": ("Tiles for listed pins", \.listedPinsTiles),
+            "spaceButtons": ("Space buttons", \.spaceButtons),
+            "spaceDots": ("Space dots", \.spaceDots),
+            "spacePlus": ("Add space button", \.spacePlus),
+            "spaceHeading": ("Space heading", \.spaceHeading),
+            "spreadDoor": ("Spaces overview button", \.spreadDoor),
+            "bookmarksInSidebar": ("Bookmarks in the sidebar", \.bookmarksInSidebar),
+            "bookmarksNewTabOnly": ("Bookmarks on new tabs only", \.bookmarksNewTabOnly),
+            "bookmarksIconsOnly": ("Bookmarks as icons", \.bookmarksIconsOnly),
 
-            "floatingNewTab": \.floatingNewTab,
-            "fieldOnWindow": \.fieldOnWindow,
-            "newTabFieldHigh": \.newTabFieldHigh,
-            "fieldHidesPage": \.fieldHidesPage,
-            "homeThemeBehindSidebar": \.homeThemeBehindSidebar,
+            "floatingNewTab": ("Floating new tab", \.floatingNewTab),
+            "fieldOnWindow": ("Address field on the window", \.fieldOnWindow),
+            "newTabFieldHigh": ("New tab field higher up", \.newTabFieldHigh),
+            "fieldHidesPage": ("Hide the page behind the field", \.fieldHidesPage),
+            "homeThemeBehindSidebar": ("Home theme behind the sidebar", \.homeThemeBehindSidebar),
         ]
 
         @MainActor static func capture(_ prefs: Preferences) -> Self {
-            Self(switches: choices.mapValues { prefs[keyPath: $0] },
+            Self(switches: choices.mapValues { prefs[keyPath: $0.path] },
                  // Save the chosen layout even while ⌘S has it reversed.
                  sideIcons: prefs.sideIcons != prefs.iconsTurnedByFold,
                  sideWidth: prefs.sideWidth, sidePanelWidth: prefs.sidePanelWidth,
@@ -134,33 +134,51 @@ struct SettingsTransfer: Codable, Equatable {
         }
 
         @MainActor func apply(to prefs: Preferences) {
-            for (name, path) in Self.choices {
-                if let value = switches?[name], prefs[keyPath: path] != value {
-                    prefs[keyPath: path] = value
+            let plan = Plan(prefs)
+            prepare(plan)
+            plan.apply()
+        }
+
+        @MainActor fileprivate func prepare(_ plan: Plan) {
+            for (name, choice) in Self.choices {
+                if let value = switches?[name], plan.prefs[keyPath: choice.path] != value {
+                    plan.set(choice.title, choice.path, value)
                 }
             }
             if let sideIcons {
-                prefs.iconsTurnedByFold = false
-                prefs.sideIcons = sideIcons
+                let prefs = plan.prefs
+                // Import clears a temporary fold even when the icons are already showing.
+                if prefs.iconsTurnedByFold { plan.changes.append("Clear the temporary column fold") }
+                plan.actions.append { prefs.iconsTurnedByFold = false }
+                plan.set("Icons only", \.sideIcons, sideIcons)
             }
-            if let sideWidth, (Metrics.sideMin...Metrics.sideMax).contains(sideWidth) { prefs.sideWidth = sideWidth }
-            if let sidePanelWidth, Preferences.sidePanelWidths.contains(sidePanelWidth) { prefs.sidePanelWidth = sidePanelWidth }
-            if let size = pinSize.flatMap(PinSize.init(rawValue:)) { prefs.pinSize = size }
-            if let corner = pinCorner.flatMap(PinCorner.init(rawValue:)) { prefs.pinCorner = corner }
-            if let width = addressWidth.flatMap(AddressWidth.init(rawValue:)) { prefs.addressWidth = width }
-            if let place = addressPlace.flatMap(AddressPlace.init(rawValue:)) { prefs.addressPlace = place }
-            if let style = glassStyle.flatMap(GlassStyle.init(rawValue:)) { prefs.glassStyle = style }
-            if let glassGrain, (0...1).contains(glassGrain) { prefs.glassGrain = glassGrain }
-            if let glassClear, (0...1).contains(glassClear) { prefs.glassClear = glassClear }
+            if let sideWidth, (Metrics.sideMin...Metrics.sideMax).contains(sideWidth) {
+                plan.set("Column width", \.sideWidth, sideWidth) { "\($0.formatted()) pt" }
+            }
+            if let sidePanelWidth, Preferences.sidePanelWidths.contains(sidePanelWidth) {
+                plan.set("Side Panel width", \.sidePanelWidth, sidePanelWidth) { "\($0.formatted()) pt" }
+            }
+            plan.set("Pinned square size", \.pinSize, pinSize.flatMap(PinSize.init(rawValue:))) { $0.title }
+            plan.set("Pinned square corners", \.pinCorner, pinCorner.flatMap(PinCorner.init(rawValue:))) { $0.title }
+            plan.set("Address width", \.addressWidth, addressWidth.flatMap(AddressWidth.init(rawValue:))) { $0.title }
+            plan.set("Address position", \.addressPlace, addressPlace.flatMap(AddressPlace.init(rawValue:))) { $0.title }
+            plan.set("Glass style", \.glassStyle, glassStyle.flatMap(GlassStyle.init(rawValue:))) { $0.title }
+            if let glassGrain, (0...1).contains(glassGrain) {
+                plan.set("Glass grain", \.glassGrain, glassGrain) { $0.formatted(.percent) }
+            }
+            if let glassClear, (0...1).contains(glassClear) {
+                plan.set("Glass clarity", \.glassClear, glassClear) { $0.formatted(.percent) }
+            }
             if let theme = homeTheme.flatMap(HomeTheme.init(rawValue:)), [.off, .solid, .gradient].contains(theme) {
-                prefs.homeTheme = theme
+                plan.set("Home theme", \.homeTheme, theme) { $0.title }
             }
             if let tuning = homeTuning, (0...360).contains(tuning.angle),
                [tuning.intensity, tuning.density, tuning.scale, tuning.fieldClarity].allSatisfy({ (0...1).contains($0) }),
                [tuning.solid, tuning.gradientA, tuning.gradientB].allSatisfy({
                    $0.count == 7 && $0.first == "#" && $0.dropFirst().allSatisfy(\.isHexDigit)
                }) {
-                prefs.homeTuning = tuning
+                if plan.prefs.homeTuning != tuning { plan.changes.append("Replace Home colours and theme adjustments") }
+                plan.actions.append { [prefs = plan.prefs] in prefs.homeTuning = tuning }
             }
         }
     }
@@ -227,27 +245,104 @@ struct SettingsTransfer: Codable, Equatable {
 
     @MainActor
     func apply(to prefs: Preferences, filters: CustomFilters, addSubscriptions: Bool) {
-        layout?.apply(to: prefs)
-        if let look = look.flatMap(Look.init(rawValue:)) { prefs.look = look }
-        if let sidebar { prefs.sidebar = sidebar }
-        if let side = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) { prefs.sidePosition = side }
-        if let sidebarHides { prefs.sideHides = sidebarHides }
-        if let roomyTabs { prefs.roomyTabs = roomyTabs }
-        if let showsGroupColourBelowTabs { prefs.showsGroupColourBelowTabs = showsGroupColourBelowTabs }
-        if let compactTabStrip { prefs.compactStrip = compactTabStrip }
-        if let navigationOnLeft { prefs.navigationLeft = navigationOnLeft }
-        if let showsBookmarksBar { prefs.bookmarksBar = showsBookmarksBar }
-        if let position = newTabPosition.flatMap(NewTabPlace.init(rawValue:)) { prefs.newTabPlace = position }
-        if let newTabAfterCurrent { prefs.newTabAfterCurrent = newTabAfterCurrent }
-        if let groupsCommandLinks { prefs.groupsCommandLinks = groupsCommandLinks }
-        if let sleepsTabs { prefs.sleepsTabs = sleepsTabs }
-        if let blocksAdsAndTrackers { prefs.shielded = blocksAdsAndTrackers }
-        if let removesClickIDs { prefs.removesClickIDs = removesClickIDs }
-        if let sendsPrivacySignal { prefs.sendsPrivacySignal = sendsPrivacySignal }
-        if usesCustomFilters == false { filters.setEnabled(false) }
-        if let customFilters { filters.save(customFilters) }
-        if addSubscriptions { filters.add(newSubscriptions(excluding: filters.lists)) }
-        if usesCustomFilters == true { filters.setEnabled(true) }
+        plan(for: prefs, filters: filters).apply(addSubscriptions: addSubscriptions)
+    }
+
+    /// The review and the writes share one set of validators. Building
+    /// this list never changes a preference or starts a filter download.
+    @MainActor final class Plan {
+        fileprivate let prefs: Preferences
+        fileprivate(set) var changes: [String] = []
+        fileprivate var actions: [() -> Void] = []
+        fileprivate var applyFilters: ((Bool) -> Void)?
+
+        fileprivate init(_ prefs: Preferences) { self.prefs = prefs }
+
+        fileprivate func set<T: Equatable>(_ name: String, _ path: ReferenceWritableKeyPath<Preferences, T>,
+                                          _ value: T?, show: (T) -> String) {
+            guard let value else { return }
+            let old = prefs[keyPath: path]
+            if old != value { changes.append("\(name)   \(show(old)) → \(show(value))") }
+            actions.append { [prefs] in prefs[keyPath: path] = value }
+        }
+
+        fileprivate func set(_ name: String, _ path: ReferenceWritableKeyPath<Preferences, Bool>, _ value: Bool?) {
+            set(name, path, value) { $0 ? "On" : "Off" }
+        }
+
+        func apply(addSubscriptions: Bool = false) {
+            for action in actions { action() }
+            applyFilters?(addSubscriptions)
+        }
+    }
+
+    @MainActor
+    func plan(for prefs: Preferences, filters: CustomFilters) -> Plan {
+        let plan = Plan(prefs)
+        layout?.prepare(plan)
+        plan.set("Appearance", \.look, look.flatMap(Look.init(rawValue:))) { $0.title }
+        plan.set("Vertical tabs", \.sidebar, sidebar)
+        plan.set("Column position", \.sidePosition, sidebarPosition.flatMap(SidebarPosition.init(rawValue:))) { $0.rawValue.capitalized }
+        plan.set("Hide the column", \.sideHides, sidebarHides)
+        plan.set("Roomier tabs", \.roomyTabs, roomyTabs)
+        plan.set("Group colour below tabs", \.showsGroupColourBelowTabs, showsGroupColourBelowTabs)
+        plan.set("Compact tab strip", \.compactStrip, compactTabStrip)
+        plan.set("Navigation on the left", \.navigationLeft, navigationOnLeft)
+        plan.set("Bookmarks bar", \.bookmarksBar, showsBookmarksBar)
+        plan.set("New tabs", \.newTabPlace, newTabPosition.flatMap(NewTabPlace.init(rawValue:))) { $0.rawValue.capitalized }
+        plan.set("New tab after the current one", \.newTabAfterCurrent, newTabAfterCurrent)
+        plan.set("Group links opened with ⌘", \.groupsCommandLinks, groupsCommandLinks)
+        plan.set("Sleep unused tabs", \.sleepsTabs, sleepsTabs)
+        plan.set("Block ads and trackers", \.shielded, blocksAdsAndTrackers)
+        plan.set("Remove click trackers", \.removesClickIDs, removesClickIDs)
+        plan.set("Privacy signal", \.sendsPrivacySignal, sendsPrivacySignal)
+        if let usesCustomFilters, filters.enabled != usesCustomFilters {
+            plan.changes.append(usesCustomFilters ? "Turn on custom filters" : "Turn off custom filters")
+        }
+        if let customFilters, filters.myFilters != customFilters {
+            plan.changes.append(customFilters.isEmpty ? "Clear custom rules" : "Replace custom rules")
+        }
+        plan.changes.sort()
+        plan.applyFilters = { addSubscriptions in
+            if usesCustomFilters == false { filters.setEnabled(false) }
+            if let customFilters { filters.save(customFilters) }
+            if addSubscriptions { filters.add(newSubscriptions(excluding: filters.lists)) }
+            if usesCustomFilters == true { filters.setEnabled(true) }
+        }
+        return plan
+    }
+
+    /// Keep the warning and the opt-in outside the scrolling list.
+    @MainActor
+    static func review(_ changes: [String], subscriptions: NSButton?) -> NSView? {
+        guard !changes.isEmpty || subscriptions != nil else { return nil }
+        let width: CGFloat = 372
+        let box = NSView()
+        var height: CGFloat = 0
+        if let subscriptions {
+            subscriptions.sizeToFit()
+            box.addSubview(subscriptions)
+            height = subscriptions.frame.height + 8
+        }
+        if !changes.isEmpty {
+            let text = NSTextField(wrappingLabelWithString: changes.joined(separator: "\n"))
+            let style = NSMutableParagraphStyle()
+            style.paragraphSpacing = 7
+            text.attributedStringValue = NSAttributedString(string: text.stringValue, attributes: [
+                .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor, .paragraphStyle: style
+            ])
+            text.preferredMaxLayoutWidth = width - 20
+            text.frame.size = NSSize(width: width - 20, height: ceil(text.intrinsicContentSize.height))
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: height, width: width, height: min(200, text.frame.height)))
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.documentView = text
+            box.addSubview(scroll)
+            height += scroll.frame.height
+        }
+        box.setFrameSize(NSSize(width: width, height: height))
+        return box
     }
 
     enum FileError: LocalizedError {
@@ -304,26 +399,24 @@ extension Browser {
             guard let transfer = try SettingsTransfer.read(file) else { return false }
             let filters = CustomFilters.shared
             let subscriptions = transfer.newSubscriptions(excluding: filters.lists)
+            let plan = transfer.plan(for: prefs, filters: filters)
             let alert = NSAlert()
             alert.messageText = "Import Search settings?"
-            alert.informativeText = "This replaces the layout, tab, privacy and ad blocking choices included in the file."
-            if transfer.customFilters != nil {
-                alert.informativeText += " Custom rules from the file replace your current rules."
-            }
+            alert.informativeText = plan.changes.isEmpty ? "Your settings already match the supported choices in this file."
+                : "Review the changes before importing."
             let off = transfer.turnsOff(prefs, filters: filters)
             if !off.isEmpty {
                 alert.informativeText += " It turns off: \(off.joined(separator: ", "))."
             }
-            let addLists = NSButton(checkboxWithTitle: "Add filter subscriptions", target: nil, action: nil)
+            let addLists = NSButton(checkboxWithTitle: "Add filter subscriptions (\(subscriptions.count))", target: nil, action: nil)
+            alert.accessoryView = SettingsTransfer.review(plan.changes, subscriptions: subscriptions.isEmpty ? nil : addLists)
             if !subscriptions.isEmpty {
-                addLists.sizeToFit()
-                alert.accessoryView = addLists
                 alert.informativeText += " These subscriptions will download rules from their providers when custom filters are on."
             }
             alert.addButton(withTitle: "Import")
             alert.addButton(withTitle: "Cancel")
             if alert.runModal() == .alertFirstButtonReturn {
-                transfer.apply(to: prefs, filters: filters, addSubscriptions: addLists.state == .on)
+                plan.apply(addSubscriptions: addLists.state == .on)
                 announce("Settings imported")
             }
         } catch {

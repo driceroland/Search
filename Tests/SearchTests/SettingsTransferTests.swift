@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import XCTest
 @testable import Search
 
@@ -97,6 +97,54 @@ final class SettingsTransferLayoutTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testReviewUsesTheSameValidationAsImportAndWritesNothing() throws {
+        let prefs = Preferences()
+        let before = SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true)
+        defer { before.apply(to: prefs, filters: .shared, addSubscriptions: false) }
+        XCTAssertEqual(before.plan(for: prefs, filters: .shared).changes, [])
+        let file = SettingsTransfer(look: "unknown", sidebar: !prefs.sidebar, roomyTabs: prefs.roomyTabs,
+                                    sendsPrivacySignal: !prefs.sendsPrivacySignal,
+                                    layout: .init(switches: ["glass": !prefs.glass, "agents": true],
+                                                  sideWidth: -1, pinCorner: "unknown", glassClear: 2, homeTheme: "custom"))
+        let plan = file.plan(for: prefs, filters: .shared)
+        XCTAssertEqual(plan.changes.count, 3)
+        XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Glass ") })
+        XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Privacy signal ") })
+        XCTAssertTrue(plan.changes.contains { $0.hasPrefix("Vertical tabs ") })
+        XCTAssertEqual(SettingsTransfer.capture(prefs, filters: .shared, includeFilters: true), before)
+        plan.apply()
+        XCTAssertEqual(file.plan(for: prefs, filters: .shared).changes, [])
+    }
+
+    func testEveryPortableSwitchFitsInAScrollingReviewWithSubscriptionsOutside() throws {
+        let prefs = Preferences()
+        let original = SettingsTransfer.Layout.capture(prefs)
+        let toggled = try XCTUnwrap(original.switches).mapValues { !$0 }
+        let changes = SettingsTransfer(layout: .init(switches: toggled)).plan(for: prefs, filters: .shared).changes
+        XCTAssertEqual(changes.count, toggled.count)
+        XCTAssertEqual(Set(changes).count, changes.count)
+        XCTAssertEqual(SettingsTransfer.Layout.capture(prefs), original)
+        let optIn = NSButton(checkboxWithTitle: "Add filter subscriptions", target: nil, action: nil)
+        let view = try XCTUnwrap(SettingsTransfer.review(changes, subscriptions: optIn))
+        let scroll = try XCTUnwrap(view.subviews.compactMap { $0 as? NSScrollView }.first)
+        let document = try XCTUnwrap(scroll.documentView)
+        XCTAssertGreaterThan(document.frame.height, scroll.frame.height)
+        XCTAssertFalse(scroll.frame.intersects(optIn.frame))
+        XCTAssertEqual(optIn.state, .off)
+        XCTAssertNil(SettingsTransfer.review([], subscriptions: nil))
+    }
+
+    func testReviewDoesNotExposeRulesOrOptInToDownloads() {
+        let prefs = Preferences()
+        let filters = CustomFilters.shared
+        let rules = filters.myFilters, lists = filters.lists
+        let transfer = SettingsTransfer(customFilters: rules + "\nexample.com##.private",
+                                        filterSubscriptions: ["https://example.com/list.txt"])
+        XCTAssertEqual(transfer.plan(for: prefs, filters: filters).changes, ["Replace custom rules"])
+        XCTAssertEqual(filters.myFilters, rules)
+        XCTAssertEqual(filters.lists, lists)
     }
 
     func testLayoutSurvivesExportImportAndRelaunch() throws {
