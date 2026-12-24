@@ -108,11 +108,13 @@ BASE = f"http://127.0.0.1:{srv.server_port}"
 class Client:
     """./search-mcp, as an agent runs it."""
 
-    def __init__(self, name="claude-code", via=None, flags=()):
+    def __init__(self, name="claude-code", via=None, flags=(), bundled=False):
         # `via`: a program that starts search-mcp as its child, standing in
         # for claude as its parent. `flags`: more of search-mcp's own.
         self.p = subprocess.Popen(
-            ([via] if via else []) + [str(ROOT / "search-mcp"), "--world", sv.W, *flags],
+            [str(Path(sv.APP) / "Contents/Helpers/search-mcp")] if bundled
+            else ([via] if via else []) + [str(ROOT / "search-mcp"), "--world", sv.W, *flags],
+            env=dict(os.environ, SEARCH_PROBE=sv.W) if bundled else None,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             # A group of its own: closed, the launcher's child goes with it.
             start_new_session=True,

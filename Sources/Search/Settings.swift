@@ -1607,7 +1607,7 @@ struct SettingsPanel: View {
                 .under()
             }
         case "agents":
-            if !searched, prefs.agents { RememberedAgents() }
+            if prefs.agents { AgentOptions(browser: browser, searched: searched) }
         case "devtools":
             DevToolsPackageList().under()
         case "passwords.apple":
@@ -2586,6 +2586,19 @@ private struct PermissionSiteRow: View {
             return status + " · Notifications are off"
         }
         return status
+    }
+}
+
+private struct AgentOptions: View {
+    let browser: Browser
+    let searched: Bool
+
+    var body: some View {
+        if let helper = AgentSetup.bundledHelper {
+            Rule()
+            AgentSetup(helper: helper, announce: { browser.announce($0) }).under()
+        }
+        if !searched { RememberedAgents() }
     }
 }
 
