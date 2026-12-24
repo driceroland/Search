@@ -14,6 +14,15 @@ final class AgentCardTests: XCTestCase {
     private var windows: [NSWindow] = []
     private var restore: (() -> Void)?
 
+    func testSameNameSessionNumbers() {
+        XCTAssertEqual(AgentSession.numbers([]), [])
+        XCTAssertEqual(AgentSession.numbers([nil]), [nil])
+        XCTAssertEqual(AgentSession.numbers([nil, nil]), [1, 2])
+        XCTAssertEqual(AgentSession.numbers([1, 3]), [1, 3])
+        XCTAssertEqual(AgentSession.numbers([1, 3, nil]), [1, 3, 2])
+        XCTAssertEqual(AgentSession.numbers([3]), [nil])
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()

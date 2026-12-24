@@ -161,10 +161,10 @@ private struct AgentStatusFace: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(session.client)
+            Text(session.displayName)
+                .truncationMode(.middle)
                 .font(.system(size: prefs.sideTitle))
                 .lineLimit(1)
-                .truncationMode(.tail)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
             if session.auto { always }
         }
@@ -174,7 +174,8 @@ private struct AgentStatusFace: View {
     private var pill: some View {
         HStack(spacing: 4) {
             mark.font(.system(size: 10, weight: .medium))
-            Text(session.client)
+            Text(session.displayName)
+                .truncationMode(.middle)
                 .font(.system(size: 11, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.75))
@@ -194,6 +195,31 @@ private struct AgentStatusFace: View {
         .onHover { hovering = $0 }
         .help(AgentWords.short(session) + ". Stop disconnects it; its tabs stay.")
         .animation(Motion.quick, value: hovering)
+    }
+}
+
+/// Subscribe only on agent tabs. After Stop the original hollow mark
+/// remains, but the tab no longer belongs to a connected session.
+struct AgentTabName: View {
+    let tab: Tab
+    let colour: Color
+    @ObservedObject private var agents = AgentControl.shared
+
+    var body: some View {
+        if let name = agents.ownerName(of: tab) {
+            Text(name)
+                .font(.system(size: 10, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(colour)
+                .frame(maxWidth: 76)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 5)
+                .background(colour.opacity(0.09), in: Capsule())
+                .help(name)
+                .accessibilityLabel("Agent \(name)")
+        }
     }
 }
 
@@ -248,13 +274,13 @@ struct StopAgentMenuItem: View {
 enum AgentWords {
     @MainActor
     static func line(_ session: AgentSession) -> String {
-        session.busy ? "\(session.client) is using Search" : "\(session.client), idle"
+        session.busy ? "\(session.displayName) is using Search" : "\(session.displayName), idle"
     }
 
     /// Said for a few seconds once let in without asking.
     @MainActor
     static func admitted(_ session: AgentSession) -> String {
-        "\(session.client) let in automatically"
+        "\(session.displayName) let in automatically"
     }
 
     /// In the strip, where there is room for one short line.
