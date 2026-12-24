@@ -95,6 +95,16 @@ struct AddressLine: View {
     /// A whole address keeps its middle cut.
     static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
 
+    /// Keep the scheme and authority ahead of the less useful path.
+    /// These are displayed words, not a new address to navigate to or copy.
+    static func addressParts(_ shown: String) -> (scheme: String, authority: String, rest: String)? {
+        guard let marker = shown.range(of: "://"),
+              ["http", "https"].contains(shown[..<marker.lowerBound].lowercased()) else { return nil }
+        let end = shown[marker.upperBound...].firstIndex(where: { "/?#".contains($0) }) ?? shown.endIndex
+        guard end > marker.upperBound else { return nil }
+        return (String(shown[..<marker.upperBound]), String(shown[marker.upperBound..<end]), String(shown[end...]))
+    }
+
     var body: some View {
         // The tab says when its address changes; the browser only which tab.
         if let tab = tab ?? browser.active {
@@ -163,11 +173,35 @@ struct AddressLine: View {
         }
 
         private var words: some View {
-            Text(address.isEmpty ? "Search or enter address" : shown)
+            Group {
+                if !bare, let parts = AddressLine.addressParts(shown.trimmingCharacters(in: CharacterSet(charactersIn: "\u{200E}"))) {
+                    let direction = shown.hasPrefix("\u{200E}") ? "\u{200E}" : ""
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: shown).fixedSize(horizontal: true, vertical: false)
+                        HStack(spacing: 0) {
+                            HStack(spacing: 0) {
+                                // Keep http/https visible, even when the host
+                                // itself must be shortened. The host's end
+                                // identifies its site; cut it at its start.
+                                Text(verbatim: direction + parts.scheme)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Text(verbatim: direction + parts.authority)
+                                    .truncationMode(.head)
+                            }
+                            .layoutPriority(1)
+                            Text(verbatim: direction + parts.rest)
+                                .truncationMode(.tail)
+                        }
+                    }
+                    .accessibilityLabel(Text(verbatim: shown))
+                } else {
+                    Text(address.isEmpty ? "Search or enter address" : shown)
+                        .truncationMode(AddressLine.truncation(siteOnly: bare))
+                }
+            }
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
                 .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
                 .lineLimit(1)
-                .truncationMode(AddressLine.truncation(siteOnly: bare))
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
                 .background {
                     if Store.testing {

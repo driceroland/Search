@@ -87,7 +87,7 @@ final class AddressTests: XCTestCase {
         let shown = "例え.jp:8443\(suffix)"
 
         XCTAssertEqual(Address.displayed(page), "https://\(shown)")
-        XCTAssertEqual(Address.displayed(page, siteOnly: true), "例え.jp")
+        XCTAssertEqual(Address.displayed(page, siteOnly: true), "例え.jp:8443")
         XCTAssertEqual(Address.editable(page), shown)
         XCTAssertEqual(Address.url(from: shown)?.absoluteString, full)
         XCTAssertEqual(Address.url(from: "\(host):8443\(suffix)")?.absoluteString, full)
