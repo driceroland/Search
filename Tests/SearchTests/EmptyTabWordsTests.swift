@@ -190,6 +190,21 @@ final class EmptyTabWordsTests: XCTestCase {
         XCTAssertFalse(browser.offers.contains { $0.tab == home.id }, "⌘K's rows went with it")
     }
 
+    /// Nothing typed, and none of ⌘K's rows left for Return to take.
+    func testReturnAfterTabSearchIsPutAwayStaysOnTheTab() {
+        for putAway in [{ $0.dismiss() }, { $0.searchTabsKey() }] as [(Browser) -> Void] {
+            begin("")
+            browser.summon()
+            XCTAssertEqual(browser.offers.map(\.tab), [home.id])
+            putAway(browser)
+            XCTAssertFalse(browser.summoning)
+            XCTAssertTrue(browser.offers.isEmpty)
+            XCTAssertNil(browser.picked)
+            browser.submit()
+            XCTAssertEqual(browser.activeID, empty.id)
+        }
+    }
+
     func testTheTabClickedUnderTabSearchHasItsWordsBack() {
         browser.summon()
         browser.typed = "kettle"

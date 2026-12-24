@@ -11183,6 +11183,10 @@ final class Browser: NSObject, ObservableObject {
         // Search Tabs… clicked in the menu raises it with ⌘ up, and no
         // release would come to say so: the next ⌘K walked the list.
         summonHeld = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+        // ⌘K finds open tabs, not a site's pages: left in, the words went to
+        // that site, and Escape only took it out (#2771). After summoning, so
+        // that they aren't asked of the engine without it (see guess()).
+        siteChip = nil
         typed = words
         editing = true
         focusRequest += 1
@@ -11224,6 +11228,8 @@ final class Browser: NSObject, ObservableObject {
             // Unsaid, Return took the address to that page.
             if let row = switcherFallback() { offers.append(row) }
             ending = nil
+            // Offered in ⌘L or ⌘T, a site was still a Tab away here (#2771).
+            siteOffer = nil
             // The most recent page is already chosen, so ⌘K then Return is the
             // whole gesture.
             picked = offers.isEmpty ? nil : 0
@@ -11254,7 +11260,7 @@ final class Browser: NSObject, ObservableObject {
             return
         }
         // "red": Reddit's search, a Tab away.
-        let site = prefs.searchesSites && !summoning
+        let site = prefs.searchesSites
             ? SiteSearch.match(typed, learnedToo: profileID == Profile.personalID, keywords: prefs.keywords) { [history] in history.visits(to: $0.map(\.host)) }
             : nil
         if siteOffer != site { siteOffer = site }
@@ -11586,7 +11592,7 @@ final class Browser: NSObject, ObservableObject {
     /// On a blank tab that tab takes it, as before; over a page, a new tab.
     private func switcherFallback() -> Suggestion? {
         let words = typed.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty, let url = destination(for: words, site: siteChip) else { return nil }
+        guard !words.isEmpty, let url = destination(for: words) else { return nil }
         let isAddress = Address.file(from: words) ?? Address.url(from: words) != nil
         let here = active?.isBlank ?? true
         let title = isAddress
