@@ -7,11 +7,14 @@ shown or brought forward, everything removed afterwards.
 
 With Top, the row sits above the loose tabs, under a tab group, and the tab
 a new tab makes comes in right under it. With Bottom, the control, it stays
-under the last tab, and a new tab comes in right above it. In the column
-of icons, the row with Top is higher than with Bottom by the loose tabs. Hidden (Buttons under
-the column › New tab unticked), it is in neither place. Read through the
-bench's `columnscroll`: the row as drawn ("newTab") and the tab in front's
-("live"), from the window's top.
+under the last tab, and a new tab comes in right above it. The row also
+goes on top by itself with New tab row on top, while With After current
+(and ⌘T opens after current too) a new tab still goes right after the tab
+you are on. In the column of icons, the row with Top is higher than with
+Bottom by the loose tabs. Hidden (Buttons under the column › New tab
+unticked), it is in neither place. Read through the bench's `columnscroll`:
+the row as drawn ("newTab") and the tab in front's ("live"), from the
+window's top.
 """
 import subprocess
 import sys
@@ -30,9 +33,10 @@ GAP = 2  # SideBar.gap: from a row's foot to the next one's top
 def col(): return sv.cmd({"do": "columnscroll"})
 
 
-def start(place, hidden=False):
+def start(place, hidden=False, row_top=False, after_current=False):
     sv.quit()
-    sv.setup(**{"tabs.groups": True, "sidebar": True, "column.newTab.hidden": hidden})
+    sv.setup(**{"tabs.groups": True, "sidebar": True, "column.newTab.hidden": hidden,
+                "column.newTab.top": row_top, "tabs.newAfterCurrent": after_current})
     subprocess.run(["defaults", "write", sv.SUITE, "tabs.newPlace", "-string", place])
     sv.launch()
 
@@ -86,6 +90,30 @@ def case(place):
             t.ok(f"{place}: the new tab right above the row", abs(row[0] - live[1] - GAP) <= 1, (row, live))
 
 
+def row_on_top_alone():
+    """New tab row on top moves only the row: with After current, a new
+    tab still lands right after the tab in front, not at the top."""
+    start("next", row_top=True, after_current=True)
+    loose = [sv.page(f"r{x}") for x in "abc"]
+    order = [x["id"] for x in sv.sp("state")["tabs"]]
+    looseOrder = [x for x in order if x in loose]
+    # The first one is the window's own blank tab (no group, no pin here).
+    sv.sp("select", id=order[0])
+    first_loose, _ = front()
+    sv.sp("select", id=looseOrder[1])
+    _, row = front()
+    t.ok("row on top alone: the row is drawn", row is not None, col())
+    if row is None: return
+    t.ok("row on top alone: above the first loose tab", row[0] < first_loose[0], (row, first_loose))
+    t.ok("row on top alone: a gap above the first loose tab", abs(first_loose[0] - row[1] - GAP) <= 1, (row, first_loose))
+
+    made = sv.sp("newTab")["resultID"]
+    order = [x["id"] for x in sv.sp("state")["tabs"]]
+    at, here = order.index(made), order.index(looseOrder[1])
+    t.ok("row on top alone: the new tab is right after the tab you're on", at == here + 1, (order, made, looseOrder[1]))
+    t.ok("row on top alone: not first of the loose tabs", order.index(made) > order.index(looseOrder[0]), (order, made))
+
+
 def icons():
     """The column of icons draws no row the bench reads for the tab in
     front, so the row is measured against itself: with Top it is higher than
@@ -116,6 +144,7 @@ def hidden(place):
 try:
     case("top")
     case("end")
+    row_on_top_alone()
     icons()
     hidden("top")
     hidden("end")

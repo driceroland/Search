@@ -94,6 +94,7 @@ struct SettingsTransfer: Codable, Equatable {
             "hidesBookmarksDoor": \.hidesBookmarksDoor,
             "hidesProfileDoor": \.hidesProfileDoor,
             "hidesNewTabRow": \.hidesNewTabRow,
+            "newTabRowOnTop": \.newTabRowOnTop,
 
             "showsTabShortcuts": \.showsTabShortcuts,
             "showsTabMemory": \.showsTabMemory,
