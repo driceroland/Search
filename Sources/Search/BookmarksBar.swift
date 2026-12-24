@@ -536,7 +536,7 @@ struct SideBookmarks: View {
                 } else if node.isFolder {
                     BookmarkMenu.shared.popUp(node)
                 } else if let url {
-                    browser.openBookmark(url)
+                    browser.openSideBookmark(url)
                 }
             }
             .overlay {

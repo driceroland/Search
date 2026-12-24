@@ -52,6 +52,8 @@ final class FollowFileTests: XCTestCase {
             "iconsTurnedByFold",
             // The bookmarks bar at the top of the sidebar (#1390).
             "bookmarksInSidebar",
+            // A sidebar bookmark goes to its open tab (#2764).
+            "sideBookmarksReuse",
             // A click on the tab you're on edits its address only (idea 951).
             "tabClickAddressOnly",
             // The bookmarks bar only on new tabs (idea 1082).
