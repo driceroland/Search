@@ -3915,6 +3915,7 @@ private struct SideRow: View, Equatable {
                     if tab.capture.any { CaptureSign(tab: tab, colour: colour) }
                     if !tab.blockedPopups.isEmpty { PopupSign(browser: browser, tab: tab, colour: colour) }
                     if tab.translation != nil { TranslateSign(tab: tab, colour: colour) }
+                    if tab.agent { AgentTabName(tab: tab, colour: ink) }
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
                                 tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,
