@@ -29,6 +29,7 @@ final class AddressAuthorityTests: XCTestCase {
             ("http://localhost:3000/path", "localhost:3000"),
             ("http://localhost:5173/", "localhost:5173"),
             ("https://example.com:8443/path", "example.com:8443"),
+            ("https://xn--80ak6aa92e.com:8443/path", "xn--80ak6aa92e.com:8443"),
             ("http://example.com:80/path", "example.com"),
             ("https://www.example.com:443/path", "example.com"),
             ("https://example.com/path?query=1#fragment", "example.com"),
