@@ -5436,6 +5436,7 @@ final class PageView: WKWebView, NSTextContent {
             return
         }
         if WheelGlide.on, stops == nil, glider.take(event) { return }
+        if event.hasPreciseScrollingDeltas { glider.stop() }
         if event.phase == .mayBegin || event.phase == .began {
             went = false
             Swipe.calm(self)

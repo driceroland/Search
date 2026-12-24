@@ -347,4 +347,20 @@ final class DefaultsOnTests: XCTestCase {
         XCTAssertEqual(reversed.velocity.dy, 0, "Reversing scroll direction resets momentum immediately")
         XCTAssertEqual(reversed.target.dy, atTurn + WheelGlide.line, accuracy: 0.001)
     }
+
+    func testWheelGlideStepsUseNominalFrameDuration() {
+        let nominal = WheelGlide.stepInterval(displayLink: nil)
+        XCTAssertEqual(nominal, 1.0 / 120, accuracy: 0.0001)
+
+        var wallClock = WheelGlide.Spring()
+        wallClock.add(CGVector(dx: 0, dy: -WheelGlide.line))
+        let afterGap = wallClock.step(dt: 0.15)
+
+        var steady = WheelGlide.Spring()
+        steady.add(CGVector(dx: 0, dy: -WheelGlide.line))
+        let afterNominal = steady.step(dt: nominal)
+
+        XCTAssertLessThan(abs(afterNominal.delta.dy), abs(afterGap.delta.dy),
+                            "Glide ticks should use nominal frame time, not wall-clock catch-up")
+    }
 }

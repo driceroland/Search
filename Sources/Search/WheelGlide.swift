@@ -6,7 +6,7 @@ import QuartzCore
 // a few frames. A trackpad or a mouse that scrolls in points is smooth
 // already and is left alone.
 //
-// On unless turned off in Settings › Keyboard & Mouse. Each notch is taken
+// Off unless turned on in Settings › Keyboard & Mouse. Each notch is taken
 // from the page and given back as small steps in points, driven on display
 // vsync with a critically-damped spring so velocity ramps smoothly from zero,
 // chains seamlessly across rapid notches, clamps frame-drop spikes on heavy
@@ -28,6 +28,18 @@ final class WheelGlide: NSObject {
     /// Caps frame-drop spikes on media-heavy pages (e.g. Reddit) so a single
     /// main-thread hitch cannot dump most of a glide in one jump (#1979).
     nonisolated static let maxFrame: CFTimeInterval = 1.0 / 30
+    nonisolated static let timerStep: CFTimeInterval = 1.0 / 120
+
+    static func stepInterval(displayLink: CADisplayLink?) -> CFTimeInterval {
+        let raw: CFTimeInterval
+        if let displayLink {
+            let nominal = displayLink.targetTimestamp - displayLink.timestamp
+            raw = nominal > 0 ? nominal : timerStep
+        } else {
+            raw = timerStep
+        }
+        return min(max(raw, minFrame), maxFrame)
+    }
 
     /// Exact closed-form critically-damped spring (ζ = 1, ω = 1 / tau).
     struct Spring {
@@ -86,7 +98,6 @@ final class WheelGlide: NSObject {
     private var spring = Spring()
     private var link: CADisplayLink?
     private var timer: Timer?
-    private var last: CFTimeInterval = 0
     /// For the bench: steps sent since the last notch.
     private(set) var steps = 0
 
@@ -117,7 +128,6 @@ final class WheelGlide: NSObject {
         spring.add(add)
         steps = 0
         if link == nil, timer == nil {
-            last = 0
             // In step with the screen (requesting 120 Hz on ProMotion displays);
             // a window on none, as a hidden probe's, is stepped by a timer instead.
             if view.window?.occlusionState.contains(.visible) == true {
@@ -126,7 +136,7 @@ final class WheelGlide: NSObject {
                 link.add(to: .main, forMode: .common)
                 self.link = link
             } else {
-                let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+                let timer = Timer(timeInterval: Self.timerStep, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.frame(nil) }
                 }
                 RunLoop.main.add(timer, forMode: .common)
@@ -142,21 +152,14 @@ final class WheelGlide: NSObject {
         link = nil
         timer?.invalidate()
         timer = nil
-        last = 0
+        template = nil
+        steps = 0
         spring = Spring()
     }
 
     @objc private func frame(_ sender: Any?) {
         let displayLink = sender as? CADisplayLink
-        let now = displayLink?.timestamp ?? CACurrentMediaTime()
-        let dt: CFTimeInterval
-        if last == 0 {
-            let nominal = displayLink.map { $0.targetTimestamp - $0.timestamp } ?? (1.0 / 120)
-            dt = nominal > 0 ? nominal : (1.0 / 120)
-        } else {
-            dt = now - last
-        }
-        last = now
+        let dt = Self.stepInterval(displayLink: displayLink)
 
         let (step, settled) = spring.step(dt: dt)
         if step.dx != 0 || step.dy != 0, let event = make(step.dx, step.dy), view != nil {
