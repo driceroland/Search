@@ -331,6 +331,9 @@ struct AddressLine: View {
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
             .onTapGesture {
+                // One fading out, or whose space isn't here yet, edits nothing:
+                // the field would be another page's.
+                guard pane || browser.activeID == tab.id else { return }
                 // A split page's line edits that page's address.
                 if pane, browser.activeID != tab.id { browser.focusPane(tab) }
                 // Or over the page, as Arc's (Preferences.floatingAddressOnClick).

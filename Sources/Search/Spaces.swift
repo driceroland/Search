@@ -1049,6 +1049,13 @@ extension Browser {
         let previous = pageAhead ?? active
         pageAhead = front
         guard let next = front ?? active else { return }
+        // Back to a pair: the stage alone would put one of its pages up by
+        // itself. The pair and its address are drawn together instead.
+        if front == nil, activeSplit != nil {
+            blankFade = nil
+            if previous !== next { aheadDrawn.value += 1 }
+            return
+        }
         let stage = window.flatMap { PaneStage.stages.object(forKey: $0) }
         stage?.show(now: next, fading: true)
         // Only defer drawing an internal page on the way in. A swipe

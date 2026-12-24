@@ -120,6 +120,57 @@ final class BlankAheadTests: XCTestCase {
         }
     }
 
+    /// Back to a pair before the space changed hands: its pages and its
+    /// address are drawn in the same pass, not the address later.
+    func testComingBackToASplitDrawsItsAddressWithItsPages() {
+        withSpaces(2) { browser in
+            let saved = (browser.prefs.splitView, browser.prefs.addressLine)
+            defer { (browser.prefs.splitView, browser.prefs.addressLine) = saved }
+            (browser.prefs.splitView, browser.prefs.addressLine) = (true, true)
+            let home = browser.spaceID, paired = browser.spaces[1].id
+            let left = Tab(), right = Tab()
+            left.setAddressOptimistically(URL(string: "https://example.org")!)
+            right.setAddressOptimistically(URL(string: "https://example.net")!)
+            for tab in [left, right] { tab.failure = "Offline" }
+            let web = Tab()
+            web.setAddressOptimistically(URL(string: "https://example.com")!)
+            web.failure = "Offline"
+            browser.parked[paired] = Parked(tabs: [left, right], active: left.id,
+                                            splits: [TabSplit(left: left.id, right: right.id)])
+            browser.switchSpace(to: paired)
+            XCTAssertNotNil(browser.activeSplit)
+            browser.parked[home] = Parked(tabs: [web], active: web.id)
+
+            browser.showAhead(home)
+            XCTAssertTrue(AddressLine(browser: browser).displayedTab === web)
+            let start = browser.aheadDrawn.value
+            browser.showAhead(browser.spaceID)
+            XCTAssertNil(browser.pageAhead)
+            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertTrue(AddressLine(browser: browser).displayedTab === left)
+        }
+    }
+
+    /// What was typed stays behind with the page it was typed over.
+    func testNothingTypedGoesAlongToAnotherSpace() {
+        withSpaces(2) { browser in
+            for hidden in [false, true] {
+                browser.active?.setAddressOptimistically(URL(string: "https://example.org")!)
+                let next = Tab(shy: hidden), going = browser.spaces.first { $0.id != browser.spaceID }!.id
+                browser.parked[going] = Parked(tabs: [next], active: next.id)
+                browser.edit(inAddressLine: true)
+                browser.typed = "secret words"
+                browser.summon()
+                browser.typed = "secret words"
+                browser.siteChip = SearchSite(name: "Example", host: "example.com", template: "https://example.com/?q=%s")
+                browser.switchSpace(to: going)
+                XCTAssertEqual(browser.typed, "")
+                XCTAssertFalse(browser.editing || browser.editingInline || browser.summoning || browser.launching)
+                XCTAssertNil(browser.siteChip)
+            }
+        }
+    }
+
     func testPassingNewTabOnTheWayToASplitDropsItsPreview() {
         withSpaces(3) { browser in
             let saved = browser.prefs.splitView
