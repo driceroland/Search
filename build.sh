@@ -197,6 +197,11 @@ BINARY="$(swift build "${SWIFTFLAGS[@]}" --show-bin-path)/Search"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$NAME"
+# A stdio client for AgentControl. Build for the same Mac as Search and
+# put it in a nested code location before the app is signed.
+mkdir -p "$APP/Contents/Helpers"
+xcrun swiftc -Osize -target "$ARCH-apple-macos$MINIMUM" Sources/SearchMCP/*.swift \
+  -o "$APP/Contents/Helpers/search-mcp"
 # The binary says which SDK it was built with, and AppKit draws the app the
 # way that SDK's macOS drew it: built with the macOS 27 SDK, a Mac on 27 gets
 # 27's window buttons and controls; said to be built with an older one, it
