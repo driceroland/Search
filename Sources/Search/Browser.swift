@@ -11544,7 +11544,7 @@ final class Browser: NSObject, ObservableObject {
             .filter { (front || $0.id != activeID) && !$0.isBlank && !hides($0) }
             .filter { tab in
                 guard !needle.isEmpty else { return true }
-                let address = tab.address.map { Address.pretty($0) } ?? ""
+                let address = tab.address.map { Address.pretty($0).lowercased() } ?? ""
                 let raw = (tab.name ?? "").isEmpty ? tab.title.lowercased() : ""
                 return tab.label.lowercased().contains(needle) || raw.contains(needle) || address.contains(needle)
             }
