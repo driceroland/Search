@@ -5439,7 +5439,11 @@ final class PageView: WKWebView, NSTextContent {
             zoom(factor)
             return
         }
-        if WheelGlide.on, stops == nil, glider.take(event) { return }
+        if WheelGlide.on, stops == nil {
+            if glider.take(event) { return }
+            // Fingers on a trackpad take over from what is left of a notch.
+            if event.hasPreciseScrollingDeltas { glider.stop() }
+        }
         if event.phase == .mayBegin || event.phase == .began {
             went = false
             Swipe.calm(self)

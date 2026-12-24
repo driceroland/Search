@@ -6,7 +6,7 @@ import QuartzCore
 // a few frames. A trackpad or a mouse that scrolls in points is smooth
 // already and is left alone.
 //
-// On unless turned off in Settings › Keyboard & Mouse. Each notch is taken
+// Off unless turned on in Settings › Keyboard & Mouse. Each notch is taken
 // from the page and given back as small steps in points, driven on display
 // vsync with a critically-damped spring so velocity ramps smoothly from zero,
 // chains seamlessly across rapid notches, clamps frame-drop spikes on heavy
