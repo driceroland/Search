@@ -150,9 +150,46 @@ final class SettingsTransferLayoutTests: XCTestCase {
         let rules = filters.myFilters, lists = filters.lists
         let transfer = SettingsTransfer(customFilters: rules + "\nexample.com##.private",
                                         filterSubscriptions: ["https://example.com/list.txt"])
-        XCTAssertEqual(transfer.plan(for: prefs, filters: filters).changes, ["Replace custom rules"])
+        // Said for what it does to the rules already there, never quoted.
+        XCTAssertEqual(transfer.plan(for: prefs, filters: filters).changes, [rules.isEmpty ? "Add custom rules" : "Replace custom rules"])
         XCTAssertEqual(filters.myFilters, rules)
         XCTAssertEqual(filters.lists, lists)
+    }
+
+    /// Every protection the file turns off is in the list and above it;
+    /// nothing else in the file, known to Search or not, is.
+    func testWhatAFileTurnsOffIsSaidAndItsOwnWordsNeverAre() throws {
+        let prefs = Preferences()
+        let saved = (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal)
+        defer { (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal) = saved }
+        (prefs.shielded, prefs.removesClickIDs, prefs.sendsPrivacySignal) = (true, true, true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("review-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("a.json")
+        try Data(#"""
+        {"format":"search-settings","version":1,"blocksAdsAndTrackers":false,"removesClickIDs":false,"sendsPrivacySignal":false,
+         "look":"EVIL \u202e\n","agents":true,"proxy":"EVIL","scripts":["EVIL"],"customFilters":"EVIL##.x\n",
+         "filterSubscriptions":["https://EVIL.example/a","javascript:EVIL","http://EVIL.example/"],
+         "layout":{"switches":{"EVIL":true,"agents":true,"developer":true},"pinSize":"EVIL","homeTheme":"EVIL"}}
+        """#.utf8).write(to: file)
+        let transfer = try XCTUnwrap(SettingsTransfer.read(file))
+        let changes = transfer.plan(for: prefs, filters: .shared).changes
+        XCTAssertEqual(changes.count, 4, "\(changes)")
+        for name in ["Block ads and trackers", "Remove click trackers", "Privacy signal"] {
+            XCTAssertTrue(changes.contains("\(name)   On → Off"), name)
+        }
+        XCTAssertEqual(transfer.turnsOff(prefs, filters: .shared).count, 3)
+        XCTAssertFalse(changes.joined().contains("EVIL"))
+        XCTAssertEqual(transfer.newSubscriptions(excluding: []).count, 1)
+        XCTAssertTrue(prefs.shielded && prefs.removesClickIDs && prefs.sendsPrivacySignal)
+
+        // Cut short, of the wrong kinds, or too big: no review at all.
+        for bad in ["{\"format\":\"search-settings\",\"ver", "{\"format\":\"search-settings\",\"version\":1,\"sidebar\":\"yes\"}",
+                    "{\"format\":\"search-settings\",\"version\":1,\"customFilters\":\"" + String(repeating: "a", count: SettingsTransfer.byteLimit) + "\"}"] {
+            try Data(bad.utf8).write(to: file)
+            XCTAssertNil(try? SettingsTransfer.read(file))
+        }
     }
 
     func testLayoutSurvivesExportImportAndRelaunch() throws {
