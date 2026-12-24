@@ -15,6 +15,19 @@ final class FieldState: ObservableObject {
     @Published var siteOffer: SearchSite?
 }
 
+/// The selected row's action belongs to the field, not to the suggestion's
+/// text. Row views can render in any presentation of this field.
+private struct PickedSwitchesTabKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var pickedSwitchesTab: Bool {
+        get { self[PickedSwitchesTabKey.self] }
+        set { self[PickedSwitchesTabKey.self] = newValue }
+    }
+}
+
 /// One field, in the middle, and the few places it thinks you mean. It takes
 /// addresses and only addresses: type something that isn't a place and it
 /// shivers and says so, rather than quietly handing your keystrokes to a
@@ -72,6 +85,11 @@ struct Omnibox: View {
         !preview && (!browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil)
     }
 
+    private var pickedSwitchesTab: Bool {
+        guard let picked = browser.picked, browser.offers.indices.contains(picked) else { return false }
+        return browser.switchesToTab(browser.offers[picked])
+    }
+
     var body: some View {
         let tuning = !over && listOnly == nil ? Self.themedTuning(prefs, high: high) : nil
         Group {
@@ -88,6 +106,7 @@ struct Omnibox: View {
                 content(width: Metrics.fieldWidth)
             }
         }
+        .environment(\.pickedSwitchesTab, pickedSwitchesTab)
         .allowsHitTesting(browser.fieldShowing)
     }
 
@@ -312,6 +331,7 @@ struct Omnibox: View {
         let picked: Bool
 
         @State private var hovering = false
+        @Environment(\.pickedSwitchesTab) private var pickedSwitchesTab
 
         var body: some View {
             HStack(spacing: 10) {
@@ -370,6 +390,13 @@ struct Omnibox: View {
                     Text(key)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
+                }
+                if picked && pickedSwitchesTab {
+                    Text("Switch to Tab")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .layoutPriority(2)
                 }
                 if offer.kind == .bookmark {
                     // Kept by you, not only visited: the bookmark's mark,
