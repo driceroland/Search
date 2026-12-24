@@ -308,7 +308,8 @@ struct SettingsTransfer: Codable, Equatable {
             plan.changes.append(usesCustomFilters ? "Turn on custom filters" : "Turn off custom filters")
         }
         if let customFilters, filters.myFilters != customFilters {
-            plan.changes.append(customFilters.isEmpty ? "Clear custom rules" : "Replace custom rules")
+            plan.changes.append(customFilters.isEmpty ? "Clear custom rules"
+                : filters.myFilters.isEmpty ? "Add custom rules" : "Replace custom rules")
         }
         plan.changes.sort()
         plan.applyFilters = { addSubscriptions in
