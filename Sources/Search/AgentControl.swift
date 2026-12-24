@@ -648,6 +648,7 @@ final class AgentControl: ObservableObject {
         unlinkat(folderFD, name, 0)
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
+        keepQuiet(fd)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)
@@ -684,6 +685,17 @@ final class AgentControl: ObservableObject {
         Self.log.notice("closed")
     }
 
+    /// A write to a client that has hung up raises SIGPIPE, which ends Search
+    /// at once, with no crash report; quiet, the write only fails. Said of
+    /// the socket that listens, before it does, for every connection it
+    /// hands over to have it: said of a connection, macOS refuses (EINVAL)
+    /// once the other end has gone, as one that gave up while Search was
+    /// busy has. The script door (Bench) asks the same.
+    nonisolated static func keepQuiet(_ fd: Int32) {
+        var quietly = Int32(1)
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
+    }
+
     private func accept() {
         let fd = Darwin.accept(listener, nil, nil)
         guard fd >= 0 else { return }
@@ -696,8 +708,6 @@ final class AgentControl: ObservableObject {
             Self.log.notice("refused a connection from another user")
             return
         }
-        var quietly = Int32(1)
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         if Date() < quietUntil {
             let refusal = AgentRefusal(code: "not_now", message: "Search was just told no, or stopped",
