@@ -68,6 +68,7 @@ enum SyncSettings {
         coded("search.suggest", \.engineSuggests),
         coded("search.keywords", \.keywords),
         coded("spaces", \.usesSpaces),
+        coded(MusicPin.key, \.musicPinNotes),
         coded("pins.list", \.listsPins),
         // Pins keep their site with no switch since 27 Nov 2026 (Retired):
         // still sent, as Macs from before read it, but another Mac's old off
@@ -88,7 +89,7 @@ enum SyncSettings {
     static let known: Set<String> = [
         "look", "glyph", "search.engine", "search.custom", "search.customSuggest", "search.suggest",
         "search.keywords", "spaces",
-        "pins.list", "pins.home", "tabs.close.after", "tabs.newPlace", "tabs.shortcuts", "shield",
+        MusicPin.key, "pins.list", "pins.home", "tabs.close.after", "tabs.newPlace", "tabs.shortcuts", "shield",
         "privacy.clickIDs", "privacy.gpc", "bookmarks.bar", "bookmarks.side", "quit.confirm",
     ]
 
@@ -120,7 +121,9 @@ enum SyncSettings {
     /// chosen, the new default is not a choice: it must not be stamped as an
     /// edit and win over a value another Mac chose. Until chosen here, such a
     /// setting reads as what the Macs last agreed (`agreed`), and is taken.
-    static let defaultChanged: Set<String> = ["glyph"]
+    // Fresh Macs must not stamp an unchosen music indicator switch off
+    // over a choice another Mac already agreed to.
+    static let defaultChanged: Set<String> = ["glyph", MusicPin.key]
 
     @MainActor static func items(_ prefs: Preferences, agreed: [String: String] = [:],
                                  store: UserDefaults = Store.settings) -> [String: String] {

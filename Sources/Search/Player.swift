@@ -157,9 +157,12 @@ struct PlayerRow: View {
 
     @State private var hovering = false
 
+    private var iconSize: CGFloat { prefs.roomyTabs ? 17 : 15 }
+    private let leadingInset: CGFloat = 10
+
     var body: some View {
         HStack(spacing: 8) {
-            Mark(icon: tab.icon, letter: tab.monogram, size: prefs.roomyTabs ? 17 : 15)
+            Mark(icon: tab.icon, letter: tab.monogram, size: iconSize)
             Text(tab.label)
                 .font(.system(size: prefs.sideTitle))
                 .lineLimit(1)
@@ -176,7 +179,7 @@ struct PlayerRow: View {
                 if tab.stilled { tab.playAgain() } else { tab.still() }
             }
         }
-        .padding(.leading, 10)
+        .padding(.leading, leadingInset)
         .padding(.trailing, 7)
         .frame(height: prefs.sideRow)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,6 +191,16 @@ struct PlayerRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .strokeBorder(Palette.hairline, lineWidth: 1)
         )
+        .overlay(alignment: .leading) {
+            // Draw ABOVE the card and its mark, not inside the favicon's
+            // bounding view or behind the border. The same leading inset
+            // anchors the drawing to the mark without needing a reader, and
+            // no extra space or click target is introduced.
+            MusicPinFlight(tab: tab, icon: iconSize, room: prefs.sideRow, surface: .player)
+                .frame(width: iconSize, height: iconSize)
+                .padding(.leading, leadingInset)
+                .allowsHitTesting(false)
+        }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         // The buttons take their own clicks; the rest of the row is the way
         // to the tab.

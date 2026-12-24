@@ -676,7 +676,7 @@ enum SettingsIndex {
               keys: ["panel.keeps"], words: ["side panel", "claude", "chatgpt", "reset", "keep", "state", "chat", "faster"],
               within: "tabs.sleep"),
         .init(id: "tabs.marks", group: "tabbar", icon: "number",
-              title: "Tab titles and indicators", detail: "Sleeping tabs, shortcut numbers, memory on hover, tidy titles and GitHub pull requests",
+              title: "Tab titles and indicators", detail: "Sleeping tabs, shortcut numbers, memory, tidy titles, music notes and GitHub pull requests",
               kind: .wide, advanced: true),
         .init(id: "tabs.sleep.dim", group: "memory", icon: "moon",
               title: "Dim sleeping tabs", detail: "A resting tab's title and icon fade until you go to it",
@@ -698,6 +698,10 @@ enum SettingsIndex {
               keys: ["pins.colours"],
               words: ["arc", "pins", "pinned", "squares", "favorites", "favourites", "ring", "border", "outline", "colour", "color", "dim", "fade", "faded", "grey", "gray", "sleeping", "favicon"],
               advanced: true, within: "tabs.marks"),
+        .init(id: MusicPin.key, group: "tabbar", icon: "music.note",
+              title: "Music notes on pins and player", detail: "Notes rise from the mini-player, or the pin when its player is not shown",
+              more: "Only on supported music pages, one decoration per playing tab. Player and mute controls stay as they are. With Reduce animations or Reduce Motion on, two still notes take their place.",
+              keys: [MusicPin.key], words: ["favorites", "playing", "sound", "speaker", "pinned", "music", "animation"], advanced: true, within: "tabs.marks"),
         .init(id: "tabs.memory", group: "memory", icon: "memorychip",
               title: "Show tab memory on hover", detail: "The memory the page's WebKit process uses, in place of the tab's title",
               more: "Rest the pointer on a tab for a second to see it, in the column, the top bar and Split View. Pages can share a process, so two tabs can show the same number. A sleeping or empty tab keeps its title.",
@@ -1883,6 +1887,7 @@ extension SettingsIndex {
             "pages.120": prefs.fastPages.rawValue,
             "swipe.history": prefs.holdsHistory,
             "tabs.address": prefs.showsAddress,
+            MusicPin.key: prefs.musicPinNotes,
             "tabs.pullRequestStatus": prefs.showsPullRequestStatus,
             "sidebar.icons.pills": prefs.openedIconPills,
             "links.show": prefs.showsLinks,
@@ -1985,6 +1990,9 @@ extension SettingsIndex {
         case "tabs.groupCommandLinks":
             guard let on = value as? Bool else { return false }
             prefs.groupsCommandLinks = on
+        case MusicPin.key:
+            guard let on = value as? Bool else { return false }
+            prefs.musicPinNotes = on
         case "sidebar.slides":
             guard let on = value as? Bool else { return false }
             prefs.slidesColumn = on

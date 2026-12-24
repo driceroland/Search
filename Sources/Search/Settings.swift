@@ -1246,6 +1246,12 @@ struct SettingsPanel: View {
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
         case "panel.keeps": Switch(on: $prefs.keepsPanelSite)
         case "pins.colours": Switch(on: $prefs.pinColours)
+        case MusicPin.key:
+            Switch(on: $prefs.musicPinNotes)
+                .accessibilityLabel("Music notes on pins and player")
+                .accessibilityValue(prefs.musicPinNotes ? "On" : "Off")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { withAnimation(Motion.settle) { prefs.musicPinNotes.toggle() } }
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
         case "tabs.pullRequestStatus": Switch(on: $prefs.showsPullRequestStatus)
         case "tabs.close.after":

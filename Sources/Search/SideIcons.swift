@@ -477,6 +477,11 @@ struct IconTile: View {
                      backdrop: tab.pin != nil)
                     .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
                     .opacity(live || hovering ? 1 : 0.85)
+                    .overlay {
+                        if interactive, tab.pin != nil {
+                            MusicPinFlight(tab: tab, icon: 16, room: Metrics.iconTile)
+                        }
+                    }
             }
         }
         .frame(width: Metrics.iconTile, height: Metrics.iconTile)
@@ -656,6 +661,7 @@ struct CornerSpeaker: View {
                 .contentShape(Circle())
         }
         .buttonStyle(CornerSpeakerStyle(hovering: hovering))
+        .accessibilityLabel(tab.muted ? "Unmute Tab" : "Mute Tab")
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
         .offset(x: size * 3 / 13, y: size * 3 / 13)
         .onHover { over in

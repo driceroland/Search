@@ -1247,6 +1247,11 @@ private struct TabPill: View, Equatable {
                     }
                 }
                 .frame(width: 16, height: 16)
+                .overlay {
+                    if !lettering, shortcutNumbers[tab.id] == nil {
+                        MusicPinFlight(tab: tab, icon: 16, room: 28)
+                    }
+                }
                 .modifier(SleepMoon(visible: tab.showsSleepMoon && !lettering && shortcutNumbers[tab.id] == nil))
                 // What its page counts as waiting (UnreadBadge): a pin shows
                 // no title to say it in.

@@ -103,6 +103,7 @@ struct SettingsTransfer: Codable, Equatable {
             "tabPreviews": \.tabPreviews,
             "pinColours": \.pinColours,
             "listsPins": \.listsPins,
+            "musicPinNotes": \.musicPinNotes,
             "listedPinsTiles": \.listedPinsTiles,
             "spaceButtons": \.spaceButtons,
             "spaceDots": \.spaceDots,

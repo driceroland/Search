@@ -58,6 +58,24 @@ final class PinSpeakerClickTests: XCTestCase {
         XCTAssertFalse(playing.muted, "another click unmutes it")
     }
 
+    /// Same pin grid and real mute button as the normal launcher. No request
+    /// leaves the test: changing the stored address never opens the page.
+    func testMusicPinNoteIsStillTheSameMuteButton() async throws {
+        let (browser, playing) = pinned(3)
+        playing.setAddressOptimistically(try XCTUnwrap(URL(string: "https://music.vk.com/")))
+        let other = try XCTUnwrap(browser.tabs.last)
+        browser.select(other)
+        let view = SideBar(browser: browser, prefs: browser.prefs, onDrag: { _ in })
+            .environment(\.musicPinNotes, true).environment(\.musicPinMotion, false)
+        let window = try await show(view, width: Metrics.side, height: 240)
+        try await clickSpeaker(of: playing, in: window)
+        XCTAssertTrue(playing.muted)
+        XCTAssertEqual(browser.activeID, other.id)
+        try await clickSpeaker(of: playing, in: window)
+        XCTAssertFalse(playing.muted)
+        XCTAssertEqual(browser.activeID, other.id)
+    }
+
     // MARK: -
 
     /// Pins, the middle one playing sound, with another page on screen.

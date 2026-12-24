@@ -2157,6 +2157,10 @@ final class Preferences: ObservableObject {
     /// adds a command, so there is no switch. Still a property, for the
     /// code that asks and the tests that turn it off; never written.
     @Published var usesTabGroups = true
+    /// Reuse a music pin’s mute control for a quiet playing note.
+    @Published var musicPinNotes: Bool {
+        didSet { store.set(musicPinNotes, forKey: MusicPin.key) }
+    }
     /// Arc's three tiers in the sidebar: the squares, pins kept as rows
     /// under them, and a line with Clear above the tabs that come and go
     /// (see Tab.listed). Off unless asked for.
@@ -2710,6 +2714,7 @@ final class Preferences: ObservableObject {
         spacesOnCommand = store.bool(forKey: Preferences.spacesOnCommandKey)
         profileExtensions = store.bool(forKey: "profiles.extensions")
         profilesInOneWindow = store.bool(forKey: "profiles.oneWindow")
+        musicPinNotes = store.bool(forKey: MusicPin.key)
         listsPins = store.bool(forKey: "pins.list")
         listedPinsTiles = store.bool(forKey: Preferences.listedPinsTilesKey)
         // Built in, with no switch since 27 Nov 2026; a choice made before stands (see Retired).
@@ -3032,6 +3037,7 @@ final class Preferences: ObservableObject {
         take(\.instantMotion, store.bool(forKey: Motion.instantKey))
         take(\.showsTabShortcuts, store.bool(forKey: "tabs.shortcuts"))
         take(\.copiesSelectedTabAddresses, store.bool(forKey: "tabs.copySelectedAddresses"))
+        take(\.musicPinNotes, store.bool(forKey: MusicPin.key))
         take(\.showsPullRequestStatus, store.bool(forKey: "tabs.pullRequestStatus"))
         take(\.ringsKeptAwakeTabs, store.bool(forKey: "tabs.keepAwakeRing"))
         take(\.spacesOnCommand, store.bool(forKey: Preferences.spacesOnCommandKey))

@@ -3497,6 +3497,11 @@ private struct PinSquare: View, Equatable {
         }
         .frame(width: pair == nil ? iconSize : min(width - 6, scale * 30 / 34),
                height: pair == nil ? iconSize : scale * 24 / 34)
+        .overlay {
+            if pair == nil, !lettering, shortcutNumbers[tab.id] == nil {
+                MusicPinFlight(tab: tab, icon: iconSize, room: height)
+            }
+        }
         .modifier(SleepMoon(visible: tab.showsSleepMoon && !inMap && !lettering && shortcutNumbers[tab.id] == nil,
                             size: scale * 11 / 34))
         // What its page counts as waiting, as a row's title would have said
@@ -3860,6 +3865,11 @@ private struct SideRow: View, Equatable {
                             .modifier(KeptAwakeMark(icon: keptAwakeIcon, size: markSize,
                                                     shown: keptAwake && !live && !editing))
                             .modifier(SleepMoon(visible: interactive && tab.showsSleepMoon))
+                            .overlay {
+                                if interactive, tab.pin != nil {
+                                    MusicPinFlight(tab: tab, icon: markSize, room: prefs.sideRow)
+                                }
+                            }
                             // A coding agent at work here: a dot on the
                             // icon's corner, the row as it was. A speaker
                             // takes that corner while the page plays, as it
@@ -4294,6 +4304,7 @@ struct Speaker: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityLabel(tab.muted ? "Unmute Tab" : "Mute Tab")
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
         .animation(Motion.quick, value: hovering)
     }

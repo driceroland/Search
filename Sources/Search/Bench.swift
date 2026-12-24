@@ -572,6 +572,17 @@ final class Bench {
             }
             answer(["ok": true])
 
+        case "musicnote":
+            // The music decoration allowed on a pin and in a background
+            // player's actual row (Tests/music_pin_notes.py). Test run only.
+            guard Store.testing else { answer(["error": "musicnote is for test runs"]); return }
+            guard let tab = find(request, in: browser) else { answer(missing(request)); return }
+            let footer = browser.players.contains { $0.id == tab.id }
+            answer(["note": MusicPin.shows(tab: tab, enabled: browser.prefs.musicPinNotes, playerVisible: footer),
+                    "playerNote": footer && MusicPin.shows(tab: tab, enabled: browser.prefs.musicPinNotes, surface: .player),
+                    "speaker": CornerSpeaker.shows(for: tab), "noisy": tab.noisy,
+                    "muted": tab.muted, "stilled": tab.stilled])
+
         case "mute":
             // The tab's speaker turned off, as its button would: for probes,
             // whose media must never be heard. Only on a SEARCH_PROBE run.
