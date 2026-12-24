@@ -728,7 +728,16 @@ final class SettingsIndexTests: XCTestCase {
     /// A line found with its row is drawn once, under that row; found
     /// alone, it is a row of the results.
     func testALineFoundWithItsRowIsDrawnOnce() {
-        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
+        let prefs = Shared.prefs
+        let before = prefs.roomyTabs
+        let beforeSide = prefs.sidebar
+        defer {
+            prefs.roomyTabs = before
+            prefs.sidebar = beforeSide
+        }
+        // The column's New tab row only counts with the tabs down a side.
+        prefs.sidebar = true
+        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), prefs)
         XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
         XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
         let closing = SettingsIndex.drawnOnce(SettingsIndex.find("⌘W"), Shared.prefs)
@@ -737,9 +746,6 @@ final class SettingsIndexTests: XCTestCase {
         let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
         XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
         // A line its row leaves out, as things are set, is still found.
-        let prefs = Shared.prefs
-        let before = prefs.roomyTabs
-        defer { prefs.roomyTabs = before }
         prefs.roomyTabs = false
         let dimmed = SettingsIndex.drawnOnce(SettingsIndex.find("bigger pinned"), prefs)
         XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy" })

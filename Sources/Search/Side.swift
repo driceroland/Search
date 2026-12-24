@@ -2849,10 +2849,11 @@ struct SideBar: View {
     private var agentHere: Bool { !agents.shown(in: browser).isEmpty }
 
     /// The row that makes another: under the last tab, or above the loose
-    /// tabs with New tab position on Top, where the tab it makes goes
-    /// (#2080). Hidden, it is in neither place.
-    private var newTabOnTop: Bool { !prefs.hidesNewTabRow && prefs.newTabPlace == .top }
-    private var newTabAtFoot: Bool { !prefs.hidesNewTabRow && prefs.newTabPlace != .top }
+    /// tabs with New tab row on top or New tab position on Top, where a tab
+    /// from Top goes (#2080). Hidden, it is in neither place.
+    private var newTabRowAtTop: Bool { prefs.newTabRowOnTop || prefs.newTabPlace == .top }
+    private var newTabOnTop: Bool { !prefs.hidesNewTabRow && newTabRowAtTop }
+    private var newTabAtFoot: Bool { !prefs.hidesNewTabRow && !newTabRowAtTop }
 
     /// Under the last tab, with its gap above it.
     private var newTab: some View {
