@@ -612,6 +612,7 @@ extension Browser {
             makingSpace = false
         }
         guard id != spaceID else { return }
+        keepDraft()
         // A peek that stays with its tab belongs to a tab on this space. The
         // next space doesn't keep that page, or the ones waiting on other
         // tabs here, running out of sight.
@@ -687,8 +688,7 @@ extension Browser {
         // The space's pin in front, in a window that leaves them out: the
         // tab it left there instead (see Pinless.swift).
         leaveHiddenPin()
-        editing = active?.isBlank ?? true
-        typed = ""
+        closeField()
         // A row read from its file just now may hold tabs whose time ran out
         // while it wasn't in memory (see Closing.swift).
         closeLeftAlone()

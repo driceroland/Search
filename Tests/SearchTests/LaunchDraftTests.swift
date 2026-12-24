@@ -75,6 +75,55 @@ final class LaunchDraftTests: XCTestCase {
         XCTAssertEqual(browser.typed, "swift actors")
     }
 
+    private let site = SearchSite(name: "Site", host: "site.example", template: "http://127.0.0.1:9/site?q=%s")
+
+    private func leave(_ words: String, for site: SearchSite, over tab: Tab) {
+        browser.select(tab)
+        browser.launch()
+        browser.siteChip = site
+        browser.typed = words
+        browser.dismiss()
+        XCTAssertNil(browser.siteChip)
+    }
+
+    /// The words came back alone, for the engine to be asked about.
+    func testTheSiteComesBackWithItsWords() {
+        let was = (browser.prefs.engineSuggests, browser.prefs.engine)
+        browser.prefs.engineSuggests = true
+        browser.prefs.engine = .google
+        defer { (browser.prefs.engineSuggests, browser.prefs.engine) = was }
+        let one = page("one"), two = page("two")
+        browser.showRow([one, two], active: one.id)
+        leave("otters", for: site, over: one)
+        browser.select(two)
+        for _ in 1...2 {
+            browser.launch()
+            XCTAssertEqual(browser.typed, "otters")
+            XCTAssertEqual(browser.siteChip, site)
+            XCTAssertNil(browser.engineQuestion(for: browser.typed))
+            browser.dismiss()
+        }
+        // Emptied, nothing of it is left for the next.
+        browser.launch()
+        browser.typed = ""
+        browser.dismiss()
+        browser.launch()
+        XCTAssertNil(browser.siteChip)
+    }
+
+    func testASiteFromAPrivatePageDoesNotReachARegularOne() {
+        let secret = page("secret", shy: true), regular = page("regular")
+        browser.showRow([secret, regular], active: secret.id)
+        leave("a private matter", for: site, over: secret)
+        browser.launch()
+        XCTAssertEqual(browser.siteChip, site, "the same page")
+        browser.dismiss()
+        browser.select(regular)
+        browser.launch()
+        XCTAssertEqual(browser.typed, "")
+        XCTAssertNil(browser.siteChip)
+    }
+
     /// The window's only tab, private, moved to another space with the field
     /// up: the regular tab left in its place has none of its words, nor a
     /// question for the engine. Each key's field alike.
@@ -120,6 +169,7 @@ final class LaunchDraftTests: XCTestCase {
             browser.typed = "a private matter"
             browser.activeID = regular.id
             XCTAssertEqual(browser.typed, "")
+            XCTAssertNil(browser.siteChip)
             browser.editing = false
             XCTAssertFalse(browser.offers.contains { $0.key.contains("private") })
             browser.select(secret)

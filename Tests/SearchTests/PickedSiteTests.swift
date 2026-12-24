@@ -4,7 +4,8 @@ import XCTest
 
 /// A site picked in the address field with Tab searches that field's own
 /// words. The other places that take words, a tab's own editor, Paste and Go
-/// and the launcher, have no site in sight, and searched on it too (#2771).
+/// and the launcher, have no site in sight, and searched on it too, and ⌘K,
+/// which finds open tabs, kept it (#2771).
 @MainActor
 final class PickedSiteTests: XCTestCase {
     private let page = URL(string: "http://127.0.0.1:9/page")!
@@ -125,6 +126,47 @@ final class PickedSiteTests: XCTestCase {
             launcher.submit()
             XCTAssertEqual(browser.active?.address?.absoluteString, place)
         }
+    }
+
+    // MARK: - ⌘K
+
+    func testTabSearchLetsGoOfTheSite() {
+        browser.typed = "otters"
+        browser.summon()
+        XCTAssertNil(browser.siteChip)
+        XCTAssertEqual(browser.typed, "otters")
+        XCTAssertEqual(browser.offers.map(\.url.absoluteString), ["http://127.0.0.1:9/main?q=otters"])
+        browser.submit()
+        XCTAssertEqual(browser.active?.address?.absoluteString, "http://127.0.0.1:9/main?q=otters")
+        XCTAssertEqual(tab.address, page)
+    }
+
+    /// Escape took the site out and left the field up, for this page now.
+    func testTabSearchRaisedOverASiteIsPutAwayAtOnce() {
+        for words in ["", "otters"] {
+            browser.edit()
+            browser.siteChip = site
+            browser.typed = words
+            browser.summon()
+            browser.dismiss()
+            XCTAssertFalse(browser.summoning, words)
+            XCTAssertFalse(browser.fieldShowing, words)
+            XCTAssertEqual(browser.typed, "", words)
+        }
+    }
+
+    func testASiteOfferedBeforeTabSearchIsNotATabAwayInIt() {
+        browser.siteChip = nil
+        browser.typed = "reddit"
+        XCTAssertNotNil(browser.typing.siteOffer)
+        browser.summon()
+        XCTAssertNil(browser.typing.siteOffer)
+        XCTAssertFalse(browser.lockSiteOffer())
+        XCTAssertNil(browser.siteChip)
+        XCTAssertEqual(browser.typed, "reddit")
+        // The words back in ⌘L, and the site with them.
+        browser.edit()
+        XCTAssertNotNil(browser.typing.siteOffer)
     }
 
     // MARK: - set up

@@ -256,6 +256,8 @@ final class NewTabFieldFocusTests: XCTestCase {
                     try await until { !browser.makingSpace && fieldHasTheKeys(window) && SwipeGlide.idle }
                     XCTAssertEqual(browser.activeID, blank.id)
                     try typeFirstKey(in: window, browser: browser)
+                    // The tab keeps what is typed in it: empty for the next case.
+                    browser.typed = ""
                     browser.switchSpace(to: home)
                     // The next case swipes in the opposite direction.
                     try await Task.sleep(for: .seconds(SpaceSwipe.back))
@@ -360,6 +362,8 @@ final class NewTabFieldFocusTests: XCTestCase {
                     XCTAssertNil(findField(in: content))
                     try await until { browser.activeID == blank.id && fieldHasTheKeys(window) }
                     try typeFirstKey(in: window, browser: browser)
+                    // The tab keeps what is typed in it: empty for the next case.
+                    browser.typed = ""
                     browser.switchSpace(to: home)
                 }
             }
