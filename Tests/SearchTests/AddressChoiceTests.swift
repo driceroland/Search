@@ -146,6 +146,16 @@ final class AddressChoiceTests: XCTestCase {
         XCTAssertTrue(empty.isBlank)
     }
 
+    func testAnOwnPageClickedInTheFloatingFieldIsNotKeptForTheNext() throws {
+        browser.launch()
+        browser.typed = "search://history"
+        browser.take(Suggestion(key: "search://history", title: "", url: URL(string: "search://history")!, kind: .known))
+        XCTAssertEqual(browser.active?.page?.kind, .history)
+        XCTAssertFalse(browser.fieldShowing)
+        browser.launch()
+        XCTAssertEqual(browser.typed, "")
+    }
+
     // MARK: - ⌘Return with a site in ⌘T's field
 
     func testCommandReturnWithASiteOpensInFrontInNoGroup() throws {

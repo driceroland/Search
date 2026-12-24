@@ -15,19 +15,6 @@ final class FieldState: ObservableObject {
     @Published var siteOffer: SearchSite?
 }
 
-/// The selected row's action belongs to the field, not to the suggestion's
-/// text. Row views can render in any presentation of this field.
-private struct PickedSwitchesTabKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private extension EnvironmentValues {
-    var pickedSwitchesTab: Bool {
-        get { self[PickedSwitchesTabKey.self] }
-        set { self[PickedSwitchesTabKey.self] = newValue }
-    }
-}
-
 /// One field, in the middle, and the few places it thinks you mean. It takes
 /// addresses and only addresses: type something that isn't a place and it
 /// shivers and says so, rather than quietly handing your keystrokes to a
@@ -85,11 +72,6 @@ struct Omnibox: View {
         !preview && (!browser.offers.isEmpty || browser.siteOffer != nil || browser.switcherNote != nil)
     }
 
-    private var pickedSwitchesTab: Bool {
-        guard let picked = browser.picked, browser.offers.indices.contains(picked) else { return false }
-        return browser.switchesToTab(browser.offers[picked])
-    }
-
     var body: some View {
         let tuning = !over && listOnly == nil ? Self.themedTuning(prefs, high: high) : nil
         Group {
@@ -106,7 +88,6 @@ struct Omnibox: View {
                 content(width: Metrics.fieldWidth)
             }
         }
-        .environment(\.pickedSwitchesTab, pickedSwitchesTab)
         .allowsHitTesting(browser.fieldShowing)
     }
 
@@ -300,7 +281,9 @@ struct Omnibox: View {
                     .onTapGesture { _ = browser.lockSiteOffer() }
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
-                Row(offer: offer, picked: browser.picked == index)
+                // Not in ⌘K, where every row but the last is an open tab.
+                Row(offer: offer, picked: browser.picked == index,
+                    switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
             }
@@ -329,9 +312,10 @@ struct Omnibox: View {
         /// Where the arrow keys have walked to. The pointer gets its own,
         /// quieter mark, and changes nothing but the look of the row.
         let picked: Bool
+        /// Return on it goes to a tab already open, and it says so.
+        var switches = false
 
         @State private var hovering = false
-        @Environment(\.pickedSwitchesTab) private var pickedSwitchesTab
 
         var body: some View {
             HStack(spacing: 10) {
@@ -391,7 +375,7 @@ struct Omnibox: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                 }
-                if picked && pickedSwitchesTab {
+                if switches {
                     Text("Switch to Tab")
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.muted)

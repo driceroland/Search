@@ -11562,6 +11562,7 @@ final class Browser: NSObject, ObservableObject {
             }
     }
 
+    /// Whether taking this row goes to a tab already open, for the row to say.
     func switchesToTab(_ offer: Suggestion) -> Bool {
         guard !offer.kind.isCommand, let id = offer.tab, id != activeID,
               let tab = tabs.first(where: { $0.id == id }) else { return false }
@@ -11592,7 +11593,9 @@ final class Browser: NSObject, ObservableObject {
             }
         } else if let page = InternalPage(url: offer.url) {
             // Search's own page has a tab of its own, as with Return: the
-            // empty tab ⌘K was raised over became it.
+            // empty tab ⌘K was raised over became it. ⌘T's field is done with
+            // first, or its words were kept for the next one.
+            launching = false
             show(page)
         } else {
             goFromField(to: offer.url, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: false)
