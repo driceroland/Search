@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -48,5 +50,65 @@ final class AddressAuthorityTests: XCTestCase {
             XCTAssertEqual(Address.displayed(page, siteOnly: true), expected)
             XCTAssertEqual(Address.displayed(page), page.absoluteString)
         }
+    }
+
+    /// Whatever stands before or after the site, the site ends where the
+    /// web says it does.
+    func testTheSiteEndsWhereTheWebSaysItDoes() throws {
+        for (address, authority, rest) in [
+            ("https://paypal.com@evil.example/a", "paypal.com@evil.example", "/a"),
+            ("https://paypal.com:443@evil.example:8443?a@b", "paypal.com:443@evil.example:8443", "?a@b"),
+            ("https://evil.example/https://paypal.com", "evil.example", "/https://paypal.com"),
+            ("https://evil.example?https://paypal.com/", "evil.example", "?https://paypal.com/"),
+            ("https://evil.example#@paypal.com", "evil.example", "#@paypal.com"),
+            ("https://evil.example\\@paypal.com/", "evil.example", "\\@paypal.com/"),
+            ("HTTPS://evil.example/", "evil.example", "/"),
+            ("http://[2001:db8::1]:8080/x", "[2001:db8::1]:8080", "/x")
+        ] {
+            let parts = try XCTUnwrap(AddressLine.addressParts(address), address)
+            XCTAssertEqual(parts.authority, authority)
+            XCTAssertEqual(parts.rest, rest)
+        }
+        // No site of their own to keep in sight: drawn as one, as before.
+        for other in ["data:text/html,https://paypal.com/", "blob:https://paypal.com/1234",
+                      "file:///https://paypal.com/", "about:blank#https://paypal.com", "https:///paypal.com", "https://"] {
+            XCTAssertNil(AddressLine.addressParts(other), other)
+        }
+    }
+
+    func testTheSiteAloneNeverTakesInAUserName() throws {
+        for (address, site) in [("https://paypal.com@evil.example/a", "evil.example"),
+                                ("https://paypal.com:443@evil.example:8443/", "evil.example:8443"),
+                                ("https://www.paypal.com.evil.example/", "paypal.com.evil.example")] {
+            XCTAssertEqual(Address.displayed(try XCTUnwrap(URL(string: address)), siteOnly: true), site)
+        }
+    }
+
+    /// The marks are for drawing: none in the address edited or read aloud.
+    func testTheDirectionMarksAreOnlyDrawn() throws {
+        let page = try XCTUnwrap(URL(string: "https://xn--4dbrk0ce.xn--4dbrk0ce:8443/a"))
+        let shown = Address.displayed(page)
+        XCTAssertFalse(shown.contains("\u{200E}"))
+        XCTAssertFalse(Address.editable(page).contains("\u{200E}"))
+        XCTAssertEqual(AddressLine.unmarked("\u{200E}" + AddressLine.portAfterHost(shown)), shown)
+    }
+
+    /// Drawn too narrow for its site, an address looks the same whatever its
+    /// path says, and another site doesn't look the same.
+    func testAPathTakesNoRoomFromASiteTooLong() throws {
+        _ = NSApplication.shared
+        func drawn(_ address: String) throws -> Data {
+            let view = NSHostingView(rootView: AddressLine.Whole(shown: address)
+                .font(.system(size: 12)).lineLimit(1).frame(width: 170, height: 20, alignment: .leading))
+            view.appearance = NSAppearance(named: .aqua)
+            view.frame = CGRect(x: 0, y: 0, width: 170, height: 20)
+            view.layoutSubtreeIfNeeded()
+            let picture = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: picture)
+            return try XCTUnwrap(picture.representation(using: .png, properties: [:]))
+        }
+        let host = "https://paypal.com.secure-account-login."
+        XCTAssertEqual(try drawn(host + "evil.example/paypal.com/signin"), try drawn(host + "evil.example/"))
+        XCTAssertNotEqual(try drawn(host + "evil.example/"), try drawn(host + "other.example/"))
     }
 }

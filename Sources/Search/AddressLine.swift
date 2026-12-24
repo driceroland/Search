@@ -112,9 +112,46 @@ struct AddressLine: View {
     static func addressParts(_ shown: String) -> (scheme: String, authority: String, rest: String)? {
         guard let marker = shown.range(of: "://"),
               ["http", "https"].contains(shown[..<marker.lowerBound].lowercased()) else { return nil }
-        let end = shown[marker.upperBound...].firstIndex(where: { "/?#".contains($0) }) ?? shown.endIndex
+        // On the web a backslash ends the site as a slash does.
+        let end = shown[marker.upperBound...].firstIndex(where: { "/?#\\".contains($0) }) ?? shown.endIndex
         guard end > marker.upperBound else { return nil }
         return (String(shown[..<marker.upperBound]), String(shown[marker.upperBound..<end]), String(shown[end...]))
+    }
+
+    /// The words without the direction marks they are drawn with, as they
+    /// are read aloud.
+    static func unmarked(_ shown: String) -> String { shown.replacingOccurrences(of: "\u{200E}", with: "") }
+
+    /// A whole web address: all of it; else the site whole and what fits of
+    /// the path; else the site alone, cut at its start: its end is the part
+    /// that says whose site it is.
+    struct Whole: View {
+        let shown: String
+
+        var body: some View {
+            let marked = shown.hasPrefix("\u{200E}")
+            let direction = marked ? "\u{200E}" : ""
+            if let parts = AddressLine.addressParts(marked ? String(shown.dropFirst()) : shown) {
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: shown).fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 0) {
+                        Text(verbatim: direction + parts.scheme + parts.authority)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(verbatim: direction + parts.rest)
+                            .truncationMode(.tail)
+                            .frame(minWidth: 24, idealWidth: 24, maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack(spacing: 0) {
+                        Text(verbatim: direction + parts.scheme)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(verbatim: direction + parts.authority)
+                            .truncationMode(.head)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: AddressLine.unmarked(shown)))
+            }
+        }
     }
 
     var body: some View {
@@ -186,32 +223,12 @@ struct AddressLine: View {
 
         private var words: some View {
             Group {
-                if !bare, let parts = AddressLine.addressParts(shown.trimmingCharacters(in: CharacterSet(charactersIn: "\u{200E}"))) {
-                    let direction = shown.hasPrefix("\u{200E}") ? "\u{200E}" : ""
-                    // The whole of it; else the site whole and what fits of
-                    // the path; else the site alone, cut at its start: its
-                    // end is the part that says whose site it is.
-                    ViewThatFits(in: .horizontal) {
-                        Text(verbatim: shown).fixedSize(horizontal: true, vertical: false)
-                        HStack(spacing: 0) {
-                            Text(verbatim: direction + parts.scheme + parts.authority)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Text(verbatim: direction + parts.rest)
-                                .truncationMode(.tail)
-                                .frame(minWidth: 24, idealWidth: 24, maxWidth: .infinity, alignment: .leading)
-                        }
-                        HStack(spacing: 0) {
-                            Text(verbatim: direction + parts.scheme)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Text(verbatim: direction + parts.authority)
-                                .truncationMode(.head)
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: shown))
+                if !bare, AddressLine.addressParts(AddressLine.unmarked(shown)) != nil {
+                    Whole(shown: shown)
                 } else {
                     Text(address.isEmpty ? "Search or enter address" : shown)
                         .truncationMode(AddressLine.truncation(siteOnly: bare))
+                        .accessibilityLabel(Text(verbatim: address.isEmpty ? "Search or enter address" : AddressLine.unmarked(shown)))
                 }
             }
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
