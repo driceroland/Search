@@ -8815,9 +8815,13 @@ enum ExtensionShims {
     /// Chrome, the press is the extension's (action.onClicked). ChatGPT's
     /// keeps its panel off on every tab and turns it on for the one its
     /// button was pressed on.
+    /// `popup`: the button has one as well. Beside a private tab the
+    /// extension may not see, where its panel stays away, the press is the
+    /// popup's rather than nothing (Chrome shows no button there at all).
     @discardableResult
-    static func openPanel(_ context: WKWebExtensionContext, owner: Extensions) -> Bool {
+    static func openPanel(_ context: WKWebExtensionContext, owner: Extensions, popup: Bool = false) -> Bool {
         guard let browser = owner.browser, let panel = actionPanel(context, over: browser.activeID) else { return false }
+        if popup, browser.holdsPanel(of: context, for: panel.own ? browser.activeID : nil) { return false }
         // In the side panel; a tab of its own if the panel can't be made,
         // as before there was a panel to put it in. Beside a private tab
         // this extension may not see, the button does nothing.

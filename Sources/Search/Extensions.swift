@@ -2660,7 +2660,8 @@ final class Extensions: NSObject, ObservableObject {
         // An extension that asked for its button to open its side panel,
         // with one turned on over this tab: the panel, before any popup, as
         // Chrome decides it.
-        if ExtensionShims.panelOnClick.contains(scoped(id)), ExtensionShims.openPanel(context, owner: self) {
+        if ExtensionShims.panelOnClick.contains(scoped(id)),
+           ExtensionShims.openPanel(context, owner: self, popup: context.action(for: tab)?.presentsPopup == true) {
             return
         }
         // A popup is opened here, straight away. Left to WebKit, it builds

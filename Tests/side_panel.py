@@ -400,6 +400,20 @@ def main():
                  st["shown"] and st["content"]["url"].endswith("/panel.html")
                  and popup(both) is None, (st, urls()))
             panel("close"); time.sleep(0.4)
+            # Over a private tab it isn't let into its panel stays away: the
+            # press is the popup's there, not nothing. Let in, the panel's.
+            shy = sv.cmd({"do": "open", "url": f"{sv.BASE}/shy", "private": True})["id"]; time.sleep(0.8)
+            sv.sp("select", id=shy); time.sleep(0.6)
+            press(both)
+            t.ok("popup too: over a private tab it can't see, the press opens the popup",
+                 not up() and popup(both) == "pop", (panel(), urls()))
+            press(both); time.sleep(0.6)
+            t.ok("popup too: and closes it again", popup(both) is None and not up(), panel())
+            sv.cmd({"do": "ext-private", "id": both["id"], "on": True}); time.sleep(0.8)
+            press(both)
+            t.ok("popup too: let into private tabs, the panel", up() and popup(both) is None, panel())
+            panel("close"); time.sleep(0.4)
+            sv.sp("select", id=a); time.sleep(0.5)
             sv.cmd({"do": "eval", "id": page3, "js": "chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: false}); 1"}); time.sleep(0.6)
             sv.sp("select", id=a); time.sleep(0.5)
             press(both)
