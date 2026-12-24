@@ -1632,19 +1632,22 @@ struct SideBar: View {
         return Self.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
     }
 
-    /// Arc favourites keep their columns on the last row, even with just
-    /// one pin there. At the usual 212 points this gives four 47pt tiles.
+    /// One or two Arc favourites fill their row (if both fit) without
+    /// growing taller. A short last row in a larger grid keeps its columns.
+    /// At the usual 212 points a row of four has four 47pt tiles.
     static func arcPinCells(_ count: Int, room: CGFloat, size: PinSize, helmBelow: Bool? = nil) -> [CGRect] {
+        guard count > 0 else { return [] }
         let gap: CGFloat = 8
         let fits = max(1, Int((room + gap) / (46 * size.wide + gap)))
-        let columns: Int
+        let fittedColumns: Int
         if size == .compact, (2...3).contains(fits), let helmBelow {
             // Change the grid and the navigation row in the same step as the edge moves.
-            columns = helmBelow ? 2 : 3
+            fittedColumns = helmBelow ? 2 : 3
         } else {
             // For up to three full rows, keep thirds when there is no remainder.
-            columns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
+            fittedColumns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
         }
+        let columns = count <= 2 ? min(count, fittedColumns) : fittedColumns
         let width = max(0, (room + gap) / CGFloat(columns) - gap)
         let height: CGFloat = 47
         return (0..<count).map { index in

@@ -145,6 +145,30 @@ final class PinDragTests: XCTestCase {
 
     // MARK: - the real gestures
 
+    func testTwoArcFavouritesDragBetweenWideCells() async throws {
+        let browser = makeBrowser(count: 3)
+        let prefs = browser.prefs
+        let previous = (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize)
+        defer { (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize) = previous }
+        prefs.arcSidebar = true
+        prefs.sideWidth = 232
+        prefs.addressLine = false
+        prefs.pinSize = .compact
+        let t = browser.tabs
+        browser.pin(t[0]); browser.pin(t[1])
+        browser.select(t[2])
+        let window = makeWindow(browser)
+        try await settle()
+        // 212pt split into 102pt, an 8pt gap, then 102pt.
+        let row = Metrics.strip + 23.5
+        try await drag(from: point(x: 61, y: row, in: window), through: [
+            point(x: 90, y: row, in: window),
+            point(x: 128, y: row, in: window),
+            point(x: 171, y: row, in: window),
+        ], in: window)
+        XCTAssertEqual(browser.squarePins.map(\.id), [t[1], t[0]].map(\.id))
+    }
+
     func testArcFavouritesDragFromFirstToFourthCell() async throws {
         let browser = makeBrowser(count: 5)
         let prefs = browser.prefs
