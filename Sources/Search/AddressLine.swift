@@ -92,8 +92,20 @@ struct AddressLine: View {
     /// only the site, Arc's pill) loses its start, never its end: the end is
     /// the part that says whose site it is, so in a narrow column
     /// paypal.com.evil.example reads "…evil.example", never "paypal.com…".
-    /// A whole address keeps its middle cut.
+    /// A whole address on the web is cut in its path first (see addressParts);
+    /// any other keeps its middle cut.
     static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
+
+    /// The port kept after a host written right to left: its digits otherwise
+    /// join the host's run and read before it. Only in the words drawn.
+    static func portAfterHost(_ shown: String) -> String {
+        let start = shown.range(of: "://")?.upperBound ?? shown.startIndex
+        let end = shown[start...].firstIndex(where: { "/?#".contains($0) }) ?? shown.endIndex
+        guard let colon = shown[start..<end].lastIndex(of: ":") else { return shown }
+        let digits = shown[shown.index(after: colon)..<end]
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return shown }
+        return shown[..<colon] + "\u{200E}" + shown[colon...]
+    }
 
     /// Keep the scheme and authority ahead of the less useful path.
     /// These are displayed words, not a new address to navigate to or copy.
@@ -148,7 +160,7 @@ struct AddressLine: View {
         /// line around, and its labels read in another order.
         private var shown: String {
             let text = pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
-            return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + text
+            return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + AddressLine.portAfterHost(text)
         }
 
         /// Arc's line: only the site, with no field around it at rest.
@@ -176,23 +188,26 @@ struct AddressLine: View {
             Group {
                 if !bare, let parts = AddressLine.addressParts(shown.trimmingCharacters(in: CharacterSet(charactersIn: "\u{200E}"))) {
                     let direction = shown.hasPrefix("\u{200E}") ? "\u{200E}" : ""
+                    // The whole of it; else the site whole and what fits of
+                    // the path; else the site alone, cut at its start: its
+                    // end is the part that says whose site it is.
                     ViewThatFits(in: .horizontal) {
                         Text(verbatim: shown).fixedSize(horizontal: true, vertical: false)
                         HStack(spacing: 0) {
-                            HStack(spacing: 0) {
-                                // Keep http/https visible, even when the host
-                                // itself must be shortened. The host's end
-                                // identifies its site; cut it at its start.
-                                Text(verbatim: direction + parts.scheme)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                Text(verbatim: direction + parts.authority)
-                                    .truncationMode(.head)
-                            }
-                            .layoutPriority(1)
+                            Text(verbatim: direction + parts.scheme + parts.authority)
+                                .fixedSize(horizontal: true, vertical: false)
                             Text(verbatim: direction + parts.rest)
                                 .truncationMode(.tail)
+                                .frame(minWidth: 24, idealWidth: 24, maxWidth: .infinity, alignment: .leading)
+                        }
+                        HStack(spacing: 0) {
+                            Text(verbatim: direction + parts.scheme)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Text(verbatim: direction + parts.authority)
+                                .truncationMode(.head)
                         }
                     }
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: shown))
                 } else {
                     Text(address.isEmpty ? "Search or enter address" : shown)

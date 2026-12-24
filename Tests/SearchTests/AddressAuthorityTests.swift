@@ -24,6 +24,15 @@ final class AddressAuthorityTests: XCTestCase {
         XCTAssertNil(AddressLine.addressParts("about:blank"))
     }
 
+    func testThePortStaysAfterAHostWrittenRightToLeft() {
+        let mark = "\u{200E}"
+        XCTAssertEqual(AddressLine.portAfterHost("https://مثال.إختبار:8443/a:1"), "https://مثال.إختبار\(mark):8443/a:1")
+        XCTAssertEqual(AddressLine.portAfterHost("مثال.إختبار:8443"), "مثال.إختبار\(mark):8443")
+        for same in ["https://مثال.إختبار/a:80", "مثال.إختبار", "https://a:1@مثال.إختبار/"] {
+            XCTAssertEqual(AddressLine.portAfterHost(same), same)
+        }
+    }
+
     func testCompactSiteKeepsNonstandardPorts() throws {
         for (address, expected) in [
             ("http://localhost:3000/path", "localhost:3000"),
