@@ -6168,22 +6168,29 @@ enum ExtensionShims {
         // put before each of them, and the main process kept every copy
         // while the tab stayed open: with React Developer Tools and three
         // other extensions, 18 tabs left alone grew it by up to 315 MB in ten
-        // minutes. So the scripts an unregister names stay with WebKit for a
-        // moment, read back as gone. Registered again as they were, nothing
-        // is sent; anything else, they are taken out first, as asked. Not
+        // minutes. So the scripts an unregister names stay with WebKit until
+        // what the extension does next in the same turn: registered again
+        // there, all as they were, nothing is sent; anything else, they are
+        // taken out first, as asked.
+        //
+        // Only in the background, and only as it starts. A popup that turns
+        // its scripts off may close at once, and its timer with it: the
+        // scripts would have stayed on every page. And only for that turn,
+        // so a tab reloaded after they went doesn't run them again. Not
         // Search's own registrations for chrome.userScripts, whose files
         // change under the same names.
         const rawGet = typeof scripting.getRegisteredContentScripts === "function"
           ? scripting.getRegisteredContentScripts.bind(scripting) : null;
         const rawUnregister = typeof scripting.unregisterContentScripts === "function"
           ? scripting.unregisterContentScripts.bind(scripting) : null;
-        let leaving = null;
+        // What is on its way out, and the unregister still being worked out:
+        // the extension may not wait for it before its next call.
+        let leaving = null, turn = null;
         const ours = (s) => s && typeof s.id === "string" && !s.id.startsWith("search-us-");
         const flush = () => {
-          if (!leaving) return Promise.resolve();
-          const ids = [...leaving.keys()];
+          const ids = leaving ? [...leaving.keys()] : [];
           leaving = null;
-          return ids.length ? Promise.resolve(rawUnregister({ ids })) : Promise.resolve();
+          return ids.length ? Promise.resolve(rawUnregister({ ids })).catch(() => {}) : Promise.resolve();
         };
         const strings = (v) => Array.isArray(v) ? v.map(String) : [];
         const shape = (s) => JSON.stringify([
@@ -6191,17 +6198,16 @@ enum ExtensionShims {
           !!s.allFrames, String(s.runAt || "document_idle"), String(s.world || "ISOLATED").toUpperCase(),
           !!s.matchOriginAsFallback, s.persistAcrossSessions !== false,
         ]);
-        const settle = async (scripts) => {
-          if (!leaving || !Array.isArray(scripts)) return { scripts };
-          const rest = scripts.filter((s) => {
-            const was = s && leaving.get(s.id);
-            if (!was || shape(was) !== shape(s)) return true;
-            leaving.delete(s.id);
-            return false;
+        const compared = new Set(["id", "js", "css", "matches", "excludeMatches", "allFrames", "runAt", "world",
+          "matchOriginAsFallback", "persistAcrossSessions"]);
+        // All of them or none, as a registration is: with one that differs,
+        // or that names something not compared here, WebKit gets the whole list.
+        const asTheyWere = (scripts) => Array.isArray(scripts) && scripts.length > 0
+          && new Set(scripts.map((s) => s && s.id)).size === scripts.length
+          && scripts.every((s) => {
+            const was = s && leaving && leaving.get(s.id);
+            return !!was && Object.keys(s).every((key) => compared.has(key)) && shape(was) === shape(s);
           });
-          await flush();
-          return { scripts: rest, none: !rest.length };
-        };
         const answer = (promise, callback) => {
           if (typeof callback !== "function") return promise;
           promise.then((value) => callback(value), (e) => withLastError(e, callback));
@@ -6211,37 +6217,41 @@ enum ExtensionShims {
           if (typeof original === "function") {
             const updating = name === "updateContentScripts";
             put(scripting, name, function (scripts, ...rest) {
-              if (!rawGet || !rawUnregister || !leaving) return original.call(scripting, first(scripts, updating), ...rest);
+              if (!leaving && !turn) return original.call(scripting, first(scripts, updating), ...rest);
               const callback = typeof rest[rest.length - 1] === "function" ? rest.pop() : null;
-              const p = (updating ? flush().then(() => ({ scripts: first(scripts, true) })) : settle(first(scripts, false)))
-                .then((s) => s.none ? undefined : original.call(scripting, s.scripts, ...rest));
-              return answer(p, callback);
+              return answer((async () => {
+                await turn;
+                const list = first(scripts, updating);
+                const same = !updating && asTheyWere(list);
+                if (same) for (const s of list) leaving.delete(s.id);
+                await flush();
+                if (!same) return original.call(scripting, list, ...rest);
+              })(), callback);
             });
           }
         }
         if (rawGet && rawUnregister) {
-          put(scripting, "unregisterContentScripts", function (filter, callback) {
-            if (typeof filter === "function") { callback = filter; filter = undefined; }
-            const ids = filter && Array.isArray(filter.ids) ? filter.ids.map(String) : null;
+          put(scripting, "unregisterContentScripts", function (...args) {
+            if (!leaving && !turn && !(background && Date.now() - shimStarted < 5000)) return rawUnregister(...args);
+            const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
+            const filter = args[0];
+            const before = turn;
             const p = (async () => {
+              await before;
+              // One after another goes as WebKit has it, its answer for an id
+              // already gone included.
+              await flush();
               const now = (await rawGet()) || [];
-              const known = new Set(now.map((s) => s && s.id));
-              const gone = new Set(leaving ? leaving.keys() : []);
-              // Chrome's answer for an id it doesn't hold, or one already
-              // gone: WebKit's own, as it is.
-              if (ids && ids.some((id) => !known.has(id) || gone.has(id) || id.startsWith("search-us-"))) {
-                await flush();
-                return rawUnregister(filter);
-              }
-              const going = now.filter((s) => ours(s) && !gone.has(s.id) && (!ids || ids.includes(s.id)));
-              const left = ids ? [] : now.filter((s) => s && !ours(s));
-              if (!leaving) {
-                leaving = new Map();
-                setTimeout(() => { flush().catch(() => {}); }, 1000);
-              }
-              for (const s of going) leaving.set(s.id, s);
-              if (left.length) await rawUnregister({ ids: left.map((s) => s.id) });
+              const ids = filter && Array.isArray(filter.ids) ? filter.ids.map(String) : null;
+              const known = new Set(now.filter(ours).map((s) => s.id));
+              if (ids && !ids.every((id) => known.has(id))) return rawUnregister(filter);
+              const others = ids ? [] : now.filter((s) => s && !ours(s)).map((s) => s.id);
+              if (others.length) await rawUnregister({ ids: others });
+              leaving = new Map(now.filter((s) => ours(s) && (!ids || ids.includes(s.id))).map((s) => [s.id, s]));
+              setTimeout(flush, 0);
             })();
+            const done = p.catch(() => {}).then(() => { if (turn === done) turn = null; });
+            turn = done;
             return answer(p, callback);
           });
         }
@@ -6271,8 +6281,9 @@ enum ExtensionShims {
             }) : list;
           put(scripting, "getRegisteredContentScripts", function (filter, callback) {
             if (typeof filter === "function") { callback = filter; filter = undefined; }
-            const read = Promise.resolve(filter === undefined ? raw() : raw(filter))
-              .then((l) => leaving && Array.isArray(l) ? l.filter((s) => !(s && leaving.has(s.id))) : l).then(bare);
+            const get = () => Promise.resolve(filter === undefined ? raw() : raw(filter));
+            // Not what is on its way out: that goes first.
+            const read = (leaving || turn ? Promise.resolve(turn).then(flush).then(get) : get()).then(bare);
             if (typeof callback !== "function") return read;
             read.then((value) => callback(value), (e) => withLastError(e, callback));
           });

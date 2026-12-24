@@ -40,12 +40,16 @@ function webkit() {
     },
   };
 }
-function start() {
+function start({ background = true, age = 0 } = {}) {
   const fixture = vm.runInNewContext(harness + '\nrecoveryFixture', { console });
   const state = fixture(false);
   const kit = webkit();
   state.root.chrome.scripting = kit.api;
-  vm.runInNewContext(script, state.root);
+  const context = vm.createContext(state.root);
+  const own = vm.runInContext('globalThis', context);
+  if (background) state.root.chrome.extension = { getBackgroundPage: () => own };
+  vm.runInContext(script, context);
+  state.now += age;
   const fire = () => { for (const t of state.timers.splice(0)) t.callback(); };
   return { scripting: state.root.chrome.scripting, kit, fire };
 }
@@ -65,9 +69,9 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
     // A worker's start, again and again.
     for (let n = 0; n < 3; n++) {
       await scripting.unregisterContentScripts();
-      assert.equal(ids(await scripting.getRegisteredContentScripts()), '[]', 'read back as gone in between');
       await scripting.registerContentScripts(react);
       fire();
+      await settled();
     }
     assert.equal(JSON.stringify(kit.calls), '[]', 'nothing sent to WebKit: ' + JSON.stringify(kit.calls));
     assert.equal(ids(await scripting.getRegisteredContentScripts()), ids(react));
@@ -92,12 +96,11 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
     await scripting.registerContentScripts(react);
     kit.calls.length = 0;
     await scripting.unregisterContentScripts({ ids: ['hook'] });
-    assert.equal(ids(await scripting.getRegisteredContentScripts()), '["proxy"]');
     fire();
     await settled();
     assert.equal(JSON.stringify(kit.calls), JSON.stringify([['unregister', ['hook']]]));
     assert.equal(ids(kit.held), '["proxy"]');
-    console.log('PASS a script unregistered and not registered again goes a moment later');
+    console.log('PASS a script unregistered and not registered again goes once the turn is over');
   }
   {
     const { scripting, kit } = start();
@@ -120,5 +123,51 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
     assert.equal(again, 'called');
     assert.equal(JSON.stringify(kit.calls), '[]');
     console.log('PASS the callback forms are answered too');
+  }
+  {
+    const { scripting, kit } = start();
+    await scripting.registerContentScripts(react);
+    kit.calls.length = 0;
+    await scripting.unregisterContentScripts();
+    assert.equal(ids(await scripting.getRegisteredContentScripts()), '[]');
+    assert.equal(ids(kit.held), '[]');
+    console.log('PASS read in between, they are gone, from WebKit too');
+  }
+  {
+    // Not waited for, as some extensions write it.
+    const { scripting, kit, fire } = start();
+    await scripting.registerContentScripts(react);
+    kit.calls.length = 0;
+    scripting.unregisterContentScripts();
+    await scripting.registerContentScripts(react);
+    fire();
+    await settled();
+    assert.equal(ids(kit.held), ids(react));
+    scripting.unregisterContentScripts();
+    await scripting.registerContentScripts([{ ...react[0], runAt: 'document_idle' }]);
+    fire();
+    await settled();
+    assert.equal(JSON.stringify(kit.held.map((s) => [s.id, s.runAt])), JSON.stringify([['proxy', 'document_idle']]));
+    console.log('PASS registered without waiting for the unregister, in the order asked');
+  }
+  {
+    // One that differs, or a field not compared: the list goes whole.
+    const { scripting, kit } = start();
+    await scripting.registerContentScripts(react);
+    await scripting.unregisterContentScripts();
+    kit.calls.length = 0;
+    await scripting.registerContentScripts([react[0], { ...react[1], cssOrigin: 'user' }]);
+    assert.equal(JSON.stringify(kit.calls), JSON.stringify([['unregister', ['proxy', 'hook']], ['register', ['proxy', 'hook']]]));
+    console.log('PASS with one that differs, WebKit gets the whole list');
+  }
+  for (const [what, how] of [['a popup, which may close at once', { background: false }], ['a background started a while ago', { age: 6000 }]]) {
+    const { scripting, kit } = start(how);
+    await scripting.registerContentScripts(react);
+    kit.calls.length = 0;
+    const going = scripting.unregisterContentScripts();
+    assert.equal(JSON.stringify(kit.calls), JSON.stringify([['unregister', 'all']]));
+    await going;
+    assert.equal(ids(kit.held), '[]');
+    console.log(`PASS from ${what}, an unregister reaches WebKit at once`);
   }
 })().catch((e) => { console.error(e); process.exit(1); });
