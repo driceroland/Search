@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("extension-worker-cryptokey")
+sv.use("ext-cryptokey")
 work = Path(tempfile.mkdtemp(prefix="search-cryptokey-"))
 BUNDLE = "com.officecommun.search.cryptokey." + secrets.token_hex(5)
 NAME = "KeyStore"
@@ -38,6 +38,9 @@ FILES = {
 import { openWith, decrypt } from "./db.js";
 
 const access = openWith(indexedDB);
+// Words a service worker's own API shares, as NordPass's background has them.
+const paths = { registration: "/v1/registration/start", none: "no clients connected" };
+new MessageChannel().port1.addEventListener("message", () => paths.registration.length);
 const started = crypto.randomUUID();
 if (typeof document !== "undefined") document.documentElement.dataset.backgroundStarted = started;
 const handlers = {
