@@ -55,7 +55,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 OFFSCREEN = """
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m.target !== 'offscreen') return false;
-  const put = (e) => { e.preventDefault(); for (const [type, value] of Object.entries(m.data)) e.clipboardData.setData(type, value); };
+  const put = (e) => { e.preventDefault(); for (const [type, value] of Object.entries(m.data)) type.startsWith('+') ? e.clipboardData.items.add(value, type.slice(1)) : e.clipboardData.setData(type, value); };
   document.addEventListener('copy', put);
   const said = document.execCommand('copy');
   document.removeEventListener('copy', put);
@@ -136,6 +136,13 @@ def main():
                                  ("text/html with text/plain", {"text/html": MARKUP, "text/plain": "words"}, [html, "words"])):
             said, got = copy(tid, data)
             t.ok(f"{name}: copied, as written", said is True and got == want, (said, got))
+        # Put in with items.add ("+"), the same; with a type of its own beside
+        # it, the copy stays WebKit's where WebKit took it, on the clipboard.
+        said, got = copy(tid, {"+text/html": MARKUP, "+text/plain": "words"})
+        t.ok("put in with items.add: copied, as written", said is True and got == [html, "words"], (said, got))
+        said, got = copy(tid, {"text/html": MARKUP, "+web/custom": "1"})
+        t.ok("with a type of its own: not written without it", said is True and got in ([None, None], [html, None]), (said, got))
+        print("   " + ("WebKit took the copies itself" if got == [None, None] else "WebKit refused the copies"))
         bare = install("HtmlBare", ["offscreen"])
         said, got = copy(bare, {"text/html": MARKUP}, 8)
         t.ok("without clipboardWrite: nothing written", said is not True and got == [None, None], (said, got))

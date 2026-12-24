@@ -154,11 +154,18 @@ final class ExtensionClipboardTests: XCTestCase {
         globalThis.addEventListener ||= () => {}; globalThis.removeEventListener ||= () => {};
         globalThis.execCalls = [];
         class DataTransfer {
-          constructor() { this.store = {}; }
+          constructor() { this.store = {}; this.items = new DataTransferItemList(this); }
           // WebKit cleans text/html up on the way in.
           setData(type, value) { this.store[type] = type === "text/html" ? "cleaned" : String(value); }
           getData(type) { return this.store[type] ?? ""; }
           clearData(type) { if (type === undefined) this.store = {}; else delete this.store[type]; }
+        }
+        class DataTransferItemList {
+          constructor(data) { this.data = data; }
+          add(value, type) { if (typeof value === "string") this.data.store[type] = value; }
+          get 0() { return { kind: "string", type: Object.keys(this.data.store)[0] }; }
+          remove(at) { delete this.data.store[this[at].type]; }
+          clear() { this.data.store = {}; }
         }
         class ClipboardEvent {
           constructor(type, init) { this.type = type; this.clipboardData = init.clipboardData; this.defaultPrevented = false; }
@@ -171,7 +178,7 @@ final class ExtensionClipboardTests: XCTestCase {
           getSelection() { const text = this.selection; return { toString: () => text }; }
           execCommand(command) { execCalls.push(command); if (webkitCopies && globalThis.onWebKitCopy) onWebKitCopy(); return webkitCopies; }
         }
-        Object.assign(globalThis, { DataTransfer, ClipboardEvent, Document });
+        Object.assign(globalThis, { DataTransfer, DataTransferItemList, ClipboardEvent, Document });
         globalThis.document = new Document();
         """#)
     }
@@ -253,6 +260,13 @@ final class ExtensionClipboardTests: XCTestCase {
                        #"["clipboard.writeHTML","words","<x-paper-html><!-- kept --></x-paper-html>"]"#)
         XCTAssertEqual(copy("data.setData('text/plain', 'words')"), 0, "Text WebKit copied is right already")
         XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.setData('web/custom', '1')"), 0, "Another type would be lost")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.add('1', 'web/custom')"), 0, "Nor one put in through items")
+        XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.add({})"), 0, "Nor a file")
+        XCTAssertEqual(copy("data.items.add('<x-paper-html></x-paper-html>', 'text/html')"), 1)
+        XCTAssertEqual(js.evaluateScript("nativeCalls[0].args[1]")?.toString(), "<x-paper-html></x-paper-html>")
+        for out in ["remove(0)", "clear()"] {
+            XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>'); data.items.\(out); data.setData('text/plain', 'words')"), 0, "HTML taken out again isn't written")
+        }
         js.evaluateScript("prevents = false;")
         XCTAssertEqual(copy("data.setData('text/html', '<b>x</b>')"), 0, "Not prevented: WebKit copied the selection instead")
         XCTAssertEqual(js.evaluateScript("seers.size")?.toInt32(), 0)

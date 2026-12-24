@@ -4012,6 +4012,22 @@ enum ExtensionShims {
               return r;
             });
           }
+          // The same through its items: a string or a file added, one taken
+          // out, or all of them.
+          const Items = typeof root.DataTransferItemList === "function" ? root.DataTransferItemList.prototype : null;
+          const heed = (name, note) => {
+            const real = Items && Items[name];
+            if (typeof real !== "function") return;
+            put(Items, name, function (...args) {
+              const change = noted && note(args, this);
+              const r = real.apply(this, args);
+              if (change) change();
+              return r;
+            });
+          };
+          heed("add", ([value, type]) => () => noted.set(typeof value === "string" ? kind(type) : "file", String(value)));
+          heed("remove", ([at], items) => { const item = items[at], type = item && item.kind === "string" ? kind(item.type) : "file"; return () => noted.delete(type); });
+          heed("clear", () => () => noted.clear());
           const listened = (doc) => {
             try {
               if (typeof root.DataTransfer !== "function" || typeof root.ClipboardEvent !== "function") return null;
