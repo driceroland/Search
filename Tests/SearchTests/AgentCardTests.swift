@@ -23,6 +23,16 @@ final class AgentCardTests: XCTestCase {
         XCTAssertEqual(AgentSession.numbers([3]), [nil])
     }
 
+    /// A client's name is its own word: one written like another's label
+    /// gets a number of Search's own after it.
+    func testNamesThatReadTheSameShareNumbers() {
+        for name in ["codex", "Codex 1", "Codex (2)", "Codex #12", "Ｃｏｄｅｘ", "Codéx"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Codex"), name)
+        }
+        XCTAssertNotEqual(AgentSession.alike("Claude Code"), AgentSession.alike("Codex"))
+        XCTAssertEqual(AgentRules.clientName("Codex\u{2028}Private\u{202E}"), "CodexPrivate")
+    }
+
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
