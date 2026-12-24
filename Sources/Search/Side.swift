@@ -9,6 +9,144 @@ final class HeldEdges: ObservableObject {
     @Published var panel: CGFloat?
 }
 
+/// A short local repaint of the compact-grid marker. SwiftUI animations
+/// attached even to a stroke path can animate its placement while the
+/// sidebar is being dragged; a mask can miss a frame as the edge moves.
+/// Here the view itself follows the layout immediately and only its paint
+/// interpolates. A timer runs solely during the 110ms reveal or accent.
+private struct ArcEdgeMarker: NSViewRepresentable {
+    let pulling: Bool
+    let hovered: Bool
+    let accented: Bool
+    let ink: NSColor
+    let ordinary: (width: CGFloat, opacity: Double, animation: Animation?)
+    let accent: (width: CGFloat, opacity: Double, animation: Animation?)
+    let reduced: Bool
+
+    func makeNSView(context: Context) -> MarkerView { MarkerView() }
+    func updateNSView(_ view: MarkerView, context: Context) {
+        view.update(self)
+    }
+
+    final class MarkerView: NSView {
+        private var configuration: ArcEdgeMarker?
+        private var progress: CGFloat = 0
+        private var started: TimeInterval?
+        private var from: CGFloat = 0
+        private var to: CGFloat = 0
+        private var emphasis: TimeInterval?
+        private var timer: Timer?
+        private static let lengthDuration: TimeInterval = 0.11
+        private static let tintDuration: TimeInterval = 0.11
+
+        override var isOpaque: Bool { false }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func update(_ next: ArcEdgeMarker) {
+            let now = ProcessInfo.processInfo.systemUptime
+            advance(to: now)
+            let previous = configuration
+            configuration = next
+            if previous?.pulling != next.pulling {
+                from = progress
+                to = next.pulling ? 1 : 0
+                started = next.reduced || from == to ? nil : now
+                if started == nil { progress = to }
+            }
+            if next.reduced {
+                started = nil
+                progress = to
+            }
+            if !next.accented || next.reduced {
+                emphasis = nil
+            } else if previous?.accented != true {
+                emphasis = now
+            }
+            if previous == nil || previous?.pulling != next.pulling
+                || previous?.hovered != next.hovered || previous?.accented != next.accented
+                || previous?.reduced != next.reduced || previous?.ink != next.ink {
+                needsDisplay = true
+            }
+            refreshTimer()
+        }
+
+        private func ease(_ fraction: CGFloat) -> CGFloat {
+            let t = min(1, max(0, fraction))
+            return 1 - (1 - t) * (1 - t) * (1 - t)
+        }
+
+        private func advance(to now: TimeInterval) {
+            if let started {
+                let t = (now - started) / Self.lengthDuration
+                progress = from + (to - from) * ease(CGFloat(t))
+                if t >= 1 { self.started = nil; progress = to }
+            }
+            if let emphasis, now - emphasis >= Self.tintDuration { self.emphasis = nil }
+        }
+
+        private func refreshTimer() {
+            if started == nil && emphasis == nil {
+                timer?.invalidate()
+                timer = nil
+            } else if timer == nil {
+                let tick = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.advance(to: ProcessInfo.processInfo.systemUptime)
+                        self.needsDisplay = true
+                        self.refreshTimer()
+                    }
+                }
+                RunLoop.main.add(tick, forMode: .common)
+                timer = tick
+            }
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard let configuration, let context = NSGraphicsContext.current?.cgContext else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            advance(to: now)
+            guard configuration.pulling || configuration.hovered else { return }
+            func stroke(width: CGFloat, opacity: Double) {
+                guard opacity > 0 else { return }
+                let rect = CGRect(x: bounds.midX - width / 2, y: bounds.minY,
+                                  width: width, height: bounds.height)
+                context.setFillColor(configuration.ink.withAlphaComponent(CGFloat(opacity)).cgColor)
+                context.addPath(SideBar.ArcEdgeReveal(progress: progress).path(in: rect).cgPath)
+                context.fillPath()
+            }
+            if configuration.accented {
+                let fade = emphasis.map { Double(ease(CGFloat((now - $0) / Self.tintDuration))) } ?? 1
+                stroke(width: configuration.ordinary.width, opacity: configuration.ordinary.opacity * (1 - fade))
+                stroke(width: configuration.accent.width, opacity: configuration.accent.opacity * fade)
+            } else {
+                stroke(width: configuration.ordinary.width, opacity: configuration.ordinary.opacity)
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { finishAnimation() }
+        }
+
+        override func viewDidHide() {
+            super.viewDidHide()
+            finishAnimation()
+        }
+
+        private func finishAnimation() {
+            timer?.invalidate()
+            timer = nil
+            started = nil
+            emphasis = nil
+            progress = to
+        }
+
+        deinit { timer?.invalidate() }
+    }
+}
+
 /// The tabs, down either side instead of across the top.
 ///
 /// The same pieces as the strip — the grey that slides to the tab you picked,
@@ -60,6 +198,7 @@ struct SideBar: View {
     /// it is let go: written on every step, each one was a write to the
     /// settings and a change heard by every window and all that is in it.
     @State private var live: CGFloat?
+    @State private var arcDetent: ArcWidthDetent?
     /// The width while the edge is held, nil once it is let go, for the page
     /// beside the column to follow (see HeldEdges).
     var onDrag: (CGFloat?) -> Void = { _ in }
@@ -589,6 +728,7 @@ struct SideBar: View {
             guard Store.testing else { return }
             live = note.object as? CGFloat
             grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
+            arcDetent = nil
             onDrag(live)
         }
         .onChange(of: doorsUp) { was, _ in
@@ -616,6 +756,7 @@ struct SideBar: View {
             guard now, live != nil, !strip else { return }
             live = nil
             grabbed = nil
+            arcDetent = nil
             onDrag(nil)
         }
         // Gone while the edge is held (hidden, or the pane changed), the
@@ -625,6 +766,7 @@ struct SideBar: View {
             guard live != nil else { return }
             live = nil
             grabbed = nil
+            arcDetent = nil
             onDrag(nil)
         }
         // Rows on their way to or from another space stay in the column.
@@ -707,16 +849,81 @@ struct SideBar: View {
     }
 
     /// Four 47pt tiles, three 8pt gaps and the column's two 10pt insets.
-    /// A little more travel to leave the stop keeps a wavering hand from
-    /// repeatedly tapping the trackpad.
-    static func arcWidth(_ wanted: CGFloat, from previous: CGFloat, tap: () -> Void) -> CGFloat {
-        let aligned = previous == Metrics.side
-        guard abs(wanted - Metrics.side) <= (aligned ? 8 : 4) else { return wanted }
-        if !aligned { tap() }
-        return Metrics.side
+    /// A narrow magnetic band, with continuous shoulders: the edge is at
+    /// the exact grid width within 2pt, and follows the hand again at 8pt.
+    /// Neither shoulder repays withheld travel in a single frame.
+    /// The accent is a separate state: picking up an edge already at the
+    /// stop is not entering it, so moving away never starts the accent.
+    struct ArcWidthDetent: Equatable {
+        private var armed: Bool
+        private let rawOffset: CGFloat
+        private(set) var accented = false
+        private static let capture: CGFloat = 2
+        private static let rearm: CGFloat = 4
+        private static let shoulder: CGFloat = 8
+
+        init(start: CGFloat) {
+            let delta = start - Metrics.side
+            let distance = abs(delta)
+            armed = distance > 0
+            // A width saved partway along a shoulder is a displayed
+            // position, not a raw drag coordinate. Start from its inverse
+            // so picking it up again does not shift it under the pointer.
+            let adjustment = distance > 0 && distance < Self.shoulder
+                ? Self.capture * (1 - distance / Self.shoulder) : 0
+            rawOffset = delta < 0 ? -adjustment : adjustment
+        }
+
+        mutating func width(_ wanted: CGFloat, tap: () -> Void) -> CGFloat {
+            let adjusted = wanted + rawOffset
+            let delta = adjusted - Metrics.side
+            let distance = abs(delta)
+            if distance <= Self.capture {
+                if armed {
+                    armed = false
+                    accented = true
+                    tap()
+                }
+                return Metrics.side
+            }
+            accented = false
+            if distance >= Self.rearm { armed = true }
+            guard distance < Self.shoulder else { return adjusted }
+            // The curve is continuous at both boundaries. Even coalesced
+            // input cannot move farther than 4/3 of the pointer's travel.
+            let travel = (distance - Self.capture) * Self.shoulder / (Self.shoulder - Self.capture)
+            return Metrics.side + (delta < 0 ? -travel : travel)
+        }
     }
 
     private var alignsGrid: Bool { arc && prefs.pinSize == .compact }
+
+    /// The grid's stop is a quiet accent, not a second resize handle.
+    /// Animate reaching it, never the return to the ordinary held edge.
+    static func arcEdgeFeedback(aligned: Bool) -> (width: CGFloat, opacity: Double, animation: Animation?) {
+        (aligned ? 2 : 1, aligned ? 0.8 : 0.4, aligned ? Motion.quick : nil)
+    }
+
+    /// Only the marker's painted length moves when taking or letting go
+    /// of the handle. The edge's frame and the pane stay under the hand.
+    static var arcEdgeLengthAnimation: Animation? {
+        Motion.reduced ? nil : .easeOut(duration: 0.11)
+    }
+
+    struct ArcEdgeReveal: Shape {
+        var progress: CGFloat
+        var animatableData: CGFloat {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            let resting = min(Grip.lit, rect.height)
+            let height = resting + (rect.height - resting) * min(1, max(0, progress))
+            return Capsule().path(in: CGRect(x: rect.minX, y: rect.midY - height / 2,
+                                             width: rect.width, height: height))
+        }
+    }
 
     /// The column's edge: pull it to make the column wider or narrower,
     /// double-click it to put it back. The whole edge takes the pointer; on
@@ -724,21 +931,32 @@ struct SideBar: View {
     /// can be taken before it is. Edge to edge, the pill sits on the page's
     /// hairline; as cards, in the gap before the page.
     private var edge: some View {
-        let pulling = alignsGrid && grabbed != nil
-        let aligned = live == Metrics.side
-        return EdgeGrip(lit: !pulling && (onEdge || grabbed != nil))
-            .frame(maxHeight: .infinity)
-            .overlay {
-                if pulling {
-                    Capsule()
-                        .fill(colourScheme == .dark ? Color.white : Color.black)
-                        .opacity(aligned ? 0.9 : 0.4)
-                        .frame(width: aligned ? 4 : 1)
-                        .padding(.vertical, 8)
-                        .allowsHitTesting(false)
-                        .animation(Motion.quick, value: aligned)
-                }
+        let pulling = grabbed != nil
+        let accented = pulling && (arcDetent?.accented ?? false)
+        let ordinary = Self.arcEdgeFeedback(aligned: false)
+        let accent = Self.arcEdgeFeedback(aligned: true)
+        return Group {
+            if alignsGrid {
+                // The narrow Arc marker paints inside a fixed AppKit
+                // view. Its short animation changes only painted length,
+                // never a SwiftUI layout position or the sidebar's width.
+                ArcEdgeMarker(pulling: pulling, hovered: onEdge, accented: accented,
+                              ink: colourScheme == .dark ? .white : .black,
+                              ordinary: ordinary, accent: accent,
+                              reduced: Motion.reduced)
+                    .frame(width: accent.width)
+                    .frame(maxHeight: .infinity)
+                    .transaction { transaction in
+                        transaction.animation = nil
+                        transaction.disablesAnimations = true
+                    }
+                    .padding(.vertical, 8)
+                    .allowsHitTesting(false)
+            } else {
+                EdgeGrip(lit: onEdge || pulling)
+                    .frame(maxHeight: .infinity)
             }
+        }
             // The pill where it was with the old 9 wide edge.
             .offset(x: onFrame ? (onRight ? -1.5 : 1.5) : (onRight ? 2.5 : -2.5))
             // 12 wide: as cards, over the whole gap before the page and 4
@@ -757,14 +975,21 @@ struct SideBar: View {
                         // Taken from the strip, as if a little short of the
                         // line: a short pull brings the titles back, where
                         // the strip's own width would need a long one.
-                        if grabbed == nil { grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth }
+                        if grabbed == nil {
+                            grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth
+                            arcDetent = nil
+                        }
                         let delta = onRight ? -value.translation.width : value.translation.width
                         let start = grabbed ?? prefs.columnWidth
                         var wanted = start + delta
                         if alignsGrid {
-                            wanted = Self.arcWidth(wanted, from: live ?? start) {
+                            var detent = arcDetent ?? ArcWidthDetent(start: live ?? start)
+                            wanted = detent.width(wanted) {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                             }
+                            if arcDetent != detent { arcDetent = detent }
+                        } else if arcDetent != nil {
+                            arcDetent = nil
                         }
                         let held = SideBar.held(wanted, narrows: prefs.narrowsToIcons)
                         if held.narrow != prefs.narrowed, prefs.narrowsToIcons {
@@ -787,6 +1012,7 @@ struct SideBar: View {
                         if let live { prefs.sideWidth = live }
                         live = nil
                         grabbed = nil
+                        arcDetent = nil
                         letGo += 1
                         onDrag(nil)
                     }
@@ -797,7 +1023,9 @@ struct SideBar: View {
                     prefs.sideWidth = Metrics.side
                 }
             })
-            .animation(Motion.quick, value: onEdge)
+            // The hover follows a moving tracking area. Its animation
+            // belongs to the idle grip, not a held Arc edge's geometry.
+            .animation(alignsGrid ? nil : Motion.quick, value: onEdge)
     }
 
     // MARK: - the spaces, as pages
