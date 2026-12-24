@@ -2658,9 +2658,9 @@ final class Extensions: NSObject, ObservableObject {
         if let page = tab?.tab { grantClick(context, on: page) }
         if let tab { context.userGesturePerformed(in: tab) }
         // An extension that asked for its button to open its side panel,
-        // with one turned on over this tab.
-        if ExtensionShims.panelOnClick.contains(scoped(id)), context.action(for: tab)?.presentsPopup != true,
-           ExtensionShims.openPanel(context, owner: self) {
+        // with one turned on over this tab: the panel, before any popup, as
+        // Chrome decides it.
+        if ExtensionShims.panelOnClick.contains(scoped(id)), ExtensionShims.openPanel(context, owner: self) {
             return
         }
         // A popup is opened here, straight away. Left to WebKit, it builds
