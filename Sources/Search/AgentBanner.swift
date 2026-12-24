@@ -206,7 +206,8 @@ struct AgentTabName: View {
     @ObservedObject private var agents = AgentControl.shared
 
     var body: some View {
-        if let name = agents.ownerName(of: tab) {
+        if let session = agents.owner(of: tab) {
+            let name = session.displayName
             Text(name)
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(1)
@@ -217,7 +218,8 @@ struct AgentTabName: View {
                 .padding(.vertical, 2)
                 .padding(.horizontal, 5)
                 .background(colour.opacity(0.09), in: Capsule())
-                .help(name)
+                // The name is its own word; the program is macOS's.
+                .help("\(name)\n\(session.program)")
                 .accessibilityLabel("Agent \(name)")
         }
     }

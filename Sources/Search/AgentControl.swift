@@ -377,7 +377,12 @@ enum AgentRules {
     /// program asked beside it.
     static func clientName(_ raw: Any?) -> String {
         let text = (raw as? String ?? "").unicodeScalars
-            .filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) && !"“”\"".unicodeScalars.contains($0) }
+            .filter {
+                !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0)
+                    && !$0.properties.isDefaultIgnorableCodePoint && !"“”\"".unicodeScalars.contains($0)
+            }
+            // Forty letters, not forty heaps of marks.
+            .prefix(160)
         let name = String(String.UnicodeScalarView(text)).trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? "A program" : String(name.prefix(40))
     }
@@ -464,11 +469,19 @@ final class AgentSession: ObservableObject, Identifiable {
     var displayName: String { number.map { "\(client) \($0)" } ?? client }
 
     /// Names that would read the same share their numbers: whatever the
-    /// case, and with any number a client puts at the end of its own name,
-    /// so one calling itself "Codex 1" can't pass for the first Codex.
+    /// case, spaces and signs, with letters of another script that look
+    /// alike, and with any number a client puts at the end of its own name,
+    /// so one calling itself "Codex 1" can't pass for the first Codex. Too
+    /// wide costs a number nobody needed; too narrow, two labels alike.
     static func alike(_ name: String) -> String {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-            .replacingOccurrences(of: #"[\s\p{P}\p{S}\d]+$"#, with: "", options: .regularExpression)
+        func plain(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+                .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: "", options: .regularExpression)
+        }
+        let base = name.replacingOccurrences(of: #"[^\p{L}]+$"#, with: "", options: .regularExpression)
+        let read = plain(base.isEmpty ? name : base)
+        // I, l and 1 are one letter to the eye, and so to ICU, but fold apart.
+        return plain(InternationalDomain.skeleton(read) ?? read).replacingOccurrences(of: "i", with: "l")
     }
 
     /// Keep the remaining numbers stable when someone stops the middle
@@ -1257,10 +1270,12 @@ final class AgentControl: ObservableObject {
     /// How many agents were let in without asking: for the bench.
     private(set) var admissions = 0
 
-    func ownerName(of tab: Tab) -> String? {
+    func owner(of tab: Tab) -> AgentSession? {
         guard tab.agent else { return nil }
-        return allowed.first { $0.own.contains(tab.id) }?.displayName
+        return allowed.first { $0.own.contains(tab.id) }
     }
+
+    func ownerName(of tab: Tab) -> String? { owner(of: tab)?.displayName }
 
     private func numberPeers(of session: AgentSession) {
         let name = AgentSession.alike(session.client)

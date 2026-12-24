@@ -91,6 +91,22 @@ enum InternationalDomain {
         return unicode
     }
 
+    /// Words as ICU reads them for look-alikes: two that come out the same
+    /// read the same, whatever scripts their letters are from. Nil when it
+    /// can't tell.
+    static func skeleton(_ words: String) -> String? {
+        guard let api = SpoofAPI.system, words.utf8.count < 1024 else { return nil }
+        var status = U_ZERO_ERROR
+        var buffer = [CChar](repeating: 0, count: 8192)
+        let length = words.withCString { source in
+            buffer.withUnsafeMutableBufferPointer { output in
+                api.skeleton(api.checker, 0, source, Int32(words.utf8.count), output.baseAddress, Int32(output.count), &status)
+            }
+        }
+        guard status.rawValue <= 0, length > 0, length < buffer.count else { return nil }
+        return decode(buffer, count: length)
+    }
+
     private static func convert(_ name: String, toASCII: Bool) -> String? {
         guard let converter, name.utf8.count < 1024 else { return nil }
         var status = U_ZERO_ERROR
@@ -173,5 +189,6 @@ enum InternationalDomain {
     static let canCheckDisplay = false
     static func ascii(_ name: String) -> String? { nil }
     static func displayed(_ host: String) -> String? { nil }
+    static func skeleton(_ words: String) -> String? { nil }
     #endif
 }

@@ -29,7 +29,19 @@ final class AgentCardTests: XCTestCase {
         for name in ["codex", "Codex 1", "Codex (2)", "Codex #12", "Ｃｏｄｅｘ", "Codéx"] {
             XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Codex"), name)
         }
+        // Cyrillic о, е and С; a zero; an I, an l and a 1; spaces and signs.
+        for name in ["C\u{043E}dex", "Cod\u{0435}x", "\u{0421}odex", "\u{0441}\u{043E}dex 1", "C0dex", "C\u{00A0}odex.", "CODEX  -- 3"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Codex"), name)
+        }
+        for name in ["CIaude Code", "C1aude Code", "CLAUDE CODE", "claude-code", "Claude  Code", "Cl\u{0430}ude Code (1)"] {
+            XCTAssertEqual(AgentSession.alike(name), AgentSession.alike("Claude Code"), name)
+        }
+        XCTAssertNotEqual(AgentSession.alike("1"), "", "a name of digits alone is still a name")
+        XCTAssertNotEqual(AgentSession.alike("助手"), AgentSession.alike("助理"))
         XCTAssertNotEqual(AgentSession.alike("Claude Code"), AgentSession.alike("Codex"))
+        // Nothing to see is no name, and marks don't pile up.
+        XCTAssertEqual(AgentRules.clientName("\u{3164}\u{115F}\u{200B}\u{2066}"), "A program")
+        XCTAssertLessThanOrEqual(AgentRules.clientName("C" + String(repeating: "\u{0336}", count: 5000)).unicodeScalars.count, 160)
         XCTAssertEqual(AgentRules.clientName("Codex\u{2028}Private\u{202E}"), "CodexPrivate")
     }
 
