@@ -71,6 +71,75 @@ final class BlankAheadTests: XCTestCase {
         }
     }
 
+    func testAddressFollowsTheWebPreviewAndReturnsOnReversal() {
+        withSpaces(2) { browser in
+            let saved = browser.prefs.addressLine
+            defer { browser.prefs.addressLine = saved }
+            browser.prefs.addressLine = true
+            let home = browser.active
+            home?.setAddressOptimistically(URL(string: "https://example.org")!)
+            let other = browser.spaces[1].id
+            let web = Tab()
+            web.setAddressOptimistically(URL(string: "https://example.com")!)
+            web.failure = "Offline"
+            browser.parked[other] = Parked(tabs: [web], active: web.id)
+            let line = AddressLine(browser: browser)
+            let pane = AddressLine(browser: browser, tab: home)
+            let start = browser.aheadDrawn.value
+
+            browser.showAhead(other)
+            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertTrue(line.displayedTab === web)
+            XCTAssertTrue(pane.displayedTab === home)
+            XCTAssertTrue(browser.active === home)
+            browser.showAhead(browser.spaceID)
+            XCTAssertEqual(browser.aheadDrawn.value, start + 2)
+            XCTAssertTrue(line.displayedTab === home)
+        }
+    }
+
+    func testSwipingPastSettingsDrawsTheNextAddressWithThePage() {
+        withSpaces(3) { browser in
+            let saved = browser.prefs.addressLine
+            defer { browser.prefs.addressLine = saved }
+            browser.prefs.addressLine = true
+            let other = browser.spaces[1].id, last = browser.spaces[2].id
+            let settings = Tab(), web = Tab()
+            settings.show(InternalPage(.settings))
+            web.setAddressOptimistically(URL(string: "https://example.org")!)
+            web.failure = "Offline"
+            browser.parked[other] = Parked(tabs: [settings], active: settings.id)
+            browser.parked[last] = Parked(tabs: [web], active: web.id)
+
+            let start = browser.aheadDrawn.value
+            browser.showAhead(other)
+            XCTAssertEqual(browser.aheadDrawn.value, start)
+            browser.showAhead(last)
+            XCTAssertEqual(browser.aheadDrawn.value, start + 1)
+            XCTAssertTrue(AddressLine(browser: browser).displayedTab === web)
+        }
+    }
+
+    func testPassingNewTabOnTheWayToASplitDropsItsPreview() {
+        withSpaces(3) { browser in
+            let saved = browser.prefs.splitView
+            defer { browser.prefs.splitView = saved }
+            browser.prefs.splitView = true
+            browser.active?.setAddressOptimistically(URL(string: "https://example.org")!)
+            let other = browser.spaces[1].id, last = browser.spaces[2].id
+            browser.parked[other] = Parked(tabs: [], active: nil)
+            let left = Tab(), right = Tab()
+            let split = TabSplit(left: left.id, right: right.id)
+            browser.parked[last] = Parked(tabs: [left, right], active: left.id, splits: [split])
+
+            browser.showAhead(other)
+            XCTAssertEqual(browser.pageAhead?.isBlank, true)
+            browser.showAhead(last)
+            XCTAssertNil(browser.pageAhead)
+            XCTAssertTrue(AddressLine(browser: browser).displayedTab === browser.active)
+        }
+    }
+
     func testWebToBlankDrawsBeforeActivationAndBackOnReversal() {
         withSpaces(2) { browser in
             let other = browser.spaces[1].id

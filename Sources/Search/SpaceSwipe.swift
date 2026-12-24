@@ -347,6 +347,19 @@ final class SpaceSwipe {
     /// each came, a quick run across the spaces stalled at every one, up to
     /// a fifth of a second for a long space, and its next stroke waited.
     func bring(_ browser: Browser, _ id: UUID, step: Int) {
+        // Landing clears the heading and preview. Finish the previous
+        // switch before giving the next one its colour and address.
+        if browser.prefs.sidebar {
+            SwipeGlide.pause()
+            // One that came from further along is taken before going on.
+            if let coming = browser.spaceComing, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
+               !browser.naturalSlot(browser.comingSlot, of: at, from: taken(browser)) {
+                land(browser)
+            }
+        } else {
+            SwipeGlide.stop()
+        }
+        if browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
         let width = SpaceSwipe.page(browser)
         resting = Date().addingTimeInterval(SpaceSwipe.rest)
         lastStep = step
@@ -372,26 +385,17 @@ final class SpaceSwipe {
     /// back to its own; one from further along (⌃1–⌃9) is drawn beside it
     /// (Browser.mapSlot).
     private func glide(_ browser: Browser, to id: UUID, step: Int, width: CGFloat) {
-        SwipeGlide.pause()
-        // One that came from further along is taken before going on.
-        if let coming = browser.spaceComing, let at = browser.spaces.firstIndex(where: { $0.id == coming }),
-           !browser.naturalSlot(browser.comingSlot, of: at, from: taken(browser)) {
-            land(browser)
-        }
         let here = taken(browser), from = shown(browser)
         guard let to = browser.spaces.firstIndex(where: { $0.id == id }) else { return }
         // A page on from where the rows are now, the way they go: round the
         // end too, where the map already draws the first after the last.
         let fromSlot = from == here ? 0 : browser.comingSlot
         let slot = to == here ? 0 : to == from ? fromSlot : fromSlot + step
-        // The space the slide ends on, even when that is the one already on
-        // screen (carried back to its own space after an earlier space on
-        // its way): its colour follows the rows, and its name is put up as
-        // it comes back, not left out because spaceID never changes.
+        // On a reversal the heading comes home but no space changes hands.
         let back = to == here
-        if browser.spaceHeading != id { withAnimation(Motion.quick) { browser.spaceHeading = id } }
-        let moved = browser.spaceComing != (to == here ? nil : id) || browser.comingSlot != slot
-        browser.spaceComing = to == here ? nil : id
+        let coming = back ? nil : id
+        let moved = browser.spaceComing != coming || browser.comingSlot != slot
+        browser.spaceComing = coming
         browser.comingSlot = slot
         // Drawn out of its order: the map is drawn again, even mid-swipe.
         if moved, !browser.naturalSlot(slot, of: to, from: here) { browser.mapDrawn.value += 1 }
@@ -674,7 +678,7 @@ final class SpaceSwipe {
 
     // MARK: - the gesture, apart from where its events come from (the bench drives these)
 
-    func began() {
+    func began(at now: Date = Date()) {
         // The fingers take the rows from wherever a slide has them: in the
         // column, once they move them (moved), the space on its way in not
         // taken yet; in the bar, taken now.
@@ -687,7 +691,7 @@ final class SpaceSwipe {
         // it goes back the way it came (moved): that is the hand coming back.
         // On the same way it is the next space, quickly — every stroke let
         // go by for 0.4 s, a quick run across the spaces stalled at each.
-        early = Date() <= resting.addingTimeInterval(SpaceSwipe.back - SpaceSwipe.rest)
+        early = now <= resting.addingTimeInterval(SpaceSwipe.back - SpaceSwipe.rest)
         ignoring = false
         tracking = true
         dropRing()
@@ -856,14 +860,16 @@ final class SpaceSwipe {
             return
         }
         guard target != here, target >= 0, target <= furthest(browser, stroke: true) else {
-            // Back where they were: the space on screen, or on its way in.
             cardComing(browser, false)
-            if let coming = browser.spaceComing, !browser.makingSpace, !Motion.reduced {
-                letGoSpeed = speed
-                bring(browser, coming, step: lastStep)
-                letGoSpeed = nil
-            } else if Motion.reduced {
+            // Resume a reversal too. Its halfway callback restores the
+            // original page even though no new space is coming.
+            if Motion.reduced {
                 browser.spaceSwipe = 0
+            } else if !browser.makingSpace,
+                      browser.spaceComing != nil || browser.spaceHeading == browser.spaceID {
+                letGoSpeed = speed
+                bring(browser, browser.spaceComing ?? browser.spaceID, step: lastStep)
+                letGoSpeed = nil
             } else {
                 SwipeGlide.start(browser, to: 0, speed: speed)
             }
