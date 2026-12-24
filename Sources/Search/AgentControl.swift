@@ -459,6 +459,23 @@ final class AgentSession: ObservableObject, Identifiable {
     let program: String
     /// What it calls itself.
     @Published fileprivate(set) var client = ""
+    /// Display only. Consent and remembered launchers use the unmodified client.
+    @Published fileprivate(set) var number: Int?
+    var displayName: String { number.map { "\(client) \($0)" } ?? client }
+
+    /// Keep the remaining numbers stable when someone stops the middle
+    /// of three sessions. A lone client needs no number.
+    static func numbers(_ current: [Int?]) -> [Int?] {
+        guard current.count > 1 else { return current.map { _ in nil } }
+        var taken = Set(current.compactMap { $0 })
+        return current.map { number in
+            if let number { return number }
+            var next = 1
+            while taken.contains(next) { next += 1 }
+            taken.insert(next)
+            return next
+        }
+    }
     /// The space it asked to work in, as the question names it; nil when it
     /// took the window in front.
     @Published fileprivate(set) var askedFor: String?
@@ -930,6 +947,7 @@ final class AgentControl: ObservableObject {
         work(on: nil, session)
         sessions.removeAll { $0 === session }
         allowed.removeAll { $0 === session }
+        numberPeers(of: session)
         if allowed.isEmpty {
             watch?.invalidate()
             watch = nil
@@ -1221,12 +1239,25 @@ final class AgentControl: ObservableObject {
     /// How many agents were let in without asking: for the bench.
     private(set) var admissions = 0
 
+    func ownerName(of tab: Tab) -> String? {
+        guard tab.agent else { return nil }
+        return allowed.first { $0.own.contains(tab.id) }?.displayName
+    }
+
+    private func numberPeers(of session: AgentSession) {
+        let peers = allowed.filter { $0.client == session.client }
+        for (peer, number) in zip(peers, AgentSession.numbers(peers.map(\.number))) where peer.number != number {
+            peer.number = number
+        }
+    }
+
     /// Allowed: Stop goes up in its window's chrome, kept honest about
     /// whether it is working.
     private func began(_ session: AgentSession) {
         session.stirred = Date()
         session.busy = true
         allowed.append(session)
+        numberPeers(of: session)
         guard watch == nil else { return }
         watch = Timer.scheduledTimer(withTimeInterval: Store.testing ? 0.5 : 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {

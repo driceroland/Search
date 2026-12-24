@@ -1323,7 +1323,7 @@ private struct TabPill: View, Equatable {
         .onAppear { Bench.pillAppeared(tab.id) { hovering = $0 } }
         .onDisappear { Bench.pillDisappeared(tab.id) }
         .contextMenu { TabMenu(browser: browser, tab: tab, close: close) }
-        .help(pinned || compact ? tab.label : "")
+        .help(pinned || compact ? compactTip : "")
         // A pinned or compact pill has no title to give the line to, so
         // there is nothing here to measure.
         .tabMemoryTitle(tab, enabled: prefs.showsTabMemory && !pinned && !compact && !editing && !lettering,
@@ -1406,6 +1406,11 @@ private struct TabPill: View, Equatable {
         }
     }
 
+    private var compactTip: String {
+        guard let name = AgentControl.shared.ownerName(of: tab) else { return tab.label }
+        return "\(tab.label)\nAgent: \(name)"
+    }
+
     private var titled: some View {
         HStack(spacing: Metrics.tabSpacing) {
             if editing {
@@ -1451,6 +1456,7 @@ private struct TabPill: View, Equatable {
                 PopupSign(browser: browser, tab: tab, colour: colour)
                 // The page is translated (Translate.swift).
                 TranslateSign(tab: tab, colour: colour)
+                if tab.agent { AgentTabName(tab: tab, colour: colour) }
                 TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                             size: 12.5, colour: colour, roomy: false, dim: dim, record: tab.id, memory: memory,
                             tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus)
