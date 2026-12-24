@@ -15,6 +15,23 @@ final class FieldState: ObservableObject {
     @Published var siteOffer: SearchSite?
 }
 
+/// Words kept for the field while it is away, and the site they were typed
+/// for, picked with Tab: one without the other would send them somewhere
+/// else (#2771). No words, no site.
+struct FieldWords: Equatable, ExpressibleByStringLiteral {
+    let text: String
+    let site: SearchSite?
+
+    init(_ text: String, for site: SearchSite? = nil) {
+        self.text = text
+        self.site = text.isEmpty ? nil : site
+    }
+
+    init(stringLiteral text: String) { self.init(text) }
+
+    var isEmpty: Bool { text.isEmpty }
+}
+
 /// One field, in the middle, and the few places it thinks you mean. It takes
 /// addresses and only addresses: type something that isn't a place and it
 /// shivers and says so, rather than quietly handing your keystrokes to a

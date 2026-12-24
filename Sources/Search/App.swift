@@ -2557,6 +2557,12 @@ struct ContentView: View {
                 return true
             }
             if browser.dismissFloatingSidebar() { return true }
+            // ⌘K over a new tab: Escape puts ⌘K away and leaves the tab the
+            // words it had, for the next Escape to clear.
+            if browser.summoning, browser.active?.isBlank == true {
+                browser.dismiss()
+                return true
+            }
             // Something typed into a new tab: Escape clears it first, the
             // tab staying where it is, as in Arc and Safari; the next Escape
             // finds the tab unused and takes it away (below). Before, a typed
