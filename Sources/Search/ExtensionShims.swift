@@ -3381,14 +3381,18 @@ enum ExtensionShims {
         put(runtime, "sendMessage", (...args) => {
           const callback = typeof args[args.length - 1] === "function" ? args.pop() : null;
           // Never heard back by the one that sends it, so said for it.
-          if (!inContent) tell(typeof args[0] === "string" && args.length > 1 && typeof args[1] !== "function" ? args[1] : args[0], "passes");
+          // sendMessage(null, message) is the extension's own id left empty,
+          // as connect(null, {name}) is: the message is the second argument.
+          const named = typeof args[0] === "string" ? args.length > 1 && typeof args[1] !== "function" : args[0] == null && args[1] !== undefined;
+          const message = named ? args[1] : args[0];
+          if (!inContent) tell(message, "passes");
           checkWorker();
           const own = !(args[0] && typeof args[0] === "object" && Object.keys(args[0]).some((k) => k.startsWith("__search")));
           const first = send(...args).then((r) => { if (r !== undefined) heard = Date.now(); return r; });
           // Only a message for this extension's own worker: another
           // extension's silence says nothing about this one's.
           const original = own && (typeof args[0] !== "string" || args[0] === runtime.id) ? answered(args, first) : first;
-          const relayed = typeof args[0] !== "string" && own ? relay(args[0]) : null;
+          const relayed = typeof args[0] !== "string" && own ? relay(message) : null;
           return replied(firstReply(original, relayed), callback, "The message port closed before a response was received.");
         });
       }

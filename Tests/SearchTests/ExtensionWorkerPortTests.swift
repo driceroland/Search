@@ -178,6 +178,37 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertEqual(js.evaluateScript("taken[11][1].frame")?.toInt32(), 1, "What else the info says stays")
     }
 
+    /// sendMessage takes the empty id too: the extension's other pages were
+    /// told null rather than the message after it.
+    func testAMessageSentWithANullIdIsTheOneOtherPagesAreGiven() throws {
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
+        let js = try XCTUnwrap(JSContext())
+        js.evaluateScript("const console = { log() {}, error() {} };\n" + (try String(contentsOf: fixture, encoding: .utf8)))
+        js.evaluateScript("""
+            const fixture = recoveryFixture(false); Object.assign(globalThis, fixture.root); window = globalThis; top = globalThis;
+            const posted = [], sent = [];
+            globalThis.BroadcastChannel = class { constructor(name) { this.name = name; } postMessage(m) { if (this.name === 'search-messages') posted.push(m); } };
+            Object.getPrototypeOf(fixture.runtime).sendMessage = (...args) => { sent.push(args); return Promise.resolve(1); };
+            """)
+        js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
+        XCTAssertNil(js.exception?.toString())
+        js.evaluateScript("""
+            const say = (...args) => {
+              posted.length = sent.length = 0;
+              chrome.runtime.sendMessage(...args);
+              return JSON.stringify([posted.filter((m) => 'relay' in m).map((m) => m.relay), posted.filter((m) => 'key' in m).map((m) => m.key),
+                sent.some((a) => a.length === args.length && a.every((v, i) => v === args[i]))]);
+            };
+            """)
+        for call in ["{ a: 1 }", "null, { a: 1 }", "undefined, { a: 1 }"] {
+            XCTAssertEqual(js.evaluateScript("say(\(call))")?.toString(), #"[[{"a":1}],["{\"a\":1}"],true]"#, call)
+        }
+        XCTAssertEqual(js.evaluateScript("say('another', { a: 1 })")?.toString(), #"[[],["{\"a\":1}"],true]"#,
+                       "Another extension's message isn't handed to these pages")
+        XCTAssertNil(js.exception?.toString())
+    }
+
     func testContentScriptsGetChromeReasonAndPlatformEnums() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
