@@ -693,10 +693,12 @@ final class Browser: NSObject, ObservableObject {
     /// one question — which of the pages I already have open — and answering it
     /// with somewhere you went last week would be answering a different one.
     @Published private(set) var summoning = false {
-        didSet { if !summoning { borrowed = nil } }
+        // A walk down ⌘K's list ends with ⌘K: left on, letting go of ⌘ after
+        // ⌘K, K, T took what ⌘T's list had on top, a new tab (#2771).
+        didSet { if !summoning { cycling = false; borrowed = nil } }
     }
     /// True between the first ⌘K and letting go of ⌘.
-    var cycling = false
+    private(set) var cycling = false
 
     /// Asked for many times in each pass of the column (every row, the
     /// stage, the field): the last answer is kept until the row or the
@@ -6826,6 +6828,19 @@ final class Browser: NSObject, ObservableObject {
         return tab
     }
 
+    /// The field gone with what it was raised over, whichever key raised it,
+    /// for a tab come in front by itself: a page closed from the list, another
+    /// space. An empty tab has its own field, with the words that wait in it;
+    /// left up, ⌘T's or ⌘K's stood in its place (#2771).
+    func closeField() {
+        let wasUp = editing
+        summoning = false
+        editing = false
+        typed = active.flatMap { $0.isBlank ? $0.draft : nil } ?? ""
+        // The field on show goes from one to the other, and the keys with it.
+        if wasUp, active?.isBlank == true { focusRequest += 1 }
+    }
+
     /// The blank in front keeps what was typed in it, for when it is gone
     /// back to. Before anything else comes in front, whatever brings it. Not
     /// ⌘K's words: the tab's own have waited in it since ⌘K came up.
@@ -7371,7 +7386,7 @@ final class Browser: NSObject, ObservableObject {
                 adopt(fresh)
                 tabs = [fresh]
                 activeID = fresh.id
-                typed = ""
+                closeField()
                 removeEmptyGroup(tab.groupID)
             }
             return
@@ -7430,7 +7445,7 @@ final class Browser: NSObject, ObservableObject {
             tab.close()
             tabs[index] = fresh
             activeID = fresh.id
-            typed = ""
+            closeField()
             removeEmptyGroup(tab.groupID)
             rememberSession()
             return
@@ -7850,6 +7865,7 @@ final class Browser: NSObject, ObservableObject {
         tabs.insert(tab, at: safeInsertionIndex(ghost.index))
         if group.back { arrangeGroupedTabs() }
         keepDraft()
+        summoning = false
         activeID = tab.id
         editing = false
         typed = ""
@@ -9393,6 +9409,7 @@ final class Browser: NSObject, ObservableObject {
         }
         if foreground {
             keepDraft()
+            summoning = false
             leaving()
             activeID = tab.id
             editing = false
@@ -9642,6 +9659,7 @@ final class Browser: NSObject, ObservableObject {
         adopt(tab)
         tab.go(to: url)
         keepDraft()
+        summoning = false
         leaving()
         activeID = tab.id
         typed = ""
@@ -11158,6 +11176,9 @@ final class Browser: NSObject, ObservableObject {
         cancelTabEdit()
         launching = false
         inlineEdit = false
+        // Raised from the field of a peek, ⌘K isn't that peek's: it stays up
+        // when the peek goes, as it does raised over one.
+        editingPeek = false
         summoning = true
         // Search Tabs… clicked in the menu raises it with ⌘ up, and no
         // release would come to say so: the next ⌘K walked the list.
@@ -11749,7 +11770,6 @@ final class Browser: NSObject, ObservableObject {
         if summoning, active?.isBlank == true {
             let own = wordsUnderTabSearch
             summoning = false
-            cycling = false
             siteChip = nil
             typed = own
             return
@@ -12876,6 +12896,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             tabs.insert(tab, at: placeForLink(from: opener))
             noteLink(tab, from: opener)
             keepDraft()
+            summoning = false
             activeID = tab.id
             editing = false
             typed = ""
@@ -12895,6 +12916,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             destination.tabs.insert(tab, at: destination.placeForFront())
             if clicked, let run = destination.linkRun { destination.runBeforeScript = (tab.id, run) }
             destination.keepDraft()
+            destination.summoning = false
             destination.activeID = tab.id
             destination.editing = false
             destination.typed = ""
