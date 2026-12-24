@@ -498,4 +498,19 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertFalse(ExtensionFetch.regexAllowed(String(repeating: "a?", count: 20) + String(repeating: "a", count: 20)), "a?ⁿaⁿ")
         XCTAssertTrue(ExtensionFetch.regexAllowed("^https?://(www\\.)?example\\.com/v[0-9]{1,3}/"))
     }
+
+    func testLargeCookieJarFilterFindsOneMatch() {
+        let url = URL(string: "https://claude.ai/api/bootstrap")!
+        guard let request = ExtensionFetch.CookieRequest(url) else { return XCTFail() }
+        var jar: [HTTPCookie] = []
+        for i in 0..<4000 {
+            let extra: [HTTPCookiePropertyKey: Any] = i.isMultiple(of: 2)
+                ? [HTTPCookiePropertyKey("StoragePartition"): "site\(i)"] : [:]
+            jar.append(cookie(domain: ".other\(i % 200).com", extra: extra))
+        }
+        jar.append(cookie(domain: "claude.ai", path: "/api"))
+        let matched = jar.filter { ExtensionFetch.sends($0, to: request, at: now) }
+        XCTAssertEqual(matched.count, 1)
+        XCTAssertEqual(matched[0].domain, "claude.ai")
+    }
 }

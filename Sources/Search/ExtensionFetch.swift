@@ -157,12 +157,29 @@ enum ExtensionFetch {
     /// aside. Never a partitioned one: its partition is another site's top
     /// level, never this request's.
     nonisolated static func sends(_ cookie: HTTPCookie, to url: URL, at now: Date) -> Bool {
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
-        if partitioned(cookie) { return false }
+        guard let request = CookieRequest(url) else { return false }
+        return sends(cookie, to: request, at: now)
+    }
+
+    struct CookieRequest {
+        let host: String
+        let path: String
+        let https: Bool
+
+        init?(_ url: URL) {
+            guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+            self.host = host
+            path = ExtensionFetch.rawPath(url)
+            https = url.scheme?.lowercased() == "https"
+        }
+    }
+
+    nonisolated static func sends(_ cookie: HTTPCookie, to request: CookieRequest, at now: Date) -> Bool {
+        guard domainMatches(request.host, cookie.domain) else { return false }
+        if cookie.isSecure && !request.https { return false }
         if let expires = cookie.expiresDate, expires <= now { return false }
-        if cookie.isSecure && url.scheme?.lowercased() != "https" { return false }
-        guard domainMatches(host, cookie.domain) else { return false }
-        return pathMatches(rawPath(url), cookie.path)
+        guard pathMatches(request.path, cookie.path) else { return false }
+        return !partitioned(cookie)
     }
 
     /// The request's path as sent, percent-encoded, its trailing slash kept.
@@ -174,6 +191,7 @@ enum ExtensionFetch {
     /// RFC 6265 domain-match: a host-only cookie (no leading dot) is its host
     /// alone; a domain cookie its domain and every name under it.
     nonisolated static func domainMatches(_ host: String, _ cookieDomain: String) -> Bool {
+        guard cookieDomain.utf8.count <= host.utf8.count + 1 else { return false }
         let domain = cookieDomain.lowercased()
         guard domain.hasPrefix(".") else { return host == domain }
         let bare = String(domain.dropFirst())
@@ -272,7 +290,8 @@ enum ExtensionFetch {
 
     static func cookies(for url: URL, in store: WKWebsiteDataStore) async -> [HTTPCookie] {
         let now = Date()
-        return await store.httpCookieStore.allCookies().filter { sends($0, to: url, at: now) }
+        guard let request = CookieRequest(url) else { return [] }
+        return await store.httpCookieStore.allCookies().filter { sends($0, to: request, at: now) }
     }
 
     /// What a response from a granted address sets, into the store; each
