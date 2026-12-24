@@ -377,7 +377,7 @@ enum AgentRules {
     /// program asked beside it.
     static func clientName(_ raw: Any?) -> String {
         let text = (raw as? String ?? "").unicodeScalars
-            .filter { !CharacterSet.controlCharacters.contains($0) && !"“”\"".unicodeScalars.contains($0) }
+            .filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) && !"“”\"".unicodeScalars.contains($0) }
         let name = String(String.UnicodeScalarView(text)).trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? "A program" : String(name.prefix(40))
     }
@@ -462,6 +462,14 @@ final class AgentSession: ObservableObject, Identifiable {
     /// Display only. Consent and remembered launchers use the unmodified client.
     @Published fileprivate(set) var number: Int?
     var displayName: String { number.map { "\(client) \($0)" } ?? client }
+
+    /// Names that would read the same share their numbers: whatever the
+    /// case, and with any number a client puts at the end of its own name,
+    /// so one calling itself "Codex 1" can't pass for the first Codex.
+    static func alike(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .replacingOccurrences(of: #"[\s\p{P}\p{S}\d]+$"#, with: "", options: .regularExpression)
+    }
 
     /// Keep the remaining numbers stable when someone stops the middle
     /// of three sessions. A lone client needs no number.
@@ -1245,7 +1253,8 @@ final class AgentControl: ObservableObject {
     }
 
     private func numberPeers(of session: AgentSession) {
-        let peers = allowed.filter { $0.client == session.client }
+        let name = AgentSession.alike(session.client)
+        let peers = allowed.filter { AgentSession.alike($0.client) == name }
         for (peer, number) in zip(peers, AgentSession.numbers(peers.map(\.number))) where peer.number != number {
             peer.number = number
         }
