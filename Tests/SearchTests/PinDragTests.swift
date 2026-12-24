@@ -145,6 +145,29 @@ final class PinDragTests: XCTestCase {
 
     // MARK: - the real gestures
 
+    func testArcFavouritesDragFromFirstToFourthCell() async throws {
+        let browser = makeBrowser(count: 5)
+        let prefs = browser.prefs
+        let previous = (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize)
+        defer { (prefs.arcSidebar, prefs.sideWidth, prefs.addressLine, prefs.pinSize) = previous }
+        prefs.arcSidebar = true
+        prefs.sideWidth = 232
+        prefs.addressLine = false
+        prefs.pinSize = .compact
+        let t = browser.tabs
+        for tab in t.prefix(4) { browser.pin(tab) }
+        browser.select(t[4])
+        let window = makeWindow(browser)
+        try await settle()
+        let row = Metrics.strip + 23.5
+        try await drag(from: point(x: 33.5, y: row, in: window), through: [
+            point(x: 88.5, y: row, in: window),
+            point(x: 143.5, y: row, in: window),
+            point(x: 198.5, y: row, in: window),
+        ], in: window)
+        XCTAssertEqual(browser.squarePins.map(\.id), [t[1], t[2], t[3], t[0]].map(\.id))
+    }
+
     func testRowDraggedOntoTheGridBecomesAPinWhereItWasLetGo() async throws {
         let browser = makeBrowser(count: 5)
         let t = browser.tabs

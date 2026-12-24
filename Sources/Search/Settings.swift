@@ -212,6 +212,37 @@ struct SettingsPanel: View {
         }
     }
 
+    private func restoreBookmarks() {
+        let copies = Backups.bookmarkCopies(of: "bookmarks.json")
+        guard !copies.isEmpty else {
+            browser.announce("No bookmark backups on this Mac yet")
+            return
+        }
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26), pullsDown: false)
+        for file in copies {
+            let when = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            picker.menu?.addItem(withTitle: when?.formatted(date: .abbreviated, time: .standard) ?? file.lastPathComponent,
+                                  action: nil, keyEquivalent: "")
+        }
+        picker.selectItem(at: 0)
+        let alert = NSAlert()
+        alert.messageText = "Restore missing bookmarks?"
+        alert.informativeText = "Choose a backup on this Mac. Current bookmarks stay. With sync on, restored bookmarks go to your other devices too."
+        alert.accessoryView = picker
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn, copies.indices.contains(picker.indexOfSelectedItem) else { return }
+        do {
+            let data = try Data(contentsOf: copies[picker.indexOfSelectedItem])
+            let backup = try JSONDecoder().decode([Bookmark].self, from: data)
+            let store = Profiles.bookmarks(Profile.personalID)
+            let restored = BookmarkSync.join(store.roots, backup)
+            let count = Bookmarks.count(restored) - store.count
+            store.adopt(restored)
+            browser.announce(count == 1 ? "Restored 1 bookmark" : "Restored \(count) bookmarks")
+        } catch { browser.announce("Couldn't read that bookmark backup") }
+    }
+
     private func follow(_ asked: String?) {
         guard let asked, let wanted = Page.named(asked), wanted != .ai || AI.shipped, wanted != page else { return }
         if found == nil { query = "" }
@@ -953,6 +984,11 @@ struct SettingsPanel: View {
             // Coming from another browser, now or any time later: the same
             // page as File › Bring Things Over… and the Welcome's.
             Pill("Bring Things Over…") { browser.lead(to: InternalPage(.importing)) }
+        case "general.settingsFile":
+            HStack(spacing: 8) {
+                Pill("Export…") { browser.exportSettings() }
+                Pill("Import…") { browser.importSettings() }
+            }
         case "general.exportSpaces":
             Pill("Export Spaces…") { browser.exportSpaces() }
         case "general.exportBookmarks":
@@ -962,8 +998,10 @@ struct SettingsPanel: View {
             // Sync with iCloud too, this Mac bridges the two (ICloudSync).
             Switch(on: Binding(get: { sync.on }, set: { $0 ? sync.choose() : sync.turnOff() }))
         case "handoff": Switch(on: $prefs.handoff)
-        case "news.note": Switch(on: $prefs.updateNote)
         case "icloud":
+            if browser.profileID == Profile.personalID, !Backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
+                Pill("Restore Bookmarks…") { restoreBookmarks() }
+            }
             // Off limits in a build not signed for iCloud.
             let locked = !icloud.on && !icloud.available
             Switch(on: Binding(get: { icloud.on }, set: { $0 ? icloud.turnOn() : icloud.turnOff() }))
@@ -991,8 +1029,6 @@ struct SettingsPanel: View {
         case "downloads.button": Switch(on: $prefs.alwaysShowsDownloads)
         case "downloads.icons": Switch(on: $prefs.downloadIcons)
         case "downloads.speed": Switch(on: $prefs.showsDownloadSpeed)
-        case "tabs.numberStays": Switch(on: $prefs.tabNumberStays)
-        case "field.bookmarksAfter": Switch(on: $prefs.bookmarksAfterHistory)
         case "downloads.screenshots": ScreenshotsSwitch(prefs: prefs)
         case "downloads.open":
             Picker("Open Downloads", selection: $prefs.downloadsOpening) {
@@ -1023,6 +1059,7 @@ struct SettingsPanel: View {
                      ))
         case "sidebar.hides": Switch(on: $prefs.sideHides)
         case "sidebar.slides": Switch(on: $prefs.slidesColumn)
+        case "sidebar.liveReflow": Switch(on: $prefs.liveReflow)
         case SpotifyPlayer.settingKey: Switch(on: $prefs.showsSpotifyPlayer)
         case SpotifyRowStyle.key:
             Segmented(options: SpotifyRowStyle.allCases.map { ($0, $0.title) }, selection: $prefs.spotifyRowStyle)
@@ -1060,6 +1097,7 @@ struct SettingsPanel: View {
                                                            set: { place in withAnimation(Motion.glide) { prefs.addressPlace = place } }))
         case "window.glass": Switch(on: $prefs.glass)
         case "window.glass.pages": Switch(on: $prefs.glassPages)
+        case "window.glass.dark": PercentSlider(value: $prefs.glassDark)
         case "window.glass.style": Segmented(options: GlassStyle.allCases.map { ($0, $0.title) }, selection: $prefs.glassStyle)
         case "window.glass.clear": Slider(value: $prefs.glassClear, in: 0...1).controlSize(.small).frame(width: 160)
         case "window.glass.grain": Slider(value: $prefs.glassGrain, in: 0...1).controlSize(.small).frame(width: 160)
@@ -1175,9 +1213,11 @@ struct SettingsPanel: View {
         case "tabs.closeUnderField": Switch(on: $prefs.closeUnderField)
         case "tabs.closeGroupedTabs": Switch(on: $prefs.closesGroupedTabs)
         case "tabs.closeGoesBack": Switch(on: $prefs.closeGoesBack)
+        case "tabs.closeAfterApp": Switch(on: $prefs.closesLeftoverTabs)
         case "home.tiles": Switch(on: $prefs.homeTiles)
         case "tabs.switcherBehindFirst": Switch(on: $prefs.switcherBehindFirst)
         case "tabs.switcherLeavesOutPins": Switch(on: $prefs.switcherLeavesOutPins)
+        case "tabs.numberStays": Switch(on: $prefs.tabNumberStays)
         case "tabs.keysLeaveOutPins":
             Picker("Pins counted by tab shortcuts", selection: $prefs.tabKeyPins) {
                 Text("All pinned tabs").tag(TabKeyPins.all)
@@ -1202,7 +1242,9 @@ struct SettingsPanel: View {
         case "tabs.sleep.dim": Switch(on: $prefs.dimsSleepingTabs)
         case "tabs.sleep.dimWaitingPins": Switch(on: $prefs.dimsWaitingPins)
         case "tabs.keepAwakeRing": Switch(on: $prefs.ringsKeptAwakeTabs)
+        case PageLimit.key: PageLimitPicker(prefs: prefs)
         case "tabs.sleep.selfSaving": Switch(on: $prefs.sleepsSelfSaving)
+        case "panel.keeps": Switch(on: $prefs.keepsPanelSite)
         case "pins.colours": Switch(on: $prefs.pinColours)
         case "tabs.memory": Switch(on: $prefs.showsTabMemory)
         case "tabs.pullRequestStatus": Switch(on: $prefs.showsPullRequestStatus)
@@ -1273,11 +1315,10 @@ struct SettingsPanel: View {
         case "links.little.tabs": Switch(on: $prefs.linksFindTabs)
         case "float.style": Segmented(options: FloatStyle.allCases.map { ($0, $0.title) }, selection: $prefs.floatStyle)
         case YouTubePiPSkip.key: Switch(on: $prefs.floatYouTubeSkipAd)
+        case ScrolledPast.key: Switch(on: $prefs.floatsScrolled)
         case "float.own":
-            // Each its own switch: all off is Never.
-            Switches(items: [("I switch to another tab", $prefs.floatsOnLeave),
-                             ("I scroll down the page", $prefs.floatsScrolled),
-                             ("Another app covers the video", $prefs.floatsAway)])
+            Segmented(options: FloatOwn.allCases.map { ($0, $0.title) }, selection: $prefs.floatOwn, wide: true)
+                .frame(maxWidth: 340)
         case "media.click":
             Picker("Auto-play", selection: $prefs.autoplay) {
                 ForEach(AutoplayChoice.allCases) { choice in
@@ -1294,6 +1335,9 @@ struct SettingsPanel: View {
             else { Text("Unavailable on this Mac").foregroundStyle(Palette.muted) }
         case "translate.target":
             if PageTranslator.available { TranslateTargetPicker(prefs: prefs) }
+            else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }
+        case "translate.automatic":
+            if PageTranslator.available { AutomaticTranslationControl(prefs: prefs) }
             else { Text("Requires macOS 15").foregroundStyle(Palette.muted) }
         case "pageZoom":
             // The number itself takes it back to 100%.
@@ -1339,6 +1383,7 @@ struct SettingsPanel: View {
         case "spaces.buttons": Switch(on: $prefs.spaceButtons)
         case "spaces.dots": Switch(on: $prefs.spaceDots)
         case "spaces.plus": Switch(on: $prefs.spacePlus)
+        case "spaces.buttons.everyProfile": Switch(on: $prefs.spaceButtonsEveryProfile)
         case "spaces.heading": Switch(on: $prefs.spaceHeading)
         case "spaces.wrap": Switch(on: $prefs.wrapSpaces)
         case "spaces.spread": Switch(on: $prefs.spreadDoor)
@@ -1358,6 +1403,8 @@ struct SettingsPanel: View {
         case "field.window": Switch(on: $prefs.fieldOnWindow)
         case "newtab.high": Switch(on: $prefs.newTabFieldHigh)
         case "newtab.arc": Switch(on: $prefs.arcTabPopup)
+        case "field.bookmarksAfter": Switch(on: $prefs.bookmarksAfterHistory)
+        case "news.note": Switch(on: $prefs.updateNote)
         case "start.fresh":
             Picker("", selection: $prefs.startupMode) {
                 Text("Continue where you left off").tag(Preferences.StartupMode.continueLast)
@@ -1479,6 +1526,7 @@ struct SettingsPanel: View {
         case "about.notes": Pill("What's New…") { browser.lead(to: InternalPage(.notes)) }
         case "developer.local": Switch(on: $prefs.developerLocal)
         case "bench": Switch(on: $prefs.bench)
+        case "scripting.setURL": Switch(on: $prefs.scriptsSetAddress)
         case "agents": Switch(on: $prefs.agents)
         case "news.updates": OptInSettingsField(betaOnly: false) { _ = browser.open($0, foreground: true) }
         case "news.iphone": OptInSettingsField(betaOnly: true) { _ = browser.open($0, foreground: true) }
@@ -1584,8 +1632,8 @@ struct SettingsPanel: View {
                 SpaceRouteList(prefs: prefs)
                     .under()
             }
-        case "pages.120":
-            if !searched, PageTranslator.available, !prefs.translateAlways.isEmpty {
+        case "translate.target":
+            if !searched, PageTranslator.available, prefs.automaticTranslation, !prefs.translateAlways.isEmpty {
                 TranslateLanguageList(prefs: prefs)
                     .under()
             }
@@ -2038,6 +2086,24 @@ struct SettingRow<Control: View>: View {
         .padding(.trailing, 14)
         .padding(.vertical, 10)
         .background(lit ? Palette.hover : .clear)
+    }
+}
+
+/// Limit memory of open pages: Off, or a share of this Mac's memory. A view
+/// of its own: one menu more in tabsControl's switch and it no longer
+/// compiles in a debug build.
+private struct PageLimitPicker: View {
+    @ObservedObject var prefs: Preferences
+
+    var body: some View {
+        Picker("", selection: $prefs.pageLimit) {
+            ForEach(PageLimit.allCases) { limit in
+                Text(limit.title).tag(limit)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
     }
 }
 
@@ -2552,35 +2618,6 @@ private struct RememberedAgents: View {
     }
 }
 
-/// A few things each on or off, one under another: a switch for each, at
-/// the right edge like every other row's, in the lines of a row (Open links
-/// from other apps in › Go to a tab that has the page). The words turn it too.
-struct Switches: View {
-    let items: [(String, Binding<Bool>)]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(items.indices, id: \.self) { index in
-                let (title, on) = items[index]
-                HStack(spacing: 10) {
-                    Text(title)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.ink)
-                    Spacer(minLength: 8)
-                    Switch(on: on)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation(Motion.settle) { on.wrappedValue.toggle() } }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title)
-                .accessibilityValue(on.wrappedValue ? "On" : "Off")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { on.wrappedValue.toggle() }
-            }
-        }
-    }
-}
-
 /// A switch with a word beside it, for a row that holds two.
 struct LabelledSwitch: View {
     let title: String
@@ -2609,6 +2646,20 @@ private struct SettingsScrollKept: ViewModifier {
         // a new view (it would lose its place, and its state, itself).
         content.scrollKept(goingTo ? nil : key.flatMap { browser.settingsScrolls[$0] }) { offset in
             if let key { browser.settingsScrolls[key] = offset }
+        }
+    }
+}
+
+/// A setting from nought to one, with how much it is written beside it.
+private struct PercentSlider: View {
+    @Binding var value: Double
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Slider(value: $value, in: 0...1).controlSize(.small).frame(width: 160)
+            Text("\(Int((value * 100).rounded()))%")
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.muted)
+                .frame(width: 40, alignment: .trailing)
         }
     }
 }

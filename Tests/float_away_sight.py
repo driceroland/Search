@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Automatically pop out the playing video when… › Another app covers the
-video: leaving Search waits until the window is out of sight (idea 470), and
-stops waiting when Search comes back.
+"""Float the video when you switch apps waits until the window is out of
+sight (idea 470), and stops waiting when Search comes back.
 
 Build first (`./build.sh`), then `python3 Tests/float_away_sight.py`. A
 hidden probe's window is never in view and macOS never changes its

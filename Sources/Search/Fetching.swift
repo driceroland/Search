@@ -65,11 +65,21 @@ final class FetchEntry: ObservableObject, Identifiable {
         speedSample = (completed, time)
     }
 
-    private struct PartialFileVersion: Equatable {
+    struct PartialFileVersion: Equatable {
         let volume: UInt64
         let inode: UInt64
         let size: UInt64
         let modified: Date
+
+        /// Written to since, but the same file. On an exFAT or FAT drive a
+        /// file with nothing in it yet has no place on the disk to be numbered
+        /// by: macOS gives it a stand-in from the very top, and its own number
+        /// with its first byte. Taken for another file, a download to an
+        /// external drive could be neither resumed nor cleared away (#2767).
+        func isSameFile(as later: PartialFileVersion) -> Bool {
+            guard volume == later.volume else { return false }
+            return inode == later.inode || (size == 0 && inode > UInt64(Int64.max))
+        }
     }
 
     /// What the row says while WebKit is stopping it.
@@ -114,6 +124,10 @@ final class FetchEntry: ObservableObject, Identifiable {
     /// Going to the downloads folder of its own accord, not to one you
     /// picked: a refusal there is the folder's, and is asked about once.
     var inDefaultFolder = false
+    /// Its answer waited while you were asked something: where to save it,
+    /// or whether to download it again. Some servers hang up meanwhile
+    /// (see Browser.asksAgainAfterAnswer, #2767).
+    var heldForAnswer = false
     /// Already asked about once after the folder refused it (idea 1324).
     var askedAfterRefusal = false
     var download: WKDownload?
@@ -123,6 +137,8 @@ final class FetchEntry: ObservableObject, Identifiable {
     @Published var spotlit = false
     var operationID = UUID()
     private var destinationWasAbsent: Bool?
+    /// When it was given that place, nothing being there yet.
+    private var placed: Date?
     private var partialFileVersion: PartialFileVersion?
 
     init(name: String, request: URLRequest?, webView: WKWebView?) {
@@ -178,13 +194,24 @@ final class FetchEntry: ObservableObject, Identifiable {
 
     /// At a terminal callback progress can be ahead of the last queued KVO
     /// measurement. Refresh size and date only for a file identity already
-    /// claimed during active progress; never claim an unknown path here.
+    /// claimed during active progress; never claim an unknown path here,
+    /// but for a download that failed before its first measurement: a file
+    /// made since it was given its place, holding no more than it received,
+    /// is the one it began.
     func recordTerminal(_ progress: Progress) {
         record(progress, trackFile: false)
+        if partialFileVersion == nil, destinationWasAbsent == true, let destination, let placed,
+           let made = (try? FileManager.default.attributesOfItem(atPath: destination.path))?[.creationDate] as? Date,
+           // An exFAT or FAT drive keeps the time to two seconds.
+           made.timeIntervalSince(placed) > -2,
+           let current = Self.partialFileVersion(at: destination), current.size <= UInt64(completedBytes) {
+            partialFileVersion = current
+            return
+        }
         guard destinationWasAbsent == true, let destination,
               let expected = partialFileVersion,
               let current = Self.partialFileVersion(at: destination),
-              current.volume == expected.volume, current.inode == expected.inode else { return }
+              expected.isSameFile(as: current) else { return }
         partialFileVersion = current
     }
 
@@ -192,8 +219,10 @@ final class FetchEntry: ObservableObject, Identifiable {
         if destination != file {
             destinationWasAbsent = !FileManager.default.fileExists(atPath: file.path)
             partialFileVersion = nil
+            placed = Date()
         } else if destinationWasAbsent == nil {
             destinationWasAbsent = !FileManager.default.fileExists(atPath: file.path)
+            placed = Date()
         }
         destination = file
         name = file.lastPathComponent
@@ -343,10 +372,7 @@ final class FetchEntry: ObservableObject, Identifiable {
     private func trackPartialFile() {
         guard completedBytes > 0, destinationWasAbsent == true, let destination,
               let current = Self.partialFileVersion(at: destination) else { return }
-        if let previous = partialFileVersion,
-           (previous.volume != current.volume || previous.inode != current.inode) {
-            return
-        }
+        if let previous = partialFileVersion, !previous.isSameFile(as: current) { return }
         partialFileVersion = current
     }
 

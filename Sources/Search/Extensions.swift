@@ -3285,8 +3285,11 @@ struct ExtensionsAtAddress: View {
     /// 96 pt of address text, its padding, the gaps between its parts and the site card button.
     static let addressRoom: CGFloat = 96 + 10 + 4 + 3 * 6 + 22
 
-    static func beside(width: CGFloat) -> Int {
-        max(0, Int(((width - addressRoom + ExtensionSlot.step - 26) / ExtensionSlot.step).rounded(.down)))
+    static func beside(width: CGFloat, arc: Bool = false) -> Int {
+        // Leave 66pt of text in the Arc column. Two extensions then fit
+        // beside a 176pt address and move to their own row at 168pt.
+        let reserved = arc ? addressRoom - 30 : addressRoom
+        return max(0, Int(((width - reserved + ExtensionSlot.step - 26) / ExtensionSlot.step).rounded(.down)))
     }
 
     static func cells(_ count: Int, width: CGFloat) -> [CGRect] {
@@ -3299,6 +3302,7 @@ struct ExtensionsAtAddress: View {
 
     @available(macOS 15.4, *)
     private struct Placed: View {
+        @Environment(\.arcSidebar) private var arc
         var browser: Browser?
         @ObservedObject var extensions: Extensions
         let width: CGFloat
@@ -3307,7 +3311,7 @@ struct ExtensionsAtAddress: View {
 
         var body: some View {
             let pinned = extensions.pinnedButtons
-            let fit = pinned.count <= ExtensionsAtAddress.beside(width: width)
+            let fit = pinned.count <= ExtensionsAtAddress.beside(width: width, arc: arc)
             if beside, fit, !pinned.isEmpty {
                 // Trailing: the anchors stay put under an open popup.
                 ExtensionButtons.PinnedExtensions(browser: browser, extensions: extensions, buttons: pinned,

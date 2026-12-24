@@ -265,8 +265,9 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
     /// WebKit's find, and a word in the page itself is still counted.
     private func checkSealedFrameFallsBackToWebKit() async {
         web.loadHTMLString("""
-            <!doctype html><body><p>outsideword</p>
-            <iframe sandbox="allow-scripts" style="width:300px;height:120px" srcdoc="<p>sealedword</p>"></iframe>
+            <!doctype html><body><p>outsideword</p><p>bothword</p>
+            <iframe sandbox="allow-scripts" style="width:300px;height:120px" srcdoc="<p>sealedword bothword</p><p>Bothword</p><iframe srcdoc='<p>bothword</p>'></iframe><p style='margin-top:900px'>deepword</p><script>window.addEventListener('message', e => e.source.postMessage([String(getSelection()), scrollY], '*'))</script>"></iframe>
+            <iframe sandbox style="display:none" srcdoc="<p>bothword unseenword</p>"></iframe>
             </body>
             """, baseURL: URL(string: "https://find-tests.invalid/sealed")!)
         for _ in 0..<200 {
@@ -277,9 +278,61 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
         let outside = await update("outsideword")
         expect(outside, count: 1, index: 1, "A word in the page beside a sealed frame is counted as before")
         let sealed = await update("sealedword")
-        check(sealed.found && sealed.nativeFallback, "A word only in a sealed frame is found by WebKit's find (got \(describe(sealed)))")
+        expect(sealed, count: 1, index: 1, "A word only in a sealed frame is found and counted")
+        // The word is in the page and in the frame, as an artifact's title
+        // is in the bar over it: one list, both ways round.
+        for index in [1, 2, 3, 4, 1] {
+            expect(await update("bothword"), count: 4, index: index, "Next goes from the page into the sealed frame and back (\(index) of 4)")
+            let inside = await sealedState()
+            check((inside?[0] as? String)?.lowercased() == (index == 2 || index == 3 ? "bothword" : ""),
+                  "The sealed frame selects its match only while it is the current one (\(index) of 4, got \(inside ?? []))")
+            let marks = await sealedMarks()
+            check((marks?.yellow ?? 0) > 100, "The sealed frame's matches are lit (\(index) of 4, got \(marks.map { "\($0)" } ?? "nothing"))")
+        }
+        expect(await update("bothword", forward: false), count: 4, index: 4, "Previous goes from the page's first match to the frame's last")
+        expect(await update("bothword", matchCase: true), count: 3, index: 1, "Match case holds in the sealed frame")
+        let whole = await update("both", wholeWords: true)
+        check(whole.available && !whole.found && whole.count == 0, "Whole words holds in the sealed frame (got \(describe(whole)))")
+        expect(await update("deepword"), count: 1, index: 1, "A word further down the sealed frame is found")
+        let scrolled = await sealedState()
+        check((scrolled?[1] as? Double ?? 0) > 100, "The sealed frame scrolls to it (got \(scrolled ?? []))")
+        // The frame itself out of sight: the page goes to it.
+        _ = try? await evaluate("document.querySelector('iframe').style.marginTop = '2000px'; scrollTo(0, 0); true")
+        _ = await update("bothword")
+        _ = await update("bothword")
+        try? await Task.sleep(for: .milliseconds(100))
+        let brought = (try? await evaluate("document.querySelector('iframe').getBoundingClientRect().top")) as? Double
+        check((brought ?? 9999) < 380, "The page scrolls to a sealed frame holding the match (its top at \(brought ?? -1))")
+        let unseen = await update("unseenword")
+        check(unseen.available && !unseen.found && unseen.count == 0, "A sealed frame that isn't shown counts for nothing (got \(describe(unseen)))")
+        _ = await update("bothword")
+        _ = await clear()
+        let cleared = await sealedState()
+        let left = await sealedMarks()
+        check(cleared?[0] as? String == "" && left?.orange == 0 && left?.yellow == 0,
+              "Closing the find clears the sealed frame too (got \(cleared ?? []), \(left.map { "\($0)" } ?? "nothing"))")
         let absent = await update("nowhereword")
         check(!absent.found && absent.available, "A word on no part of the page or frame still reports no match")
+    }
+
+    /// The lit matches in the sealed frame, as drawn.
+    private func sealedMarks() async -> (yellow: Int, orange: Int)? {
+        guard let marks = try? highlightPixels(await controlSnapshot("iframe")) else { return nil }
+        return (marks.yellow, marks.orange)
+    }
+
+    /// What the sealed frame has selected and scrolled to, asked of
+    /// the frame itself: nothing else can look in it.
+    private func sealedState() async -> [Any]? {
+        try? await Task.sleep(for: .milliseconds(50))
+        return await withCheckedContinuation { continuation in
+            web.callAsyncJavaScript("""
+                return await new Promise(done => {
+                    addEventListener('message', event => done(event.data), { once: true });
+                    document.querySelector('iframe').contentWindow.postMessage('?', '*');
+                });
+                """, arguments: [:], in: nil, in: .page) { continuation.resume(returning: (try? $0.get()) as? [Any]) }
+        }
     }
 
     private func checkCutWalkFallsBackToWebKit() async {
@@ -654,8 +707,8 @@ private final class PageFindHarness: NSObject, NSApplicationDelegate {
                 if (try? await evaluate("document.querySelector('#frame').contentDocument === null")) as? Bool == true { break }
                 try await Task.sleep(for: .milliseconds(25))
             }
-            expect(await update("nestedpaint"), count: 2, index: 1,
-                   "A cross-origin iframe navigation retires its painter without breaking Find")
+            expect(await update("nestedpaint"), count: 3, index: 3,
+                   "A cross-origin iframe navigation retires its painter, and its own field is still found")
             _ = await clear()
             let hosts = try await evaluate("document.querySelectorAll('search-find-fields').length") as? Int
             check(hosts == 0, "Clear removes remaining field painters after iframe navigation")

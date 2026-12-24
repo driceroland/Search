@@ -22,10 +22,14 @@ final class ExtensionPopupSizingTests: XCTestCase {
             "nan": [Double.nan, 300.0],
             "valid": [360.0, 480.0],
             "short": [360.0],
+            "strip": [25.0, 600.0],
+            "line": [360.0, 25.0],
         ], forKey: key)
         let kept = ExtensionPopup.lastSize
-        XCTAssertEqual(kept["zero"], NSSize(width: 25, height: 25))
-        XCTAssertEqual(kept["negative"], NSSize(width: 25, height: 25))
+        XCTAssertNil(kept["zero"], "an empty page's size is not one to start from")
+        XCTAssertNil(kept["negative"])
+        XCTAssertNil(kept["strip"], "nor is the strip an earlier version kept")
+        XCTAssertNil(kept["line"], "nor a line across")
         XCTAssertEqual(kept["huge"], NSSize(width: 800, height: 600))
         XCTAssertNil(kept["nan"], "a size that isn't a number is dropped")
         XCTAssertNil(kept["short"])
@@ -98,6 +102,26 @@ final class ExtensionPopupSizingTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelector('#content').innerHTML = '<div style=\"width:1000px;flex:none;height:900px\">Large</div>'")
         size = try await measure(web)
         XCTAssertEqual(size, [800, 600])
+    }
+
+    /// A page with nothing in it yet but as tall as its view measured
+    /// 25 × 600: a tall white strip, shown and kept. It counts as empty,
+    /// and is sized once its content comes.
+    func testAnEmptyPageAsTallAsItsViewCountsAsEmpty() async throws {
+        for css in ["body { min-height: 100vh }", "body { height: 600px; margin: 8px }"] {
+            let (web, window) = try await page(css, "<div id=root></div>")
+            defer { window.close() }
+            web.setFrameSize(NSSize(width: 25, height: 600))
+            try await Task.sleep(nanoseconds: 30_000_000)
+            let value = try await web.evaluateJavaScript("(\(ExtensionPopup.preferred))()")
+            let empty = try XCTUnwrap(value as? [Double])
+            XCTAssertEqual(empty[1], 600, "the case that made the strip: \(css)")
+            XCTAssertTrue(ExtensionPopup.isEmpty(NSSize(width: empty[0], height: empty[1])), css)
+            _ = try await web.evaluateJavaScript("document.querySelector('#root').innerHTML = '<div style=\"width:320px;height:200px\">Ready</div>'")
+            let filled = try await measure(web)
+            XCTAssertFalse(ExtensionPopup.isEmpty(NSSize(width: filled[0], height: filled[1])), css)
+            XCTAssertGreaterThanOrEqual(filled[0], 320)
+        }
     }
 
     /// A popup too tall for 600 points scrolls: a scroll bar shown always

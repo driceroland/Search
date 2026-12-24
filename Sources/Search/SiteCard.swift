@@ -528,9 +528,8 @@ struct SiteCard: View {
 
     /// Whether the site's videos float out on their own (see Grounded).
     /// Only on a streaming site, or one playing a video now (they float
-    /// from any site since idea 1248), with one of the switches of Settings ›
-    /// Video › Automatically pop out the playing video when… on, and not in
-    /// a private tab.
+    /// from any site since idea 1248), with one of Settings › General's
+    /// Float the video switches on, and not in a private tab.
     @ViewBuilder private var grounded: some View {
         if !tab.shy, browser.prefs.floatsOnLeave || browser.prefs.floatsAway || browser.prefs.floatsScrolled,
            let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),

@@ -3,8 +3,8 @@
 it is (idea 1233, #1783).
 
 Build first (`./build.sh`), then `python3 Tests/float_close_other.py`. In a
-hidden probe with the tabs across the top and the video popping out on its
-own, a local page plays a silent video (a canvas's stream, no sound track,
+hidden probe with the tabs across the top and Float the video on its own
+on, a local page plays a silent video (a canvas's stream, no sound track,
 the tab muted) in tab A. The bench's `cross` clicks tab B's cross: the
 press and the release go to the cross, and B's own press and click under it
 hear them as the window lets them, asking CloseClick.holds as they do. B

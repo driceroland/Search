@@ -190,7 +190,8 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
     static var lastSize: [String: NSSize] {
         get {
             let kept = Store.settings.dictionary(forKey: "extensionPopupSizes") as? [String: [Double]] ?? [:]
-            return kept.compactMapValues { $0.count == 2 ? bounded(NSSize(width: $0[0], height: $0[1])) : nil }
+            // A strip kept by an earlier version is not one to start from.
+            return kept.compactMapValues { $0.count == 2 ? bounded(NSSize(width: $0[0], height: $0[1])) : nil }.filter { !isEmpty($0.value) }
         }
         set {
             Store.settings.set(newValue.mapValues { [Double($0.width), Double($0.height)] }, forKey: "extensionPopupSizes")
@@ -205,6 +206,14 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
         guard size.width.isFinite, size.height.isFinite else { return nil }
         return NSSize(width: min(800, max(25, size.width.rounded(.up))), height: min(600, max(25, size.height.rounded(.up))))
     }
+
+    /// The size of a page with nothing in it yet: no width of its own, or
+    /// a margin's. Its height says nothing: an empty page as tall as its
+    /// view (`min-height: 100vh`, or a set height) measures 25 × 600, and came up as a
+    /// tall white strip over the column, kept for every opening after
+    /// (23 Dec 2026). Or no height: measured at a popover's width, it
+    /// became a line 25 points tall. No popup anyone can read is either.
+    static func isEmpty(_ size: NSSize) -> Bool { size.width < 50 || size.height <= 25 }
 
     /// Forgotten with its extension.
     static func forget(_ id: String) { lastSize[id] = nil }
@@ -425,12 +434,13 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
                 let wanted = NSSize(width: pair[0], height: pair[1])
                 // Still empty when measured regardless, a second after it
                 // loaded or later: shown at the size it stands at, not shrunk
-                // to the 25-point square. NordPass's popup is empty until its
+                // to the 25-point square, or to a strip. Already shown, it
+                // keeps its size until there is something in it. NordPass's popup is empty until its
                 // worker answers: it came up at its old size, then as a
                 // speck that looked like no popup at all, kept for every
                 // opening after (idea 1179).
-                if !self.shown, max(wanted.width, wanted.height) <= 25 {
-                    if force { self.reveal() }
+                if ExtensionPopup.isEmpty(wanted) {
+                    if force, !self.shown { self.reveal() }
                     return
                 }
                 let now = popover.contentSize
@@ -449,8 +459,8 @@ final class ExtensionPopup: NSObject, WKUIDelegate, WKNavigationDelegate, NSPopo
             popover.contentViewController?.view.setFrameSize(size)
             if shown { web?.frame = NSRect(origin: .zero, size: size) }
         }
-        // The 25-point square is an empty page's, never one to start from.
-        if let id = extensionID, ExtensionPopup.lastSize[id] != size, max(size.width, size.height) > 25 { ExtensionPopup.lastSize[id] = size }
+        // An empty page's size is never one to start from.
+        if let id = extensionID, ExtensionPopup.lastSize[id] != size, !ExtensionPopup.isEmpty(size) { ExtensionPopup.lastSize[id] = size }
         reveal()
     }
 

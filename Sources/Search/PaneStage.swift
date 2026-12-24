@@ -295,8 +295,8 @@ final class PaneStage: NSView {
     /// is let go.
     fileprivate var generation = 0
     /// The pictures standing in for pages while they move.
-    fileprivate var pictures: [NSImageView] = []
-    fileprivate var motionLog: [(NSImageView, CGRect, CGRect)] = []
+    fileprivate var pictures: [NSView] = []
+    fileprivate var motionLog: [(NSView, CGRect, CGRect)] = []
 
     override var isFlipped: Bool { true }
 
@@ -1243,81 +1243,185 @@ extension PaneStage {
 
     /// The pictures moved from where the pages were to where they are now,
     /// over pages already laid out at their new size — laid out once, never
-    /// frame by frame — then faded to the live pages. Cropped, never
-    /// squashed: a picture keeps its size and shows what fits.
+    /// frame by frame — and faded to the live pages as they settle. Cropped,
+    /// never squashed: a picture keeps its size and shows what fits.
+    ///
+    /// On ⌘S's spring (Motion.glide), run by Core Animation at 120 Hz.
+    /// Opening and closing are one move played either way: the page on
+    /// screen slides aside to uncover the new one, or over the one going.
     fileprivate func animate(_ move: Move, from before: [Tab.ID: CGRect], pictures: [Tab.ID: NSImage]) {
         let after = placed()
         let reduced = Motion.reduced
-        var moving: [(NSImageView, CGRect?)] = []
-        for (id, image) in pictures {
+        // Over the dividers, so a divider is uncovered with its page.
+        let top = subviews.last { $0 is PaneDivider } ?? divider
+        // The page going lowest, those moving over it.
+        let order = pictures.sorted { a, b in (after[a.key] == nil ? 0 : 1) < (after[b.key] == nil ? 0 : 1) }
+        var moving: [(MovingPicture, CGRect?)] = []
+        for (id, image) in order {
             guard let start = before[id] else { continue }
-            let view = NSImageView(frame: start)
-            view.image = image
-            view.imageScaling = .scaleNone
-            view.imageAlignment = .alignTopLeft
-            view.wantsLayer = true
-            view.layer?.backgroundColor = Palette.NS.ground.cgColor
+            // Past the picture, a page that grows shows its own colour.
+            var fill = Palette.NS.ground.cgColor
+            if let tab = tabs.first(where: { $0.id == id }), let web = page(tab) as? WKWebView {
+                effectiveAppearance.performAsCurrentDrawingAppearance { fill = web.underPageBackgroundColor.cgColor }
+            }
+            let view = MovingPicture(frame: start, image: image)
+            view.layer?.backgroundColor = fill
             // Moving as a card, when the pages are cards.
             view.layer?.cornerRadius = corner
             view.layer?.cornerCurve = .continuous
             // Under the rows inside the card, its top square as the page's is
-            // (an image view isn't flipped: its bottom is the minimum y).
-            if squareTop { view.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner] }
-            view.layer?.masksToBounds = corner > 0
-            addSubview(view, positioned: .below, relativeTo: divider)
+            // (the clip is flipped, as the stage is).
+            if squareTop { view.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] }
+            addSubview(view, positioned: .above, relativeTo: top)
             self.pictures.append(view)
             moving.append((view, after[id]))
         }
         motionLog = moving.map { view, end in (view, view.frame, end ?? view.frame) }
-        // The page arriving comes up under the one making room for it.
+        // A page just closed has let go of its view before it could be
+        // pictured. The ground stands in its place until the fade.
+        var cover: NSView?
+        if case .leave(let id) = move, pictures[id] == nil, let place = before[id], !reduced {
+            let ground = NSView(frame: place)
+            ground.wantsLayer = true
+            ground.layer?.backgroundColor = Palette.NS.ground.cgColor
+            ground.layer?.cornerRadius = corner
+            ground.layer?.cornerCurve = .continuous
+            addSubview(ground, positioned: .above, relativeTo: top)
+            if let lowest = moving.first?.0 { addSubview(ground, positioned: .below, relativeTo: lowest) }
+            self.pictures.append(ground)
+            cover = ground
+        }
+        // The arriving page on its own colour until WebKit draws it.
+        var arriving: StageView?
         if case .enter(let id) = move, let index = tabs.firstIndex(where: { $0.id == id }), index < slots.count {
             let slot = slots[index]
-            slot.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Motion.seconds(reduced ? 0.15 : 0.3)
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                slot.animator().alphaValue = 1
-            }
-        }
-        if case .enter = move {
-            for line in dividers where !line.isHidden {
-                line.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = reduced ? 0 : 0.14
-                    line.animator().alphaValue = 1
+            arriving = slot
+            if let web = page(tabs[index]) as? WKWebView, slot.layer?.backgroundColor == nil {
+                effectiveAppearance.performAsCurrentDrawingAppearance {
+                    slot.layer?.backgroundColor = web.underPageBackgroundColor.cgColor
                 }
             }
         }
-        let fade = { [weak self] in
+        let ticket = generation
+        let done = { [weak self] in
+            for (view, _) in moving { view.removeFromSuperview() }
+            cover?.removeFromSuperview()
+            guard let self else { return }
+            self.pictures.removeAll { view in moving.contains { $0.0 === view } || view === cover }
+            // Unless backPages holds it for a resize.
+            if let slot = arriving, ticket == self.generation, self.rebacking == nil {
+                slot.layer?.backgroundColor = nil
+            }
+        }
+        // Under Reduce Motion nothing travels, it all dissolves.
+        if reduced {
+            let lines: [PaneDivider]
+            if case .enter = move { lines = dividers.filter { !$0.isHidden } } else { lines = [] }
+            arriving?.alphaValue = 0
+            for line in lines { line.alphaValue = 0 }
             NSAnimationContext.runAnimationGroup({ context in
-                context.duration = Motion.seconds(reduced ? 0.15 : 0.12)
+                context.duration = Motion.seconds(0.15)
+                arriving?.animator().alphaValue = 1
+                for line in lines { line.animator().alphaValue = 1 }
                 for (view, _) in moving { view.animator().alphaValue = 0 }
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    for (view, _) in moving { view.removeFromSuperview() }
-                    self?.pictures.removeAll { view in moving.contains { $0.0 === view } }
-                }
-            })
+            }, completionHandler: { MainActor.assumeIsolated { done() } })
+            return
         }
-        // Under Reduce Motion nothing travels: the old pictures dissolve
-        // into the new layout. With Reduce animations, not even that.
-        guard !reduced else { return fade() }
-        NSAnimationContext.runAnimationGroup({ context in
-            // Search's glide, as near as a curve comes to its spring:
-            // quick away, settling without a bounce, in about 0.3 s.
-            context.duration = 0.32
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
-            context.allowsImplicitAnimation = true
-            for (view, end) in moving {
-                if let end {
-                    view.animator().frame = end
-                } else {
-                    // Leaving: a little smaller as it fades.
-                    view.animator().frame = view.frame.insetBy(dx: view.frame.width * 0.01, dy: view.frame.height * 0.01)
-                    view.animator().alphaValue = 0
+        arriving?.alphaValue = 1
+        // Motion.glide, or its ease-out when short of power. The pictures
+        // fade to the live pages near the end of it, not after.
+        let light = Motion.light
+        let fadeFrom: CFTimeInterval = light ? 0.1 : 0.2
+        let fadeFor: CFTimeInterval = light ? 0.08 : 0.15
+        func travel(_ path: String, _ from: Any, _ to: Any) -> CAAnimation {
+            let animation: CABasicAnimation
+            if light {
+                animation = CABasicAnimation(keyPath: path)
+                animation.duration = 0.16
+                animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            } else {
+                let spring = CASpringAnimation(keyPath: path)
+                let (response, damping) = Motion.glideSpring
+                spring.mass = 1
+                spring.stiffness = pow(2 * .pi / response, 2)
+                spring.damping = 4 * .pi * damping / response
+                spring.duration = spring.settlingDuration
+                animation = spring
+            }
+            animation.fromValue = from
+            animation.toValue = to
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+            return animation
+        }
+        // Done once the pictures have both arrived and faded.
+        var left = 2
+        let finish = { left -= 1; if left == 0 { done() } }
+        let began = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { finish() } }
+        for (view, end) in moving {
+            // Leaving: stays put, covered by the page taking its room.
+            guard let layer = view.layer, let end else { continue }
+            let bounds = layer.bounds, position = layer.position
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            view.frame = end
+            CATransaction.commit()
+            layer.add(travel("bounds", NSValue(rect: bounds), NSValue(rect: layer.bounds)), forKey: "travelBounds")
+            layer.add(travel("position", NSValue(point: position), NSValue(point: layer.position)), forKey: "travelPosition")
+        }
+        CATransaction.commit()
+        // The fade waits for WebKit to draw the pages at their new size.
+        // Uncovered sooner, a page that grew showed its tiles coming in.
+        drawn {
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { MainActor.assumeIsolated { finish() } }
+            let start = max(CACurrentMediaTime(), began + fadeFrom)
+            func fade(_ layer: CALayer?, from: Double) {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = from
+                fade.toValue = 0
+                fade.beginTime = start
+                fade.duration = fadeFor
+                fade.fillMode = .forwards
+                fade.isRemovedOnCompletion = false
+                fade.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+                layer?.add(fade, forKey: "settle")
+            }
+            // The cover goes as the fade starts, on the same clock.
+            fade(cover?.layer, from: 0)
+            for (view, _) in moving { fade(view.layer, from: 1) }
+            CATransaction.commit()
+        }
+    }
+
+    /// Calls back once WebKit has drawn each page on screen at its size, or
+    /// after a third of a second, whichever comes first.
+    private func drawn(_ then: @escaping () -> Void) {
+        let pages = tabs.indices.compactMap { index -> WKWebView? in
+            guard shown(index), let web = page(tabs[index]) as? WKWebView, web.window === window else { return nil }
+            return web
+        }
+        var waiting = pages.count
+        var called = false
+        let call = {
+            guard !called else { return }
+            called = true
+            then()
+        }
+        guard waiting > 0 else { return call() }
+        // The whole page, drawn tiny: it waits for all of it, copies little.
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = 8
+        for web in pages {
+            web.takeSnapshot(with: config) { _, _ in
+                MainActor.assumeIsolated {
+                    waiting -= 1
+                    if waiting == 0 { call() }
                 }
             }
-        }, completionHandler: { MainActor.assumeIsolated { fade() } })
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.33) { call() }
     }
 
     fileprivate func clearPictures() {
@@ -1362,6 +1466,30 @@ extension PaneStage {
             return ["from": box(start), "to": box(end), "now": box(now)]
         }
     }
+}
+
+/// A page's picture while it moves: a clip with the picture pinned to its
+/// top-left. Only the clip moves, nothing in it is redrawn.
+private final class MovingPicture: NSView {
+    init(frame: NSRect, image: NSImage) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        layer?.masksToBounds = true
+        let picture = NSImageView(frame: CGRect(origin: .zero, size: image.size))
+        picture.image = image
+        picture.imageScaling = .scaleNone
+        picture.imageAlignment = .alignTopLeft
+        picture.wantsLayer = true
+        picture.layerContentsRedrawPolicy = .never
+        addSubview(picture)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+    override var autoresizesSubviews: Bool { get { false } set {} }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The find bar's box over the page's corner is wider and taller than its

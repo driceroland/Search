@@ -4427,6 +4427,36 @@ final class Bench {
                 ])
             }
 
+        #if DEBUG
+        case "applekeeper":
+            // The Apple Passwords keeper as a process of its own, holding a
+            // made-up helper (Tests/apple_keeper.py): "start" runs one with
+            // `program` for a helper, tells it to keep a made-up pairing,
+            // left in this test world's own file, and lets go as a quit
+            // does. Without it, how the pick-up at launch went. Never the
+            // keychain nor Apple's helper. Debug builds in test runs only.
+            guard Store.testing, Store.world != nil, #available(macOS 15.4, *) else {
+                answer(["error": "applekeeper is for test runs"]); return
+            }
+            guard let program = request["start"] as? String else {
+                let apple = ApplePasswords.shared
+                answer(["paired": apple.state == .paired && apple.kept, "picking": apple.pickingUp, "lost": apple.lostKept ?? ""])
+                return
+            }
+            Task { @MainActor in
+                let link = KeeperLink(launch: KeeperLink.launcher(program: URL(fileURLWithPath: program)))
+                guard (try? await link.start()) != nil, let helper = await link.identified(within: 10) else {
+                    answer(["error": "no keeper: \(UnixSocket.silence(AppleKeeper.socket))"]); return
+                }
+                let made = KeptPairing(helper: helper, tid: "made up", base64: false, secret: Data(count: 16),
+                                       fillsCodes: false, keeper: Data("made up for the probe".utf8))
+                guard KeychainPairings.shared.save(made) else { answer(["error": "not written"]); return }
+                link.keep(made.keeper)
+                link.detach()
+                answer(["helper": helper])
+            }
+        #endif
+
         case "appleoffer":
             // The rows about Apple Passwords under a sign-in box. First,
             // "Use your Apple passwords?" (ApplePasswordsOffer),
@@ -5200,6 +5230,12 @@ final class Bench {
                 BenchSeams.visible = on
                 NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
             }
+            // "drawn": the page in front drawn as if seen, so it hears its
+            // video scrolled past ("past" in the answer, ScrolledPast.swift).
+            if request["drawn"] as? Bool == true, let tab = browser.active {
+                NativePiP.setOcclusionDetection(tab.web, enabled: false)
+            }
+            if let on = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = on }
             // "reopen": the Dock icon clicked, AppKit saying whether any
             // window of the app is shown (its value: the floating video's,
             // a download's): whether a browser window is brought. Only asked:
@@ -5228,6 +5264,7 @@ final class Bench {
                         "escapes": BenchSeams.escapes, "toggles": BenchSeams.toggles,
                         "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
                         "playing": browser.active?.playingVideo ?? false,
+                        "past": ScrolledPast.said,
                         "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
                         // Every window the app has, as AppKit's Dock click,
                         // ⌘` and the Window menu judge them.
@@ -5237,32 +5274,6 @@ final class Bench {
                              "level": w.level.rawValue, "mini": w.isMiniaturized, "browser": Browsers.browser(for: w) != nil,
                              "frame": [w.frame.minX, w.frame.minY, w.frame.width, w.frame.height], "alpha": w.alphaValue]
                         }])
-            }
-
-        case "outofview":
-            // Out of view's watch (OutOfView.swift), hidden test runs only.
-            // "over": other windows over the browser's, as [x, y, w, h]
-            // fractions of its frame from its top left ([] for none). The
-            // floating window off every screen, and the page played on as if
-            // seen, as `seam`'s app left does. "scrolls": I scroll down the
-            // page, on or off. "toggle": ⇧⌘P. Answers what the watch did and
-            // the floating video.
-            guard Store.testing, NSApp.isHidden else { answer(["error": "outofview is for hidden test runs"]); return }
-            if let scrolls = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = scrolls }
-            if request["toggle"] as? Bool == true { browser.toggleFloat() }
-            if let over = request["over"] as? [[Double]] {
-                OutOfView.benchOver = over.compactMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
-                Float.benchAway = NSPoint(x: -20000, y: -20000)
-                if let tab = browser.active {
-                    if let host = tab.address?.host() { Players.benchHosts.insert(host) }
-                    NativePiP.setOcclusionDetection(tab.web, enabled: false)
-                }
-                OutOfView.wake()
-            }
-            if request["real"] as? Bool == true { OutOfView.benchOver = nil }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 0.3)) {
-                answer(["did": OutOfView.did, "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
-                        "pictured": browser.pictured?.uuidString ?? "", "playing": browser.active?.playingVideo ?? false])
             }
 
         case "meetpip":
@@ -6563,6 +6574,35 @@ final class Bench {
             // and the current profile (Scripting.swift), read directly as
             // ScriptProfilesTests reads them: no Apple event is sent.
             guard Store.testing else { answer(["error": "applescript only works on a --test run"]); return }
+            // "set": `set URL of tab N of window M` (each from 1, as a script
+            // counts them; window as `windows` lists them, "little" for the
+            // newest small window), through key-value coding as AppleScript's
+            // set command does (#2668). "back": that tab's Back afterwards.
+            // Answers what was refused, if anything, and the tab's history.
+            if let text = request["set"] as? String ?? (request["back"] as? Bool == true ? "" : nil) {
+                let m = (request["window"] as? Int ?? 1) - 1, n = (request["tab"] as? Int ?? 1) - 1
+                let window = request["little"] as? Bool == true
+                    ? LittleWindow.all.last.flatMap { NSApp.window(withWindowNumber: $0.windowNumber) }
+                    : Browsers.all.indices.contains(m) ? Browsers.all[m].window : nil
+                guard let window, case let tabs = window.scriptTabs, tabs.indices.contains(n)
+                else { answer(["error": "applescript set: no such tab"]); return }
+                let tab = Scripting.shown(in: window)[n]
+                var refused: String?
+                if request["back"] as? Bool == true {
+                    tab.back()
+                } else {
+                    // Asked first, for the answer; the set itself goes the
+                    // script's way, and refuses again on its own.
+                    refused = Scripting.refusal(tab, in: window, to: text)
+                    tabs[n].setValue(text, forKey: "url")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (request["wait"] as? Double ?? 1.5)) {
+                    answer(["refused": refused ?? NSNull(), "url": tabs[n].url,
+                            "back": tab.web.backForwardList.backList.map { $0.url.absoluteString },
+                            "current": tab.web.backForwardList.currentItem?.url.absoluteString ?? NSNull()])
+                }
+                return
+            }
             let read = { (window: NSWindow?) -> [String: Any] in
                 ["tabs": window?.scriptTabs.map(\.url) ?? [], "current": window?.scriptCurrentTab?.url ?? NSNull(),
                  "space": window?.scriptSpace ?? NSNull(), "profile": window?.scriptProfile ?? NSNull()]
@@ -7274,6 +7314,34 @@ final class Bench {
             MarkdownProbe.run(request, in: browser, answer)
         #endif
 
+        case "welcome":
+            // The welcome (Welcome.swift): whether it's up, and how many have
+            // been made since launch, none unless it's shown. With `path`,
+            // one page (`page`) drawn apart from the window, light or `dark`,
+            // at `width` × `height`.
+            guard let path = request["path"] as? String else {
+                answer(["welcome": browser.welcoming, "shown": WelcomePanel.shown]); return
+            }
+            let width = (request["width"] as? NSNumber)?.doubleValue ?? 900
+            let height = (request["height"] as? NSNumber)?.doubleValue ?? 640
+            let host = NSHostingView(rootView: WelcomePanel(browser: browser, prefs: browser.prefs,
+                                                            startPage: request["page"] as? Int ?? 0))
+            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: request["dark"] as? Bool == true ? .darkAqua : .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            // Once the page has slid in from the first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                defer { window.contentView = nil }
+                guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { answer(["error": "nothing drawn"]); return }
+                host.cacheDisplay(in: host.bounds, to: picture)
+                do {
+                    try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    answer(["saved": path, "size": [Int(host.bounds.width), Int(host.bounds.height)], "shown": WelcomePanel.shown])
+                } catch { answer(["error": error.localizedDescription]) }
+            }
+
         case "ui":
             // Open or close the app's own panels, to reproduce what a person
             // did without a person.
@@ -7453,6 +7521,7 @@ final class Bench {
             state["frame"] = spot(web)
             state["pages"] = all.filter { $0 !== web }.map(spot)
             state["cards"] = browser.asCards
+            state["kept"] = SidePanelPages.shared.keptSite(in: browser)?.url?.absoluteString ?? ""
             state["windowWidth"] = Int((browser.window ?? Links.window)?.frame.width ?? 0)
             state["tabs"] = browser.tabs.count
             switch request["action"] as? String ?? "state" {
@@ -7462,6 +7531,11 @@ final class Bench {
                 web.evaluateJavaScript(js) { value, error in
                     if let error { answer(["error": error.localizedDescription]) } else { answer(["value": Bench.plain(value)]) }
                 }
+            case "toggle":
+                // View › Side Panel › Show Side Panel. Test runs only.
+                guard Store.testing else { answer(["error": "sidepanel toggle only works on a --test run"]); return }
+                browser.toggleSitePanel()
+                answer(["shown": browser.sidePanelShown])
             case "touch":
                 // A real click in the panel's page, as the event watcher
                 // records one (Extensions.touched). Test runs only.
@@ -7928,7 +8002,7 @@ final class Bench {
             // A tab menu's Remove from Split View: this page out, the
             // others together (of two, both apart).
             guard let page = tab() else { answer(["error": "split leave needs id"]); return }
-            browser.leaveSplit(page)
+            browser.leaveSplit(page, inRow: true)
             reply()
         case "sizes":
             guard let pair = request["split"] as? String, let id = UUID(uuidString: pair),

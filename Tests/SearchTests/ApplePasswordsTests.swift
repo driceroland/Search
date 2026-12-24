@@ -960,6 +960,91 @@ final class ApplePasswordsTests: XCTestCase {
         deinit { try? FileManager.default.removeItem(at: folder) }
     }
 
+    /// The keeper is started in a session of its own, out of reach of what is
+    /// sent to Search's as it goes, with none of Search's open files; its end
+    /// is seen and collected.
+    func testTheKeeperHasASessionOfItsOwn() async throws {
+        let pipe = Pipe()
+        _ = fcntl(pipe.fileHandleForReading.fileDescriptor, F_SETFD, 0)
+        let child = try KeeperProcess(URL(fileURLWithPath: "/bin/sleep"), ["30"])
+        defer { kill(child.pid, SIGKILL) }
+        XCTAssertTrue(child.isRunning)
+        XCTAssertEqual(getsid(child.pid), child.pid, "a session of its own")
+        XCTAssertNotEqual(getsid(child.pid), getsid(0))
+        XCTAssertEqual(getpgid(child.pid), child.pid)
+        let files = proc_pidinfo(child.pid, PROC_PIDLISTFDS, 0, nil, 0)
+        XCTAssertGreaterThan(files, 0)
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: 64)
+        let listed = proc_pidinfo(child.pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * MemoryLayout<proc_fdinfo>.size))
+        let open = fds.prefix(Int(listed) / MemoryLayout<proc_fdinfo>.size).map(\.proc_fd)
+        XCTAssertTrue(open.allSatisfy { $0 <= 2 }, "nothing of Search's open files: \(open)")
+        kill(child.pid, SIGTERM)
+        let ended = await settle { !child.isRunning }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(kill(child.pid, 0), -1, "collected, not left a zombie")
+        XCTAssertThrowsError(try KeeperProcess(URL(fileURLWithPath: "/nowhere/at/all"), []))
+        // Collected with nobody asking whether it runs, however soon it ends.
+        let quick = try (0..<20).map { _ in try KeeperProcess(URL(fileURLWithPath: "/usr/bin/true"), []).pid }
+        let collected = await settle { quick.allSatisfy { kill($0, 0) == -1 } }
+        XCTAssertTrue(collected)
+    }
+
+    /// The child starts with no signal ignored or held back, whatever Search
+    /// does with its own, and is in Search's login session all the same, so a
+    /// logout reaches it.
+    func testTheKeeperIgnoresNoSignalAndStaysInTheLoginSession() async throws {
+        let was = signal(SIGUSR1, SIG_IGN)
+        defer { signal(SIGUSR1, was) }
+        let child = try KeeperProcess(URL(fileURLWithPath: "/bin/sleep"), ["30"])
+        defer { if child.isRunning { kill(child.pid, SIGKILL) } }
+        var mine = auditinfo_addr(), its = auditpinfo_addr()
+        XCTAssertEqual(getaudit_addr(&mine, Int32(MemoryLayout<auditinfo_addr>.size)), 0)
+        its.ap_pid = child.pid
+        if auditon(A_GETPINFO_ADDR, &its, Int32(MemoryLayout<auditpinfo_addr>.size)) == 0 {
+            XCTAssertEqual(its.ap_asid, mine.ai_asid)
+        }
+        kill(child.pid, SIGUSR1)
+        let ended = await settle { !child.isRunning }
+        XCTAssertTrue(ended, "a signal Search ignores ends it")
+    }
+
+    /// The log tells a keeper that ended by itself (its socket gone with it)
+    /// from one killed or crashed (its socket left behind).
+    @available(macOS 15.4, *)
+    @MainActor
+    func testALostPairingSaysHowItsKeeperWent() async {
+        let gone = Keeping(FakeHelper(code: "1"))
+        XCTAssertTrue(UnixSocket.silence(gone.socket).contains("ended by itself"))
+        // As a killed keeper leaves it: bound, and nobody listening.
+        let fd = AgentControl.listen(folder: gone.folder, socket: gone.socket)
+        XCTAssertNotNil(fd)
+        if let fd { close(fd) }
+        XCTAssertTrue(UnixSocket.silence(gone.socket).contains("killed, or crashed"))
+        unlink(gone.socket.path)
+
+        let lost = { ApplePasswords.lost(found: $0, holds: $1, helper: "a", silence: { "silent" }) }
+        XCTAssertEqual(lost(false, nil), "silent")
+        XCTAssertTrue(lost(true, nil).contains("didn't say"))
+        XCTAssertTrue(lost(true, "b").contains("another helper"))
+        XCTAssertTrue(lost(true, "a").contains("couldn't prove"))
+
+        // And the pick-up says it: the pairing's keeper gone meanwhile.
+        let kept = Keeping(FakeHelper(code: "246810"))
+        _ = await kept.keeper.start()
+        let pairings = Pairings()
+        let first = kept.apple(pairings)
+        await first.connect()
+        await first.enter("246810")
+        first.quitting()
+        let next = ApplePasswords(makeLink: { kept.link() }, pairings: pairings, findKept: { nil },
+                                  silence: { "no keeper runs, killed" }, keeps: { true })
+        await next.resume()
+        XCTAssertEqual(next.lostKept, "no keeper runs, killed")
+        XCTAssertEqual(next.state, .idle)
+        XCTAssertNil(pairings.kept)
+        kept.keeper.end("test over")
+    }
+
     /// Paired, Search quits and starts again: the helper is the same one,
     /// still held, and the next Search goes on with the pairing, no code
     /// asked for. Disconnect then ends the keeper and the helper, and

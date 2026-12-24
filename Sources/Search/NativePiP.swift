@@ -29,8 +29,8 @@ enum NativePiP {
     /// Whether picture in picture is the choice (Prefs.floatStyle).
     static var chosen: Bool { Store.settings.string(forKey: "float.style") == FloatStyle.system.rawValue }
     /// Whether pages may go into it at all: it is the choice, or a video
-    /// scrolled away goes there whatever is chosen (OutOfView).
-    static var allowed: Bool { chosen || Store.settings.bool(forKey: OutOfView.scrollKey) }
+    /// scrolled past goes there whatever is chosen (ScrolledPast).
+    static var allowed: Bool { chosen || ScrolledPast.on }
 
     /// WebKit lets a page into picture in picture on macOS only with a
     /// preference outside the public framework, off by default there (Safari
@@ -107,10 +107,10 @@ enum NativePiP {
     }
 
     /// The largest video playing, into picture in picture. `toggle`: one
-    /// already there comes back instead. `fromSight`: a video scrolled out
-    /// of sight (OutOfView) flies out from the edge it left by (inSight).
-    /// Answers "in", "out", "none" (no video playing) or "refused".
-    static func script(toggle: Bool, fromSight: Bool = false) -> String {
+    /// already there comes back instead. `scrolled`: one scrolled past flies
+    /// out from the edge it left by (inSight). Answers "in", "out", "none" (no
+    /// video playing) or "refused".
+    static func script(toggle: Bool, scrolled: Bool = false) -> String {
         // Leaving a tab or the app, only a video somebody watches (see
         // Isolate.real). ⇧⌘P takes any.
         (toggle ? "" : Isolate.real) + """
@@ -149,21 +149,18 @@ enum NativePiP {
           }
           if (!best) return 'none';
           if (!best.webkitSupportsPresentationMode || !best.webkitSupportsPresentationMode('picture-in-picture')) return 'refused';
-          var undo = \(fromSight ? "(\(inSight))(best)" : "null");
+          var undo = \(scrolled ? "(\(inSight))(best)" : "null");
           try { best.webkitSetPresentationMode('picture-in-picture'); } catch (e) { if (undo) undo(); return 'refused'; }
-          window.__officePictured = best;
           if (undo) {
+            window.__officePictured = best;
             best.addEventListener('webkitpresentationmodechanged', function () { setTimeout(undo, 0); }, { once: true });
-            setTimeout(undo, \(Int(flight * 1000)));
+            // When WebKit doesn't say that it went.
+            setTimeout(undo, 1500);
           }
           return 'in';
         })();
         """
     }
-
-    /// The longest a video is held in sight for its way out, in seconds,
-    /// when WebKit doesn't say sooner that it went.
-    static let flight: TimeInterval = 1.5
 
     /// Moves a video out of sight to just inside the page's edge it left
     /// by, until it is in picture in picture. macOS flies picture in
@@ -181,10 +178,12 @@ enum NativePiP {
       ['translate', 'transition'].forEach(function (p) { was[p] = [s.getPropertyValue(p), s.getPropertyPriority(p)]; });
       s.setProperty('transition', 'none', 'important');
       s.setProperty('translate', dx + 'px ' + dy + 'px', 'important');
+      window.__officeFlying = true;
       var done = false;
       return function () {
         if (done) return;
         done = true;
+        window.__officeFlying = false;
         ['translate', 'transition'].forEach(function (p) { s.setProperty(p, was[p][0], was[p][1]); });
       };
     }

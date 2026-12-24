@@ -68,6 +68,7 @@ final class AppleKeeper {
             let keeper = AppleKeeper(helper: HelperLink(program: program), admits: Signature.isSearch,
                                      installed: { FileManager.default.fileExists(atPath: home) })
             kept = keeper
+            hearSignals()
             Task { @MainActor in
                 guard await keeper.start() else { exit(1) }
             }
@@ -79,6 +80,21 @@ final class AppleKeeper {
         while true { RunLoop.main.run() }
     }
     private static var kept: AppleKeeper?
+
+    /// Asked to end from outside (a logout, or macOS clearing up after
+    /// Search): the keeper says so and lets the helper go, rather than going
+    /// without a word, which the next Search can't tell from a crash.
+    private static func hearSignals() {
+        signals = [SIGTERM, SIGHUP, SIGINT].map { number in
+            // A handler, not SIG_IGN: ignoring would pass on to the helper.
+            signal(number) { _ in }
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { MainActor.assumeIsolated { kept?.end("told to from outside (signal \(number))") } }
+            source.resume()
+            return source
+        }
+    }
+    private static var signals: [DispatchSourceSignal] = []
 
     /// Which helper this is: a new one for every keeper, and a keeper lives
     /// exactly as long as its helper.
@@ -186,6 +202,7 @@ final class AppleKeeper {
             guard let self, let channel, self.client === channel else { return }
             self.client = nil
             guard self.keeping else { return self.end("Search went, with nothing to keep") }
+            Self.log.notice("Keeper: Search went, the pairing is kept for the next one")
             // Kept: no time limit, until the pairing is let go.
             self.nudgeWhileAway()
         }
@@ -324,17 +341,11 @@ final class KeeperLink: AppleLink {
     }
 
     /// A keeper started from this very program: it goes on when Search
-    /// quits (a process group of its own, as every child Foundation starts).
+    /// quits, in a session of its own (see KeeperProcess).
     static func launcher(program: URL? = nil) -> () throws -> () -> Bool {
         {
             guard let me = Bundle.main.executableURL else { throw ApplePasswordsError.gone }
-            let process = Process()
-            process.executableURL = me
-            process.arguments = [AppleKeeper.flag] + (program.map { [$0.path] } ?? [])
-            process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try process.run()
+            let process = try KeeperProcess(me, [AppleKeeper.flag] + (program.map { [$0.path] } ?? []))
             return { process.isRunning }
         }
     }
@@ -699,8 +710,93 @@ enum Signature {
     }
 }
 
+/// A child in a session of its own (setsid), as a program going to the
+/// background makes one: Foundation's Process gives it a process group of its
+/// own but leaves it in Search's session, within reach of whatever is sent to
+/// that session as Search goes. It gets Search's environment, nothing on its
+/// standard input and outputs, and none of Search's open files.
+final class KeeperProcess: @unchecked Sendable {
+    let pid: pid_t
+    private let lock = NSLock()
+    private var gone = false
+    private var exit: DispatchSourceProcess?
+
+    init(_ program: URL, _ arguments: [String]) throws {
+        var actions: posix_spawn_file_actions_t?
+        var attributes: posix_spawnattr_t?
+        posix_spawn_file_actions_init(&actions)
+        posix_spawnattr_init(&attributes)
+        defer {
+            posix_spawn_file_actions_destroy(&actions)
+            posix_spawnattr_destroy(&attributes)
+        }
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
+        // No signal held back or ignored because Search does.
+        var none = sigset_t(), all = sigset_t()
+        sigemptyset(&none)
+        sigfillset(&all)
+        posix_spawnattr_setsigmask(&attributes, &none)
+        posix_spawnattr_setsigdefault(&attributes, &all)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT
+                                                    | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF))
+        var argv: [UnsafeMutablePointer<CChar>?] = ([program.path] + arguments).map { strdup($0) } + [nil]
+        var environment: [UnsafeMutablePointer<CChar>?] = ProcessInfo.processInfo.environment
+            .map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (argv + environment).forEach { free($0) } }
+        var child: pid_t = 0
+        guard posix_spawn(&child, program.path, &actions, &attributes, &argv, &environment) == 0 else {
+            throw ApplePasswordsError.gone
+        }
+        pid = child
+        // Reaped as it ends, so none is left a zombie while Search runs on.
+        let source = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
+        // Told once, and a moment before the child can be collected: waited
+        // for there, or it could stay uncollected.
+        source.setEventHandler { [self] in collect(0) }
+        lock.withLock { exit = source }
+        source.resume()
+        // Gone before it was watched.
+        _ = isRunning
+    }
+
+    /// Whether it still runs; its end is collected on the way.
+    var isRunning: Bool { !collect(WNOHANG) }
+
+    /// Whether it has ended and been collected. Never asked about again once
+    /// it has: its number may be another process's by then.
+    @discardableResult
+    private func collect(_ how: Int32) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !gone else { return true }
+        var status: Int32 = 0
+        var got: pid_t
+        repeat { got = waitpid(pid, &status, how) } while got < 0 && errno == EINTR
+        if got == 0 { return false }
+        gone = true
+        exit?.cancel()
+        exit = nil
+        return true
+    }
+}
+
 /// A Unix socket in a folder of this user's.
 enum UnixSocket {
+    /// Why nobody answers at `path`, for the log. A keeper that ends takes its
+    /// socket with it: one left there with nobody listening is a keeper
+    /// killed, or one that crashed.
+    @available(macOS 15.4, *)
+    static func silence(_ path: URL) -> String {
+        guard AppleKeeper.identity(of: path) != nil else { return "no keeper runs, and it took its socket with it: it ended by itself" }
+        if let fd = connect(path) {
+            Darwin.close(fd)
+            return "a keeper answers only now"
+        }
+        return "no keeper runs, but its socket is still there: it was killed, or crashed"
+    }
+
     static func sameUser(_ fd: Int32) -> Bool {
         var uid = uid_t(0), gid = gid_t(0)
         return getpeereid(fd, &uid, &gid) == 0 && uid == getuid()

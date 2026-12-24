@@ -81,6 +81,13 @@ enum PanelSites {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    /// Whether two addresses are one site: host, www. or not, and port.
+    /// A page on plain http never stands in for the https one asked for.
+    static func same(_ page: URL?, as asked: URL?) -> Bool {
+        guard let page, let asked, let site = site(page), site == Self.site(asked), page.port == asked.port else { return false }
+        return page.scheme?.lowercased() == "https" || asked.scheme?.lowercased() == "http"
+    }
+
     /// Whether a page's site is already in the menu, offered or yours.
     static func listed(_ url: URL?, own: [Own]) -> Bool {
         guard let site = site(url) else { return false }
@@ -182,20 +189,38 @@ extension Browser {
     /// A website in this window's side panel, signed in as this space's tabs
     /// are (Settings › General › Websites in the side panel). The same site
     /// again closes it, as a second press on an extension's button does.
+    /// `resuming`: the site's page kept since it was closed will do, wherever
+    /// it was left. `last`: where to open it when there is none.
     @discardableResult
-    func showSiteInPanel(_ url: URL) -> Bool {
+    func showSiteInPanel(_ url: URL, resuming: Bool = false, at last: URL? = nil) -> Bool {
         guard prefs.sitesInPanel, PanelSites.allowed(url), !isPopup else { return false }
         if sidePanelShown, case .site = sidePanel, SidePanelPages.shared.siteArrived(in: self)?.host() == url.host() {
             closeSidePanel()
             return true
         }
         if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
-        SidePanelPages.shared.loadSite(url, space: spaceID, in: self)
-        sidePanel = .site(url: url, space: spaceID)
-        sidePanelShown = true
+        if !resuming || !resumeSitePanel(on: url) {
+            let start = last ?? url
+            SidePanelPages.shared.loadSite(start, space: spaceID, in: self)
+            sidePanel = .site(url: start, space: spaceID)
+            sidePanelShown = true
+        }
         prefs.panelSite = url.absoluteString
         return true
     }
+
+    /// The website kept since the panel closed, back as it was left. False
+    /// with none for these sign-ins, or one on another site than `url`.
+    private func resumeSitePanel(on url: URL? = nil) -> Bool {
+        guard let arrived = SidePanelPages.shared.resumeSite(on: url, in: self) else { return false }
+        sidePanel = .site(url: arrived, space: spaceID)
+        sidePanelShown = true
+        return true
+    }
+
+    /// Whose sign-ins the panel's last address belongs to: it only opens
+    /// again in the same profile and space.
+    private var panelPlace: String { "\(profileID.uuidString)/\(spaceID.uuidString)" }
 
     /// View › Side Panel › Keep This Page in Side Panel (#2681): the page in
     /// front, under the offered sites from then on. Never a private tab's.
@@ -226,8 +251,12 @@ extension Browser {
     func toggleSitePanel() {
         guard prefs.sitesInPanel else { return }
         if sidePanelShown { return closeSidePanel() }
-        let last = URL(string: prefs.panelSite).flatMap { PanelSites.allowed($0) ? $0 : nil }
-        showSiteInPanel(last ?? PanelSites.offered[0].url)
+        if !isPopup, resumeSitePanel() { return }
+        let site = URL(string: prefs.panelSite).flatMap { PanelSites.allowed($0) ? $0 : nil } ?? PanelSites.offered[0].url
+        // Where it was left, unless it had wandered off to another site; and
+        // never in the private window, told nothing of the others'.
+        let last = !privateWindow && prefs.panelLast["place"] == panelPlace ? prefs.panelLast["url"].flatMap(URL.init(string:)) : nil
+        showSiteInPanel(site, at: PanelSites.same(last, as: site) ? last : nil)
     }
 
     /// The store this window's tabs use in `space`: that space's, inside the
@@ -263,7 +292,7 @@ extension Browser {
     func sitePanelToTab() {
         guard case .site(let first, _) = sidePanel else { return }
         let url = SidePanelPages.shared.siteArrived(in: self) ?? first
-        closeSidePanel()
+        closeSidePanel(keeping: false)
         open(url, foreground: true)
     }
 
@@ -285,9 +314,16 @@ extension Browser {
         sidePanel = .site(url: url, space: spaceID)
     }
 
-    /// Closed: an extension's page is let go, as Chrome does.
-    func closeSidePanel() {
+    /// Closed: an extension's page is let go, as Chrome does. A website's is
+    /// kept for next time if Settings says so (SidePanelPages.keepSite),
+    /// unless not `keeping`, and never in the private window: nothing of
+    /// it is written down.
+    func closeSidePanel(keeping: Bool = true) {
         if case .page(_, _, let tab?) = sidePanel { SidePanelPages.shared.unbind(tab, in: self) }
+        if case .site = sidePanel, keeping, !privateWindow, prefs.keepsPanelSite, let url = SidePanelPages.shared.keepSite(in: self) {
+            // For once the page is gone. Never a password in an address.
+            prefs.panelLast = url.user == nil ? ["place": panelPlace, "url": url.absoluteString] : [:]
+        }
         SidePanelPages.shared.drop(in: self)
         sidePanelShown = false
         sidePanel = nil
@@ -406,12 +442,15 @@ final class SidePanelPages: NSObject {
     private var parked: [ObjectIdentifier: [(tab: Tab.ID, page: Page)]] = [:]
     static let keeps = 4
 
+    /// Each window's website, kept after the panel closed on it.
+    private var kept: [ObjectIdentifier: Page] = [:]
+
     /// The page up in this window's panel, for SidePanelView and the bench.
     func web(in browser: Browser) -> WKWebView? { pages[ObjectIdentifier(browser)]?.web }
 
     /// Website panels follow the page frame rate. Extension panels use their own configuration.
     var siteViews: [WKWebView] {
-        pages.values.compactMap { $0.owner == nil ? $0.web : nil }
+        pages.values.compactMap { $0.owner == nil ? $0.web : nil } + kept.values.map(\.web)
     }
 
     /// A website's page that arrived (committed) in this window's panel: what
@@ -493,6 +532,60 @@ final class SidePanelPages: NSObject {
     /// How many tabs' panels this window keeps behind, for the bench.
     func parkedCount(in browser: Browser) -> Int { parked[ObjectIdentifier(browser)]?.count ?? 0 }
 
+    /// The panel closed on a website: its page out of the window and kept,
+    /// silent. Where it was, or nil for one not worth keeping: it never
+    /// arrived, or keeps crashing.
+    func keepSite(in browser: Browser) -> URL? {
+        let key = ObjectIdentifier(browser)
+        guard let page = pages[key], let delegate = page.delegate as? SitePanelDelegate,
+              let arrived = delegate.arrived, !delegate.gaveUp else { return nil }
+        pages[key] = nil
+        // Paused first, so nothing plays by itself once it is back.
+        // Empty handlers, not nil: see Tab.discard (#1031).
+        page.web.pauseAllMediaPlayback {}
+        page.web.setAllMediaPlaybackSuspended(true) {}
+        page.web.closeAllMediaPresentations {}
+        page.web.removeFromSuperview()
+        kept[key] = page
+        return arrived
+    }
+
+    /// The kept website back in the panel, and where it is: only with the
+    /// sign-ins it had, and on `url`'s site if given.
+    func resumeSite(on url: URL?, in browser: Browser) -> URL? {
+        let key = ObjectIdentifier(browser)
+        guard let page = kept[key], let arrived = (page.delegate as? SitePanelDelegate)?.arrived,
+              page.web.configuration.websiteDataStore === browser.panelStore(browser.spaceID),
+              url == nil || PanelSites.same(arrived, as: url)
+        else { return nil }
+        kept[key] = nil
+        drop(in: browser)
+        page.web.setAllMediaPlaybackSuspended(false) {}
+        pages[key] = page
+        return arrived
+    }
+
+    /// The website a window keeps behind.
+    func keptSite(in browser: Browser) -> WKWebView? { kept[ObjectIdentifier(browser)]?.web }
+
+    func dropKept(in browser: Browser) {
+        kept.removeValue(forKey: ObjectIdentifier(browser)).map(close)
+    }
+
+    /// Every window's: memory is short.
+    func dropKept() {
+        kept.values.forEach(close)
+        kept = [:]
+    }
+
+    /// The setting off, sites or history cleared, a space deleted or its
+    /// sign-ins changed: no closed page stays behind, nor its address. Every
+    /// window's, being rare.
+    func forgetKept() {
+        dropKept()
+        Shared.prefs.panelLast = [:]
+    }
+
     private func close(_ page: Page) {
         page.web.stopLoading()
         page.web.navigationDelegate = nil
@@ -505,6 +598,7 @@ final class SidePanelPages: NSObject {
     /// private tab's store. No window opens from it without a click.
     func loadSite(_ url: URL, space: UUID, in browser: Browser) {
         drop(in: browser)
+        dropKept(in: browser)
         // The window's profile's store for that space: signed in where
         // this window's tabs are, never another profile's.
         Store.network()
@@ -578,6 +672,7 @@ final class SidePanelPages: NSObject {
 
     /// A window gone for good: none of its tabs will bring a panel back.
     func forget(in browser: Browser) {
+        dropKept(in: browser)
         bound[ObjectIdentifier(browser)] = nil
         parked.removeValue(forKey: ObjectIdentifier(browser))?.forEach { close($0.page) }
     }
@@ -607,6 +702,10 @@ final class SidePanelPages: NSObject {
 private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     weak var browser: Browser?
     init(browser: Browser) { self.browser = browser }
+    /// Closed and kept out of sight: it opens nothing, and a crash ends it.
+    private func isKept(_ web: WKWebView) -> Bool {
+        browser.map { SidePanelPages.shared.keptSite(in: $0) === web } ?? false
+    }
 
     /// The window, for a page that asks its size: a site in the panel reads
     /// it as a tab's page does (see Browser.windowFrame, #666).
@@ -654,11 +753,14 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
             applyStyle(to: webView, host: host)
         }
         refreshStyleOnCommit = false
+        let site = SiteStyles.host(of: arrived)
+        SiteFonts.hand(SiteStyles.shared.css(on: site), of: site, to: webView)
     }
 
     private func applyStyle(to web: WKWebView, host: String) {
         let css = SiteStyles.shared.css(on: host) ?? ""
         web.callInSearch(Self.onSite(SiteStyles.live), arguments: ["host": host, "css": css])
+        SiteFonts.hand(css, of: host, to: web)
     }
 
     /// Check the document itself too: a redirect or a live edit can race a load.
@@ -766,7 +868,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     /// A link to a new window: a tab, after a click in the panel.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if PanelSites.allowed(navigationAction.request.url), let url = navigationAction.request.url {
+        if !isKept(webView), PanelSites.allowed(navigationAction.request.url), let url = navigationAction.request.url {
             browser?.open(url, foreground: true)
         }
         return nil
@@ -788,6 +890,7 @@ private final class SitePanelDelegate: NSObject, ObservableObject, WKNavigationD
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if let browser, isKept(webView) { return SidePanelPages.shared.dropKept(in: browser) }
         guard crashes.another() else { return }
         reloads += 1
         webView.reload()

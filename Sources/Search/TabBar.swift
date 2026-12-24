@@ -229,7 +229,8 @@ struct TabBar: View {
                                 .frame(height: TabBar.band)
                                 // The live tab as a pane of Liquid Glass, held
                                 // to the run (LiquidTab.swift).
-                                .liveLens(browser, motion: lens, spills: .vertical)
+                                .liveLens(browser, motion: lens, spills: .vertical,
+                                          runWidth: row.overflowing || carrying ? nil : row.run)
                                 .onAppear {
                                     revealedSpace = browser.spaceID
                                     reveal(reader, in: geo.size.width)
@@ -2548,7 +2549,7 @@ struct TabMenu: View {
                 }
                 if pair.tabs.count > 2 {
                     // This page alone out of it; the others stay together.
-                    Button("Remove from Split View") { browser.leaveSplit(tab) }
+                    Button("Remove from Split View") { browser.leaveSplit(tab, inRow: true) }
                 }
                 Button("Separate Split Tabs") { browser.detachSplit(tab) }
                 Button(pair.tabs.count > 2 ? "Close All Pages" : "Close Both Pages") {

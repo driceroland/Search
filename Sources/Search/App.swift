@@ -242,6 +242,8 @@ struct SearchApp: App {
                 ))
                 .shortcut("view.toolbar")
                 .disabled(!browser.prefs.sidebar)
+                Button("Toggle Dark Mode") { browser.prefs.toggleLook() }
+                    .shortcut("view.look")
                 Picker("Tabs Wear", selection: Binding(
                     get: { browser.prefs.glyph },
                     set: { browser.prefs.glyph = $0 }
@@ -281,13 +283,13 @@ struct SearchApp: App {
                             .shortcut("view.sitePanel")
                         Divider()
                         ForEach(PanelSites.offered, id: \.name) { site in
-                            Button(site.name) { browser.showSiteInPanel(site.url) }
+                            Button(site.name) { browser.showSiteInPanel(site.url, resuming: true) }
                         }
                         // Your own, kept with the page you're on (#2681).
                         if !browser.prefs.panelOwnSites.isEmpty {
                             Divider()
                             ForEach(browser.prefs.panelOwnSites, id: \.url) { site in
-                                Button(site.name) { browser.showSiteInPanel(site.url) }
+                                Button(site.name) { browser.showSiteInPanel(site.url, resuming: true) }
                             }
                         }
                         Divider()
@@ -777,6 +779,9 @@ struct ContentView: View {
     /// follows `farGap`.
     @State private var farRoom: CGFloat?
     @State private var roomTicket = 0
+    /// The chrome last laid out, kept for live reflow's icon-only turn: the
+    /// page takes its new room in one step when the turn starts.
+    @State private var paintedChrome: CGSize?
     @Environment(\.displayScale) private var displayScale
     @State private var immersionRevision = 0
     /// Shared window size reference; never observed by ContentView directly so
@@ -944,8 +949,27 @@ struct ContentView: View {
         .onAppear {
             if room == nil { room = chrome }
             if farRoom == nil { farRoom = farGap }
+            if paintedChrome == nil { paintedChrome = chrome }
         }
-        .onChange(of: chrome) { old, new in make(room: new, after: old) }
+        .onChange(of: chrome) { old, new in
+            if browser.prefs.liveReflow {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { paintedChrome = new }
+            } else {
+                make(room: new, after: old)
+            }
+        }
+        .onChange(of: browser.prefs.liveReflow) { _, live in
+            roomTicket += 1
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                paintedChrome = chrome
+                room = live ? nil : chrome
+                farRoom = live ? nil : farGap
+            }
+        }
         // The column's edge let go where it was: the page its room at last.
         .onChange(of: edges.side == nil) { _, free in
             guard free, roomed != chrome else { return }
@@ -1076,7 +1100,7 @@ struct ContentView: View {
     }
 
     /// The far gap the page is laid out to leave (see `farRoom`).
-    private var laidFar: CGFloat { farRoom ?? farGap }
+    private var laidFar: CGFloat { browser.prefs.liveReflow ? farGap : farRoom ?? farGap }
 
     /// The column's width: the setting, or where its edge is while held.
     private var sideWidth: CGFloat { edges.side ?? browser.prefs.laidColumnWidth }
@@ -1196,8 +1220,20 @@ struct ContentView: View {
         rowsInCard ? .card : cards && !edgeToEdge ? .frame : .own
     }
 
-    /// The room the page is laid out to leave them, which is not animated.
-    private var roomed: CGSize { room ?? chrome }
+    /// The room the page is laid out to leave them. Off with live reflow
+    /// (the default), it is set without animation and takes the new room
+    /// once the slide is over (see `make(room:after:)`). With live reflow
+    /// on, the page follows `chrome` on every frame of the slide, so its
+    /// content reflows with the column. A column's edge held by the pointer
+    /// and an icon-only turn are laid out once either way.
+    private var roomed: CGSize {
+        guard browser.prefs.liveReflow else { return room ?? chrome }
+        if edges.side != nil, chrome.width > Metrics.cardGap {
+            return CGSize(width: Metrics.sideMin, height: chrome.height)
+        }
+        if browser.columnTurning, let paintedChrome { return paintedChrome }
+        return chrome
+    }
 
     private var sideOnRight: Bool {
         browser.prefs.sidebar && browser.prefs.sidePosition == .right

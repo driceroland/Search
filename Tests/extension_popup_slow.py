@@ -17,7 +17,9 @@ built only once their worker answers:
 - slow: the worker answers after 4 s; the popover is never the 25-point
   square, and is 360 × 500 once built;
 - never: the page is never built; the popover is never the 25-point
-  square, and the size kept for next time isn't either.
+  square, and the size kept for next time isn't either;
+- tall: never built either, but as tall as its view (min-height: 100vh):
+  it measured 25 × 600 and came up as a thin white strip (23 Dec 2026).
 """
 import json
 import shutil
@@ -40,7 +42,8 @@ POPUP_JS = """chrome.runtime.sendMessage("hello").then(() => {
   document.getElementById("root").innerHTML = '<div style="width:360px;height:500px;background:#eef">Vault</div>';
 });"""
 WORKER = {"slow": 'chrome.runtime.onMessage.addListener((m, s, reply) => { setTimeout(() => reply("ok"), 4000); return true; });',
-          "never": 'chrome.runtime.onMessage.addListener(() => true);'}
+          "never": 'chrome.runtime.onMessage.addListener(() => true);',
+          "tall": 'chrome.runtime.onMessage.addListener(() => true);'}
 NEVER_JS = "new Promise(() => {});"
 
 
@@ -98,7 +101,7 @@ def main():
         (folder / "manifest.json").write_text(json.dumps({"manifest_version": 3, "name": f"Slow {name}", "version": "1.0",
                                                           "background": {"service_worker": "bg.js"},
                                                           "action": {"default_popup": "popup.html"}}))
-        (folder / "popup.html").write_text(POPUP)
+        (folder / "popup.html").write_text(POPUP.replace("margin:0", "margin:0;min-height:100vh") if name == "tall" else POPUP)
         (folder / "popup.js").write_text(POPUP_JS if name == "slow" else NEVER_JS)
         (folder / "bg.js").write_text(worker)
     sv.APP = probe_copy()
@@ -118,11 +121,11 @@ def main():
             sv.cmd({"do": "ext-press", "id": id})
             s = watch(id, 7.0)
             print(f"{name}:", s)
-            t.ok(f"{name}: never the 25-point square", all(x[1] > 25 or x[2] > 25 for x in s), s)
+            t.ok(f"{name}: never the 25-point square", s and all(x[1] >= 50 and x[2] > 25 for x in s), s)
             if name == "slow":
                 t.ok("slow: 360 × 500 once its worker answered", s and abs(s[-1][1] - 360) <= 3 and abs(s[-1][2] - 500) <= 3, s[-1:])
             k = kept(id)
-            t.ok(f"{name}: the size kept for next time isn't the 25-point square", not k or max(k) > 25, k)
+            t.ok(f"{name}: the size kept for next time isn't the 25-point square", not k or (k[0] >= 50 and k[1] > 25), k)
             sv.cmd({"do": "ext-press", "id": id}); time.sleep(0.8)
     finally:
         sv.finish()

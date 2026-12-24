@@ -181,7 +181,7 @@ enum AddressCommand: Equatable {
         "view.reader": "reader view", "tabs.mute": "mute", "view.float": "picture in picture pip",
         "view.inspector": "devtools developer tools", "bookmarks.add": "bookmark", "view.hide": "zapper",
         "view.style": "boost css", "view.developerMode": "dev localhost cache inspector",
-        "tabs.sleep": "discard suspend hibernate",
+        "tabs.sleep": "discard suspend hibernate", "view.look": "light theme appearance",
     ]
 
     /// A menu command, offered only where the menu has it, and enabled.

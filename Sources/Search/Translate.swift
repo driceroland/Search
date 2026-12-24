@@ -58,6 +58,14 @@ final class PageTranslator {
     }
     static var enabled: Bool { available }
 
+    static func supportedCodes() async -> [String] {
+        guard #available(macOS 15, *) else { return [] }
+        let supported = await LanguageAvailability().supportedLanguages
+        return Set(supported.map(code)).sorted {
+            name($0).localizedStandardCompare(name($1)) == .orderedAscending
+        }
+    }
+
     /// Test runs only: a stand-in that marks each string instead of
     /// translating it, to test the page side without a language downloaded.
     static var fake: Bool { Store.testing && ProcessInfo.processInfo.environment["SEARCH_TRANSLATE_FAKE"] != nil }
@@ -506,8 +514,16 @@ final class PageTranslator {
         #if compiler(>=6.3)
         if #available(macOS 26.4, *) {
             let quick = await LanguageAvailability(preferredStrategy: .lowLatency).status(from: from, to: target)
-            fast = quick != .unsupported
-            status = fast ? quick : await LanguageAvailability(preferredStrategy: .highFidelity).status(from: from, to: target)
+            // A supported fast model may still need downloading even when
+            // the same pair is already installed for high fidelity.
+            if quick == .installed {
+                fast = true
+                status = quick
+            } else {
+                let high = await LanguageAvailability(preferredStrategy: .highFidelity).status(from: from, to: target)
+                fast = quick != .unsupported && high != .installed
+                status = fast ? quick : high
+            }
         } else {
             status = await LanguageAvailability().status(from: from, to: target)
         }
@@ -611,6 +627,14 @@ final class PageTranslator {
 
       function post(m) { try { webkit.messageHandlers.officeTranslate.postMessage(m); } catch (e) {} }
       function pending(rec, v) { return rec.ours !== v && rec.sent !== v && rec.kept !== v; }
+      // A tab panel can be revealed without adding or editing any text.
+      // aria-hidden alone also marks visible decorative text, so only defer
+      // it on panels and menus that explicitly use that state.
+      function deferred(el) {
+        // A site's own style can show an element marked hidden: that one is read.
+        return (el.hidden && getComputedStyle(el).display === 'none') || (el.getAttribute('aria-hidden') === 'true' &&
+          el.matches('[role="tabpanel"],[role="menu"],[role="listbox"]'));
+      }
       function closed(el) {
         if (el.getAttribute('translate') === 'no') return true;
         if (el.classList && el.classList.contains('notranslate')) return true;
@@ -668,6 +692,7 @@ final class PageTranslator {
       function element(el) {
         var name = el.localName;
         if (name === 'br') { close(); return NodeFilter.FILTER_SKIP; }
+        if (deferred(el)) { close(); return NodeFilter.FILTER_REJECT; }
         if (closed(el)) {
           if (INLINE[name]) fixedPart(el); else close();
           return NodeFilter.FILTER_REJECT;
@@ -706,7 +731,7 @@ final class PageTranslator {
         for (var e = el; e; ) {
           if (e.nodeType === 11) { e = e.host; continue; }
           if (e.nodeType !== 1) { e = e.parentNode; continue; }
-          if (SKIP[e.localName] || closed(e)) return false;
+          if (SKIP[e.localName] || deferred(e) || closed(e)) return false;
           e = e.parentNode;
         }
         return true;
@@ -731,6 +756,10 @@ final class PageTranslator {
             if (k && (k.ours === t.nodeValue || k.sent === t.nodeValue)) continue;
             changed(t.parentNode);
           } else if (r.type === 'attributes') {
+            if (r.attributeName === 'hidden' || r.attributeName === 'aria-hidden') {
+              if (open(t)) changed(t);
+              continue;
+            }
             var m = attrs.get(t), rec = m && m[r.attributeName];
             if (rec && (rec.ours === t.getAttribute(r.attributeName) || rec.sent === t.getAttribute(r.attributeName))) continue;
             changed(t);
@@ -747,7 +776,7 @@ final class PageTranslator {
       function watch(root) {
         if (watched.indexOf(root) >= 0) return;
         watched.push(root);
-        observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+        observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS.concat(['hidden', 'aria-hidden']) });
       }
       window.__searchTr = {
         // Every unit not yet sent: [id, parts, gaps, fixed], on screen first.
@@ -951,8 +980,8 @@ extension Tab {
     /// Whether the page's language is one translated as it opens: always
     /// (Settings), or in this private tab only.
     func alwaysTranslates(_ code: String) -> Bool {
-        shy ? translateLanguages.contains(code) || Shared.prefs.translateAlways.contains(code)
-            : Shared.prefs.translateAlways.contains(code)
+        if shy && translateLanguages.contains(code) { return true }
+        return Shared.prefs.automaticTranslation && Shared.prefs.translateAlways.contains(code)
     }
 
     /// Always Translate <language>, on or off. A private tab keeps it to
@@ -961,7 +990,12 @@ extension Tab {
         if shy {
             if on { translateLanguages.insert(code) } else { translateLanguages.remove(code) }
         } else {
-            if on { Shared.prefs.translateAlways.insert(code) } else { Shared.prefs.translateAlways.remove(code) }
+            if on {
+                Shared.prefs.translateAlways.insert(code)
+                Shared.prefs.automaticTranslation = true
+            } else {
+                Shared.prefs.translateAlways.remove(code)
+            }
         }
     }
 
@@ -977,18 +1011,18 @@ extension Tab {
                 return
             }
         }
-        let wanted = shy ? Shared.prefs.translateAlways.union(translateLanguages) : Shared.prefs.translateAlways
-        guard !wanted.isEmpty else { return }
+        guard (Shared.prefs.automaticTranslation && !Shared.prefs.translateAlways.isEmpty)
+                || (shy && !translateLanguages.isEmpty) else { return }
         web.callAsyncJavaScript(
             "return [document.documentElement.lang || '', document.body ? document.body.innerText.slice(0, 3000) : '']",
             in: nil, in: Web.world
         ) { [weak self] result in
             MainActor.assumeIsolated {
-                guard let self, self.translator == nil, self.built === web,
+                guard let self, self.translator == nil, self.built === web, self.pageAddress == url,
                       let pair = (try? result.get()) as? [String], pair.count == 2,
                       let language = PageTranslator.detect(pair[1], hint: pair[0]),
                       !PageTranslator.same(language, PageTranslator.preferredTarget),
-                      wanted.contains(PageTranslator.code(language)) else { return }
+                      self.alwaysTranslates(PageTranslator.code(language)) else { return }
                 PageTranslator.start(self)
             }
         }
@@ -1109,8 +1143,37 @@ struct TranslateMenu: View {
     }
 }
 
-/// Settings › General, under the switch: the languages translated as their
-/// pages open, each with a way to stop.
+/// Use the same language identifiers as detection and the tab menu.
+struct AutomaticTranslationControl: View {
+    @ObservedObject var prefs: Preferences
+    @State private var languages: [String] = []
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if prefs.automaticTranslation {
+                Menu {
+                    ForEach(languages, id: \.self) { code in
+                        Toggle(PageTranslator.name(code), isOn: Binding(
+                            get: { prefs.translateAlways.contains(code) },
+                            set: { on in
+                                if on { prefs.translateAlways.insert(code) }
+                                else { prefs.translateAlways.remove(code) }
+                            }
+                        ))
+                    }
+                } label: {
+                    Text(prefs.translateAlways.isEmpty ? "Choose Languages…" : "Languages (\(prefs.translateAlways.count))")
+                }
+                .fixedSize()
+                .disabled(languages.isEmpty)
+                .task { languages = await PageTranslator.supportedCodes() }
+            }
+            Switch(on: $prefs.automaticTranslation)
+        }
+    }
+}
+
+/// Settings › Browsing › Pages, under the automatic translation switch.
 struct TranslateLanguageList: View {
     @ObservedObject var prefs: Preferences
 
@@ -1142,13 +1205,6 @@ struct TranslateTargetPicker: View {
         .labelsHidden()
         .pickerStyle(.menu)
         .fixedSize()
-        .task {
-            if #available(macOS 15, *) {
-                let supported = await LanguageAvailability().supportedLanguages
-                languages = Array(Set(supported.map(PageTranslator.code))).sorted {
-                    PageTranslator.name($0).localizedStandardCompare(PageTranslator.name($1)) == .orderedAscending
-                }
-            }
-        }
+        .task { languages = await PageTranslator.supportedCodes() }
     }
 }

@@ -19,6 +19,53 @@ final class ColumnCoverHoverTests: XCTestCase {
         XCTAssertFalse(PageView.toldGone(by: .column))
     }
 
+    func testFoldedStripFollowsTheFullScreenMenuBar() throws {
+        _ = NSApplication.shared
+        let prefs = Shared.prefs
+        let previous = (prefs.sidebar, prefs.menuBarOverPage, prefs.lightsInFullScreen)
+        defer { (prefs.sidebar, prefs.menuBarOverPage, prefs.lightsInFullScreen) = previous }
+        prefs.sidebar = false
+        prefs.menuBarOverPage = false
+        prefs.lightsInFullScreen = false
+        let browser = Browser(record: WindowRecord())
+        defer { browser.window = nil; browser.closeAll() }
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 1000, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let page = try XCTUnwrap(window.contentView)
+        browser.window = window
+        browser.welcoming = false
+        browser.newsShowing = false
+        browser.fullScreen = true
+        browser.folded = true
+        browser.revealInset = 63
+
+        let edge = NSPoint(x: 400, y: 600 - 63 - 2)
+        let tab = NSPoint(x: 400, y: 600 - 63 - Metrics.strip + 2)
+        let top = NSPoint(x: 400, y: 598)
+        XCTAssertNil(browser.cover(page, at: top))
+        XCTAssertEqual(browser.cover(page, at: edge), .column)
+        XCTAssertNil(browser.cover(page, at: edge, press: true))
+        XCTAssertNil(browser.cover(page, at: tab))
+        browser.peeking = true
+        XCTAssertEqual(browser.cover(page, at: tab, press: true), .column)
+        XCTAssertNil(browser.cover(page, at: NSPoint(x: 400, y: tab.y - 4)))
+
+        // The menu bar over the page: the tabs come out under it, on their
+        // ground up to the top.
+        prefs.menuBarOverPage = true
+        XCTAssertEqual(browser.stripDrop, 63)
+        XCTAssertEqual(browser.cover(page, at: tab), .column)
+        XCTAssertEqual(browser.cover(page, at: top), .column)
+        prefs.menuBarOverPage = false
+        prefs.lightsInFullScreen = true
+        browser.revealInset = 0
+        XCTAssertEqual(browser.stripDrop, 0, "off every screen, no menu bar over it")
+        XCTAssertNil(browser.cover(page, at: tab))
+        XCTAssertEqual(browser.cover(page, at: top), .column)
+    }
+
     func testTheColumnOutOverThePageIsAColumnCover() throws {
         _ = NSApplication.shared
         let prefs = Shared.prefs

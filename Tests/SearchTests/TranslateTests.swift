@@ -86,6 +86,93 @@ final class TranslateRunTests: XCTestCase {
         throw CancellationError()
     }
 
+    func testExistingRulesSurviveAnExplicitPause() {
+        let store = Store.settings
+        let keys = ["translate.automatic", PageTranslator.alwaysKey]
+        let saved = keys.map { store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { store.set(value, forKey: key) } }
+        keys.forEach(store.removeObject(forKey:))
+        XCTAssertFalse(Preferences().automaticTranslation)
+        store.set(["ja"], forKey: PageTranslator.alwaysKey)
+        let migrated = Preferences()
+        XCTAssertTrue(migrated.automaticTranslation)
+        migrated.automaticTranslation = false
+        let restored = Preferences()
+        XCTAssertFalse(restored.automaticTranslation)
+        XCTAssertEqual(restored.translateAlways, ["ja"])
+    }
+
+    func testAutomaticTranslationHonorsRulesAndPause() async throws {
+        let tab = try await frenchTab()
+        tab.didCommit()
+        let prefs = Shared.prefs
+        let saved = (prefs.automaticTranslation, prefs.translateAlways, prefs.translateTarget)
+        defer {
+            tab.translationGone(sleeping: false)
+            (prefs.automaticTranslation, prefs.translateAlways, prefs.translateTarget) = saved
+        }
+        prefs.translateTarget = "en"
+        prefs.translateAlways = ["fr"]
+        prefs.automaticTranslation = false
+        tab.translateIfWanted()
+        XCTAssertNil(tab.translator)
+        let privateTab = Tab(shy: true, bench: true)
+        privateTab.setAlwaysTranslates("ja", true)
+        XCTAssertTrue(privateTab.alwaysTranslates("ja"))
+        XCTAssertFalse(prefs.automaticTranslation)
+        XCTAssertEqual(prefs.translateAlways, ["fr"])
+
+        prefs.automaticTranslation = true
+        tab.translateIfWanted()
+        // Pause before the asynchronous language sample comes back.
+        prefs.automaticTranslation = false
+        _ = try await tab.web.evaluateJavaScript("document.body.innerText")
+        XCTAssertNil(tab.translator)
+        tab.setAlwaysTranslates("fr", true)
+        XCTAssertTrue(prefs.automaticTranslation)
+        tab.translateIfWanted()
+        for _ in 0..<200 where tab.translation?.phase != .done {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(tab.translation, TranslationMark(from: "fr", to: "en", phase: .done))
+    }
+
+    func testRevealingExistingMenuTextAndRestoringIt() async throws {
+        let tab = try await frenchTab()
+        let web = tab.web
+        defer { tab.translationGone(sleeping: false) }
+        _ = try await web.evaluateJavaScript("""
+            document.body.insertAdjacentHTML('beforeend', `
+              <section role="tabpanel" id="panel" aria-hidden="true">
+                <a id="games">Jeux</a><div id="nested" hidden>Cartes</div>
+                <span translate="no" id="skip">Marque</span>
+                <p hidden id="shown" style="display: block">Livres</p>
+              </section>`); true
+            """)
+        XCTAssertNotNil(PageTranslator.start(tab, to: Locale.Language(identifier: "en")))
+        for _ in 0..<200 where tab.translation?.phase != .done {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        func check(_ expression: String) async throws {
+            for _ in 0..<150 {
+                if try await web.evaluateJavaScript(expression) as? Bool == true { return }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTFail(expression)
+        }
+        try await check("games.textContent === 'Jeux'")
+        _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden', 'false'); true")
+        try await check("games.textContent === '[fr→en] Jeux' && nested.textContent === 'Cartes'")
+        try await check("shown.textContent === '[fr→en] Livres'")
+        _ = try await web.evaluateJavaScript("nested.hidden = false; true")
+        try await check("nested.textContent === '[fr→en] Cartes' && skip.textContent === 'Marque'")
+        _ = try await web.evaluateJavaScript("panel.setAttribute('aria-hidden','true'); panel.removeAttribute('aria-hidden'); true")
+        try await Task.sleep(for: .milliseconds(500))
+        try await check("games.textContent === '[fr→en] Jeux'")
+        tab.translator?.end(restore: true)
+        try await check("games.textContent === 'Jeux' && nested.textContent === 'Cartes'")
+    }
+
     func testARunLeftByANewPageMarksNothing() async throws {
         let shown = try await frenchTab()
         XCTAssertNotNil(PageTranslator.start(shown, to: Locale.Language(identifier: "en")))

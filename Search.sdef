@@ -6,7 +6,8 @@
          and nothing else. Private tabs are not listed.
          count is here because "repeat with t in tabs" asks for it.
          The one thing a script can set is the current profile (idea 465):
-         what File › Profile does. -->
+         what File › Profile does. And, with Settings › Developer › Let
+         scripts change a tab's address on, a browser tab's URL (#2668). -->
     <suite name="Search Suite" code="Srch" description="Windows and their tabs, to read.">
         <command name="count" code="corecnte" description="Return the number of elements of a particular class within an object.">
             <cocoa class="NSCountCommand"/>
@@ -54,7 +55,7 @@
         </class>
         <class name="tab" plural="tabs" code="bTab" description="A tab. Private tabs are never listed.">
             <cocoa class="ScriptTab"/>
-            <property name="URL" code="pURL" type="text" access="r" description="The address of the page on screen in the tab.">
+            <property name="URL" code="pURL" type="text" access="rw" description="The address of the page on screen in the tab. Set it to an http or https address, or about:blank, to load that in the tab, with Settings › Developer › Let scripts change a tab's address on. Not in a small window's tab.">
                 <cocoa key="url"/>
             </property>
             <property name="name" code="pnam" type="text" access="r" description="The title of the tab's page.">

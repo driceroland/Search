@@ -101,7 +101,12 @@ final class ArcToolbarTests: XCTestCase {
         window.contentView?.addSubview(web)
         defer { web.removeFromSuperview() }
         for _ in 0..<200 {
-            if let color = tab.pageColor, PageTint.dark(color) { return }
+            if let color = tab.pageColor, PageTint.dark(color) {
+                // The next page on its way: no white row in between (#2729).
+                tab.didCommit()
+                XCTAssertEqual(tab.pageColor, color)
+                return
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTFail("The toolbar should pick up the black header without another navigation")

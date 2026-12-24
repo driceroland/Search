@@ -29,6 +29,142 @@ struct SettingsTransfer: Codable, Equatable {
     var customFilters: String?
     var filterSubscriptions: [String]?
 
+    // Optional additions keep version 1 files readable in both directions.
+    var layout: Layout?
+
+    struct Layout: Codable, Equatable {
+        var switches: [String: Bool]?
+        var sideIcons: Bool?
+        var sideWidth: CGFloat?
+        var sidePanelWidth: CGFloat?
+        var pinSize: String?
+        var pinCorner: String?
+        var addressWidth: String?
+        var addressPlace: String?
+        var glassStyle: String?
+        var glassGrain: Double?
+        var glassClear: Double?
+        var homeTheme: String?
+        var homeTuning: HomeTuning?
+
+        // The same allowlist drives both directions. Never read arbitrary
+        // defaults or treat a file key as a preference name.
+        @MainActor private static let choices: [String: ReferenceWritableKeyPath<Preferences, Bool>] = [
+            "slidesColumn": \.slidesColumn,
+            "roomySquares": \.roomySquares,
+            "doorsUp": \.doorsUp,
+            "evenHelm": \.evenHelm,
+            "columnStill": \.columnStill,
+            "extensionsAtAddress": \.extensionsAtAddress,
+            "extensionsAtTop": \.extensionsAtTop,
+            "foldButton": \.foldButton,
+            "arcSidebar": \.arcSidebar,
+            "foldsToIcons": \.foldsToIcons,
+            "iconCrossInMiddle": \.iconCrossInMiddle,
+            "iconCrossOnEvery": \.iconCrossOnEvery,
+            "openedIconPills": \.openedIconPills,
+            "foldStaysPut": \.foldStaysPut,
+            "narrowsToIcons": \.narrowsToIcons,
+            "stripHelm": \.stripHelm,
+
+            "cards": \.cards,
+            "cardsInFullScreen": \.cardsInFullScreen,
+            "floatingColumn": \.floatingColumn,
+            "lightsInFullScreen": \.lightsInFullScreen,
+            "menuBarOverPage": \.menuBarOverPage,
+            "squareFolded": \.squareFolded,
+            "scrollbarsFade": \.scrollbarsFade,
+            "glass": \.glass,
+            "glassPages": \.glassPages,
+            "liquidTabs": \.liquidTabs,
+            "liquidPins": \.liquidPins,
+
+            "addressLine": \.addressLine,
+            "siteOnlyAddress": \.siteOnlyAddress,
+            "pageColourAddress": \.pageColourAddress,
+            "paneToolbars": \.paneToolbars,
+            "panelToolbarBeside": \.panelToolbarBeside,
+            "panelToolbar": \.panelToolbar,
+            "floatingAddressOnCommand": \.floatingAddressOnCommand,
+            "floatingAddressOnClick": \.floatingAddressOnClick,
+            "hidesBack": \.hidesBack,
+            "hidesForward": \.hidesForward,
+            "hidesReload": \.hidesReload,
+            "hidesExtensionsDoor": \.hidesExtensionsDoor,
+            "hidesBookmarksDoor": \.hidesBookmarksDoor,
+            "hidesProfileDoor": \.hidesProfileDoor,
+            "hidesNewTabRow": \.hidesNewTabRow,
+
+            "showsTabShortcuts": \.showsTabShortcuts,
+            "showsTabMemory": \.showsTabMemory,
+            "showsReading": \.showsReading,
+            "showsPinCounts": \.showsPinCounts,
+            "showsLoadingLine": \.showsLoadingLine,
+            "tabPreviews": \.tabPreviews,
+            "pinColours": \.pinColours,
+            "listsPins": \.listsPins,
+            "listedPinsTiles": \.listedPinsTiles,
+            "spaceButtons": \.spaceButtons,
+            "spaceDots": \.spaceDots,
+            "spacePlus": \.spacePlus,
+            "spaceHeading": \.spaceHeading,
+            "spreadDoor": \.spreadDoor,
+            "bookmarksInSidebar": \.bookmarksInSidebar,
+            "bookmarksNewTabOnly": \.bookmarksNewTabOnly,
+            "bookmarksIconsOnly": \.bookmarksIconsOnly,
+
+            "floatingNewTab": \.floatingNewTab,
+            "fieldOnWindow": \.fieldOnWindow,
+            "newTabFieldHigh": \.newTabFieldHigh,
+            "fieldHidesPage": \.fieldHidesPage,
+            "homeThemeBehindSidebar": \.homeThemeBehindSidebar,
+        ]
+
+        @MainActor static func capture(_ prefs: Preferences) -> Self {
+            Self(switches: choices.mapValues { prefs[keyPath: $0] },
+                 // Save the chosen layout even while ⌘S has it reversed.
+                 sideIcons: prefs.sideIcons != prefs.iconsTurnedByFold,
+                 sideWidth: prefs.sideWidth, sidePanelWidth: prefs.sidePanelWidth,
+                 pinSize: prefs.pinSize.rawValue, pinCorner: prefs.pinCorner.rawValue,
+                 addressWidth: prefs.addressWidth.rawValue, addressPlace: prefs.addressPlace.rawValue,
+                 glassStyle: prefs.glassStyle.rawValue, glassGrain: prefs.glassGrain,
+                 glassClear: prefs.glassClear,
+                 homeTheme: prefs.homeTheme == .custom ? nil : prefs.homeTheme.rawValue,
+                 homeTuning: prefs.homeTuning)
+        }
+
+        @MainActor func apply(to prefs: Preferences) {
+            for (name, path) in Self.choices {
+                if let value = switches?[name], prefs[keyPath: path] != value {
+                    prefs[keyPath: path] = value
+                }
+            }
+            if let sideIcons {
+                prefs.iconsTurnedByFold = false
+                prefs.sideIcons = sideIcons
+            }
+            if let sideWidth, (Metrics.sideMin...Metrics.sideMax).contains(sideWidth) { prefs.sideWidth = sideWidth }
+            if let sidePanelWidth, Preferences.sidePanelWidths.contains(sidePanelWidth) { prefs.sidePanelWidth = sidePanelWidth }
+            if let size = pinSize.flatMap(PinSize.init(rawValue:)) { prefs.pinSize = size }
+            if let corner = pinCorner.flatMap(PinCorner.init(rawValue:)) { prefs.pinCorner = corner }
+            if let width = addressWidth.flatMap(AddressWidth.init(rawValue:)) { prefs.addressWidth = width }
+            if let place = addressPlace.flatMap(AddressPlace.init(rawValue:)) { prefs.addressPlace = place }
+            if let style = glassStyle.flatMap(GlassStyle.init(rawValue:)) { prefs.glassStyle = style }
+            if let glassGrain, (0...1).contains(glassGrain) { prefs.glassGrain = glassGrain }
+            if let glassClear, (0...1).contains(glassClear) { prefs.glassClear = glassClear }
+            if let theme = homeTheme.flatMap(HomeTheme.init(rawValue:)), [.off, .solid, .gradient].contains(theme) {
+                prefs.homeTheme = theme
+            }
+            if let tuning = homeTuning, (0...360).contains(tuning.angle),
+               [tuning.intensity, tuning.density, tuning.scale, tuning.fieldClarity].allSatisfy({ (0...1).contains($0) }),
+               [tuning.solid, tuning.gradientA, tuning.gradientB].allSatisfy({
+                   $0.count == 7 && $0.first == "#" && $0.dropFirst().allSatisfy(\.isHexDigit)
+               }) {
+                prefs.homeTuning = tuning
+            }
+        }
+    }
+
     private struct Header: Decodable {
         let format: String
     }
@@ -54,7 +190,7 @@ struct SettingsTransfer: Codable, Equatable {
     }
 
     @MainActor
-    static func capture(_ prefs: Preferences, filters: CustomFilters) -> Self {
+    static func capture(_ prefs: Preferences, filters: CustomFilters, includeFilters: Bool) -> Self {
         Self(look: prefs.look.rawValue, sidebar: prefs.sidebar, sidebarPosition: prefs.sidePosition.rawValue,
              sidebarHides: prefs.sideHides, roomyTabs: prefs.roomyTabs,
              showsGroupColourBelowTabs: prefs.showsGroupColourBelowTabs, compactTabStrip: prefs.compactStrip,
@@ -63,8 +199,10 @@ struct SettingsTransfer: Codable, Equatable {
              newTabAfterCurrent: prefs.newTabAfterCurrent, groupsCommandLinks: prefs.groupsCommandLinks,
              sleepsTabs: prefs.sleepsTabs,
              blocksAdsAndTrackers: prefs.shielded, removesClickIDs: prefs.removesClickIDs,
-             sendsPrivacySignal: prefs.sendsPrivacySignal, usesCustomFilters: filters.enabled,
-             customFilters: filters.myFilters, filterSubscriptions: filters.lists)
+             sendsPrivacySignal: prefs.sendsPrivacySignal, usesCustomFilters: includeFilters ? filters.enabled : nil,
+             customFilters: includeFilters ? filters.myFilters : nil,
+             filterSubscriptions: includeFilters ? filters.lists : nil,
+             layout: Layout.capture(prefs))
     }
 
     /// The protections on now that the file would turn off, named in the
@@ -89,6 +227,7 @@ struct SettingsTransfer: Codable, Equatable {
 
     @MainActor
     func apply(to prefs: Preferences, filters: CustomFilters, addSubscriptions: Bool) {
+        layout?.apply(to: prefs)
         if let look = look.flatMap(Look.init(rawValue:)) { prefs.look = look }
         if let sidebar { prefs.sidebar = sidebar }
         if let side = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) { prefs.sidePosition = side }
@@ -124,15 +263,33 @@ struct SettingsTransfer: Codable, Equatable {
 }
 
 extension Browser {
+    func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.prompt = "Import"
+        panel.message = "Choose a Search Settings JSON file to review before importing."
+        let open: (NSApplication.ModalResponse) -> Void = { [weak self] result in
+            guard result == .OK, let file = panel.url, let self else { return }
+            if !self.takeSettingsFile(file) {
+                self.announce("Choose a Search settings file (.json) up to 1 MB.")
+            }
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: open) } else { open(panel.runModal()) }
+    }
+
     func exportSettings() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "Search Settings.json"
-        panel.message = "Save your appearance, tabs, privacy and ad blocking settings, including your custom rules and subscription addresses."
+        panel.message = "Save layout, tab, privacy and ad blocking choices. Custom rules and subscription addresses may contain private information."
+        let includeFilters = NSButton(checkboxWithTitle: "Include custom rules and subscription addresses", target: nil, action: nil)
+        includeFilters.sizeToFit()
+        panel.accessoryView = includeFilters
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] result in
             guard result == .OK, let file = panel.url, let self else { return }
             do {
-                try SettingsTransfer.capture(self.prefs, filters: .shared).write(to: file)
+                let settings = SettingsTransfer.capture(self.prefs, filters: .shared, includeFilters: includeFilters.state == .on)
+                try settings.write(to: file)
                 self.announce("Settings exported", file: file)
             } catch {
                 self.announce("Couldn't save settings: \(error.localizedDescription)")
@@ -149,7 +306,10 @@ extension Browser {
             let subscriptions = transfer.newSubscriptions(excluding: filters.lists)
             let alert = NSAlert()
             alert.messageText = "Import Search settings?"
-            alert.informativeText = "This applies the appearance, tab, privacy and ad blocking choices in the file. Custom rules from the file replace the current custom rules."
+            alert.informativeText = "This replaces the layout, tab, privacy and ad blocking choices included in the file."
+            if transfer.customFilters != nil {
+                alert.informativeText += " Custom rules from the file replace your current rules."
+            }
             let off = transfer.turnsOff(prefs, filters: filters)
             if !off.isEmpty {
                 alert.informativeText += " It turns off: \(off.joined(separator: ", "))."

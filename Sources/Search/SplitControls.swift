@@ -25,7 +25,7 @@ struct SplitPaneControls: View {
                 .opacity(index == count - 1 ? 0.35 : 1)
             // Remove from Split View in the tab's menu; of a pair, the same
             // as Separate Split Tabs.
-            Door(icon: "rectangle.portrait.and.arrow.right", help: "Remove from Split View") { browser.leaveSplit(tab) }
+            Door(icon: "rectangle.portrait.and.arrow.right", help: "Remove from Split View") { browser.leaveSplit(tab, inRow: true) }
             // As the row's cross: a grouped page is put away rather than closed.
             Door(icon: "xmark", help: "Close Tab") { browser.close(tab) }
         }
@@ -46,6 +46,8 @@ struct PaneToolbar: View {
     let tab: Tab
     /// Each page's own corners, for the row's top two.
     var corner: CGFloat = 0
+    /// Along the window's top, in its title bar.
+    var atTop = false
 
     /// The room the stage leaves above each page (PaneStage.paneHead).
     static let height: CGFloat = 40
@@ -63,6 +65,11 @@ struct PaneToolbar: View {
         // With Show only the site, the page's own colour, over the ground
         // and the hairline under it.
         .modifier(PageTint(tab: browser.prefs.tintsAddress ? tab : nil, corner: corner))
+        // As behind the one row (Toolbar): the window holds still under the
+        // pointer on the row's controls. Without it macOS took a press on
+        // their upper part, which lies in the title bar, for the start of a
+        // drag of the window, and the button never heard of it.
+        .background { if atTop { DragStrip(reserved: .greatestFiniteMagnitude, band: 30) } }
         .background(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)

@@ -208,6 +208,16 @@ enum Look: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Light for a dark one and dark for a light one; following the Mac,
+    /// the other of what it shows now.
+    func opposite(darkNow: Bool) -> Look {
+        switch self {
+        case .light: return .dark
+        case .dark: return .light
+        case .system: return darkNow ? .light : .dark
+        }
+    }
+
     /// What the app is told to be. Nothing, for "system": the app then
     /// follows the Mac, and changes with it.
     var appearance: NSAppearance? {
@@ -694,8 +704,11 @@ enum Motion {
         testLowPower ?? ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
+    /// Glide's spring, for Core Animation to run it too (PaneStage).
+    static let glideSpring = (response: 0.34, damping: 0.82)
+
     static var glide: Animation? {
-        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.82)
+        reduced ? nil : light ? .easeOut(duration: 0.16) : .spring(response: glideSpring.response, dampingFraction: glideSpring.damping)
     }
 
     static var settle: Animation? {

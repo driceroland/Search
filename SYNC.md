@@ -122,15 +122,77 @@ additively:
   the tree it has equals the tree the records it holds say, however they
   were cut (so two devices that cut a little differently never answer each
   other forever).
-- Per-record rules (latest wins, no echo) are unchanged; unknown fields on a
+- The bookmark merge below applies to the combined tree. Unknown fields on a
   bookmark ride along as before, wherever in the parts it sits.
+
+## Bookmark changes (#2755)
+
+Bookmarks still use the same records, fields and JSON. Both apps keep a
+local copy of the last bookmark parts fetched or acknowledged by the server.
+An edit waiting to upload never advances that copy. Older installations use
+their cached parts as the starting point on upgrade.
+
+- **Joining.** Both collections are combined, matching by ID and then by
+  address; nothing is deleted. A record that can't be read is left out.
+- **A fetch or a save conflict.** Both trees are compared by ID with the
+  confirmed copy. Additions from either side stay. Edits to a title, an
+  address and a place in a folder are merged separately; if both sides
+  changed the same one, the newer record wins. Order follows the side that
+  changed it, the other's additions after.
+- **Deletions.** A site in the confirmed copy that the incoming tree lacks
+  was deleted there and goes here, unless it was edited or moved here since.
+- **Except from a list that was wiped.** The incoming tree has nothing at
+  all from the confirmed copy (an empty one included) when that held more
+  than one thing at its top level, or lacks **at least
+  three sites and at least half** of them, counted in sites, so a folder
+  counts for all it held. That is taken for a device that lost its list or
+  sends an old one: its additions and edits are taken, nothing is deleted,
+  and the merged tree goes up stamped after it. So deleting half of one's
+  bookmarks or more at once, elsewhere, doesn't carry here; doing it in
+  smaller lots, or here, does.
+- **At launch**, a device whose own list is wiped, by the same test, next
+  to its cached parts puts the missing ones back before it sends anything.
+  Anything less was deleted just before quitting, and goes up.
+- **Parts.** All the parts of a fetch batch are applied together. A part
+  missing between two, or one that can't be read, holds bookmarks (nothing
+  applied or sent, and Settings says so) until the next whole fetch is over;
+  then what can be read is merged, with nothing deleted for it, and goes up
+  if it says more than those records do.
+  Parts with a gap between them are cut and written again. A confirmed copy
+  kept on the device that can't be read counts as nothing confirmed.
+  A device with some parts of its last upload in iCloud and others not yet
+  deletes nothing for the next batch that comes: iCloud may hold one device's
+  first part beside another's second, and a bookmark each had cut into the
+  other part. For the same reason a bookmark in two parts at once is one, and
+  isn't by itself something to write.
+- **One id, two bookmarks.** The same bookmark twice is one. Two different
+  ones (another address, or a folder and a site) under one id on this device
+  both stay: the second takes the first 16 bytes of the SHA-256 of
+  `<ID> <url> 0` (the id in capitals; `folder` for a folder; then 1, 2… while
+  that is taken) as its id, so every device gives it the same one.
+- **Stamps.** Bookmarks are written with an `at` later than the `at` of every
+  part they were last read from, whatever the device's clock says, so a
+  device still on the older rule never takes them for the older list.
+- **Never backwards.** A fetched part older than the version this device
+  last read or saved, by the server's own modification date, is passed over.
+- **Upgrading with an edit still to go up.** The cached parts may hold what
+  iCloud never had: nothing is deleted for the first list that comes after.
+- **A copy first.** The Mac keeps a copy of its list before sync takes
+  bookmarks away: one a day, and one each time three or more go at once, the
+  last five. If it can't be written, bookmarks wait. Restore Bookmarks…
+  (Settings, beside Sync with iCloud, once there is a copy) adds back what
+  is missing and never replaces what is there. Copies never leave the
+  device.
+- A device that only knows the older rule (latest wins for the whole list)
+  still works beside these: the merged tree comes back to it stamped after
+  its own.
 
 ## Rules
 
-- **Latest wins, per record.** A change sets `at` to now. A record that
-  arrives with an older `at` than the local one is ignored and the local
-  one is sent again. A `serverRecordChanged` conflict keeps whichever has
-  the newer `at`.
+- **Latest wins, per record** (bookmarks merge instead, see above). A
+  change sets `at` to now. A record that arrives with an older `at` than
+  the local one is ignored and the local one is sent again. A
+  `serverRecordChanged` conflict keeps whichever has the newer `at`.
 - **Joining merges.** The first time a device turns sync on, it fetches
   everything first, and joins only once that fetch has succeeded: after a
   failed fetch it writes nothing and tries again later. Pins (per space) and bookmarks already on the device
@@ -141,7 +203,8 @@ additively:
   `pins.<space>`, `bookmarks` or `spaces` as `[]` only for a deliberate
   removal of the last ones, never because its own list hasn't loaded, didn't
   read, or a fetch brought nothing new. The Mac doesn't take an empty list
-  over a non-empty one of its own: it keeps its own and writes it again with
+  over a non-empty one of its own (but for an only bookmark deleted, see
+  "Bookmark changes"): it keeps its own and writes it again with
   `at` later than the empty one's, so every device gets it back. (So
   removing a list's last items on another device doesn't carry to a Mac
   that still has them; `spaces` is never empty.) The iPhone sends `[]` for

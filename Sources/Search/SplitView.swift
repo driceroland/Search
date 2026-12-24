@@ -71,7 +71,19 @@ struct SplitStage: View {
         .overlay(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ForEach(shown) { tab in
-                    if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
+                    if shown.count == 1, browser.prefs.liveReflow {
+                        // Live reflow: one page fills the stage and follows
+                        // its layout animation as the column slides, rather
+                        // than taking the frames PaneStage reports a turn
+                        // later with animation off — which snapped the New
+                        // Tab page ahead of the column and left its ground
+                        // showing between them.
+                        PaneLayers(browser: browser, tab: tab, paired: false,
+                                   width: frames[tab.id]?.width ?? 0,
+                                   hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .transition(tab.isBlank ? .opacity : .identity)
+                    } else if let frame = SplitStage.frame(for: tab.id, in: frames, shown: shown.count) {
                         PaneLayers(browser: browser, tab: tab, paired: shown.count > 1, width: frame.width,
                                    hovered: hovered == tab.id, corner: corner, squareTop: squareTop)
                             .frame(width: frame.width, height: frame.height)
@@ -84,14 +96,19 @@ struct SplitStage: View {
                             .transaction { $0.animation = nil }
                             // Only opacity moves. Keep the frame and the
                             // AppKit views inside the animation-free subtree.
-                            .transition(tab.isBlank ? .opacity : .identity)
+                            // Gone at once, as a closed page's picture is.
+                            .transition(tab.isBlank ? .asymmetric(insertion: .opacity, removal: .identity) : .identity)
                     }
                 }
                 // Each page's own toolbar, in the room the stage left above it.
                 if head > 0 {
                     ForEach(shown) { tab in
-                        if let frame = frames[tab.id] {
-                            PaneToolbar(browser: browser, tab: tab, corner: corner)
+                        if shown.count == 1, browser.prefs.liveReflow {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner, atTop: true)
+                                .frame(height: head)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                        } else if let frame = frames[tab.id] {
+                            PaneToolbar(browser: browser, tab: tab, corner: corner, atTop: frame.minY - head < 1)
                                 .frame(width: frame.width, height: head)
                                 .offset(x: frame.minX, y: frame.minY - head)
                                 .transaction { $0.animation = nil }
@@ -463,6 +480,9 @@ private struct OpenTabsUntilTyped: View {
 private struct OpenTabs: View {
     @ObservedObject var browser: Browser
     let blank: Tab
+    /// The list as it last stood while the blank page was in a pair. Kept
+    /// while the pair comes apart, so the list goes as it was, not re-sorted.
+    @State private var kept: [Tab.ID] = []
 
     private var candidates: [Tab] {
         let pair = browser.split(for: blank)
@@ -485,7 +505,10 @@ private struct OpenTabs: View {
     }
 
     var body: some View {
-        let list = candidates
+        let paired = browser.split(for: blank) != nil
+        let live = candidates
+        let list = paired || kept.isEmpty ? live
+            : kept.compactMap { id in browser.tabs.first { $0.id == id } }
         GeometryReader { geo in
             if !list.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -507,6 +530,8 @@ private struct OpenTabs: View {
                 .offset(y: geo.size.height / 2 + 10 + below)
             }
         }
+        .onAppear { if paired { kept = live.map(\.id) } }
+        .onChange(of: live.map(\.id)) { _, ids in if paired { kept = ids } }
     }
 }
 

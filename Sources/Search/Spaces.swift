@@ -159,6 +159,22 @@ enum Spaces {
         return mine.filter { $0.id == home } + mine.filter { $0.id != home }
     }
 
+    /// read(profile:) as it last came back, until the list is next written:
+    /// for the row of every profile's spaces (Browser.buttonSpaces), drawn
+    /// far more often than the file changes.
+    @MainActor private static var readByProfile: [UUID: [Space]] = [:]
+
+    @MainActor static func cached(profile: UUID) -> [Space] {
+        if let list = readByProfile[profile] { return list }
+        let list = read(profile: profile)
+        readByProfile[profile] = list
+        return list
+    }
+
+    /// A profile made, deleted or given another home: its spaces may come
+    /// in another order, with nothing written to the list itself.
+    @MainActor static func forgetCached() { readByProfile = [:] }
+
     /// spaces.json as it is. One that is there but doesn't read is not no
     /// spaces (idea 1458): read as none, every space but the first was gone
     /// from every window, the next write of the list made that so for
@@ -199,7 +215,10 @@ enum Spaces {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         Backups.before(replacing: file, with: data.count)
         if (try? data.write(to: file, options: .atomic)) != nil { Backups.wrote(file, data) }
-        MainActor.assumeIsolated { known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+        MainActor.assumeIsolated {
+            known = Dictionary(spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            readByProfile = [:]
+        }
         // Every window's list follows (see Browser.init).
         NotificationCenter.default.post(name: changed, object: spaces)
     }
@@ -383,6 +402,10 @@ enum Spaces {
     /// it go: a space's own, or a profile's (see Profiles.delete).
     /// `store`: nil for one never opened this run, removed by its id alone.
     @MainActor static func eraseStore(_ store: WKWebsiteDataStore?, id: UUID) {
+        // The side panel's website kept behind may be signed in there: it
+        // would hold the store, and could write to it again. Here for a
+        // space deleted on another Mac too, with no window showing it.
+        SidePanelPages.shared.forgetKept()
         // Its saved session cookies, by id: the store may never have been opened.
         SessionCookies.forget(identifier: id)
         SharedSignIns.forget(identifier: id)
@@ -1250,6 +1273,7 @@ extension Browser {
             }
         }
         LittleWindow.rehome(in: id)
+        SidePanelPages.shared.forgetKept()
         guard shared else { return }
         // Signed in where the others are, nothing of its own is left behind:
         // its cookies and sign-ins go, and the history it kept alone.
@@ -1330,6 +1354,7 @@ extension Browser {
         for other in Browsers.all where other !== self { other.forget(space: id) }
         Pins.forget(id)
         Twins.forget(id)
+        SidePanelPages.shared.forgetKept()
         // A space signed in with the others has nothing of its own to erase:
         // its cookies are theirs.
         if !shared { Spaces.erase(id) }
@@ -1684,6 +1709,9 @@ struct SpaceButtons: View {
     /// The + after the last space drawn here; the column's foot draws it
     /// on its own instead, at the far corner from Every space side by side.
     var plus = true
+    /// The column's width at the foot, for how many of every profile's
+    /// spaces fit there (shown(for:width:)); elsewhere the column's own.
+    var width: CGFloat? = nil
 
     /// How many buttons are drawn, for the foot to make room for them:
     /// one per space and the + after the last (#2305). One space still has
@@ -1699,8 +1727,31 @@ struct SpaceButtons: View {
     }
 
     /// The buttons a window draws: none in the private window.
-    @MainActor static func count(for browser: Browser) -> Int {
-        browser.privateWindow ? 0 : count(browser.prefs, browser.spaces)
+    @MainActor static func count(for browser: Browser, width: CGFloat? = nil) -> Int {
+        browser.privateWindow ? 0 : count(browser.prefs, shown(for: browser, width: width))
+    }
+
+    /// The spaces drawn: every one of Browser.buttonSpaces, or, with every
+    /// profile's and more than the column has room for (room(for:width:)),
+    /// as many as fit around the one on screen, so the spaces before and
+    /// after it stay in sight and a step either way brings in the next.
+    @MainActor static func shown(for browser: Browser, width: CGFloat? = nil) -> [Space] {
+        let all = browser.buttonSpaces
+        guard all.count != browser.spaces.count else { return all }
+        // Beside the tabs across the top, and down the column of icons, the
+        // foot's width says nothing: as many as there are ⌃ keys for.
+        let room = browser.prefs.sidebar && !browser.prefs.iconColumn
+            ? room(for: browser, width: width ?? browser.prefs.columnWidth) : 9
+        let here = browser.spaceHeading ?? browser.spaceID
+        return Array(all[around(all.firstIndex { $0.id == here } ?? 0, of: all.count, room: room)])
+    }
+
+    /// `room` places out of `count`, the one `at` in the middle of them, or
+    /// as near it as either end lets it be.
+    nonisolated static func around(_ at: Int, of count: Int, room: Int) -> Range<Int> {
+        guard count > room else { return 0 ..< count }
+        let start = min(max(0, at - (room - 1) / 2), count - room)
+        return start ..< start + room
     }
 
     /// The space whose button is in hand, dragged along the row to move it
@@ -1723,11 +1774,17 @@ struct SpaceButtons: View {
             let layout = vertical ? AnyLayout(VStackLayout(spacing: Self.gap)) : AnyLayout(HStackLayout(spacing: Self.gap))
             let here = browser.spaceHeading ?? browser.spaceID
             let dots = browser.prefs.spaceDots
-            let sizes = Self.sizes(for: browser.spaces, current: here, dots: dots, widths: widths)
+            // Every profile's spaces, or this profile's (Browser.buttonSpaces).
+            let listed = Self.shown(for: browser, width: width)
+            // Moving a space only along its own profile's: with every
+            // profile's in the row, indices here aren't moveSpace's, so the
+            // row stays put and the order is set where it always was.
+            let movable = browser.buttonSpaces.count == browser.spaces.count
+            let sizes = Self.sizes(for: listed, current: here, dots: dots, widths: widths)
             let numbers = browser.spaceShortcutNumbers
-            let from = held.flatMap { id in browser.spaces.firstIndex { $0.id == id } }
+            let from = held.flatMap { id in listed.firstIndex { $0.id == id } }
             layout {
-                ForEach(Array(browser.spaces.enumerated()), id: \.element.id) { index, space in
+                ForEach(Array(listed.enumerated()), id: \.element.id) { index, space in
                     let shift = self.shift(index, from: from, sizes: sizes)
                     SpaceButton(browser: browser, space: space, index: index, current: space.id == here,
                                 squeezes: squeezes, number: numbers[space.id], dots: dots, vertical: vertical,
@@ -1742,7 +1799,7 @@ struct SpaceButtons: View {
                         // Under the fingers exactly; the others make room on a spring.
                         .transaction { if space.id == held { $0.animation = nil } }
                         .zIndex(space.id == held ? 1 : 0)
-                        .simultaneousGesture(drag(space, index: index, sizes: sizes))
+                        .simultaneousGesture(drag(space, index: index, sizes: sizes), including: movable ? .all : .subviews)
                 }
                 // After the last space, or under it in the column of icons:
                 // New Space…, as in the space's menu, its card coming in (#2305).
@@ -1751,6 +1808,9 @@ struct SpaceButtons: View {
             .coordinateSpace(name: Self.row)
         }
     }
+
+    /// A dot's place along the row, for the foot to make room for dots.
+    static var dotSlot: CGFloat { SpaceButton.slot(dot: true) }
 
     static func sizes(for spaces: [Space], current: UUID, dots: Bool, widths: [UUID: CGFloat]) -> [CGFloat] {
         spaces.map { widths[$0.id] ?? SpaceButton.slot(dot: dots && $0.id != current) }
@@ -2045,7 +2105,10 @@ private struct SpaceButton: View {
         // Dots have SpaceTip instead: the Mac's didn't come up over them.
         .shortcutHelp { keys in
             guard !dots else { return "" }
-            let named = keys.tip(space.name, index < 9 ? "spaces.\(index + 1)" : nil)
+            // Its place among all the ⌃ keys go through, not along a row
+            // that shows only some of them.
+            let place = browser.buttonSpaces.firstIndex { $0.id == space.id } ?? index
+            let named = keys.tip(space.name, place < 9 ? "spaces.\(place + 1)" : nil)
             return current ? named + " — click for the space’s menu" : named
         }
         .accessibilityLabel(space.name)
