@@ -4239,7 +4239,11 @@ final class Browser: NSObject, ObservableObject {
     var desktopMenuOverlap: CGFloat {
         guard !fullScreen, folded, !prefs.sidebar, let window else { return 0 }
         let screen = window.screen
-        let autoHidden = testAutoHiddenMenuBar ?? screen.map { abs($0.visibleFrame.maxY - $0.frame.maxY) < 0.5 } ?? false
+        // Nothing kept for a menu bar at the top, on a screen that has one:
+        // with one space across the displays, only the first does.
+        let autoHidden = testAutoHiddenMenuBar ?? screen.map {
+            abs($0.visibleFrame.maxY - $0.frame.maxY) < 0.5 && (NSScreen.screensHaveSeparateSpaces || $0 == NSScreen.screens.first)
+        } ?? false
         guard autoHidden else { return 0 }
         let above = screen.map { max(0, $0.frame.maxY - window.frame.maxY) } ?? 0
         return Fold.menuOverlap(menuBar: max(NSApp.mainMenu?.menuBarHeight ?? 0, NSStatusBar.system.thickness),
