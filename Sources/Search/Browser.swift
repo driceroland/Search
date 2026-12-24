@@ -9799,7 +9799,9 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// ⌘⇧V, when nothing is being typed. What is in the clipboard, if it is a
-    /// place — or a search — in the tab you're on.
+    /// place — or a search — in the tab you're on. Chosen with the address
+    /// field up, where Return there goes: from ⌘T it took the page under the
+    /// field, and from a peek's the one under the peek (#2771).
     func pasteAndGo() {
         if toLittle("tabs.pasteAndGo") { return }
         guard let text = NSPasteboard.general.string(forType: .string),
@@ -9808,9 +9810,7 @@ final class Browser: NSObject, ObservableObject {
             refusals += 1
             return
         }
-        (active ?? tabs.first)?.go(to: url)
-        editing = false
-        typed = ""
+        go(fromField: url, typedAddress: false)
     }
 
     /// File › Export as PDF…. Unlike Print, this keeps the page's screen
@@ -11602,6 +11602,9 @@ final class Browser: NSObject, ObservableObject {
     /// On a blank tab that tab takes it, as before; over a page, a new tab.
     private func switcherFallback() -> Suggestion? {
         let words = typed.trimmingCharacters(in: .whitespaces)
+        if let url = Address.otherApp(from: words) {
+            return Suggestion(key: words, title: "Open in another app", url: url, kind: .known)
+        }
         guard !words.isEmpty, let url = destination(for: words) else { return nil }
         let isAddress = Address.file(from: words) ?? Address.url(from: words) != nil
         let here = active?.isBlank ?? true
@@ -11680,9 +11683,14 @@ final class Browser: NSObject, ObservableObject {
         // ⌘K's own last row, chosen with the pointer: a new tab, as Return.
         let fromSwitcher = summoning && active?.isBlank == false
         let before = activeID, own = wordsBesideTabSearch
+        if summoning, offer.tab == nil, let url = Address.otherApp(from: offer.key) {
+            summoning = false
+            handOver(url, over: before, keeping: own)
+            return
+        }
         summoning = false
         if case .command(let command) = offer.kind {
-            spendingWords(keeping: own) { command.run(on: self) }
+            spendingWords(keeping: own) { runFromField(command) }
         } else if let id = offer.tab, let tab = tabs.first(where: { $0.id == id }) {
             // From the empty page of a pair, as Return takes it (submit):
             // that tab comes into the pair.
@@ -11870,6 +11878,10 @@ final class Browser: NSObject, ObservableObject {
         // ending taken (#2308). An ending accepted with Tab is in the field.
         if aside, launching, !summoning, siteChip == nil {
             let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let url = Address.otherApp(from: text) {
+                handOver(url, over: nil, keeping: "")
+                return
+            }
             guard !text.isEmpty, let url = destination(for: text) else {
                 refusals += 1
                 return
@@ -11915,6 +11927,7 @@ final class Browser: NSObject, ObservableObject {
         // to accept an address typed into it, though — the two fields look
         // alike, and a Return that quietly does nothing is the worst answer
         // either of them could give.
+        let switching = summoning
         if summoning {
             summoning = false
             guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -11929,18 +11942,16 @@ final class Browser: NSObject, ObservableObject {
         let chosen = (picked.flatMap { offers.indices.contains($0) ? offers[$0] : nil }) ?? offers.first
         if case .command(let command) = chosen?.kind {
             if command == .openBlankTab, aside { return }
-            spendingWords(keeping: own) { command.run(on: self) }
+            spendingWords(keeping: own) { runFromField(command) }
             emptyField(over: before, keeping: own)
             picked = nil
             return
         }
 
-        // vnc://, ssh://, an app's own link: typed for the app that opens
-        // it, as Safari does (#1473), not searched for.
-        if picked == nil, ending == nil, siteChip == nil, let url = Address.otherApp(from: typed) {
-            if Store.testing { Browser.handedOff.append("\(url.scheme ?? ""): typed") } else { NSWorkspace.shared.open(url) }
-            editing = false
-            typed = ""
+        // Another app's link. In ⌘K the row picked is what was typed, picked
+        // by itself: the link was searched for (#2771).
+        if switching || picked == nil, ending == nil, siteChip == nil, let url = Address.otherApp(from: typed) {
+            handOver(url, over: before, keeping: own)
             return
         }
 
@@ -11980,10 +11991,37 @@ final class Browser: NSObject, ObservableObject {
     /// An explicit address skips draft completion, commands and site searches,
     /// but goes where Return would send an address from this field.
     func submit(address: URL) {
+        go(fromField: address, typedAddress: true)
+    }
+
+    /// Where Return would go from the field as it is, or from none up, the
+    /// tab in front; one of Search's own pages in its own tab.
+    private func go(fromField url: URL, typedAddress: Bool) {
         let fromSwitcher = summoning && active?.isBlank == false
-        let own = wordsBesideTabSearch
+        let before = activeID, own = wordsBesideTabSearch
         summoning = false
-        goFromField(to: address, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: true, keeping: own)
+        if let page = InternalPage(url: url) {
+            spendingWords(keeping: own) { show(page) }
+            emptyField(over: before, keeping: own)
+            picked = nil
+            return
+        }
+        goFromField(to: url, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: typedAddress, keeping: own)
+    }
+
+    /// A command chosen in the field. Close Tab is for what is under it: as
+    /// ⌘W it only put the field away (#2771).
+    private func runFromField(_ command: AddressCommand) {
+        if command == .menu("file.closeTab") { editing = false }
+        command.run(on: self)
+    }
+
+    /// vnc://, ssh://, an app's own link: typed for the app that opens it, as
+    /// Safari does (#1473), not searched for. The field is done with it.
+    private func handOver(_ url: URL, over before: Tab.ID?, keeping own: FieldWords) {
+        if Store.testing { Browser.handedOff.append("\(url.scheme ?? ""): typed") } else { NSWorkspace.shared.open(url) }
+        picked = nil
+        emptyField(over: before, keeping: own)
     }
 
     private func goFromField(to url: URL, fromSwitcher: Bool, aside: Bool, front: Bool, typedAddress: Bool, guessed: Bool = false,
