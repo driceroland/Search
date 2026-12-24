@@ -523,37 +523,61 @@ struct TabBar: View {
                         band: TabGroup? = nil, last: Bool = false) -> some View {
         let pair = browser.prefs.splitView ? browser.split(for: tab) : nil
         let isPairRepresentative = pair?.left == tab.id
-        return rowItem(tab, in: browser.tabs, splits: browser.splits, activeID: browser.activeID,
-                       width: each, room: strip - lights - leading - 12,
-                       height: Metrics.strip, interactive: true, pill: pill)
-            .background {
-                if browser.prefs.splitView && !isPairRepresentative {
-                    SplitDropZone(browser: browser, tab: tab, kind: .strip)
+        let room = strip - lights - leading - 12
+        return StripSlot(key: stripKey(tab, pair: pair, index: index, steps: steps, group: group,
+                                       band: band, last: last, each: each, room: room)) {
+            rowItem(tab, in: browser.tabs, splits: browser.splits, activeID: browser.activeID,
+                    width: each, room: room,
+                    height: Metrics.strip, interactive: true, pill: pill)
+                .background {
+                    if browser.prefs.splitView && !isPairRepresentative {
+                        SplitDropZone(browser: browser, tab: tab, kind: .strip)
+                    }
                 }
-            }
-            .modifier(Carried(index: index, steps: steps, vertical: false,
-                              space: "strip", onDropTab: { source, point in drop(source, at: point) },
-                              groupDestination: { source, point in destination(source, at: point) },
-                              loose: group == nil && tab.pin == nil ? looseFrames : nil,
-                              outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
-                              browser: browser, tab: tab,
-                              holding: { carrying = $0 },
-                              placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
-                if browser.prefs.usesTabGroups && tab.pin == nil {
-                    browser.move(tab, within: group, to: $0)
-                } else {
-                    // Its place in the run, past any pins the run leaves
-                    // out: the row still has them at its head.
-                    browser.moveDisplayedTab(tab, to: $0 + browser.displayedTabs.count - browser.drawnTabs.count)
+                .modifier(Carried(index: index, steps: steps, vertical: false,
+                                  space: "strip", onDropTab: { source, point in drop(source, at: point) },
+                                  groupDestination: { source, point in destination(source, at: point) },
+                                  loose: group == nil && tab.pin == nil ? looseFrames : nil,
+                                  outside: { lifted in browser.dragOut(tab, at: TabDrag.shared.pointer(in: browser), tearing: lifted) },
+                                  browser: browser, tab: tab,
+                                  holding: { carrying = $0 },
+                                  placement: tab.pin == nil ? rowPlacement(tab: tab) : nil) {
+                    if browser.prefs.usesTabGroups && tab.pin == nil {
+                        browser.move(tab, within: group, to: $0)
+                    } else {
+                        // Its place in the run, past any pins the run leaves
+                        // out: the row still has them at its head.
+                        browser.moveDisplayedTab(tab, to: $0 + browser.displayedTabs.count - browser.drawnTabs.count)
+                    }
+                })
+                // After Carried: its piece stays where the tab's place is while
+                // the tab itself goes with the hand.
+                .background {
+                    if let band { GroupBand(group: band, piece: tab.id, last: last) }
                 }
-            })
-            // After Carried: its piece stays where the tab's place is while
-            // the tab itself goes with the hand.
-            .background {
-                if let band { GroupBand(group: band, piece: tab.id, last: last) }
-            }
-            .modifier(RecordsItem(id: tab.id))
-            .id(tab.id)
+                .modifier(RecordsItem(id: tab.id))
+        }
+        .id(tab.id)
+    }
+
+    /// What a tab across the top is drawn from that the tab and the settings
+    /// don't tell it themselves (see StripKey).
+    private func stripKey(_ tab: Tab, pair: TabSplit?, index: Int, steps: [CGFloat], group: UUID?,
+                          band: TabGroup?, last: Bool, each: CGFloat, room: CGFloat) -> StripKey {
+        let paired = pair?.left == tab.id ? pair : nil
+        let ids = paired?.tabs ?? [tab.id]
+        let live = browser.activeID.map { ids.contains($0) } ?? false
+        return StripKey(
+            tab: ObjectIdentifier(tab), index: index, steps: steps, each: each, room: room,
+            group: group, band: band, last: last,
+            pages: paired == nil ? [] : browser.tabs.filter { ids.contains($0.id) }.map(ObjectIdentifier.init),
+            focused: live ? browser.activeID : nil,
+            pinned: tab.pin != nil, splitView: browser.prefs.splitView, inPair: pair != nil,
+            grouping: browser.prefs.usesTabGroups,
+            editing: browser.editingTab.map { ids.contains($0) } ?? false,
+            lettering: browser.editingPin == tab.id,
+            selected: browser.selectedTabIDs.contains(tab.id),
+            refusals: browser.refusals, pill: pill)
     }
 
     /// Each place in a run: a pin's width, a pair's or a tab's, and the gap.
@@ -1094,6 +1118,50 @@ enum Rewind {
 
         @objc private func fire() { run() }
     }
+}
+
+/// A tab's place across the top, made again only when its key changes: with
+/// hundreds of tabs, picking one laid every other one out again.
+private struct StripSlot<Content: View>: View, Equatable {
+    let key: StripKey
+    @ViewBuilder let content: () -> Content
+
+    static func == (a: StripSlot, b: StripSlot) -> Bool { a.key == b.key }
+
+    var body: some View {
+        let _ = Bench.count("stripSlot")
+        content()
+    }
+}
+
+/// Everything topTab reads of the window to draw a tab and to carry it.
+/// Something new read there has to be here too, or the tab stays as it was.
+/// The tab and the settings are watched by the pill itself.
+struct StripKey: Equatable {
+    let tab: ObjectIdentifier
+    let index: Int
+    /// Every place in the run, not how many: a pin put down keeps the count
+    /// and moves the rest.
+    let steps: [CGFloat]
+    let each: CGFloat
+    let room: CGFloat
+    let group: UUID?
+    /// The group itself, for its colour.
+    let band: TabGroup?
+    let last: Bool
+    let pages: [ObjectIdentifier]
+    /// The page you're on when it is this one, or either half of this pair:
+    /// going from one half to the other changes it too.
+    let focused: Tab.ID?
+    let pinned: Bool
+    let splitView: Bool
+    let inPair: Bool
+    let grouping: Bool
+    let editing: Bool
+    let lettering: Bool
+    let selected: Bool
+    let refusals: Int
+    let pill: Namespace.ID
 }
 
 /// It doesn't watch the Browser, as a row in the column doesn't (SideRow).
