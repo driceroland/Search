@@ -3967,13 +3967,17 @@ enum ExtensionShims {
         // document.execCommand("copy") in an extension's own page, as Paper
         // Snapshot and other clipboard offscreen documents copy (idea 1130):
         // Chrome lets an extension with clipboardWrite copy that way with no
-        // click, WebKit refuses and returns false, and the offscreen page
-        // never has focus to get one. Only when WebKit refuses, only for an
-        // extension that declares clipboardWrite (Search checks the grant
-        // again), and only text and HTML: what the page's own copy listener
-        // puts as text/plain and text/html, else the selected text. The copy
-        // goes through the same native write as writeText above. Paper
-        // Snapshot's listener puts text/html alone.
+        // click, WebKit can refuse and return false, and the offscreen page
+        // never has focus to get one. And where WebKit does copy, it cleans
+        // the HTML a copy listener puts: comments and handlers dropped,
+        // styles rewritten into every element. Chrome leaves it as written,
+        // and Paper Snapshot's listener puts text/html alone. So what the
+        // listener puts as text/plain and text/html is noted, and goes
+        // through the same native write as writeText above: when WebKit
+        // refuses (the selected text then, with no listener), and when it
+        // copied such HTML. Only for an extension that declares
+        // clipboardWrite, and Search checks the grant again. A copy that
+        // carries any other type stays WebKit's own.
         const DocumentProto = typeof root.Document === "function" ? root.Document.prototype : null;
         const realExec = DocumentProto && typeof DocumentProto.execCommand === "function" ? DocumentProto.execCommand : null;
         if (realExec && declares("clipboardWrite")) {
@@ -3988,48 +3992,69 @@ enum ExtensionShims {
               return selection ? String(selection) : "";
             } catch (e) { return ""; }
           };
+          // What the copy under way has had put into it, by type.
+          let noted = null;
+          const kind = (type) => {
+            const t = String(type).trim().toLowerCase().split(";")[0];
+            return t === "text" ? "text/plain" : t;
+          };
+          const Transfer = typeof root.DataTransfer === "function" ? root.DataTransfer.prototype : null;
+          if (Transfer && typeof Transfer.setData === "function" && typeof Transfer.clearData === "function") {
+            const { setData, clearData } = Transfer;
+            put(Transfer, "setData", function (type, value) {
+              const r = setData.apply(this, arguments);
+              if (noted) noted.set(kind(type), String(value));
+              return r;
+            });
+            put(Transfer, "clearData", function (type) {
+              const r = clearData.apply(this, arguments);
+              if (noted) { if (type === undefined) noted.clear(); else noted.delete(kind(type)); }
+              return r;
+            });
+          }
           const listened = (doc) => {
             try {
               if (typeof root.DataTransfer !== "function" || typeof root.ClipboardEvent !== "function") return null;
               const data = new root.DataTransfer();
-              // What the listener puts is noted as it puts it: WebKit cleans
-              // text/html up on its way into a DataTransfer, and an app's
-              // own elements and attributes have to arrive as written.
-              const written = new Map();
-              const kind = (type) => {
-                const t = String(type).trim().toLowerCase().split(";")[0];
-                return t === "text" ? "text/plain" : t;
-              };
-              const { setData, clearData } = data;
-              put(data, "setData", (type, value) => { setData.call(data, type, value); written.set(kind(type), String(value)); });
-              if (typeof clearData === "function") {
-                put(data, "clearData", (...type) => {
-                  clearData.apply(data, type);
-                  if (type.length && type[0] !== undefined) written.delete(kind(type[0])); else written.clear();
-                });
-              }
               const event = new root.ClipboardEvent("copy", { clipboardData: data, bubbles: true, cancelable: true });
               const at = doc.activeElement || doc.body || doc;
               at.dispatchEvent(event);
               if (!event.defaultPrevented) return null;
               const got = (type) => {
-                const value = written.has(type) ? written.get(type) : data.getData(type);
+                const value = noted.has(type) ? noted.get(type) : data.getData(type);
                 return typeof value === "string" ? value : "";
               };
               return { text: got("text/plain"), html: got("text/html") };
             } catch (e) { return null; }
           };
           let bridging = false;
+          const send = ({ text, html }) => {
+            (html ? askNative("clipboard.writeHTML", [text, html]) : askNative("clipboard.writeText", [text])).catch(() => {});
+          };
           put(DocumentProto, "execCommand", function (command, ...rest) {
-            const done = realExec.call(this, command, ...rest);
-            if (done || bridging || typeof command !== "string" || command.toLowerCase() !== "copy") return done;
             // A copy listener that copies again is answered by WebKit alone.
+            if (bridging || typeof command !== "string" || command.toLowerCase() !== "copy") return realExec.call(this, command, ...rest);
+            let event = null;
+            const see = (e) => { event = e; };
             bridging = true;
-            let copied;
-            try { copied = listened(this) ?? { text: selectedText(this), html: "" }; } finally { bridging = false; }
-            if (!copied.text && !copied.html) return done;
-            (copied.html ? askNative("clipboard.writeHTML", [copied.text, copied.html]) : askNative("clipboard.writeText", [copied.text])).catch(() => {});
-            return true;
+            noted = new Map();
+            try {
+              root.addEventListener("copy", see, true);
+              let done;
+              try { done = realExec.call(this, command, ...rest); } finally { root.removeEventListener("copy", see, true); }
+              if (done) {
+                const html = noted.get("text/html");
+                if (html && event && event.defaultPrevented && [...noted.keys()].every((t) => t === "text/html" || t === "text/plain")) {
+                  send({ text: noted.get("text/plain") || "", html });
+                }
+                return done;
+              }
+              noted = new Map();
+              const copied = listened(this) || { text: selectedText(this), html: "" };
+              if (!copied.text && !copied.html) return done;
+              send(copied);
+              return true;
+            } finally { bridging = false; noted = null; }
           });
         }
       }
