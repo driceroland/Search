@@ -7004,12 +7004,16 @@ final class Browser: NSObject, ObservableObject {
         // Before ⌘K is put away below: its words were for finding a tab, not
         // a draft for the blank one it was pressed on.
         if tab.id != activeID, !summoning, let here = active, here.isBlank { here.draft = typed }
-        cancelTabEdit()
-        summoning = false
-        suggesting = nil
-        // Back on a tab with the caret still in a box, the list may come again.
+        if tab.id == activeID {
+            if editingTab != nil { cancelTabEdit() }
+            if summoning { summoning = false }
+            if suggesting != nil { suggesting = nil }
+            return
+        }
+        if editingTab != nil { cancelTabEdit() }
+        if summoning { summoning = false }
+        if suggesting != nil { suggesting = nil }
         looked = nil
-        guard tab.id != activeID else { return }
         // The AI panel is about the page it was opened on.
         if assisting != nil { closeAssistant() }
         // An extension's panel opened for one tab goes and comes with it.
@@ -7040,7 +7044,7 @@ final class Browser: NSObject, ObservableObject {
             }
         }
         rememberSession()
-        editing = false
+        if editing { editing = false }
         typed = tab.isBlank ? tab.draft : ""
         if tab.isBlank { focusRequest += 1 }
     }

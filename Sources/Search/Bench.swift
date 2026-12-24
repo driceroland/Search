@@ -2095,6 +2095,23 @@ final class Bench {
                         "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
             }
 
+        case "selecttold":
+            guard Store.testing else { answer(["error": "selecttold is for test runs"]); return }
+            guard let window = browser.window else { answer(["error": "selecttold needs a window"]); return }
+            let built = browser.tabs.filter { $0.built != nil }
+            guard built.count >= 2 else { answer(["error": "selecttold needs two pages built"]); return }
+            var told = 0
+            let watch = browser.objectWillChange.sink { _ in told += 1 }
+            browser.select(built[0])
+            let afterFirst = told
+            browser.select(built[1])
+            let pair = told - afterFirst
+            browser.select(built[0])
+            let again = told - afterFirst - pair
+            watch.cancel()
+            window.contentView?.layoutSubtreeIfNeeded()
+            answer(["tabs": browser.tabs.count, "firstPick": afterFirst, "secondPick": pair, "thirdPick": again])
+
         case "selecttime":
             // Two tabs picked in turn, the way a click picks one and then the
             // other: what the model does, then the window's layout and its
