@@ -498,4 +498,79 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertFalse(ExtensionFetch.regexAllowed(String(repeating: "a?", count: 20) + String(repeating: "a", count: 20)), "a?ⁿaⁿ")
         XCTAssertTrue(ExtensionFetch.regexAllowed("^https?://(www\\.)?example\\.com/v[0-9]{1,3}/"))
     }
+
+    func testLargeCookieJarFilterFindsOneMatch() {
+        let url = URL(string: "https://claude.ai/api/bootstrap")!
+        guard let request = ExtensionFetch.CookieRequest(url) else { return XCTFail() }
+        var jar: [HTTPCookie] = []
+        for i in 0..<4000 {
+            let extra: [HTTPCookiePropertyKey: Any] = i.isMultiple(of: 2)
+                ? [HTTPCookiePropertyKey("StoragePartition"): "site\(i)"] : [:]
+            jar.append(cookie(domain: ".other\(i % 200).com", extra: extra))
+        }
+        jar.append(cookie(domain: "claude.ai", path: "/api"))
+        let matched = jar.filter { ExtensionFetch.sends($0, to: request, at: now) }
+        XCTAssertEqual(matched.count, 1)
+        XCTAssertEqual(matched[0].domain, "claude.ai")
+    }
+
+    /// `sends` as it was before its tests were put cheapest first: the same
+    /// tests, partitioned before all others and no length looked at.
+    private func sentBefore(_ cookie: HTTPCookie, to url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if ExtensionFetch.partitioned(cookie) { return false }
+        if let expires = cookie.expiresDate, expires.timeIntervalSince(now) <= 0 { return false }
+        if cookie.isSecure && url.scheme?.lowercased() != "https" { return false }
+        let domain = cookie.domain.lowercased(), bare = String(domain.dropFirst())
+        let matches = domain.hasPrefix(".") ? !bare.isEmpty && (host == bare || host.hasSuffix(domain)) : host == domain
+        return matches && ExtensionFetch.pathMatches(ExtensionFetch.rawPath(url), cookie.path)
+    }
+
+    /// The order changes nothing: every cookie of these against every
+    /// address is sent, or not, as before.
+    func testTheOrderOfTheTestsChangesNothing() {
+        let domains = ["example.com", ".example.com", "EXAMPLE.com", ".Example.Com", "a.example.com", ".a.example.com", ".b.a.example.com",
+                       "xexample.com", ".xexample.com", "ample.com", ".ample.com", "com", ".com", "localhost", ".localhost", "127.0.0.1",
+                       ".0.0.1", "xn--bcher-kva.example", ".xn--bcher-kva.example", "."]
+        let paths = ["/", "/api", "/api/", "/API", "/api/v1", "/a%20b"]
+        let extras: [[HTTPCookiePropertyKey: Any]] = [[:], [HTTPCookiePropertyKey("StoragePartition"): "other.example"],
+                                                      [HTTPCookiePropertyKey("StoragePartition"): ""]]
+        let dates: [Date?] = [nil, now, now.addingTimeInterval(-1), now.addingTimeInterval(1)]
+        let addresses = ["example.com", "EXAMPLE.com", "a.example.com", "b.a.example.com", "xexample.com", "com", "localhost:8080",
+                         "127.0.0.1", "xn--bcher-kva.example", "example.com.", "[::1]"].flatMap { host in
+            ["", "/", "/api", "/api/", "/api/v1/x", "/apiary", "/a%20b/c"].flatMap { ["https://\(host)\($0)", "http://\(host)\($0)", "HTTPS://\(host)\($0)"] }
+        }.compactMap { URL(string: $0) } + [URL(string: "file:///api")!, URL(string: "about:blank")!]
+        var jar: [HTTPCookie] = []
+        for domain in domains { for path in paths { for secure in [false, true] { for date in dates { for extra in extras {
+            var properties: [HTTPCookiePropertyKey: Any] = [.name: "s", .value: "1", .domain: domain, .path: path]
+            if secure { properties[.secure] = "TRUE" }
+            if let date { properties[.expires] = date }
+            properties.merge(extra) { _, new in new }
+            if let made = HTTPCookie(properties: properties) { jar.append(made) }
+        } } } } }
+        XCTAssertGreaterThan(jar.count, 2000)
+        var sent = 0
+        for url in addresses {
+            let request = ExtensionFetch.CookieRequest(url)
+            for cookie in jar {
+                let before = sentBefore(cookie, to: url)
+                if before { sent += 1 }
+                let after = request.map { ExtensionFetch.sends(cookie, to: $0, at: now) } ?? false
+                guard before == after, before == ExtensionFetch.sends(cookie, to: url, at: now) else {
+                    return XCTFail("\(url) \(cookie.domain) \(cookie.path) secure \(cookie.isSecure): was \(before)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(sent, 1000, "enough of them do go for the comparison to mean something")
+    }
+
+    /// Prints what the order is worth; nothing to pass or fail.
+    func testHowLongALargeJarTakes() {
+        let url = URL(string: "https://claude.ai/api/bootstrap")!, request = ExtensionFetch.CookieRequest(url)!
+        let jar = (0..<4000).map { cookie("c\($0)", domain: ".other\($0 % 200).com") }
+        let clock = ContinuousClock()
+        let before = clock.measure { for c in jar { _ = sentBefore(c, to: url) } }
+        let after = clock.measure { for c in jar { _ = ExtensionFetch.sends(c, to: request, at: now) } }
+        print("4000 cookies, one request: before \(before), after \(after)")
+    }
 }
