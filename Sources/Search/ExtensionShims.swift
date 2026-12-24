@@ -411,6 +411,10 @@ enum ExtensionShims {
         let unquoted = #"(?<!["'`])"#
         let global = #"(?<![\w$."'`])(?:self|globalThis)\s*\.\s*"#
         let patterns = [
+            // In brackets, as Zoho Vault asks for its clients, or taken out
+            // of the global by name.
+            #"\b(?:self|globalThis)\s*\[\s*["'`](?:clients|registration|skipWaiting|importScripts|on(?:install|activate|fetch|push|sync|message|notificationclick|notificationclose))["'`]\s*\]"#,
+            #"[{,]\s*(?:clients|registration|skipWaiting|importScripts)\b[^{}]{0,200}\}\s*=\s*(?:self|globalThis)\b"#,
             unquoted + #"\bimportScripts\s*\("#,
             #"\bServiceWorkerGlobalScope\b"#,
             unquoted + #"\bskipWaiting\s*\("#,

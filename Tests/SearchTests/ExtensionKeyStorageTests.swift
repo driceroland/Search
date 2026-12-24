@@ -22,6 +22,7 @@ final class ExtensionKeyStorageTests: XCTestCase {
         XCTAssertTrue(document("const t={registration:'x'};t.registration.update();"))
         XCTAssertTrue(document("throw Error('no clients connected');"))
         XCTAssertTrue(document("api.clients.get(1);"))
+        XCTAssertTrue(document("t['clients'].get(1);const {clients:c}=api;"))
         XCTAssertTrue(document("e.addEventListener(\"message\",f);port.onmessage=f;"))
         XCTAssertTrue(document("w.onmessage=f;if(onmessage==null){}"))
         XCTAssertTrue(document("const t=['self.clients','importScripts(',\"skipWaiting()\"];"))
@@ -41,7 +42,10 @@ final class ExtensionKeyStorageTests: XCTestCase {
                      "registration.showNotification('a')", "globalThis.registration.pushManager",
                      "self.addEventListener('install',f)", "addEventListener(\"activate\",f)", "g.addEventListener('fetch',f)",
                      "self.addEventListener('message',f)", ";addEventListener(`message`,f)",
-                     "self.onmessage=f", "onfetch = f", "self.onactivate=f", "oninstall=f"] {
+                     "self.onmessage=f", "onfetch = f", "self.onactivate=f", "oninstall=f",
+                     // Zoho Vault's way, and taken out of the global by name.
+                     "await globalThis[\"clients\"].matchAll()", "self['registration'].scope", "self[`onfetch`]=f",
+                     "const {clients:c}=self", "const { a, registration } = globalThis"] {
             XCTAssertFalse(document(";" + used), used)
         }
     }
