@@ -687,8 +687,7 @@ extension Browser {
         // The space's pin in front, in a window that leaves them out: the
         // tab it left there instead (see Pinless.swift).
         leaveHiddenPin()
-        editing = active?.isBlank ?? true
-        typed = ""
+        resetAddressField()
         // A row read from its file just now may hold tabs whose time ran out
         // while it wasn't in memory (see Closing.swift).
         closeLeftAlone()
@@ -845,8 +844,6 @@ extension Browser {
             switchSpace(to: id, arriving: step)
             return
         }
-        // Its colour from the click, while its rows are still on their way.
-        withAnimation(Motion.quick) { spaceHeading = id }
         SpaceSwipe.shared.bring(self, id, step: forced ?? (to > here ? 1 : -1))
     }
 
@@ -1031,14 +1028,19 @@ extension Browser {
         let front = row.flatMap { row in
             row.active.flatMap { active in row.tabs.first { $0.id == active } } ?? row.tabs.first { $0.pin == nil }
         }
-        // Back to this space's own, on a swipe brought back short; and a
-        // blank page for a blank page, drawn the same: the one on screen
-        // stays, its field with it.
-        if id == spaceID || front?.isBlank == true && active?.isBlank == true && activeSplit == nil {
+        // Keep the field on a reversal, or between two empty New Tabs.
+        // A draft and an empty field look different, so fade between them.
+        let emptyField = active?.isBlank == true && activeSplit == nil && typed.isEmpty
+            && !editingInline && !summoning && siteChip == nil
+        if id == spaceID || (front?.isBlank == true && emptyField) {
             setPageAhead(nil)
             return
         }
-        guard let row, let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else { return }
+        guard let row, let front, !(prefs.splitView && row.splits.contains { $0.contains(front.id) }) else {
+            // A split arrives with its row. Drop any preview we passed on the way.
+            if pageAhead != nil { setPageAhead(nil) }
+            return
+        }
         if !front.wake() { front.revive() }
         setPageAhead(front)
     }
@@ -1049,10 +1051,13 @@ extension Browser {
         guard let next = front ?? active else { return }
         let stage = window.flatMap { PaneStage.stages.object(forKey: $0) }
         stage?.show(now: next, fading: true)
-        // The blank wall and field are SwiftUI layers. Draw them in the
-        // stage's fade, even on the way back before the space was taken.
-        guard stage?.immersedID == nil, activeSplit == nil, let previous,
-              (previous.isWeb && next.isBlank) || (previous.isBlank && next.isWeb) else { return }
+        // Only defer drawing an internal page on the way in. A swipe
+        // past Settings can already have put the next page on stage.
+        guard stage?.immersedID == nil, activeSplit == nil, let previous, previous !== next,
+              next.isWeb || next.isBlank else { return }
+        // Even with the address line off, a floating field follows its page.
+        if previous.isWeb && next.isWeb && !prefs.addressLine && !editing { return }
+        if previous.isBlank && next.isBlank && previous !== active && next !== active { return }
         let coming = spaceComing
         let ticket = next.isBlank ? UUID() : nil
         blankFade = ticket

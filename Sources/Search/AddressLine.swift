@@ -95,11 +95,20 @@ struct AddressLine: View {
     /// A whole address keeps its middle cut.
     static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
 
+    /// A split pane keeps its own address. The shared line follows the
+    /// page already in view, even before its space takes the keys.
+    var displayedTab: Tab? { tab ?? browser.pageAhead ?? browser.active }
+
     var body: some View {
-        // The tab says when its address changes; the browser only which tab.
-        if let tab = tab ?? browser.active {
-            Shown(browser: browser, prefs: browser.prefs, tab: tab, pane: self.tab != nil,
-                  height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow).id(tab.id)
+        SwipeSided(side: browser.aheadDrawn) { _ in
+            ZStack {
+                if let shown = displayedTab {
+                    Shown(browser: browser, prefs: browser.prefs, tab: shown, pane: tab != nil,
+                          height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow)
+                        .id(shown.id)
+                        .transition(.opacity)
+                }
+            }
         }
     }
 
@@ -195,7 +204,7 @@ struct AddressLine: View {
             return min(max(shift, -most), most)
         }
 
-        private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
+        private var editing: Bool { browser.editingInline && browser.activeID == tab.id }
 
         var body: some View {
             HStack(spacing: 6) {
