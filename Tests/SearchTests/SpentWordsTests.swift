@@ -129,6 +129,47 @@ final class SpentWordsTests: XCTestCase {
         }
     }
 
+    /// Search's own pages open in a regular window from a private one, whose
+    /// field had nobody to put it away.
+    func testAPrivateWindowsFieldIsDoneWithTheWordsToo() {
+        // The regular window, out of sight.
+        let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 400, height: 300),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        browser.window = window
+        Browsers.register(browser)
+        let secret = Browser(record: WindowRecord(), privateWindow: true)
+        defer {
+            secret.closeAll()
+            window.orderOut(nil)
+            browser.window = nil
+        }
+        secret.welcoming = false
+        let page = Search.Tab(shy: true)
+        page.restore(url: URL(string: "http://127.0.0.1:9/secret")!, title: "Secret")
+        let empty = Search.Tab(shy: true)
+        for (name, aside) in [("Return", false), ("⌘Return", true)] {
+            secret.showRow([page, empty], active: page.id)
+            secret.launch()
+            secret.typed = "search://history"
+            secret.submit(aside: aside)
+            XCTAssertEqual(browser.active?.page?.kind, .history, name)
+            XCTAssertFalse(secret.launching, name)
+            XCTAssertEqual(secret.typed, "", name)
+            secret.launch()
+            XCTAssertEqual(secret.typed, "", "\(name), the next ⌘T")
+            secret.dismiss()
+        }
+        secret.select(empty)
+        secret.typed = "search://history"
+        secret.submit()
+        XCTAssertEqual(secret.typed, "")
+        secret.select(page)
+        secret.select(empty)
+        XCTAssertEqual(secret.typed, "", "back in the empty tab")
+    }
+
     /// New Tab with New tabs are private on: the command's name isn't words
     /// for the private tab it opens.
     func testACommandsNameIsNotCarriedIntoTheTabItOpens() {
