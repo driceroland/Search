@@ -171,6 +171,36 @@ final class TabSwitcherTests: XCTestCase {
         XCTAssertEqual(completions.count, 3)
     }
 
+    func testManyOrdinaryLeavesStillFillControlTabGrid() throws {
+        let tabs = try pages(12)
+        let row = tabs.map(\.id)
+        let switcher = TabSwitcher()
+        defer { switcher.reset() }
+        let current = tabs[11]
+        for tab in tabs.dropLast() {
+            switcher.left(tab, alive: Set(row), current: current.id)
+        }
+        switcher.step(row: row, current: current.id, backwards: false)
+        XCTAssertTrue(switcher.active)
+        XCTAssertEqual(switcher.candidates.count, 10)
+    }
+
+    func testOrdinaryLeaveDoesNotWarmPicturesInTheBackground() async throws {
+        let tabs = try pages(3)
+        var requests: [Tab.ID] = []
+        let switcher = TabSwitcher { tab, done in
+            requests.append(tab.id)
+            done(nil)
+        }
+        defer { switcher.reset() }
+        let row = tabs.map(\.id)
+        switcher.left(tabs[0], alive: Set(row), current: row[1])
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(requests, [])
+        switcher.step(row: row, current: row[1], backwards: false)
+        XCTAssertFalse(requests.isEmpty)
+    }
+
     func testWaitingForAPictureDoesNotKeepAClosedTabAlive() throws {
         let switcher = TabSwitcher()
         weak var closed: Tab?

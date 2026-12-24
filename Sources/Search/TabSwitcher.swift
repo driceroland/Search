@@ -167,7 +167,7 @@ final class TabSwitcher: ObservableObject {
         if tab.isWeb, tab.id != current, alive.contains(tab.id) { leftBehind[tab.id] = Waiting(tab: tab) }
         picturing?.cancel()
         picturing = nil
-        guard !leftBehind.isEmpty else { return }
+        guard !leftBehind.isEmpty, active else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.picturing = nil
             self?.pictureNext()
@@ -179,6 +179,13 @@ final class TabSwitcher: ObservableObject {
     /// Let the page arriving draw first. Once switching stops, picture
     /// only one page at a time, most recent first. A new hop starts the
     /// wait again even if WebKit is still finishing the previous picture.
+    private func warmQueuedPictures() {
+        picturing?.cancel()
+        picturing = nil
+        guard capturing == nil, !leftBehind.isEmpty else { return }
+        pictureNext()
+    }
+
     private func pictureNext() {
         guard capturing == nil, picturing == nil else { return }
         for id in recentIDs.prefix(Self.maxCards) {
@@ -253,9 +260,7 @@ final class TabSwitcher: ObservableObject {
     }
 
     private func begin(home: Tab.ID, planet: [Tab.ID], moons: [Tab.ID], moonsLead: Bool, backwards: Bool) {
-        // The tab just left, still waiting for its picture: taken now, for
-        // the card it is about to have.
-        if let picturing { picturing.perform(); picturing.cancel() }
+        warmQueuedPictures()
         candidates = planet
         self.moons = Array(moons.prefix(Self.maxMoons))
         self.moonsLead = moonsLead
