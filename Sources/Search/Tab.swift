@@ -1356,7 +1356,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// What was typed into this blank tab's field and not sent, kept while
     /// another tab is in front: the field is one for every tab. Only ever in
     /// memory, and gone once the tab goes somewhere or closes.
-    var draft = ""
+    var draft: FieldWords = ""
 
     /// The field left by closing the last page needs a tab to take the
     /// address, but in floating mode it has no tile of its own (#2625).

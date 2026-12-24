@@ -75,6 +75,111 @@ final class EmptyTabWordsTests: XCTestCase {
         XCTAssertEqual(browser.typed, "unfinished", message, line: line)
     }
 
+    // MARK: - typed for a site
+
+    private let site = SearchSite(name: "Site", host: "site.example", template: "http://127.0.0.1:9/site?q=%s")
+
+    /// The words, the site they were typed for, and nothing for the engine.
+    private func siteAndWordsAreBack(_ message: String, line: UInt = #line) {
+        XCTAssertEqual(browser.activeID, empty.id, message, line: line)
+        XCTAssertEqual(browser.typed, "unfinished", message, line: line)
+        XCTAssertEqual(browser.siteChip, site, message, line: line)
+        XCTAssertNil(browser.engineQuestion(for: browser.typed), message, line: line)
+    }
+
+    private func asksTheEngine() {
+        set(\.engineSuggests, true)
+        set(\.customSuggest, "http://127.0.0.1:9/suggest?q=%s")
+        XCTAssertNotNil(browser.engineQuestion(for: "unfinished"), "asked, with no site")
+    }
+
+    func testTheSiteWaitsWithTheWordsTypedForIt() {
+        asksTheEngine()
+        let ways: [(String, () -> Void)] = [
+            ("another tab", { self.browser.select(self.home) }),
+            ("a page opened", { self.browser.open(self.elsewhere, foreground: true) }),
+            ("⌘T", { self.browser.launch() }),
+            ("⌘K, another tab", { self.browser.summon(); self.browser.select(self.home) }),
+        ]
+        for (name, leave) in ways {
+            begin("")
+            browser.siteChip = site
+            browser.typed = "unfinished"
+            leave()
+            XCTAssertNotEqual(browser.activeID, empty.id, name)
+            XCTAssertNil(browser.siteChip, name)
+            browser.select(empty)
+            siteAndWordsAreBack(name)
+        }
+        browser.submit()
+        XCTAssertEqual(empty.address?.absoluteString, "http://127.0.0.1:9/site?q=unfinished")
+    }
+
+    func testTheSiteWaitsInEachHalfOfASplit() throws {
+        begin("")
+        browser.select(home)
+        browser.startSplit()
+        let half = try XCTUnwrap(browser.active)
+        XCTAssertTrue(half.isBlank)
+        browser.siteChip = site
+        browser.typed = "half"
+        browser.focusPane(home)
+        XCTAssertNil(browser.siteChip)
+        browser.focusPane(half)
+        XCTAssertEqual(browser.typed, "half")
+        XCTAssertEqual(browser.siteChip, site)
+    }
+
+    func testTabSearchPutAwayGivesTheSiteBackWithTheWords() {
+        asksTheEngine()
+        let ways: [(String, () -> Void)] = [
+            ("Escape", { self.browser.dismiss() }),
+            ("⌘K again", { self.browser.searchTabsKey() }),
+            ("the tab clicked", { self.browser.select(self.empty) }),
+            ("⌘L", { self.browser.edit() }),
+        ]
+        for (name, putAway) in ways {
+            for words in ["unfinished", ""] {
+                begin("")
+                browser.siteChip = site
+                browser.typed = "unfinished"
+                browser.summon()
+                XCTAssertNil(browser.siteChip, name)
+                browser.typed = words
+                putAway()
+                siteAndWordsAreBack("\(name), \(words)")
+            }
+        }
+    }
+
+    /// What was typed in ⌘K was never for the site.
+    func testWordsChangedInTabSearchHaveNoSite() {
+        begin("")
+        browser.siteChip = site
+        browser.typed = "unfinished"
+        browser.summon()
+        browser.typed = "kettle"
+        browser.edit()
+        XCTAssertEqual(browser.typed, "kettle")
+        XCTAssertNil(browser.siteChip)
+    }
+
+    func testAnotherEmptyTabHasNotTheSite() {
+        browser.siteChip = site
+        let other = tab()
+        browser.showRow([empty, other], active: empty.id)
+        browser.siteChip = site
+        browser.typed = "unfinished"
+        browser.select(other)
+        XCTAssertEqual(browser.typed, "")
+        XCTAssertNil(browser.siteChip)
+        browser.select(empty)
+        siteAndWordsAreBack("back from another empty tab")
+        // Used, the site is gone with the words.
+        browser.submit()
+        XCTAssertTrue(empty.draft.isEmpty)
+    }
+
     // MARK: - left
 
     func testWordsWaitWhicheverWayTheTabIsLeft() throws {

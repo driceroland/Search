@@ -644,6 +644,15 @@ final class Browser: NSObject, ObservableObject {
         get { typing.typed }
         set { typing.typed = newValue; guess(); warmBlank() }
     }
+
+    /// What was kept, back in the field: the words with the site they were
+    /// typed for, or neither. The words first and the site before any answer,
+    /// so that none are looked up on another's site, or asked of the engine.
+    private func putInField(_ kept: FieldWords) {
+        typing.typed = kept.text
+        siteChip = kept.site
+        typed = kept.text
+    }
     let typing = FieldState()
 
     /// The space on screen's: its profile's (see Profiles.swift), or its own
@@ -6262,7 +6271,7 @@ final class Browser: NSObject, ObservableObject {
             suggesting = nil
             looked = nil
             editing = false
-            typed = tab.isBlank ? tab.draft : ""
+            putInField(tab.isBlank ? tab.draft : "")
             activeID = tab.id
             tab.touch()
             if tab.isBlank { focusRequest += 1 }
@@ -6607,18 +6616,19 @@ final class Browser: NSObject, ObservableObject {
         // Never words from over a private page to a regular one: they would
         // be on screen there, and asked of the search engine for suggestions
         // (#2771).
-        let words = wordsToCarry ?? (launchDraftIsPrivate && !tab.shy ? "" : launchDraft)
+        // The site a ⌘T's words were typed for comes back with them, or they
+        // were asked of the engine without it.
+        let words = wordsToCarry.map { FieldWords($0) } ?? (launchDraftIsPrivate && !tab.shy ? "" : launchDraft)
         launchDraft = ""
         // Over the page, even from the address line's field (#1374).
         inlineEdit = false
         reviewing = false
         cancelTabEdit()
         summoning = false
-        siteChip = nil
         editing = true
         launching = true
         // After launching, so the list it works out is ⌘T's (see guess()).
-        typed = words
+        putInField(words)
         focusRequest += 1
     }
 
@@ -6627,7 +6637,7 @@ final class Browser: NSObject, ObservableObject {
     private func launchPrivate() {
         // Words typed into ⌘K or ⌘L move to the new tab, as they would into
         // ⌘T's floating field.
-        let words = wordsToCarry ?? launchDraft
+        let words = wordsToCarry.map { FieldWords($0) } ?? launchDraft
         launchDraft = ""
         if summoning || editing, active?.isBlank == false { putAway() }
         // An empty regular tab in front is replaced, not kept beside the
@@ -6638,14 +6648,14 @@ final class Browser: NSObject, ObservableObject {
         let holder = tabs.contains { $0.id == tab.id } ? self : Browsers.holding(tab)
         if let emptyInFront, holder === self, emptyInFront.id != tab.id { close(emptyInFront) }
         if !words.isEmpty, let holder {
-            holder.typed = words
+            holder.putInField(words)
             tab.draft = words
         }
     }
 
     /// What was typed into ⌘T's field when it was put away without opening
     /// anything: Escape, a click outside, ⌘W or ⌘T again.
-    private var launchDraft = ""
+    private var launchDraft: FieldWords = ""
     /// Typed over a private page: only another private page gets it back.
     private var launchDraftIsPrivate = false
 
@@ -6663,35 +6673,35 @@ final class Browser: NSObject, ObservableObject {
         guard let front = active else { return }
         let crossed = wordsArePrivate && !front.shy
         wordsArePrivate = front.shy
-        if crossed, !typed.isEmpty { typed = "" }
+        if crossed, !typed.isEmpty || siteChip != nil { putInField("") }
     }
 
     /// The words in the field are finding a tab, running a command or opening
     /// one of Search's own pages: they are done with, and nothing keeps them.
     /// What is kept instead: an empty tab's own words, that ⌘K was raised over
     /// and that weren't the ones used, or nothing. Nil at any other time.
-    private var keptForSpent: String?
+    private var keptForSpent: FieldWords?
 
     /// The words in the field, for whatever keeps them for later: the empty
     /// tab they were typed in, or ⌘T's next field.
-    private var wordsToKeep: String { keptForSpent ?? typed }
+    private var wordsToKeep: FieldWords { keptForSpent ?? FieldWords(typed, for: siteChip) }
 
     /// The words of the empty tab ⌘K was raised over: in ⌘K's field to begin
     /// with, and the tab's still. Not put in its draft until it is left, which
     /// is for tabs that aren't in front: one says the tab is in use.
-    private var borrowed: (tab: Tab.ID, words: String)?
+    private var borrowed: (tab: Tab.ID, words: FieldWords)?
 
     /// The words `borrowed` from the empty tab in front, while ⌘K is up.
-    private var wordsUnderTabSearch: String {
+    private var wordsUnderTabSearch: FieldWords {
         guard summoning, let borrowed, borrowed.tab == activeID else { return "" }
         return borrowed.words
     }
 
     /// The same, unless they are the ones in ⌘K's field: read before ⌘K ends,
     /// for spendingWords.
-    private var wordsBesideTabSearch: String {
+    private var wordsBesideTabSearch: FieldWords {
         let words = wordsUnderTabSearch
-        return words == typed ? "" : words
+        return words.text == typed ? "" : words
     }
 
     /// Does what the words in the field asked for. They stay in it meanwhile,
@@ -6699,7 +6709,7 @@ final class Browser: NSObject, ObservableObject {
     /// but they used to be kept as well: "history", run in ⌘T, was back in
     /// its next field, and what found a tab in ⌘K in the empty tab it was
     /// typed over (#2771).
-    private func spendingWords(keeping own: String = "", _ act: () -> Void) {
+    private func spendingWords(keeping own: FieldWords = "", _ act: () -> Void) {
         keptForSpent = own
         defer { keptForSpent = nil }
         act()
@@ -6707,10 +6717,10 @@ final class Browser: NSObject, ObservableObject {
 
     /// The field after its words were used: put away, or an empty tab's own
     /// with the words that wait there. The one it was raised over has `own`.
-    private func emptyField(over before: Tab.ID?, keeping own: String) {
+    private func emptyField(over before: Tab.ID?, keeping own: FieldWords) {
         editing = false
         guard let here = active, here.isBlank else { typed = ""; return }
-        typed = here.id == before ? own : here.draft
+        putInField(here.id == before ? own : here.draft)
     }
 
     /// The words in the field now up, for another of its keys to carry on
@@ -6836,7 +6846,7 @@ final class Browser: NSObject, ObservableObject {
         let wasUp = editing
         summoning = false
         editing = false
-        typed = active.flatMap { $0.isBlank ? $0.draft : nil } ?? ""
+        putInField(active.flatMap { $0.isBlank ? $0.draft : nil } ?? "")
         // The field on show goes from one to the other, and the keys with it.
         if wasUp, active?.isBlank == true { focusRequest += 1 }
     }
@@ -6854,7 +6864,7 @@ final class Browser: NSObject, ObservableObject {
     /// others.
     private func holdsWords(_ tab: Tab) -> Bool {
         guard tab.id == activeID else { return !tab.draft.isEmpty }
-        return !(summoning ? wordsUnderTabSearch : typed).trimmingCharacters(in: .whitespaces).isEmpty
+        return !(summoning ? wordsUnderTabSearch.text : typed).trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     /// Escape, with Settings › Keyboard & Mouse › Escape stops a page that is
@@ -7083,7 +7093,7 @@ final class Browser: NSObject, ObservableObject {
         cancelTabEdit()
         summoning = false
         // Clicked under ⌘K, the empty tab in front has its own words again.
-        if let ownWords { typed = ownWords }
+        if let ownWords { putInField(ownWords) }
         suggesting = nil
         // Back on a tab with the caret still in a box, the list may come again.
         looked = nil
@@ -7119,7 +7129,7 @@ final class Browser: NSObject, ObservableObject {
         }
         rememberSession()
         editing = false
-        typed = tab.isBlank ? tab.draft : ""
+        putInField(tab.isBlank ? tab.draft : "")
         if tab.isBlank { focusRequest += 1 }
     }
 
@@ -11171,7 +11181,7 @@ final class Browser: NSObject, ObservableObject {
     /// ⌘K. Only what is open, nothing else.
     func summon() {
         let words = wordsToCarry ?? ""
-        if !summoning { borrowed = active.flatMap { $0.isBlank ? ($0.id, typed) : nil } }
+        if !summoning { borrowed = active.flatMap { $0.isBlank ? ($0.id, FieldWords(typed, for: siteChip)) : nil } }
         reviewing = false
         cancelTabEdit()
         launching = false
@@ -11757,7 +11767,8 @@ final class Browser: NSObject, ObservableObject {
         }
         // From ⌘T or ⌘K, what was typed stays, for this page now.
         let words = wordsToCarry
-        // ⌘K emptied over an empty tab: the tab's own words again.
+        // ⌘K over an empty tab, emptied or its words not changed: the tab's
+        // own again, with their site.
         let own = summoning && active?.isBlank == true ? wordsUnderTabSearch : nil
         summoning = false
         launching = false
@@ -11765,7 +11776,11 @@ final class Browser: NSObject, ObservableObject {
         // one of the tab underneath (idea 691). Words brought along go to it
         // too: they took the tab underneath somewhere else, out of sight.
         let peek = peekInFront && addressForField(inPeek: true) != nil
-        typed = words ?? own ?? shownAddress(inPeek: peek)
+        if let own, words == nil || words == own.text {
+            putInField(own)
+        } else {
+            typed = words ?? shownAddress(inPeek: peek)
+        }
         editing = true
         editingPeek = peek
         focusRequest += 1
@@ -11776,8 +11791,7 @@ final class Browser: NSObject, ObservableObject {
         if summoning, active?.isBlank == true {
             let own = wordsUnderTabSearch
             summoning = false
-            siteChip = nil
-            typed = own
+            putInField(own)
             return
         }
         summoning = false
@@ -11973,7 +11987,7 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func goFromField(to url: URL, fromSwitcher: Bool, aside: Bool, front: Bool, typedAddress: Bool, guessed: Bool = false,
-                             keeping own: String = "") {
+                             keeping own: FieldWords = "") {
         let before = activeID
         var going: Tab?
         if launching || fromSwitcher, !aside {
