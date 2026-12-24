@@ -6161,11 +6161,89 @@ enum ExtensionShims {
           const js = s.js.filter((file) => file !== "search-shim.js");
           return { ...s, js: [...before.filter((file) => !js.includes(file)), ...js] };
         }) : scripts;
+        // Taken out, then put back as they were: React Developer Tools does
+        // it at every start of its worker, and its worker starts again each
+        // time WebKit lets it sleep, which every open page's port wakes. Each
+        // time, WebKit sent every tab its scripts again, the content shim
+        // put before each of them, and the main process kept every copy
+        // while the tab stayed open: with React Developer Tools and three
+        // other extensions, 18 tabs left alone grew it by up to 315 MB in ten
+        // minutes. So the scripts an unregister names stay with WebKit for a
+        // moment, read back as gone. Registered again as they were, nothing
+        // is sent; anything else, they are taken out first, as asked. Not
+        // Search's own registrations for chrome.userScripts, whose files
+        // change under the same names.
+        const rawGet = typeof scripting.getRegisteredContentScripts === "function"
+          ? scripting.getRegisteredContentScripts.bind(scripting) : null;
+        const rawUnregister = typeof scripting.unregisterContentScripts === "function"
+          ? scripting.unregisterContentScripts.bind(scripting) : null;
+        let leaving = null;
+        const ours = (s) => s && typeof s.id === "string" && !s.id.startsWith("search-us-");
+        const flush = () => {
+          if (!leaving) return Promise.resolve();
+          const ids = [...leaving.keys()];
+          leaving = null;
+          return ids.length ? Promise.resolve(rawUnregister({ ids })) : Promise.resolve();
+        };
+        const strings = (v) => Array.isArray(v) ? v.map(String) : [];
+        const shape = (s) => JSON.stringify([
+          strings(s.js), strings(s.css), strings(s.matches), strings(s.excludeMatches),
+          !!s.allFrames, String(s.runAt || "document_idle"), String(s.world || "ISOLATED").toUpperCase(),
+          !!s.matchOriginAsFallback, s.persistAcrossSessions !== false,
+        ]);
+        const settle = async (scripts) => {
+          if (!leaving || !Array.isArray(scripts)) return { scripts };
+          const rest = scripts.filter((s) => {
+            const was = s && leaving.get(s.id);
+            if (!was || shape(was) !== shape(s)) return true;
+            leaving.delete(s.id);
+            return false;
+          });
+          await flush();
+          return { scripts: rest, none: !rest.length };
+        };
+        const answer = (promise, callback) => {
+          if (typeof callback !== "function") return promise;
+          promise.then((value) => callback(value), (e) => withLastError(e, callback));
+        };
         for (const name of ["registerContentScripts", "updateContentScripts"]) {
           const original = scripting[name];
           if (typeof original === "function") {
-            put(scripting, name, function (scripts, ...rest) { return original.call(scripting, first(scripts, name === "updateContentScripts"), ...rest); });
+            const updating = name === "updateContentScripts";
+            put(scripting, name, function (scripts, ...rest) {
+              if (!rawGet || !rawUnregister || !leaving) return original.call(scripting, first(scripts, updating), ...rest);
+              const callback = typeof rest[rest.length - 1] === "function" ? rest.pop() : null;
+              const p = (updating ? flush().then(() => ({ scripts: first(scripts, true) })) : settle(first(scripts, false)))
+                .then((s) => s.none ? undefined : original.call(scripting, s.scripts, ...rest));
+              return answer(p, callback);
+            });
           }
+        }
+        if (rawGet && rawUnregister) {
+          put(scripting, "unregisterContentScripts", function (filter, callback) {
+            if (typeof filter === "function") { callback = filter; filter = undefined; }
+            const ids = filter && Array.isArray(filter.ids) ? filter.ids.map(String) : null;
+            const p = (async () => {
+              const now = (await rawGet()) || [];
+              const known = new Set(now.map((s) => s && s.id));
+              const gone = new Set(leaving ? leaving.keys() : []);
+              // Chrome's answer for an id it doesn't hold, or one already
+              // gone: WebKit's own, as it is.
+              if (ids && ids.some((id) => !known.has(id) || gone.has(id) || id.startsWith("search-us-"))) {
+                await flush();
+                return rawUnregister(filter);
+              }
+              const going = now.filter((s) => ours(s) && !gone.has(s.id) && (!ids || ids.includes(s.id)));
+              const left = ids ? [] : now.filter((s) => s && !ours(s));
+              if (!leaving) {
+                leaving = new Map();
+                setTimeout(() => { flush().catch(() => {}); }, 1000);
+              }
+              for (const s of going) leaving.set(s.id, s);
+              if (left.length) await rawUnregister({ ids: left.map((s) => s.id) });
+            })();
+            return answer(p, callback);
+          });
         }
         // Read back as the extension registered it: without the files put
         // before its own, and without Search's own registrations for
@@ -6193,7 +6271,8 @@ enum ExtensionShims {
             }) : list;
           put(scripting, "getRegisteredContentScripts", function (filter, callback) {
             if (typeof filter === "function") { callback = filter; filter = undefined; }
-            const read = Promise.resolve(filter === undefined ? raw() : raw(filter)).then(bare);
+            const read = Promise.resolve(filter === undefined ? raw() : raw(filter))
+              .then((l) => leaving && Array.isArray(l) ? l.filter((s) => !(s && leaving.has(s.id))) : l).then(bare);
             if (typeof callback !== "function") return read;
             read.then((value) => callback(value), (e) => withLastError(e, callback));
           });
