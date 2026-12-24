@@ -584,7 +584,8 @@ final class Browser: NSObject, ObservableObject {
         }
     }
     /// The field was raised by ⌘L over a peek: it shows the peek's address,
-    /// and Return takes the peek there, not the tab underneath (idea 691).
+    /// or the words brought from ⌘K, and Return takes the peek there, not
+    /// the tab underneath (idea 691).
     private(set) var editingPeek = false
     /// True while the field is up over a page for a tab that doesn't exist
     /// yet (Settings › General › New tab in a floating field): Return opens
@@ -11564,7 +11565,7 @@ final class Browser: NSObject, ObservableObject {
     /// resting cursor would otherwise rewrite the field before you had moved.
     func take(_ offer: Suggestion) {
         // ⌘K's own last row, chosen with the pointer: a new tab, as Return.
-        let aside = summoning && active?.isBlank == false
+        let fromSwitcher = summoning && active?.isBlank == false
         summoning = false
         if case .command(let command) = offer.kind {
             command.run(on: self)
@@ -11577,10 +11578,12 @@ final class Browser: NSObject, ObservableObject {
             } else {
                 select(tab, taking: true)
             }
-        } else if launching || aside {
-            open(offer.url, foreground: true, from: active, loose: true)
+        } else if let page = InternalPage(url: offer.url) {
+            // Search's own page has a tab of its own, as with Return: the
+            // empty tab ⌘K was raised over became it.
+            show(page)
         } else {
-            (active ?? tabs.first)?.go(to: offer.url)
+            goFromField(to: offer.url, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: false)
         }
         editing = false
         typed = ""
@@ -11654,8 +11657,9 @@ final class Browser: NSObject, ObservableObject {
         summoning = false
         launching = false
         // A peek in front is the page being read: its address, not the
-        // one of the tab underneath (idea 691).
-        let peek = words == nil && peekInFront && addressForField(inPeek: true) != nil
+        // one of the tab underneath (idea 691). Words brought along go to it
+        // too: they took the tab underneath somewhere else, out of sight.
+        let peek = peekInFront && addressForField(inPeek: true) != nil
         typed = words ?? shownAddress(inPeek: peek)
         editing = true
         editingPeek = peek
@@ -11715,17 +11719,13 @@ final class Browser: NSObject, ObservableObject {
             refusals += 1
             return true
         }
+        let fromSwitcher = summoning && active?.isBlank == false
         summoning = false
         siteChip = nil
         picked = nil
-        if launching {
-            // The floating new tab, as Return: a tab of its own.
-            open(url, foreground: true, from: active, loose: true)
-        } else {
-            (active ?? tabs.first)?.go(to: url)
-        }
-        editing = false
-        typed = ""
+        // Where Return goes from this field: a tab of its own, the peek or
+        // the page in front.
+        goFromField(to: url, fromSwitcher: fromSwitcher, aside: false, front: false, typedAddress: false)
         return true
     }
 
@@ -11756,6 +11756,10 @@ final class Browser: NSObject, ObservableObject {
                         guessed: address && !text.contains("://"))
             return
         }
+        // With a site in ⌘T's field, ⌘Return and ⇧⌘Return are Return: the tab
+        // is new either way. Taken as a link opened from the page underneath,
+        // it stayed behind that page, in its group.
+        let aside = aside && !(launching && siteChip != nil)
         // Words given to ⌘K over a page go to a new tab (see switcherFallback).
         let fromSwitcher = summoning && active?.isBlank == false
         // A page already open is switched to, not opened again.
