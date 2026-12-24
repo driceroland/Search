@@ -421,6 +421,8 @@ enum DuskColours {
       };
       var paint = function (tops) {
         if (!unreadable) return;
+        // Read with the twins in place, always.
+        back();
         var t = performance.now(), writing = 0;
         var all = [];
         tops.forEach(function (top) {
@@ -852,7 +854,7 @@ enum DuskColours {
 
       // The page's own colours, read with ours set aside for a moment.
       var aside = function (read) {
-        if (!showing) return read();
+        if (!showing || lent) return read();
         var result;
         quietly(function () {
           own().forEach(function (s) { s.disabled = true; });
@@ -861,6 +863,32 @@ enum DuskColours {
         });
         return result;
       };
+
+      // A copy takes the colours WebKit computes along with the words: ours,
+      // so in another app they were as pale as they look here (#2769). And a
+      // paste drops a colour the writing around it already has: the site's,
+      // which is what a copy now brings, but only with ours out of the way.
+      // Either is made once the page has heard of it, in the event's own go,
+      // so ours are set aside from then until the next frame is drawn, and
+      // nothing of it is seen. The timer is for a page that gets no frames.
+      // A plain field's words carry no colour.
+      var lent = false;
+      var lend = function (e) {
+        var at = e.composedPath()[0];
+        if (lent || !showing || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA') return;
+        lent = true;
+        // Transitions held still all the while; back lets them go.
+        still.disabled = false;
+        own().forEach(function (s) { s.disabled = true; });
+        requestAnimationFrame(back);
+        setTimeout(back, 0);
+      };
+      var back = function () {
+        if (!lent) return;
+        lent = false;
+        quietly(function () { own().forEach(function (s) { s.disabled = !showing; }); });
+      };
+      ['copy', 'cut', 'paste'].forEach(function (type) { addEventListener(type, lend, true); });
 
       return {
         start: start,
