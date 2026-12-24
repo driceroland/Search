@@ -148,7 +148,9 @@ enum ExtensionAuthenticator {
     /// address, nor a suffix anyone can register under.
     static func may(_ rp: String, host: String, reaches: (URL) -> Bool) -> Bool {
         if rp == host { return true }
-        guard rp.contains("."), rp.wholeMatch(of: #/[a-z0-9.-]+/#) != nil, !rp.allSatisfy({ $0.isNumber || $0 == "." }),
+        // inet_aton reads every way of writing an address (127.1, 0x7f.1).
+        var address = in_addr()
+        guard rp.contains("."), rp.wholeMatch(of: #/[a-z0-9-]+(\.[a-z0-9-]+)+/#) != nil, inet_aton(rp, &address) == 0,
               let suffix = Passkeys.publicSuffix, !suffix(rp as CFString),
               let url = URL(string: "https://\(rp)/"), url.host == rp else { return false }
         return reaches(url)
