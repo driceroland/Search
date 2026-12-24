@@ -944,7 +944,7 @@ final class Extensions: NSObject, ObservableObject {
             }
         }
         let generation = recovery.generation(for: item.id)
-        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, workerGeneration: generation) }.value
+        try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder, id: item.id, workerGeneration: generation) }.value
         do {
             let found = try await WKWebExtension(resourceBaseURL: package(item.id))
             // Switched off, removed, or loaded again while this one waited
@@ -1154,7 +1154,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(crx, id: id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: package(id), confirm: false)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1178,7 +1178,7 @@ final class Extensions: NSObject, ObservableObject {
             let zip = try Crx.verifiedZip(crx, id: id)
             let target = package(id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: id, fresh: true)
             try await admit(staged, as: id, fromStore: true, finalFolder: target, confirm: confirm || !Store.testing)
         } catch {
             browser?.announce(error.localizedDescription)
@@ -1217,7 +1217,7 @@ final class Extensions: NSObject, ObservableObject {
                 // The folder itself, wherever a link to it leads.
                 try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                 try Extensions.unlinkOutside(staged)
-                try ExtensionShims.prepare(staged, fresh: true)
+                try ExtensionShims.prepare(staged, id: id, fresh: true)
                 try await admit(staged, as: id, fromStore: false, finalFolder: package(id), confirm: confirm || !Store.testing, source: source, fromApp: fromApp)
             } catch {
                 browser?.announce("Couldn't install the extension: \(error.localizedDescription)")
@@ -1258,7 +1258,7 @@ final class Extensions: NSObject, ObservableObject {
                 do {
                     try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: staged)
                     try Extensions.unlinkOutside(staged)
-                    try ExtensionShims.prepare(staged, fresh: true)
+                    try ExtensionShims.prepare(staged, id: id, fresh: true)
                 } catch {
                     browser?.announce("Couldn't copy \(original.name) again: \(error.localizedDescription)")
                     return
@@ -2016,7 +2016,7 @@ final class Extensions: NSObject, ObservableObject {
         do {
             let zip = try Crx.verifiedZip(try await Crx.fetch(item.id), id: item.id)
             try Crx.unpack(zip, into: staged)
-            try ExtensionShims.prepare(staged, fresh: true)
+            try ExtensionShims.prepare(staged, id: item.id, fresh: true)
             let found = try await WKWebExtension(resourceBaseURL: staged)
             guard let current = installed.first(where: { $0.id == item.id }), current.fromStore,
                   current.version == item.version else { return true }

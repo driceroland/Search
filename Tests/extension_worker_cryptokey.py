@@ -10,8 +10,12 @@ Search.app to check that build instead.
 WebKit's extension service workers can deadlock wrapping or unwrapping keys
 on the web process's main thread. Read the actual key from another extension
 page as well as from a newly started background, and decrypt the old text.
+
+With SEARCH_NORDPASS=1 (needs the network), the real NordPass from the Chrome
+Web Store too: its background runs as a page (#2779).
 """
 import json
+import os
 import secrets
 import shutil
 import subprocess
@@ -27,6 +31,7 @@ sv.use("ext-cryptokey")
 work = Path(tempfile.mkdtemp(prefix="search-cryptokey-"))
 BUNDLE = "com.officecommun.search.cryptokey." + secrets.token_hex(5)
 NAME = "KeyStore"
+NORDPASS = "eiaeiblijfjekdanodkjadfinkhbfgcd"
 
 FILES = {
     "manifest.json": json.dumps({
@@ -38,9 +43,6 @@ FILES = {
 import { openWith, decrypt } from "./db.js";
 
 const access = openWith(indexedDB);
-// Words a service worker's own API shares, as NordPass's background has them.
-const paths = { registration: "/v1/registration/start", none: "no clients connected" };
-new MessageChannel().port1.addEventListener("message", () => paths.registration.length);
 const started = crypto.randomUUID();
 if (typeof document !== "undefined") document.documentElement.dataset.backgroundStarted = started;
 const handlers = {
@@ -122,6 +124,33 @@ def probe_copy():
     subprocess.run(["codesign", "-f", "-s", "-", "--entitlements", str(Path(sv.ROOT, "Search.entitlements")), "--deep", str(app)],
                    check=True, capture_output=True)
     return str(app)
+
+
+def nordpass(t):
+    """The real one from the store (needs the network): its background is a
+    page, and answers its popup. Nobody signs in."""
+    sv.cmd({"do": "ext-add", "id": NORDPASS, "yes": True})
+    ext = None
+    for _ in range(180):
+        ext = next((x for x in sv.cmd({"do": "extensions"})["extensions"] if x["id"] == NORDPASS and x["loaded"]), None)
+        if ext: break
+        time.sleep(0.5)
+    t.ok("NordPass installs from the Chrome Web Store and loads", ext is not None)
+    if not ext: return
+    time.sleep(8)
+    found = list(Path(sv.SUPPORT).rglob(f"{NORDPASS}/manifest.json"))
+    background = json.loads(found[0].read_text())["background"] if found else {}
+    t.ok("its background is run as a page", "js/background.js" in background.get("scripts", []), background)
+    popup = json.loads(found[0].read_text()).get("action", {}).get("default_popup") if found else None
+    tab = sv.cmd({"do": "ext-page", "id": NORDPASS, "path": popup})["id"]
+    drawn = 0
+    for _ in range(40):
+        drawn = sv.ev(tab, "document.body ? document.body.innerText.trim().length : 0") or 0
+        if drawn > 20: break
+        time.sleep(0.5)
+    t.ok("its popup draws, with that background", drawn > 20, drawn)
+    page = sv.ev(tab, "(() => { const b = chrome.extension.getBackgroundPage && chrome.extension.getBackgroundPage(); return b ? typeof b.document : 'none'; })()")
+    t.ok("its background is there, with a document", page == "object", page)
 
 
 def main():
@@ -218,6 +247,7 @@ def main():
         time.sleep(1)
         recovered = ask("read")
         t.ok("the keys also survive quitting and relaunching Search", recovered == expected, recovered)
+        if os.environ.get("SEARCH_NORDPASS") == "1": nordpass(t)
     finally:
         sv.finish()
         for kind in ("WebKit", "Caches", "HTTPStorages"):

@@ -136,7 +136,7 @@ enum ExtensionShims {
     /// beside an extension — which permissions it added, which shim it
     /// carries — is Search's to say, never the package's: anything by those
     /// names that came inside it goes before a word of it is read.
-    nonisolated static func prepare(_ folder: URL, fresh: Bool = false, workerGeneration: Int = 0) throws {
+    nonisolated static func prepare(_ folder: URL, id: String? = nil, fresh: Bool = false, workerGeneration: Int = 0) throws {
         let files = FileManager.default
         if fresh {
             for name in [stamp, ".search-added"] { try? files.removeItem(at: folder.appendingPathComponent(name)) }
@@ -206,7 +206,7 @@ enum ExtensionShims {
                        background["scripts"] == nil || (module && (scripts == [file, worker] || scripts == [file, backgroundEntry])),
                        background["page"] == nil, background["preferred_environment"] == nil,
                        !worker.hasPrefix("//"), worker.wholeMatch(of: #/[A-Za-z0-9_.\/-]+/#) != nil,
-                       needsKeyStorage(source) {
+                       needsKeyStorage(source, id: id) {
                         if module {
                             // Older WebKit runs the next generated script even
                             // if the shim threw. Do not list the entry module
@@ -386,17 +386,32 @@ enum ExtensionShims {
     /// backgrounds whose entry point names both APIs and no worker-only
     /// facilities; leave other workers on the guard below.
     ///
-    /// Worker-only means used as the worker's own global, not merely a word
-    /// that reads like one: NordPass's background has "registration" in its
-    /// addresses, "clients" in an error's text and a "message" listener on a
-    /// Worker it holds. Taken for a service worker's, those left it on the
-    /// guard, so the key it seals its storage with was never kept.
-    nonisolated static func needsKeyStorage(_ source: String) -> Bool {
+    /// A word that reads like a worker's is enough to leave one there, but
+    /// for those in `readClosely`: NordPass's background has "registration"
+    /// in its addresses, "clients" in an error's text and a "message"
+    /// listener on a Worker it holds, and stayed on the guard, so the key it
+    /// seals its storage with was never kept. Theirs count only used as the
+    /// worker's own global.
+    nonisolated static func needsKeyStorage(_ source: String, id: String?) -> Bool {
         let database = #/\bindexedDB\b/#.wordBoundaryKind(.simple)
         let key = #/\bsubtle\s*\.\s*(generateKey|importKey|deriveKey|unwrapKey)\s*\(/#.wordBoundaryKind(.simple)
-        guard let workerOnly, source.contains(database), source.contains(key) else { return false }
+        guard source.contains(database), source.contains(key) else { return false }
+        guard let id, readClosely.contains(id) else {
+            let workerAPI = #/\b(importScripts|ServiceWorkerGlobalScope|skipWaiting|clients|registration|oninstall|onactivate|onfetch|onpush)\b|\baddEventListener\s*\(\s*['"](install|activate|fetch|push|sync|message|notificationclick)['"]/#.wordBoundaryKind(.simple)
+            return !source.contains(workerAPI)
+        }
+        guard let workerOnly else { return false }
         return workerOnly.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)) == nil
     }
+
+    /// Store extensions seen to work with their background as a page, whose
+    /// words alone would leave them a worker. By id, as the closer reading
+    /// would move others nobody has tried so: Zoho Vault, Trust Wallet and
+    /// Xverse, of some fifty looked at. A folder's id is never one of these
+    /// (Crx.unpackedID).
+    nonisolated static let readClosely: Set<String> = [
+        "eiaeiblijfjekdanodkjadfinkhbfgcd", // NordPass
+    ]
 
     /// What only a service worker's global has, called or set as such.
     /// NSRegularExpression, for the look behind: another object's `clients`

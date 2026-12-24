@@ -9,12 +9,14 @@ import XCTest
 final class ExtensionKeyStorageTests: XCTestCase {
     private let keeps = "indexedDB.open('a');crypto.subtle.generateKey({name:'AES-GCM'},false,[]);"
 
-    private func document(_ more: String) -> Bool { ExtensionShims.needsKeyStorage(keeps + more) }
+    private let nordPass = "eiaeiblijfjekdanodkjadfinkhbfgcd"
+
+    private func document(_ more: String) -> Bool { ExtensionShims.needsKeyStorage(keeps + more, id: nordPass) }
 
     func testOnlyOneThatKeepsKeys() {
         XCTAssertTrue(document(""))
-        XCTAssertFalse(ExtensionShims.needsKeyStorage("indexedDB.open('a')"))
-        XCTAssertFalse(ExtensionShims.needsKeyStorage("crypto.subtle.importKey('raw')"))
+        XCTAssertFalse(ExtensionShims.needsKeyStorage("indexedDB.open('a')", id: nordPass))
+        XCTAssertFalse(ExtensionShims.needsKeyStorage("crypto.subtle.importKey('raw')", id: nordPass))
     }
 
     func testWordsThatOnlyReadLikeAWorkers() {
@@ -47,6 +49,18 @@ final class ExtensionKeyStorageTests: XCTestCase {
                      "await globalThis[\"clients\"].matchAll()", "self['registration'].scope", "self[`onfetch`]=f",
                      "const {clients:c}=self", "const { a, registration } = globalThis"] {
             XCTAssertFalse(document(";" + used), used)
+        }
+    }
+
+    /// Read that closely only where it has been tried: for any other, a word
+    /// that reads like a worker's keeps it one, as before.
+    func testAnyOtherIsReadAsBefore() {
+        for id in [nil, "igkpcodhieompeloncfnbekccinhapdb", "egjidjbpglichdcondbcbdnbeeppgdph", String(nordPass.reversed())] {
+            XCTAssertTrue(ExtensionShims.needsKeyStorage(keeps, id: id))
+            for word in ["fetch('/v1/registration/start')", "throw Error('no clients connected')", "e.addEventListener(\"message\",f)",
+                         "globalThis[\"clients\"].matchAll()"] {
+                XCTAssertFalse(ExtensionShims.needsKeyStorage(keeps + word, id: id), word)
+            }
         }
     }
 }
