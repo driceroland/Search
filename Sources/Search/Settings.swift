@@ -1507,6 +1507,7 @@ struct SettingsPanel: View {
         case "swipe.taps": Switch(on: $prefs.swipeTaps)
         case "autoscroll": Switch(on: $prefs.autoScroll)
         case "wheel.smooth": Switch(on: $prefs.wheelGlides)
+        case "pages.bounce": Switch(on: $prefs.bounces)
         case "wheel.zoom": Switch(on: $prefs.wheelZoom)
         case "bookmarks.fromMenu":
             VStack(alignment: .leading, spacing: 6) {

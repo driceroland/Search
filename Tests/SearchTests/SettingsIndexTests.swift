@@ -781,7 +781,7 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertEqual(item?.findOnly, true, id)
             XCTAssertTrue(SettingsIndex.find(item?.title ?? "").contains { $0.id == id }, id)
         }
-        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"] {
+        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly"] {
             XCTAssertNil(SettingsIndex.item(id), id)
         }
         XCTAssertTrue(SettingsIndex.find("export spaces").contains { $0.id == "general.exportSpaces" })
@@ -826,6 +826,8 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.lines(of: "tabs.liquid").contains { $0.id == "tabs.liquid.pins" })
         XCTAssertTrue(SettingsIndex.find("double click rename").contains { $0.id == "tabs.clickRenames" })
         XCTAssertTrue(SettingsIndex.find("backspace").contains { $0.id == "keys.backspaceBack" })
+        XCTAssertTrue(SettingsIndex.find("bounce").contains { $0.id == "pages.bounce" && $0.advanced && $0.within == "mouse.habits" })
+        XCTAssertTrue(SettingsIndex.find("elastic").contains { $0.id == "pages.bounce" })
         XCTAssertTrue(SettingsIndex.find("smooth scrolling").contains { $0.id == "wheel.smooth" && $0.advanced && $0.within == "mouse.habits" })
         XCTAssertTrue(SettingsIndex.find("site tiles").contains { $0.id == "home.tiles" })
         // The loading line: a visible switch on Appearance, found by its words.

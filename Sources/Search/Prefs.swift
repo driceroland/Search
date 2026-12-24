@@ -312,7 +312,6 @@ enum Retired {
         .init(key: "reader.twins", icon: "doc.text", title: "Read the site's own Markdown", builtIn: false),
         .init(key: "field.hidesPage", icon: "rectangle.fill", title: "Hide the page behind the field", builtIn: false),
         .init(key: "tabs.clickAddressOnly", icon: "character.cursor.ibeam", title: "Clicking the tab you're on edits its address only", builtIn: false),
-        .init(key: "pages.bounce", icon: "arrow.up.and.down", title: "Bounce at the top and bottom", builtIn: false),
     ]
 
     /// The choice a line holds, nil where there is none. pins.keep reads its
@@ -381,7 +380,6 @@ extension Preferences {
         case "reader.twins": return \.readsTwins
         case "field.hidesPage": return \.fieldHidesPage
         case "tabs.clickAddressOnly": return \.tabClickAddressOnly
-        case "pages.bounce": return \.bounces
         default: return nil
         }
     }
@@ -1644,7 +1642,8 @@ final class Preferences: ObservableObject {
         }
     }
     /// Pages bounce at their top and bottom, as in Safari, rather than stop
-    /// there (see Swipe.calm). Off unless asked for.
+    /// there (see Swipe.calm). Off unless asked for. Its switch was out of
+    /// Settings from 27 Nov 2026 to 24 Dec: a line kept from before stands.
     @Published var bounces: Bool {
         didSet {
             store.set(bounces, forKey: "pages.bounce")
@@ -2865,7 +2864,7 @@ final class Preferences: ObservableObject {
         let glides = store.object(forKey: "wheel.smooth") as? Bool ?? false
         wheelGlides = glides
         WheelGlide.on = glides
-        let bouncing = Retired.off("pages.bounce", store)
+        let bouncing = store.bool(forKey: "pages.bounce")
         bounces = bouncing
         Swipe.bounces = bouncing
         // "pages.120" was a switch before it was three choices: on is now
@@ -3019,7 +3018,7 @@ final class Preferences: ObservableObject {
         take(\.glassStyle, "window.glass.style", store.string(forKey: "window.glass.style").flatMap(GlassStyle.init), or: .frosted)
         take(\.liquidTabs, store.bool(forKey: "tabs.liquid"))
         take(\.liquidPins, store.object(forKey: "tabs.liquid.pins") as? Bool ?? true)
-        take(\.bounces, Retired.off("pages.bounce", store))
+        take(\.bounces, store.bool(forKey: "pages.bounce"))
         Swipe.bounces = bounces
         take(\.glyph, "glyph", store.string(forKey: "glyph").flatMap(Glyph.init), or: Glyph.standard)
         take(\.tabsGive, Retired.off("tabs.give", store))

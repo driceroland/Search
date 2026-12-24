@@ -111,11 +111,16 @@ struct Omnibox: View {
         min(Metrics.fieldWidth * scale, max(0, room - 28))
     }
 
-    /// Centred on a window that wide, the field and its list stand clear of
-    /// a column that wide at the window's side, with a margin (#2254).
-    static func clearsColumn(window: CGFloat, column: CGFloat) -> Bool {
-        guard column > 0 else { return true }
-        return (window - width(in: window)) / 2 >= column + 14
+    /// One-sided padding for a window-centred field. Keep the centre until
+    /// the column reaches the field's margin, then move just enough to stay
+    /// clear of the column. Jumping straight to full-column padding at that
+    /// threshold moved the field by half a column in a single drag frame.
+    /// If there isn't room for the usual width, use the page beside the
+    /// column and let `width(in:scale:)` fit it to the remaining room (#2254).
+    static func columnInset(window: CGFloat, column: CGFloat, scale: CGFloat = 1) -> CGFloat {
+        guard column > 0 else { return 0 }
+        let clear = (window - width(in: window, scale: scale)) / 2 - 14
+        return min(column, max(0, 2 * (column - clear)))
     }
 
     /// `top`: the field that far down from the top, rather than a little
@@ -276,7 +281,9 @@ struct Omnibox: View {
                     .onTapGesture { _ = browser.lockSiteOffer() }
             }
             ForEach(Array(browser.offers.enumerated()), id: \.element.id) { index, offer in
-                Row(offer: offer, picked: browser.picked == index)
+                // Not in ⌘K, where every row but the last is an open tab.
+                Row(offer: offer, picked: browser.picked == index,
+                    switches: !browser.summoning && browser.picked == index && browser.switchesToTab(offer))
                     .contentShape(Rectangle())
                     .onTapGesture { browser.take(offer) }
             }
@@ -305,6 +312,8 @@ struct Omnibox: View {
         /// Where the arrow keys have walked to. The pointer gets its own,
         /// quieter mark, and changes nothing but the look of the row.
         let picked: Bool
+        /// Return on it goes to a tab already open, and it says so.
+        var switches = false
 
         @State private var hovering = false
 
@@ -365,6 +374,13 @@ struct Omnibox: View {
                     Text(key)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
+                }
+                if switches {
+                    Text("Switch to Tab")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                        .layoutPriority(2)
                 }
                 if offer.kind == .bookmark {
                     // Kept by you, not only visited: the bookmark's mark,
