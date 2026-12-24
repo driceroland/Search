@@ -191,7 +191,9 @@ enum ExtensionFetch {
     /// RFC 6265 domain-match: a host-only cookie (no leading dot) is its host
     /// alone; a domain cookie its domain and every name under it.
     nonisolated static func domainMatches(_ host: String, _ cookieDomain: String) -> Bool {
-        guard cookieDomain.utf8.count <= host.utf8.count + 1 else { return false }
+        // Too long to match, told without lowercasing it. Plain ASCII only:
+        // another letter can grow shorter in lowercase.
+        if cookieDomain.utf8.count > host.utf8.count + 1, cookieDomain.utf8.allSatisfy({ $0 < 0x80 }) { return false }
         let domain = cookieDomain.lowercased()
         guard domain.hasPrefix(".") else { return host == domain }
         let bare = String(domain.dropFirst())

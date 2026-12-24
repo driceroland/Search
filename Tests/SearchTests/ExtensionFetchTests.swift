@@ -564,13 +564,13 @@ final class ExtensionFetchTests: XCTestCase {
         XCTAssertGreaterThan(sent, 1000, "enough of them do go for the comparison to mean something")
     }
 
-    /// Prints what the order is worth; nothing to pass or fail.
-    func testHowLongALargeJarTakes() {
-        let url = URL(string: "https://claude.ai/api/bootstrap")!, request = ExtensionFetch.CookieRequest(url)!
-        let jar = (0..<4000).map { cookie("c\($0)", domain: ".other\($0 % 200).com") }
-        let clock = ContinuousClock()
-        let before = clock.measure { for c in jar { _ = sentBefore(c, to: url) } }
-        let after = clock.measure { for c in jar { _ = ExtensionFetch.sends(c, to: request, at: now) } }
-        print("4000 cookies, one request: before \(before), after \(after)")
+    /// A name can be longer before it is lowercased than after (the Kelvin
+    /// sign is three bytes, its k one): its length alone says nothing.
+    func testALongerNameThatLowercasesToTheHost() {
+        XCTAssertTrue(ExtensionFetch.domainMatches("kk.example", "\u{212A}\u{212A}.example"))
+        XCTAssertTrue(ExtensionFetch.domainMatches("a.kk.example", ".\u{212A}\u{212A}.example"))
+        XCTAssertFalse(ExtensionFetch.domainMatches("k.example", "\u{212A}\u{212A}.example"))
+        XCTAssertFalse(ExtensionFetch.domainMatches("example", "."))
+        XCTAssertFalse(ExtensionFetch.domainMatches("b.example", "a.b.example"))
     }
 }
