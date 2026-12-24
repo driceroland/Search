@@ -86,6 +86,7 @@ struct HistoryPanel: View {
                                         Row(
                                             trace: trace,
                                             picked: picked.contains(trace.key),
+                                            choosing: !picked.isEmpty,
                                             go: {
                                                 // In this tab, as Chrome's
                                                 // history does: Back returns here.
@@ -160,13 +161,32 @@ struct HistoryPanel: View {
         .onAppear {
             hunting = true
             refresh()
+            syncPickKeys()
+            HistoryPickKeys.began()
         }
+        .onDisappear { HistoryPickKeys.ended() }
         .onChange(of: browser.recallHunt) { _, _ in refresh() }
         // Another space may keep a history of its own (Spaces.history).
         .onChange(of: browser.spaceID) { _, _ in refresh() }
         .onChange(of: clearing) { _, clearing in
             if clearing { clearSelection() }
+            syncPickKeys()
         }
+        .onChange(of: picked) { _, _ in syncPickKeys() }
+        .onChange(of: traces.count) { _, _ in syncPickKeys() }
+        .onChange(of: hunting) { _, _ in syncPickKeys() }
+    }
+
+    private func syncPickKeys() {
+        HistoryPickKeys.handlers = HistoryPickKeys.Handlers(
+            active: { !clearing && !traces.isEmpty },
+            window: { [weak browser] in browser?.window },
+            picked: { !picked.isEmpty },
+            searchFocused: { hunting },
+            selectAll: { picked = Set(traces.map(\.key)) },
+            remove: { forgetPicked() },
+            cancel: { clearSelection() }
+        )
     }
 
     private func togglePick(_ key: String) {
@@ -328,6 +348,8 @@ struct HistoryPanel: View {
     private struct Row: View {
         let trace: History.Trace
         let picked: Bool
+        /// Something in the list is picked: every row shows its check.
+        let choosing: Bool
         let go: () -> Void
         let newTab: (_ front: Bool) -> Void
         let forget: () -> Void
@@ -338,16 +360,29 @@ struct HistoryPanel: View {
 
         var body: some View {
             HStack(spacing: 12) {
-                Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(picked ? Palette.ink : Palette.muted)
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-                    .onTapGesture { togglePick() }
-                    .accessibilityLabel(picked ? "Deselect" : "Select")
+                // The site's mark, or the row's check: under the pointer,
+                // and on every row once one is picked. A click there picks
+                // the row; anywhere else opens the page.
+                ZStack {
+                    if picked || choosing || hovering {
+                        Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(picked ? Palette.ink : Palette.muted)
+                    } else {
+                        Mark(icon: Favicons.shared.cached(for: trace.url),
+                             letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
+                    }
+                }
+                .frame(width: 16, height: 16)
+                .padding(8)
+                .contentShape(Rectangle())
+                .onTapGesture { togglePick() }
+                .padding(-8)
+                .accessibilityElement()
+                .accessibilityLabel(picked ? "Deselect" : "Select")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { togglePick() }
                 HStack(spacing: 12) {
-                    Mark(icon: Favicons.shared.cached(for: trace.url),
-                         letter: trace.address.first.map { String($0).uppercased() } ?? "•", size: 16)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(trace.title.isEmpty ? Address.withoutWWW(trace.address) : trace.title)
                             .font(.system(size: 13))
