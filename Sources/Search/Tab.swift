@@ -2229,6 +2229,8 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // (see YouTubeAds.swift). Every frame; each script does nothing in a
         // frame that isn't YouTube's.
         scripts += YouTubeAds.scripts(for: Dusk.host(of: url ?? pageAddress))
+        // Resume after an ad even where Shield is paused (#2794).
+        add(YouTubePlayback.script(hosts: YouTubeAds.hostsThisRun), .atDocumentStart, mainFrameOnly: false, in: .page)
         // YouTube's settings menu stops at its end instead of scrolling the
         // page on (YouTubeMenus, idea 1492). Shield on or off; every frame,
         // for players embedded elsewhere; nothing in a frame not YouTube's.
