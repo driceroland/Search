@@ -1758,9 +1758,19 @@ struct ContentView: View {
     @ViewBuilder
     private var announcement: some View {
         if let text = browser.announcement {
+            let symbol = browser.announcedSymbol
             HStack(spacing: 8) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 16))
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityHidden(true)
+                }
                 Text(text)
                     .foregroundStyle(Palette.ink)
+                    // A long file name gives way, not what follows it.
+                    .lineLimit(symbol == nil ? nil : 1)
+                    .truncationMode(.middle)
                 // A file just saved: the line shows it in the Finder.
                 if browser.announcedFile != nil {
                     Text("Show in Finder")
@@ -1771,7 +1781,7 @@ struct ContentView: View {
                         .foregroundStyle(Palette.muted)
                 }
             }
-                .font(.system(size: 12))
+                .font(.system(size: symbol == nil ? 12 : 14, weight: symbol == nil ? .regular : .medium))
                 .contentShape(Capsule())
                 .onTapGesture {
                     if let file = browser.announcedFile { NSWorkspace.shared.activateFileViewerSelecting([file]) }

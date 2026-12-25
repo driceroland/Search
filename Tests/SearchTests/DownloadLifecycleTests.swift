@@ -427,6 +427,21 @@ final class DownloadLifecycleTests: XCTestCase {
         XCTAssertTrue(fixture.cookies("/private.bin").contains { $0?.contains("download-session=fixture-cookie") == true })
     }
 
+    func testLineMarksADownloadComingInThenSaved() async throws {
+        let tab = try await openFixturePage()
+        let entry = try await startDownload("/range.bin", in: tab)
+        try await waitUntil { entry.destination != nil }
+        XCTAssertEqual(browser.announcedSymbol, "arrow.down.circle.fill")
+        XCTAssertNil(browser.announcedFile)
+
+        try await waitUntil { !browser.loot.kept.isEmpty }
+        XCTAssertEqual(browser.announcedSymbol, "checkmark.circle.fill")
+        XCTAssertEqual(browser.announcedFile?.path, browser.loot.kept.first?.path)
+
+        browser.announce("Address copied")
+        XCTAssertNil(browser.announcedSymbol, "only a download's line is marked")
+    }
+
     func testPDFSavedFromPrivatePageIsAnnouncedButNeverListed() async throws {
         let address = URL(string: "https://example.test/paper.pdf")
         let pdf = Data("%PDF".utf8)
@@ -436,12 +451,16 @@ final class DownloadLifecycleTests: XCTestCase {
         browser.webView(ordinary.web, saveDataToFile: pdf, suggestedFilename: "kept.pdf",
                         mimeType: "application/pdf", originatingURL: address)
         XCTAssertEqual(browser.loot.kept.map(\.name), ["kept.pdf"])
+        XCTAssertEqual(browser.announcedFile?.lastPathComponent, "kept.pdf")
+        XCTAssertEqual(browser.announcedSymbol, "checkmark.circle.fill")
         browser.loot.forgetAll()
 
         let shy = browser.open(URL(string: "about:blank")!, foreground: true, from: Tab(shy: true))
         browser.webView(shy.web, saveDataToFile: pdf, suggestedFilename: "shy.pdf",
                         mimeType: "application/pdf", originatingURL: address)
         XCTAssertEqual(browser.announcement, "Saved shy.pdf")
+        XCTAssertEqual(browser.announcedSymbol, "checkmark.circle.fill")
+        XCTAssertNil(browser.announcedFile)
         XCTAssertTrue(FileManager.default.fileExists(atPath: downloadFolder.appendingPathComponent("shy.pdf").path))
         XCTAssertTrue(browser.loot.kept.isEmpty, "a private tab's PDF left its name and host in downloads.json")
         browser.close(shy)
