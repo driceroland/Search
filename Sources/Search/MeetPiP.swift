@@ -336,7 +336,7 @@ enum MeetPiP {
         opener.meetPiPAuto = nil
         guard switched || opener.popupGesture.take(origin: PopupGesture.origin(action.sourceFrame), mainFrame: true) else { return .pass }
         opener.meetPiPAsk = nil
-        if switched, webView.url?.host().map(Grounded.holds) == true { return .refuse }
+        if switched, Grounded.holds(opener, host: webView.url?.host()) { return .refuse }
         let auto = switched
         MeetPiPWindow.all.filter { $0.openerID == opener.id }.forEach { $0.close() }
         let size = NSSize(width: features.width?.doubleValue ?? asked.width,
@@ -353,7 +353,7 @@ enum MeetPiP {
             MeetPiPWindow.all.filter { $0.openerID == now.id && $0.auto }.forEach { $0.close() }
         }
         guard on, let left, left.meetPiPArmed, let web = left.built, applies(web.url),
-              web.url?.host().map(Grounded.holds) != true,
+              !Grounded.holds(left, host: web.url?.host()),
               StageView.onCall(web),
               !MeetPiPWindow.all.contains(where: { $0.openerID == left.id })
         else { return }

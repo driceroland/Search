@@ -1120,6 +1120,10 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// Bookmark This Page in the page's right-click menu (Browser.bookmark),
     /// and whether the page is kept already, for its title.
     var onBookmark: ((Tab) -> Void)?
+    /// Per-tab override for automatic picture in picture / floating: `true`
+    /// keeps videos in this tab, `false` allows them even when the site is
+    /// grounded, and `nil` follows the site's setting (`Grounded`).
+    @Published var pipOverride: Bool?
     var groundTitle: ((Tab) -> String?)?
     var onGround: ((Tab) -> Void)?
     var isKept: ((Tab) -> Bool)?
@@ -4432,7 +4436,7 @@ final class PageView: WKWebView, NSTextContent {
             item.target = self
             menu.insertItem(item, at: at)
         }
-        // Disable Picture in Picture on This Site (Grounded): on the page
+        // Disable Picture in Picture for This Tab (Grounded): on the page
         // itself, under the items above, or last on a video, whose menu has
         // no Reload. Not over a link or a picture, whose menus are theirs.
         if let title = groundTitle?() {
@@ -4537,7 +4541,7 @@ final class PageView: WKWebView, NSTextContent {
     var bookmarked: (() -> Bool)?
     var onBookmark: (() -> Void)?
     @objc private func bookmarkPage(_ item: NSMenuItem) { onBookmark?() }
-    /// Disable or Enable Picture in Picture on This Site (Browser.groundTitle).
+    /// Disable or Enable Picture in Picture for This Tab (Browser.groundTitle).
     var groundTitle: (() -> String?)?
     var onGround: (() -> Void)?
     @objc private func groundSite(_ item: NSMenuItem) { onGround?() }

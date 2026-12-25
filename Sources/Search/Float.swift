@@ -1328,15 +1328,21 @@ enum Players {
 }
 
 /// Sites whose videos never float out on their own: the site card's Don't
-/// Float Videos Here (#267), and Disable Picture in Picture on This Site in
-/// the page's and the tab's right-click menus (Browser.groundTitle). Only switching tabs or apps is held back; ⇧⌘P
-/// still lifts one by hand. Kept by host, as a site's sound is, and
-/// forgotten with the other site choices (Browser.forgetCaptureChoices).
+/// Float Videos Here (#267), with per-tab overrides from Disable/Enable
+/// Picture in Picture for This Tab in the page's and tab's right-click menus
+/// (Browser.groundTitle). Only switching tabs or apps is held back; ⇧⌘P
+/// still lifts one by hand. Site choices are kept by host, as a site's sound
+/// is, and forgotten with the other site choices (Browser.forgetCaptureChoices).
 enum Grounded {
     static let prefix = "nofloat."
 
     static func holds(_ host: String) -> Bool {
         Store.settings.bool(forKey: prefix + host.lowercased())
+    }
+
+    @MainActor static func holds(_ tab: Tab, host: String? = nil) -> Bool {
+        if let override = tab.pipOverride { return override }
+        return (host ?? tab.pageAddress?.host()).map(holds) ?? false
     }
 
     /// Off keeps nothing, as Autoplay's does.
@@ -1359,28 +1365,26 @@ extension Browser {
         return url.host()
     }
 
-    /// The right-click line as the site now stands, or nil for no line.
+    /// The right-click line as this tab now stands, or nil for no line.
     func groundTitle(_ tab: Tab) -> String? {
-        groundHost(tab).map { (Grounded.holds($0) ? "Enable" : "Disable") + " Picture in Picture on This Site" }
+        groundHost(tab).map { (Grounded.holds(tab, host: $0) ? "Enable" : "Disable") + " Picture in Picture for This Tab" }
     }
 
-    /// The other way round for the tab's site. A video of that site out now,
-    /// from this tab or another, in any window, goes back in.
+    /// The other way round for this tab only, leaving other tabs on the same
+    /// site and the site card's saved choice untouched. A video of this tab
+    /// out now, in any window, goes back in when turned off.
     func toggleGround(_ tab: Tab) {
         guard let host = groundHost(tab) else { return }
-        let on = !Grounded.holds(host)
-        Grounded.set(on, for: host)
+        let site = Grounded.holds(host)
+        let on = !Grounded.holds(tab, host: host)
+        tab.pipOverride = on == site ? nil : on
         guard on else { return }
-        let target = host.lowercased()
         let browsers = Browsers.all + (Browsers.all.contains { $0 === self } ? [] : [self])
-        var same: Set<Tab.ID> = []
         for browser in browsers {
-            let matches = Set((browser.tabs + browser.parkedTabs).filter { $0.pageAddress?.host()?.lowercased() == target }.map(\.id))
-            same.formUnion(matches)
-            if let floating = browser.floating, matches.contains(floating) { browser.land() }
-            if let pictured = browser.pictured, matches.contains(pictured) { browser.unpicture() }
+            if browser.floating == tab.id { browser.land() }
+            if browser.pictured == tab.id { browser.unpicture() }
         }
-        MeetPiPWindow.all.filter { $0.auto && (same.contains($0.openerID) || $0.host.lowercased() == target) }.forEach { $0.close() }
+        MeetPiPWindow.all.filter { $0.auto && $0.openerID == tab.id }.forEach { $0.close() }
     }
 }
 

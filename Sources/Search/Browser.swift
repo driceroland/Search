@@ -10412,7 +10412,7 @@ final class Browser: NSObject, ObservableObject {
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
         }
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+        if quietly, Grounded.holds(tab) {
             if let otherwise { picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
@@ -10450,7 +10450,7 @@ final class Browser: NSObject, ObservableObject {
                     }
                     switch answer as? String {
                     case "in":
-                        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+                        if quietly, Grounded.holds(tab) {
                             page?.evaluateInSearch(NativePiP.off, in: frame)
                             finish()
                             if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
@@ -10634,7 +10634,7 @@ final class Browser: NSObject, ObservableObject {
         // And only with a video playing there, as the page says (see
         // MediaKeys.watch): leaving a paused one on YouTube took a picture
         // of the page and a look through it, 20 to 30 ms, for nothing.
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true
+        if quietly, Grounded.holds(tab)
             || !(tab.playingVideo || tab.noisy) {
             if let otherwise { lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
@@ -10826,7 +10826,7 @@ final class Browser: NSObject, ObservableObject {
             if !quietly { announce("Nothing is playing here") }
             return
         }
-        if quietly, tab.pageAddress?.host().map(Grounded.holds) == true {
+        if quietly, Grounded.holds(tab) {
             if let frame { tab.built?.evaluateInSearch(Isolate.off, in: frame) }
             tab.built?.evaluateInSearch(Isolate.off)
             if let otherwise { return lift(otherwise, quietly: quietly, spaceRequest: spaceRequest) }

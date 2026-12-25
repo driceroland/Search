@@ -6,8 +6,8 @@ import XCTest
 @MainActor
 final class GroundedMenuTests: XCTestCase {
     private var browser: Browser!
-    private let off = "Disable Picture in Picture on This Site"
-    private let on = "Enable Picture in Picture on This Site"
+    private let off = "Disable Picture in Picture for This Tab"
+    private let on = "Enable Picture in Picture for This Tab"
 
     override class func setUp() {
         TestWorld.enter()
@@ -51,17 +51,37 @@ final class GroundedMenuTests: XCTestCase {
         return menu
     }
 
-    func testTogglesThisSiteOnlyAndBack() {
-        let page = tab("https://example.com/watch")
-        XCTAssertEqual(browser.groundTitle(page), off)
-        browser.toggleGround(page)
+    func testTogglesThisTabOnlyAndBack() {
+        let first = tab("https://example.com/watch?v=1")
+        let second = tab("https://EXAMPLE.com/watch?v=2")
+        let other = tab("https://example.org")
+        XCTAssertEqual(browser.groundTitle(first), off)
+        browser.toggleGround(first)
+        XCTAssertFalse(Grounded.holds("example.com"), "Per-tab toggle must not change the site setting")
+        XCTAssertTrue(Grounded.holds(first))
+        XCTAssertFalse(Grounded.holds(second))
+        XCTAssertFalse(Grounded.holds(other))
+        XCTAssertEqual(browser.groundTitle(first), on)
+        XCTAssertEqual(browser.groundTitle(second), off)
+        XCTAssertEqual(browser.groundTitle(other), off)
+        browser.toggleGround(first)
+        XCTAssertNil(first.pipOverride)
+        XCTAssertFalse(Grounded.holds(first))
+        XCTAssertEqual(browser.groundTitle(first), off)
+
+        // When the site itself is grounded, enabling one tab overrides only that tab.
+        Grounded.set(true, for: "example.com")
+        XCTAssertEqual(browser.groundTitle(first), on)
+        XCTAssertEqual(browser.groundTitle(second), on)
+        browser.toggleGround(first)
         XCTAssertTrue(Grounded.holds("example.com"))
-        XCTAssertEqual(browser.groundTitle(page), on)
-        XCTAssertEqual(browser.groundTitle(tab("https://EXAMPLE.com/other")), on)
-        XCTAssertEqual(browser.groundTitle(tab("https://example.org")), off)
-        browser.toggleGround(page)
-        XCTAssertFalse(Grounded.holds("example.com"))
-        XCTAssertEqual(browser.groundTitle(page), off)
+        XCTAssertFalse(Grounded.holds(first))
+        XCTAssertTrue(Grounded.holds(second))
+        XCTAssertEqual(browser.groundTitle(first), off)
+        XCTAssertEqual(browser.groundTitle(second), on)
+        browser.toggleGround(first)
+        XCTAssertNil(first.pipOverride)
+        XCTAssertTrue(Grounded.holds(first))
     }
 
     func testNoLineWhereNothingFloats() {
@@ -72,13 +92,17 @@ final class GroundedMenuTests: XCTestCase {
         XCTAssertNil(browser.groundTitle(tab("https://example.com")))
     }
 
-    func testPageMenuItemSwitchesTheSite() throws {
+    func testPageMenuItemSwitchesThisTabOnly() throws {
         let page = tab("https://example.com")
+        let other = tab("https://example.com/other")
         let shown = try menu(["GoBack", "Reload"], on: page)
         let index = try XCTUnwrap(shown.items.firstIndex { $0.title == off })
         shown.performActionForItem(at: index)
-        XCTAssertTrue(Grounded.holds("example.com"))
+        XCTAssertTrue(Grounded.holds(page))
+        XCTAssertFalse(Grounded.holds(other))
+        XCTAssertFalse(Grounded.holds("example.com"))
         XCTAssertTrue(try menu(["ShowHideMediaControls"], on: page).items.contains { $0.title == on })
+        XCTAssertTrue(try menu(["ShowHideMediaControls"], on: other).items.contains { $0.title == off })
         XCTAssertFalse(try menu(["CopyLink"], on: page).items.contains { $0.title == on })
     }
 
@@ -138,11 +162,17 @@ final class GroundedMenuTests: XCTestCase {
         let tabB = tab("https://\(host)/other")
         windowB.showRow([tabB], active: tabB.id)
         windowB.toggleGround(tabB)
-        XCTAssertTrue(Grounded.holds(host))
+        XCTAssertFalse(Grounded.holds(host))
+        XCTAssertTrue(Grounded.holds(tabB))
+        XCTAssertEqual(windowA.floating, tabA.id, "Grounding another tab on the same host leaves tab A floating")
+        XCTAssertTrue(windowA.floater.showing)
+
+        windowB.toggleGround(tabA)
+        XCTAssertTrue(Grounded.holds(tabA))
         XCTAssertNil(windowA.floating)
         XCTAssertFalse(windowA.floater.showing)
 
-        // Cross-window auto MeetPiP closes while manual MeetPiP stays open.
+        // Same-tab auto MeetPiP closes while manual MeetPiP and other tabs stay open.
         MeetPiP.on = true
         Store.settings.set(meetHost, forKey: MeetPiP.testHostKey)
         let callA = tab("https://\(meetHost)/call")
@@ -158,7 +188,13 @@ final class GroundedMenuTests: XCTestCase {
         let callB = tab("https://\(meetHost)/other")
         windowB.showRow([callB], active: callB.id)
         windowB.toggleGround(callB)
-        XCTAssertTrue(Grounded.holds(meetHost))
+        XCTAssertFalse(Grounded.holds(meetHost))
+        XCTAssertTrue(Grounded.holds(callB))
+        XCTAssertTrue(MeetPiPWindow.all.contains { $0 === autoMeet })
+        XCTAssertTrue(MeetPiPWindow.all.contains { $0 === manualMeet })
+
+        windowB.toggleGround(callA)
+        XCTAssertTrue(Grounded.holds(callA))
         XCTAssertFalse(MeetPiPWindow.all.contains { $0 === autoMeet })
         XCTAssertTrue(MeetPiPWindow.all.contains { $0 === manualMeet })
     }
