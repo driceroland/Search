@@ -1,0 +1,531 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
+
+namespace Search.Windows;
+
+internal sealed class TabPage : IDisposable
+{
+    private readonly BrowserWindow owner;
+    private readonly App app;
+    private readonly string channel = Guid.NewGuid().ToString("N");
+    private readonly string runtimeProfile;
+    private readonly bool popup;
+    private readonly Grid container = new();
+    private readonly WebView2CompositionControl control = new();
+    private readonly TextBlock notice = Design.Text("");
+    private Task? initialization;
+    private string? script;
+    private string? currentScript;
+    private long scriptRevision;
+    private Uri? pending;
+    private Uri? navigationSite;
+    private bool disposed;
+    private bool visible = true;
+    private bool reader;
+    private bool picking;
+    private bool navigateWhenReady;
+    private bool pendingRestore;
+
+    internal Tab Tab { get; }
+    internal string Profile { get; }
+    internal bool IsPeek { get; }
+    internal FrameworkElement View => container;
+    internal CoreWebView2? Core => disposed ? null : control.CoreWebView2;
+    internal bool Loading { get; private set; }
+    internal ImageSource? Favicon { get; private set; }
+    internal Uri? Source => Uri.TryCreate(Core?.Source, UriKind.Absolute, out var url) ? url : null;
+
+    internal TabPage(BrowserWindow owner, App app, Tab tab, string profile, bool isPeek = false, bool popup = false,
+        string? inheritedProfile = null)
+    {
+        this.owner = owner;
+        this.app = app;
+        this.popup = popup;
+        Tab = tab;
+        Profile = App.ProfileName(profile);
+        IsPeek = isPeek;
+        runtimeProfile = inheritedProfile ?? (tab.Private ? "Private-" + tab.Id.ToString("N") : Profile);
+        navigateWhenReady = !popup;
+        pendingRestore = tab.ScrollX != 0 || tab.ScrollY != 0;
+        control.AllowExternalDrop = false;
+        control.DefaultBackgroundColor = Design.IsDark(app.Prefs.Look) ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+        control.GotKeyboardFocus += (_, _) => owner.PageFocused(this);
+        control.MouseDown += (_, _) => owner.PageFocused(this);
+        container.Children.Add(control);
+        notice.TextWrapping = TextWrapping.Wrap;
+        notice.HorizontalAlignment = HorizontalAlignment.Center;
+        notice.VerticalAlignment = VerticalAlignment.Center;
+        notice.Padding = new Thickness(18);
+        notice.Visibility = Visibility.Collapsed;
+        Design.Use(notice, TextBlock.BackgroundProperty, "Ground");
+        container.Children.Add(notice);
+        if (!popup) control.Loaded += async (_, _) => await StartAsync();
+    }
+
+    internal Task StartAsync() => initialization ??= InitializeAsync();
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            var options = app.Runtime.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = runtimeProfile;
+            options.IsInPrivateModeEnabled = Tab.Private;
+            await control.EnsureCoreWebView2Async(app.Runtime, options);
+            if (disposed || Core is not { } core) return;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.IsWebMessageEnabled = true;
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            core.Settings.IsStatusBarEnabled = true;
+            core.NavigationStarting += NavigationStarting;
+            core.NavigationCompleted += NavigationCompleted;
+            core.SourceChanged += (_, args) =>
+            {
+                if (!args.IsNewDocument) SyncAddress();
+            };
+            core.HistoryChanged += (_, _) => owner.PageChanged(this);
+            core.DocumentTitleChanged += (_, _) =>
+            {
+                Tab.Title = Address.Clean(core.DocumentTitle);
+                if (Tab.Title.Length == 0) Tab.Title = null;
+                owner.PageChanged(this);
+            };
+            core.FaviconChanged += async (_, _) => await UpdateIcon();
+            core.NewWindowRequested += NewWindowRequested;
+            core.PermissionRequested += PermissionRequested;
+            core.DownloadStarting += DownloadStarting;
+            core.WebMessageReceived += Message;
+            core.WindowCloseRequested += (_, _) => owner.PageAskedToClose(this);
+            core.ContainsFullScreenElementChanged += (_, _) => owner.OnWebFullscreen(this, core.ContainsFullScreenElement);
+            core.ProcessFailed += (_, args) =>
+            {
+                if (args.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)
+                    Fail("The page stopped responding. Reload it to try again.");
+            };
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.Document);
+            core.WebResourceRequested += ResourceRequested;
+            await UpdateDocumentScript();
+            if (disposed) return;
+            ApplyPreferences(refreshScript: false);
+            if (navigateWhenReady && Uri.TryCreate(Tab.Url, UriKind.Absolute, out var uri))
+                Go(pending ?? uri);
+            if (!visible) control.Visibility = Visibility.Hidden;
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException or COMException)
+        {
+            if (!disposed)
+                Fail("Search couldn't start this page. " + error.Message);
+        }
+    }
+
+    internal void ApplyPreferences(bool refreshScript = true)
+    {
+        if (Core is not { } core) return;
+        var prefs = app.Prefs;
+        control.DefaultBackgroundColor = Design.IsDark(prefs.Look)
+            ? System.Drawing.Color.FromArgb(28, 28, 28) : System.Drawing.Color.White;
+        core.Profile.PreferredColorScheme = prefs.Look switch
+        {
+            Look.Dark => CoreWebView2PreferredColorScheme.Dark,
+            Look.Light => CoreWebView2PreferredColorScheme.Light,
+            _ => CoreWebView2PreferredColorScheme.Auto
+        };
+        core.Profile.IsPasswordAutosaveEnabled = !Tab.Private && prefs.SavePasswords;
+        core.Profile.IsGeneralAutofillEnabled = !Tab.Private && prefs.NativeAutofill;
+        core.Settings.AreDevToolsEnabled = prefs.EnableDeveloperTools;
+        core.Settings.IsZoomControlEnabled = true;
+        if (!Tab.Private && Directory.Exists(prefs.DownloadFolder))
+            core.Profile.DefaultDownloadFolderPath = Path.GetFullPath(prefs.DownloadFolder);
+        else if (!Tab.Private)
+        {
+            var downloads = KnownDownloads();
+            if (Directory.Exists(downloads)) core.Profile.DefaultDownloadFolderPath = downloads;
+        }
+        SetZoom();
+        if (refreshScript) _ = UpdateDocumentScript();
+    }
+
+    internal async Task UpdateDocumentScript()
+    {
+        if (Core is not { } core) return;
+        var location = pending ?? navigationSite ?? Source;
+        var privateHost = Tab.Private ? location?.IdnHost ?? "" : "";
+        var privateSite = Tab.Private && location is not null ? owner.Site(this, location) : null;
+        var config = PageScripts.DocumentStart(app.Prefs, app.Library(Profile), privateHost, privateSite, channel);
+        if (config == currentScript) return;
+        var revision = ++scriptRevision;
+        try
+        {
+            var next = await core.AddScriptToExecuteOnDocumentCreatedAsync(config);
+            if (disposed) return;
+            if (revision != scriptRevision)
+            {
+                core.RemoveScriptToExecuteOnDocumentCreated(next);
+                return;
+            }
+            if (script is not null) core.RemoveScriptToExecuteOnDocumentCreated(script);
+            script = next;
+            currentScript = config;
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { }
+    }
+
+    internal void SetVisible(bool show)
+    {
+        visible = show;
+        control.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+        if (show && Core is { IsSuspended: true } core)
+            core.Resume();
+    }
+
+    internal void FocusPage()
+    {
+        if (!disposed && control.IsVisible)
+            _ = control.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!disposed) control.Focus(); });
+    }
+
+    internal void Navigate(Uri url)
+    {
+        pending = url;
+        navigateWhenReady = true;
+        if (Core is not null && initialization?.IsCompletedSuccessfully == true) Go(url);
+    }
+
+    private void Go(Uri url)
+    {
+        if (Core is not { } core) return;
+        notice.Visibility = Visibility.Collapsed;
+        pending = url;
+        core.Navigate(url.AbsoluteUri);
+    }
+
+    private void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
+    {
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) || !Address.IsWebContent(url))
+        {
+            if (url?.Scheme == "blob") return;
+            args.Cancel = true;
+            if (url?.Scheme == "mailto" && args.IsUserInitiated)
+            {
+                owner.Dispatcher.BeginInvoke(() => owner.FollowEmailLink(url, Tab.Private));
+            }
+            return;
+        }
+        if (url.IsFile && pending?.IsFile != true && Source?.IsFile != true)
+        {
+            args.Cancel = true;
+            return;
+        }
+        pending = null;
+        navigationSite = url;
+        Loading = true;
+        picking = false;
+        reader = false;
+        notice.Visibility = Visibility.Collapsed;
+        if (app.Prefs.GlobalPrivacyControl && url.Scheme is "http" or "https")
+            args.RequestHeaders.SetHeader("Sec-GPC", "1");
+        owner.PageChanged(this);
+    }
+
+    private async void NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+    {
+        if (disposed) return;
+        Loading = false;
+        if (args.IsSuccess)
+        {
+            SyncAddress();
+            SetZoom();
+            owner.RecordVisit(this);
+            if (pendingRestore)
+            {
+                pendingRestore = false;
+                await Execute($"window.scrollTo({JsonSerializer.Serialize(Tab.ScrollX)}, {JsonSerializer.Serialize(Tab.ScrollY)})");
+            }
+        }
+        else if (args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+        {
+            if (args.WebErrorStatus is CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.HostNameNotResolved)
+                owner.Status("This page couldn't be reached.");
+        }
+        owner.PageChanged(this);
+    }
+
+    private void SyncAddress()
+    {
+        if (Source is { } url && Address.IsWebContent(url))
+        {
+            Tab.Url = Address.WithoutCredentials(url).AbsoluteUri;
+            owner.PageChanged(this);
+        }
+    }
+
+    private void ResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs args)
+    {
+        if (disposed || !Uri.TryCreate(args.Request.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            return;
+        var firstParty = navigationSite ?? Source;
+        if (app.Prefs.GlobalPrivacyControl)
+            args.Request.Headers.SetHeader("Sec-GPC", "1");
+        if (args.ResourceContext == CoreWebView2WebResourceContext.Document && uri == firstParty) return;
+        var enabled = firstParty is null ? app.Prefs.Shield : owner.Site(this, firstParty)?.BlockAds ?? app.Prefs.Shield;
+        if (enabled && Shield.Blocks(uri, firstParty))
+            args.Response = app.Runtime.CreateWebResourceResponse(null, 403, "Blocked by Search", "Cache-Control: no-store");
+    }
+
+    private async void NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
+    {
+        args.Handled = true;
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https") &&
+            link.AbsoluteUri != Address.Blank) return;
+        if (!args.IsUserInitiated && app.Prefs.BlockPopups)
+        {
+            owner.RememberPopup(Tab, link);
+            return;
+        }
+        if (IsPeek)
+        {
+            _ = owner.Dispatcher.BeginInvoke(() => owner.OpenPeekPopup(link, Tab.Private));
+            return;
+        }
+
+        using var deferral = args.GetDeferral();
+        try
+        {
+            var target = owner.OpenPopup(this, link, runtimeProfile);
+            await target.StartAsync();
+            if (!disposed && target.Core is { } popupCore)
+                args.NewWindow = popupCore;
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException)
+        {
+            owner.Status("The pop-up couldn't be opened.");
+        }
+    }
+
+    private void PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs args)
+    {
+        if (Tab.Private) args.SavesInProfile = false;
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http"))
+        {
+            args.State = CoreWebView2PermissionState.Deny;
+            return;
+        }
+        if (!visible)
+        {
+            args.State = CoreWebView2PermissionState.Deny;
+            args.SavesInProfile = false;
+            return;
+        }
+
+        args.Handled = true;
+        var deferral = args.GetDeferral();
+        _ = owner.Dispatcher.BeginInvoke(() =>
+        {
+            using (deferral)
+            {
+                if (disposed || owner.IsClosed)
+                {
+                    args.State = CoreWebView2PermissionState.Deny;
+                    args.SavesInProfile = false;
+                    return;
+                }
+                var answer = MessageBox.Show(owner, $"{url.GetLeftPart(UriPartial.Authority)} wants access to {args.PermissionKind}.",
+                    "Site permission", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                args.State = answer == MessageBoxResult.Yes ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+            }
+        });
+    }
+
+    private void DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs args)
+    {
+        args.Handled = true;
+        var operation = args.DownloadOperation;
+        if (Tab.Private || app.Prefs.AskToSaveDownloads)
+        {
+            var deferral = args.GetDeferral();
+            _ = owner.Dispatcher.BeginInvoke(() =>
+            {
+                using (deferral)
+                {
+                    if (disposed || owner.IsClosed) { args.Cancel = true; return; }
+                    var save = new SaveFileDialog { FileName = Path.GetFileName(args.ResultFilePath) };
+                    if (save.ShowDialog(owner) != true) { args.Cancel = true; return; }
+                    args.ResultFilePath = save.FileName;
+                    owner.DownloadStarted(this, operation, save.FileName);
+                }
+            });
+        }
+        else
+            owner.DownloadStarted(this, operation, args.ResultFilePath);
+    }
+
+    private async void Message(object? sender, CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        if (disposed || !visible || !Uri.TryCreate(args.Source, UriKind.Absolute, out var from) ||
+            from.Scheme is not ("http" or "https") || Source?.GetLeftPart(UriPartial.Authority) != from.GetLeftPart(UriPartial.Authority) ||
+            args.WebMessageAsJson.Length > 8192) return;
+        try
+        {
+            using var json = JsonDocument.Parse(args.WebMessageAsJson);
+            var data = json.RootElement;
+            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("channel", out var check) ||
+                check.ValueKind != JsonValueKind.String || check.GetString() != channel ||
+                !data.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
+                !data.TryGetProperty("value", out var body) || body.ValueKind != JsonValueKind.String) return;
+            var value = body.GetString()!;
+            if (kind.GetString() == "peek" && app.Prefs.PeekLinks && !IsPeek &&
+                Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" && link.UserInfo.Length == 0)
+                owner.PeekLink(this, link);
+            else if (kind.GetString() == "hide" && picking && value.Length is > 0 and < 1024 &&
+                !value.Any(ch => ch is '{' or '}' or ';' or '\n' or '\r'))
+            {
+                picking = false;
+                await Execute(PageScripts.HideNow(value));
+                if (!disposed && owner.Site(this, from, create: true) is { } site && !site.Hidden.Contains(value, StringComparer.Ordinal))
+                {
+                    site.Hidden.Add(value);
+                    app.Dirty();
+                    await UpdateDocumentScript();
+                    owner.Status("Hidden on this site.");
+                }
+            }
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or COMException) { }
+    }
+
+    internal async Task<string?> Execute(string code)
+    {
+        if (Core is not { } core) return null;
+        try { return await core.ExecuteScriptAsync(code); }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { return null; }
+    }
+
+    internal async Task PickElement()
+    {
+        if (Source?.Scheme is not ("http" or "https")) return;
+        picking = !picking;
+        await Execute(PageScripts.Picker(channel));
+        if (picking) owner.Status("Click the element to hide. Press Esc to cancel.");
+        FocusPage();
+    }
+
+    internal bool CancelPicker()
+    {
+        if (!picking) return false;
+        picking = false;
+        _ = Execute("window.__searchStopPicker?.()");
+        return true;
+    }
+
+    internal async Task ToggleReader()
+    {
+        if (reader) { Reload(); return; }
+        var result = await Execute(PageScripts.Reader(app.Prefs.Look, app.Prefs.ReaderFontSize));
+        reader = result == "\"read\"";
+        if (!reader) owner.Status("Search couldn't find an article on this page.");
+    }
+
+    internal async Task PictureInPicture()
+    {
+        var result = await Execute(PageScripts.PictureInPicture);
+        if (result != "true")
+            owner.Status("Use the video's context menu to open Picture in picture.");
+    }
+
+    internal void SetZoom(double? newValue = null)
+    {
+        if (Core is null) return;
+        if (newValue is not null) Tab.Zoom = Math.Clamp(newValue.Value, .25, 5);
+        var site = Source is { } uri ? owner.Site(this, uri) : null;
+        control.ZoomFactor = Math.Clamp(Tab.Zoom ?? site?.Zoom ?? app.Prefs.DefaultZoom, .25, 5);
+        if (newValue.HasValue) owner.Status($"Zoom {control.ZoomFactor:P0}");
+    }
+
+    internal void ZoomBy(double amount) => SetZoom(control.ZoomFactor + amount);
+
+    internal async Task Suspend()
+    {
+        if (Core is not { IsSuspended: false, IsDocumentPlayingAudio: false } core || Loading || visible) return;
+        var scroll = await Execute("[window.scrollX, window.scrollY]");
+        if (disposed || visible) return;
+        try
+        {
+            if (scroll is not null && JsonSerializer.Deserialize<double[]>(scroll) is { Length: 2 } position)
+            {
+                Tab.ScrollX = position[0];
+                Tab.ScrollY = position[1];
+                if (!Tab.Private) app.Dirty();
+            }
+        }
+        catch (JsonException) { }
+        await core.TrySuspendAsync();
+        if (!disposed && visible && core.IsSuspended) core.Resume();
+        else if (!disposed) owner.PageChanged(this);
+    }
+
+    internal void Back() { if (Core?.CanGoBack == true) Core.GoBack(); }
+    internal void Forward() { if (Core?.CanGoForward == true) Core.GoForward(); }
+
+    internal async void Reload()
+    {
+        if (Core is null) return;
+        try { await UpdateDocumentScript(); Core?.Reload(); }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { }
+    }
+
+    internal async Task ReloadFromOrigin()
+    {
+        if (Core is not { } core) return;
+        await UpdateDocumentScript();
+        if (!disposed) await core.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}");
+    }
+
+    internal async Task Screenshot(string file)
+    {
+        if (Core is not { } core) return;
+        await using var target = File.Create(file);
+        await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, target);
+    }
+
+    private async Task UpdateIcon()
+    {
+        if (!app.Prefs.SiteIcons || Core is not { } core) return;
+        try
+        {
+            using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (disposed || stream.Length == 0) return;
+            Favicon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            owner.PageChanged(this);
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or COMException) { }
+    }
+
+    private static string KnownDownloads()
+    {
+        var path = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            "{374DE290-123F-4565-9164-39C4925E467B}", null) as string;
+        return path is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+            : Environment.ExpandEnvironmentVariables(path);
+    }
+
+    private void Fail(string message)
+    {
+        Loading = false;
+        notice.Text = message;
+        notice.Visibility = Visibility.Visible;
+        owner.PageChanged(this);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        control.Dispose();
+    }
+}

@@ -1,0 +1,36 @@
+# Search 1.0.30 for Windows
+
+Search for Windows uses a native C# and WPF frame with the Microsoft Edge WebView2 Evergreen Runtime. The port uses macOS release `v1.0.30` (`da77e742`) for feature and visual reference. Windows minimize, maximize, and close commands sit in the tab strip and stack vertically in the icons-only sidebar.
+
+## Run
+
+Extract the Windows archive and open `Search.exe`. The x64 and ARM64 archives include the .NET runtime. Install the [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) if Windows does not already have it. The app supports Windows 10 version 2004 or later and Windows 11.
+
+Right-click **Search** in the Windows notification area and choose **Settings**. The settings open in a browser tab with the same categories available through **Ctrl+,**. The tray menu also opens windows, private tabs, bookmarks, history, and downloads. **Exit Search** closes the tray application.
+
+Search stores Windows browser data in `%LOCALAPPDATA%\Search` by default. Launch with `--data-dir "D:\path\to\Search"` to use an independent data directory.
+
+## Build and test
+
+Install the .NET 8 SDK and WebView2 Evergreen Runtime. Open `Search.Windows.sln` in Visual Studio or run the commands below from the repository root.
+
+```powershell
+dotnet build Search.Windows.sln
+.\Tests\test-windows.ps1 -Smoke
+.\build-windows.ps1 -Runtime win-x64
+.\build-windows.ps1 -Runtime win-arm64
+```
+
+Builds, test runs, and zip archives are written under `build/windows`. The smoke test uses an isolated WebView2 profile, a loopback fixture server, and an interactive Windows desktop session.
+
+The C# files are beside the corresponding Swift files in `Sources/Search`. The app icon is under `Icon`, and the Windows regressions are alongside the existing address, history, session, and extension tests under `Tests`.
+
+## Port coverage
+
+- Sidebar and top tabs, native caption commands, icons-only controls, tab groups, pins and pin folders, private tabs, spaces and profiles, up to four split panes, tab suspension, and session restoration.
+- In-tab searchable settings, customizable keyboard shortcuts, the Windows notification area, default browser registration, and independent browser data directories.
+- History, searchable bookmarks and bookmark HTML import/export, Arc sidebar and current Zen session import, downloads, link peeks, site permissions, per-site styles and hidden elements, network and cosmetic content blocking, reading mode, and WebView2 developer tools.
+- WebView2 profile password saving and form fill, signed Chrome Web Store package installation, and unpacked extension management. Extension compatibility depends on WebView2's supported Chromium APIs. Picture-in-picture uses Chromium's available video support.
+- Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, Search's custom credential and passkey workflows, extension action and side-panel UI, the standalone agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
+
+The Windows keyboard defaults use **Ctrl** for macOS **Command**. **Ctrl+Alt+1–9** switches spaces, **Ctrl+1–9** selects tabs, **F11** toggles fullscreen, and **F12** opens the Chromium developer tools. Edit the assignments under **Keyboard & Mouse**.

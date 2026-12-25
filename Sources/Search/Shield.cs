@@ -1,0 +1,62 @@
+using System.Text.Json;
+
+namespace Search.Core;
+
+public static class Shield
+{
+    private static readonly JsonDocument Rules = LoadRules();
+    private static readonly string[] Trackers = Read("unwanted");
+    public static IReadOnlyList<string> Cosmetics { get; } = Array.AsReadOnly(Read("slots"));
+
+    private static readonly HashSet<string> ClickIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "mc_eid", "igshid", "igsh",
+        "ttclid", "twclid", "yclid", "_hsenc", "_hsmi", "mkt_tok"
+    };
+    private static readonly HashSet<string> Signatures = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "x-amz-signature", "x-goog-signature", "signature", "sig"
+    };
+
+    private static JsonDocument LoadRules()
+    {
+        using var resource = typeof(Shield).Assembly.GetManifestResourceStream("Search.Core.Shield.json")
+            ?? throw new InvalidOperationException("The Search blocker rules are missing.");
+        return JsonDocument.Parse(resource);
+    }
+
+    private static string[] Read(string name) =>
+        Rules.RootElement.GetProperty(name).EnumerateArray().Select(value => value.GetString()!).ToArray();
+
+    public static bool Blocks(Uri request, Uri? page)
+    {
+        if (page is null)
+            return false;
+        if (HostMatches(page.IdnHost, "soundcloud.com") &&
+            (HostMatches(request.IdnHost, "adswizz.com") || HostMatches(request.IdnHost, "htlbid.com") ||
+             request.IdnHost == "api-v2.soundcloud.com" && request.AbsolutePath.StartsWith("/audio-ads", StringComparison.Ordinal)))
+            return true;
+        return Trackers.Any(domain => HostMatches(request.IdnHost, domain) && !HostMatches(page.IdnHost, domain));
+    }
+
+    public static Uri CleanLink(Uri address)
+    {
+        if (address.Scheme is not ("http" or "https") || address.Query.Length < 2)
+            return address;
+        var fields = address.Query[1..].Split('&');
+        var names = fields.Select(field => Uri.UnescapeDataString(field.Split('=', 2)[0].Replace('+', ' '))).ToArray();
+        if (names.Any(Signatures.Contains)) return address;
+        var share = HostMatches(address.IdnHost, "youtube.com") || HostMatches(address.IdnHost, "youtu.be") ||
+            HostMatches(address.IdnHost, "spotify.com");
+        var clean = fields.Where((_, index) =>
+        {
+            var key = names[index];
+            return !key.StartsWith("utm_", StringComparison.OrdinalIgnoreCase) && !ClickIds.Contains(key) &&
+                !(share && key.Equals("si", StringComparison.OrdinalIgnoreCase));
+        }).ToArray();
+        return clean.Length == fields.Length ? address : new UriBuilder(address) { Query = string.Join('&', clean) }.Uri;
+    }
+
+    private static bool HostMatches(string host, string domain) => host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
+        host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
+}

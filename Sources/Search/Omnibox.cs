@@ -1,0 +1,292 @@
+using System.Net.Http;
+using System.Text.Json;
+using System.Windows.Automation;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+
+namespace Search.Windows;
+
+internal sealed partial class BrowserWindow
+{
+    private static readonly HttpClient suggestionClient = new(new HttpClientHandler
+    {
+        UseCookies = false, AllowAutoRedirect = false
+    }) { Timeout = TimeSpan.FromSeconds(4), MaxResponseContentBufferSize = 512 * 1024 };
+    private CancellationTokenSource? addressLookup;
+    private ListBox? addressOffers;
+    private bool switchMode;
+    private bool cyclingRecent;
+    private record Offer(string Label, string Detail, Action Choose);
+
+    internal void FocusAddress(bool floating)
+    {
+        if (peek is not null && !Prefs.KeepPeeksOpen) ClosePeek();
+        switchMode = false;
+        addressFloating = floating || addressAnchor is null;
+        OpenAddressBox("Search or enter an address", Active?.Url == Address.Blank ? "" : Active?.Url ?? "");
+    }
+
+    private void OpenSwitcher()
+    {
+        switchMode = true;
+        addressFloating = true;
+        OpenAddressBox("Switch tab", "");
+    }
+
+    private void CycleRecent(int direction)
+    {
+        OpenSwitcher();
+        cyclingRecent = true;
+        MoveOffer(direction);
+    }
+
+    private void AcceptSwitcher()
+    {
+        if (addressOffers?.SelectedItem is ListBoxItem { Tag: Offer item }) item.Choose();
+        else DismissOverlay();
+    }
+
+    private void OpenAddressBox(string title, string initial)
+    {
+        DismissOverlay();
+        var box = Design.Entry(title, initial);
+        box.BorderThickness = new Thickness(0);
+        box.Background = Brushes.Transparent;
+        box.FontSize = addressFloating ? 17 : 13;
+        box.Padding = addressFloating ? new Thickness(10, 7, 10, 7) : new Thickness(6, 3, 6, 3);
+        address = box;
+        var stack = new StackPanel();
+        stack.Children.Add(box);
+        var offers = new ListBox
+        {
+            BorderThickness = new Thickness(0), Background = Brushes.Transparent, MaxHeight = 330,
+            Focusable = false, Padding = new Thickness(0), Margin = new Thickness(0, 3, 0, 0)
+        };
+        AutomationProperties.SetName(offers, switchMode ? "Open tabs" : "Address suggestions");
+        addressOffers = offers;
+        stack.Children.Add(offers);
+        var anchored = !addressFloating && addressAnchor is { IsLoaded: true };
+        ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? 560 : 345, addressFloating, overAnchor: anchored);
+        box.TextChanged += async (_, _) => await LoadOffers(box.Text);
+        box.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key is Key.Down or Key.Up || switchMode && args.Key == Key.Tab)
+            {
+                MoveOffer(args.Key == Key.Up || args.Key == Key.Tab && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Enter)
+            {
+                var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+                if (offers.SelectedItem is ListBoxItem { Tag: Offer item } && !shift) item.Choose();
+                else if (!switchMode) SubmitAddress(box.Text, shift);
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Tab && offers.Items.Count > 0 && !switchMode)
+            {
+                MoveOffer(1);
+                args.Handled = true;
+            }
+        };
+        offers.PreviewMouseLeftButtonUp += (_, args) =>
+        {
+            if (ItemsControl.ContainerFromElement(offers, args.OriginalSource as DependencyObject) is ListBoxItem { Tag: Offer item })
+            {
+                item.Choose();
+                args.Handled = true;
+            }
+        };
+        if (switchMode || initial.Length == 0) _ = LoadOffers(initial);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { box.Focus(); box.SelectAll(); });
+    }
+
+    private void SubmitAddress(string value, bool forceSearch)
+    {
+        var index = value.IndexOf(' ');
+        if (!forceSearch && index > 0 && Library.SiteSearches.TryGetValue(value[..index].Trim(), out var template) &&
+            SearchEngine.Expand(template, value[(index + 1)..].Trim()) is { } site)
+            Navigate(site.AbsoluteUri);
+        else
+            Navigate(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri);
+        ActivePage?.FocusPage();
+    }
+
+    private async Task LoadOffers(string text)
+    {
+        addressLookup?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        addressLookup = cancellation;
+        var token = cancellation.Token;
+        try
+        {
+            if (!switchMode && text.TrimStart().StartsWith('>'))
+            {
+                var terms = Fuzzy.Words(text.TrimStart()[1..].Trim());
+                var commands = Shortcuts.Select(command => (Command: command, Rank: Fuzzy.Rank(terms, command.Title)))
+                    .Where(item => item.Rank >= 0).OrderByDescending(item => item.Rank).Take(12)
+                    .Select(item => new Offer(item.Command.Title, Prefs.Shortcuts.GetValueOrDefault(item.Command.Id, item.Command.Default),
+                        () => { DismissOverlay(); ExecuteCommand(item.Command.Id); }));
+                SetOffers(commands, selectFirst: true);
+                return;
+            }
+            if (switchMode)
+            {
+                var terms = Fuzzy.Words(text.Trim());
+                var tabs = browser.Session.Spaces.SelectMany(space => space.Tabs.Select(tab => (Space: space, Tab: tab)))
+                    .Where(entry => entry.Tab.Private == (Active?.Private == true) &&
+                        (Fuzzy.Rank(terms, entry.Tab.Label) >= 0 || entry.Tab.Url.Contains(text, StringComparison.OrdinalIgnoreCase)))
+                    .OrderByDescending(entry => entry.Tab.LastUsed)
+                    .Take(30)
+                    .Select(entry => new Offer(entry.Tab.Label, entry.Space.Name, () =>
+                    {
+                        DismissOverlay();
+                        browser.SwitchSpace(entry.Space);
+                        browser.Select(entry.Tab);
+                        Draw();
+                        ActivePage?.FocusPage();
+                        app.Dirty();
+                    })).ToList();
+                SetOffers(tabs, selectFirst: true);
+                return;
+            }
+
+            var matches = Active?.Private == true ? [] : Library.Offers(text)
+                .Select(match => new Offer(match.Label, Address.Display(match.Url), () => Navigate(match.Url))).ToList();
+            SetOffers(matches);
+            if (!Prefs.SearchSuggestions || Active?.Private == true || !Address.CanSuggest(text) ||
+                SearchEngine.Expand(Prefs.Engine.Suggestions, text.Trim()) is not { } target ||
+                target.Scheme != "https")
+                return;
+
+            await Task.Delay(250, token);
+            using var response = await suggestionClient.GetAsync(target, token);
+            if (!response.IsSuccessStatusCode) return;
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: token);
+            var result = json.RootElement;
+            if (result.ValueKind != JsonValueKind.Array || result.GetArrayLength() < 2 ||
+                result[1].ValueKind != JsonValueKind.Array || token.IsCancellationRequested)
+                return;
+            foreach (var item in result[1].EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Take(5))
+            {
+                var phrase = item.GetString()!;
+                if (phrase.Length > 250) continue;
+                matches.Add(new Offer(Address.Clean(phrase), Prefs.Engine.Name, () => SubmitAddress(phrase, true)));
+            }
+            if (!token.IsCancellationRequested) SetOffers(matches);
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or OperationCanceledException) { }
+        finally
+        {
+            if (addressLookup == cancellation) addressLookup = null;
+            cancellation.Dispose();
+        }
+    }
+
+    private void SetOffers(IEnumerable<Offer> items, bool selectFirst = false)
+    {
+        if (addressOffers is not { } list) return;
+        list.Items.Clear();
+        foreach (var item in items)
+        {
+            var labels = new DockPanel();
+            var detail = Design.Text(item.Detail, "Muted", 11.5);
+            detail.MaxWidth = 160;
+            detail.Margin = new Thickness(10, 0, 0, 0);
+            DockPanel.SetDock(detail, Dock.Right);
+            labels.Children.Add(detail);
+            labels.Children.Add(Design.Text(item.Label));
+            list.Items.Add(new ListBoxItem { Tag = item, Content = labels, Padding = new Thickness(7, 5, 7, 5),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Focusable = false });
+        }
+        list.Visibility = list.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (selectFirst && list.Items.Count > 0) list.SelectedIndex = 0;
+    }
+
+    private void MoveOffer(int direction)
+    {
+        if (addressOffers is not { } list || list.Items.Count == 0)
+            return;
+        var current = list.SelectedIndex < 0 && direction < 0 ? 0 : list.SelectedIndex;
+        list.SelectedIndex = (current + direction + list.Items.Count) % list.Items.Count;
+        list.ScrollIntoView(list.SelectedItem);
+    }
+
+    private void ShowCard(FrameworkElement content, FrameworkElement? anchor = null, double width = 400, bool dim = false,
+        bool overAnchor = false)
+    {
+        overlay.Children.Clear();
+        overlay.Visibility = Visibility.Visible;
+        overlay.Background = dim ? new SolidColorBrush(Color.FromArgb(29, 0, 0, 0)) : Brushes.Transparent;
+        overlay.MouseDown -= OutsideCard;
+        overlay.MouseDown += OutsideCard;
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(7),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+            Width = Math.Min(width, Math.Max(240, ActualWidth - 30)), MaxHeight = Math.Max(180, ActualHeight - 35),
+            Margin = new Thickness(0, dim ? Math.Min(ActualHeight * .20, 130) : 33, 0, 0), Child = content,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 21, ShadowDepth = 5, Opacity = .17 }
+        };
+        Design.Use(card, Border.BackgroundProperty, "Ground");
+        Design.Use(card, Border.BorderBrushProperty, "Hairline");
+        if (anchor?.IsLoaded == true && anchor.IsDescendantOf(root))
+        {
+            var origin = anchor.TranslatePoint(new Point(0, overAnchor ? -3 : anchor.ActualHeight + 3), root);
+            card.HorizontalAlignment = HorizontalAlignment.Left;
+            card.Margin = new Thickness(Math.Clamp(origin.X, 5, Math.Max(5, ActualWidth - card.Width - 8)),
+                Math.Clamp(origin.Y, 5, Math.Max(5, ActualHeight - 185)), 0, 0);
+        }
+        overlay.Children.Add(card);
+    }
+
+    private void OutsideCard(object sender, MouseButtonEventArgs args)
+    {
+        if (args.OriginalSource == overlay) { DismissOverlay(); ActivePage?.FocusPage(); }
+    }
+
+    private void DismissOverlay()
+    {
+        addressLookup?.Cancel();
+        cyclingRecent = false;
+        address = null;
+        addressOffers = null;
+        overlay.Visibility = Visibility.Collapsed;
+        overlay.Children.Clear();
+    }
+
+    internal string? AskText(string title, string initial, bool multiline = false)
+    {
+        var dialog = new Window
+        {
+            Owner = this, Title = title, Width = multiline ? 540 : 390, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
+        };
+        Design.Apply(dialog, Prefs.Look);
+        Design.Use(dialog, BackgroundProperty, "Ground");
+        var form = new StackPanel { Margin = new Thickness(15) };
+        var input = Design.Entry(title, initial);
+        if (multiline)
+        {
+            input.MinHeight = 165;
+            input.MaxHeight = 380;
+            input.AcceptsReturn = true;
+            input.TextWrapping = TextWrapping.Wrap;
+            input.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            input.VerticalContentAlignment = VerticalAlignment.Top;
+        }
+        form.Children.Add(input);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 9, 0, 0) };
+        var cancel = Design.Button("Cancel", "Cancel", () => dialog.DialogResult = false);
+        cancel.IsCancel = true;
+        var save = Design.Button("Save", "Save", () => dialog.DialogResult = true, "Wash");
+        save.IsDefault = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        form.Children.Add(buttons);
+        dialog.Content = form;
+        dialog.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
+    }
+}

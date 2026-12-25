@@ -4,6 +4,7 @@ build/
 .swiftpm/
 *.xcuserstate
 .DS_Store
+/.vs/
 
 # Python's bytecode cache, left in Tests/ by the probe scripts.
 __pycache__/

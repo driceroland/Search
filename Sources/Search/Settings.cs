@@ -1,0 +1,727 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace Search.Windows;
+
+internal sealed class WpfSettings : UserControl
+{
+    private readonly App app;
+    private readonly BrowserWindow browser;
+    private readonly TextBox search = Design.Entry("Find a setting");
+    private readonly StackPanel pages = new();
+    private readonly StackPanel rows = new();
+    private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly TextBlock message = Design.Text("", "Muted", 12);
+    private string current = "General";
+    private bool installingExtension;
+    private Preferences Prefs => app.Prefs;
+    private static readonly (string Name, string Icon)[] Categories =
+    [
+        ("General", "\uE774"), ("Appearance", "\uE790"), ("Themes", "\uE91B"), ("Tabs", "\uE7C3"),
+        ("Browsing", "\uE71B"), ("Spaces & Pins", "\uECA5"), ("Passwords", "\uE192"), ("Privacy", "\uEA18"),
+        ("Keyboard & Mouse", "\uE765"), ("Extensions", "\uEA86"), ("About", "\uE946")
+    ];
+
+    internal WpfSettings(BrowserWindow browser, App app)
+    {
+        this.app = app;
+        this.browser = browser;
+        FontFamily = new FontFamily("Segoe UI");
+        Design.Apply(this, Prefs.Look);
+        Design.Use(this, BackgroundProperty, "Ground");
+        Design.Use(this, ForegroundProperty, "Ink");
+
+        var frame = new DockPanel();
+        var nav = new DockPanel { Width = 175 };
+        Design.Use(nav, Panel.BackgroundProperty, "Frame");
+        DockPanel.SetDock(nav, Dock.Left);
+        frame.Children.Add(nav);
+        var navTitle = Design.Text("Settings", "Ink", 13);
+        navTitle.FontWeight = FontWeights.SemiBold;
+        navTitle.Margin = new Thickness(11, 12, 11, 0);
+        DockPanel.SetDock(navTitle, Dock.Top);
+        nav.Children.Add(navTitle);
+        var searchBox = new Grid { Margin = new Thickness(11, 8, 11, 8) };
+        searchBox.Children.Add(search);
+        var hint = Design.Text("Find a setting", "Muted", 12);
+        hint.IsHitTestVisible = false;
+        hint.Margin = new Thickness(8, 0, 0, 0);
+        searchBox.Children.Add(hint);
+        search.TextChanged += (_, _) => hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DockPanel.SetDock(searchBox, Dock.Top);
+        nav.Children.Add(searchBox);
+        pages.Margin = new Thickness(8, 0, 8, 8);
+        nav.Children.Add(new ScrollViewer { Content = pages, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var main = new DockPanel { MaxWidth = 555 };
+        frame.Children.Add(main);
+        message.Margin = new Thickness(20, 6, 20, 10);
+        message.TextWrapping = TextWrapping.Wrap;
+        DockPanel.SetDock(message, Dock.Bottom);
+        main.Children.Add(message);
+        rows.Margin = new Thickness(23, 24, 23, 26);
+        scroll.Content = rows;
+        main.Children.Add(scroll);
+        Content = frame;
+        search.TextChanged += (_, _) => Render();
+        PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { FocusSearch(); args.Handled = true; }
+            if (args.Key == Key.Escape)
+            {
+                if (search.Text.Length == 0) browser.CloseSettings(); else search.Clear();
+                args.Handled = true;
+            }
+        };
+        Render();
+    }
+
+    internal void FocusSearch()
+    {
+        search.Focus();
+        search.SelectAll();
+    }
+
+    internal void Refresh()
+    {
+        Design.Apply(this, Prefs.Look);
+        Render();
+    }
+
+    internal void SwitchTo(string page)
+    {
+        current = page;
+        search.Clear();
+        Render();
+        scroll.ScrollToTop();
+    }
+
+    private void Render()
+    {
+        pages.Children.Clear();
+        rows.Children.Clear();
+        var query = search.Text.Trim();
+        foreach (var category in Categories)
+        {
+            var name = category.Name;
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(Design.Icon(category.Icon));
+            var text = Design.Text(name);
+            text.Margin = new Thickness(8, 0, 0, 0);
+            content.Children.Add(text);
+            var button = Design.Button(content, name, () => SwitchTo(name), name == current && query.Length == 0 ? "Wash" : null);
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            button.Margin = new Thickness(0, 1, 0, 1);
+            pages.Children.Add(button);
+        }
+
+        if (query.Length == 0) Heading(current, main: true);
+        else Heading("Search settings", main: true);
+        foreach (var (name, _) in Categories)
+        {
+            if (query.Length == 0 && current != name) continue;
+            var start = rows.Children.Count;
+            if (query.Length > 0) Heading(name);
+            RenderCategory(name, query);
+            if (query.Length > 0 && rows.Children.Count == start + 1)
+                rows.Children.RemoveAt(start);
+        }
+        if (rows.Children.Count == 1) rows.Children.Add(Design.Text("No matching settings.", "Muted"));
+    }
+
+    private void RenderCategory(string category, string query)
+    {
+        var terms = Fuzzy.Words(query);
+        bool Found(string title) => Fuzzy.Rank(terms, title + " " + category) >= 0;
+        switch (category)
+        {
+            case "General":
+                Toggle("Restore windows and tabs at launch", Prefs.RestoreSession, value => Prefs.RestoreSession = value);
+                Toggle("Start Search in the notification area", Prefs.LaunchInTray, value => Prefs.LaunchInTray = value);
+                Choice("When the window closes", Prefs.CloseButton, value => Prefs.CloseButton = value);
+                Button("Make Search your default browser", "Open default apps", OpenDefaultApps);
+                Choice("Open email links in", Prefs.EmailLinks, value => Prefs.EmailLinks = value);
+                Button("Download folder", Prefs.DownloadFolder.Length == 0 ? "Choose folder" : Prefs.DownloadFolder, ChooseDownloads);
+                Toggle("Ask where to save each download", Prefs.AskToSaveDownloads, value => Prefs.AskToSaveDownloads = value);
+                break;
+            case "Appearance":
+                Choice("Look", Prefs.Look, value => Prefs.Look = value);
+                if (Found("Tab placement top left right icons only")) AddPlacementCards();
+                Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
+                Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
+                Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
+                if (Found("The page as a rounded card edge to edge")) AddPageCards();
+                Toggle("Loading line along the page's top", Prefs.ShowLoadingLine, value => Prefs.ShowLoadingLine = value);
+                Toggle("Roomier tabs", Prefs.RoomyTabs, value => Prefs.RoomyTabs = value);
+                Toggle("High contrast tab titles", Prefs.HighContrastTabs, value => Prefs.HighContrastTabs = value);
+                Toggle("Arc sidebar layout", Prefs.ArcSidebar, value => Prefs.ArcSidebar = value);
+                Toggle("Show site icons on tabs", Prefs.SiteIcons, value => Prefs.SiteIcons = value);
+                Toggle("Always show the address bar", Prefs.AlwaysShowAddress, value => Prefs.AlwaysShowAddress = value);
+                Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => Prefs.AddressAbovePage = value);
+                Toggle("Show the full address", Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = value);
+                if (query.Length == 0) Heading("Tabs");
+                Toggle("Show the bookmarks bar", Prefs.ShowBookmarksBar, value => Prefs.ShowBookmarksBar = value);
+                Toggle("Show the back button", Prefs.ShowBack, value => Prefs.ShowBack = value);
+                Toggle("Show the forward button", Prefs.ShowForward, value => Prefs.ShowForward = value);
+                Toggle("Show the reload button", Prefs.ShowReload, value => Prefs.ShowReload = value);
+                break;
+            case "Themes":
+                Toggle("Show bookmarks on the blank tab", Prefs.HomeBookmarks, value => Prefs.HomeBookmarks = value);
+                Edit("Blank tab background color or gradient", Prefs.HomeColor, value =>
+                {
+                    if (value.Length > 0 && BrowserWindow.Paint(value) is null)
+                    { message.Text = "Enter one color or two colors separated by a comma."; return false; }
+                    Prefs.HomeColor = value;
+                    return true;
+                });
+                Button("Blank tab background image", "Choose image", ChooseHomeImage);
+                if (Prefs.HomeImage.Length > 0)
+                    Button("Background image", "Remove image", () => { Prefs.HomeImage = ""; Changed(); Render(); });
+                break;
+            case "Tabs":
+                Edit("Open this address in new tabs", Prefs.HomePage, value =>
+                {
+                    if (value.Length != 0 && !Address.TryNavigate(value, out _))
+                    { message.Text = "Enter an address or leave it empty."; return false; }
+                    Prefs.HomePage = value;
+                    return true;
+                });
+                Choice("Open new tabs", Prefs.NewTabPosition, value => Prefs.NewTabPosition = value);
+                Toggle("Float the address field in new tabs", Prefs.FloatingNewTab, value => Prefs.FloatingNewTab = value);
+                Toggle("Keep window open when the last tab closes", Prefs.KeepWindowOpen, value => Prefs.KeepWindowOpen = value);
+                Toggle("Close grouped tabs together", Prefs.CloseGroupedTabs, value => Prefs.CloseGroupedTabs = value);
+                Toggle("Closing a tab goes back to the one before", Prefs.CloseToPreviousTab, value => Prefs.CloseToPreviousTab = value);
+                Toggle("Dim sleeping tabs", Prefs.DimSleepingTabs, value => Prefs.DimSleepingTabs = value);
+                Toggle("Show the address on the tab you're on", Prefs.ShowAddressOnActiveTab, value => Prefs.ShowAddressOnActiveTab = value);
+                Toggle("Let background tabs sleep", Prefs.SleepTabs, value => Prefs.SleepTabs = value);
+                Edit("Sleep after this many minutes", Prefs.SleepAfterMinutes.ToString(CultureInfo.InvariantCulture),
+                    value => SetNumber(value, 1, 1440, number => Prefs.SleepAfterMinutes = (int)number));
+                Edit("Close inactive tabs after hours (0 keeps them)", Prefs.CloseAfterHours.ToString(CultureInfo.InvariantCulture),
+                    value => SetNumber(value, 0, 720, number => Prefs.CloseAfterHours = (int)number));
+                break;
+            case "Browsing":
+                if (Found("Search engine"))
+                {
+                    var all = SearchEngine.BuiltIn.ToList();
+                    if (!all.Any(engine => engine == Prefs.Engine)) all.Add(Prefs.Engine);
+                    Row("Search engine", Picker("Search engine", Prefs.Engine.Name,
+                        all.Select<SearchEngine, (string, Action?)>(engine =>
+                            (engine.Name, () => { Prefs.Engine = engine; Changed(); Render(); }))));
+                }
+                Edit("Custom search URL with %s", Prefs.Engine.Template, value =>
+                {
+                    if (SearchEngine.Expand(value, "search") is null) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
+                    Prefs.Engine = new SearchEngine("Custom", value);
+                    return true;
+                });
+                Edit("Custom suggestion URL with %s", Prefs.Engine.Suggestions ?? "", value =>
+                {
+                    if (value.Length > 0 && SearchEngine.Expand(value, "search")?.Scheme != "https")
+                    { message.Text = "Use an HTTPS URL containing %s."; return false; }
+                    Prefs.Engine = Prefs.Engine with { Suggestions = value.Length == 0 ? null : value };
+                    return true;
+                });
+                Toggle("Suggestions from your search engine", Prefs.SearchSuggestions, value => Prefs.SearchSuggestions = value);
+                Button("Site searches", "Add keyword", EditSiteSearch);
+                Toggle("Peek at links", Prefs.PeekLinks, value => Prefs.PeekLinks = value);
+                Choice("Peek at link modifier", Prefs.PeekModifier, value => Prefs.PeekModifier = value);
+                Toggle("Keep peeks open when focusing the address", Prefs.KeepPeeksOpen, value => Prefs.KeepPeeksOpen = value);
+                Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
+                    value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
+                Edit("Default page zoom (%)", (Prefs.DefaultZoom * 100).ToString(CultureInfo.InvariantCulture),
+                    value => SetNumber(value, 25, 500, number => Prefs.DefaultZoom = number / 100));
+                Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
+                break;
+            case "Spaces & Pins":
+                Button("Set up like Arc", "Use Arc layout", () =>
+                {
+                    Prefs.Layout = TabLayout.Sidebar;
+                    Prefs.Sidebar = SidebarState.Full;
+                    Prefs.SidebarOnRight = false;
+                    Prefs.ArcSidebar = true;
+                    Prefs.RoomyTabs = true;
+                    Prefs.SiteIcons = true;
+                    Prefs.CloseAfterHours = 12;
+                    Changed();
+                    Render();
+                });
+                Button("Bring Arc's spaces and pins", "Import Arc sidebar", () => browser.ImportSpaces(false));
+                Button("Bring Zen's spaces, pins and open tabs", "Import Zen session", () => browser.ImportSpaces(true));
+                Button("Use a named space for related tabs", "New space", () => browser.CreateSpace(false));
+                Button("Use a separate site-data profile", "New profile space", () => browser.CreateSpace(true));
+                Button("Send links to a space", "Edit domains", browser.EditSpaceRoutes);
+                Button("Import bookmarks from another browser", "Import HTML", browser.ImportBookmarks);
+                Button("Export bookmarks", "Export HTML", browser.ExportBookmarks);
+                break;
+            case "Passwords":
+                Toggle("Offer to save sign-ins", Prefs.SavePasswords, value => Prefs.SavePasswords = value);
+                Toggle("Offer to fill addresses and other form fields", Prefs.NativeAutofill, value => Prefs.NativeAutofill = value);
+                Button("Clear saved passwords in this profile", "Clear passwords", () => _ = ClearPasswords());
+                break;
+            case "Privacy":
+                Toggle("Block ads and trackers", Prefs.Shield, value => Prefs.Shield = value);
+                Toggle("Block automatic pop-ups", Prefs.BlockPopups, value => Prefs.BlockPopups = value);
+                Toggle("Remove tracking parameters from copied addresses", Prefs.StripTracking, value => Prefs.StripTracking = value);
+                Toggle("Send Global Privacy Control", Prefs.GlobalPrivacyControl, value => Prefs.GlobalPrivacyControl = value);
+                Toggle("Remember browsing history", Prefs.SaveHistory, value => Prefs.SaveHistory = value);
+                Button("Clear cookies, site data and cache", "Clear site data", () => _ = ClearData());
+                Button("Reset all site permissions", "Reset permissions", () => _ = ResetPermissions());
+                break;
+            case "Keyboard & Mouse":
+                Toggle("Go back with the Backspace key", Prefs.BackspaceGoesBack, value => Prefs.BackspaceGoesBack = value);
+                Toggle("Open a new tab from anywhere with Ctrl+Alt+Space", Prefs.GlobalLauncher, value => Prefs.GlobalLauncher = value);
+                foreach (var shortcut in BrowserWindow.Shortcuts)
+                {
+                    if (!Found(shortcut.Title + " shortcut " + shortcut.Default)) continue;
+                    var value = Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default);
+                    var button = Design.Button(value.Length == 0 ? "Disabled" : value, shortcut.Title + " shortcut", () => EditShortcut(shortcut));
+                    Row(shortcut.Title, button);
+                }
+                Button("Reset keyboard shortcuts", "Restore defaults", () => { Prefs.Shortcuts.Clear(); Changed(); Render(); });
+                break;
+            case "Extensions":
+                Button("Install from the Chrome Web Store", "Add extension…", () => _ = InstallStoreExtension());
+                Button("Install a trusted unpacked Chromium extension", "Load unpacked", () => _ = LoadExtension());
+                if (Found("Installed extensions"))
+                {
+                    var host = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+                    rows.Children.Add(host);
+                    _ = FillExtensions(host, browser.Library);
+                }
+                break;
+            case "About":
+                Button("Search 1.0.30 for Windows", "Open project", () => App.OpenSystem("https://github.com/amichyrpi/Search"));
+                Button("Read the release notes", "Changelog", () => App.OpenSystem("https://searchbrowser.app/changelog"));
+                Toggle("Enable Chromium developer tools", Prefs.EnableDeveloperTools, value => Prefs.EnableDeveloperTools = value);
+                Button("Browser data", "Open folder", () => App.OpenSystem(app.DataPath));
+                break;
+        }
+
+        void Toggle(string title, bool value, Action<bool> set)
+        {
+            if (!Found(title)) return;
+            var control = Design.Toggle(title, value);
+            control.Click += (_, _) => { set(control.IsChecked == true); Changed(); };
+            Row(title, control);
+        }
+
+        void Choice<T>(string title, T value, Action<T> set) where T : struct, Enum
+        {
+            if (!Found(title)) return;
+            Row(title, Picker(title, Label(value), Enum.GetValues<T>().Select<T, (string, Action?)>(item =>
+                (Label(item), () => { set(item); Changed(); Render(); }))));
+        }
+
+        void Button(string title, string name, Action action)
+        {
+            if (Found(title + " " + name)) Row(title, Design.Button(Design.Text(name), name, action, "Tile"));
+        }
+
+        void Edit(string title, string value, Func<string, bool> save)
+        {
+            if (!Found(title)) return;
+            var input = Design.Entry(title, value);
+            input.Width = 178;
+            input.ToolTip = "Press Enter to save";
+            input.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key != Key.Enter) return;
+                if (save(input.Text.Trim())) Changed();
+                args.Handled = true;
+            };
+            var editor = new DockPanel();
+            var button = Design.Button("Save", "Save " + title, () => { if (save(input.Text.Trim())) Changed(); }, "Tile");
+            DockPanel.SetDock(button, Dock.Right);
+            editor.Children.Add(button);
+            editor.Children.Add(input);
+            Row(title, editor);
+        }
+    }
+
+    private static Button Picker(string title, string active, IEnumerable<(string, Action?)> options)
+    {
+        var line = new DockPanel();
+        var arrow = Design.Icon("\uE70D", "Muted", 9);
+        arrow.Margin = new Thickness(12, 0, 0, 0);
+        DockPanel.SetDock(arrow, Dock.Right);
+        line.Children.Add(arrow);
+        line.Children.Add(Design.Text(active, "Ink", 12));
+        Button? button = null;
+        button = Design.Button(line, title, () => Design.ShowMenu(button!, Design.Menu(options)), "Tile");
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.MinWidth = 128;
+        return button;
+    }
+
+    private void AddPlacementCards()
+    {
+        var choices = new WrapPanel();
+        Preview("Top", TabLayout.AcrossTop, SidebarState.Full, false, Prefs.Layout == TabLayout.AcrossTop);
+        Preview("Left", TabLayout.Sidebar, SidebarState.Full, false,
+            Prefs.Layout == TabLayout.Sidebar && !Prefs.SidebarOnRight && Prefs.Sidebar == SidebarState.Full);
+        Preview("Right", TabLayout.Sidebar, SidebarState.Full, true,
+            Prefs.Layout == TabLayout.Sidebar && Prefs.SidebarOnRight && Prefs.Sidebar == SidebarState.Full);
+        Preview("Icons only", TabLayout.Sidebar, SidebarState.Icons, Prefs.SidebarOnRight,
+            Prefs.Layout == TabLayout.Sidebar && Prefs.Sidebar == SidebarState.Icons);
+        Row("Tab placement", choices);
+
+        void Preview(string label, TabLayout layout, SidebarState state, bool right, bool selected)
+        {
+            choices.Children.Add(LayoutPreview(label, layout, state, right, Prefs.PageCard, selected, () =>
+            {
+                Prefs.Layout = layout;
+                Prefs.Sidebar = state;
+                Prefs.SidebarOnRight = right;
+                Changed();
+                Render();
+            }));
+        }
+    }
+
+    private void AddPageCards()
+    {
+        var choices = new WrapPanel();
+        Preview("As a card", true);
+        Preview("Edge to edge", false);
+        Row("The page", choices);
+
+        void Preview(string label, bool card)
+        {
+            choices.Children.Add(LayoutPreview(label, TabLayout.Sidebar, SidebarState.Full, false, card, Prefs.PageCard == card, () =>
+            {
+                Prefs.PageCard = card;
+                Changed();
+                Render();
+            }));
+        }
+    }
+
+    private static Button LayoutPreview(string label, TabLayout layout, SidebarState state, bool right,
+        bool card, bool selected, Action choose)
+    {
+        var mini = new DockPanel();
+        Design.Use(mini, Panel.BackgroundProperty, "Ground");
+        var rail = new StackPanel { Margin = new Thickness(2), Orientation =
+            layout == TabLayout.AcrossTop ? Orientation.Horizontal : Orientation.Vertical };
+        var dock = layout == TabLayout.AcrossTop ? Dock.Top : right ? Dock.Right : Dock.Left;
+        DockPanel.SetDock(rail, dock);
+        mini.Children.Add(rail);
+        for (var index = 0; index < 3; index++)
+        {
+            var stroke = new Border
+            {
+                Height = 3, Width = state == SidebarState.Icons ? 3 : 9,
+                CornerRadius = new CornerRadius(1), Margin = new Thickness(1)
+            };
+            Design.Use(stroke, Border.BackgroundProperty, index == 0 ? "Muted" : "Hairline");
+            rail.Children.Add(stroke);
+        }
+        var surface = new Border
+        {
+            Margin = new Thickness(card ? 3 : 0), CornerRadius = new CornerRadius(card ? 3 : 0)
+        };
+        Design.Use(surface, Border.BackgroundProperty, "Wash");
+        mini.Children.Add(surface);
+        var frame = new Border
+        {
+            Width = 51, Height = 33, Child = mini, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5), ClipToBounds = true
+        };
+        Design.Use(frame, Border.BorderBrushProperty, selected ? "Ink" : "Hairline");
+        var content = new StackPanel();
+        content.Children.Add(frame);
+        var text = Design.Text(label, selected ? "Ink" : "Muted", 11);
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        text.Margin = new Thickness(0, 3, 0, 0);
+        content.Children.Add(text);
+        var button = Design.Button(content, label, choose);
+        button.Padding = new Thickness(5, 6, 5, 6);
+        return button;
+    }
+
+    private void Heading(string text, bool main = false)
+    {
+        var label = Design.Text(text, "Ink", main ? 17 : 13);
+        label.Margin = new Thickness(0, main ? 2 : 12, 0, 7);
+        label.FontWeight = FontWeights.SemiBold;
+        rows.Children.Add(label);
+    }
+
+    private void Row(string title, FrameworkElement control)
+    {
+        var row = new DockPanel { Margin = new Thickness(7, 1, 7, 1), MinHeight = 40 };
+        control.Margin = new Thickness(10, 0, 0, 0);
+        control.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(control, Dock.Right);
+        row.Children.Add(control);
+        var label = Design.Text(title);
+        label.TextWrapping = TextWrapping.Wrap;
+        row.Children.Add(label);
+        var card = new Border
+        {
+            Child = row, BorderThickness = new Thickness(1, 1, 1, 0),
+            CornerRadius = new CornerRadius(0)
+        };
+        Design.Use(card, Border.BackgroundProperty, "Frame");
+        Design.Use(card, Border.BorderBrushProperty, "Hairline");
+        if (rows.Children.Count > 0 && rows.Children[^1] is Border previous)
+        {
+            var top = previous.CornerRadius.TopLeft;
+            previous.CornerRadius = new CornerRadius(top, top, 0, 0);
+            previous.BorderThickness = new Thickness(1, 1, 1, 0);
+            card.CornerRadius = new CornerRadius(0, 0, 8, 8);
+        }
+        else card.CornerRadius = new CornerRadius(8);
+        card.BorderThickness = new Thickness(1);
+        rows.Children.Add(card);
+    }
+
+    private void Changed()
+    {
+        Design.Apply(this, Prefs.Look);
+        app.PreferencesChanged();
+        message.Text = "Saved";
+    }
+
+    private static string Label<T>(T value) => value switch
+    {
+        TabLayout.AcrossTop => "Across the top", TabLayout.Sidebar => "Down the side",
+        SidebarState.Icons => "Icons only", SidebarState.Hidden => "Hidden", SidebarState.Full => "Full",
+        WindowAction.MinimizeToTray => "Hide to notification area", WindowAction.Close => "Close window",
+        NewTabPlacement.End => "At the end", NewTabPlacement.BesideCurrent => "Beside the current tab",
+        Webmail.WindowsDefault => "Windows default",
+        _ => value?.ToString() ?? ""
+    };
+
+    private bool SetNumber(string text, double minimum, double maximum, Action<double> set)
+    {
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            !double.IsFinite(value) || value < minimum || value > maximum)
+        {
+            message.Text = $"Enter a number between {minimum} and {maximum}.";
+            return false;
+        }
+        set(value);
+        return true;
+    }
+
+    private void ChooseDownloads()
+    {
+        using var picker = new Forms.FolderBrowserDialog { Description = "Download folder", SelectedPath = Prefs.DownloadFolder };
+        if (picker.ShowDialog() != Forms.DialogResult.OK) return;
+        Prefs.DownloadFolder = picker.SelectedPath;
+        Changed();
+        Render();
+    }
+
+    private void OpenDefaultApps()
+    {
+        try { DefaultBrowser.OpenPicker(); }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or
+                                      InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            message.Text = error.Message;
+        }
+    }
+
+    private void ChooseHomeImage()
+    {
+        var picker = new OpenFileDialog { Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp" };
+        if (picker.ShowDialog(browser) != true) return;
+        if (Design.ImageFile(picker.FileName) is null) { message.Text = "Search couldn't open this image."; return; }
+        Prefs.HomeImage = picker.FileName;
+        Changed();
+        Render();
+    }
+
+    private void EditSiteSearch()
+    {
+        if (browser.AskText("Site search keyword", "") is not { Length: > 0 } keyword || keyword.Any(char.IsWhiteSpace)) return;
+        if (browser.AskText("Search URL with %s", browser.Library.SiteSearches.GetValueOrDefault(keyword, "")) is not { } template) return;
+        if (template.Length == 0) browser.Library.SiteSearches.Remove(keyword);
+        else if (SearchEngine.Expand(template, "search") is not null) browser.Library.SiteSearches[keyword] = template;
+        else { message.Text = "Use an HTTP or HTTPS URL containing %s."; return; }
+        Changed();
+    }
+
+    private void EditShortcut(BrowserWindow.Shortcut shortcut)
+    {
+        var existing = Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default);
+        var gesture = browser.AskText(shortcut.Title, existing);
+        if (gesture is null) return;
+        if (gesture == shortcut.Default) Prefs.Shortcuts.Remove(shortcut.Id);
+        else
+        {
+            if (gesture.Length > 0)
+            {
+                if (!BrowserWindow.ParseShortcut(gesture, out var key, out var modifiers))
+                { message.Text = "Enter a shortcut such as Ctrl+Shift+K, or leave it blank to disable it."; return; }
+                foreach (var other in BrowserWindow.Shortcuts.Where(other => other.Id != shortcut.Id))
+                {
+                    var conflict = Prefs.Shortcuts.TryGetValue(other.Id, out var custom)
+                        ? BrowserWindow.ParseShortcut(custom, out var otherKey, out var otherMods) && otherKey == key && otherMods == modifiers
+                        : other.Key == key && other.Modifiers == modifiers;
+                    if (conflict) { message.Text = "This shortcut is already assigned to " + other.Title + "."; return; }
+                }
+            }
+            Prefs.Shortcuts[shortcut.Id] = gesture;
+        }
+        Changed();
+        Render();
+    }
+
+    private async Task ClearPasswords()
+    {
+        if (!Confirm("Clear saved passwords for the current browser profile?")) return;
+        try
+        {
+            if (await browser.BrowserProfile() is not { } profile) { message.Text = "Open a regular tab to manage its profile."; return; }
+            await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.PasswordAutosave);
+            message.Text = "Saved passwords cleared.";
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+
+    private async Task ClearData()
+    {
+        if (!Confirm("Clear site data and cache for the current browser profile? You may be signed out.")) return;
+        try { await browser.ClearSiteData(); message.Text = "Site data and cache cleared."; }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+
+    private async Task ResetPermissions()
+    {
+        if (!Confirm("Reset site permissions for the current browser profile?")) return;
+        try { await browser.ClearPermissions(); message.Text = "Site permissions reset."; }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+
+    private bool Confirm(string question) => MessageBox.Show(browser, question, "Search",
+        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+    private async Task FillExtensions(StackPanel host, Library library)
+    {
+        try
+        {
+            var profile = await browser.BrowserProfile();
+            if (profile is null) { host.Children.Add(Design.Text("Open a regular tab to manage extensions.", "Muted")); return; }
+            var installed = await profile.GetBrowserExtensionsAsync();
+            host.Children.Clear();
+            if (installed.Count == 0) host.Children.Add(Design.Text("No extensions installed in this profile.", "Muted"));
+            foreach (var extension in installed)
+            {
+                var line = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
+                var remove = Design.Button("Remove", "Remove extension", () => _ = ChangeExtension(extension, true, host, library));
+                var enable = Design.Button(extension.IsEnabled ? "Disable" : "Enable", "Toggle " + extension.Name,
+                    () => _ = ChangeExtension(extension, false, host, library), "Tile");
+                DockPanel.SetDock(remove, Dock.Right);
+                DockPanel.SetDock(enable, Dock.Right);
+                line.Children.Add(remove);
+                line.Children.Add(enable);
+                line.Children.Add(Design.Text(extension.Name));
+                host.Children.Add(line);
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+
+    private async Task ChangeExtension(CoreWebView2BrowserExtension extension, bool remove, StackPanel host, Library library)
+    {
+        try
+        {
+            if (remove)
+            {
+                if (!Confirm($"Remove {extension.Name}?")) return;
+                var id = extension.Id;
+                await extension.RemoveAsync();
+                if (library.ExtensionFolders.Remove(id, out var folder))
+                {
+                    ChromeExtensionPackage.RemoveInstall(ExtensionsDirectory, folder);
+                    app.Dirty();
+                }
+            }
+            else await extension.EnableAsync(!extension.IsEnabled);
+            await FillExtensions(host, library);
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+
+    private string ExtensionsDirectory => Path.Combine(app.DataPath, "Extensions");
+
+    private async Task InstallStoreExtension()
+    {
+        if (installingExtension) return;
+        var link = browser.AskText("Chrome Web Store link or extension ID", browser.PreviousPageUrl is { } source &&
+            ChromeExtensionPackage.StoreId(source) is not null ? source : "");
+        if (link is null) return;
+        if (ChromeExtensionPackage.StoreId(link) is not { } id)
+        {
+            message.Text = "Enter a Chrome Web Store listing or the extension ID.";
+            return;
+        }
+        installingExtension = true;
+        var library = browser.Library;
+        string? install = null;
+        try
+        {
+            if (await browser.BrowserProfile() is not { } profile)
+            {
+                message.Text = "Open a regular tab to manage extensions.";
+                return;
+            }
+            if ((await profile.GetBrowserExtensionsAsync()).Any(extension => extension.Id == id))
+            {
+                message.Text = "This extension is already installed in the current profile.";
+                return;
+            }
+            message.Text = "Downloading extension…";
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var package = await ExtensionStore.Fetch(id, app.Runtime.BrowserVersionString, timeout.Token);
+            install = await Task.Run(() => package.Unpack(ExtensionsDirectory), timeout.Token);
+            var (name, access) = ExtensionStore.Manifest(install);
+            if (!IsVisible || !Confirm($"Add {name}?\n\n{access}")) return;
+            var installed = await profile.AddBrowserExtensionAsync(install);
+            if (!string.Equals(installed.Id, id, StringComparison.Ordinal))
+            {
+                await installed.RemoveAsync();
+                throw new InvalidDataException("WebView2 loaded the extension under a different ID.");
+            }
+            library.ExtensionFolders[id] = install;
+            app.Dirty();
+            install = null;
+            message.Text = installed.Name + " installed.";
+            Render();
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or HttpRequestException or
+                                      JsonException or InvalidOperationException or OperationCanceledException or COMException)
+        {
+            message.Text = error is OperationCanceledException ? "The extension download timed out." : error.Message;
+        }
+        finally
+        {
+            if (install is not null) ChromeExtensionPackage.RemoveInstall(ExtensionsDirectory, install);
+            installingExtension = false;
+        }
+    }
+
+    private async Task LoadExtension()
+    {
+        using var dialog = new Forms.FolderBrowserDialog { Description = "Choose the extension folder containing manifest.json" };
+        if (dialog.ShowDialog() != Forms.DialogResult.OK) return;
+        if (!File.Exists(Path.Combine(dialog.SelectedPath, "manifest.json")))
+        { message.Text = "Choose a folder containing manifest.json."; return; }
+        if (!Confirm("Load this extension? Its requested permissions can grant it access to pages and data in this profile.")) return;
+        try
+        {
+            if (await browser.BrowserProfile() is not { } profile) { message.Text = "Open a regular tab to manage extensions."; return; }
+            var extension = await profile.AddBrowserExtensionAsync(dialog.SelectedPath);
+            message.Text = extension.Name + " installed.";
+            Render();
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { message.Text = error.Message; }
+    }
+}

@@ -1,0 +1,209 @@
+using System.Windows.Automation;
+using System.Windows.Data;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+
+namespace Search.Windows;
+
+internal static class Design
+{
+    internal const double IconColumn = 52;
+    internal const double CardGap = 8;
+    internal const double CardRadius = 11;
+    internal static readonly FontFamily Symbols = new("Segoe MDL2 Assets");
+    private static readonly Lazy<ControlTemplate> StandardButton = new(() => ButtonTemplate(false));
+    private static readonly Lazy<ControlTemplate> CloseButton = new(() => ButtonTemplate(true));
+
+    internal static bool IsDark(Look look) => look == Look.Dark || look == Look.System &&
+        (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "AppsUseLightTheme", 1) is 0);
+
+    internal static void Apply(FrameworkElement scope, Look look)
+    {
+        var dark = IsDark(look);
+        Set("Ground", 0xff, 0x1c);
+        Set("Frame", 0xf4, 0x13);
+        Set("Ink", 0x17, 0xed);
+        Set("Muted", 0x75, 0xa2);
+        Set("Faint", 0xa0, 0x77);
+        Set("Hairline", 0xe7, 0x33);
+        Set("Wash", 0xe7, 0x2d);
+        Set("Hover", 0xeb, 0x25);
+        Set("Tile", 0xee, 0x24);
+
+        void Set(string key, byte light, byte dim)
+        {
+            var value = dark ? dim : light;
+            var brush = new SolidColorBrush(Color.FromRgb(value, value, value));
+            brush.Freeze();
+            scope.Resources[key] = brush;
+        }
+        if (!SystemParameters.HighContrast)
+            return;
+        scope.Resources["Ground"] = SystemColors.WindowBrush;
+        scope.Resources["Frame"] = SystemColors.WindowBrush;
+        scope.Resources["Ink"] = SystemColors.WindowTextBrush;
+        scope.Resources["Muted"] = SystemColors.WindowTextBrush;
+        scope.Resources["Faint"] = SystemColors.WindowTextBrush;
+        scope.Resources["Hairline"] = SystemColors.WindowTextBrush;
+        scope.Resources["Wash"] = SystemColors.ControlBrush;
+        scope.Resources["Hover"] = SystemColors.ControlBrush;
+        scope.Resources["Tile"] = SystemColors.ControlBrush;
+    }
+
+    internal static void Use(FrameworkElement element, DependencyProperty property, string brush)
+        => element.SetResourceReference(property, brush);
+
+    internal static TextBlock Text(string text, string brush = "Ink", double size = 13)
+    {
+        var label = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis };
+        Use(label, TextBlock.ForegroundProperty, brush);
+        return label;
+    }
+
+    internal static TextBlock Icon(string glyph, string brush = "Muted", double size = 12)
+    {
+        var text = Text(glyph, brush, size);
+        text.FontFamily = Symbols;
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        return text;
+    }
+
+    internal static Button Button(object content, string label, Action click, string? fill = null, bool close = false)
+    {
+        var button = new Button
+        {
+            Content = content, MinHeight = 28, Padding = new Thickness(8, 2, 8, 2),
+            BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+            HorizontalContentAlignment = HorizontalAlignment.Center, ToolTip = label,
+            FocusVisualStyle = null, Template = (close ? CloseButton : StandardButton).Value
+        };
+        AutomationProperties.SetName(button, label);
+        if (fill is not null) Use(button, Control.BackgroundProperty, fill);
+        Use(button, Control.ForegroundProperty, "Ink");
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private static ControlTemplate ButtonTemplate(bool close)
+    {
+        var border = new FrameworkElementFactory(typeof(Border), "Surface");
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetBinding(Border.BackgroundProperty, new Binding(nameof(Control.Background)) { RelativeSource = RelativeSource.TemplatedParent });
+        border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetBinding(FrameworkElement.MarginProperty, new Binding(nameof(Control.Padding)) { RelativeSource = RelativeSource.TemplatedParent });
+        presenter.SetBinding(FrameworkElement.HorizontalAlignmentProperty, new Binding(nameof(Control.HorizontalContentAlignment)) { RelativeSource = RelativeSource.TemplatedParent });
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Border.BackgroundProperty, close ? Brushes.IndianRed : new DynamicResourceExtension("Hover"), "Surface"));
+        template.Triggers.Add(hover);
+        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        focus.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Muted"), "Surface"));
+        template.Triggers.Add(focus);
+        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .45, "Surface"));
+        template.Triggers.Add(disabled);
+        return template;
+    }
+
+    internal static TextBox Entry(string label, string value = "")
+    {
+        var box = new TextBox
+        {
+            Text = value, MinHeight = 28, Padding = new Thickness(7, 4, 7, 4),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(1), FontSize = 13
+        };
+        AutomationProperties.SetName(box, label);
+        Use(box, Control.ForegroundProperty, "Ink");
+        Use(box, Control.BackgroundProperty, "Ground");
+        Use(box, Control.BorderBrushProperty, "Hairline");
+        Use(box, TextBox.CaretBrushProperty, "Ink");
+        return box;
+    }
+
+    internal static CheckBox Toggle(string label, bool isChecked)
+    {
+        var track = new FrameworkElementFactory(typeof(Border), "Track");
+        track.SetValue(FrameworkElement.WidthProperty, 31.0);
+        track.SetValue(FrameworkElement.HeightProperty, 17.0);
+        track.SetValue(Border.CornerRadiusProperty, new CornerRadius(8.5));
+        track.SetResourceReference(Border.BackgroundProperty, "Hairline");
+        var knob = new FrameworkElementFactory(typeof(Border), "Knob");
+        knob.SetValue(FrameworkElement.WidthProperty, 11.0);
+        knob.SetValue(FrameworkElement.HeightProperty, 11.0);
+        knob.SetValue(FrameworkElement.MarginProperty, new Thickness(3));
+        knob.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        knob.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        knob.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        knob.SetResourceReference(Border.BackgroundProperty, "Muted");
+        track.AppendChild(knob);
+        var template = new ControlTemplate(typeof(CheckBox)) { VisualTree = track };
+        var active = new Trigger { Property = System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, Value = true };
+        active.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Ink"), "Track"));
+        active.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Ground"), "Knob"));
+        active.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Right, "Knob"));
+        template.Triggers.Add(active);
+        var toggle = new CheckBox { Template = template, IsChecked = isChecked, VerticalAlignment = VerticalAlignment.Center, ToolTip = label };
+        AutomationProperties.SetName(toggle, label);
+        return toggle;
+    }
+
+    internal static Border Line()
+    {
+        var line = new Border { Height = 1, Margin = new Thickness(3, 5, 3, 5) };
+        Use(line, Border.BackgroundProperty, "Hairline");
+        return line;
+    }
+
+    internal static BitmapImage? ImageFile(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            var image = new BitmapImage();
+            using var stream = File.OpenRead(file);
+            image.BeginInit();
+            image.StreamSource = stream;
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    internal static ContextMenu Menu(IEnumerable<(string Name, Action? Run)> items)
+    {
+        var menu = new ContextMenu();
+        foreach (var (name, run) in items)
+        {
+            if (run is null)
+            {
+                menu.Items.Add(new Separator());
+                continue;
+            }
+            var item = new MenuItem { Header = name };
+            item.Click += (_, _) => run();
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    internal static void ShowMenu(FrameworkElement anchor, ContextMenu menu)
+    {
+        menu.PlacementTarget = anchor;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        if (anchor.TryFindResource("Ground") is Brush ground) menu.Background = ground;
+        if (anchor.TryFindResource("Ink") is Brush ink) menu.Foreground = ink;
+        if (anchor.TryFindResource("Hairline") is Brush edge) menu.BorderBrush = edge;
+        menu.IsOpen = true;
+    }
+}

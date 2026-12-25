@@ -1,0 +1,227 @@
+using System.Text.Json.Serialization;
+
+namespace Search.Core;
+
+public sealed class Tab
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Url { get; set; } = Address.Blank;
+    public string? Title { get; set; }
+    public string? Name { get; set; }
+    [JsonIgnore] public bool Private { get; set; }
+    public bool Pinned { get; set; }
+    public bool PinnedAsRow { get; set; }
+    public Guid? GroupId { get; set; }
+    public bool Awake { get; set; }
+    public double? Zoom { get; set; }
+    public double ScrollX { get; set; }
+    public double ScrollY { get; set; }
+    public DateTimeOffset LastUsed { get; set; } = DateTimeOffset.UtcNow;
+    [JsonIgnore] public string Label => Name ?? Title ?? (Url == Address.Blank ? "New tab" : Address.Display(Url));
+}
+
+public sealed class TabGroup
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? ParentId { get; set; }
+    public string Name { get; set; } = "Group";
+    public bool Collapsed { get; set; }
+}
+
+public sealed class Workspace
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "Personal";
+    public string Color { get; set; } = "";
+    public string Profile { get; set; } = "Default";
+    public List<string> LandHere { get; set; } = [];
+    public List<Tab> Tabs { get; set; } = [];
+    public List<TabGroup> Groups { get; set; } = [];
+    public List<List<Guid>> Splits { get; set; } = [];
+    public Guid? ActiveId { get; set; }
+
+    [JsonIgnore] public Tab? Active => Tabs.Find(tab => tab.Id == ActiveId);
+    [JsonIgnore] public IReadOnlyList<Guid> Panes =>
+        ActiveId is Guid id ? Splits.Find(split => split.Contains(id)) ?? [id] : [];
+
+    public Workspace Snapshot()
+    {
+        var visible = Tabs.Where(tab => !tab.Private && tab.Url != Address.Settings).ToList();
+        var ids = visible.Select(tab => tab.Id).ToHashSet();
+        return new Workspace
+        {
+            Id = Id, Name = Name, Profile = Profile, Color = Color, LandHere = LandHere, Tabs = visible, Groups = Groups,
+            ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
+            Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()
+        };
+    }
+
+    public void Validate()
+    {
+        Tabs = Tabs.Where(tab => Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri) && Address.IsPage(uri))
+            .DistinctBy(tab => tab.Id).ToList();
+        if (Active is null)
+            ActiveId = Tabs.FirstOrDefault()?.Id;
+        var ids = Tabs.Select(tab => tab.Id).ToHashSet();
+        var assigned = new HashSet<Guid>();
+        var splits = new List<List<Guid>>();
+        foreach (var split in Splits)
+        {
+            var members = split.Where(id => ids.Contains(id) && !assigned.Contains(id)).Distinct().Take(4).ToList();
+            if (members.Count < 2)
+                continue;
+            assigned.UnionWith(members);
+            splits.Add(members);
+        }
+        Splits = splits;
+    }
+}
+
+public sealed class WindowSession
+{
+    public List<Workspace> Spaces { get; set; } = [];
+    public Guid? SpaceId { get; set; }
+    public double Width { get; set; } = 1180;
+    public double Height { get; set; } = 790;
+    public bool Maximized { get; set; }
+
+    public WindowSession Snapshot() => new()
+    {
+        Spaces = Spaces.Select(space => space.Snapshot()).ToList(),
+        SpaceId = SpaceId, Width = Width, Height = Height, Maximized = Maximized
+    };
+}
+
+public sealed class Browser(WindowSession session, Preferences prefs)
+{
+    private readonly Stack<(Workspace Space, Tab Tab, int Index)> closed = new();
+    public WindowSession Session { get; } = session;
+    public Workspace Space => Session.Spaces.First(space => space.Id == Session.SpaceId);
+    public Tab? Active => Space.Active;
+
+    public void Restore()
+    {
+        if (Session.Spaces.Count == 0)
+            Session.Spaces.Add(new Workspace());
+        if (!Session.Spaces.Exists(space => space.Id == Session.SpaceId))
+            Session.SpaceId = Session.Spaces[0].Id;
+        foreach (var space in Session.Spaces)
+            space.Validate();
+        if (Active is null)
+            Open();
+    }
+
+    public Tab Open(string url = Address.Blank, bool isPrivate = false, bool select = true)
+    {
+        var active = Active;
+        var tab = new Tab { Url = url, Private = isPrivate };
+        var tabs = Space.Tabs;
+        if (prefs.NewTabsAtEnd || active is null)
+            tabs.Add(tab);
+        else
+            tabs.Insert(tabs.IndexOf(active) + 1, tab);
+        if (select)
+            Select(tab);
+        return tab;
+    }
+
+    public void Select(Tab tab)
+    {
+        if (!Space.Tabs.Contains(tab))
+            throw new ArgumentException("The tab belongs to a different space.", nameof(tab));
+        Space.ActiveId = tab.Id;
+        tab.LastUsed = DateTimeOffset.UtcNow;
+        var seen = new HashSet<Guid>();
+        for (var id = tab.GroupId; id is Guid groupId && seen.Add(groupId) &&
+             Space.Groups.Find(candidate => candidate.Id == groupId) is { } group; id = group.ParentId)
+            group.Collapsed = false;
+    }
+
+    public IReadOnlyList<Tab> Close(Tab tab)
+    {
+        var group = tab.GroupId;
+        var tabs = prefs.CloseGroupedTabs && group is not null
+            ? Space.Tabs.Where(candidate => candidate.GroupId == group).ToArray() : [tab];
+        foreach (var item in tabs.Reverse())
+            CloseOne(item);
+        if (Active is null && prefs.KeepWindowOpen)
+            Open();
+        return tabs;
+    }
+
+    public void CloseOne(Tab tab, bool remember = true)
+    {
+        var space = Space;
+        var index = space.Tabs.IndexOf(tab);
+        if (index < 0)
+            return;
+        var split = space.Splits.Find(candidate => candidate.Contains(tab.Id));
+        split?.Remove(tab.Id);
+        if (split?.Count < 2)
+            space.Splits.Remove(split);
+        space.Tabs.RemoveAt(index);
+        if (remember && !tab.Private && tab.Url != Address.Settings)
+            closed.Push((space, tab, index));
+        if (space.ActiveId == tab.Id)
+            space.ActiveId = split?.FirstOrDefault() is Guid sibling && sibling != Guid.Empty
+                ? sibling : prefs.CloseToPreviousTab
+                    ? space.Tabs.MaxBy(candidate => candidate.LastUsed)?.Id
+                    : space.Tabs.ElementAtOrDefault(Math.Min(index, space.Tabs.Count - 1))?.Id;
+    }
+
+    public Tab? Reopen()
+    {
+        while (closed.TryPop(out var entry))
+        {
+            if (!Session.Spaces.Contains(entry.Space))
+                continue;
+            Session.SpaceId = entry.Space.Id;
+            entry.Space.Tabs.Insert(Math.Min(entry.Index, entry.Space.Tabs.Count), entry.Tab);
+            Select(entry.Tab);
+            return entry.Tab;
+        }
+        return null;
+    }
+
+    public bool Split(Tab anchor, Tab other)
+    {
+        if (anchor == other || anchor.Private != other.Private ||
+            anchor.Url == Address.Settings || other.Url == Address.Settings ||
+            !Space.Tabs.Contains(anchor) || !Space.Tabs.Contains(other))
+            return false;
+        var left = Space.Splits.Find(split => split.Contains(anchor.Id));
+        var right = Space.Splits.Find(split => split.Contains(other.Id));
+        if (left is not null && left == right || (left?.Count ?? 1) + (right?.Count ?? 1) > 4)
+            return false;
+        var merged = (left ?? [anchor.Id]).Concat(right ?? [other.Id]).ToList();
+        if (left is not null) Space.Splits.Remove(left);
+        if (right is not null) Space.Splits.Remove(right);
+        Space.Splits.Add(merged);
+        Select(other);
+        return true;
+    }
+
+    public void Separate()
+    {
+        if (Active is { } tab)
+            Space.Splits.RemoveAll(split => split.Contains(tab.Id));
+    }
+
+    public void SwitchSpace(Workspace space)
+    {
+        if (!Session.Spaces.Contains(space))
+            throw new ArgumentException("The space belongs to another window.", nameof(space));
+        Session.SpaceId = space.Id;
+        if (space.Active is null) Open();
+    }
+
+    public Workspace NewSpace(string name, bool separateProfile)
+    {
+        var space = new Workspace { Name = name };
+        if (separateProfile)
+            space.Profile = "Profile-" + space.Id.ToString("N");
+        Session.Spaces.Add(space);
+        SwitchSpace(space);
+        return space;
+    }
+}

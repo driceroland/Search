@@ -1,0 +1,142 @@
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace Search.Core;
+
+public sealed record SearchEngine(string Name, string Template, string? Suggestions = null)
+{
+    public static readonly SearchEngine[] BuiltIn =
+    [
+        new("Google", "https://www.google.com/search?q=%s", "https://suggestqueries.google.com/complete/search?client=firefox&q=%s"),
+        new("DuckDuckGo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?type=list&q=%s"),
+        new("Bing", "https://www.bing.com/search?q=%s", "https://www.bing.com/osjson.aspx?query=%s"),
+        new("Brave", "https://search.brave.com/search?q=%s"),
+        new("Kagi", "https://kagi.com/search?q=%s"),
+        new("Startpage", "https://www.startpage.com/sp/search?query=%s"),
+        new("Ecosia", "https://www.ecosia.org/search?q=%s")
+    ];
+
+    public Uri Search(string query) => Expand(Template, query) ?? Expand(BuiltIn[0].Template, query)!;
+
+    public static Uri? Expand(string? template, string input) =>
+        template?.Contains("%s", StringComparison.Ordinal) == true &&
+        Uri.TryCreate(template.Replace("%s", Uri.EscapeDataString(input), StringComparison.Ordinal), UriKind.Absolute, out var url) &&
+        url.Scheme is "http" or "https" && url.UserInfo.Length == 0 ? url : null;
+}
+
+public static partial class Address
+{
+    public const string Blank = "about:blank";
+    public const string Settings = "search://settings/";
+
+    public static Uri Resolve(string text, SearchEngine engine, bool forceSearch = false)
+    {
+        text = text.Trim();
+        if (!forceSearch && TryNavigate(text, out var url))
+            return url;
+        if (!forceSearch && Uri.TryCreate(text, UriKind.Absolute, out var credentials) &&
+            credentials.Scheme is "http" or "https" && credentials.UserInfo.Length > 0)
+            return WithoutCredentials(credentials);
+        return text.Length == 0 ? new Uri(Blank) : engine.Search(text);
+    }
+
+    public static Uri WithoutCredentials(Uri url) =>
+        url.UserInfo.Length == 0 ? url : new UriBuilder(url) { UserName = "", Password = "" }.Uri;
+
+    public static bool IsPage(Uri? uri) => IsWebContent(uri) || uri?.AbsoluteUri == Settings;
+
+    public static bool IsWebContent(Uri? uri) => uri is not null &&
+        (uri.Scheme is "http" or "https" or "file" || uri.AbsoluteUri == Blank);
+
+    public static bool IsBookmark(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+
+    public static bool TryNavigate(string text, out Uri url)
+    {
+        url = null!;
+        if (text.Length == 0 || text.Any(char.IsControl))
+            return false;
+        if (Uri.TryCreate(text, UriKind.Absolute, out var exact) && IsPage(exact))
+        {
+            if (exact.IsFile && !Path.IsPathFullyQualified(text) &&
+                !text.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (exact.IsFile && text.StartsWith('/') && !text.StartsWith("//", StringComparison.Ordinal))
+                return false;
+            if (!exact.IsFile && (text.Any(char.IsWhiteSpace) || exact.UserInfo.Length > 0))
+                return false;
+            url = exact;
+            return true;
+        }
+
+        if (text.Any(char.IsWhiteSpace) || text.Contains('@') ||
+            !Uri.TryCreate(text.StartsWith("//", StringComparison.Ordinal) ? "https:" + text : "https://" + text,
+                UriKind.Absolute, out var guessed) || guessed.UserInfo.Length > 0)
+            return false;
+
+        var host = guessed.IdnHost.TrimEnd('.');
+        if (IsLocal(host))
+        {
+            url = new UriBuilder(guessed) { Scheme = "http", Port = guessed.IsDefaultPort ? -1 : guessed.Port }.Uri;
+            return true;
+        }
+        if (IPAddress.TryParse(host.Trim('[', ']'), out _))
+        {
+            url = guessed;
+            return true;
+        }
+        if (!host.Contains('.') || guessed.HostNameType != UriHostNameType.Dns)
+            return false;
+        var suffix = host.Split('.')[^1];
+        if (suffix.Length < 2 || !suffix.Any(char.IsAsciiLetter))
+            return false;
+        try { _ = new IdnMapping().GetUnicode(host); }
+        catch (ArgumentException) { return false; }
+        url = guessed;
+        return true;
+    }
+
+    private static bool IsLocal(string host)
+    {
+        if (IPAddress.TryParse(host.Trim('[', ']'), out var ip))
+        {
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) ||
+                ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal)
+                return true;
+            var bytes = ip.GetAddressBytes();
+            return bytes.Length == 4 && (bytes[0] == 10 || bytes[0] == 192 && bytes[1] == 168 ||
+                bytes[0] == 172 && bytes[1] is >= 16 and <= 31 || bytes[0] == 169 && bytes[1] == 254);
+        }
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+            new[] { ".local", ".lan", ".home", ".home.arpa", ".localdomain", ".internal" }
+                .Any(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string Display(string? url, bool full = false)
+    {
+        if (url is null || url == Blank)
+            return "";
+        if (url == Settings)
+            return "Settings";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            return "";
+        if (uri.IsFile)
+            return Clean(uri.LocalPath);
+        var host = uri.IdnHost;
+        var site = uri.IsDefaultPort ? host : $"{host}:{uri.Port}";
+        return Clean(full ? uri.Scheme + "://" + site + uri.PathAndQuery + uri.Fragment :
+            uri.Scheme == "http" ? "http://" + site : site);
+    }
+
+    public static bool CanSuggest(string text) => text.Trim().Length >= 2 &&
+        !TryNavigate(text.Trim(), out _) && !SensitiveInput().IsMatch(text);
+
+    public static string Clean(string value) => DirectionAndControl().Replace(value, "");
+
+    [GeneratedRegex(@"[@/\\:]|\b(?:[a-zA-Z0-9_-]{24,}|[0-9]{6,})\b")]
+    private static partial Regex SensitiveInput();
+
+    [GeneratedRegex(@"[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")]
+    private static partial Regex DirectionAndControl();
+}

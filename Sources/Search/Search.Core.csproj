@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Address.cs;Crx.cs;Fuzzy.cs;ImportArc.cs;ImportZen.cs;Library.cs;Prefs.cs;Session.cs;Shield.cs;Store.cs" />
+    <EmbeddedResource Include="Shield.json" LogicalName="Search.Core.Shield.json" />
+  </ItemGroup>
+</Project>

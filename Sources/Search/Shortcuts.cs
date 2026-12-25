@@ -1,0 +1,617 @@
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace Search.Windows;
+
+internal sealed partial class BrowserWindow
+{
+    internal sealed record Shortcut(string Id, string Title, Key Key, ModifierKeys Modifiers, string Default);
+
+    private const ModifierKeys Ctrl = ModifierKeys.Control;
+    private const ModifierKeys Shift = ModifierKeys.Shift;
+    private const ModifierKeys Alt = ModifierKeys.Alt;
+
+    internal static readonly Shortcut[] Shortcuts =
+    [
+        new("window", "New window", Key.N, Ctrl, "Ctrl+N"),
+        new("closeWindow", "Close window", Key.W, Ctrl | Shift, "Ctrl+Shift+W"),
+        new("private", "New private tab", Key.N, Ctrl | Shift, "Ctrl+Shift+N"),
+        new("address", "Focus address", Key.L, Ctrl, "Ctrl+L"),
+        new("switch", "Switch tab", Key.K, Ctrl, "Ctrl+K"),
+        new("nextTab", "Next tab", Key.Tab, Ctrl, "Ctrl+Tab"),
+        new("previousTab", "Previous tab", Key.Tab, Ctrl | Shift, "Ctrl+Shift+Tab"),
+        new("newTab", "New tab", Key.T, Ctrl, "Ctrl+T"),
+        new("closeTab", "Close tab", Key.W, Ctrl, "Ctrl+W"),
+        new("reopen", "Reopen closed tab", Key.T, Ctrl | Shift, "Ctrl+Shift+T"),
+        new("back", "Back", Key.OemOpenBrackets, Ctrl, "Ctrl+["),
+        new("forward", "Forward", Key.OemCloseBrackets, Ctrl, "Ctrl+]"),
+        new("previousTabBracket", "Previous tab by position", Key.OemOpenBrackets, Ctrl | Shift, "Ctrl+Shift+["),
+        new("nextTabBracket", "Next tab by position", Key.OemCloseBrackets, Ctrl | Shift, "Ctrl+Shift+]"),
+        new("layout", "Move tabs to the side or top", Key.S, Ctrl | Shift, "Ctrl+Shift+S"),
+        new("sidebar", "Fold or show tabs", Key.S, Ctrl, "Ctrl+S"),
+        new("bookmark", "Bookmark this page", Key.B, Ctrl | Shift, "Ctrl+Shift+B"),
+        new("bookmarks", "Show bookmarks", Key.B, Ctrl | Alt, "Ctrl+Alt+B"),
+        new("reader", "Reading mode", Key.R, Ctrl | Shift, "Ctrl+Shift+R"),
+        new("pip", "Float video", Key.P, Ctrl | Shift, "Ctrl+Shift+P"),
+        new("hide", "Hide an element", Key.H, Ctrl | Shift, "Ctrl+Shift+H"),
+        new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
+        new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
+        new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
+        new("copy", "Copy address", Key.C, Ctrl | Shift, "Ctrl+Shift+C"),
+        new("paste", "Paste and go", Key.V, Ctrl | Shift, "Ctrl+Shift+V"),
+        new("history", "Show history", Key.Y, Ctrl, "Ctrl+Y"),
+        new("download", "Show downloads", Key.J, Ctrl | Shift, "Ctrl+Shift+J"),
+        new("preferences", "Settings", Key.OemComma, Ctrl, "Ctrl+,"),
+        new("passwords", "Passwords", Key.L, Ctrl | Alt, "Ctrl+Alt+L"),
+        new("reload", "Reload", Key.R, Ctrl, "Ctrl+R"),
+        new("reloadOrigin", "Reload from origin", Key.R, Ctrl | Alt, "Ctrl+Alt+R"),
+        new("split", "Split or separate tabs", Key.N, Ctrl | Alt, "Ctrl+Alt+N"),
+        new("paneLeft", "Focus previous pane", Key.Left, Ctrl | Alt, "Ctrl+Alt+Left"),
+        new("paneRight", "Focus next pane", Key.Right, Ctrl | Alt, "Ctrl+Alt+Right"),
+        new("site", "Site card", Key.I, Ctrl, "Ctrl+I"),
+        new("fullscreen", "Full screen", Key.F11, ModifierKeys.None, "F11"),
+        new("developer", "Developer tools", Key.F12, ModifierKeys.None, "F12"),
+        new("extensions", "Extensions", Key.E, Ctrl | Alt, "Ctrl+Alt+E"),
+        new("openFile", "Open file", Key.O, Ctrl, "Ctrl+O"),
+        new("print", "Print", Key.P, Ctrl, "Ctrl+P"),
+        new("zoomIn", "Zoom in", Key.OemPlus, Ctrl, "Ctrl+="),
+        new("zoomOut", "Zoom out", Key.OemMinus, Ctrl, "Ctrl+-"),
+        new("zoomReset", "Actual size", Key.D0, Ctrl, "Ctrl+0")
+    ];
+
+    internal static bool ParseShortcut(string text, out Key key, out ModifierKeys mods)
+    {
+        key = Key.None;
+        mods = ModifierKeys.None;
+        try
+        {
+            if (new KeyGestureConverter().ConvertFromInvariantString(text) is not KeyGesture gesture)
+                return false;
+            key = gesture.Key;
+            mods = gesture.Modifiers;
+            return true;
+        }
+        catch (Exception error) when (error is NotSupportedException or ArgumentException or FormatException) { return false; }
+    }
+
+    private bool RunShortcut(Key key, ModifierKeys mods)
+    {
+        if (key == Key.Escape)
+        {
+            if (overlay.Visibility == Visibility.Visible) DismissOverlay();
+            else if ((peek ?? ActivePage)?.CancelPicker() == true) { }
+            else if (findTerm is not null) CloseFind();
+            else if (peek is not null) ClosePeek();
+            else if (fullScreen) ToggleFullScreen();
+            else if (hiddenRevealed) { hiddenRevealed = false; DrawChrome(); }
+            else if (ActivePage?.Loading == true) ActivePage.Core?.Stop();
+            else return false;
+            return true;
+        }
+
+        if (switchMode && overlay.Visibility == Visibility.Visible && key == Key.Tab && mods.HasFlag(Ctrl))
+        {
+            MoveOffer(mods.HasFlag(Shift) ? -1 : 1);
+            return true;
+        }
+        if (key is >= Key.D1 and <= Key.D9)
+        {
+            var index = key - Key.D1;
+            if (mods == Ctrl && browser.Space.Tabs.ElementAtOrDefault(index) is { } tab) { Select(tab); return true; }
+            if (mods == (Ctrl | Alt) && browser.Session.Spaces.ElementAtOrDefault(index) is { } space)
+            { ChangeSpace(space); return true; }
+        }
+        if (key == Key.F3 && findTerm is not null)
+        {
+            FindAgain(mods.HasFlag(Shift));
+            return true;
+        }
+        if (mods == Alt && key is Key.Left or Key.Right)
+        {
+            if (key == Key.Left) ActivePage?.Back(); else ActivePage?.Forward();
+            return true;
+        }
+        if (mods == Ctrl && key is Key.Add or Key.Subtract)
+        {
+            ActivePage?.ZoomBy(key == Key.Add ? .1 : -.1);
+            return true;
+        }
+        foreach (var shortcut in Shortcuts)
+        {
+            var desiredKey = shortcut.Key;
+            var desiredMods = shortcut.Modifiers;
+            if (Prefs.Shortcuts.TryGetValue(shortcut.Id, out var custom))
+            {
+                if (custom.Length == 0) continue;
+                if (ParseShortcut(custom, out var alternateKey, out var alternateMods))
+                    (desiredKey, desiredMods) = (alternateKey, alternateMods);
+            }
+            if (key != desiredKey || mods != desiredMods) continue;
+            if (address?.IsKeyboardFocusWithin == true && shortcut.Id is "back" or "forward" or "zoomIn" or "zoomOut" or "zoomReset")
+                return false;
+            // WebView2 can forward PreviewKeyDown from its accelerator callback.
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => ExecuteCommand(shortcut.Id));
+            return true;
+        }
+        return false;
+    }
+
+    private void ExecuteCommand(string id)
+    {
+        if (closed) return;
+        var target = peek ?? ActivePage;
+        switch (id)
+        {
+            case "window": app.OpenWindow(); break;
+            case "closeWindow": CloseRequested(); break;
+            case "newTab":
+                OpenTab(Prefs.HomePage.Length == 0 ? Address.Blank : Address.Resolve(Prefs.HomePage, Prefs.Engine).AbsoluteUri,
+                    Active?.Private == true, focus: true);
+                break;
+            case "private": OpenTab(isPrivate: true, focus: true); break;
+            case "address": FocusAddress(false); break;
+            case "switch": OpenSwitcher(); break;
+            case "closeTab":
+                if (overlay.Visibility == Visibility.Visible) DismissOverlay();
+                else if (peek is not null) ClosePeek();
+                else if (Active is { } tab) CloseTab(tab);
+                break;
+            case "reopen": if (browser.Reopen() is not null) { Draw(); app.Dirty(); } break;
+            case "nextTab": CycleRecent(1); break;
+            case "previousTab": CycleRecent(-1); break;
+            case "nextTabBracket": CycleTab(1); break;
+            case "previousTabBracket": CycleTab(-1); break;
+            case "back": target?.Back(); break;
+            case "forward": target?.Forward(); break;
+            case "layout": Prefs.Layout = top ? TabLayout.Sidebar : TabLayout.AcrossTop; app.PreferencesChanged(); break;
+            case "sidebar": Fold(); break;
+            case "bookmark": BookmarkPage(); break;
+            case "bookmarks": ShowLibrary(LibraryPage.Bookmarks); break;
+            case "history": ShowLibrary(LibraryPage.History); break;
+            case "download": ShowLibrary(LibraryPage.Downloads); break;
+            case "reader": if (target is not null) _ = target.ToggleReader(); break;
+            case "pip": if (target is not null) _ = target.PictureInPicture(); break;
+            case "hide": if (target is not null) _ = target.PickElement(); break;
+            case "hidden": ShowHidden(); break;
+            case "find": if (Active?.Url == Address.Settings) settings?.FocusSearch(); else OpenFind(); break;
+            case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
+            case "copy": if (target is not null) CopyAddress(target.Tab.Url); break;
+            case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
+            case "preferences": OpenSettings(); break;
+            case "passwords": OpenSettings(); settings?.SwitchTo("Passwords"); break;
+            case "reload": target?.Reload(); break;
+            case "reloadOrigin": if (target is not null) _ = target.ReloadFromOrigin(); break;
+            case "split": ToggleSplit(); break;
+            case "paneLeft": MovePane(-1); break;
+            case "paneRight": MovePane(1); break;
+            case "site": ShowSiteCard(); break;
+            case "fullscreen": ToggleFullScreen(); break;
+            case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
+            case "extensions": OpenSettings(); settings?.SwitchTo("Extensions"); break;
+            case "openFile": OpenFile(); break;
+            case "print": target?.Core?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
+            case "zoomIn": target?.ZoomBy(.1); break;
+            case "zoomOut": target?.ZoomBy(-.1); break;
+            case "zoomReset": target?.SetZoom(1); break;
+        }
+    }
+
+    private void CycleTab(int step)
+    {
+        var tabs = browser.Space.Tabs;
+        if (tabs.Count < 2) return;
+        var index = Active is null ? 0 : tabs.IndexOf(Active);
+        Select(tabs[(index + step + tabs.Count) % tabs.Count]);
+    }
+
+    private void Fold()
+    {
+        if (!top && Prefs.HideSidebarUntilHover && Prefs.Sidebar != SidebarState.Hidden)
+        {
+            hiddenRevealed = !hiddenRevealed;
+            DrawChrome();
+            return;
+        }
+        hiddenRevealed = false;
+        Prefs.Sidebar = Prefs.Sidebar switch
+        {
+            SidebarState.Full when !top && Prefs.FoldToIcons => SidebarState.Icons,
+            SidebarState.Icons when !top && Prefs.FoldToIcons => SidebarState.Full,
+            SidebarState.Full or SidebarState.Icons => SidebarState.Hidden,
+            _ => SidebarState.Full
+        };
+        app.PreferencesChanged();
+    }
+
+    private void ToggleSplit()
+    {
+        if (Active is not { } target || target.Url == Address.Settings) return;
+        if (browser.Space.Panes.Count > 1)
+        {
+            browser.Separate();
+            Draw();
+            app.Dirty();
+            return;
+        }
+        SplitWithNewPage(target);
+    }
+
+    private void SplitWithNewPage(Tab target)
+    {
+        if (target.Url == Address.Settings || browser.Space.Panes.Contains(target.Id) && browser.Space.Panes.Count >= 4) return;
+        var other = browser.Open(isPrivate: target.Private);
+        if (!browser.Split(target, other)) { browser.CloseOne(other); return; }
+        Draw();
+        app.Dirty();
+        FocusAddress(false);
+    }
+
+    private void MovePane(int step)
+    {
+        var ids = browser.Space.Panes.ToList();
+        if (ids.Count < 2 || Active is not { } tab) return;
+        var index = (ids.IndexOf(tab.Id) + step + ids.Count) % ids.Count;
+        if (browser.Space.Tabs.Find(item => item.Id == ids[index]) is { } pane) Select(pane);
+    }
+
+    private void ToggleFullScreen()
+    {
+        if (fullScreen)
+        {
+            fullScreen = false;
+            WindowStyle = previousWindowStyle;
+            WindowState = previousWindowState;
+        }
+        else
+        {
+            previousWindowState = WindowState;
+            previousWindowStyle = WindowStyle;
+            fullScreen = true;
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+        }
+        DrawChrome();
+    }
+
+    internal void OnWebFullscreen(TabPage target, bool value)
+    {
+        if (target.Tab == Active && value != fullScreen)
+            ToggleFullScreen();
+    }
+
+    private void ToggleLittle()
+    {
+        if (fullScreen) ToggleFullScreen();
+        little = !little;
+        var desired = little ? (520, 400) : (1080, 750);
+        WindowState = WindowState.Normal;
+        Width = Math.Min(desired.Item1, SystemParameters.WorkArea.Width);
+        Height = Math.Min(desired.Item2, SystemParameters.WorkArea.Height);
+        Topmost = little;
+        DrawChrome();
+    }
+
+    private void CopyAddress(string url, bool clean = false)
+    {
+        if (url == Address.Blank) return;
+        try
+        {
+            if ((clean || Prefs.StripTracking) && Uri.TryCreate(url, UriKind.Absolute, out var target)) url = Shield.CleanLink(target).AbsoluteUri;
+            Clipboard.SetText(Address.Clean(url));
+            Status("Address copied.");
+        }
+        catch (COMException) { Status("The clipboard is busy."); }
+    }
+
+    private void OpenFile()
+    {
+        var dialog = new OpenFileDialog { Filter = "Web pages and documents|*.htm;*.html;*.pdf;*.txt;*.md;*.svg|All files|*.*" };
+        if (dialog.ShowDialog(this) == true)
+            OpenTab(new Uri(dialog.FileName).AbsoluteUri, Active?.Private == true);
+    }
+
+    private void BookmarkPage()
+    {
+        if (Active is not { Private: false } tab || !Address.IsBookmark(tab.Url)) return;
+        if (Library.Bookmarks.FirstOrDefault(item => item.Url == tab.Url) is { } existing)
+        {
+            Library.Bookmarks.Remove(existing);
+            Status("Bookmark removed.");
+        }
+        else
+        {
+            Library.Bookmarks.Add(new Bookmark(tab.Label, tab.Url));
+            Status("Page bookmarked.");
+        }
+        DrawChrome();
+        app.Dirty();
+    }
+
+    private ContextMenu TabMenu(Tab tab) => Design.Menu([
+        (tab.Pinned ? "Unpin tab" : "Pin tab", () =>
+        {
+            if (tab.Private || tab.Url == Address.Settings) return;
+            tab.Pinned = !tab.Pinned;
+            tab.PinnedAsRow = false;
+            tab.GroupId = null;
+            Draw();
+            app.Dirty();
+        }),
+        ("Pin as row", () =>
+        {
+            if (tab.Private || tab.Url == Address.Settings) return;
+            tab.Pinned = tab.PinnedAsRow = true;
+            tab.GroupId = null;
+            Draw();
+            app.Dirty();
+        }),
+        ("Pin in folder…", () => GroupTab(tab, pinned: true)),
+        ("Rename tab", () => { if (AskText("Rename tab", tab.Name ?? tab.Label) is { } name) { tab.Name = name.Length == 0 ? null : name; Draw(); app.Dirty(); } }),
+        ("Duplicate tab", () => OpenTab(tab.Url, tab.Private)),
+        ("Move to new window", () => MoveToWindow(tab)),
+        ("Group tab…", () => GroupTab(tab)),
+        (tab.Awake ? "Let this tab sleep" : "Keep this tab awake", () => { tab.Awake = !tab.Awake; app.Dirty(); }),
+        ("Add page to Split View", () => SplitWithNewPage(tab)),
+        ("Copy clean address", () => CopyAddress(tab.Url, true)),
+        ("", null),
+        ("Close other tabs", () => { Select(tab); foreach (var other in browser.Space.Tabs.Where(other => other != tab && !other.Pinned).ToArray()) CloseTab(other, true); }),
+        ("Close tab", () => CloseTab(tab))
+    ]);
+
+    private void MoveToWindow(Tab tab)
+    {
+        var window = app.OpenWindow(new WindowSession { Spaces = [new Workspace
+        {
+            Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color, Tabs = [tab], ActiveId = tab.Id
+        }] });
+        tab.GroupId = null;
+        CloseTab(tab, single: true, remember: false);
+        window.Activate();
+        app.Dirty();
+    }
+
+    private void GroupTab(Tab tab, bool pinned = false)
+    {
+        if (tab.Private || tab.Url == Address.Settings) return;
+        var name = AskText(pinned ? "Pin folder" : "Tab group", browser.Space.Groups.Find(group => group.Id == tab.GroupId)?.Name ?? "");
+        if (name is null) return;
+        if (name.Length == 0) tab.GroupId = null;
+        else
+        {
+            var group = browser.Space.Groups.Find(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (group is null) browser.Space.Groups.Add(group = new TabGroup { Name = name });
+            tab.GroupId = group.Id;
+            tab.Pinned = tab.PinnedAsRow = pinned;
+        }
+        Draw();
+        app.Dirty();
+    }
+
+    private void ShowMainMenu(FrameworkElement anchor)
+    {
+        var menu = Design.Menu([
+            ("New tab", () => ExecuteCommand("newTab")),
+            ("New private tab", () => ExecuteCommand("private")),
+            ("New window", () => ExecuteCommand("window")),
+            ("Reopen closed tab", () => ExecuteCommand("reopen")),
+            ("Switch tab…", OpenSwitcher),
+            ("Spaces and profiles", () => ShowSpaces(anchor)),
+            ("", null),
+            ("Site card", ShowSiteCard),
+            ("Find on page", OpenFind),
+            ("Reading mode", () => ExecuteCommand("reader")),
+            ("Float video", () => ExecuteCommand("pip")),
+            ("Hide an element", () => ExecuteCommand("hide")),
+            ("Show hidden elements", ShowHidden),
+            ("Screenshot…", CaptureScreenshot),
+            ("Save as PDF…", SavePdf),
+            ("", null),
+            ("Split View", ToggleSplit),
+            ("Add page to Split View", () => { if (Active is { } tab) SplitWithNewPage(tab); }),
+            ("Little window", ToggleLittle),
+            ("Full screen", ToggleFullScreen),
+            ("Tabs down the side / across the top", () => ExecuteCommand("layout")),
+            ("Fold / show tabs", Fold),
+            ("", null),
+            ("Bookmark this page", BookmarkPage),
+            ("Bookmarks", () => ShowLibrary(LibraryPage.Bookmarks)),
+            ("History", () => ShowLibrary(LibraryPage.History)),
+            ("Downloads", () => ShowLibrary(LibraryPage.Downloads)),
+            ("Extensions", () => ExecuteCommand("extensions")),
+            ("Developer tools", () => ExecuteCommand("developer")),
+            ("Settings", OpenSettings),
+            ("Exit Search", app.ExitSearch)
+        ]);
+        Design.ShowMenu(anchor, menu);
+    }
+
+    private void ShowSpaces(FrameworkElement anchor)
+    {
+        var choices = browser.Session.Spaces.Select<Workspace, (string, Action?)>(space =>
+            (space.Name, () => ChangeSpace(space))).ToList();
+        choices.Add(("", null));
+        choices.Add(("New space…", () => CreateSpace(false)));
+        choices.Add(("New space with separate profile…", () => CreateSpace(true)));
+        choices.Add(("Rename this space…", RenameSpace));
+        choices.Add(("Change space color…", ColorSpace));
+        choices.Add(("Send links to this space…", EditSpaceRoutes));
+        if (browser.Session.Spaces.Count > 1)
+            choices.Add(("Delete this space…", DeleteSpace));
+        Design.ShowMenu(anchor, Design.Menu(choices));
+    }
+
+    internal void CreateSpace(bool separateProfile)
+    {
+        if (AskText(separateProfile ? "New profile space" : "New space", "") is not { Length: > 0 } name) return;
+        browser.NewSpace(name, separateProfile);
+        ClosePeek();
+        Draw();
+        app.Dirty();
+    }
+
+    internal void ChangeSpace(Workspace space)
+    {
+        DismissOverlay();
+        ClosePeek();
+        ReleaseFind();
+        browser.SwitchSpace(space);
+        Draw();
+        if (libraryPanel is { } panel) ShowLibrary(panel);
+        app.Dirty();
+    }
+
+    private void RenameSpace()
+    {
+        if (AskText("Rename space", browser.Space.Name) is not { Length: > 0 } name) return;
+        browser.Space.Name = name;
+        DrawChrome();
+        app.Dirty();
+    }
+
+    private void ColorSpace()
+    {
+        if (AskText("Space color or two colors separated by a comma", browser.Space.Color) is not { } value) return;
+        if (value.Length > 0 && Paint(value) is null) { Status("Enter Windows color names or hex values."); return; }
+        browser.Space.Color = value;
+        DrawChrome();
+        app.Dirty();
+    }
+
+    private void DeleteSpace()
+    {
+        if (browser.Session.Spaces.Count < 2) return;
+        var space = browser.Space;
+        if (MessageBox.Show(this, $"Close the tabs in {space.Name} and delete the space?", "Delete space",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        foreach (var tab in space.Tabs)
+        {
+            if (web.Remove(tab.Id, out var engine)) engine.Dispose();
+            privateSites.Remove(tab.Id);
+            blockedPopups.Remove(tab.Id);
+        }
+        browser.Session.Spaces.Remove(space);
+        ChangeSpace(browser.Session.Spaces[0]);
+    }
+
+    private async void CaptureScreenshot()
+    {
+        if ((peek ?? ActivePage) is not { Core: not null } target) return;
+        var dialog = new SaveFileDialog { FileName = "Search.png", Filter = "PNG image|*.png", DefaultExt = ".png" };
+        if (dialog.ShowDialog(this) != true) return;
+        try { await target.Screenshot(dialog.FileName); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
+    }
+
+    private async void SavePdf()
+    {
+        if ((peek ?? ActivePage)?.Core is not { } core) return;
+        var dialog = new SaveFileDialog { FileName = "Search.pdf", Filter = "PDF document|*.pdf", DefaultExt = ".pdf" };
+        if (dialog.ShowDialog(this) != true) return;
+        try { if (!await core.PrintToPdfAsync(dialog.FileName)) Status("The page couldn't be saved as PDF."); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException) { Status(error.Message); }
+    }
+
+    private void OpenFind()
+    {
+        if ((peek ?? ActivePage)?.Core is null) return;
+        DismissOverlay();
+        findTerm ??= "";
+        DrawChrome();
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { findBox?.Focus(); findBox?.SelectAll(); });
+    }
+
+    private TextBox? findBox;
+    private TextBlock? findMatches;
+    private CoreWebView2Find? activeFind;
+
+    private FrameworkElement MakeFind()
+    {
+        var line = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(5, 3, 5, 3)
+        };
+        findBox = Design.Entry("Find on page", findTerm ?? "");
+        findBox.Width = 178;
+        line.Children.Add(findBox);
+        findMatches = Design.Text("", "Muted", 11.5);
+        findMatches.Margin = new Thickness(6, 0, 6, 0);
+        line.Children.Add(findMatches);
+        line.Children.Add(Design.Button("↑", "Previous match", () => FindAgain(true)));
+        line.Children.Add(Design.Button("↓", "Next match", () => FindAgain(false)));
+        matchCase = new CheckBox { Content = "Match case", Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        Design.Use(matchCase, Control.ForegroundProperty, "Muted");
+        line.Children.Add(matchCase);
+        line.Children.Add(Design.Button("×", "Close find", CloseFind));
+        findBox.TextChanged += async (_, _) => { findTerm = findBox.Text; await FindText(); };
+        findBox.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Enter) { FindAgain(Keyboard.Modifiers.HasFlag(Shift)); args.Handled = true; }
+        };
+        matchCase.Checked += async (_, _) => await FindText();
+        matchCase.Unchecked += async (_, _) => await FindText();
+        UpdateFindCount();
+        return line;
+    }
+
+    private async Task FindText()
+    {
+        var next = (peek ?? ActivePage)?.Core?.Find;
+        if (activeFind != next)
+        {
+            ReleaseFind();
+            activeFind = next;
+            if (activeFind is not null)
+            {
+                activeFind.MatchCountChanged += FindChanged;
+                activeFind.ActiveMatchIndexChanged += FindChanged;
+            }
+        }
+        if (next is null) return;
+        if (string.IsNullOrEmpty(findTerm)) { next.Stop(); UpdateFindCount(); return; }
+        try
+        {
+            var options = app.Runtime.CreateFindOptions();
+            options.FindTerm = findTerm;
+            options.IsCaseSensitive = matchCase?.IsChecked == true;
+            options.ShouldHighlightAllMatches = true;
+            options.SuppressDefaultFindDialog = true;
+            await next.StartAsync(options);
+        }
+        catch (Exception error) when (error is COMException or InvalidOperationException) { }
+    }
+
+    private void FindAgain(bool previous)
+    {
+        if (activeFind is null) { _ = FindText(); return; }
+        if (previous) activeFind.FindPrevious(); else activeFind.FindNext();
+    }
+
+    private void FindChanged(object? sender, object args) => UpdateFindCount();
+
+    private void UpdateFindCount()
+    {
+        if (findMatches is not null)
+            findMatches.Text = activeFind is null || string.IsNullOrEmpty(findTerm) ? "" :
+                $"{Math.Max(0, activeFind.ActiveMatchIndex)} of {activeFind.MatchCount}";
+    }
+
+    private void ReleaseFind()
+    {
+        if (activeFind is null) return;
+        activeFind.MatchCountChanged -= FindChanged;
+        activeFind.ActiveMatchIndexChanged -= FindChanged;
+        activeFind.Stop();
+        activeFind = null;
+    }
+
+    private void CloseFind()
+    {
+        ReleaseFind();
+        findTerm = null;
+        DrawChrome();
+        (peek ?? ActivePage)?.FocusPage();
+    }
+}

@@ -1,0 +1,226 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Automation;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+
+namespace Search.Windows;
+
+internal static class SmokeTest
+{
+    internal static async Task Run(App app)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var baseUrl = $"http://127.0.0.1:{port}";
+        var server = Serve(listener, timeout.Token);
+        var window = app.OpenWindow();
+        try
+        {
+            app.Prefs.DownloadFolder = Directory.CreateDirectory(Path.Combine(app.DataPath, "downloads")).FullName;
+            using (var trayMenu = app.CreateTrayMenu())
+            {
+                var settings = trayMenu.Items.Cast<System.Windows.Forms.ToolStripItem>().Single(item => item.Text == "Settings");
+                settings.PerformClick();
+            }
+            Check(window.Active?.Url == Address.Settings, "Tray Settings opens an internal tab.");
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle, timeout.Token);
+            Check(VisualChildren(window).OfType<WpfSettings>().Single().IsVisible, "Settings is hosted in the browser page.");
+            Check((await window.BrowserProfile().WaitAsync(timeout.Token))?.ProfileName == "Default",
+                "The Settings tab can access its WebView2 profile before a website has been opened.");
+            Check(window.Capture().Spaces.SelectMany(space => space.Tabs).All(tab => tab.Url != Address.Settings),
+                "Settings is excluded from session capture.");
+            app.Prefs.Look = Look.Dark;
+            window.RefreshPreferences();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle, timeout.Token);
+            SaveSettingsFrame(window, Path.Combine(app.DataPath, "settings.png"));
+            app.Prefs.Look = Look.System;
+            window.RefreshPreferences();
+
+            var normal = window.OpenTab(baseUrl + "/regular");
+            var normalPage = window.GetPage(normal);
+            await WaitFor(normalPage, "/regular", timeout.Token);
+            Check(await normalPage.Execute("document.title") == "\"Search Windows test\"", "WebView2 returns the loaded page title.");
+            await normalPage.Execute("document.cookie='regular=1; Path=/'");
+            Check((await normalPage.Execute("document.cookie"))?.Contains("regular=1") == true, "The regular profile stores its cookie.");
+            Check(await normalPage.Execute("getComputedStyle(document.querySelector('.adsbygoogle')).display") == "\"none\"",
+                "The shipped cosmetic blocker applies at document start.");
+
+            var profile = await window.BrowserProfile().WaitAsync(timeout.Token);
+            Check(profile?.ProfileName == "Default", "Profile settings reuse the regular page's WebView2 profile.");
+            var extensionFolder = Directory.CreateDirectory(Path.Combine(app.DataPath, "extension")).FullName;
+            File.WriteAllText(Path.Combine(extensionFolder, "manifest.json"),
+                """{"manifest_version":3,"name":"Search smoke fixture","version":"1"}""");
+            var extension = await profile!.AddBrowserExtensionAsync(extensionFolder).WaitAsync(timeout.Token);
+            Check((await profile.GetBrowserExtensionsAsync()).Any(item => item.Id == extension.Id),
+                "WebView2 loads an unpacked extension into the current profile.");
+            await extension.RemoveAsync();
+
+            var download = await DownloadFixture(window, normalPage, baseUrl, timeout.Token);
+            Check(await File.ReadAllTextAsync(download.Path, timeout.Token) == "Search download fixture",
+                "WebView2 saves the download in the configured folder and Search records it.");
+
+            var privateTab = window.OpenTab(baseUrl + "/private", isPrivate: true);
+            var privatePage = window.GetPage(privateTab);
+            await WaitFor(privatePage, "/private", timeout.Token);
+            Check(privatePage.Core?.Profile.IsInPrivateModeEnabled == true, "The private tab uses an InPrivate WebView2 profile.");
+            Check(await privatePage.Execute("document.cookie") == "\"\"", "The InPrivate tab cannot see the regular cookie.");
+            await privatePage.Execute("document.cookie='private=1; Path=/'");
+            Check(window.Capture().Spaces.SelectMany(space => space.Tabs).All(tab => tab.Id != privateTab.Id),
+                "Session capture excludes the private tab.");
+
+            var nextPrivate = window.OpenTab(baseUrl + "/another-private", isPrivate: true);
+            var nextPrivatePage = window.GetPage(nextPrivate);
+            await WaitFor(nextPrivatePage, "/another-private", timeout.Token);
+            Check(await nextPrivatePage.Execute("document.cookie") == "\"\"", "Private tabs have separate cookie jars.");
+
+            window.Select(normal);
+            Check(await normalPage.Execute("document.cookie") == "\"regular=1\"", "Returning to the first tab preserves its session.");
+            app.Prefs.Sidebar = SidebarState.Icons;
+            window.RefreshPreferences();
+            Check(CaptionOrientation(window) == Orientation.Vertical, "Caption buttons stack in the icons-only sidebar.");
+            app.Prefs.Layout = TabLayout.AcrossTop;
+            window.RefreshPreferences();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle, timeout.Token);
+            Check(CaptionOrientation(window) == Orientation.Horizontal, "Caption buttons are horizontal across the top.");
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var button = VisualChildren(window).OfType<Button>().Single(item => AutomationProperties.GetName(item) == "Maximize");
+                var point = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                var encoded = unchecked((int)((ushort)(short)point.X | (uint)(ushort)(short)point.Y << 16));
+                var hwnd = new WindowInteropHelper(window).Handle;
+                Check(SendMessage(hwnd, 0x0084, IntPtr.Zero, new IntPtr(encoded)).ToInt64() == 9,
+                    "Windows sees the maximize glyph as a native caption button for Snap Layouts.");
+            }
+            app.Prefs.Layout = TabLayout.Sidebar;
+            app.Prefs.Sidebar = SidebarState.Full;
+            window.RefreshPreferences();
+            Check(await normalPage.Execute("document.querySelector('h1').textContent") == "\"Local test page\"",
+                "The page remains available after changing tab placement and folding.");
+
+            await normalPage.Screenshot(Path.Combine(app.DataPath, "page.png"));
+            Check(new FileInfo(Path.Combine(app.DataPath, "page.png")).Length > 0, "WebView2 captured a PNG.");
+            await normalPage.ToggleReader();
+            Check(await normalPage.Execute("Boolean(document.getElementById('office-reader'))") == "true",
+                "The v1.0.30 reading script renders the article in the native page.");
+            File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"),
+                "PASS tray Settings, in-tab settings, native caption orientation and hit testing, WebView2 navigation, ad hiding, downloads, unpacked extensions, private cookie isolation, session privacy, screenshots, and reading mode.");
+        }
+        finally
+        {
+            await timeout.CancelAsync();
+            try { await server; }
+            catch (OperationCanceledException) { }
+            window.CloseRequested();
+        }
+        app.Shutdown();
+    }
+
+    private static async Task WaitFor(TabPage page, string path, CancellationToken token)
+    {
+        await page.StartAsync().WaitAsync(token);
+        if (page.Core is not { } core) throw new InvalidOperationException("WebView2 failed to initialize.");
+        while (page.Loading || !core.Source.EndsWith(path, StringComparison.Ordinal) ||
+               await page.Execute("document.readyState") != "\"complete\"")
+            await Task.Delay(60, token);
+    }
+
+    private static void Check(bool success, string behavior)
+    {
+        if (!success) throw new InvalidOperationException(behavior);
+    }
+
+    private static async Task<Download> DownloadFixture(BrowserWindow window, TabPage page, string baseUrl, CancellationToken token)
+    {
+        await page.Execute($"document.body.insertAdjacentHTML('beforeend', '<a href=\"{baseUrl}/fixture-download\">Download fixture</a>'); " +
+            "document.querySelector('a').click()");
+        while (true)
+        {
+            if (window.Library.Downloads.FirstOrDefault(item => item.Status == "Completed" && File.Exists(item.Path)) is { } download)
+                return download;
+            await Task.Delay(65, token);
+        }
+    }
+
+    private static Orientation CaptionOrientation(BrowserWindow window)
+    {
+        var minimize = VisualChildren(window).OfType<Button>().Single(item => AutomationProperties.GetName(item) == "Minimize");
+        return ((StackPanel)minimize.Parent).Orientation;
+    }
+
+    private static void SaveSettingsFrame(BrowserWindow window, string file)
+    {
+        if (window.Content is not FrameworkElement frame || frame.ActualWidth <= 0 || frame.ActualHeight <= 0) return;
+        var bitmap = new RenderTargetBitmap((int)frame.ActualWidth, (int)frame.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(frame);
+        using var output = File.Create(file);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        png.Save(output);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr value, IntPtr coordinates);
+
+    private static IEnumerable<DependencyObject> VisualChildren(DependencyObject current)
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(current); index++)
+        {
+            var item = VisualTreeHelper.GetChild(current, index);
+            yield return item;
+            foreach (var child in VisualChildren(item)) yield return child;
+        }
+    }
+
+    private static async Task Serve(TcpListener listener, CancellationToken token)
+    {
+        var clients = new List<Task>();
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                var client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                clients.RemoveAll(task => task.IsCompletedSuccessfully);
+                clients.Add(ServeClient(client, token));
+            }
+        }
+        finally { await Task.WhenAll(clients).ConfigureAwait(false); }
+    }
+
+    private static async Task ServeClient(TcpClient client, CancellationToken token)
+    {
+        const string html = """
+            <!doctype html><meta charset="utf-8"><title>Search Windows test</title>
+            <main><h1>Local test page</h1><div class="adsbygoogle">Test ad placeholder</div>
+            <article><p>Search loaded this page in WebView2. This loopback page exercises navigation and page features in a regular browser profile. It is generated by the test and contains no remote dependencies or real browsing data.</p>
+            <p>The reader looks for several paragraphs with substantial text and favors prose over links. This article contains enough separate paragraphs to qualify, so the test can verify that the original Search script recognizes the article and presents it again.</p>
+            <p>The same fixture intentionally keeps only one title and an ordinary top-level article. The tests can verify the title, cookie settings, and reader layout without asking an external page to change.</p></article></main>
+            """;
+        using (client)
+        {
+            try
+            {
+                using var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var request = await reader.ReadLineAsync(token).ConfigureAwait(false);
+                if (request?.StartsWith("GET ", StringComparison.Ordinal) != true) return;
+                string? line;
+                do { line = await reader.ReadLineAsync(token).ConfigureAwait(false); }
+                while (!string.IsNullOrEmpty(line));
+                var downloading = request.StartsWith("GET /fixture-download ", StringComparison.Ordinal);
+                var content = Encoding.UTF8.GetBytes(downloading ? "Search download fixture" : html);
+                var type = downloading ? "application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.txt" : "text/html; charset=utf-8";
+                var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(headers, token).ConfigureAwait(false);
+                await stream.WriteAsync(content, token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException) { }
+        }
+    }
+}

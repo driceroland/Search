@@ -1,0 +1,74 @@
+namespace Search.Core;
+
+public enum Look { System, Light, Dark }
+public enum TabLayout { Sidebar, AcrossTop }
+public enum SidebarState { Full, Icons, Hidden }
+public enum WindowAction { Close, MinimizeToTray }
+public enum NewTabPlacement { End, BesideCurrent }
+public enum LinkPeekKey { Alt, Shift, Control }
+public enum Webmail { WindowsDefault, Gmail, Outlook }
+
+public sealed class Preferences
+{
+    public Look Look { get; set; }
+    public TabLayout Layout { get; set; }
+    public SidebarState Sidebar { get; set; }
+    public double SidebarWidth { get; set; } = 232;
+    public bool SidebarOnRight { get; set; }
+    public bool HideSidebarUntilHover { get; set; }
+    public bool FoldToIcons { get; set; }
+    public bool ShowSidebarButton { get; set; }
+    public bool PageCard { get; set; } = true;
+    public bool SiteIcons { get; set; }
+    public bool RoomyTabs { get; set; }
+    public bool HighContrastTabs { get; set; }
+    public bool ArcSidebar { get; set; }
+    public bool ShowLoadingLine { get; set; } = true;
+    public bool ShowBack { get; set; } = true;
+    public bool ShowForward { get; set; } = true;
+    public bool ShowReload { get; set; } = true;
+    public bool AlwaysShowAddress { get; set; }
+    public bool AddressAbovePage { get; set; }
+    public bool ShowFullAddress { get; set; }
+    public bool ShowAddressOnActiveTab { get; set; }
+    public bool ShowBookmarksBar { get; set; }
+    public bool RestoreSession { get; set; } = true;
+    public bool KeepWindowOpen { get; set; } = true;
+    public bool NewTabsAtEnd => NewTabPosition == NewTabPlacement.End;
+    public NewTabPlacement NewTabPosition { get; set; } = NewTabPlacement.BesideCurrent;
+    public bool FloatingNewTab { get; set; }
+    public bool CloseGroupedTabs { get; set; }
+    public bool CloseToPreviousTab { get; set; } = true;
+    public bool DimSleepingTabs { get; set; } = true;
+    public int CloseAfterHours { get; set; }
+    public bool LaunchInTray { get; set; }
+    public WindowAction CloseButton { get; set; }
+    public bool AskToSaveDownloads { get; set; }
+    public string DownloadFolder { get; set; } = "";
+    public string HomePage { get; set; } = "";
+    public string HomeColor { get; set; } = "";
+    public string HomeImage { get; set; } = "";
+    public bool HomeBookmarks { get; set; }
+    public SearchEngine Engine { get; set; } = SearchEngine.BuiltIn[0];
+    public bool SearchSuggestions { get; set; }
+    public bool Shield { get; set; } = true;
+    public bool BlockPopups { get; set; } = true;
+    public bool StripTracking { get; set; } = true;
+    public bool GlobalPrivacyControl { get; set; }
+    public bool SaveHistory { get; set; } = true;
+    public bool SavePasswords { get; set; }
+    public bool NativeAutofill { get; set; }
+    public bool DarkenPages { get; set; }
+    public bool PeekLinks { get; set; } = true;
+    public LinkPeekKey PeekModifier { get; set; }
+    public bool KeepPeeksOpen { get; set; }
+    public Webmail EmailLinks { get; set; }
+    public bool SleepTabs { get; set; } = true;
+    public int SleepAfterMinutes { get; set; } = 30;
+    public double DefaultZoom { get; set; } = 1;
+    public double ReaderFontSize { get; set; } = 20;
+    public bool BackspaceGoesBack { get; set; }
+    public bool GlobalLauncher { get; set; }
+    public bool EnableDeveloperTools { get; set; } = true;
+    public Dictionary<string, string> Shortcuts { get; set; } = new(StringComparer.Ordinal);
+}

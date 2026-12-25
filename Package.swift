@@ -1,6 +1,17 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// Keep the Windows sources beside their Swift counterparts without adding
+// the WPF projects and assets to the Swift package's macOS target.
+let windowsSourceFiles = [
+    "Address.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
+    "DefaultBrowser.cs", "Design.cs", "Extensions.cs", "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs",
+    "Launcher.cs", "Library.cs", "Lights.cs", "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js",
+    "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs",
+    "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs",
+    "app.manifest",
+]
+
 let package = Package(
     name: "Search",
     platforms: [.macOS(.v14)],
@@ -40,6 +51,7 @@ let package = Package(
             name: "Search",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/Search",
+            exclude: windowsSourceFiles,
             // Same reasoning as the canvas app next door: the whole interface is
             // main-thread by nature, and Swift 6's strict isolation buys nothing
             // here but ceremony.
@@ -63,6 +75,7 @@ let package = Package(
             name: "SearchTests",
             dependencies: ["Search", "NoWindows"],
             path: "Tests/SearchTests",
+            exclude: ["ExtensionPackageTests.cs", "ImportSidebarTests.cs", "SessionTests.cs"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

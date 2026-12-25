@@ -2,6 +2,8 @@
 
 A small, fast, quiet web browser for the Mac, by [Office Commun](https://officecommun.com).
 
+This fork also builds a native [Windows port](README.Windows.md) with WebView2.
+
 ![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
 
 **[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · 10–11 MB download

@@ -1,0 +1,318 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Forms = System.Windows.Forms;
+
+namespace Search.Windows;
+
+internal sealed class App : Application
+{
+    private readonly Store store;
+    private readonly string? initialUrl;
+    private readonly List<BrowserWindow> windows = [];
+    private readonly Dictionary<string, Library> libraries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource stop = new();
+    private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
+    private CoreWebView2Environment? environment;
+    private Forms.NotifyIcon? tray;
+    private Launcher? launcher;
+    private bool exiting;
+    private BrowserWindow? front;
+    private List<WindowSession> closedWindows = [];
+    private string? dataFailure;
+
+    internal Preferences Prefs { get; private set; }
+    internal string DataPath => store.DirectoryPath;
+    internal bool IsExiting => exiting;
+    internal bool IsTest { get; }
+    internal bool HasLaunchTarget => initialUrl is not null;
+
+    private App(Store store, string? initialUrl, bool test)
+    {
+        this.store = store;
+        this.initialUrl = initialUrl;
+        IsTest = test;
+        Prefs = store.Read("preferences", () => new Preferences());
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        saveTimer.Tick += (_, _) => Save();
+    }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Search");
+        string? target = null;
+        var test = false;
+        var explicitData = false;
+        for (var index = 0; index < args.Length; index++)
+        {
+            if (args[index] == "--data-dir" && index + 1 < args.Length)
+            {
+                data = args[++index];
+                explicitData = true;
+            }
+            else if (args[index] == "--smoke-test")
+                test = true;
+            else if (Address.TryNavigate(args[index], out var url))
+                target = url.AbsoluteUri;
+        }
+
+        try
+        {
+            if (test && !explicitData)
+                return 2;
+            var store = new Store(data);
+            var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(store.DirectoryPath.ToUpperInvariant())));
+            var pipe = "Search-" + identity;
+            using var instance = new Mutex(true, @"Local\" + pipe, out var first);
+            if (!first)
+            {
+                using var client = new NamedPipeClientStream(".", pipe, PipeDirection.Out);
+                client.Connect(2500);
+                using var writer = new StreamWriter(client);
+                writer.WriteLine(target ?? "");
+                return 0;
+            }
+
+            var app = new App(store, target, test);
+            _ = app.ListenAsync(pipe);
+            return app.Run();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or TimeoutException)
+        {
+            MessageBox.Show(error.Message, "Search", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+    }
+
+    protected override async void OnStartup(StartupEventArgs args)
+    {
+        base.OnStartup(args);
+        try
+        {
+            Directory.CreateDirectory(DataPath);
+            environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DataPath, "WebView2"),
+                options: new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true });
+            if (IsTest)
+            {
+                await SmokeTest.Run(this);
+                return;
+            }
+
+            CreateTray();
+            ConfigureLauncher();
+            var restored = Prefs.RestoreSession ? store.Read("session", () => new List<WindowSession>()) : [];
+            if (restored.Count == 0) restored.Add(new WindowSession());
+            foreach (var session in restored)
+                OpenWindow(session, show: !Prefs.LaunchInTray || initialUrl is not null);
+            if (initialUrl is not null)
+                OpenExternal(initialUrl);
+            if (store.ReadWarning is { } warning)
+                front?.Status(warning);
+        }
+        catch (Exception error)
+        {
+            if (IsTest)
+            {
+                File.WriteAllText(Path.Combine(DataPath, "smoke-test.txt"), error.ToString());
+                Shutdown(1);
+                return;
+            }
+            var message = error is WebView2RuntimeNotFoundException
+                ? "Search requires the Microsoft Edge WebView2 Evergreen Runtime."
+                : error.Message;
+            MessageBox.Show(message, "Search could not start", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
+    }
+
+    internal CoreWebView2Environment Runtime => environment
+        ?? throw new InvalidOperationException("The WebView2 runtime is starting.");
+
+    internal Library Library(string profile)
+    {
+        if (!libraries.TryGetValue(profile, out var library))
+            libraries[profile] = library = store.Read("library-" + ProfileName(profile), () => new Library());
+        return library;
+    }
+
+    internal static string ProfileName(string profile) =>
+        profile == "Default" || profile.StartsWith("Profile-", StringComparison.Ordinal) &&
+        Guid.TryParseExact(profile[8..], "N", out _) ? profile : "Default";
+
+    internal BrowserWindow OpenWindow(WindowSession? session = null, bool show = true)
+    {
+        var window = new BrowserWindow(this, session ?? new WindowSession());
+        windows.Add(window);
+        window.Activated += (_, _) => front = window;
+        front = window;
+        if (show) window.Show();
+        return window;
+    }
+
+    private void OpenExternal(string target)
+    {
+        if (Uri.TryCreate(target, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+        {
+            var route = windows.Select(window => (Window: window, Space: window.SpaceForLink(url)))
+                .FirstOrDefault(candidate => candidate.Space is not null);
+            if (route.Space is { } space)
+            {
+                var routed = ShowFront(route.Window);
+                routed.ChangeSpace(space);
+                routed.OpenTab(target);
+                return;
+            }
+        }
+        var window = ShowFront();
+        window.OpenTab(target);
+    }
+
+    private BrowserWindow ShowFront(BrowserWindow? preferred = null)
+    {
+        var window = preferred ?? front ?? windows.LastOrDefault() ?? OpenWindow();
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+        return window;
+    }
+
+    internal void CloseWindow(BrowserWindow window)
+    {
+        if (exiting)
+            return;
+        if (windows.Count == 1)
+            closedWindows = [window.Capture()];
+        windows.Remove(window);
+        if (front == window) front = windows.LastOrDefault();
+        Dirty();
+    }
+
+    internal void PreferencesChanged()
+    {
+        ConfigureLauncher();
+        foreach (var window in windows.ToArray())
+            window.RefreshPreferences();
+        Dirty();
+    }
+
+    private void ConfigureLauncher()
+    {
+        if (IsTest || launcher is null && !Prefs.GlobalLauncher) return;
+        launcher ??= new Launcher(() =>
+        {
+            var window = ShowFront();
+            window.OpenTab(isPrivate: window.Active?.Private == true, focus: true);
+        });
+        if (!launcher.Update(Prefs.GlobalLauncher))
+            front?.Status("Windows couldn't register Ctrl+Alt+Space. It may already be in use.");
+    }
+
+    internal void Dirty()
+    {
+        if (exiting || IsTest)
+            return;
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    private void Save()
+    {
+        saveTimer.Stop();
+        if (IsTest) return;
+        try
+        {
+            store.Write("preferences", Prefs);
+            if (Prefs.RestoreSession)
+                store.Write("session", windows.Count > 0 ? windows.Select(window => window.Capture()).ToList() : closedWindows);
+            else
+                store.Write("session", new List<WindowSession>());
+            foreach (var (profile, library) in libraries)
+                store.Write("library-" + ProfileName(profile), library);
+            dataFailure = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (dataFailure != error.Message)
+                front?.Status("Search couldn't save its data. " + error.Message);
+            dataFailure = error.Message;
+        }
+    }
+
+    private void CreateTray()
+    {
+        tray = new Forms.NotifyIcon { Icon = IconSource.Tray(), Text = "Search", ContextMenuStrip = CreateTrayMenu(), Visible = true };
+        tray.DoubleClick += (_, _) => ShowFront();
+    }
+
+    internal Forms.ContextMenuStrip CreateTrayMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Open Search", null, (_, _) => ShowFront());
+        menu.Items.Add("New tab", null, (_, _) => ShowFront().OpenTab(focus: true));
+        menu.Items.Add("New private tab", null, (_, _) => ShowFront().OpenTab(isPrivate: true, focus: true));
+        menu.Items.Add("New window", null, (_, _) => OpenWindow());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Settings", null, (_, _) => ShowFront().OpenSettings());
+        menu.Items.Add("Bookmarks", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.Bookmarks));
+        menu.Items.Add("History", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.History));
+        menu.Items.Add("Downloads", null, (_, _) => ShowFront().ShowLibrary(LibraryPage.Downloads));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Exit Search", null, (_, _) => ExitSearch());
+        return menu;
+    }
+
+    internal void ExitSearch()
+    {
+        Save();
+        exiting = true;
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        stop.Cancel();
+        launcher?.Dispose();
+        if (tray is not null)
+        {
+            tray.Visible = false;
+            tray.ContextMenuStrip?.Dispose();
+            tray.Dispose();
+        }
+        base.OnExit(e);
+    }
+
+    private async Task ListenAsync(string name)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var server = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await server.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
+                using var reader = new StreamReader(server);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                var buffer = new char[16_385];
+                var length = await reader.ReadBlockAsync(buffer.AsMemory(), timeout.Token).ConfigureAwait(false);
+                if (length == buffer.Length || Dispatcher.HasShutdownStarted) continue;
+                var text = new string(buffer, 0, length).TrimEnd('\r', '\n');
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    if (environment is null || IsTest) return;
+                    if (text.Length == 0) ShowFront();
+                    else if (Address.TryNavigate(text, out var url)) OpenExternal(url.AbsoluteUri);
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) when (!stop.IsCancellationRequested) { }
+        }
+    }
+
+    internal static void OpenSystem(string target) =>
+        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+}

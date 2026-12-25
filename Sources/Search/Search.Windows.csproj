@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <StartupObject>Search.Windows.App</StartupObject>
+    <AssemblyName>Search</AssemblyName>
+    <ApplicationIcon>../../Icon/Search.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;Extensions.cs;GlobalUsings.cs;ImportPanel.cs;Launcher.cs;Lights.cs;Omnibox.cs;PageScripts.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
+    <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
+    <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
+    <EmbeddedResource Include="Reader.js;../../Icon/Search.ico" LogicalName="Search.Windows.Assets.%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <ProjectReference Include="Search.Core.csproj" />
+  </ItemGroup>
+</Project>
