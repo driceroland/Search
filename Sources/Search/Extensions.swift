@@ -3001,7 +3001,11 @@ extension Extensions: WKWebExtensionControllerDelegate {
         guard Extensions.asksForNative(extensionContext) else {
             throw ExtensionNative.Refused(why: "Access to native messaging requires the nativeMessaging permission.")
         }
-        try ExtensionNative.connect(port, from: id, scope: scoped(id))
+        // The worker running as the port arrives, held while the port is open.
+        let worker = recovery.worker(of: id)
+        try ExtensionNative.connect(port, from: id, scope: scoped(id)) { [weak self] in
+            if let worker { self?.recovery.hold(id, worker: worker) }
+        }
     }
 }
 
