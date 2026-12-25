@@ -1772,7 +1772,10 @@ struct ContentView: View {
                     .lineLimit(symbol == nil ? nil : 1)
                     .truncationMode(.middle)
                 // A file just saved: the line shows it in the Finder.
-                if browser.announcedFile != nil {
+                if let file = browser.announcedFile, symbol != nil {
+                    Quick("Open") { NSWorkspace.shared.open(file) }
+                    Quick("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                } else if browser.announcedFile != nil {
                     Text("Show in Finder")
                         .foregroundStyle(Palette.muted)
                 } else if browser.announcedTab != nil {
