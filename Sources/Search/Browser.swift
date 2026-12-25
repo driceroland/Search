@@ -3727,6 +3727,8 @@ final class Browser: NSObject, ObservableObject {
     /// The tab a line is about, which a click on the line goes to: a link
     /// just opened behind the folded column (#1897).
     @Published private(set) var announcedTab: Tab.ID?
+    /// Set for a download's line only, which is larger and stays longer.
+    @Published private(set) var announcedSymbol: String?
     /// The last link opened behind its page (see noteLink), for that line.
     private var openedBehindLast: Tab.ID?
     /// Downloads while they happen (see Fetching.swift).
@@ -3848,7 +3850,7 @@ final class Browser: NSObject, ObservableObject {
     /// a short fade, which moves nothing.
     static var lineMotion: Animation { Motion.settle ?? .easeOut(duration: 0.2) }
 
-    func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil) {
+    func announce(_ text: String, file: URL? = nil, tab: Tab.ID? = nil, symbol: String? = nil) {
         // Its coming and going animated here, where it is put up and taken
         // away: an animation on the line itself began only once it was
         // there, so it came in half-animated, juddering, and went with none.
@@ -3857,6 +3859,7 @@ final class Browser: NSObject, ObservableObject {
             announcement = text
             announcedFile = file
             announcedTab = tab
+            announcedSymbol = symbol
         }
         hush?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -3864,11 +3867,13 @@ final class Browser: NSObject, ObservableObject {
                 self?.announcement = nil
                 self?.announcedFile = nil
                 self?.announcedTab = nil
+                self?.announcedSymbol = nil
             }
         }
         hush = work
         // Long enough to reach for, with something to click.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (file != nil ? 4 : tab != nil ? 3 : 1.7), execute: work)
+        let seconds = file != nil ? (symbol != nil ? 8 : 4) : (tab != nil || symbol != nil ? 3 : 1.7)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     /// The names extensions asked their downloads to be saved under.
@@ -14132,7 +14137,7 @@ extension Browser: WKDownloadDelegate {
         if chosen == nil { fetches.entry(for: download)?.inDefaultFolder = !prefs.asksWhereToSave && !askedInstead }
         if chosen == nil, prefs.asksWhereToSave || askedInstead { fetches.entry(for: download)?.heldForAnswer = true }
         completionHandler(file)
-        announce("Downloading \(file.lastPathComponent)")
+        announce("Downloading \(file.lastPathComponent)", symbol: "arrow.down.circle.fill")
     }
 
     // The name an extension's downloads.download asked for is kept
@@ -14160,14 +14165,14 @@ extension Browser: WKDownloadDelegate {
         (ended?.owner ?? self).relinquish(download)
         guard ended != nil else { return }
         guard let file else {
-            announce("Download finished")
+            announce("Download finished", symbol: "checkmark.circle.fill")
             return
         }
         // Where it came from goes with it only where the list keeps it too:
         // never a private page's, nor one whose history was cleared.
         Browser.markDownloaded(file, from: listed && entry?.addressForgotten != true ? source : nil)
         guard listed else {
-            announce("Saved \(file.lastPathComponent)")
+            announce("Saved \(file.lastPathComponent)", symbol: "checkmark.circle.fill")
             return
         }
         if #available(macOS 15.4, *), let asked = source,
@@ -14199,7 +14204,7 @@ extension Browser: WKDownloadDelegate {
             if listed {
                 saved(file, from: originatingURL)
             } else {
-                announce("Saved \(file.lastPathComponent)")
+                announce("Saved \(file.lastPathComponent)", symbol: "checkmark.circle.fill")
             }
         } catch {
             announce("Download failed")
@@ -14351,7 +14356,7 @@ extension Browser: WKDownloadDelegate {
     private func saved(_ file: URL, from source: URL?, keepsAddress: Bool = true) {
         loot.add(Keep(name: file.lastPathComponent, from: source?.host() ?? "", path: file.path, date: Date(),
                       address: keepsAddress ? Keep.address(of: source) : nil))
-        announce("Saved \(file.lastPathComponent)", file: file)
+        announce("Saved \(file.lastPathComponent)", file: file, symbol: "checkmark.circle.fill")
     }
 
     func download(
