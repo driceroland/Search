@@ -68,23 +68,27 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
     private static func compose(_ styles: String, _ name: String = "") -> String {
         """
         \(styles)<div id=mail class="\(name)" contenteditable=true><div>First</div><div id=second>Second</div>\
-        <div id=item>Item</div></div>
+        <div id=item>Item</div><div>A <b id=word style="color:#c00">red</b> word</div></div>
         """
     }
 
-    /// Lines joined and a list made: neither may leave a colour of ours
-    /// (oklch) in the mail.
+    /// Lines joined, a list made, and a coloured word deleted and typed
+    /// again: none may leave a colour of ours (oklch) in the mail, and the
+    /// word keeps the one it had.
     private static let edits: [String] = {
         let clean = "!/oklch/.test(find('#mail').innerHTML.replace(/--office-dusk[^;]*;/g, ''))"
         let dark = "lum('#mail','color') > 0.3"
-        func edit(_ select: String, _ command: String) -> String {
-            "(find('#mail').focus(), \(select), document.execCommand('\(command)'), \(clean))"
+        func edit(_ select: String, _ command: String, _ value: String = "") -> String {
+            "(find('#mail').focus(), \(select), document.execCommand('\(command)', false, '\(value)'), \(clean))"
         }
         return [
             edit("getSelection().collapse(find('#second').firstChild, 0)", "delete"),
-            "/FirstSecond/.test(find('#mail').textContent) && find('#mail').children.length === 2 && \(dark)",
+            "/FirstSecond/.test(find('#mail').textContent) && find('#mail').children.length === 3 && \(dark)",
             edit("getSelection().selectAllChildren(find('#item'))", "insertUnorderedList"),
             "!!find('#mail li') && \(clean) && \(dark)",
+            edit("getSelection().selectAllChildren(find('#word'))", "delete"),
+            edit("0", "insertText", "blue"),
+            "/A blue.word/.test(find('#mail').textContent) && find('#mail font').style.color === 'rgb(204, 0, 0)' && ok('#mail font','color')[0] > 0.6",
         ]
     }()
 

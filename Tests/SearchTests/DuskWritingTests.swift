@@ -118,6 +118,49 @@ final class DuskWritingTests: XCTestCase {
         XCTAssertEqual(theirs.components(separatedBy: "oklch").count, 2, theirs)
     }
 
+    /// A coloured word deleted, WebKit gives its colour to what is typed
+    /// next, as <font color>, or as a style where the page asks for those.
+    func testWhatIsTypedForADeletedWordHasTheWordsOwnColour() async throws {
+        try await open(".box { color: #222 } .named { color: #080 }")
+        let words = ["<font id=w color='#cc0000'>red</font>", "<font id=w color=cc0000>red</font>", "<b id=w style='color:#cc0000'>red</b>"]
+        for word in words {
+            for css in [false, true] {
+                let typed = try await typed(over: word, css: css)
+                XCTAssertTrue(typed.contains("color: rgb(204, 0, 0)"), "\(word): \(typed)")
+                XCTAssertFalse(typed.contains("oklch"), "\(word): \(typed)")
+            }
+        }
+        // Coloured by a rule of the page's, which no reader has: the mail's own.
+        let named = try await typed(over: "<b id=w class=named>green</b>", css: false)
+        XCTAssertTrue(named.contains("new"), named)
+        XCTAssertFalse(named.contains("oklch"), named)
+    }
+
+    /// The box's markup once `word` is deleted and another typed, the word
+    /// first given the time to be darkened.
+    private func typed(over word: String, css: Bool) async throws -> String {
+        _ = try await js("""
+        (function () {
+          var e = document.getElementById('e');
+          document.activeElement.blur();
+          e.innerHTML = "<div>One \(word) two</div>";
+        })(); true
+        """)
+        try await until("getComputedStyle(document.getElementById('w')).color.indexOf('oklch(') === 0")
+        let left = try await js("""
+        (function () {
+          var e = document.getElementById('e');
+          e.focus();
+          document.execCommand('styleWithCSS', false, \(css));
+          getSelection().selectAllChildren(document.getElementById('w'));
+          document.execCommand('delete');
+          document.execCommand('insertText', false, 'new');
+          return e.innerHTML.replace(/--office-dusk[^;]*;/g, '');
+        })()
+        """)
+        return try XCTUnwrap(left as? String)
+    }
+
     func testUndoStillWorks() async throws {
         try await open(".box { color: #222 }")
         let undone = try await after(join + "; document.execCommand('undo')")
