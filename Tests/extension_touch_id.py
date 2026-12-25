@@ -32,18 +32,32 @@ NAME = "Finger"
 
 FILES = {
     "manifest.json": json.dumps({
-        "manifest_version": 3, "name": NAME, "version": "1.0", "permissions": ["storage"],
+        "manifest_version": 3, "name": NAME, "version": "1.0", "permissions": ["storage", "offscreen"],
+        "action": {"default_popup": "popup.html"},
         "host_permissions": ["https://*.example.com/*", "http://127.0.0.1/*"],
         "web_accessible_resources": [{"resources": ["page.html"], "matches": ["<all_urls>"]}],
         "content_scripts": [{"matches": ["http://127.0.0.1/*"], "js": ["content.js"]}],
     }),
+    # A frame to click in, and one nobody can: no size, not shown, in a closed
+    # shadow root, told to ask by a button outside it (as NordPass has one).
     "content.js": """
-const frame = document.createElement("iframe");
-frame.src = chrome.runtime.getURL("page.html#framed");
-frame.allow = "publickey-credentials-create *; publickey-credentials-get *";
-document.body.append(frame);
+const frame = (hash, into) => {
+  const f = document.createElement("iframe");
+  f.src = chrome.runtime.getURL("page.html" + hash);
+  f.allow = "publickey-credentials-create *; publickey-credentials-get *";
+  into.append(f);
+  return f;
+};
+frame("#shown", document.body).id = "shown";
+const host = document.createElement("div");
+frame("#hidden", host.attachShadow({ mode: "closed" })).style = "width:0;height:0;display:none";
+const button = document.createElement("button");
+button.id = "unlock"; button.textContent = "Unlock";
+button.onclick = () => chrome.storage.local.set({ go: Date.now() });
+document.body.append(host, button);
 """,
-    "page.html": "<!doctype html><title>Finger</title><script src='page.js'></script>",
+    "page.html": "<!doctype html><title>Finger</title><script src='page.js'></script><button id=press>Press</button>",
+    "popup.html": "<!doctype html><title>Popup</title><script src='page.js'></script><p style='width:200px;height:100px'>Popup",
     "page.js": """
 const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
 const un = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -94,12 +108,23 @@ window.use = async (rp, made, more = {}) => {
     allowCredentials: made ? [{ type: "public-key", id: un(made.id) }] : [], ...more } });
   const data = new Uint8Array(c.response.authenticatorData), der = new Uint8Array(c.response.signature);
   const client = JSON.parse(new TextDecoder().decode(c.response.clientDataJSON));
-  return { id: c.id, signed: await verified(un(made.key), der, data, c.response.clientDataJSON), rp: same(data.slice(0, 32), await party(rp)),
+  return { id: c.id, cross: client.crossOrigin, signed: await verified(un(made.key), der, data, c.response.clientDataJSON), rp: same(data.slice(0, 32), await party(rp)),
     type: client.type, challenge: client.challenge === b64(challenge), flags: data[32], user: [...new Uint8Array(c.response.userHandle)],
     classes: c instanceof PublicKeyCredential && c.response instanceof AuthenticatorAssertionResponse };
 };
 window.tried = (f) => f().catch(failed);
-if (location.hash === "#framed") tried(() => make("login.example.com")).then((r) => chrome.storage.local.set({ framed: r }));
+window.who = (...id) => ({ user: { id: new Uint8Array(id), name: "b", displayName: "b" } });
+// What a page nobody runs a script in tried, kept for the test to read.
+window.both = async (key) => {
+  const { made } = await chrome.storage.local.get("made");
+  const active = navigator.userActivation.isActive;
+  const got = await tried(() => use("login.example.com", made)), created = await tried(() => make("login.example.com", who(9)));
+  await chrome.storage.local.set({ [key]: { active, got, created } });
+};
+if (location.hash === "#shown") { both("loaded"); addEventListener("click", () => both("clicked")); }
+if (location.hash === "#hidden") chrome.storage.onChanged.addListener((c) => { if (c.go && c.go.newValue) both("unlocked"); });
+if (location.hash === "#offscreen") both("offscreen");
+if (location.pathname === "/popup.html") both("popup").then(() => close());
 """,
 }
 
@@ -118,36 +143,65 @@ def probe_copy():
     app = work / "Search.app"
     shutil.copytree(sys.argv[1] if len(sys.argv) > 1 else sv.APP, app, symlinks=True)
     subprocess.run(["/usr/libexec/PlistBuddy", "-c", f"Set :CFBundleIdentifier {BUNDLE}", str(app / "Contents/Info.plist")], check=True)
+    # No icon in the Dock while it runs.
+    subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Add :LSUIElement bool true", str(app / "Contents/Info.plist")], check=True)
     (app / "Contents/embedded.provisionprofile").unlink(missing_ok=True)
     subprocess.run(["codesign", "-f", "-s", "-", "--entitlements", str(Path(sv.ROOT, "Search.entitlements")), "--deep", str(app)],
                    check=True, capture_output=True)
     return str(app)
 
 
-def run(page, js):
-    sv.ev(page, f"window.R = 'waiting'; Promise.resolve().then(() => {js})"
-          ".then(v => window.R = JSON.stringify(v ?? null), e => window.R = JSON.stringify({ error: e.name, message: e.message })); 1")
-    for _ in range(40):
-        r = sv.ev(page, "window.R")
+def window(profile):
+    found = [i for i, w in enumerate(sv.cmd({"do": "windows"})["windows"], 1) if w["profile"] == profile]
+    return {"window": found[0]} if found else {}
+
+
+def start(page, js, press=True, at={}):
+    """A request made, as after a click in that page unless told not to."""
+    if press: sv.cmd({"do": "tap", "id": page, "selector": "#press", "touch": True, **at})
+    sv.cmd({"do": "eval", "id": page, **at, "js":
+            f"window.R = 'waiting'; Promise.resolve().then(() => {js})"
+            ".then(v => window.R = JSON.stringify(v ?? null), e => window.R = JSON.stringify({ error: e.name, message: e.message })); 1"})
+
+
+def result(page, at={}):
+    for _ in range(80):
+        r = sv.cmd({"do": "eval", "id": page, "js": "window.R", **at}).get("value")
         if r != "waiting": return json.loads(r)
-        time.sleep(0.25)
+        time.sleep(0.1)
     return "waiting"
 
 
-def loaded():
-    for _ in range(60):
-        ext = next((x for x in sv.cmd({"do": "extensions"})["extensions"] if x["name"] == NAME and x["loaded"]), None)
-        if ext: return ext
-        time.sleep(0.5)
+def run(page, js, press=True, at={}):
+    start(page, js, press, at)
+    return result(page, at)
+
+
+def until(read, tries=60):
+    for _ in range(tries):
+        value = read()
+        if value: return value
+        time.sleep(0.25)
     return None
 
 
-def page_of(ext):
-    tab = sv.cmd({"do": "ext-page", "id": ext["id"], "path": "page.html"})["id"]
-    for _ in range(40):
-        if sv.ev(tab, "typeof window.make") == "function": break
-        time.sleep(0.25)
+def loaded(at={}):
+    return until(lambda: next((x for x in sv.cmd({"do": "extensions", **at})["extensions"] if x["name"] == NAME and x["loaded"]), None))
+
+
+def page_of(ext, at={}):
+    tab = sv.cmd({"do": "ext-page", "id": ext["id"], "path": "page.html", **at})["id"]
+    until(lambda: sv.cmd({"do": "eval", "id": tab, "js": "typeof window.both", **at}).get("value") == "function")
     return tab
+
+
+def question(): return sv.cmd({"do": "ext-touchid"})["asking"]
+def kept(ext, at={}): return sv.cmd({"do": "ext-touchid", "id": ext["id"], **at})["kept"]
+def rest(): sv.cmd({"do": "ext-touchid", "rest": True})
+def hold(on): sv.cmd({"do": "ext-touchid", "wait": on})
+
+
+def refused(got): return isinstance(got, dict) and got.get("error") == "NotAllowedError"
 
 
 def main():
@@ -183,9 +237,9 @@ def main():
         site = run(tab, "make('login.example.com')")
         t.ok("a passkey for a site it has access to", {k: site.get(k) for k in good} == good, site)
 
-        named = run(tab, "make(location.host)")
+        named = run(tab, "make(location.host, who(4))")
         t.ok("the same when it names its own id", {k: named.get(k) for k in good} == good, named)
-        direct = run(tab, "make(undefined, { attestation: 'direct' })")
+        direct = run(tab, "make(undefined, { attestation: 'direct', ...who(5) })")
         t.ok("asked to attest, the new key signs for itself", {k: direct.get(k) for k in good} == {**good, "format": "packed", "statement": "alg,sig"}
              and direct.get("attests") is True, direct)
 
@@ -203,19 +257,130 @@ def main():
             ("one it already has", f"make(undefined, {{ excludeCredentials: [{{ type: 'public-key', id: un('{own['id']}') }}] }})", "InvalidStateError"),
             ("only an algorithm it hasn't", "make(undefined, { pubKeyCredParams: [{ type: 'public-key', alg: -257 }] })", "NotSupportedError"),
             ("a security key", "make(undefined, { authenticatorSelection: { authenticatorAttachment: 'cross-platform' } })", "NotAllowedError"),
+            ("no challenge", "navigator.credentials.get({ publicKey: {} })", "TypeError"),
+            ("no challenge for a new one", "make(undefined, { challenge: undefined })", "TypeError"),
+            ("an empty challenge", "make(undefined, { challenge: new Uint8Array() })", "TypeError"),
+            ("a challenge that is no bytes", "make(undefined, { challenge: 32 })", "TypeError"),
+            ("only a type there isn't", "make(undefined, { pubKeyCredParams: [{ type: 'other', alg: -7 }] })", "NotSupportedError"),
+            ("a site in capitals", "make('Login.example.com')", "SecurityError"),
+            ("a name that ends in a number", "make('login.example.1')", "SecurityError"),
             ("one given up before", "navigator.credentials.get({ signal: AbortSignal.abort(), publicKey: { challenge: new Uint8Array(32) } })", "AbortError"),
         ):
             got = run(tab, js)
             t.ok(f"refused: {what}", isinstance(got, dict) and got.get("error") == error, got)
 
-        sv.cmd({"do": "open", "url": f"http://127.0.0.1:{server.server_port}/"})
-        framed = None
-        for _ in range(40):
-            framed = run(tab, "chrome.storage.local.get('framed').then((r) => r.framed)")
-            if framed: break
-            time.sleep(0.25)
-        t.ok("its frame in a web page makes one too, and says it was framed",
-             bool(framed) and {k: framed.get(k) for k in good} == {**good, "cross": True}, framed)
+        # One passkey per site and user.
+        before = kept(ext)
+        again = run(tab, "make('login.example.com')")
+        t.ok("the same user twice: the new one takes the old one's place", again.get("id") not in (None, site["id"]) and kept(ext) == before, again)
+        t.ok("and the old one is gone", refused(run(tab, f"use('login.example.com', {json.dumps(site)})")))
+        t.ok("while the new one signs", run(tab, f"use('login.example.com', {json.dumps(again)})").get("signed") is True)
+        run(tab, "make('login.example.com', who(7))")
+        t.ok("another user has one beside it", kept(ext) == before + 1)
+
+        # Only for an extension just used, from a page in sight.
+        time.sleep(5.5)
+        t.ok("nothing pressed for a while: refused", refused(run(tab, f"use(undefined, {json.dumps(own)})", press=False)))
+        run(tab, f"chrome.storage.local.set({{ made: {json.dumps(again)} }})")
+        stored = lambda key: until(lambda: run(tab, f"chrome.storage.local.get('{key}').then((r) => r.{key})", press=False), 25)
+        run(tab, "chrome.offscreen.createDocument({ url: 'page.html#offscreen', reasons: ['DOM_PARSER'], justification: 'test' })")
+        off = stored("offscreen")
+        t.ok("an offscreen page is refused, just used or not", bool(off) and refused(off["got"]) and refused(off["created"]), off)
+        rest()
+        sv.cmd({"do": "ext-press", "id": ext["id"]})
+        popup = stored("popup")
+        t.ok("its popup may ask as its button opens it", bool(popup) and popup["got"].get("signed") is True and "id" in popup["created"], popup)
+        rest()
+
+        # A window of the extension's own, as NordPass opens from its icon in a
+        # site's sign-in box: its button there unlocks.
+        have = len(sv.cmd({"do": "windows"})["windows"])
+        run(tab, f"chrome.windows.create({{ url: '{ext['base']}page.html?window', type: 'popup', width: 400, height: 550 }}).then(() => 1)")
+        until(lambda: len(sv.cmd({"do": "windows"})["windows"]) > have)
+        at = {"window": have + 1}
+        own_window = until(lambda: next((x["id"] for x in sv.cmd({"do": "tabs", **at})["tabs"] if "?window" in x["url"]), None))
+        until(lambda: sv.cmd({"do": "eval", "id": own_window, "js": "typeof window.both", **at}).get("value") == "function")
+        rest()
+        t.ok("a window of its own, nothing pressed: refused", refused(run(own_window, f"use('login.example.com', {json.dumps(again)})", press=False, at=at)))
+        got = run(own_window, f"use('login.example.com', {json.dumps(again)})", at=at)
+        t.ok("its button there pressed, its passkey signs", got.get("signed") is True and got.get("cross") is False, got)
+        run(own_window, "setTimeout(() => close(), 50)", press=False, at=at)
+        rest()
+
+        # Framed by a website.
+        before = kept(ext)
+        web = sv.cmd({"do": "open", "url": f"http://127.0.0.1:{server.server_port}/"})["id"]
+        framed = stored("loaded")
+        t.ok("framed by a website, with no click: refused", bool(framed) and refused(framed["got"]) and refused(framed["created"]), framed)
+        sv.cmd({"do": "tap", "id": web, "selector": "#shown", "touch": True})
+        framed = stored("clicked")
+        t.ok("clicked in the frame, its passkey signs", bool(framed) and framed["got"].get("signed") is True, framed)
+        t.ok("and says it was framed", bool(framed) and framed["got"].get("cross") is True, framed)
+        t.ok("but it makes none there, click or not", bool(framed) and refused(framed["created"]) and kept(ext) == before, framed)
+        sv.cmd({"do": "tap", "id": web, "selector": "#unlock", "touch": True})
+        framed = stored("unlocked")
+        t.ok("a click elsewhere on the page is none in the frame: refused",
+             bool(framed) and framed["active"] is False and refused(framed["got"]) and refused(framed["created"]), framed)
+        # The question up, and what may happen meanwhile.
+        hold(True)
+        start(tab, "make('login.example.com', who(8))")
+        words = until(question)
+        t.ok("the question names who asks and the site", words == f"let \u201c{NAME}\u201d know it\u2019s you on login.example.com", words)
+        t.ok("a second one meanwhile is refused", run(page_of(ext), "make()").get("message") == "A request is already pending.")
+        hold(False)
+        t.ok("answered, it is made", "id" in result(tab) and kept(ext) == before + 1)
+
+        for what, js, error in (("past its timeout", "make(undefined, { timeout: 700, ...who(20) })", "NotAllowedError"),
+                                ("given up", "{ const c = new AbortController(); setTimeout(() => c.abort(), 700); return navigator.credentials.get({ signal: c.signal, publicKey: { challenge: new Uint8Array(32) } }); }", "AbortError")):
+            hold(True)
+            start(tab, js)
+            up = until(question)
+            got = result(tab)
+            t.ok(f"{what}, the question goes and the page is told", bool(up) and got.get("error") == error and until(lambda: not question()), got)
+            hold(False)
+
+        def meanwhile(what, act):
+            asks = page_of(ext)
+            count = kept(ext)
+            hold(True)
+            start(asks, "make(undefined, who(30))")
+            up = until(question)
+            act(asks)
+            time.sleep(1)
+            hold(False)
+            time.sleep(1)
+            t.ok(f"{what} while the question is up: nothing kept", bool(up) and kept(ext) == count and not question(), (up, kept(ext), count))
+
+        meanwhile("its page left", lambda asks: sv.cmd({"do": "eval", "id": asks, "js": "location.href = 'page.html?left'; 1"}))
+        meanwhile("its page closed", lambda asks: sv.cmd({"do": "close", "id": asks}))
+        meanwhile("the extension reloaded", lambda _: sv.cmd({"do": "ext-reload", "id": ext["id"]}))
+        ext = loaded()
+        meanwhile("the extension turned off", lambda _: sv.cmd({"do": "ext-enable", "id": ext["id"], "on": False}))
+        sv.cmd({"do": "ext-enable", "id": ext["id"], "on": True})
+        ext = loaded()
+
+        # Private tabs. Search never opens an extension's own page in one: what
+        # may ask there is its popup over it, and its frame in the site.
+        site_url = f"http://127.0.0.1:{server.server_port}/"
+        def private(let_in):
+            sv.cmd({"do": "ext-private", "id": ext["id"], "on": let_in})
+            run(tab, "chrome.storage.local.remove(['popup', 'loaded', 'clicked'])", press=False)
+            rest()
+            sv.cmd({"do": "ext-press", "id": ext["id"]})
+            return stored("popup")
+        sv.sp("private", url=site_url)
+        count, tab = kept(ext), page_of(ext)
+        got = private(False)
+        t.ok("over a private tab, one not let in is refused", bool(got) and refused(got["got"]) and refused(got["created"]), got)
+        got = private(True)
+        t.ok("let in, it uses its passkey there", bool(got) and got["got"].get("signed") is True, got)
+        t.ok("but makes none", bool(got) and refused(got["created"]) and kept(ext) == count, got)
+        shy = sv.cmd({"do": "open", "url": site_url, "private": True})["id"]
+        stored("loaded")
+        sv.cmd({"do": "tap", "id": shy, "selector": "#shown", "touch": True})
+        got = stored("clicked")
+        t.ok("nor framed in a private tab, where it may use one", bool(got) and got["got"].get("signed") is True and refused(got["created"]) and kept(ext) == count, got)
+        sv.cmd({"do": "ext-private", "id": ext["id"], "on": False})
 
         sv.quit()
         sv.launch()
@@ -225,8 +390,38 @@ def main():
         got = run(tab, f"use(undefined, {json.dumps(own)})")
         t.ok("after a restart the passkey still signs", {k: got.get(k) for k in used} == used, got)
 
+        # The same extension in another profile.
+        sv.cmd({"do": "settings", "set": "profiles.extensions", "value": True, "find": "separate extensions"})
+        sv.quit()
+        sv.launch()
+        sv.cmd({"do": "ui", "confirm": True})
+        sv.cmd({"do": "ext-answer", "answer": "yes"})
+        sv.cmd({"do": "profile", "action": "new", "name": "Work"})
+        sv.cmd({"do": "profile", "action": "window", "name": "Work"})
+        work_at = until(lambda: window("Work"))
+        sv.cmd({"do": "ext-answer", "answer": "yes", **work_at})
+        sv.cmd({"do": "ext-folder", "path": str(folder), "yes": True, **work_at})
+        other = loaded(work_at)
+        there = page_of(other, work_at)
+        t.ok("another profile's copy of it has none of these", other["id"] == ext["id"] and kept(other, work_at) == 0
+             and refused(run(there, f"use(undefined, {json.dumps(own)})", at=work_at)))
+        count = kept(ext, window("Personal"))
+        theirs = run(there, "make()", at=work_at)
+        here = page_of(loaded(window("Personal")), window("Personal"))
+        t.ok("nor does this one have that one's", "id" in theirs and kept(other, work_at) == 1 and kept(ext, window("Personal")) == count
+             and refused(run(here, f"use(undefined, {json.dumps(theirs)})", at=window("Personal"))), theirs)
+        t.ok("and the same user there replaced nothing here", run(here, f"use(undefined, {json.dumps(own)})", at=window("Personal")).get("signed") is True)
+
+        ext = loaded()
+        tab = page_of(ext)
+        hold(True)
+        start(tab, "make(undefined, who(50))")
+        up = until(question)
         sv.cmd({"do": "ext-remove", "id": ext["id"]})
+        time.sleep(1)
+        hold(False)
         time.sleep(1.5)
+        t.ok("removed while the question is up: nothing kept", bool(up) and kept(ext) == 0, up)
         sv.cmd({"do": "ext-folder", "path": str(folder), "yes": True})
         tab = page_of(loaded())
         got = run(tab, f"use(undefined, {json.dumps(own)})")

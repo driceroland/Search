@@ -33,7 +33,7 @@ final class ExtensionAuthenticatorTests: XCTestCase {
     }
 
     func testNeverAnAddressOrMoreThanAHost() {
-        for rp in ["127.0.0.1", "127.1", "0x7f.1", "[::1]", "example.com/site", "example.com:8443", "user@example.com", "https://example.com",
+        for rp in ["127.0.0.1", "127.1", "0x7f.1", "1.2.3.4.5", "example.1", "example.0x1", "Example.com", "[::1]", "example.com/site", "example.com:8443", "user@example.com", "https://example.com",
                    "example.com\"", "example.com.", "com.", ".example.com", "exa mple.com", "bücher.example"] {
             XCTAssertFalse(may(rp), rp)
         }
@@ -45,6 +45,23 @@ final class ExtensionAuthenticatorTests: XCTestCase {
         let origin = "chrome-extension://" + me
         XCTAssertEqual(ExtensionAuthenticator.effective(me, host: me, origin: origin), origin)
         XCTAssertEqual(ExtensionAuthenticator.effective("example.com", host: me, origin: origin), "example.com")
+    }
+
+    func testOnePerSiteAndUser() {
+        func made(_ id: UInt8, _ rp: String, _ user: UInt8) -> ExtensionAuthenticator.Credential {
+            ExtensionAuthenticator.Credential(id: Data([id]), rp: rp, user: Data([user]), key: Data([id]))
+        }
+        let list = [made(1, "example.com", 1), made(2, "example.com", 2), made(3, "example.org", 1)]
+        XCTAssertEqual(ExtensionAuthenticator.adding(made(4, "example.com", 1), to: list).map(\.id), [Data([2]), Data([3]), Data([4])])
+        XCTAssertEqual(ExtensionAuthenticator.adding(made(4, "example.com", 3), to: list).count, 4)
+    }
+
+    /// The Mac's question, after "Search is trying to".
+    func testTheWords() {
+        XCTAssertEqual(ExtensionAuthenticator.words(name: "NordPass", for: nil), "let “NordPass” know it’s you")
+        XCTAssertEqual(ExtensionAuthenticator.words(name: "NordPass", for: "example.com"), "let “NordPass” know it’s you on example.com")
+        XCTAssertEqual(ExtensionAuthenticator.words(name: "Mac”\u{202E} \"unlock«\u{200F}\u{2066}\n it’s", for: nil), "let “Mac unlock it’s” know it’s you")
+        XCTAssertEqual(ExtensionAuthenticator.words(name: "\u{200E}“”", for: nil), "let an extension know it’s you")
     }
 
     func testKeptPerExtensionAndForgottenWithIt() throws {

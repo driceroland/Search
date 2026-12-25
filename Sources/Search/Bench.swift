@@ -1124,6 +1124,9 @@ final class Bench {
                     // "button": "middle" clicks with the middle button.
                     let middle = request["button"] as? String == "middle"
                     PageHands.click(view, at: point, held: held, middle: middle)
+                    // "touch": true: counted as your press too, which the monitor
+                    // would have seen (Extensions.watchTouches).
+                    if #available(macOS 15.4, *), request["touch"] as? Bool == true { Extensions.touch(view) }
                     answer(["ok": true, "at": point.map { Int($0) }])
                 }
             }
@@ -7638,7 +7641,7 @@ final class Bench {
                     "size": [Double(size.width), Double(size.height)],
                     "least": [Double(StylePanel.least.width), Double(StylePanel.least.height)]])
 
-        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-private", "ext-sites", "capture", "capture-stop":
+        case "extensions", "ext-add", "ext-crx", "ext-fetches", "ext-folder", "ext-safari", "ext-press", "ext-remove", "ext-reload", "ext-page", "ext-popup", "ext-menu", "ext-pin", "ext-shot", "ext-answer", "ext-check", "ext-enable", "ext-touchid", "ext-private", "ext-sites", "capture", "capture-stop":
             guard #available(macOS 15.4, *) else {
                 answer(["error": "extensions need macOS 15.4"])
                 return
@@ -8298,6 +8301,21 @@ final class Bench {
             guard let id = request["id"] as? String else { answer(["error": "ext-press needs an id"]); return }
             extensions.press(id)
             answer(["pressed": true])
+        case "ext-touchid":
+            // The question an extension's passkey puts (ExtensionAuthenticator):
+            // its words while it is up, and how many passkeys are kept for
+            // the extension. "wait": true keeps the next one up, false lets
+            // `ui confirm` answer it. "rest": true, as though nothing had been
+            // pressed for a while.
+            guard Store.testing else { answer(["error": "only in a test run"]); return }
+            if let on = request["wait"] as? Bool { ExtensionAuthenticator.waits = on }
+            if request["rest"] as? Bool == true {
+                Extensions.clicked = [:]
+                Extensions.touched = [:]
+                extensions.pageTouched = nil
+            }
+            answer(["asking": ExtensionAuthenticator.words ?? "",
+                    "kept": (request["id"] as? String).map { ExtensionAuthenticator.credentials(of: $0, in: extensions.defaults).count } ?? 0])
         case "ext-enable":
             guard let id = request["id"] as? String else { answer(["error": "ext-enable needs an id"]); return }
             extensions.setEnabled(id, request["on"] as? Bool ?? true)

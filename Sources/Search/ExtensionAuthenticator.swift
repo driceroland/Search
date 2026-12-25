@@ -36,8 +36,20 @@ enum ExtensionAuthenticator {
         static let pending = Refusal(name: "NotAllowedError", message: "A request is already pending.")
     }
 
-    /// The question that is up, and the page's name for its request.
-    private static var asking: (token: String, context: LAContext)?
+    /// The question that is up: the page's name for its request, and the
+    /// words it is asked in.
+    private struct Question {
+        let token: String
+        let context: LAContext
+        let words: String
+    }
+    private static var asking: Question?
+
+    /// In a test run: the question stays up until `ui confirm` answers it or
+    /// its page takes it back, as it does for a person.
+    static var waits = false
+    /// What is being asked now, for the bench.
+    static var words: String? { asking?.words }
 
     static func run(_ api: String, _ args: [Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Any? {
         let body = args.first as? [String: Any] ?? [:]
@@ -45,7 +57,11 @@ enum ExtensionAuthenticator {
         case "webauthn.available":
             return available
         case "webauthn.cancel":
-            if let asking, asking.token == body["token"] as? String { asking.context.invalidate() }
+            if let asking, asking.token == body["token"] as? String {
+                asking.context.invalidate()
+                // Refused already, on the page's side.
+                self.asking = nil
+            }
             return nil
         case "webauthn.create", "webauthn.get":
             do {
@@ -68,7 +84,11 @@ enum ExtensionAuthenticator {
     // MARK: - the two requests
 
     private static func create(_ body: [String: Any], context: WKWebExtensionContext, owner: Extensions) async throws -> [String: Any] {
-        let (rp, client) = try request("create", body, context: context)
+        let asker = try await asker(body, context: context, owner: owner)
+        // Never from inside a website, nor from a private tab: a passkey is
+        // kept on disk, and nothing made there is.
+        guard !asker.framed, !asker.shy, body["crossOrigin"] as? Bool != true else { throw Refusal.notAllowed }
+        let (rp, client) = try request("create", body, context: context, framed: false)
         guard let user = Passkeys.data(body["user"]), (1...64).contains(user.count) else {
             throw Refusal(name: "TypeError", message: "user.id must be between 1 and 64 bytes.")
         }
@@ -81,19 +101,15 @@ enum ExtensionAuthenticator {
         guard body["attachment"] as? String != "cross-platform", available else { throw Refusal.notAllowed }
         let id = context.uniqueIdentifier
         let excluded = Set((body["credentials"] as? [Any] ?? []).compactMap { Passkeys.data($0) })
-        let known = credentials(of: id, in: owner.defaults).contains { $0.rp == rp && excluded.contains($0.id) }
-        let proof = try await ask(body, context: context)
+        let proof = try await ask(asker, words(context, for: rp), context: context, owner: owner)
         // Told only once the owner has answered, as WebAuthn wants it.
-        if known {
+        if credentials(of: id, in: owner.defaults).contains(where: { $0.rp == rp && excluded.contains($0.id) }) {
             throw Refusal(name: "InvalidStateError", message: "The authenticator already holds one of the excluded credentials.")
         }
         guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, flags, nil),
               let key = try? SecureEnclave.P256.Signing.PrivateKey(accessControl: access, authenticationContext: proof)
         else { throw Refusal.notAllowed }
         let made = Credential(id: SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }, rp: rp, user: user, key: key.dataRepresentation)
-        // Read again: another of its pages may have changed the list while
-        // the question was up.
-        keep(credentials(of: id, in: owner.defaults) + [made], for: id, in: owner.defaults)
         let data = authenticatorData(rp: rp, new: (made.id, key.publicKey))
         // Asked for more than none, Chrome's authenticator signs with the new
         // key itself; there is no other key to vouch for it.
@@ -102,18 +118,22 @@ enum ExtensionAuthenticator {
             guard let signed = try? key.signature(for: data + Data(SHA256.hash(data: client))) else { throw Refusal.notAllowed }
             signature = signed.derRepresentation
         }
+        // Kept last, once nothing can fail. Read again: another of its pages
+        // may have changed the list while the question was up.
+        keep(adding(made, to: credentials(of: id, in: owner.defaults)), for: id, in: owner.defaults)
         return Passkeys.registrationReply(id: made.id, clientData: client, attestation: attestation(data, signature: signature),
                                           transports: ["internal"], attachment: "platform")
     }
 
     private static func get(_ body: [String: Any], context: WKWebExtensionContext, owner: Extensions) async throws -> [String: Any] {
-        let (rp, client) = try request("get", body, context: context)
+        let asker = try await asker(body, context: context, owner: owner)
+        let (rp, client) = try request("get", body, context: context, framed: asker.framed)
         let named = (body["credentials"] as? [Any] ?? []).compactMap { Passkeys.data($0) }
         // The newest of several, where the page names none of them.
         guard available, let credential = credentials(of: context.uniqueIdentifier, in: owner.defaults)
             .last(where: { $0.rp == rp && (named.isEmpty || named.contains($0.id)) })
         else { throw Refusal.notAllowed }
-        let proof = try await ask(body, context: context)
+        let proof = try await ask(asker, words(context, for: rp), context: context, owner: owner)
         let data = authenticatorData(rp: rp, new: nil)
         guard let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: credential.key, authenticationContext: proof),
               let signature = try? key.signature(for: data + Data(SHA256.hash(data: client)))
@@ -125,17 +145,18 @@ enum ExtensionAuthenticator {
     /// What both begin with: whose passkey it is, and the client data that
     /// is signed. The origin is the extension's as WebKit knows it, never
     /// one the page names.
-    private static func request(_ kind: String, _ body: [String: Any], context: WKWebExtensionContext) throws -> (rp: String, client: Data) {
-        guard let challenge = Passkeys.data(body["challenge"]), let scheme = context.baseURL.scheme, let host = context.baseURL.host else {
+    private static func request(_ kind: String, _ body: [String: Any], context: WKWebExtensionContext, framed: Bool) throws -> (rp: String, client: Data) {
+        guard let challenge = Passkeys.data(body["challenge"]), !challenge.isEmpty, let scheme = context.baseURL.scheme, let host = context.baseURL.host else {
             throw Refusal(name: "TypeError", message: "The request has no challenge.")
         }
-        let rp = (body["rp"] as? String ?? host).lowercased()
+        // As the page wrote it: Chrome refuses Example.com too.
+        let rp = body["rp"] as? String ?? host
         guard may(rp, host: host, reaches: { ExtensionFetch.granted($0, to: context, allowDeclaredLoopback: false) }) else {
             throw Refusal(name: "SecurityError", message: "The relying party ID is not a registrable domain suffix of, nor equal to the current domain.")
         }
         let origin = scheme + "://" + host
         return (effective(rp, host: host, origin: origin),
-                clientData(kind, challenge: challenge, origin: origin, crossOrigin: body["crossOrigin"] as? Bool == true))
+                clientData(kind, challenge: challenge, origin: origin, crossOrigin: framed || body["crossOrigin"] as? Bool == true))
     }
 
     /// An extension's own id as the relying party stands for its whole
@@ -148,9 +169,9 @@ enum ExtensionAuthenticator {
     /// address, nor a suffix anyone can register under.
     static func may(_ rp: String, host: String, reaches: (URL) -> Bool) -> Bool {
         if rp == host { return true }
-        // inet_aton reads every way of writing an address (127.1, 0x7f.1).
-        var address = in_addr()
-        guard rp.contains("."), rp.wholeMatch(of: #/[a-z0-9-]+(\.[a-z0-9-]+)+/#) != nil, inet_aton(rp, &address) == 0,
+        // A last label that is a number makes it an address, however the rest
+        // is written, or no host at all (127.1, 0x7f.1, example.1).
+        guard rp.wholeMatch(of: #/[a-z0-9-]+(\.[a-z0-9-]+)+/#) != nil, rp.firstMatch(of: #/\.([0-9]+|0x[0-9a-f]*)$/#) == nil,
               let suffix = Passkeys.publicSuffix, !suffix(rp as CFString),
               let url = URL(string: "https://\(rp)/"), url.host == rp else { return false }
         return reaches(url)
@@ -163,30 +184,132 @@ enum ExtensionAuthenticator {
         Store.testing ? .privateKeyUsage : [.privateKeyUsage, .userPresence]
     }
 
-    private static func ask(_ body: [String: Any], context: WKWebExtensionContext) async throws -> LAContext {
+    private static func ask(_ asker: Asker, _ words: String, context: WKWebExtensionContext, owner: Extensions) async throws -> LAContext {
         guard asking == nil else { throw Refusal.pending }
-        let question = LAContext()
-        // A test run never puts the Mac's question up (as CardProof).
-        if Store.testing {
-            guard Ask.testing == true else { throw Refusal.notAllowed }
-            return question
-        }
+        guard let load = owner.load(of: context) else { throw Refusal.notAllowed }
         // Only for someone who is in Search: not out of the blue, over
         // another app, from an extension's page behind.
-        guard NSApp.isActive else { throw Refusal.notAllowed }
-        asking = (body["token"] as? String ?? "", question)
+        guard Store.testing || NSApp.isActive else { throw Refusal.notAllowed }
+        let question = LAContext()
+        asking = Question(token: asker.token, context: question, words: words)
         // The question takes the focus, which would close the popup that
         // asked, and its request with it.
         let release = ExtensionPopup.shared.hold(context.uniqueIdentifier)
         defer {
-            asking = nil
+            if asking?.context === question { asking = nil }
             release()
         }
-        let name = (context.webExtension.displayName ?? "an extension").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard (try? await question.evaluatePolicy(.deviceOwnerAuthentication,
-                                                  localizedReason: "let \u{201C}\(name.prefix(60))\u{201D} know it\u{2019}s you")) == true
-        else { throw Refusal.notAllowed }
+        guard await answered(question, words) else { throw Refusal.notAllowed }
+        // Much can happen while it is up. The page that asked must still be
+        // there and waiting, and the extension must be the one that was
+        // loaded then: not removed, turned off or loaded again.
+        guard await asker.waits(), asking?.context === question, owner.load(of: context) == load else { throw Refusal.notAllowed }
         return question
+    }
+
+    private static func answered(_ question: LAContext, _ words: String) async -> Bool {
+        guard Store.testing else {
+            return (try? await question.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: words)) == true
+        }
+        // A test run never puts the Mac's question up (as CardProof).
+        while waits, asking?.context === question { try? await Task.sleep(for: .milliseconds(50)) }
+        return asking?.context === question && Ask.testing == true
+    }
+
+    /// The question's words, after "Search is trying to": who asks, and the
+    /// site where the passkey is for one.
+    private static func words(_ context: WKWebExtensionContext, for rp: String) -> String {
+        words(name: context.webExtension.displayName ?? "", for: rp.contains("://") ? nil : rp)
+    }
+
+    static func words(name: String, for site: String?) -> String {
+        // Nothing in a name may close the quotes around it, or turn the
+        // words after it around. An apostrophe does neither.
+        let plain = String(String.UnicodeScalarView(name.unicodeScalars.filter {
+            let about = $0.properties
+            return !about.isBidiControl && ($0 == "'" || $0 == "\u{2019}" || !about.isQuotationMark)
+                && (about.generalCategory != .control || about.isWhitespace)
+        })).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let who = plain.isEmpty ? "an extension" : "\u{201C}\(plain.prefix(60))\u{201D}"
+        return "let \(who) know it\u{2019}s you" + (site.map { " on \($0)" } ?? "")
+    }
+
+    // MARK: - the page that asks
+
+    /// The page a request comes from, found by Search itself: the one that
+    /// knows the request's name. WebKit doesn't say who sends a message.
+    private struct Asker {
+        let token: String
+        /// In a frame of a website, not a page of the extension's own.
+        let framed: Bool
+        /// From a private tab, or a popup or panel over one.
+        let shy: Bool
+        weak var web: WKWebView?
+        let frame: WKFrameInfo?
+
+        @MainActor func waits() async -> Bool {
+            guard let web else { return false }
+            return await ExtensionAuthenticator.waiting(token, in: frame, of: web)
+        }
+    }
+
+    private static func waiting(_ token: String, in frame: WKFrameInfo?, of web: WKWebView) async -> Bool {
+        await ExtensionShims.holds(token, under: "search.ext.passkeyRequest", in: frame, of: web)
+    }
+
+    /// Only for an extension you have just used: its button, or a click or a
+    /// key in one of its pages (Extensions.justUsed), for a page of its own
+    /// that is in sight; a click or a key in the website, for its frame
+    /// there. Never a background or an offscreen page, which nobody sees.
+    private static func asker(_ body: [String: Any], context: WKWebExtensionContext, owner: Extensions) async throws -> Asker {
+        guard let token = body["token"] as? String, (1...128).contains(token.count) else { throw Refusal.notAllowed }
+        let id = context.uniqueIdentifier, scope = owner.scoped(id)
+        let tabs = owner.browsers.flatMap(\.tabs)
+        if Extensions.justUsed(scope) {
+            // The one you touched first: most often it is that one. The popup
+            // from the moment its button opens it: it loads, and may ask,
+            // before it is measured and shown.
+            let popup = ExtensionPopup.shared.owner === owner && ExtensionPopup.shared.extensionID == id ? ExtensionPopup.shared.view : nil
+            var pages = [Extensions.touchedView[scope]?.view, popup]
+            pages += owner.browsers.map { SidePanelPages.shared.web(in: $0) }
+            pages += tabs.map(\.built)
+            var seen: Set<ObjectIdentifier> = []
+            for case let web? in pages where seen.insert(ObjectIdentifier(web)).inserted {
+                guard let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), url.host()?.lowercased() == id.lowercased(),
+                      Extensions.owner(of: web) === owner, ExtensionOffscreen.reasons(of: web) == nil,
+                      Store.testing || (web.window != nil && !web.isHiddenOrHasHiddenAncestor) else { continue }
+                var frame: WKFrameInfo?
+                var found = await waiting(token, in: nil, of: web)
+                if !found {
+                    // A page of its own inside another of its own.
+                    for inner in await ExtensionShims.childFrames(of: web, matchingExtension: id) where await waiting(token, in: inner, of: web) {
+                        (found, frame) = (true, inner)
+                        break
+                    }
+                }
+                guard found else { continue }
+                let tab = tabs.first { $0.built === web }
+                // Its popup and its panel stand over the tab in front.
+                let over = popup === web ? ExtensionPopup.shared.browser(for: id) ?? owner.browser
+                    : owner.browsers.first { SidePanelPages.shared.web(in: $0) === web }
+                let shy = (tab ?? over?.active)?.shy ?? !web.configuration.websiteDataStore.isPersistent
+                try admit(shy, context)
+                return Asker(token: token, framed: false, shy: shy, web: web, frame: frame)
+            }
+        }
+        if let when = owner.pageTouched, Date().timeIntervalSince(when) < 5, let web = owner.pageTouchedView, Store.testing || web.window != nil {
+            for frame in await ExtensionShims.childFrames(of: web, matchingExtension: id) where await waiting(token, in: frame, of: web) {
+                let shy = tabs.first { $0.built === web }?.shy ?? !web.configuration.websiteDataStore.isPersistent
+                try admit(shy, context)
+                return Asker(token: token, framed: true, shy: shy, web: web, frame: frame)
+            }
+        }
+        throw Refusal.notAllowed
+    }
+
+    /// In a private tab, only an extension you let into them.
+    private static func admit(_ shy: Bool, _ context: WKWebExtensionContext) throws {
+        guard !shy || context.hasAccessToPrivateData else { throw Refusal.notAllowed }
     }
 
     // MARK: - what is kept
@@ -200,6 +323,12 @@ enum ExtensionAuthenticator {
     static func keep(_ credentials: [Credential], for id: String, in defaults: UserDefaults) {
         guard let data = try? JSONEncoder().encode(credentials) else { return }
         defaults.set(data, forKey: slot(id))
+    }
+
+    /// One passkey per site and user, as an authenticator keeps them: a new
+    /// one takes the place of the one before, and is the newest.
+    static func adding(_ made: Credential, to list: [Credential]) -> [Credential] {
+        list.filter { $0.rp != made.rp || $0.user != made.user } + [made]
     }
 
     static func forget(_ id: String, in defaults: UserDefaults) { defaults.removeObject(forKey: slot(id)) }

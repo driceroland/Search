@@ -1326,6 +1326,13 @@ final class Extensions: NSObject, ObservableObject {
     /// Bumped by every load and unload of an id: a load lands only if its
     /// ticket is still the latest once it is done waiting.
     private var loadTickets: [String: Int] = [:]
+    /// Which load of an extension this is: another once it was removed,
+    /// turned off or reloaded, even where the reload keeps its context.
+    /// Nil while it isn't loaded.
+    func load(of context: WKWebExtensionContext) -> Int? {
+        let id = context.uniqueIdentifier
+        return contexts[id] === context ? loadTickets[id, default: 0] : nil
+    }
     private(set) var loadedBefore: Set<String> = []
     /// Installed in this run, its worker not yet told so.
     private var installing: Set<String> = []
@@ -2628,16 +2635,22 @@ final class Extensions: NSObject, ObservableObject {
                 ? event.window?.firstResponder as? NSView
                 : event.window?.contentView?.superview?.hitTest(event.locationInWindow)
             while let found = view, !(found is WKWebView) { view = found.superview }
-            guard let web = view as? WKWebView, let owner = Extensions.owner(of: web) else { return event }
-            if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
-                let scope = owner.scoped(id)
-                Extensions.touched[scope] = Date()
-                Extensions.touchedView[scope] = WeakWebView(view: web)
-            } else {
-                owner.pageTouched = Date()
-                owner.pageTouchedView = web
-            }
+            if let web = view as? WKWebView { Extensions.touch(web) }
             return event
+        }
+    }
+
+    /// A click or a key in this page, noted. The bench's own `tap` says so
+    /// here too: it hands its click to the view, past the monitor above.
+    static func touch(_ web: WKWebView) {
+        guard let owner = Extensions.owner(of: web) else { return }
+        if let url = web.url, let scheme = url.scheme, Browser.extensionScheme(scheme), let id = url.host() {
+            let scope = owner.scoped(id)
+            Extensions.touched[scope] = Date()
+            Extensions.touchedView[scope] = WeakWebView(view: web)
+        } else {
+            owner.pageTouched = Date()
+            owner.pageTouchedView = web
         }
     }
 
