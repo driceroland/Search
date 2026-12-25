@@ -27,9 +27,12 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Port coverage
 
+The [Swift parity audit](WINDOWS-PARITY.md) tracks every v1.0.30 Swift file and setting alongside the user-facing feature register.
+
 - Sidebar and top tabs, native caption commands, icons-only controls, tab groups, pins and pin folders, private tabs, spaces and profiles, up to four split panes, tab suspension, and session restoration.
 - In-tab searchable settings, customizable keyboard shortcuts, the Windows notification area, default browser registration, and independent browser data directories.
 - History, searchable bookmarks and bookmark HTML import/export, Arc sidebar and current Zen session import, downloads, link peeks, site permissions, per-site styles and hidden elements, network and cosmetic content blocking, reading mode, and WebView2 developer tools.
+- Local Markdown preview and editing, read-only previews for Markdown served as plain text, built-in address commands, and import/export for supported settings in the Search v1 settings format.
 - WebView2 profile password saving and form fill, signed Chrome Web Store package installation, and unpacked extension management. Extension compatibility depends on WebView2's supported Chromium APIs. Picture-in-picture uses Chromium's available video support.
 - Remaining v1.0.30 parity includes the complete upstream test suite, legacy browser import formats, Search's custom credential and passkey workflows, extension action and side-panel UI, the standalone agent tools, Search's separate developer packages, translation and other advanced browser settings, and a Windows update and signing service. Windows uses local profiles in place of iCloud, and WPF renders the frame and tabs.
 

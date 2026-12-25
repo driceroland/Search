@@ -11,6 +11,9 @@ on:
       - 'Sources/Search/Shield.json'
       - 'Sources/Search/app.manifest'
       - 'Icon/Search.ico'
+      - 'README.md'
+      - 'WINDOWS-PARITY.md'
+      - 'scripts/windows_parity*'
       - 'Tests/test-windows.ps1'
       - '.github/workflows/windows.yml'
   pull_request:
@@ -23,6 +26,9 @@ on:
       - 'Sources/Search/Shield.json'
       - 'Sources/Search/app.manifest'
       - 'Icon/Search.ico'
+      - 'README.md'
+      - 'WINDOWS-PARITY.md'
+      - 'scripts/windows_parity*'
       - 'Tests/test-windows.ps1'
       - '.github/workflows/windows.yml'
 
@@ -34,8 +40,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - shell: pwsh
+        run: python scripts/windows_parity.py --check
       - shell: pwsh
         run: ./Tests/test-windows.ps1

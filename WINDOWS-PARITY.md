@@ -1,0 +1,1433 @@
+# Windows parity for Search v1.0.30
+
+Baseline `da77e7424f61bd56fe908bc0b00d6252b0d87868`. The file list comes from the release tree, and the settings list comes from its Settings index. Windows work can satisfy several Swift files, so coverage measures behavior per upstream file.
+
+**Verified** requires a Windows equivalent and matching test evidence. **Partial** records a working subset. **Open** records work without a verified equivalent. **macOS only** records Apple-specific behavior covered by the platform exclusions. A partial item counts toward Windows coverage and earns no verified credit.
+
+Regenerate this report and the README summary with `python scripts/windows_parity.py`. Record implementation and test evidence in [the parity manifest](scripts/windows_parity.json).
+
+## Totals
+
+| Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Swift application, build, and plugin files | 1 | 109 | 366 | 11 | 23.1% | 0.2% |
+| Swift regression and test support files | 0 | 6 | 517 | 10 | 1.1% | 0.0% |
+| All v1.0.30 Swift files | 1 | 115 | 883 | 21 | 11.6% | 0.1% |
+| v1.0.30 Settings index | 1 | 92 | 184 | 14 | 33.6% | 0.4% |
+| User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
+
+## Swift file coverage by target
+
+| Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Icon | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
+| Installer | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Package manifest | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
+| Prototype | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Sources/DevToolsFull | 0 | 0 | 158 | 0 | 0.0% | 0.0% |
+| Sources/DevToolsLite | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Sources/DevToolsShared | 0 | 0 | 9 | 0 | 0.0% | 0.0% |
+| Sources/Search | 1 | 107 | 194 | 11 | 35.8% | 0.3% |
+| Sources/SearchPluginAPI | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests | 0 | 0 | 4 | 0 | 0.0% | 0.0% |
+| Tests/AddressRegression | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
+| Tests/DevToolsFullUnitTests | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/HistoryRegression | 0 | 1 | 1 | 0 | 50.0% | 0.0% |
+| Tests/NavPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/RegistrableRegression | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/RelaunchProbe | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/ScrollPlain | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+| Tests/SearchTests | 0 | 4 | 507 | 10 | 0.8% | 0.0% |
+| scripts | 0 | 0 | 1 | 0 | 0.0% | 0.0% |
+
+## User-facing features
+
+| Feature | Status | Parity | Windows implementation or evidence |
+| --- | --- | --- | --- |
+| Native Windows caption commands and compact orientation | Verified | 100% | `Lights.cs` and `Tests/WindowsSmoke.cs` verify horizontal and vertical layout and native maximize hit testing. |
+| Navigate an HTTP page in WebView2 | Verified | 100% | The x64 smoke test loads a loopback page through `Tab.cs` and checks the document title. |
+| Separate regular and private cookie jars | Verified | 100% | `Tests/WindowsSmoke.cs` confirms isolation between the regular profile and two private tabs. |
+| Keep private tabs out of saved sessions and history | Verified | 100% | `SessionTests.cs`, `LibraryTests.cs`, and the Windows smoke test cover filtering and serialization. |
+| Window session restore and startup choices | Partial | 0% | Native restore covers windows, spaces, and regular tabs. Session-only sign-ins and exact Swift launch and recovery policies remain. |
+| Tray opens Settings in a browser tab | Verified | 100% | `Tests/WindowsSmoke.cs` invokes the tray command and verifies the native settings panel is hosted in a tab. |
+| Search settings and shortcut editing | Partial | 0% | `Settings.cs` supports searchable controls and individual commands. The settings audit lists each upstream row. |
+| Visual layout and layout preferences | Partial | 0% | Native C# chrome includes side/top/icon layouts, page cards, and appearance controls. The Swift layout suite remains. |
+| Tab switching, naming, and moving | Partial | 0% | Searchable switches, relative keyboard commands, reorder and move-to-window are available. Advanced selection and switcher modes remain. |
+| Pins, folders, and tab groups | Partial | 0% | Basic pins, pinned rows, nested folders and groups are native. Shared/live pins, persistent pin-site behavior, previews and advanced behaviors remain. |
+| Split View with up to four pages | Partial | 0% | The session model and WPF host implement four panes and dividers. Exact drop zones, resizing persistence, and full focus/keyboard workflows remain. |
+| Tab suspension and inactive-tab closure | Partial | 0% | Engine suspension, keep-awake and delayed closure work. Scroll/screenshot restoration and resource-pressure rules remain. |
+| Spaces, profiles and routing | Partial | 0% | Independent profile jars, named spaces, color/gradient and domain routes work. Shared space and pin workflows remain. |
+| Arc sidebar and Zen current session imports | Partial | 0% | `ImportSidebarTests.cs` verifies current formats. Older Zen formats and some Arc and Zen metadata remain. |
+| Bookmarks and bookmark HTML export/import | Partial | 0% | HTML transfer, bookmark groups and profile UI are present. Full hierarchy, overflow and advanced menus need coverage. |
+| History and recently closed | Partial | 0% | History recording, search, remove, and recently closed tab reopening work. Full route identity, window recovery and transfer remain. |
+| Search engines, suggestions and site keywords | Partial | 0% | Built-in and custom search engines, opt-in HTTPS suggestions and custom keyword search are wired. Full matching and provider behavior remain. |
+| Address commands | Partial | 0% | Supports whole aliases, partial suggestions and searchable Settings pages. Extension actions and the entire upstream command list remain. |
+| International URL display, paste, and tracking cleanup | Partial | 0% | Address, credential stripping, click-cleaning, and navigation tests cover a subset of upstream cases. |
+| Downloads and progress controls | Partial | 0% | The x64 smoke test downloads a fixture. Per-space folders, transfer speed, repeat policy and extra panels remain. |
+| Local Markdown editing and preview | Partial | 0% | WindowsSmoke.cs opens, edits, renders and saves a local file. Image assets, advanced editor behavior and its full Swift suite remain. |
+| Remote Markdown preview | Partial | 0% | WindowsSmoke.cs checks a loopback text/plain Markdown document at its original URL. Other MIME types and remote images remain. |
+| Reading mode | Partial | 0% | The smoke test checks the rendered article. Site-provided Markdown variants and complete reader controls remain. |
+| Picture-in-picture and video controls | Partial | 0% | WebView2 requests Chromium picture-in-picture. The Search window, site adaptations and media shortcuts remain. |
+| Element hiding and site styles | Partial | 0% | A picker hides selectors and saves per-site CSS. Shaping, undo flows and the full hiding suite remain. |
+| Ad and tracker blocking | Partial | 0% | The port includes the released network and cosmetic rules and tests. Custom filters, response rewriting and video-specific rules remain. |
+| Site permissions and connection information | Partial | 0% | Native prompts and profile reset work. Detailed site history, individual control, and upstream permission cases remain. |
+| Client certificates and HTTP authentication | Partial | 0% | WebView2 supplies system dialogs. Search-specific choice management needs a Windows equivalent. |
+| Password management and browser-export import | Partial | 0% | Chromium can save and autofill passwords. Custom vault, management, and user-approved import workflows remain. |
+| Passkeys and verification codes | Partial | 0% | Normal Chromium WebAuthn is available. Search-specific passkey UI and a Windows verification-code flow remain. |
+| Extension installation and management | Partial | 0% | CRX3 and unpacked extensions, enable/disable, removal. Store updates and permission details remain. |
+| Extension toolbar, popup and side panel | Open | 0% | — |
+| Extension APIs and native host integration | Open | 0% | — |
+| Find in page and screenshots | Partial | 0% | WebView2 find and PNG capture are wired. Search-specific find and capture affordances need coverage. |
+| WebView2 DevTools entry point | Partial | 0% | Windows F12 opens standard Chromium DevTools. Dedicated Search packages and automation remain. |
+| Developer Tools Lite, Full and their tests | Open | 0% | — |
+| Settings and spaces file transfer | Partial | 0% | Portable preferences round-trip in the Search v1 settings format. Spaces bundles, custom filters and more settings remain. |
+| Translate a page on-device | Open | 0% | — |
+| Network proxy, private proxy routes, and PAC | Open | 0% | — |
+| Standalone benches and user-approved automation tools | Open | 0% | — |
+| Background audio and system media controls | Open | 0% | — |
+| Session-cookie restoration and sign-in policy | Open | 0% | — |
+| Signed Windows update distribution | Open | 0% | — |
+| Clipboard, sharing and quick-window workflows | Partial | 0% | Native clipboard and a small window are available. Full source workflows remain. |
+| Browser registration for HTTP and HTTPS | Partial | 0% | Native registry setup and Windows Default Apps picker are available. Host registration tests remain. |
+| Webmail and external mail routing | Partial | 0% | Default mail app, Gmail and Outlook links are supported. Other providers and mail-handler registration remain. |
+| Apple-only Liquid Glass, iCloud, and Apple Passwords integration | macOS only | — | Windows uses its own chrome and profile stores. This row covers Apple-specific integrations, with portable profile and credential work tracked separately. |
+| Built-in address aliases | Verified | 100% | AddressCommandTests.cs checks whole aliases and partial matches. WindowsSmoke.cs types preferences through the browser command path. |
+| Read bounded local UTF-8 text | Verified | 100% | LocalMarkdownPreviewTests.cs checks the v1.0.30 size limit, binary input, invalid UTF-8 and valid text. |
+| Alternate search engine on Shift+Enter | Verified | 100% | WindowsSmoke.cs checks the disabled behavior and an HTTP navigation to an alternate engine with an encoded literal query. |
+
+## Settings by page
+
+| Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
+| --- | --- | --- | --- | --- | --- | --- |
+| about | 0 | 3 | 8 | 0 | 27.3% | 0.0% |
+| appearance | 0 | 19 | 50 | 7 | 27.5% | 0.0% |
+| browsing | 1 | 12 | 23 | 0 | 36.1% | 2.8% |
+| extensions | 0 | 0 | 1 | 1 | 0.0% | 0.0% |
+| general | 0 | 9 | 10 | 3 | 47.4% | 0.0% |
+| keyboard | 0 | 8 | 17 | 0 | 32.0% | 0.0% |
+| passwords | 0 | 6 | 3 | 3 | 66.7% | 0.0% |
+| privacy | 0 | 7 | 4 | 0 | 63.6% | 0.0% |
+| spaces | 0 | 11 | 34 | 0 | 24.4% | 0.0% |
+| tabs | 0 | 16 | 34 | 0 | 32.0% | 0.0% |
+| themes | 0 | 1 | 0 | 0 | 100.0% | 0.0% |
+
+## Settings inventory
+
+| Setting | Page | ID | Status | Parity | Windows implementation or evidence |
+| --- | --- | --- | --- | --- | --- |
+| Open links from other apps | general | `general.default` | Partial | 0% | Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary. |
+| Email links open in | general | `mail.webmail` | Partial | 0% | Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary. |
+| Make Search open email links | general | `mail.default` | Open | 0% | — |
+| Bring things over | general | `general.import` | Partial | 0% | Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary. |
+| Export spaces | general | `general.exportSpaces` | Open | 0% | — |
+| Export bookmarks | general | `general.exportBookmarks` | Partial | 0% | Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary. |
+| Sync with iCloud | general | `icloud` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Delete Search's data from iCloud | general | `icloud.erase` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Handoff to your iPhone and iPad | general | `handoff` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Sync Macs through a folder | general | `sync` | Open | 0% | — |
+| Confirm before quitting | general | `quit.confirm` | Partial | 0% | The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain. |
+| Save to | general | `downloads.folder` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
+| Ask where to save each file | general | `downloads.ask` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
+| Remember the last download folder | general | `downloads.rememberFolder` | Open | 0% | — |
+| Downloads and local files | general | `downloads.extras` | Open | 0% | — |
+| Preview Markdown files | general | `markdown.local` | Partial | 0% | Local Markdown view and editable drafts work. Remote text/plain previews work in the original tab. Other Markdown MIME variants remain. |
+| Always show the downloads button | general | `downloads.button` | Open | 0% | — |
+| Show screenshots in Downloads | general | `downloads.screenshots` | Open | 0% | — |
+| Icons for a download's buttons | general | `downloads.icons` | Open | 0% | — |
+| Show download speed | general | `downloads.speed` | Open | 0% | — |
+| Warn before downloading a file again | general | `downloads.twice` | Open | 0% | — |
+| Open Downloads | general | `downloads.open` | Partial | 0% | The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification. |
+| Home background | themes | `home.theme` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Appearance | appearance | `look` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Darken pages that stay light | appearance | `pages.dusk` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Web Inspector | appearance | `inspector.colors` | Open | 0% | — |
+| Chrome's colors in the Web Inspector | appearance | `inspector.chrome` | Open | 0% | — |
+| Keep the Web Inspector dark | appearance | `inspector.dark` | Open | 0% | — |
+| Tabs | appearance | `tabs.layout` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Close button in the middle of the icon | appearance | `sidebar.icons.crossMiddle` | Open | 0% | — |
+| Close button on every tab | appearance | `sidebar.icons.crossEvery` | Open | 0% | — |
+| Hide the column until the pointer reaches the edge | appearance | `sidebar.hides` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| The column | appearance | `window.column` | Open | 0% | — |
+| Slide the column in and out | appearance | `sidebar.slides` | Open | 0% | — |
+| ⌘S makes the column icons only | appearance | `sidebar.foldIcons` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Opened icons as one pill per tab | appearance | `sidebar.icons.pills` | Open | 0% | — |
+| Only ⌘S brings the folded column back | appearance | `sidebar.foldStays` | Open | 0% | — |
+| Say when a link opens behind the folded column | appearance | `fold.saysOpenedBehind` | Open | 0% | — |
+| Loading line along the page's top | appearance | `fold.loadingLine` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| The page as a card | appearance | `layout.cards` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Keep the card in full screen | appearance | `layout.cardsFullScreen` | Open | 0% | — |
+| Float the hidden column as a card | appearance | `sidebar.floating` | Open | 0% | — |
+| Square window corners with the column folded away | appearance | `window.squareFolded` | Open | 0% | — |
+| Window buttons beside the tabs in full screen | appearance | `window.lightsFullScreen` | Open | 0% | — |
+| Menu bar over the page in full screen | appearance | `window.menuBarOver` | Open | 0% | — |
+| Tabs across the top | appearance | `window.top` | Open | 0% | — |
+| Back, forward and reload on the left | appearance | `toolbar.left` | Open | 0% | — |
+| Shorter tab bar | appearance | `tabs.compact` | Open | 0% | — |
+| Always show the address bar | appearance | `address.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| ⌘L opens the floating address field | appearance | `address.floatingOnCommand` | Open | 0% | — |
+| A click on the address bar opens the floating field | appearance | `address.floatingOnClick` | Open | 0% | — |
+| Show only the site in the address bar | appearance | `address.siteOnly` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| The address bar in the page's colour | appearance | `address.pageColour` | Open | 0% | — |
+| A toolbar on each page in Split View | appearance | `address.paneToolbars` | Open | 0% | — |
+| A toolbar for the page beside the Side Panel | appearance | `address.panelBeside` | Open | 0% | — |
+| Show Side Panel's toolbar | appearance | `address.panelToolbar` | Open | 0% | — |
+| Address width | appearance | `address.width` | Open | 0% | — |
+| Address bar position | appearance | `address.place` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Extensions button at the top | appearance | `extensions.atTop` | Open | 0% | — |
+| Fade scroll bars when scrolling stops | appearance | `scrollbars.fade` | Open | 0% | — |
+| Glass | appearance | `window.glass` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Pages on the glass | appearance | `window.glass.pages` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Glass style | appearance | `window.glass.style` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Transparency | appearance | `window.glass.clear` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Grain | appearance | `window.glass.grain` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Liquid Glass tab | appearance | `tabs.liquid` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Glass on pinned squares | appearance | `tabs.liquid.pins` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Roomier tabs | appearance | `sidebar.roomy` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Bigger pinned squares | appearance | `sidebar.roomy.squares` | Open | 0% | — |
+| Pinned square corners | appearance | `pins.corner` | Open | 0% | — |
+| Pinned square size | appearance | `pins.size` | Open | 0% | — |
+| Buttons at the top | appearance | `sidebar.doorsUp` | Open | 0% | — |
+| Space out back, forward and reload | appearance | `sidebar.evenHelm` | Open | 0% | — |
+| Move the window by its top only | appearance | `sidebar.still` | Open | 0% | — |
+| Arc-style sidebar | appearance | `sidebar.arc` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Extensions at the address | appearance | `extensions.atAddress` | Open | 0% | — |
+| Buttons | appearance | `buttons.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Back, forward and reload | appearance | `helm.shown` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Buttons under the column | appearance | `foot.shown` | Open | 0% | — |
+| Sidebar button | appearance | `sidebar.foldButton` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Narrow to icons | appearance | `sidebar.narrowIcons` | Open | 0% | — |
+| Back, forward and reload in the strip | appearance | `sidebar.narrowIcons.helm` | Open | 0% | — |
+| What's playing in other tabs | appearance | `sidebar.player` | Open | 0% | — |
+| Spotify in the sidebar | appearance | `sidebar.spotify` | Open | 0% | — |
+| Spotify row | appearance | `sidebar.spotify.style` | Open | 0% | — |
+| Tabs show | appearance | `glyph` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| High contrast text | appearance | `tabs.highContrast` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Show counts on pins | appearance | `tabs.pinCounts` | Open | 0% | — |
+| Show the bookmarks bar | appearance | `bookmarks.bar` | Partial | 0% | Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open. |
+| Show the bookmarks bar in the sidebar | appearance | `bookmarks.side` | Open | 0% | — |
+| Bookmarks bar | appearance | `bookmarks.extras` | Open | 0% | — |
+| Show icons only on the bookmarks bar | appearance | `bookmarks.iconsOnly` | Open | 0% | — |
+| Show the bookmarks bar only on new tabs | appearance | `bookmarks.newTabOnly` | Open | 0% | — |
+| Save power in Low Power Mode | appearance | `motion.light` | Open | 0% | — |
+| Motion | appearance | `motion.extras` | Open | 0% | — |
+| Animate downloads | appearance | `motion.downloads` | Open | 0% | — |
+| Snappier space switches | appearance | `motion.snappySpaces` | Open | 0% | — |
+| Reduce animations | appearance | `motion.instant` | Open | 0% | — |
+| New tab position | tabs | `tabs.newPlace` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Open private tabs in a separate window | tabs | `tabs.privateWindow` | Open | 0% | — |
+| New tabs are private | tabs | `tabs.newPrivate` | Open | 0% | — |
+| ⌘T always opens another tab | tabs | `tabs.newEveryTime` | Open | 0% | — |
+| ⌘T opens after current too | tabs | `tabs.newAfterCurrent` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Group ⌘-clicked links | tabs | `tabs.groupCommandLinks` | Open | 0% | — |
+| Links opened in front go beside their page | tabs | `tabs.frontBeside` | Open | 0% | — |
+| Leave a new tab when the last tab closes | tabs | `tabs.newAfterLast` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| What ⌘W closes | tabs | `tabs.closeShortcut` | Open | 0% | — |
+| ⌘W closes grouped tabs in one press | tabs | `tabs.closeGroupedTabs` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Keep the window when its last tab closes | tabs | `tabs.keepWindow` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Close the window with its last page | tabs | `tabs.closeWindowWithPage` | Open | 0% | — |
+| ⌘W closes the tab under the address field | tabs | `tabs.closeUnderField` | Open | 0% | — |
+| Closing a tab goes back to the one before | tabs | `tabs.closeGoesBack` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Swipe back closes a tab a link opened | tabs | `tabs.swipeBackCloses` | Open | 0% | — |
+| Show the Home bookmarks on a new tab | tabs | `home.grid` | Open | 0% | — |
+| Your sites on a new tab | tabs | `home.tiles` | Open | 0% | — |
+| ⌘Z reopens a closed tab | tabs | `tabs.undoReopens` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| The ⌃Tab switcher | tabs | `tabs.switcher` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| ⌃Tab goes to a link opened behind | tabs | `tabs.switcherBehindFirst` | Open | 0% | — |
+| The ⌃Tab switcher leaves out pinned tabs | tabs | `tabs.switcherLeavesOutPins` | Open | 0% | — |
+| Pins counted by Next Tab, Previous Tab and ⌘1–9 | tabs | `tabs.keysLeaveOutPins` | Open | 0% | — |
+| ⌘1–9 always stay on the tab | tabs | `tabs.numberStays` | Open | 0% | — |
+| Load background tabs when you go to them | tabs | `tabs.lazy` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Open sized pop-ups in small windows | tabs | `tabs.popupWindows` | Open | 0% | — |
+| Sleep tabs you aren't using | tabs | `tabs.sleep` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Sleep pages that save by themselves, like Google Docs | tabs | `tabs.sleep.selfSaving` | Open | 0% | — |
+| Tab titles and indicators | tabs | `tabs.marks` | Open | 0% | — |
+| Dim sleeping tabs | tabs | `tabs.sleep.dim` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Dim pins not opened since launch | tabs | `tabs.sleep.dimWaitingPins` | Open | 0% | — |
+| Ring kept-awake tabs in their icon's colours | tabs | `tabs.keepAwakeRing` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Pinned squares in colour | tabs | `pins.colours` | Open | 0% | — |
+| Show tab memory on hover | tabs | `tabs.memory` | Open | 0% | — |
+| Close tabs you leave alone | tabs | `tabs.close.after` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Show tab numbers while ⌘ is held | tabs | `tabs.shortcuts` | Open | 0% | — |
+| Show group colour below the last tab | tabs | `tabs.groupColourBelow` | Open | 0% | — |
+| Show GitHub pull request status on tabs | tabs | `tabs.pullRequestStatus` | Open | 0% | — |
+| Show the address on the tab you're on | tabs | `tabs.address` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Clicks on and beside the tabs | tabs | `tabs.click` | Open | 0% | — |
+| Copy selected tab addresses | tabs | `tabs.copySelectedAddresses` | Open | 0% | — |
+| Clicking the tab you're on keeps its name | tabs | `tabs.clickKeepsName` | Open | 0% | — |
+| Double click to rename | tabs | `tabs.clickRenames` | Open | 0% | — |
+| Double-click beside the tabs acts as the title bar | tabs | `tabs.doubleClickTitleBar` | Open | 0% | — |
+| Clear keeps the tab you're on | tabs | `tabs.clearKeepsFront` | Open | 0% | — |
+| Tidy tab titles | tabs | `tabs.tidy` | Open | 0% | — |
+| Same tabs in every window | tabs | `tabs.mirror` | Open | 0% | — |
+| Move the page to the window you're using | tabs | `tabs.livePages` | Open | 0% | — |
+| Tabs dragged out open in a window without pins | tabs | `tabs.outPinless` | Open | 0% | — |
+| Search with | browsing | `search.engine` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Shift-Return searches with | browsing | `search.shift` | Verified | 100% | The x64 smoke test exercises the disabled setting and a custom Shift+Enter engine. The configured engine receives the literal encoded input. |
+| Suggestions from your search engine | browsing | `search.suggest` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Return takes the top suggestion | browsing | `field.top` | Open | 0% | — |
+| Site shortcuts | browsing | `search.keywords` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| Open links from other apps in | browsing | `links.little` | Open | 0% | — |
+| Go to a tab that has the page | browsing | `links.little.tabs` | Open | 0% | — |
+| Reading mode follows light and dark | browsing | `reader.follows` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
+| The floating video | browsing | `float.style` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
+| Show YouTube’s Skip Ad in floating video | browsing | `float.youtubeSkipAd` | Open | 0% | — |
+| Float the video on its own | browsing | `float.own` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
+| Minimize the floating video | browsing | `float.minimize` | Open | 0% | — |
+| Google Meet's own mini window | browsing | `meet.pip` | Open | 0% | — |
+| Auto-play | browsing | `media.click` | Open | 0% | — |
+| Space and arrow keys control videos | browsing | `video.keys` | Open | 0% | — |
+| Full screen | browsing | `fullscreen.extras` | Open | 0% | — |
+| Full screen in this window | browsing | `fullscreen.inWindow` | Open | 0% | — |
+| Keep browsing on a separate desktop | browsing | `fullscreen.keepsWindow` | Partial | 0% | Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page. |
+| Press Esc twice to leave full screen | browsing | `fullscreen.escapeTwice` | Open | 0% | — |
+| Translation language | browsing | `translate.target` | Open | 0% | — |
+| Page zoom | browsing | `pageZoom` | Partial | 0% | C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain. |
+| Capture pages | browsing | `pages.capture` | Partial | 0% | C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain. |
+| Capture, Hide Elements, page scripts and Find | browsing | `pages.extras` | Open | 0% | — |
+| Copy captures only | browsing | `pages.capture.copyOnly` | Open | 0% | — |
+| Move and resize with Hide Elements | browsing | `hiding.shapes` | Open | 0% | — |
+| Run your own page scripts | browsing | `sites.scripts` | Open | 0% | — |
+| Center matches when finding | browsing | `find.center` | Open | 0% | — |
+| Your own style for a site | browsing | `sites.styles` | Partial | 0% | C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain. |
+| Pages at 120 Hz | browsing | `pages.120` | Open | 0% | — |
+| Set Up Like Arc | spaces | `arc.setup` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Bring Arc's spaces and pins over | spaces | `arc.import` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Spaces | spaces | `spaces` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| More for spaces | spaces | `spaces.extras` | Open | 0% | — |
+| ⌘1–⌘9 switch spaces | spaces | `spaces.commandNumbers` | Open | 0% | — |
+| One button per space | spaces | `spaces.buttons` | Open | 0% | — |
+| Other spaces as dots | spaces | `spaces.dots` | Open | 0% | — |
+| A + after the last space | spaces | `spaces.plus` | Open | 0% | — |
+| Space name above the tabs | spaces | `spaces.heading` | Open | 0% | — |
+| Wrap spaces at the ends | spaces | `spaces.wrap` | Open | 0% | — |
+| Every space side by side | spaces | `spaces.spread` | Open | 0% | — |
+| Search's own pages beside the spaces | spaces | `spaces.spreadPages` | Open | 0% | — |
+| Profiles | spaces | `profiles` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Separate extensions by profile | spaces | `profiles.extensions` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Profiles in one window | spaces | `profiles.oneWindow` | Open | 0% | — |
+| Send links to a space | spaces | `spaces.links` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Ask which space for links from other apps | spaces | `links.ask` | Open | 0% | — |
+| Use the same tab across spaces | spaces | `pins.sameTab` | Open | 0% | — |
+| Pins keep their site | spaces | `pins.keep` | Open | 0% | — |
+| Pinned rows | spaces | `pins.list` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Listed pins as tiles | spaces | `pins.listedTiles` | Open | 0% | — |
+| Preview pins on hover | spaces | `pins.preview` | Open | 0% | — |
+| Folders in pinned rows | spaces | `pins.folders` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Clicks on pins | spaces | `pins.clicks` | Open | 0% | — |
+| Peek into folded folders and groups | spaces | `pins.folderPeek` | Open | 0% | — |
+| Preview every tab on hover | spaces | `tabs.preview` | Open | 0% | — |
+| Open pins stay under a folded folder | spaces | `pins.folderKeepsOpen` | Open | 0% | — |
+| A slash on a pinned row away from its page | spaces | `pins.slash` | Open | 0% | — |
+| ⌘-click on a pin opens a new tab | spaces | `pins.commandNewTab` | Open | 0% | — |
+| Links from pinned tabs open in a new tab | spaces | `pins.linksNewTab` | Open | 0% | — |
+| A pinned row's cross deletes the pin | spaces | `pins.crossDeletes` | Open | 0% | — |
+| New tab in a floating field | spaces | `newtab.floating` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| The ⌘T field | spaces | `field.extras` | Open | 0% | — |
+| The field in the middle of the window | spaces | `field.window` | Open | 0% | — |
+| A new tab's field higher up | spaces | `newtab.high` | Open | 0% | — |
+| Recent places in the new tab | spaces | `newtab.recent` | Open | 0% | — |
+| Bookmarks after places you've been | spaces | `field.bookmarksAfter` | Open | 0% | — |
+| ⌘T finds your open tabs | spaces | `newtab.arc` | Open | 0% | — |
+| Address bar commands | spaces | `commandbar` | Partial | 0% | Prefers whole aliases and suggests menu actions and Settings pages. Extension actions remain. |
+| Show a note after updates | spaces | `news.note` | Open | 0% | — |
+| When Search opens | spaces | `start.fresh` | Open | 0% | — |
+| Shared sign-ins | spaces | `signins.manage` | Open | 0% | — |
+| Your passwords | passwords | `passwords.open` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Offer to save passwords | passwords | `passwords.save` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Fill in sign-ins | passwords | `passwords.fill` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Ask for Touch ID before filling | passwords | `passwords.fill.prove` | Open | 0% | — |
+| Offer codes from Messages | passwords | `passwords.messages` | Open | 0% | — |
+| Offer passkeys | passwords | `passkeys` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Passwords from Apple's Passwords app | passwords | `passwords.apple` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Suggest strong passwords | passwords | `passwords.generate` | Open | 0% | — |
+| Stay connected after Search quits | passwords | `passwords.apple.keep` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Save passwords to Apple Passwords | passwords | `passwords.apple.save` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Fill in your contact details | passwords | `contacts.fill` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Cards and addresses saved in Search | passwords | `cards.fill` | Partial | 0% | Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain. |
+| Block ads and trackers | privacy | `shield` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Stop trackers following you between sites | privacy | `sites.keep` | Open | 0% | — |
+| Remove click trackers from links | privacy | `privacy.clickIDs` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Tell sites not to sell or share your data | privacy | `privacy.gpc` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Try HTTPS first, and notice Wi-Fi sign-ins | privacy | `privacy.httpsFirst` | Open | 0% | — |
+| Let sites ask to send notifications | privacy | `notifications.ask` | Open | 0% | — |
+| Let sites ask to read a MIDI keyboard | privacy | `sites.midi` | Open | 0% | — |
+| Camera, microphone, location and notifications | privacy | `privacy.forget` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| History | privacy | `clear.history` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Cookies and sign-ins | privacy | `clear.cookies` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Cache | privacy | `clear.cache` | Partial | 0% | Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification. |
+| Single-key navigation | keyboard | `keys.singleNavigation` | Open | 0% | — |
+| Peek at a link | keyboard | `links.peek` | Partial | 0% | The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain. |
+| Peek and Split View | keyboard | `peek.split` | Partial | 0% | The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain. |
+| Peek stays with its tab | keyboard | `links.peek.stays` | Partial | 0% | The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain. |
+| Mission Control for peeks | keyboard | `links.peek.mission` | Open | 0% | — |
+| ⌥-click a link opens it in Split View | keyboard | `links.optionSplit` | Open | 0% | — |
+| Controls over a page in Split View | keyboard | `split.controls` | Open | 0% | — |
+| Drop a tab onto another to split them | keyboard | `tabs.dropOnto` | Partial | 0% | The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain. |
+| Splits side by side in the column | keyboard | `tabs.splitRow` | Open | 0% | — |
+| Mouse and key habits | keyboard | `mouse.habits` | Open | 0% | — |
+| Backspace goes back | keyboard | `keys.backspaceBack` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Tab highlights each item on a page | keyboard | `keys.tabLinks` | Open | 0% | — |
+| Escape stops a page that is loading | keyboard | `keys.escapeStops` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Keep media keys on a paused tab | keyboard | `media.keepKeys` | Open | 0% | — |
+| Trackpad taps on back and forward swipes | keyboard | `swipe.taps` | Open | 0% | — |
+| Scroll with the middle button | keyboard | `autoscroll` | Open | 0% | — |
+| Smooth scrolling with a mouse wheel | keyboard | `wheel.smooth` | Open | 0% | — |
+| Zoom with ⌘ and the mouse wheel | keyboard | `wheel.zoom` | Open | 0% | — |
+| In the right-click menu | keyboard | `bookmarks.fromMenu` | Open | 0% | — |
+| Hold a swipe to pick from history | keyboard | `swipe.history` | Open | 0% | — |
+| Open the address field from any app | keyboard | `launcher.on` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Key | keyboard | `launcher.key` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Also with Search in front | keyboard | `launcher.inSearch` | Open | 0% | — |
+| Open in a small window | keyboard | `launcher.little` | Open | 0% | — |
+| Updates | about | `updates.version` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Install updates on its own | about | `updates.auto` | Open | 0% | — |
+| Show when an update is ready | about | `updates.notice` | Open | 0% | — |
+| Found something wrong? | about | `about.feedback` | Open | 0% | — |
+| What's new | about | `about.notes` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| News by email | about | `news.updates` | Open | 0% | — |
+| Search for iPhone beta | about | `news.iphone` | Open | 0% | — |
+| Developer Tools | about | `devtools` | Partial | 0% | Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work. |
+| Developer Mode for local sites | about | `developer.local` | Open | 0% | — |
+| Let a script drive Search | about | `bench` | Open | 0% | — |
+| Let coding agents use Search | about | `agents` | Open | 0% | — |
+| Correct spelling as you type | browsing | `autocorrect` | Open | 0% | — |
+| Show inline predictions | browsing | `inlinePredictions` | Open | 0% | — |
+| Split View | appearance | `note.split` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Tab groups | tabs | `note.groups` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Websites in the side panel | browsing | `note.panel` | Partial | 0% | The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain. |
+| Translate pages on this Mac | browsing | `note.translate` | Open | 0% | — |
+| Where an extension runs | extensions | `extensions.sites` | Open | 0% | — |
+| From Safari apps | extensions | `extensions.safariApps` | macOS only | — | This setting controls an Apple-specific platform exclusion. |
+| Keep selected sites awake | tabs | `note.awake` | Partial | 0% | The Windows tab and session model implements core behavior. The full settings and source regressions are open. |
+| Search a site from the address field | browsing | `note.sitesearch` | Partial | 0% | The Windows address field has engines, search suggestions, site keywords, and explicit command mode. |
+| A space's colour or gradient | spaces | `note.spaceGradient` | Partial | 0% | Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present. |
+| Pins in every space | spaces | `note.sharedpins` | Open | 0% | — |
+| A pin's number again goes back | spaces | `note.pinback` | Open | 0% | — |
+| Keys in the tab switcher | keyboard | `note.switcher` | Open | 0% | — |
+| Show where links go | browsing | `note.links` | Open | 0% | — |
+| Flick the floating video to a corner | browsing | `note.flick` | Open | 0% | — |
+
+## Swift file inventory
+
+| Swift file | Status | Parity | Windows implementation or evidence |
+| --- | --- | --- | --- |
+| [Icon/icon.swift](Icon/icon.swift) | Partial | 0% | The Windows `.ico` uses the Search mark from the released source. Native icon packaging and resource loading are exercised by the desktop app. |
+| [Installer/background.swift](Installer/background.swift) | Open | 0% | — |
+| [Package.swift](Package.swift) | Partial | 0% | `Search.Windows.sln` builds the app, core, and C# tests. The Swift developer plugin targets still need coverage. |
+| [Prototype/translate-bench.swift](Prototype/translate-bench.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DevToolsScripts.swift](Sources/DevToolsFull/DevToolsScripts.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplication.swift](Sources/DevToolsFull/DeveloperApplication.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationEditors.swift](Sources/DevToolsFull/DeveloperApplicationEditors.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationFrames.swift](Sources/DevToolsFull/DeveloperApplicationFrames.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationManifest.swift](Sources/DevToolsFull/DeveloperApplicationManifest.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationMore.swift](Sources/DevToolsFull/DeveloperApplicationMore.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationMoreViews.swift](Sources/DevToolsFull/DeveloperApplicationMoreViews.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationScript.swift](Sources/DevToolsFull/DeveloperApplicationScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationTable.swift](Sources/DevToolsFull/DeveloperApplicationTable.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationTree.swift](Sources/DevToolsFull/DeveloperApplicationTree.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperApplicationView.swift](Sources/DevToolsFull/DeveloperApplicationView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCSSOverview.swift](Sources/DevToolsFull/DeveloperCSSOverview.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCSSOverviewModel.swift](Sources/DevToolsFull/DeveloperCSSOverviewModel.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCSSOverviewView.swift](Sources/DevToolsFull/DeveloperCSSOverviewView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperChrome.swift](Sources/DevToolsFull/DeveloperChrome.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperColorContrast.swift](Sources/DevToolsFull/DeveloperColorContrast.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCommandMenu.swift](Sources/DevToolsFull/DeveloperCommandMenu.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCompactScrollers.swift](Sources/DevToolsFull/DeveloperCompactScrollers.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleFormatters.swift](Sources/DevToolsFull/DeveloperConsoleFormatters.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleFormattersView.swift](Sources/DevToolsFull/DeveloperConsoleFormattersView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleFunctionDefinition.swift](Sources/DevToolsFull/DeveloperConsoleFunctionDefinition.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleLogic.swift](Sources/DevToolsFull/DeveloperConsoleLogic.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleObjects.swift](Sources/DevToolsFull/DeveloperConsoleObjects.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleScript.swift](Sources/DevToolsFull/DeveloperConsoleScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleSettings.swift](Sources/DevToolsFull/DeveloperConsoleSettings.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleStyledCopy.swift](Sources/DevToolsFull/DeveloperConsoleStyledCopy.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleSyntax.swift](Sources/DevToolsFull/DeveloperConsoleSyntax.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperConsoleView.swift](Sources/DevToolsFull/DeveloperConsoleView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperControls.swift](Sources/DevToolsFull/DeveloperControls.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCookieRules.swift](Sources/DevToolsFull/DeveloperCookieRules.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCoverage.swift](Sources/DevToolsFull/DeveloperCoverage.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperCoverageView.swift](Sources/DevToolsFull/DeveloperCoverageView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperDOMTreeModel.swift](Sources/DevToolsFull/DeveloperDOMTreeModel.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperDebugger.swift](Sources/DevToolsFull/DeveloperDebugger.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperDebuggerSidebar.swift](Sources/DevToolsFull/DeveloperDebuggerSidebar.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperDrawer.swift](Sources/DevToolsFull/DeveloperDrawer.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsAccessibilityTree.swift](Sources/DevToolsFull/DeveloperElementsAccessibilityTree.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsAdoptedSheets.swift](Sources/DevToolsFull/DeveloperElementsAdoptedSheets.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsAutomation.swift](Sources/DevToolsFull/DeveloperElementsAutomation.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsBridgeScript.swift](Sources/DevToolsFull/DeveloperElementsBridgeScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsEditing.swift](Sources/DevToolsFull/DeveloperElementsEditing.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsListeners.swift](Sources/DevToolsFull/DeveloperElementsListeners.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsSettings.swift](Sources/DevToolsFull/DeveloperElementsSettings.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsSidebar.swift](Sources/DevToolsFull/DeveloperElementsSidebar.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperElementsView.swift](Sources/DevToolsFull/DeveloperElementsView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperFilmstrip.swift](Sources/DevToolsFull/DeveloperFilmstrip.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperFlameChartNavigation.swift](Sources/DevToolsFull/DeveloperFlameChartNavigation.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperFontEditor.swift](Sources/DevToolsFull/DeveloperFontEditor.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperGlobalListeners.swift](Sources/DevToolsFull/DeveloperGlobalListeners.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperHeaderOverrides.swift](Sources/DevToolsFull/DeveloperHeaderOverrides.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperHeaderOverridesEditor.swift](Sources/DevToolsFull/DeveloperHeaderOverridesEditor.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperImageNaturalSize.swift](Sources/DevToolsFull/DeveloperImageNaturalSize.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperInactiveCSS.swift](Sources/DevToolsFull/DeveloperInactiveCSS.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperInspectCommon.swift](Sources/DevToolsFull/DeveloperInspectCommon.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperInspectorLink.swift](Sources/DevToolsFull/DeveloperInspectorLink.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperIssues.swift](Sources/DevToolsFull/DeveloperIssues.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperIssuesIsolation.swift](Sources/DevToolsFull/DeveloperIssuesIsolation.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperIssuesModel.swift](Sources/DevToolsFull/DeveloperIssuesModel.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperIssuesView.swift](Sources/DevToolsFull/DeveloperIssuesView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperJSON.swift](Sources/DevToolsFull/DeveloperJSON.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperLiveMetrics.swift](Sources/DevToolsFull/DeveloperLiveMetrics.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemory.swift](Sources/DevToolsFull/DeveloperMemory.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemoryDetached.swift](Sources/DevToolsFull/DeveloperMemoryDetached.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemoryFiles.swift](Sources/DevToolsFull/DeveloperMemoryFiles.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemoryFilters.swift](Sources/DevToolsFull/DeveloperMemoryFilters.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemoryStatistics.swift](Sources/DevToolsFull/DeveloperMemoryStatistics.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperMemoryView.swift](Sources/DevToolsFull/DeveloperMemoryView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkBinary.swift](Sources/DevToolsFull/DeveloperNetworkBinary.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkBridgeScript.swift](Sources/DevToolsFull/DeveloperNetworkBridgeScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkColumns.swift](Sources/DevToolsFull/DeveloperNetworkColumns.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkCookies.swift](Sources/DevToolsFull/DeveloperNetworkCookies.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkDetails.swift](Sources/DevToolsFull/DeveloperNetworkDetails.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkFilmstrip.swift](Sources/DevToolsFull/DeveloperNetworkFilmstrip.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkFilter.swift](Sources/DevToolsFull/DeveloperNetworkFilter.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkFormats.swift](Sources/DevToolsFull/DeveloperNetworkFormats.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkFrameGroups.swift](Sources/DevToolsFull/DeveloperNetworkFrameGroups.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkJSON.swift](Sources/DevToolsFull/DeveloperNetworkJSON.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkList.swift](Sources/DevToolsFull/DeveloperNetworkList.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkMediaPreview.swift](Sources/DevToolsFull/DeveloperNetworkMediaPreview.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkOverviewWindow.swift](Sources/DevToolsFull/DeveloperNetworkOverviewWindow.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkPanes.swift](Sources/DevToolsFull/DeveloperNetworkPanes.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkResponseView.swift](Sources/DevToolsFull/DeveloperNetworkResponseView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkRowsCache.swift](Sources/DevToolsFull/DeveloperNetworkRowsCache.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkTiming.swift](Sources/DevToolsFull/DeveloperNetworkTiming.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkTimingPhases.swift](Sources/DevToolsFull/DeveloperNetworkTimingPhases.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkToolbar.swift](Sources/DevToolsFull/DeveloperNetworkToolbar.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkTools.swift](Sources/DevToolsFull/DeveloperNetworkTools.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkTypeColors.swift](Sources/DevToolsFull/DeveloperNetworkTypeColors.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperNetworkView.swift](Sources/DevToolsFull/DeveloperNetworkView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformance.swift](Sources/DevToolsFull/DeveloperPerformance.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceAutomation.swift](Sources/DevToolsFull/DeveloperPerformanceAutomation.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceBreadcrumbs.swift](Sources/DevToolsFull/DeveloperPerformanceBreadcrumbs.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceCPU.swift](Sources/DevToolsFull/DeveloperPerformanceCPU.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceExtensions.swift](Sources/DevToolsFull/DeveloperPerformanceExtensions.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceFind.swift](Sources/DevToolsFull/DeveloperPerformanceFind.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceGrouping.swift](Sources/DevToolsFull/DeveloperPerformanceGrouping.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceHides.swift](Sources/DevToolsFull/DeveloperPerformanceHides.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceHistoryMenu.swift](Sources/DevToolsFull/DeveloperPerformanceHistoryMenu.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceInsights.swift](Sources/DevToolsFull/DeveloperPerformanceInsights.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceInsightsDelivery.swift](Sources/DevToolsFull/DeveloperPerformanceInsightsDelivery.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceInsightsPage.swift](Sources/DevToolsFull/DeveloperPerformanceInsightsPage.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceScreenshots.swift](Sources/DevToolsFull/DeveloperPerformanceScreenshots.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceScript.swift](Sources/DevToolsFull/DeveloperPerformanceScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceSidebar.swift](Sources/DevToolsFull/DeveloperPerformanceSidebar.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceThirdParties.swift](Sources/DevToolsFull/DeveloperPerformanceThirdParties.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceTrace.swift](Sources/DevToolsFull/DeveloperPerformanceTrace.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceTracks.swift](Sources/DevToolsFull/DeveloperPerformanceTracks.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperPerformanceView.swift](Sources/DevToolsFull/DeveloperPerformanceView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperQuickSource.swift](Sources/DevToolsFull/DeveloperQuickSource.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperResources.swift](Sources/DevToolsFull/DeveloperResources.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperResourcesView.swift](Sources/DevToolsFull/DeveloperResourcesView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperScreenshots.swift](Sources/DevToolsFull/DeveloperScreenshots.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperScriptProfile.swift](Sources/DevToolsFull/DeveloperScriptProfile.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperServiceWorkers.swift](Sources/DevToolsFull/DeveloperServiceWorkers.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperServiceWorkersView.swift](Sources/DevToolsFull/DeveloperServiceWorkersView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSessionModels.swift](Sources/DevToolsFull/DeveloperSessionModels.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSettingsView.swift](Sources/DevToolsFull/DeveloperSettingsView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSheet.swift](Sources/DevToolsFull/DeveloperSheet.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperShortcutBindings.swift](Sources/DevToolsFull/DeveloperShortcutBindings.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSlider.swift](Sources/DevToolsFull/DeveloperSlider.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourceLinks.swift](Sources/DevToolsFull/DeveloperSourceLinks.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourceMaps.swift](Sources/DevToolsFull/DeveloperSourceMaps.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesEditing.swift](Sources/DevToolsFull/DeveloperSourcesEditing.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesFolding.swift](Sources/DevToolsFull/DeveloperSourcesFolding.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesFormatting.swift](Sources/DevToolsFull/DeveloperSourcesFormatting.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesGrouping.swift](Sources/DevToolsFull/DeveloperSourcesGrouping.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesHighlighting.swift](Sources/DevToolsFull/DeveloperSourcesHighlighting.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesHover.swift](Sources/DevToolsFull/DeveloperSourcesHover.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesInlineValues.swift](Sources/DevToolsFull/DeveloperSourcesInlineValues.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesNavigator.swift](Sources/DevToolsFull/DeveloperSourcesNavigator.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesOverrides.swift](Sources/DevToolsFull/DeveloperSourcesOverrides.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesPreferences.swift](Sources/DevToolsFull/DeveloperSourcesPreferences.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesQuickOpen.swift](Sources/DevToolsFull/DeveloperSourcesQuickOpen.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesSearch.swift](Sources/DevToolsFull/DeveloperSourcesSearch.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesTabs.swift](Sources/DevToolsFull/DeveloperSourcesTabs.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesView.swift](Sources/DevToolsFull/DeveloperSourcesView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperSourcesWorkspace.swift](Sources/DevToolsFull/DeveloperSourcesWorkspace.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStorageValuePreview.swift](Sources/DevToolsFull/DeveloperStorageValuePreview.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStyleAngle.swift](Sources/DevToolsFull/DeveloperStyleAngle.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStyleChains.swift](Sources/DevToolsFull/DeveloperStyleChains.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStyleEditors.swift](Sources/DevToolsFull/DeveloperStyleEditors.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStyleSpecificity.swift](Sources/DevToolsFull/DeveloperStyleSpecificity.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperStylesEditing.swift](Sources/DevToolsFull/DeveloperStylesEditing.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperTabBar.swift](Sources/DevToolsFull/DeveloperTabBar.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperTools.swift](Sources/DevToolsFull/DeveloperTools.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsBridgeScript.swift](Sources/DevToolsFull/DeveloperToolsBridgeScript.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsDock.swift](Sources/DevToolsFull/DeveloperToolsDock.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsKeys.swift](Sources/DevToolsFull/DeveloperToolsKeys.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsSessionTypes.swift](Sources/DevToolsFull/DeveloperToolsSessionTypes.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsShell.swift](Sources/DevToolsFull/DeveloperToolsShell.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsTheme.swift](Sources/DevToolsFull/DeveloperToolsTheme.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsView.swift](Sources/DevToolsFull/DeveloperToolsView.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperToolsWindow.swift](Sources/DevToolsFull/DeveloperToolsWindow.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/DeveloperWorkers.swift](Sources/DevToolsFull/DeveloperWorkers.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/FullAutomation.swift](Sources/DevToolsFull/FullAutomation.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/FullPlugin.swift](Sources/DevToolsFull/FullPlugin.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/Shims.swift](Sources/DevToolsFull/Shims.swift) | Open | 0% | — |
+| [Sources/DevToolsFull/SourceCarets.swift](Sources/DevToolsFull/SourceCarets.swift) | Open | 0% | — |
+| [Sources/DevToolsLite/Plugin.swift](Sources/DevToolsLite/Plugin.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/DevToolsDock.swift](Sources/DevToolsShared/DevToolsDock.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/DeviceToolbar.swift](Sources/DevToolsShared/DeviceToolbar.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/Lighthouse.swift](Sources/DevToolsShared/Lighthouse.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/LighthouseRun.swift](Sources/DevToolsShared/LighthouseRun.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/LighthouseScripts.swift](Sources/DevToolsShared/LighthouseScripts.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/PageObserver.swift](Sources/DevToolsShared/PageObserver.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/Recorder.swift](Sources/DevToolsShared/Recorder.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/Session.swift](Sources/DevToolsShared/Session.swift) | Open | 0% | — |
+| [Sources/DevToolsShared/SpeedIndex.swift](Sources/DevToolsShared/SpeedIndex.swift) | Open | 0% | — |
+| [Sources/Search/AI.swift](Sources/Search/AI.swift) | Open | 0% | — |
+| [Sources/Search/AIAssist.swift](Sources/Search/AIAssist.swift) | Open | 0% | — |
+| [Sources/Search/AIClient.swift](Sources/Search/AIClient.swift) | Open | 0% | — |
+| [Sources/Search/AIEngine.swift](Sources/Search/AIEngine.swift) | Open | 0% | — |
+| [Sources/Search/AIPage.swift](Sources/Search/AIPage.swift) | Open | 0% | — |
+| [Sources/Search/AISignIn.swift](Sources/Search/AISignIn.swift) | Open | 0% | — |
+| [Sources/Search/About.swift](Sources/Search/About.swift) | Open | 0% | — |
+| [Sources/Search/Accounts.swift](Sources/Search/Accounts.swift) | Open | 0% | — |
+| [Sources/Search/AdWalls.swift](Sources/Search/AdWalls.swift) | Open | 0% | — |
+| [Sources/Search/Address.swift](Sources/Search/Address.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/AddressCommands.swift](Sources/Search/AddressCommands.swift) | Partial | 0% | Whole aliases, non-running partial offers, shortcut suggestions and Settings page offers are present. Extension actions and all upstream commands remain. |
+| [Sources/Search/AddressLine.swift](Sources/Search/AddressLine.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/AgentBanner.swift](Sources/Search/AgentBanner.swift) | Open | 0% | — |
+| [Sources/Search/AgentControl.swift](Sources/Search/AgentControl.swift) | Open | 0% | — |
+| [Sources/Search/AgentTrust.swift](Sources/Search/AgentTrust.swift) | Open | 0% | — |
+| [Sources/Search/App.swift](Sources/Search/App.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/AppSites.swift](Sources/Search/AppSites.swift) | Open | 0% | — |
+| [Sources/Search/AppleKeeper.swift](Sources/Search/AppleKeeper.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/ApplePasswords.swift](Sources/Search/ApplePasswords.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/ApplePasswordsOffer.swift](Sources/Search/ApplePasswordsOffer.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/ApplePasswordsProtocol.swift](Sources/Search/ApplePasswordsProtocol.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/ApplePasswordsSettings.swift](Sources/Search/ApplePasswordsSettings.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/Archive.swift](Sources/Search/Archive.swift) | Open | 0% | — |
+| [Sources/Search/AtRest.swift](Sources/Search/AtRest.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/AtRestLine.swift](Sources/Search/AtRestLine.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/AutoScroll.swift](Sources/Search/AutoScroll.swift) | Open | 0% | — |
+| [Sources/Search/Bench.swift](Sources/Search/Bench.swift) | Open | 0% | — |
+| [Sources/Search/BenchSeams.swift](Sources/Search/BenchSeams.swift) | Open | 0% | — |
+| [Sources/Search/BlockedPopups.swift](Sources/Search/BlockedPopups.swift) | Open | 0% | — |
+| [Sources/Search/Bookmarks.swift](Sources/Search/Bookmarks.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/BookmarksBar.swift](Sources/Search/BookmarksBar.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/BookmarksExport.swift](Sources/Search/BookmarksExport.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/BookmarksFile.swift](Sources/Search/BookmarksFile.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/Browser.swift](Sources/Search/Browser.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/BrowserPinFolders.swift](Sources/Search/BrowserPinFolders.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/CaptivePortal.swift](Sources/Search/CaptivePortal.swift) | Open | 0% | — |
+| [Sources/Search/CaptivePortalBar.swift](Sources/Search/CaptivePortalBar.swift) | Open | 0% | — |
+| [Sources/Search/CaptureChoices.swift](Sources/Search/CaptureChoices.swift) | Partial | 0% | WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open. |
+| [Sources/Search/CaptureSign.swift](Sources/Search/CaptureSign.swift) | Open | 0% | — |
+| [Sources/Search/Cards.swift](Sources/Search/Cards.swift) | Open | 0% | — |
+| [Sources/Search/CardsUI.swift](Sources/Search/CardsUI.swift) | Open | 0% | — |
+| [Sources/Search/CleanLink.swift](Sources/Search/CleanLink.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/ClientCertificates.swift](Sources/Search/ClientCertificates.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/ClosedWindows.swift](Sources/Search/ClosedWindows.swift) | Open | 0% | — |
+| [Sources/Search/Closing.swift](Sources/Search/Closing.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/ColumnCarry.swift](Sources/Search/ColumnCarry.swift) | Open | 0% | — |
+| [Sources/Search/ColumnMenu.swift](Sources/Search/ColumnMenu.swift) | Open | 0% | — |
+| [Sources/Search/CompositionReturn.swift](Sources/Search/CompositionReturn.swift) | Open | 0% | — |
+| [Sources/Search/Crx.swift](Sources/Search/Crx.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
+| [Sources/Search/Curtain.swift](Sources/Search/Curtain.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/CustomFilters.swift](Sources/Search/CustomFilters.swift) | Open | 0% | — |
+| [Sources/Search/CutShort.swift](Sources/Search/CutShort.swift) | Open | 0% | — |
+| [Sources/Search/DNSRetry.swift](Sources/Search/DNSRetry.swift) | Open | 0% | — |
+| [Sources/Search/DataPages.swift](Sources/Search/DataPages.swift) | Open | 0% | — |
+| [Sources/Search/DateOrder.swift](Sources/Search/DateOrder.swift) | Open | 0% | — |
+| [Sources/Search/Design.swift](Sources/Search/Design.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/DevMode.swift](Sources/Search/DevMode.swift) | Open | 0% | — |
+| [Sources/Search/DevToolsPackages.swift](Sources/Search/DevToolsPackages.swift) | Open | 0% | — |
+| [Sources/Search/Dialogs.swift](Sources/Search/Dialogs.swift) | Open | 0% | — |
+| [Sources/Search/DownloadFlight.swift](Sources/Search/DownloadFlight.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
+| [Sources/Search/DownloadsFloat.swift](Sources/Search/DownloadsFloat.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
+| [Sources/Search/Dusk.swift](Sources/Search/Dusk.swift) | Partial | 0% | Optional darkening of bright pages. The Swift color and document behavior needs its own Windows regressions. |
+| [Sources/Search/DuskColours.swift](Sources/Search/DuskColours.swift) | Open | 0% | — |
+| [Sources/Search/EmailTypo.swift](Sources/Search/EmailTypo.swift) | Open | 0% | — |
+| [Sources/Search/Engine.swift](Sources/Search/Engine.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/EngineSuggest.swift](Sources/Search/EngineSuggest.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/ExtensionCapture.swift](Sources/Search/ExtensionCapture.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionDevtools.swift](Sources/Search/ExtensionDevtools.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionExternal.swift](Sources/Search/ExtensionExternal.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionFetch.swift](Sources/Search/ExtensionFetch.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionFiles.swift](Sources/Search/ExtensionFiles.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionNative.swift](Sources/Search/ExtensionNative.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionOffscreen.swift](Sources/Search/ExtensionOffscreen.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionOptionalGrants.swift](Sources/Search/ExtensionOptionalGrants.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionPAC.swift](Sources/Search/ExtensionPAC.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionPageScript.swift](Sources/Search/ExtensionPageScript.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionPopup.swift](Sources/Search/ExtensionPopup.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionProxy.swift](Sources/Search/ExtensionProxy.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionProxyAuth.swift](Sources/Search/ExtensionProxyAuth.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionRedirectPolicy.swift](Sources/Search/ExtensionRedirectPolicy.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionReturnNavigation.swift](Sources/Search/ExtensionReturnNavigation.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionSandbox.swift](Sources/Search/ExtensionSandbox.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionShims.swift](Sources/Search/ExtensionShims.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionSiteAccess.swift](Sources/Search/ExtensionSiteAccess.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionSocket.swift](Sources/Search/ExtensionSocket.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionWatch.swift](Sources/Search/ExtensionWatch.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionWorkerRecovery.swift](Sources/Search/ExtensionWorkerRecovery.swift) | Open | 0% | — |
+| [Sources/Search/ExtensionWorkerRestarts.swift](Sources/Search/ExtensionWorkerRestarts.swift) | Open | 0% | — |
+| [Sources/Search/Extensions.swift](Sources/Search/Extensions.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
+| [Sources/Search/ExtensionsUI.swift](Sources/Search/ExtensionsUI.swift) | Partial | 0% | Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension. |
+| [Sources/Search/Fetching.swift](Sources/Search/Fetching.swift) | Open | 0% | — |
+| [Sources/Search/FilterResponses.swift](Sources/Search/FilterResponses.swift) | Open | 0% | — |
+| [Sources/Search/FilterRules.swift](Sources/Search/FilterRules.swift) | Open | 0% | — |
+| [Sources/Search/Find.swift](Sources/Search/Find.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/FindIndicator.swift](Sources/Search/FindIndicator.swift) | Open | 0% | — |
+| [Sources/Search/Float.swift](Sources/Search/Float.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
+| [Sources/Search/Fold.swift](Sources/Search/Fold.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/FoldFrames.swift](Sources/Search/FoldFrames.swift) | Open | 0% | — |
+| [Sources/Search/FolderPeek.swift](Sources/Search/FolderPeek.swift) | Open | 0% | — |
+| [Sources/Search/Forms.swift](Sources/Search/Forms.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/FrameRate.swift](Sources/Search/FrameRate.swift) | Open | 0% | — |
+| [Sources/Search/FrameZoom.swift](Sources/Search/FrameZoom.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenEscape.swift](Sources/Search/FullScreenEscape.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenLights.swift](Sources/Search/FullScreenLights.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenReturn.swift](Sources/Search/FullScreenReturn.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenReveal.swift](Sources/Search/FullScreenReveal.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenTitle.swift](Sources/Search/FullScreenTitle.swift) | Open | 0% | — |
+| [Sources/Search/FullScreenTransition.swift](Sources/Search/FullScreenTransition.swift) | Open | 0% | — |
+| [Sources/Search/Fuzzy.swift](Sources/Search/Fuzzy.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Glass.swift](Sources/Search/Glass.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/GoToSelection.swift](Sources/Search/GoToSelection.swift) | Open | 0% | — |
+| [Sources/Search/HTTPAuthentication.swift](Sources/Search/HTTPAuthentication.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/Handoff.swift](Sources/Search/Handoff.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/Hidden.swift](Sources/Search/Hidden.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/History.swift](Sources/Search/History.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/HistoryExport.swift](Sources/Search/HistoryExport.swift) | Open | 0% | — |
+| [Sources/Search/HistoryPick.swift](Sources/Search/HistoryPick.swift) | Partial | 0% | Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`. |
+| [Sources/Search/HomeGrid.swift](Sources/Search/HomeGrid.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
+| [Sources/Search/HomeTheme.swift](Sources/Search/HomeTheme.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
+| [Sources/Search/HomeTiles.swift](Sources/Search/HomeTiles.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
+| [Sources/Search/HotKey.swift](Sources/Search/HotKey.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/ICloudStandIn.swift](Sources/Search/ICloudStandIn.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/ICloudSync.swift](Sources/Search/ICloudSync.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/IPhoneAsk.swift](Sources/Search/IPhoneAsk.swift) | Open | 0% | — |
+| [Sources/Search/IconBackdrop.swift](Sources/Search/IconBackdrop.swift) | Open | 0% | — |
+| [Sources/Search/Icons.swift](Sources/Search/Icons.swift) | Open | 0% | — |
+| [Sources/Search/ImageBackdrop.swift](Sources/Search/ImageBackdrop.swift) | Open | 0% | — |
+| [Sources/Search/ImageMenu.swift](Sources/Search/ImageMenu.swift) | Open | 0% | — |
+| [Sources/Search/Import.swift](Sources/Search/Import.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportArc.swift](Sources/Search/ImportArc.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportFile.swift](Sources/Search/ImportFile.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportGeckoTabs.swift](Sources/Search/ImportGeckoTabs.swift) | Open | 0% | — |
+| [Sources/Search/ImportPanel.swift](Sources/Search/ImportPanel.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportRecord.swift](Sources/Search/ImportRecord.swift) | Open | 0% | — |
+| [Sources/Search/ImportSession.swift](Sources/Search/ImportSession.swift) | Open | 0% | — |
+| [Sources/Search/ImportSidebars.swift](Sources/Search/ImportSidebars.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/ImportWebKit.swift](Sources/Search/ImportWebKit.swift) | Open | 0% | — |
+| [Sources/Search/ImportZen.swift](Sources/Search/ImportZen.swift) | Partial | 0% | Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture. |
+| [Sources/Search/InWindowFullScreen.swift](Sources/Search/InWindowFullScreen.swift) | Open | 0% | — |
+| [Sources/Search/Inspector.swift](Sources/Search/Inspector.swift) | Open | 0% | — |
+| [Sources/Search/InternalPages.swift](Sources/Search/InternalPages.swift) | Open | 0% | — |
+| [Sources/Search/InternationalDomain.swift](Sources/Search/InternationalDomain.swift) | Open | 0% | — |
+| [Sources/Search/KeptScroll.swift](Sources/Search/KeptScroll.swift) | Open | 0% | — |
+| [Sources/Search/KeyLayout.swift](Sources/Search/KeyLayout.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/Keyword.swift](Sources/Search/Keyword.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/Launcher.swift](Sources/Search/Launcher.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/Lights.swift](Sources/Search/Lights.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/LinkChooser.swift](Sources/Search/LinkChooser.swift) | Open | 0% | — |
+| [Sources/Search/LinkChooserPanel.swift](Sources/Search/LinkChooserPanel.swift) | Open | 0% | — |
+| [Sources/Search/Links.swift](Sources/Search/Links.swift) | Open | 0% | — |
+| [Sources/Search/LiquidTab.swift](Sources/Search/LiquidTab.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/Little.swift](Sources/Search/Little.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/LiveFolders.swift](Sources/Search/LiveFolders.swift) | Open | 0% | — |
+| [Sources/Search/LiveRate.swift](Sources/Search/LiveRate.swift) | Open | 0% | — |
+| [Sources/Search/LoadTurns.swift](Sources/Search/LoadTurns.swift) | Open | 0% | — |
+| [Sources/Search/LocalMarkdownPreview.swift](Sources/Search/LocalMarkdownPreview.swift) | Partial | 0% | MarkdownDocument.cs and LocalMarkdownView.cs render local Markdown. Tests verify safe output, preview limits, and file handling. |
+| [Sources/Search/LocalMarkdownView.swift](Sources/Search/LocalMarkdownView.swift) | Partial | 0% | Native editor and isolated WebView2 preview can edit and save a local Markdown tab. Local image previews and advanced editor workflows remain. |
+| [Sources/Search/LocalServers.swift](Sources/Search/LocalServers.swift) | Open | 0% | — |
+| [Sources/Search/LocalText.swift](Sources/Search/LocalText.swift) | Verified | 100% | LocalText.cs checks regular files, the 5 MiB limit, UTF-8 and NUL. LocalMarkdownPreviewTests.cs covers each condition. |
+| [Sources/Search/Loot.swift](Sources/Search/Loot.swift) | Partial | 0% | WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture. |
+| [Sources/Search/Markdown.swift](Sources/Search/Markdown.swift) | Partial | 0% | Markdig renders common Markdown with raw HTML disabled and with links resolved against the source. Search-specific rendering extensions remain. |
+| [Sources/Search/MarkdownDocument.swift](Sources/Search/MarkdownDocument.swift) | Partial | 0% | Native editor retains a draft while its tab stays open. Saves check for external edits and preserve the original UTF-8 encoding and line endings. |
+| [Sources/Search/MarkdownProbe.swift](Sources/Search/MarkdownProbe.swift) | Open | 0% | — |
+| [Sources/Search/MeCard.swift](Sources/Search/MeCard.swift) | Open | 0% | — |
+| [Sources/Search/MediaKeys.swift](Sources/Search/MediaKeys.swift) | Open | 0% | — |
+| [Sources/Search/MeetPiP.swift](Sources/Search/MeetPiP.swift) | Open | 0% | — |
+| [Sources/Search/MenuImages.swift](Sources/Search/MenuImages.swift) | Open | 0% | — |
+| [Sources/Search/MergeHint.swift](Sources/Search/MergeHint.swift) | Open | 0% | — |
+| [Sources/Search/MessageCodeTarget.swift](Sources/Search/MessageCodeTarget.swift) | Open | 0% | — |
+| [Sources/Search/ModernKeys.swift](Sources/Search/ModernKeys.swift) | Open | 0% | — |
+| [Sources/Search/MovePicked.swift](Sources/Search/MovePicked.swift) | Open | 0% | — |
+| [Sources/Search/NameFieldKeys.swift](Sources/Search/NameFieldKeys.swift) | Open | 0% | — |
+| [Sources/Search/NativePiP.swift](Sources/Search/NativePiP.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
+| [Sources/Search/Notifications.swift](Sources/Search/Notifications.swift) | Open | 0% | — |
+| [Sources/Search/Octicons.swift](Sources/Search/Octicons.swift) | Open | 0% | — |
+| [Sources/Search/Omnibox.swift](Sources/Search/Omnibox.swift) | Partial | 0% | Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`. |
+| [Sources/Search/OneWindow.swift](Sources/Search/OneWindow.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/OptIn.swift](Sources/Search/OptIn.swift) | Open | 0% | — |
+| [Sources/Search/OtherBrowsers.swift](Sources/Search/OtherBrowsers.swift) | Open | 0% | — |
+| [Sources/Search/PDFUnclip.swift](Sources/Search/PDFUnclip.swift) | Open | 0% | — |
+| [Sources/Search/PaceFrames.swift](Sources/Search/PaceFrames.swift) | Open | 0% | — |
+| [Sources/Search/PageDrafts.swift](Sources/Search/PageDrafts.swift) | Open | 0% | — |
+| [Sources/Search/PageFind.swift](Sources/Search/PageFind.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/PageHands.swift](Sources/Search/PageHands.swift) | Open | 0% | — |
+| [Sources/Search/PageOutline.swift](Sources/Search/PageOutline.swift) | Open | 0% | — |
+| [Sources/Search/PageQuestions.swift](Sources/Search/PageQuestions.swift) | Open | 0% | — |
+| [Sources/Search/PaneStage.swift](Sources/Search/PaneStage.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/Passkeys.swift](Sources/Search/Passkeys.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/Passwords.swift](Sources/Search/Passwords.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/Peek.swift](Sources/Search/Peek.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/PeekBeyond.swift](Sources/Search/PeekBeyond.swift) | Partial | 0% | Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open. |
+| [Sources/Search/PeekMission.swift](Sources/Search/PeekMission.swift) | Open | 0% | — |
+| [Sources/Search/PerfLog.swift](Sources/Search/PerfLog.swift) | Open | 0% | — |
+| [Sources/Search/PinDrop.swift](Sources/Search/PinDrop.swift) | Open | 0% | — |
+| [Sources/Search/PinFolderViews.swift](Sources/Search/PinFolderViews.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/PinFolders.swift](Sources/Search/PinFolders.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/PinIconHome.swift](Sources/Search/PinIconHome.swift) | Open | 0% | — |
+| [Sources/Search/PinPreview.swift](Sources/Search/PinPreview.swift) | Open | 0% | — |
+| [Sources/Search/Pinless.swift](Sources/Search/Pinless.swift) | Open | 0% | — |
+| [Sources/Search/Pins.swift](Sources/Search/Pins.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Plate.swift](Sources/Search/Plate.swift) | Open | 0% | — |
+| [Sources/Search/Player.swift](Sources/Search/Player.swift) | Partial | 0% | A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open. |
+| [Sources/Search/PointerLock.swift](Sources/Search/PointerLock.swift) | Open | 0% | — |
+| [Sources/Search/PopUnders.swift](Sources/Search/PopUnders.swift) | Open | 0% | — |
+| [Sources/Search/PopoverSide.swift](Sources/Search/PopoverSide.swift) | Open | 0% | — |
+| [Sources/Search/PopupGesture.swift](Sources/Search/PopupGesture.swift) | Open | 0% | — |
+| [Sources/Search/Prefs.swift](Sources/Search/Prefs.swift) | Partial | 0% | Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows. |
+| [Sources/Search/Privacy.swift](Sources/Search/Privacy.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/Profiles.swift](Sources/Search/Profiles.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Proxy.swift](Sources/Search/Proxy.swift) | Open | 0% | — |
+| [Sources/Search/PullRequestStatus.swift](Sources/Search/PullRequestStatus.swift) | Open | 0% | — |
+| [Sources/Search/Reader.swift](Sources/Search/Reader.swift) | Partial | 0% | The v1.0.30 prose reader runs in WebView2 and is exercised by the desktop smoke test. Markdown twins and the full reader settings remain. |
+| [Sources/Search/Recall.swift](Sources/Search/Recall.swift) | Open | 0% | — |
+| [Sources/Search/RecordingIndicator.swift](Sources/Search/RecordingIndicator.swift) | Open | 0% | — |
+| [Sources/Search/Registrable.swift](Sources/Search/Registrable.swift) | Open | 0% | — |
+| [Sources/Search/Relaunch.swift](Sources/Search/Relaunch.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/RemoteMarkdown.swift](Sources/Search/RemoteMarkdown.swift) | Partial | 0% | WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open. |
+| [Sources/Search/RowPlacement.swift](Sources/Search/RowPlacement.swift) | Open | 0% | — |
+| [Sources/Search/SafariApps.swift](Sources/Search/SafariApps.swift) | macOS only | — | Apple-specific appearance, account, device or Safari integration. |
+| [Sources/Search/Screenshots.swift](Sources/Search/Screenshots.swift) | Partial | 0% | WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open. |
+| [Sources/Search/Scripting.swift](Sources/Search/Scripting.swift) | Open | 0% | — |
+| [Sources/Search/ScrollFrames.swift](Sources/Search/ScrollFrames.swift) | Open | 0% | — |
+| [Sources/Search/ScrollKept.swift](Sources/Search/ScrollKept.swift) | Open | 0% | — |
+| [Sources/Search/Scrollbars.swift](Sources/Search/Scrollbars.swift) | Open | 0% | — |
+| [Sources/Search/SecureInput.swift](Sources/Search/SecureInput.swift) | Open | 0% | — |
+| [Sources/Search/Session.swift](Sources/Search/Session.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SessionCookies.swift](Sources/Search/SessionCookies.swift) | Open | 0% | — |
+| [Sources/Search/Settings.swift](Sources/Search/Settings.swift) | Partial | 0% | Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows. |
+| [Sources/Search/SettingsIndex.swift](Sources/Search/SettingsIndex.swift) | Partial | 0% | Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows. |
+| [Sources/Search/SettingsTransfer.swift](Sources/Search/SettingsTransfer.swift) | Partial | 0% | Version 1 Search settings can be imported and exported for supported preferences, including notices for disabled protections. Custom filter transfer remains. |
+| [Sources/Search/SharedSignIns.swift](Sources/Search/SharedSignIns.swift) | Open | 0% | — |
+| [Sources/Search/SharedSignInsSettings.swift](Sources/Search/SharedSignInsSettings.swift) | Open | 0% | — |
+| [Sources/Search/Sharing.swift](Sources/Search/Sharing.swift) | Open | 0% | — |
+| [Sources/Search/Shield.swift](Sources/Search/Shield.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/ShieldSettings.swift](Sources/Search/ShieldSettings.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/Shortcuts.swift](Sources/Search/Shortcuts.swift) | Partial | 0% | Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open. |
+| [Sources/Search/ShortcutsPage.swift](Sources/Search/ShortcutsPage.swift) | Open | 0% | — |
+| [Sources/Search/Side.swift](Sources/Search/Side.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/SideIcons.swift](Sources/Search/SideIcons.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/SidePanel.swift](Sources/Search/SidePanel.swift) | Open | 0% | — |
+| [Sources/Search/SiteCard.swift](Sources/Search/SiteCard.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/SiteDataReload.swift](Sources/Search/SiteDataReload.swift) | Open | 0% | — |
+| [Sources/Search/SiteLocation.swift](Sources/Search/SiteLocation.swift) | Open | 0% | — |
+| [Sources/Search/SiteSearch.swift](Sources/Search/SiteSearch.swift) | Open | 0% | — |
+| [Sources/Search/SiteStyles.swift](Sources/Search/SiteStyles.swift) | Partial | 0% | Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`. |
+| [Sources/Search/Sleep.swift](Sources/Search/Sleep.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Snap.swift](Sources/Search/Snap.swift) | Open | 0% | — |
+| [Sources/Search/SoundCloudAds.swift](Sources/Search/SoundCloudAds.swift) | Open | 0% | — |
+| [Sources/Search/SpaceFolders.swift](Sources/Search/SpaceFolders.swift) | Open | 0% | — |
+| [Sources/Search/SpaceGradient.swift](Sources/Search/SpaceGradient.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SpaceRoutes.swift](Sources/Search/SpaceRoutes.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SpaceSettings.swift](Sources/Search/SpaceSettings.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SpaceSwipe.swift](Sources/Search/SpaceSwipe.swift) | Open | 0% | — |
+| [Sources/Search/SpaceWheel.swift](Sources/Search/SpaceWheel.swift) | Open | 0% | — |
+| [Sources/Search/Spaces.swift](Sources/Search/Spaces.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SpacesExport.swift](Sources/Search/SpacesExport.swift) | Open | 0% | — |
+| [Sources/Search/SpacesSpread.swift](Sources/Search/SpacesSpread.swift) | Open | 0% | — |
+| [Sources/Search/Split.swift](Sources/Search/Split.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SplitControls.swift](Sources/Search/SplitControls.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/SplitTabItem.swift](Sources/Search/SplitTabItem.swift) | Open | 0% | — |
+| [Sources/Search/SplitView.swift](Sources/Search/SplitView.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Spotify.swift](Sources/Search/Spotify.swift) | Open | 0% | — |
+| [Sources/Search/Stage.swift](Sources/Search/Stage.swift) | Open | 0% | — |
+| [Sources/Search/StatusLine.swift](Sources/Search/StatusLine.swift) | Open | 0% | — |
+| [Sources/Search/StayBehind.swift](Sources/Search/StayBehind.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/Store.swift](Sources/Search/Store.swift) | Open | 0% | — |
+| [Sources/Search/StoreRelay.swift](Sources/Search/StoreRelay.swift) | Open | 0% | — |
+| [Sources/Search/Stuck.swift](Sources/Search/Stuck.swift) | Open | 0% | — |
+| [Sources/Search/Substitutions.swift](Sources/Search/Substitutions.swift) | Open | 0% | — |
+| [Sources/Search/Swipe.swift](Sources/Search/Swipe.swift) | Open | 0% | — |
+| [Sources/Search/Sync.swift](Sources/Search/Sync.swift) | Open | 0% | — |
+| [Sources/Search/SyncDefault.swift](Sources/Search/SyncDefault.swift) | Open | 0% | — |
+| [Sources/Search/SyncMerge.swift](Sources/Search/SyncMerge.swift) | Open | 0% | — |
+| [Sources/Search/Tab.swift](Sources/Search/Tab.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/TabBar.swift](Sources/Search/TabBar.swift) | Partial | 0% | Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing. |
+| [Sources/Search/TabDrag.swift](Sources/Search/TabDrag.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/TabGroup.swift](Sources/Search/TabGroup.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/TabGroups.swift](Sources/Search/TabGroups.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/TabJumps.swift](Sources/Search/TabJumps.swift) | Open | 0% | — |
+| [Sources/Search/TabLift.swift](Sources/Search/TabLift.swift) | Open | 0% | — |
+| [Sources/Search/TabMemory.swift](Sources/Search/TabMemory.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/TabOffers.swift](Sources/Search/TabOffers.swift) | Open | 0% | — |
+| [Sources/Search/TabShortcutHint.swift](Sources/Search/TabShortcutHint.swift) | Open | 0% | — |
+| [Sources/Search/TabSwitcher.swift](Sources/Search/TabSwitcher.swift) | Partial | 0% | C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`. |
+| [Sources/Search/ThemesPage.swift](Sources/Search/ThemesPage.swift) | Partial | 0% | Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain. |
+| [Sources/Search/TidyTitles.swift](Sources/Search/TidyTitles.swift) | Open | 0% | — |
+| [Sources/Search/Toolbar.swift](Sources/Search/Toolbar.swift) | Open | 0% | — |
+| [Sources/Search/Translate.swift](Sources/Search/Translate.swift) | Open | 0% | — |
+| [Sources/Search/Trim.swift](Sources/Search/Trim.swift) | Open | 0% | — |
+| [Sources/Search/Trouble.swift](Sources/Search/Trouble.swift) | Open | 0% | — |
+| [Sources/Search/TrustAnswers.swift](Sources/Search/TrustAnswers.swift) | Open | 0% | — |
+| [Sources/Search/Twins.swift](Sources/Search/Twins.swift) | Open | 0% | — |
+| [Sources/Search/TypedPassword.swift](Sources/Search/TypedPassword.swift) | Open | 0% | — |
+| [Sources/Search/UnreadBadge.swift](Sources/Search/UnreadBadge.swift) | Open | 0% | — |
+| [Sources/Search/UpdateNotice.swift](Sources/Search/UpdateNotice.swift) | Open | 0% | — |
+| [Sources/Search/Updater.swift](Sources/Search/Updater.swift) | Open | 0% | — |
+| [Sources/Search/UserScripts.swift](Sources/Search/UserScripts.swift) | Open | 0% | — |
+| [Sources/Search/Vault.swift](Sources/Search/Vault.swift) | Partial | 0% | WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified. |
+| [Sources/Search/VideoKeys.swift](Sources/Search/VideoKeys.swift) | Open | 0% | — |
+| [Sources/Search/WashMix.swift](Sources/Search/WashMix.swift) | Open | 0% | — |
+| [Sources/Search/WebMIDI.swift](Sources/Search/WebMIDI.swift) | Open | 0% | — |
+| [Sources/Search/WebMIDIScript.swift](Sources/Search/WebMIDIScript.swift) | Open | 0% | — |
+| [Sources/Search/WebProcess.swift](Sources/Search/WebProcess.swift) | Open | 0% | — |
+| [Sources/Search/Webmail.swift](Sources/Search/Webmail.swift) | Open | 0% | — |
+| [Sources/Search/Welcome.swift](Sources/Search/Welcome.swift) | Open | 0% | — |
+| [Sources/Search/WhatsNew.swift](Sources/Search/WhatsNew.swift) | Open | 0% | — |
+| [Sources/Search/WheelGlide.swift](Sources/Search/WheelGlide.swift) | Open | 0% | — |
+| [Sources/Search/WheelZoom.swift](Sources/Search/WheelZoom.swift) | Open | 0% | — |
+| [Sources/Search/WindowCorners.swift](Sources/Search/WindowCorners.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/WindowTitle.swift](Sources/Search/WindowTitle.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/Windows.swift](Sources/Search/Windows.swift) | Partial | 0% | Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain. |
+| [Sources/Search/YouTubeAds.swift](Sources/Search/YouTubeAds.swift) | Open | 0% | — |
+| [Sources/Search/YouTubePiPSkip.swift](Sources/Search/YouTubePiPSkip.swift) | Open | 0% | — |
+| [Sources/SearchPluginAPI/PluginAPI.swift](Sources/SearchPluginAPI/PluginAPI.swift) | Open | 0% | — |
+| [Tests/AddressRegression/main.swift](Tests/AddressRegression/main.swift) | Partial | 0% | `Tests/AddressRegression/AddressTests.cs` ports local host, input safety, and address display cases. Some international display equivalence cases remain. |
+| [Tests/DevToolsFullUnitTests/SourceMapHostileTests.swift](Tests/DevToolsFullUnitTests/SourceMapHostileTests.swift) | Open | 0% | — |
+| [Tests/DuskHarness.swift](Tests/DuskHarness.swift) | Open | 0% | — |
+| [Tests/ExtensionFilesTests.swift](Tests/ExtensionFilesTests.swift) | Open | 0% | — |
+| [Tests/HistoryRegression/Stubs.swift](Tests/HistoryRegression/Stubs.swift) | Open | 0% | — |
+| [Tests/HistoryRegression/main.swift](Tests/HistoryRegression/main.swift) | Partial | 0% | `Tests/HistoryRegression/LibraryTests.cs` covers history and privacy basics. The full history identity and migration suite remains. |
+| [Tests/NavPlain/main.swift](Tests/NavPlain/main.swift) | Open | 0% | — |
+| [Tests/PageFindHarness.swift](Tests/PageFindHarness.swift) | Open | 0% | — |
+| [Tests/RegistrableRegression/main.swift](Tests/RegistrableRegression/main.swift) | Open | 0% | — |
+| [Tests/RelaunchProbe/main.swift](Tests/RelaunchProbe/main.swift) | Open | 0% | — |
+| [Tests/ScrollPlain/main.swift](Tests/ScrollPlain/main.swift) | Open | 0% | — |
+| [Tests/SearchTests/AccountListKeysTests.swift](Tests/SearchTests/AccountListKeysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AccountListRoomTests.swift](Tests/SearchTests/AccountListRoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ActiveMarkDarkTests.swift](Tests/SearchTests/ActiveMarkDarkTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AdWallsTests.swift](Tests/SearchTests/AdWallsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressCommandTests.swift](Tests/SearchTests/AddressCommandTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressDeleteLineTests.swift](Tests/SearchTests/AddressDeleteLineTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressDragOutTests.swift](Tests/SearchTests/AddressDragOutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressLineLaunchTests.swift](Tests/SearchTests/AddressLineLaunchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AddressTests.swift](Tests/SearchTests/AddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AgentCardTests.swift](Tests/SearchTests/AgentCardTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AgentControlTests.swift](Tests/SearchTests/AgentControlTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AgentQuestionPlaceTests.swift](Tests/SearchTests/AgentQuestionPlaceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AgentTrustTests.swift](Tests/SearchTests/AgentTrustTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AlertCallTests.swift](Tests/SearchTests/AlertCallTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AllURLsRemovalTests.swift](Tests/SearchTests/AllURLsRemovalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AppSitesTests.swift](Tests/SearchTests/AppSitesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ApplePasswordsOfferTests.swift](Tests/SearchTests/ApplePasswordsOfferTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/ApplePasswordsRowTests.swift](Tests/SearchTests/ApplePasswordsRowTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/ApplePasswordsTests.swift](Tests/SearchTests/ApplePasswordsTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/ApplePasswordsVectors.swift](Tests/SearchTests/ApplePasswordsVectors.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/ArcAddressPillTests.swift](Tests/SearchTests/ArcAddressPillTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ArcIconTests.swift](Tests/SearchTests/ArcIconTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ArcSidebarTests.swift](Tests/SearchTests/ArcSidebarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ArcToolbarTests.swift](Tests/SearchTests/ArcToolbarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ArchiveTests.swift](Tests/SearchTests/ArchiveTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AtRestTests.swift](Tests/SearchTests/AtRestTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/AutoplayChoiceTests.swift](Tests/SearchTests/AutoplayChoiceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BackupsWipeStrayTests.swift](Tests/SearchTests/BackupsWipeStrayTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BarFolderIconsTests.swift](Tests/SearchTests/BarFolderIconsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BenchAuthorizationTests.swift](Tests/SearchTests/BenchAuthorizationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BenchOpenStoreTests.swift](Tests/SearchTests/BenchOpenStoreTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BlankAheadTests.swift](Tests/SearchTests/BlankAheadTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BlockedPopupsTests.swift](Tests/SearchTests/BlockedPopupsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkAllTabsTests.swift](Tests/SearchTests/BookmarkAllTabsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkExtensionsDoorTests.swift](Tests/SearchTests/BookmarkExtensionsDoorTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkFolderMemoryTests.swift](Tests/SearchTests/BookmarkFolderMemoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkIconArrivalTests.swift](Tests/SearchTests/BookmarkIconArrivalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkMenuEverywhereTests.swift](Tests/SearchTests/BookmarkMenuEverywhereTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarkOutlineNamesTests.swift](Tests/SearchTests/BookmarkOutlineNamesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarksAfterHistoryTests.swift](Tests/SearchTests/BookmarksAfterHistoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarksBarFoldTests.swift](Tests/SearchTests/BookmarksBarFoldTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarksBarMenuTests.swift](Tests/SearchTests/BookmarksBarMenuTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarksBarUnderStripTests.swift](Tests/SearchTests/BookmarksBarUnderStripTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BookmarksExportTests.swift](Tests/SearchTests/BookmarksExportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BrowserDiscoveryTests.swift](Tests/SearchTests/BrowserDiscoveryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BrowserImportBoundaryTests.swift](Tests/SearchTests/BrowserImportBoundaryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/BrowserViewConstraintsTests.swift](Tests/SearchTests/BrowserViewConstraintsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CaptivePortalTests.swift](Tests/SearchTests/CaptivePortalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CaptureChoicesTests.swift](Tests/SearchTests/CaptureChoicesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CardFullScreenTests.swift](Tests/SearchTests/CardFullScreenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CertificateExceptionTests.swift](Tests/SearchTests/CertificateExceptionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ChromeThemeTests.swift](Tests/SearchTests/ChromeThemeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CleanLinkTests.swift](Tests/SearchTests/CleanLinkTests.swift) | Partial | 0% | `Tests/HistoryRegression/LibraryTests.cs` ports selected clean-link and blocker cases. |
+| [Tests/SearchTests/ClearBrowsingDataTests.swift](Tests/SearchTests/ClearBrowsingDataTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ClearHistorySpanTests.swift](Tests/SearchTests/ClearHistorySpanTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ClearRecentlyClosedTests.swift](Tests/SearchTests/ClearRecentlyClosedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CloseBothTests.swift](Tests/SearchTests/CloseBothTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CloseClickTests.swift](Tests/SearchTests/CloseClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CloseKeysTests.swift](Tests/SearchTests/CloseKeysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CloseTabsBelowTests.swift](Tests/SearchTests/CloseTabsBelowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ClosedRowKeyTests.swift](Tests/SearchTests/ClosedRowKeyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ClosedTabQuestionTests.swift](Tests/SearchTests/ClosedTabQuestionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ClosedWindowsHistoryTests.swift](Tests/SearchTests/ClosedWindowsHistoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnCarryTests.swift](Tests/SearchTests/ColumnCarryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnCoverHoverTests.swift](Tests/SearchTests/ColumnCoverHoverTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnDragPaceTests.swift](Tests/SearchTests/ColumnDragPaceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnDragTests.swift](Tests/SearchTests/ColumnDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnMenuReopenTests.swift](Tests/SearchTests/ColumnMenuReopenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ColumnWindowTests.swift](Tests/SearchTests/ColumnWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CompositionReturnTests.swift](Tests/SearchTests/CompositionReturnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ContactFillTests.swift](Tests/SearchTests/ContactFillTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CopyAddressTabTests.swift](Tests/SearchTests/CopyAddressTabTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CrashCountTests.swift](Tests/SearchTests/CrashCountTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CrashLoopTests.swift](Tests/SearchTests/CrashLoopTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CrxLengthTests.swift](Tests/SearchTests/CrxLengthTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CustomFiltersTests.swift](Tests/SearchTests/CustomFiltersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/CutShortTests.swift](Tests/SearchTests/CutShortTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DNSRetryTests.swift](Tests/SearchTests/DNSRetryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DataLossTests.swift](Tests/SearchTests/DataLossTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DataPagesTests.swift](Tests/SearchTests/DataPagesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DefaultsOnTests.swift](Tests/SearchTests/DefaultsOnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevModeTests.swift](Tests/SearchTests/DevModeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevTools/DevToolsFullElementsTests.swift](Tests/SearchTests/DevTools/DevToolsFullElementsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevTools/DevToolsFullPerformanceTests.swift](Tests/SearchTests/DevTools/DevToolsFullPerformanceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevTools/DevToolsFullTests.swift](Tests/SearchTests/DevTools/DevToolsFullTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevTools/DevToolsTests.swift](Tests/SearchTests/DevTools/DevToolsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevTools/SourceMapStallTests.swift](Tests/SearchTests/DevTools/SourceMapStallTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DevToolsStageFocusTests.swift](Tests/SearchTests/DevToolsStageFocusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DockMenuTests.swift](Tests/SearchTests/DockMenuTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadDragOutTests.swift](Tests/SearchTests/DownloadDragOutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadFlightTests.swift](Tests/SearchTests/DownloadFlightTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadFoldersTests.swift](Tests/SearchTests/DownloadFoldersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadLifecycleTests.swift](Tests/SearchTests/DownloadLifecycleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadReplaceTests.swift](Tests/SearchTests/DownloadReplaceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadTwiceTests.swift](Tests/SearchTests/DownloadTwiceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadsAnchorTests.swift](Tests/SearchTests/DownloadsAnchorTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DownloadsOpeningTests.swift](Tests/SearchTests/DownloadsOpeningTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DragStripDoubleClickTests.swift](Tests/SearchTests/DragStripDoubleClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DropTextTests.swift](Tests/SearchTests/DropTextTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DuplicateTabHistoryTests.swift](Tests/SearchTests/DuplicateTabHistoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DuskApartTests.swift](Tests/SearchTests/DuskApartTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DuskGoogleEditorsTests.swift](Tests/SearchTests/DuskGoogleEditorsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/DuskSwitchTests.swift](Tests/SearchTests/DuskSwitchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/EmailTypoTests.swift](Tests/SearchTests/EmailTypoTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/EmptyHalfOpenTabsTests.swift](Tests/SearchTests/EmptyHalfOpenTabsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/EngineSuggestTests.swift](Tests/SearchTests/EngineSuggestTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/EscapeBlankBackTests.swift](Tests/SearchTests/EscapeBlankBackTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionClipboardTests.swift](Tests/SearchTests/ExtensionClipboardTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionDownloadNameTests.swift](Tests/SearchTests/ExtensionDownloadNameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionDownloadPageTests.swift](Tests/SearchTests/ExtensionDownloadPageTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionErrorsTests.swift](Tests/SearchTests/ExtensionErrorsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionExternalTests.swift](Tests/SearchTests/ExtensionExternalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionFetchTests.swift](Tests/SearchTests/ExtensionFetchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionFileAccessTests.swift](Tests/SearchTests/ExtensionFileAccessTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionFolderLinkTests.swift](Tests/SearchTests/ExtensionFolderLinkTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionIdentityShimTests.swift](Tests/SearchTests/ExtensionIdentityShimTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionKeyWebKitTakesTests.swift](Tests/SearchTests/ExtensionKeyWebKitTakesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionLimitsTests.swift](Tests/SearchTests/ExtensionLimitsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionLoadRaceTests.swift](Tests/SearchTests/ExtensionLoadRaceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionNativePermissionTests.swift](Tests/SearchTests/ExtensionNativePermissionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionOptionalGrantsTests.swift](Tests/SearchTests/ExtensionOptionalGrantsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPACTests.swift](Tests/SearchTests/ExtensionPACTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPagePolicyTests.swift](Tests/SearchTests/ExtensionPagePolicyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPageScriptTests.swift](Tests/SearchTests/ExtensionPageScriptTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPeekPrivacyTests.swift](Tests/SearchTests/ExtensionPeekPrivacyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPermissionQueryTests.swift](Tests/SearchTests/ExtensionPermissionQueryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPinOrderTests.swift](Tests/SearchTests/ExtensionPinOrderTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPinnedTabTests.swift](Tests/SearchTests/ExtensionPinnedTabTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPopupMultiwindowTests.swift](Tests/SearchTests/ExtensionPopupMultiwindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPopupSizingTests.swift](Tests/SearchTests/ExtensionPopupSizingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPopupWindowTests.swift](Tests/SearchTests/ExtensionPopupWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionPortTests.swift](Tests/SearchTests/ExtensionPortTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionProxyTests.swift](Tests/SearchTests/ExtensionProxyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionRuleRedirectTests.swift](Tests/SearchTests/ExtensionRuleRedirectTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionSandboxTests.swift](Tests/SearchTests/ExtensionSandboxTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionScriptingTests.swift](Tests/SearchTests/ExtensionScriptingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionShimGateTests.swift](Tests/SearchTests/ExtensionShimGateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionSiteAccessTests.swift](Tests/SearchTests/ExtensionSiteAccessTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionSiteGrantTests.swift](Tests/SearchTests/ExtensionSiteGrantTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionSitePatternsTests.swift](Tests/SearchTests/ExtensionSitePatternsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionStaticHeaderRulesTests.swift](Tests/SearchTests/ExtensionStaticHeaderRulesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionUpdateTests.swift](Tests/SearchTests/ExtensionUpdateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWakeInjectTests.swift](Tests/SearchTests/ExtensionWakeInjectTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWatchShimTests.swift](Tests/SearchTests/ExtensionWatchShimTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWatchTests.swift](Tests/SearchTests/ExtensionWatchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWorkerLinkTests.swift](Tests/SearchTests/ExtensionWorkerLinkTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWorkerPortTests.swift](Tests/SearchTests/ExtensionWorkerPortTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionWorkerRestartsTests.swift](Tests/SearchTests/ExtensionWorkerRestartsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionsAtAddressTests.swift](Tests/SearchTests/ExtensionsAtAddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ExtensionsAtTopTests.swift](Tests/SearchTests/ExtensionsAtTopTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FaviconMemoryTests.swift](Tests/SearchTests/FaviconMemoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FetchEntryTests.swift](Tests/SearchTests/FetchEntryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FieldFinishTests.swift](Tests/SearchTests/FieldFinishTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FileChoiceTests.swift](Tests/SearchTests/FileChoiceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FileReadRootTests.swift](Tests/SearchTests/FileReadRootTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FilterResponsesTests.swift](Tests/SearchTests/FilterResponsesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FilterRulesTests.swift](Tests/SearchTests/FilterRulesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FilterRulesWebKitMatchTests.swift](Tests/SearchTests/FilterRulesWebKitMatchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FindReturnTests.swift](Tests/SearchTests/FindReturnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FindStageTests.swift](Tests/SearchTests/FindStageTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatDisplaysTests.swift](Tests/SearchTests/FloatDisplaysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatResizeTests.swift](Tests/SearchTests/FloatResizeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatUnseenTests.swift](Tests/SearchTests/FloatUnseenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatingAddressCommandTests.swift](Tests/SearchTests/FloatingAddressCommandTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FloatingSidebarShortcutTests.swift](Tests/SearchTests/FloatingSidebarShortcutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldDwellTests.swift](Tests/SearchTests/FoldDwellTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldFlingTests.swift](Tests/SearchTests/FoldFlingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldGlassTests.swift](Tests/SearchTests/FoldGlassTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/FoldIconsEdgeTests.swift](Tests/SearchTests/FoldIconsEdgeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldIconsSwitchTests.swift](Tests/SearchTests/FoldIconsSwitchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldStaysPutTests.swift](Tests/SearchTests/FoldStaysPutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldTitleTests.swift](Tests/SearchTests/FoldTitleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FoldedColumnDragTests.swift](Tests/SearchTests/FoldedColumnDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FollowFileTests.swift](Tests/SearchTests/FollowFileTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FormFieldCorpusTests.swift](Tests/SearchTests/FormFieldCorpusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FormFrameTests.swift](Tests/SearchTests/FormFrameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FormRelayOriginTests.swift](Tests/SearchTests/FormRelayOriginTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FrameZoomTests.swift](Tests/SearchTests/FrameZoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FreshAgainTests.swift](Tests/SearchTests/FreshAgainTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FullScreenLightsTests.swift](Tests/SearchTests/FullScreenLightsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FullScreenReturnTests.swift](Tests/SearchTests/FullScreenReturnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FullScreenRevealRebindTests.swift](Tests/SearchTests/FullScreenRevealRebindTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FullScreenTitleTests.swift](Tests/SearchTests/FullScreenTitleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/FullScreenTransitionTests.swift](Tests/SearchTests/FullScreenTransitionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GeckoTabsTests.swift](Tests/SearchTests/GeckoTabsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GlassColumnEdgeTests.swift](Tests/SearchTests/GlassColumnEdgeTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/GlassPanesTests.swift](Tests/SearchTests/GlassPanesTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/GroundedMenuTests.swift](Tests/SearchTests/GroundedMenuTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GroupCommandLinksTests.swift](Tests/SearchTests/GroupCommandLinksTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GroupCrossClosesTests.swift](Tests/SearchTests/GroupCrossClosesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GroupHeadingDropTests.swift](Tests/SearchTests/GroupHeadingDropTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GroupPeekTests.swift](Tests/SearchTests/GroupPeekTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/GroupWindowTests.swift](Tests/SearchTests/GroupWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HTTPAuthPageHostTests.swift](Tests/SearchTests/HTTPAuthPageHostTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HTTPAuthenticationTests.swift](Tests/SearchTests/HTTPAuthenticationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HTTPSFirstLocalTests.swift](Tests/SearchTests/HTTPSFirstLocalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HTTPSGuessTests.swift](Tests/SearchTests/HTTPSGuessTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HandoffTests.swift](Tests/SearchTests/HandoffTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/HelmAlignTests.swift](Tests/SearchTests/HelmAlignTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HiddenPanelTests.swift](Tests/SearchTests/HiddenPanelTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HidePatternTests.swift](Tests/SearchTests/HidePatternTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryBatchRemovalTests.swift](Tests/SearchTests/HistoryBatchRemovalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryCapTests.swift](Tests/SearchTests/HistoryCapTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryClickTests.swift](Tests/SearchTests/HistoryClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryExportTests.swift](Tests/SearchTests/HistoryExportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryLoadingTests.swift](Tests/SearchTests/HistoryLoadingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryMenuKeysTests.swift](Tests/SearchTests/HistoryMenuKeysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryMultiSelectTests.swift](Tests/SearchTests/HistoryMultiSelectTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryQuitTests.swift](Tests/SearchTests/HistoryQuitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HistoryRemovalSuggestionTests.swift](Tests/SearchTests/HistoryRemovalSuggestionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HomeBackgroundSidebarTests.swift](Tests/SearchTests/HomeBackgroundSidebarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HomeFieldTuningTests.swift](Tests/SearchTests/HomeFieldTuningTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HomeGridTests.swift](Tests/SearchTests/HomeGridTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HomeTilesTests.swift](Tests/SearchTests/HomeTilesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HostPipeTests.swift](Tests/SearchTests/HostPipeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/HungPageReloadTests.swift](Tests/SearchTests/HungPageReloadTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ICloudSyncTests.swift](Tests/SearchTests/ICloudSyncTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/IPhoneAskTests.swift](Tests/SearchTests/IPhoneAskTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/IconBackdropTests.swift](Tests/SearchTests/IconBackdropTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/IconColumnTests.swift](Tests/SearchTests/IconColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ImageBackdropTests.swift](Tests/SearchTests/ImageBackdropTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ImportFileTests.swift](Tests/SearchTests/ImportFileTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ImportSidebarsTests.swift](Tests/SearchTests/ImportSidebarsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/InWindowFullScreenTests.swift](Tests/SearchTests/InWindowFullScreenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/IncreasedContrastTests.swift](Tests/SearchTests/IncreasedContrastTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/InspectorDockTests.swift](Tests/SearchTests/InspectorDockTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/InspectorKeysTests.swift](Tests/SearchTests/InspectorKeysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/InstalledListGuardTests.swift](Tests/SearchTests/InstalledListGuardTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/KeepAwakeTests.swift](Tests/SearchTests/KeepAwakeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/KeptPictureTests.swift](Tests/SearchTests/KeptPictureTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/KeyLayoutTests.swift](Tests/SearchTests/KeyLayoutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/KeywordAddressTests.swift](Tests/SearchTests/KeywordAddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LastTabNewTabTests.swift](Tests/SearchTests/LastTabNewTabTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LaunchFocusTests.swift](Tests/SearchTests/LaunchFocusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LauncherTests.swift](Tests/SearchTests/LauncherTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LightsTests.swift](Tests/SearchTests/LightsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LikeArcTests.swift](Tests/SearchTests/LikeArcTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LinkChooserTests.swift](Tests/SearchTests/LinkChooserTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LiquidLensTests.swift](Tests/SearchTests/LiquidLensTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LiquidPinTests.swift](Tests/SearchTests/LiquidPinTests.swift) | macOS only | — | Test for an Apple-specific platform exclusion. |
+| [Tests/SearchTests/ListedPinsTilesTests.swift](Tests/SearchTests/ListedPinsTilesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleKeepTests.swift](Tests/SearchTests/LittleKeepTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleLinksDefaultTests.swift](Tests/SearchTests/LittleLinksDefaultTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleTitleBarTests.swift](Tests/SearchTests/LittleTitleBarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleWindowCommandsTests.swift](Tests/SearchTests/LittleWindowCommandsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LittleWindowFrameTests.swift](Tests/SearchTests/LittleWindowFrameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LiveFoldersTests.swift](Tests/SearchTests/LiveFoldersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LiveIconTests.swift](Tests/SearchTests/LiveIconTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LocalDownloadServer.swift](Tests/SearchTests/LocalDownloadServer.swift) | Open | 0% | — |
+| [Tests/SearchTests/LocalMarkdownPreviewTests.swift](Tests/SearchTests/LocalMarkdownPreviewTests.swift) | Partial | 0% | LocalMarkdownPreviewTests.cs and WindowsSmoke.cs verify parsing, safe links, limits, and round-trip editing. The full Swift preview fixture set remains. |
+| [Tests/SearchTests/LocalPageServer.swift](Tests/SearchTests/LocalPageServer.swift) | Open | 0% | — |
+| [Tests/SearchTests/LocalServersTests.swift](Tests/SearchTests/LocalServersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/LooseRowTests.swift](Tests/SearchTests/LooseRowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ManualBookmarkTests.swift](Tests/SearchTests/ManualBookmarkTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MarkDownloadedTests.swift](Tests/SearchTests/MarkDownloadedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MarkdownDocumentTests.swift](Tests/SearchTests/MarkdownDocumentTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MarkdownRoutingTests.swift](Tests/SearchTests/MarkdownRoutingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MarkdownTests.swift](Tests/SearchTests/MarkdownTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MediaKeysKeeperTests.swift](Tests/SearchTests/MediaKeysKeeperTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MeetPiPTests.swift](Tests/SearchTests/MeetPiPTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MenuBarOverPageTests.swift](Tests/SearchTests/MenuBarOverPageTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MenuImagesTests.swift](Tests/SearchTests/MenuImagesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MessageCodeTargetTests.swift](Tests/SearchTests/MessageCodeTargetTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MovePickedTests.swift](Tests/SearchTests/MovePickedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MoveToSpaceFollowsTests.swift](Tests/SearchTests/MoveToSpaceFollowsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/MutedTabRestoreTests.swift](Tests/SearchTests/MutedTabRestoreTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NamedTabReopenTests.swift](Tests/SearchTests/NamedTabReopenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NarrowColumnTests.swift](Tests/SearchTests/NarrowColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NarrowStripTests.swift](Tests/SearchTests/NarrowStripTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NativePiPTests.swift](Tests/SearchTests/NativePiPTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NewTabAfterCurrentTests.swift](Tests/SearchTests/NewTabAfterCurrentTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NewTabAndEscapeTests.swift](Tests/SearchTests/NewTabAndEscapeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NewTabFieldFocusTests.swift](Tests/SearchTests/NewTabFieldFocusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NewTabsPrivateTests.swift](Tests/SearchTests/NewTabsPrivateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NoWindowsTests.swift](Tests/SearchTests/NoWindowsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NoisyRehomeTests.swift](Tests/SearchTests/NoisyRehomeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/NotificationTabTests.swift](Tests/SearchTests/NotificationTabTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OmniboxTransitionTests.swift](Tests/SearchTests/OmniboxTransitionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowFitTests.swift](Tests/SearchTests/OneWindowFitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowFullScreenTests.swift](Tests/SearchTests/OneWindowFullScreenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowGlideTests.swift](Tests/SearchTests/OneWindowGlideTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowRehostTests.swift](Tests/SearchTests/OneWindowRehostTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowSwipeTests.swift](Tests/SearchTests/OneWindowSwipeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OneWindowTests.swift](Tests/SearchTests/OneWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OpenMenusTests.swift](Tests/SearchTests/OpenMenusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OpenedBehindNoticeTests.swift](Tests/SearchTests/OpenedBehindNoticeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OptInTests.swift](Tests/SearchTests/OptInTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OptionClickTests.swift](Tests/SearchTests/OptionClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OtherBrowsersTests.swift](Tests/SearchTests/OtherBrowsersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OwnPageMetricsTests.swift](Tests/SearchTests/OwnPageMetricsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OwnPageMouseButtonsTests.swift](Tests/SearchTests/OwnPageMouseButtonsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/OwnPageZoomTests.swift](Tests/SearchTests/OwnPageZoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PDFBehindFitTests.swift](Tests/SearchTests/PDFBehindFitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PDFExportTests.swift](Tests/SearchTests/PDFExportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PageDraftTests.swift](Tests/SearchTests/PageDraftTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PageRoomSeenTests.swift](Tests/SearchTests/PageRoomSeenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PageSaveTests.swift](Tests/SearchTests/PageSaveTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PairSeparateTests.swift](Tests/SearchTests/PairSeparateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PaneLayersGeometryTests.swift](Tests/SearchTests/PaneLayersGeometryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PanelFrameFallbackTests.swift](Tests/SearchTests/PanelFrameFallbackTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PanelOwnSitesTests.swift](Tests/SearchTests/PanelOwnSitesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeyAssertionTests.swift](Tests/SearchTests/PasskeyAssertionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeyAttestationTests.swift](Tests/SearchTests/PasskeyAttestationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeyDelegationTests.swift](Tests/SearchTests/PasskeyDelegationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeyPageOriginTests.swift](Tests/SearchTests/PasskeyPageOriginTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasskeysOfferedTests.swift](Tests/SearchTests/PasskeysOfferedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasswordOfferShapesTests.swift](Tests/SearchTests/PasswordOfferShapesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PasteAndGoTests.swift](Tests/SearchTests/PasteAndGoTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekAddressTests.swift](Tests/SearchTests/PeekAddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekBeyondTests.swift](Tests/SearchTests/PeekBeyondTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekMissionTests.swift](Tests/SearchTests/PeekMissionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekReloadTests.swift](Tests/SearchTests/PeekReloadTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekSkeletonTests.swift](Tests/SearchTests/PeekSkeletonTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PeekStackTests.swift](Tests/SearchTests/PeekStackTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PictureMenuTests.swift](Tests/SearchTests/PictureMenuTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinAwakeRingTests.swift](Tests/SearchTests/PinAwakeRingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinCarriedTests.swift](Tests/SearchTests/PinCarriedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinCommandClickTests.swift](Tests/SearchTests/PinCommandClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinCrossTests.swift](Tests/SearchTests/PinCrossTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinDoubleTests.swift](Tests/SearchTests/PinDoubleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinDragTests.swift](Tests/SearchTests/PinDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinFolderColumnTests.swift](Tests/SearchTests/PinFolderColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinFoldersTests.swift](Tests/SearchTests/PinFoldersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinKeyTests.swift](Tests/SearchTests/PinKeyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLinkWayTests.swift](Tests/SearchTests/PinLinkWayTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLoadingCloseTests.swift](Tests/SearchTests/PinLoadingCloseTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLookTests.swift](Tests/SearchTests/PinLookTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinLooksAwakeTests.swift](Tests/SearchTests/PinLooksAwakeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinNumberBackTests.swift](Tests/SearchTests/PinNumberBackTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinPreviewTests.swift](Tests/SearchTests/PinPreviewTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinRowCrossTests.swift](Tests/SearchTests/PinRowCrossTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinSlashTests.swift](Tests/SearchTests/PinSlashTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinSleepTests.swift](Tests/SearchTests/PinSleepTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinSpeakerClickTests.swift](Tests/SearchTests/PinSpeakerClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinSpeakerTests.swift](Tests/SearchTests/PinSpeakerTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinSplitTests.swift](Tests/SearchTests/PinSplitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinStuckTests.swift](Tests/SearchTests/PinStuckTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinToSiteTests.swift](Tests/SearchTests/PinToSiteTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PinlessWindowTests.swift](Tests/SearchTests/PinlessWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PlayerTests.swift](Tests/SearchTests/PlayerTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PointerLockTests.swift](Tests/SearchTests/PointerLockTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PopoverSideTests.swift](Tests/SearchTests/PopoverSideTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PopupGestureRelayTests.swift](Tests/SearchTests/PopupGestureRelayTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PopupGestureTests.swift](Tests/SearchTests/PopupGestureTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrintJobTests.swift](Tests/SearchTests/PrintJobTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrintOriginTests.swift](Tests/SearchTests/PrintOriginTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrivacyPermissionListTests.swift](Tests/SearchTests/PrivacyPermissionListTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrivateVeilTests.swift](Tests/SearchTests/PrivateVeilTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PrivateWindowTests.swift](Tests/SearchTests/PrivateWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ProfileSwapFrameTests.swift](Tests/SearchTests/ProfileSwapFrameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ProfilesTests.swift](Tests/SearchTests/ProfilesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ProxyTests.swift](Tests/SearchTests/ProxyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PullRequestStatusTests.swift](Tests/SearchTests/PullRequestStatusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/PuzzleListTests.swift](Tests/SearchTests/PuzzleListTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/QuitConfirmationTests.swift](Tests/SearchTests/QuitConfirmationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReaderGuessTests.swift](Tests/SearchTests/ReaderGuessTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReaderTwinTests.swift](Tests/SearchTests/ReaderTwinTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RedirectGroupsTests.swift](Tests/SearchTests/RedirectGroupsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReduceAnimationsTests.swift](Tests/SearchTests/ReduceAnimationsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RelaunchTests.swift](Tests/SearchTests/RelaunchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReloadSelectedTests.swift](Tests/SearchTests/ReloadSelectedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReopenHistoryTests.swift](Tests/SearchTests/ReopenHistoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ResizeEdgeLetGoTests.swift](Tests/SearchTests/ResizeEdgeLetGoTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RestingInkTests.swift](Tests/SearchTests/RestingInkTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RestingLightsTests.swift](Tests/SearchTests/RestingLightsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ReturnTakesTopTests.swift](Tests/SearchTests/ReturnTakesTopTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RoomySquaresTests.swift](Tests/SearchTests/RoomySquaresTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/RowCarryTests.swift](Tests/SearchTests/RowCarryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SafariAppTwinTests.swift](Tests/SearchTests/SafariAppTwinTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SameSiteFrameSignInTests.swift](Tests/SearchTests/SameSiteFrameSignInTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SavedCardsTests.swift](Tests/SearchTests/SavedCardsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SceneSlotSizingTests.swift](Tests/SearchTests/SceneSlotSizingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScreenPermissionTests.swift](Tests/SearchTests/ScreenPermissionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScreenshotsTests.swift](Tests/SearchTests/ScreenshotsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScriptLittleWindowTests.swift](Tests/SearchTests/ScriptLittleWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScriptProfilesTests.swift](Tests/SearchTests/ScriptProfilesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScrollRelayTests.swift](Tests/SearchTests/ScrollRelayTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ScrollbarsTests.swift](Tests/SearchTests/ScrollbarsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SearchWebsiteTests.swift](Tests/SearchTests/SearchWebsiteTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SecureInputReleaseTests.swift](Tests/SearchTests/SecureInputReleaseTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SelectedAddressTests.swift](Tests/SearchTests/SelectedAddressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SessionCookiesTests.swift](Tests/SearchTests/SessionCookiesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SessionImportTests.swift](Tests/SearchTests/SessionImportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SessionSnapshotTests.swift](Tests/SearchTests/SessionSnapshotTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SettingsFindTimingTests.swift](Tests/SearchTests/SettingsFindTimingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SettingsIndexTests.swift](Tests/SearchTests/SettingsIndexTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SettingsScrollKeptTests.swift](Tests/SearchTests/SettingsScrollKeptTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SettingsTransferTests.swift](Tests/SearchTests/SettingsTransferTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SharedPinReuseTests.swift](Tests/SearchTests/SharedPinReuseTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SharedPinSplitTests.swift](Tests/SearchTests/SharedPinSplitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SharedPinsTests.swift](Tests/SearchTests/SharedPinsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SharedSignInsTests.swift](Tests/SearchTests/SharedSignInsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ShieldTests.swift](Tests/SearchTests/ShieldTests.swift) | Partial | 0% | `Tests/HistoryRegression/LibraryTests.cs` ports selected clean-link and blocker cases. |
+| [Tests/SearchTests/ShortcutHuntTests.swift](Tests/SearchTests/ShortcutHuntTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ShortcutTests.swift](Tests/SearchTests/ShortcutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ShutHushTests.swift](Tests/SearchTests/ShutHushTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SideBookmarksTests.swift](Tests/SearchTests/SideBookmarksTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SideDividerTests.swift](Tests/SearchTests/SideDividerTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidePanelKeysTests.swift](Tests/SearchTests/SidePanelKeysTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidePanelPrivacyTests.swift](Tests/SearchTests/SidePanelPrivacyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidePanelRetirementTests.swift](Tests/SearchTests/SidePanelRetirementTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidePanelShieldTests.swift](Tests/SearchTests/SidePanelShieldTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidePanelToolbarTests.swift](Tests/SearchTests/SidePanelToolbarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidebarDefaultTests.swift](Tests/SearchTests/SidebarDefaultTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidebarMergeTests.swift](Tests/SearchTests/SidebarMergeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidebarPressTests.swift](Tests/SearchTests/SidebarPressTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SidebarSplitDragTests.swift](Tests/SearchTests/SidebarSplitDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SignedScrollTests.swift](Tests/SearchTests/SignedScrollTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteCardPlacementTests.swift](Tests/SearchTests/SiteCardPlacementTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteDataReloadTests.swift](Tests/SearchTests/SiteDataReloadTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteInteractionTests.swift](Tests/SearchTests/SiteInteractionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SitePanelFrameRateTests.swift](Tests/SearchTests/SitePanelFrameRateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SitePanelPrivacySignalTests.swift](Tests/SearchTests/SitePanelPrivacySignalTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SitePanelScriptsTests.swift](Tests/SearchTests/SitePanelScriptsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SitePanelStylesTests.swift](Tests/SearchTests/SitePanelStylesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteSearchTests.swift](Tests/SearchTests/SiteSearchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteSearchVisitTests.swift](Tests/SearchTests/SiteSearchVisitTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SiteStylesTests.swift](Tests/SearchTests/SiteStylesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepFrontTests.swift](Tests/SearchTests/SleepFrontTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepPaceTests.swift](Tests/SearchTests/SleepPaceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepPausedPlayerTests.swift](Tests/SearchTests/SleepPausedPlayerTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepPowerTests.swift](Tests/SearchTests/SleepPowerTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepShutOrderTests.swift](Tests/SearchTests/SleepShutOrderTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepTypedTests.swift](Tests/SearchTests/SleepTypedTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SleepingWindowTests.swift](Tests/SearchTests/SleepingWindowTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SmartZoomTests.swift](Tests/SearchTests/SmartZoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SnapGeometryTests.swift](Tests/SearchTests/SnapGeometryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SnappySpacesTests.swift](Tests/SearchTests/SnappySpacesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SoundCloudAdsTests.swift](Tests/SearchTests/SoundCloudAdsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceButtonsDragTests.swift](Tests/SearchTests/SpaceButtonsDragTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceCardTests.swift](Tests/SearchTests/SpaceCardTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceFloatTests.swift](Tests/SearchTests/SpaceFloatTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceGradientTests.swift](Tests/SearchTests/SpaceGradientTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceHeadingTests.swift](Tests/SearchTests/SpaceHeadingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceLookPreviewTests.swift](Tests/SearchTests/SpaceLookPreviewTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceRoutesTests.swift](Tests/SearchTests/SpaceRoutesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceShortcutHintTests.swift](Tests/SearchTests/SpaceShortcutHintTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceWashTests.swift](Tests/SearchTests/SpaceWashTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpaceWheelTests.swift](Tests/SearchTests/SpaceWheelTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpacesExportTests.swift](Tests/SearchTests/SpacesExportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpacesWrapTests.swift](Tests/SearchTests/SpacesWrapTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpeechUsageSentenceTests.swift](Tests/SearchTests/SpeechUsageSentenceTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpeedBenchTests.swift](Tests/SearchTests/SpeedBenchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitKeyTests.swift](Tests/SearchTests/SplitKeyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitLayoutTests.swift](Tests/SearchTests/SplitLayoutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitManyTests.swift](Tests/SearchTests/SplitManyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitStageFrameTests.swift](Tests/SearchTests/SplitStageFrameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitTabCrossTests.swift](Tests/SearchTests/SplitTabCrossTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SplitZonesTests.swift](Tests/SearchTests/SplitZonesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SpotifyTests.swift](Tests/SearchTests/SpotifyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/StageCoverTests.swift](Tests/SearchTests/StageCoverTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/StageFullScreenTests.swift](Tests/SearchTests/StageFullScreenTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/StartupModeTests.swift](Tests/SearchTests/StartupModeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/StayInSearchTests.swift](Tests/SearchTests/StayInSearchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SuggestionRowWordsTests.swift](Tests/SearchTests/SuggestionRowWordsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SummonHeldTests.swift](Tests/SearchTests/SummonHeldTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SwipeBackClosesTests.swift](Tests/SearchTests/SwipeBackClosesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SwipeVerticalScrollTests.swift](Tests/SearchTests/SwipeVerticalScrollTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SyncDefaultTests.swift](Tests/SearchTests/SyncDefaultTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/SyncTests.swift](Tests/SearchTests/SyncTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabBarCrossTests.swift](Tests/SearchTests/TabBarCrossTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabCaptureTests.swift](Tests/SearchTests/TabCaptureTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabCloseTests.swift](Tests/SearchTests/TabCloseTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabEditAsideTests.swift](Tests/SearchTests/TabEditAsideTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabEditObserverTests.swift](Tests/SearchTests/TabEditObserverTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabGroupDragOutTests.swift](Tests/SearchTests/TabGroupDragOutTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabGroupDropTests.swift](Tests/SearchTests/TabGroupDropTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabGroupWindowShimTests.swift](Tests/SearchTests/TabGroupWindowShimTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabJumpsTests.swift](Tests/SearchTests/TabJumpsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabKeysPinsTests.swift](Tests/SearchTests/TabKeysPinsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabLinksTests.swift](Tests/SearchTests/TabLinksTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabListeningTests.swift](Tests/SearchTests/TabListeningTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabNavigationTests.swift](Tests/SearchTests/TabNavigationTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabRenameTests.swift](Tests/SearchTests/TabRenameTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabRunWheelTests.swift](Tests/SearchTests/TabRunWheelTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabSelectionTests.swift](Tests/SearchTests/TabSelectionTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabShareTests.swift](Tests/SearchTests/TabShareTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabShortcutHintTests.swift](Tests/SearchTests/TabShortcutHintTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabSpeakerClickTests.swift](Tests/SearchTests/TabSpeakerClickTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabSwitchFocusTests.swift](Tests/SearchTests/TabSwitchFocusTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabSwitcherTests.swift](Tests/SearchTests/TabSwitcherTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TabTearOffTests.swift](Tests/SearchTests/TabTearOffTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TestWorld.swift](Tests/SearchTests/TestWorld.swift) | Open | 0% | — |
+| [Tests/SearchTests/TidyTitlesSearchTests.swift](Tests/SearchTests/TidyTitlesSearchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TidyTitlesTests.swift](Tests/SearchTests/TidyTitlesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TilePinTests.swift](Tests/SearchTests/TilePinTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ToolbarTests.swift](Tests/SearchTests/ToolbarTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TopEdgeTests.swift](Tests/SearchTests/TopEdgeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TopRowStillTests.swift](Tests/SearchTests/TopRowStillTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TranslateTests.swift](Tests/SearchTests/TranslateTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TrustAnswersTests.swift](Tests/SearchTests/TrustAnswersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TwinsTests.swift](Tests/SearchTests/TwinsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TypedAddressHistoryTests.swift](Tests/SearchTests/TypedAddressHistoryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/TypedPasswordTests.swift](Tests/SearchTests/TypedPasswordTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UnpackedIDTests.swift](Tests/SearchTests/UnpackedIDTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UnreadTests.swift](Tests/SearchTests/UnreadTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UpdateNoticeTests.swift](Tests/SearchTests/UpdateNoticeTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UpdateQuitTabsTests.swift](Tests/SearchTests/UpdateQuitTabsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UpdaterPostQuantumTests.swift](Tests/SearchTests/UpdaterPostQuantumTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/UserScriptsTests.swift](Tests/SearchTests/UserScriptsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/VaultAndUpdaterTests.swift](Tests/SearchTests/VaultAndUpdaterTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/VaultMatchingTests.swift](Tests/SearchTests/VaultMatchingTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/VeilingTabSwitchTests.swift](Tests/SearchTests/VeilingTabSwitchTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WakeLatencyTests.swift](Tests/SearchTests/WakeLatencyTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebFontPreferencesTests.swift](Tests/SearchTests/WebFontPreferencesTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebKitImportTests.swift](Tests/SearchTests/WebKitImportTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebMIDIInputTests.swift](Tests/SearchTests/WebMIDIInputTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebmailTests.swift](Tests/SearchTests/WebmailTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WebsitePopupTests.swift](Tests/SearchTests/WebsitePopupTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WhatsNewTests.swift](Tests/SearchTests/WhatsNewTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WheelZoomTests.swift](Tests/SearchTests/WheelZoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowCarryTests.swift](Tests/SearchTests/WindowCarryTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowCornersTests.swift](Tests/SearchTests/WindowCornersTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowFieldColumnTests.swift](Tests/SearchTests/WindowFieldColumnTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowMoveDraftTests.swift](Tests/SearchTests/WindowMoveDraftTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowRoomTests.swift](Tests/SearchTests/WindowRoomTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/WindowTitleTests.swift](Tests/SearchTests/WindowTitleTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/YouTubeAdsTests.swift](Tests/SearchTests/YouTubeAdsTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/YouTubeAmbientTests.swift](Tests/SearchTests/YouTubeAmbientTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/YouTubePiPSkipTests.swift](Tests/SearchTests/YouTubePiPSkipTests.swift) | Open | 0% | — |
+| [Tests/SearchTests/ZenImportTests.swift](Tests/SearchTests/ZenImportTests.swift) | Partial | 0% | `Tests/SearchTests/ImportSidebarTests.cs` covers the current compressed session format. The upstream legacy variants remain. |
+| [Tests/pbguard.swift](Tests/pbguard.swift) | Open | 0% | — |
+| [scripts/mldsa.swift](scripts/mldsa.swift) | Open | 0% | — |

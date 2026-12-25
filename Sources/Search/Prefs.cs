@@ -4,7 +4,7 @@ public enum Look { System, Light, Dark }
 public enum TabLayout { Sidebar, AcrossTop }
 public enum SidebarState { Full, Icons, Hidden }
 public enum WindowAction { Close, MinimizeToTray }
-public enum NewTabPlacement { End, BesideCurrent }
+public enum NewTabPlacement { End, BesideCurrent, Top }
 public enum LinkPeekKey { Alt, Shift, Control }
 public enum Webmail { WindowsDefault, Gmail, Outlook }
 
@@ -34,7 +34,6 @@ public sealed class Preferences
     public bool ShowBookmarksBar { get; set; }
     public bool RestoreSession { get; set; } = true;
     public bool KeepWindowOpen { get; set; } = true;
-    public bool NewTabsAtEnd => NewTabPosition == NewTabPlacement.End;
     public NewTabPlacement NewTabPosition { get; set; } = NewTabPlacement.BesideCurrent;
     public bool FloatingNewTab { get; set; }
     public bool CloseGroupedTabs { get; set; }
@@ -42,15 +41,19 @@ public sealed class Preferences
     public bool DimSleepingTabs { get; set; } = true;
     public int CloseAfterHours { get; set; }
     public bool LaunchInTray { get; set; }
+    public bool ConfirmQuit { get; set; }
     public WindowAction CloseButton { get; set; }
     public bool AskToSaveDownloads { get; set; }
+    public bool PreviewMarkdown { get; set; } = true;
     public string DownloadFolder { get; set; } = "";
     public string HomePage { get; set; } = "";
     public string HomeColor { get; set; } = "";
     public string HomeImage { get; set; } = "";
     public bool HomeBookmarks { get; set; }
     public SearchEngine Engine { get; set; } = SearchEngine.BuiltIn[0];
+    public SearchEngine? AlternateSearchEngine { get; set; }
     public bool SearchSuggestions { get; set; }
+    public bool AddressBarCommands { get; set; } = true;
     public bool Shield { get; set; } = true;
     public bool BlockPopups { get; set; } = true;
     public bool StripTracking { get; set; } = true;

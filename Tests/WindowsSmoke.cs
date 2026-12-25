@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -109,8 +111,23 @@ internal static class SmokeTest
             await normalPage.ToggleReader();
             Check(await normalPage.Execute("Boolean(document.getElementById('office-reader'))") == "true",
                 "The v1.0.30 reading script renders the article in the native page.");
+            await CheckMarkdown(window, app, timeout.Token);
+            var remote = window.OpenTab(baseUrl + "/remote.md");
+            var remotePage = window.GetPage(remote);
+            await WaitFor(remotePage, "/remote.md", timeout.Token);
+            while (await remotePage.Execute("document.querySelector('main > h1')?.textContent") != "\"Remote note\"")
+                await Task.Delay(60, timeout.Token);
+            Check(remote.Url == baseUrl + "/remote.md", "Remote Markdown remains at its original web address.");
+            window.SubmitAddress("preferences", forceSearch: false);
+            Check(window.Active?.Url == Address.Settings, "A complete address alias opens Search settings.");
+            Check(!window.SubmitAlternateSearch("settings"), "Shift+Enter falls through when its alternate engine is disabled.");
+            app.Prefs.AlternateSearchEngine = new SearchEngine("Fixture", baseUrl + "/alternate?q=%s");
+            Check(window.SubmitAlternateSearch("settings & example.test"), "Shift+Enter sends the literal query to its configured engine.");
+            Check(window.Active?.Url == baseUrl + "/alternate?q=settings%20%26%20example.test",
+                "The alternate engine receives a correctly encoded query instead of an address alias.");
+            await WaitFor(window.GetPage(window.Active!), "/alternate?q=settings%20%26%20example.test", timeout.Token);
             File.WriteAllText(Path.Combine(app.DataPath, "smoke-test.txt"),
-                "PASS tray Settings, in-tab settings, native caption orientation and hit testing, WebView2 navigation, ad hiding, downloads, unpacked extensions, private cookie isolation, session privacy, screenshots, and reading mode.");
+                "PASS tray Settings, in-tab settings, native captions, WebView2 navigation, ad hiding, downloads, unpacked extensions, private cookies, session privacy, screenshots, reading mode, local and remote Markdown, and address commands.");
         }
         finally
         {
@@ -134,6 +151,30 @@ internal static class SmokeTest
     private static void Check(bool success, string behavior)
     {
         if (!success) throw new InvalidOperationException(behavior);
+    }
+
+    private static async Task CheckMarkdown(BrowserWindow window, App app, CancellationToken token)
+    {
+        var path = Path.Combine(app.DataPath, "note.md");
+        File.WriteAllText(path, "# Test note\n\n**Emphasis**");
+        window.OpenTab(new Uri(path).AbsoluteUri);
+        var view = window.CurrentMarkdown ?? throw new InvalidOperationException("The tab didn't open the Markdown view.");
+        await view.ShowPreview().WaitAsync(token);
+        var core = view.PreviewCore ?? throw new InvalidOperationException("The Markdown preview couldn't start.");
+        while (await core.ExecuteScriptAsync("document.querySelector('h1')?.textContent") != "\"Test note\"")
+            await Task.Delay(60, token);
+        Check(!core.Settings.IsScriptEnabled && !core.Settings.IsWebMessageEnabled,
+            "The rendered Markdown cannot run scripts or send WebView2 messages.");
+
+        var edit = VisualChildren(view).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Edit Markdown");
+        var peer = new ButtonAutomationPeer(edit);
+        ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle, token);
+        var input = VisualChildren(view).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == "Markdown source");
+        Check(input.IsVisible, "Edit switches the native Markdown view to its editor.");
+        input.Text = "# Edited note";
+        Check(view.HasChanges && view.Save(), "An edited Markdown document can be saved.");
+        Check(await File.ReadAllTextAsync(path, token) == "# Edited note", "Saving writes the edited Markdown to its original file.");
     }
 
     private static async Task<Download> DownloadFixture(BrowserWindow window, TabPage page, string baseUrl, CancellationToken token)
@@ -214,8 +255,11 @@ internal static class SmokeTest
                 do { line = await reader.ReadLineAsync(token).ConfigureAwait(false); }
                 while (!string.IsNullOrEmpty(line));
                 var downloading = request.StartsWith("GET /fixture-download ", StringComparison.Ordinal);
-                var content = Encoding.UTF8.GetBytes(downloading ? "Search download fixture" : html);
-                var type = downloading ? "application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.txt" : "text/html; charset=utf-8";
+                var markdown = request.StartsWith("GET /remote.md ", StringComparison.Ordinal);
+                var content = Encoding.UTF8.GetBytes(downloading ? "Search download fixture" :
+                    markdown ? "# Remote note\n\n**Emphasis**" : html);
+                var type = downloading ? "application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.txt" :
+                    markdown ? "text/plain; charset=utf-8" : "text/html; charset=utf-8";
                 var headers = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(headers, token).ConfigureAwait(false);
                 await stream.WriteAsync(content, token).ConfigureAwait(false);

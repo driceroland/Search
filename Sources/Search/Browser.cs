@@ -24,6 +24,7 @@ internal sealed partial class BrowserWindow : Window
     private readonly Grid overlay = new();
     private readonly TextBlock status = Design.Text("");
     private readonly Dictionary<Guid, TabPage> web = [];
+    private readonly Dictionary<Guid, LocalMarkdownView> documents = [];
     private readonly Dictionary<Guid, Uri> blockedPopups = [];
     private readonly Dictionary<Guid, SitePreferences> privateSites = [];
     private readonly DispatcherTimer sleepTimer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -157,6 +158,12 @@ internal sealed partial class BrowserWindow : Window
         {
             args.Cancel = true;
             Hide();
+            return;
+        }
+        if (!app.IsExiting && !ConfirmDocuments())
+        {
+            forceClose = false;
+            args.Cancel = true;
         }
     }
 
@@ -168,6 +175,8 @@ internal sealed partial class BrowserWindow : Window
         sleepTimer.Stop();
         statusTimer.Stop();
         peek?.Dispose();
+        foreach (var document in documents.Values) document.Dispose();
+        documents.Clear();
         foreach (var controller in settingsProfiles.Values)
             if (controller.IsCompletedSuccessfully) controller.Result.Close();
         foreach (var target in web.Values) target.Dispose();
@@ -185,6 +194,7 @@ internal sealed partial class BrowserWindow : Window
     {
         Design.Apply(this, Prefs.Look);
         foreach (var target in web.Values) target.ApplyPreferences();
+        foreach (var document in documents.Values) document.UpdateAppearance();
         peek?.ApplyPreferences();
         Draw();
     }
@@ -202,6 +212,7 @@ internal sealed partial class BrowserWindow : Window
         if (url == Address.Settings) return OpenSettingsTab();
         if (foreground) DismissOverlay();
         var tab = browser.Open(url, isPrivate, foreground);
+        if (MarkdownFileName(url) is { } name) tab.Title = name;
         Draw();
         app.Dirty();
         if (focus)
@@ -219,6 +230,41 @@ internal sealed partial class BrowserWindow : Window
     }
 
     private TabPage? ActivePage => Active is { } tab && web.TryGetValue(tab.Id, out var target) ? target : null;
+    internal LocalMarkdownView? CurrentMarkdown => Active is { } tab ? documents.GetValueOrDefault(tab.Id) : null;
+
+    internal bool ConfirmDocuments() => documents.Values.All(document => document.ConfirmClose());
+
+    private bool CanCloseDocument(Tab tab) => !documents.TryGetValue(tab.Id, out var document) || document.ConfirmClose();
+
+    private void RemoveDocument(Tab tab)
+    {
+        if (documents.Remove(tab.Id, out var document)) document.Dispose();
+    }
+
+    private LocalMarkdownView? LocalDocument(Tab tab)
+    {
+        if (documents.TryGetValue(tab.Id, out var existing)) return existing;
+        if (!Prefs.PreviewMarkdown || !Uri.TryCreate(tab.Url, UriKind.Absolute, out var uri) ||
+            !uri.IsFile || !MarkdownDocument.IsMarkdown(uri)) return null;
+        try
+        {
+            var file = LocalText.Read(uri.LocalPath);
+            var document = new LocalMarkdownView(this, app, file);
+            documents.Add(tab.Id, document);
+            tab.Title = Path.GetFileName(file.Path);
+            if (web.Remove(tab.Id, out var page)) page.Dispose();
+            return document;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Status(error.Message);
+            return null;
+        }
+    }
+
+    private string? MarkdownFileName(string url) =>
+        Prefs.PreviewMarkdown && Uri.TryCreate(url, UriKind.Absolute, out var address) &&
+        address.IsFile && MarkdownDocument.IsMarkdown(address) ? Path.GetFileName(address.LocalPath) : null;
 
     internal void Select(Tab tab, bool focus = true)
     {
@@ -247,10 +293,21 @@ internal sealed partial class BrowserWindow : Window
         if (!Uri.TryCreate(url, UriKind.Absolute, out var target) || !Address.IsPage(target)) return;
         if (target.AbsoluteUri == Address.Settings) { OpenSettings(); return; }
         if (Active?.Url == Address.Settings) { OpenTab(target.AbsoluteUri); return; }
+        if (CurrentMarkdown is { } document && Active is { } current)
+        {
+            if (current.Url == target.AbsoluteUri)
+            {
+                DismissOverlay();
+                _ = document.Reload();
+                return;
+            }
+            if (!document.ConfirmClose()) return;
+            RemoveDocument(current);
+        }
         DismissOverlay();
         var tab = Active ?? browser.Open();
         tab.Url = Address.WithoutCredentials(target).AbsoluteUri;
-        tab.Title = null;
+        tab.Title = MarkdownFileName(tab.Url);
         Draw();
         if (ActivePage is { } engine) engine.Navigate(Address.WithoutCredentials(target));
         app.Dirty();
@@ -295,12 +352,16 @@ internal sealed partial class BrowserWindow : Window
 
     private void CloseTab(Tab tab, bool single = false, bool remember = true)
     {
+        var candidates = !single && Prefs.CloseGroupedTabs && tab.GroupId is Guid group
+            ? browser.Space.Tabs.Where(candidate => candidate.GroupId == group) : [tab];
+        if (!candidates.All(CanCloseDocument)) return;
         DismissOverlay();
         ReleaseFind();
         if (single) browser.CloseOne(tab, remember);
         var removed = single ? new[] { tab } : browser.Close(tab);
         foreach (var item in removed)
         {
+            RemoveDocument(item);
             if (web.Remove(item.Id, out var target)) target.Dispose();
             privateSites.Remove(item.Id);
             blockedPopups.Remove(item.Id);
@@ -363,7 +424,7 @@ internal sealed partial class BrowserWindow : Window
             {
                 Address.Settings => SettingsView(),
                 Address.Blank when !web.ContainsKey(tab.Id) => MakeHome(tab),
-                _ => GetPage(tab).View
+                _ => (FrameworkElement?)LocalDocument(tab) ?? GetPage(tab).View
             };
             Grid.SetColumn(border, stage.ColumnDefinitions.Count - 1);
             stage.Children.Add(border);

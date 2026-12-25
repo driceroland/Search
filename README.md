@@ -4,6 +4,22 @@ A small, fast, quiet web browser for the Mac, by [Office Commun](https://officec
 
 This fork also builds a native [Windows port](README.Windows.md) with WebView2.
 
+<!-- windows-parity:begin -->
+## Windows parity
+
+| Scope | Verified | Partial | Open | macOS only | Windows coverage | Verified parity |
+| --- | --- | --- | --- | --- | --- | --- |
+| Swift application, build, and plugin files | 1 | 109 | 366 | 11 | 23.1% | 0.2% |
+| Swift regression and test support files | 0 | 6 | 517 | 10 | 1.1% | 0.0% |
+| All v1.0.30 Swift files | 1 | 115 | 883 | 21 | 11.6% | 0.1% |
+| v1.0.30 Settings index | 1 | 92 | 184 | 14 | 33.6% | 0.4% |
+| User-facing features | 8 | 32 | 9 | 1 | 81.6% | 16.3% |
+
+**Windows coverage** includes partial implementations. **Verified parity** counts complete Windows equivalents with test evidence. macOS-only entries remain listed and stay outside both percentages.
+
+[See every Swift file, setting, and tracked feature](WINDOWS-PARITY.md).
+<!-- windows-parity:end -->
+
 ![Search, with its tabs down the left and a page taking the rest of the window](.github/screenshot.png)
 
 **[Download for macOS →](https://searchbrowser.app)** · macOS 14 or later · free · 10–11 MB download

@@ -4,10 +4,11 @@ import PackageDescription
 // Keep the Windows sources beside their Swift counterparts without adding
 // the WPF projects and assets to the Swift package's macOS target.
 let windowsSourceFiles = [
-    "Address.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
+    "Address.cs", "AddressCommands.cs", "App.cs", "Browser.cs", "BrowserPanels.cs", "Crx.cs",
     "DefaultBrowser.cs", "Design.cs", "Extensions.cs", "Fuzzy.cs", "GlobalUsings.cs", "ImportArc.cs", "ImportPanel.cs", "ImportZen.cs",
-    "Launcher.cs", "Library.cs", "Lights.cs", "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js",
-    "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs",
+    "Launcher.cs", "Library.cs", "Lights.cs", "LocalMarkdownView.cs", "LocalText.cs", "MarkdownDocument.cs",
+    "Omnibox.cs", "PageScripts.cs", "Prefs.cs", "Reader.js", "RemoteMarkdown.cs",
+    "Search.Core.csproj", "Search.Windows.csproj", "Session.cs", "Settings.cs", "SettingsTransfer.cs",
     "Shield.cs", "Shield.json", "Shortcuts.cs", "Side.cs", "Store.cs", "Tab.cs",
     "app.manifest",
 ]
@@ -75,7 +76,8 @@ let package = Package(
             name: "SearchTests",
             dependencies: ["Search", "NoWindows"],
             path: "Tests/SearchTests",
-            exclude: ["ExtensionPackageTests.cs", "ImportSidebarTests.cs", "SessionTests.cs"],
+            exclude: ["AddressCommandTests.cs", "ExtensionPackageTests.cs", "ImportSidebarTests.cs",
+                      "LocalMarkdownPreviewTests.cs", "SessionTests.cs", "SettingsTransferTests.cs"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

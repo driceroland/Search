@@ -116,7 +116,9 @@ public sealed class Browser(WindowSession session, Preferences prefs)
         var active = Active;
         var tab = new Tab { Url = url, Private = isPrivate };
         var tabs = Space.Tabs;
-        if (prefs.NewTabsAtEnd || active is null)
+        if (prefs.NewTabPosition == NewTabPlacement.Top)
+            tabs.Insert(0, tab);
+        else if (prefs.NewTabPosition == NewTabPlacement.End || active is null)
             tabs.Add(tab);
         else
             tabs.Insert(tabs.IndexOf(active) + 1, tab);

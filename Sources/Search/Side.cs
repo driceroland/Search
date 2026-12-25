@@ -262,8 +262,8 @@ internal sealed partial class BrowserWindow
         forward.IsEnabled = ActivePage?.Core?.CanGoForward == true;
         var busy = ActivePage?.Loading == true;
         var reload = Design.Button(Design.Icon(busy ? "\uE711" : "\uE72C"), busy ? "Stop loading" : "Reload (Ctrl+R)",
-            () => { if (ActivePage is { } target) { if (target.Loading) target.Core?.Stop(); else target.Reload(); } });
-        reload.ContextMenu = Design.Menu([("Reload from origin", () => _ = ActivePage?.ReloadFromOrigin())]);
+            () => { if (busy) ActivePage?.Core?.Stop(); else ExecuteCommand("reload"); });
+        reload.ContextMenu = Design.Menu([("Reload from origin", () => ExecuteCommand("reloadOrigin"))]);
         if (Prefs.ShowBack) nav.Children.Add(back);
         if (Prefs.ShowForward) nav.Children.Add(forward);
         if (Prefs.ShowReload) nav.Children.Add(reload);

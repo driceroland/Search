@@ -17,6 +17,7 @@ internal sealed partial class BrowserWindow
     [
         new("window", "New window", Key.N, Ctrl, "Ctrl+N"),
         new("closeWindow", "Close window", Key.W, Ctrl | Shift, "Ctrl+Shift+W"),
+        new("quit", "Exit Search", Key.Q, Ctrl, "Ctrl+Q"),
         new("private", "New private tab", Key.N, Ctrl | Shift, "Ctrl+Shift+N"),
         new("address", "Focus address", Key.L, Ctrl, "Ctrl+L"),
         new("switch", "Switch tab", Key.K, Ctrl, "Ctrl+K"),
@@ -78,6 +79,11 @@ internal sealed partial class BrowserWindow
 
     private bool RunShortcut(Key key, ModifierKeys mods)
     {
+        if (key == Key.S && mods == Ctrl && CurrentMarkdown is { IsEditing: true } document)
+        {
+            document.Save();
+            return true;
+        }
         if (key == Key.Escape)
         {
             if (overlay.Visibility == Visibility.Visible) DismissOverlay();
@@ -146,10 +152,13 @@ internal sealed partial class BrowserWindow
         {
             case "window": app.OpenWindow(); break;
             case "closeWindow": CloseRequested(); break;
+            case "quit": app.ExitSearch(); break;
             case "newTab":
                 OpenTab(Prefs.HomePage.Length == 0 ? Address.Blank : Address.Resolve(Prefs.HomePage, Prefs.Engine).AbsoluteUri,
                     Active?.Private == true, focus: true);
                 break;
+            case "blankTab": OpenTab(isPrivate: Active?.Private == true, focus: true); break;
+            case "newSpace": CreateSpace(false); break;
             case "private": OpenTab(isPrivate: true, focus: true); break;
             case "address": FocusAddress(false); break;
             case "switch": OpenSwitcher(); break;
@@ -181,8 +190,11 @@ internal sealed partial class BrowserWindow
             case "paste": if (Clipboard.ContainsText()) SubmitAddress(Clipboard.GetText(), false); break;
             case "preferences": OpenSettings(); break;
             case "passwords": OpenSettings(); settings?.SwitchTo("Passwords"); break;
-            case "reload": target?.Reload(); break;
-            case "reloadOrigin": if (target is not null) _ = target.ReloadFromOrigin(); break;
+            case "reload": if (CurrentMarkdown is { } markdown) _ = markdown.Reload(); else target?.Reload(); break;
+            case "reloadOrigin":
+                if (CurrentMarkdown is { } source) _ = source.Reload();
+                else if (target is not null) _ = target.ReloadFromOrigin();
+                break;
             case "split": ToggleSplit(); break;
             case "paneLeft": MovePane(-1); break;
             case "paneRight": MovePane(1); break;
@@ -191,7 +203,7 @@ internal sealed partial class BrowserWindow
             case "developer": if (Prefs.EnableDeveloperTools) target?.Core?.OpenDevToolsWindow(); break;
             case "extensions": OpenSettings(); settings?.SwitchTo("Extensions"); break;
             case "openFile": OpenFile(); break;
-            case "print": target?.Core?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
+            case "print": (target?.Core ?? CurrentMarkdown?.PreviewCore)?.ShowPrintUI(CoreWebView2PrintDialogKind.System); break;
             case "zoomIn": target?.ZoomBy(.1); break;
             case "zoomOut": target?.ZoomBy(-.1); break;
             case "zoomReset": target?.SetZoom(1); break;
@@ -307,7 +319,7 @@ internal sealed partial class BrowserWindow
 
     private void OpenFile()
     {
-        var dialog = new OpenFileDialog { Filter = "Web pages and documents|*.htm;*.html;*.pdf;*.txt;*.md;*.svg|All files|*.*" };
+        var dialog = new OpenFileDialog { Filter = "Web pages and documents|*.htm;*.html;*.pdf;*.txt;*.md;*.markdown;*.svg|All files|*.*" };
         if (dialog.ShowDialog(this) == true)
             OpenTab(new Uri(dialog.FileName).AbsoluteUri, Active?.Private == true);
     }
@@ -362,6 +374,8 @@ internal sealed partial class BrowserWindow
 
     private void MoveToWindow(Tab tab)
     {
+        if (!CanCloseDocument(tab)) return;
+        RemoveDocument(tab);
         var window = app.OpenWindow(new WindowSession { Spaces = [new Workspace
         {
             Name = browser.Space.Name, Profile = browser.Space.Profile, Color = browser.Space.Color, Tabs = [tab], ActiveId = tab.Id
@@ -485,8 +499,10 @@ internal sealed partial class BrowserWindow
         var space = browser.Space;
         if (MessageBox.Show(this, $"Close the tabs in {space.Name} and delete the space?", "Delete space",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!space.Tabs.All(CanCloseDocument)) return;
         foreach (var tab in space.Tabs)
         {
+            RemoveDocument(tab);
             if (web.Remove(tab.Id, out var engine)) engine.Dispose();
             privateSites.Remove(tab.Id);
             blockedPopups.Remove(tab.Id);
@@ -506,7 +522,7 @@ internal sealed partial class BrowserWindow
 
     private async void SavePdf()
     {
-        if ((peek ?? ActivePage)?.Core is not { } core) return;
+        if (((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore) is not { } core) return;
         var dialog = new SaveFileDialog { FileName = "Search.pdf", Filter = "PDF document|*.pdf", DefaultExt = ".pdf" };
         if (dialog.ShowDialog(this) != true) return;
         try { if (!await core.PrintToPdfAsync(dialog.FileName)) Status("The page couldn't be saved as PDF."); }
@@ -515,7 +531,7 @@ internal sealed partial class BrowserWindow
 
     private void OpenFind()
     {
-        if ((peek ?? ActivePage)?.Core is null) return;
+        if (((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore) is null) return;
         DismissOverlay();
         findTerm ??= "";
         DrawChrome();
@@ -558,7 +574,7 @@ internal sealed partial class BrowserWindow
 
     private async Task FindText()
     {
-        var next = (peek ?? ActivePage)?.Core?.Find;
+        var next = ((peek ?? ActivePage)?.Core ?? CurrentMarkdown?.PreviewCore)?.Find;
         if (activeFind != next)
         {
             ReleaseFind();

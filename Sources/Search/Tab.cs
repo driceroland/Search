@@ -24,6 +24,7 @@ internal sealed class TabPage : IDisposable
     private long scriptRevision;
     private Uri? pending;
     private Uri? navigationSite;
+    private ulong currentNavigationId;
     private bool disposed;
     private bool visible = true;
     private bool reader;
@@ -224,6 +225,7 @@ internal sealed class TabPage : IDisposable
         }
         pending = null;
         navigationSite = url;
+        currentNavigationId = args.NavigationId;
         Loading = true;
         picking = false;
         reader = false;
@@ -240,6 +242,9 @@ internal sealed class TabPage : IDisposable
         if (args.IsSuccess)
         {
             SyncAddress();
+            if (app.Prefs.PreviewMarkdown && Source is { } source && args.HttpStatusCode is >= 200 and < 300)
+                await RemoteMarkdown.Display(this, source, Design.IsDark(app.Prefs.Look));
+            if (disposed || args.NavigationId != currentNavigationId) return;
             SetZoom();
             owner.RecordVisit(this);
             if (pendingRestore)

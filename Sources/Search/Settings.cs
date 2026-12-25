@@ -26,6 +26,7 @@ internal sealed class WpfSettings : UserControl
         ("Browsing", "\uE71B"), ("Spaces & Pins", "\uECA5"), ("Passwords", "\uE192"), ("Privacy", "\uEA18"),
         ("Keyboard & Mouse", "\uE765"), ("Extensions", "\uEA86"), ("About", "\uE946")
     ];
+    internal static IEnumerable<string> PageNames => Categories.Select(page => page.Name);
 
     internal WpfSettings(BrowserWindow browser, App app)
     {
@@ -142,11 +143,15 @@ internal sealed class WpfSettings : UserControl
             case "General":
                 Toggle("Restore windows and tabs at launch", Prefs.RestoreSession, value => Prefs.RestoreSession = value);
                 Toggle("Start Search in the notification area", Prefs.LaunchInTray, value => Prefs.LaunchInTray = value);
+                Toggle("Confirm before exiting Search", Prefs.ConfirmQuit, value => Prefs.ConfirmQuit = value);
                 Choice("When the window closes", Prefs.CloseButton, value => Prefs.CloseButton = value);
                 Button("Make Search your default browser", "Open default apps", OpenDefaultApps);
+                Button("Bring Search settings over", "Import settings", ImportSettings);
+                Button("Export Search settings", "Export settings", ExportSettings);
                 Choice("Open email links in", Prefs.EmailLinks, value => Prefs.EmailLinks = value);
                 Button("Download folder", Prefs.DownloadFolder.Length == 0 ? "Choose folder" : Prefs.DownloadFolder, ChooseDownloads);
                 Toggle("Ask where to save each download", Prefs.AskToSaveDownloads, value => Prefs.AskToSaveDownloads = value);
+                Toggle("Preview Markdown files", Prefs.PreviewMarkdown, value => Prefs.PreviewMarkdown = value);
                 break;
             case "Appearance":
                 Choice("Look", Prefs.Look, value => Prefs.Look = value);
@@ -225,6 +230,22 @@ internal sealed class WpfSettings : UserControl
                     Prefs.Engine = Prefs.Engine with { Suggestions = value.Length == 0 ? null : value };
                     return true;
                 });
+                if (Found("Shift+Enter searches with an alternate search engine"))
+                {
+                    var alternate = SearchEngine.BuiltIn.ToList();
+                    if (Prefs.AlternateSearchEngine is { } custom && !alternate.Contains(custom)) alternate.Add(custom);
+                    var options = alternate.Select<SearchEngine, (string, Action?)>(engine =>
+                        (engine.Name, () => { Prefs.AlternateSearchEngine = engine; Changed(); Render(); })).ToList();
+                    options.Insert(0, ("Off", () => { Prefs.AlternateSearchEngine = null; Changed(); Render(); }));
+                    Row("Shift+Enter searches with", Picker("Alternate search engine", Prefs.AlternateSearchEngine?.Name ?? "Off", options));
+                }
+                Edit("Custom Shift+Enter search URL with %s", Prefs.AlternateSearchEngine?.Template ?? "", value =>
+                {
+                    if (value.Length == 0) { Prefs.AlternateSearchEngine = null; return true; }
+                    if (SearchEngine.Expand(value, "search") is null) { message.Text = "Use an HTTP or HTTPS URL containing %s."; return false; }
+                    Prefs.AlternateSearchEngine = new SearchEngine("Custom", value);
+                    return true;
+                });
                 Toggle("Suggestions from your search engine", Prefs.SearchSuggestions, value => Prefs.SearchSuggestions = value);
                 Button("Site searches", "Add keyword", EditSiteSearch);
                 Toggle("Peek at links", Prefs.PeekLinks, value => Prefs.PeekLinks = value);
@@ -237,6 +258,7 @@ internal sealed class WpfSettings : UserControl
                 Toggle("Darken bright pages in dark mode", Prefs.DarkenPages, value => Prefs.DarkenPages = value);
                 break;
             case "Spaces & Pins":
+                Toggle("Address bar commands", Prefs.AddressBarCommands, value => Prefs.AddressBarCommands = value);
                 Button("Set up like Arc", "Use Arc layout", () =>
                 {
                     Prefs.Layout = TabLayout.Sidebar;
@@ -493,6 +515,7 @@ internal sealed class WpfSettings : UserControl
         SidebarState.Icons => "Icons only", SidebarState.Hidden => "Hidden", SidebarState.Full => "Full",
         WindowAction.MinimizeToTray => "Hide to notification area", WindowAction.Close => "Close window",
         NewTabPlacement.End => "At the end", NewTabPlacement.BesideCurrent => "Beside the current tab",
+        NewTabPlacement.Top => "At the top",
         Webmail.WindowsDefault => "Windows default",
         _ => value?.ToString() ?? ""
     };
@@ -525,6 +548,58 @@ internal sealed class WpfSettings : UserControl
                                       InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             message.Text = error.Message;
+        }
+    }
+
+    private void ImportSettings()
+    {
+        var picker = new OpenFileDialog { Filter = "Search settings JSON|*.json", Title = "Import Search settings" };
+        if (picker.ShowDialog(browser) != true) return;
+        try
+        {
+            using var stream = new FileStream(picker.FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > SettingsTransfer.Limit)
+                throw new InvalidDataException("This settings file is larger than 1 MiB.");
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            var transfer = SettingsTransfer.Read(bytes);
+            var protections = transfer.ProtectionsTurnedOff(Prefs);
+            var notice = "Apply the appearance, tab, and privacy choices in this file?";
+            if (protections.Count > 0) notice += "\n\nThis turns off " + string.Join(", ", protections) + ".";
+            if (!Confirm(notice)) return;
+            transfer.Apply(Prefs);
+            Changed();
+            Render();
+            message.Text = "Settings imported.";
+        }
+        catch (Exception error) when (error is JsonException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            message.Text = error.Message;
+        }
+    }
+
+    private void ExportSettings()
+    {
+        var picker = new SaveFileDialog { Filter = "Search settings JSON|*.json", FileName = "Search Settings.json", DefaultExt = ".json" };
+        if (picker.ShowDialog(browser) != true) return;
+        var temp = Path.Combine(Path.GetDirectoryName(picker.FileName)!, ".search-settings-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            File.WriteAllBytes(temp, SettingsTransfer.Capture(Prefs).Encode());
+            File.Move(temp, picker.FileName, overwrite: true);
+            message.Text = "Settings exported.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            message.Text = error.Message;
+        }
+        finally
+        {
+            if (File.Exists(temp))
+            {
+                try { File.Delete(temp); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
         }
     }
 

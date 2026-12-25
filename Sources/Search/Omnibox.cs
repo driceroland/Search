@@ -78,8 +78,13 @@ internal sealed partial class BrowserWindow
             else if (args.Key == Key.Enter)
             {
                 var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-                if (offers.SelectedItem is ListBoxItem { Tag: Offer item } && !shift) item.Choose();
-                else if (!switchMode) SubmitAddress(box.Text, shift);
+                if (!switchMode && shift && SubmitAlternateSearch(box.Text))
+                {
+                    args.Handled = true;
+                    return;
+                }
+                if (offers.SelectedItem is ListBoxItem { Tag: Offer item }) item.Choose();
+                else if (!switchMode) SubmitAddress(box.Text, forceSearch: false);
                 args.Handled = true;
             }
             else if (args.Key == Key.Tab && offers.Items.Count > 0 && !switchMode)
@@ -100,8 +105,14 @@ internal sealed partial class BrowserWindow
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { box.Focus(); box.SelectAll(); });
     }
 
-    private void SubmitAddress(string value, bool forceSearch)
+    internal void SubmitAddress(string value, bool forceSearch)
     {
+        if (!forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
+        {
+            DismissOverlay();
+            ExecuteCommand(command.Id);
+            return;
+        }
         var index = value.IndexOf(' ');
         if (!forceSearch && index > 0 && Library.SiteSearches.TryGetValue(value[..index].Trim(), out var template) &&
             SearchEngine.Expand(template, value[(index + 1)..].Trim()) is { } site)
@@ -109,6 +120,14 @@ internal sealed partial class BrowserWindow
         else
             Navigate(Address.Resolve(value, Prefs.Engine, forceSearch).AbsoluteUri);
         ActivePage?.FocusPage();
+    }
+
+    internal bool SubmitAlternateSearch(string input)
+    {
+        if (Prefs.AlternateSearchEngine is not { } alternate) return false;
+        Navigate(alternate.Search(input).AbsoluteUri);
+        ActivePage?.FocusPage();
+        return true;
     }
 
     private async Task LoadOffers(string text)
@@ -152,8 +171,11 @@ internal sealed partial class BrowserWindow
 
             var matches = Active?.Private == true ? [] : Library.Offers(text)
                 .Select(match => new Offer(match.Label, Address.Display(match.Url), () => Navigate(match.Url))).ToList();
+            var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
+            if (Prefs.AddressBarCommands)
+                AddCommandOffers(matches, text, exact);
             SetOffers(matches);
-            if (!Prefs.SearchSuggestions || Active?.Private == true || !Address.CanSuggest(text) ||
+            if (exact is not null || !Prefs.SearchSuggestions || Active?.Private == true || !Address.CanSuggest(text) ||
                 SearchEngine.Expand(Prefs.Engine.Suggestions, text.Trim()) is not { } target ||
                 target.Scheme != "https")
                 return;
@@ -180,6 +202,39 @@ internal sealed partial class BrowserWindow
         {
             if (addressLookup == cancellation) addressLookup = null;
             cancellation.Dispose();
+        }
+    }
+
+    private void AddCommandOffers(List<Offer> items, string text, AddressCommands.Alias? exact)
+    {
+        var known = exact ?? AddressCommands.Near(text);
+        if (known is not null)
+        {
+            var hint = Shortcuts.FirstOrDefault(shortcut => shortcut.Id == known.Id)?.Default ?? "";
+            var offer = new Offer(known.Title, Prefs.Shortcuts.GetValueOrDefault(known.Id, hint), () => Run(known.Id));
+            if (exact is not null) items.Insert(0, offer); else items.Add(offer);
+        }
+        var pageAvailable = ActivePage?.Core is not null;
+        var commands = Shortcuts.Where(shortcut => shortcut.Id != known?.Id &&
+            shortcut.Id is not ("address" or "switch" or "nextTab" or "previousTab") &&
+            (pageAvailable || shortcut.Id is not ("reader" or "pip" or "find" or "hide" or "hidden" or "site" or "print" or "back" or "forward")) &&
+            AddressCommands.MatchesMenuTitle(text, shortcut.Title))
+            .Select(shortcut => new Offer(shortcut.Title, Prefs.Shortcuts.GetValueOrDefault(shortcut.Id, shortcut.Default),
+                () => Run(shortcut.Id)));
+        var pages = WpfSettings.PageNames
+            .Where(page => AddressCommands.MatchesMenuTitle(text, page + " Settings"))
+            .Select(page => new Offer(page + " Settings", "", () =>
+            {
+                DismissOverlay();
+                OpenSettings();
+                settings?.SwitchTo(page);
+            }));
+        items.AddRange(commands.Concat(pages).Take(4));
+
+        void Run(string id)
+        {
+            DismissOverlay();
+            ExecuteCommand(id);
         }
     }
 

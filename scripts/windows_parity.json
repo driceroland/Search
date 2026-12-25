@@ -1,0 +1,1184 @@
+{
+  "swift": {
+    "Sources/Search/App.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/Browser.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/Windows.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/Closing.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/OneWindow.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/WindowCorners.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/WindowTitle.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/Relaunch.swift": [
+      "Partial",
+      "Native WPF windows and tray in `App.cs`, `Browser.cs`, and `Lights.cs`. Window policy and restoration variants remain."
+    ],
+    "Sources/Search/Lights.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/Side.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/SideIcons.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/Fold.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/TabBar.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/Design.swift": [
+      "Partial",
+      "Native sidebar, strip, and Windows caption controls. Smoke coverage includes caption layout and Windows hit testing."
+    ],
+    "Sources/Search/Address.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/AddressLine.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/AtRest.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/AtRestLine.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/Engine.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/Keyword.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/Omnibox.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/EngineSuggest.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/Fuzzy.swift": [
+      "Partial",
+      "Address parsing, engines, history offers, a command palette, and opt-in suggestions. See `Address.cs`, `Omnibox.cs`, and `AddressTests.cs`."
+    ],
+    "Sources/Search/AddressCommands.swift": [
+      "Partial",
+      "Whole aliases, non-running partial offers, shortcut suggestions and Settings page offers are present. Extension actions and all upstream commands remain."
+    ],
+    "Sources/Search/Session.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Tab.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/BrowserPinFolders.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/PinFolders.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/PinFolderViews.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Pins.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/TabGroup.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/TabGroups.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Spaces.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/SpaceSettings.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/SpaceRoutes.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/SpaceGradient.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Profiles.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/TabSwitcher.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Split.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/SplitView.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/SplitControls.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/TabDrag.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Sleep.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/TabMemory.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/StayBehind.swift": [
+      "Partial",
+      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+    ],
+    "Sources/Search/Settings.swift": [
+      "Partial",
+      "Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows."
+    ],
+    "Sources/Search/SettingsIndex.swift": [
+      "Partial",
+      "Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows."
+    ],
+    "Sources/Search/Prefs.swift": [
+      "Partial",
+      "Searchable Windows preferences view and persisted preference model. The settings audit below records individual rows."
+    ],
+    "Sources/Search/Shortcuts.swift": [
+      "Partial",
+      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+    ],
+    "Sources/Search/Launcher.swift": [
+      "Partial",
+      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+    ],
+    "Sources/Search/HotKey.swift": [
+      "Partial",
+      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+    ],
+    "Sources/Search/KeyLayout.swift": [
+      "Partial",
+      "Configurable WPF shortcuts and an opt-in Win32 launcher. The full command and binding set remains open."
+    ],
+    "Sources/Search/Bookmarks.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/BookmarksBar.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/BookmarksFile.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/BookmarksExport.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/History.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/HistoryPick.swift": [
+      "Partial",
+      "Profile libraries, bookmark HTML, history and the bookmarks bar. See `Library.cs` and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Loot.swift": [
+      "Partial",
+      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+    ],
+    "Sources/Search/DownloadsFloat.swift": [
+      "Partial",
+      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+    ],
+    "Sources/Search/DownloadFlight.swift": [
+      "Partial",
+      "WebView2 file downloads, per-profile records and transfer controls. The desktop smoke test saves a local fixture."
+    ],
+    "Sources/Search/Curtain.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Hidden.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/SiteStyles.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/SiteCard.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Privacy.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Find.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/PageFind.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Shield.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/ShieldSettings.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/CleanLink.swift": [
+      "Partial",
+      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+    ],
+    "Sources/Search/Reader.swift": [
+      "Partial",
+      "The v1.0.30 prose reader runs in WebView2 and is exercised by the desktop smoke test. Markdown twins and the full reader settings remain."
+    ],
+    "Sources/Search/Peek.swift": [
+      "Partial",
+      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+    ],
+    "Sources/Search/PeekBeyond.swift": [
+      "Partial",
+      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+    ],
+    "Sources/Search/Little.swift": [
+      "Partial",
+      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+    ],
+    "Sources/Search/PaneStage.swift": [
+      "Partial",
+      "Side-panel link previews and a small native window. Upstream peek policies, controls and gestures remain open."
+    ],
+    "Sources/Search/NativePiP.swift": [
+      "Partial",
+      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+    ],
+    "Sources/Search/Float.swift": [
+      "Partial",
+      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+    ],
+    "Sources/Search/Player.swift": [
+      "Partial",
+      "A page command requests Chromium picture-in-picture. Search's separate video window and media controls remain open."
+    ],
+    "Sources/Search/Crx.swift": [
+      "Partial",
+      "Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension."
+    ],
+    "Sources/Search/Extensions.swift": [
+      "Partial",
+      "Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension."
+    ],
+    "Sources/Search/ExtensionsUI.swift": [
+      "Partial",
+      "Verified CRX3 installation and WebView2 extension management. `ExtensionPackageTests.cs` verifies a signed fixture, and the smoke suite loads an unpacked extension."
+    ],
+    "Sources/Search/Import.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/ImportArc.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/ImportZen.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/ImportPanel.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/ImportSidebars.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/ImportFile.swift": [
+      "Partial",
+      "Arc sidebar, current Zen session, and HTML bookmark import. `ImportSidebarTests.cs` covers Arc folders and a compressed Zen fixture."
+    ],
+    "Sources/Search/Vault.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/Passwords.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/Passkeys.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/Forms.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/HTTPAuthentication.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/ClientCertificates.swift": [
+      "Partial",
+      "WebView2 and Windows provide engine-level credential flows. Search's own management and matching behavior remain to be verified."
+    ],
+    "Sources/Search/Screenshots.swift": [
+      "Partial",
+      "WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open."
+    ],
+    "Sources/Search/CaptureChoices.swift": [
+      "Partial",
+      "WebView2 page capture to PNG. Desktop screenshot watching and the complete upstream capture controls remain open."
+    ],
+    "Sources/Search/Dusk.swift": [
+      "Partial",
+      "Optional darkening of bright pages. The Swift color and document behavior needs its own Windows regressions."
+    ],
+    "Sources/Search/HomeTheme.swift": [
+      "Partial",
+      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+    ],
+    "Sources/Search/HomeGrid.swift": [
+      "Partial",
+      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+    ],
+    "Sources/Search/HomeTiles.swift": [
+      "Partial",
+      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+    ],
+    "Sources/Search/ThemesPage.swift": [
+      "Partial",
+      "Blank-tab color, gradients, images and bookmark tiles. The preset library and full home settings remain."
+    ],
+    "Sources/Search/Glass.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/LiquidTab.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ICloudSync.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ICloudStandIn.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/Handoff.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ApplePasswords.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ApplePasswordsOffer.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ApplePasswordsProtocol.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/ApplePasswordsSettings.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/AppleKeeper.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Sources/Search/SafariApps.swift": [
+      "macOS only",
+      "Apple-specific appearance, account, device or Safari integration."
+    ],
+    "Tests/AddressRegression/main.swift": [
+      "Partial",
+      "`Tests/AddressRegression/AddressTests.cs` ports local host, input safety, and address display cases. Some international display equivalence cases remain."
+    ],
+    "Tests/HistoryRegression/main.swift": [
+      "Partial",
+      "`Tests/HistoryRegression/LibraryTests.cs` covers history and privacy basics. The full history identity and migration suite remains."
+    ],
+    "Tests/SearchTests/CleanLinkTests.swift": [
+      "Partial",
+      "`Tests/HistoryRegression/LibraryTests.cs` ports selected clean-link and blocker cases."
+    ],
+    "Tests/SearchTests/ShieldTests.swift": [
+      "Partial",
+      "`Tests/HistoryRegression/LibraryTests.cs` ports selected clean-link and blocker cases."
+    ],
+    "Tests/SearchTests/ZenImportTests.swift": [
+      "Partial",
+      "`Tests/SearchTests/ImportSidebarTests.cs` covers the current compressed session format. The upstream legacy variants remain."
+    ],
+    "Tests/SearchTests/FoldGlassTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/GlassColumnEdgeTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/GlassPanesTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/LiquidPinTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/ICloudSyncTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/HandoffTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/ApplePasswordsOfferTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/ApplePasswordsRowTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/ApplePasswordsTests.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Tests/SearchTests/ApplePasswordsVectors.swift": [
+      "macOS only",
+      "Test for an Apple-specific platform exclusion."
+    ],
+    "Icon/icon.swift": [
+      "Partial",
+      "The Windows `.ico` uses the Search mark from the released source. Native icon packaging and resource loading are exercised by the desktop app."
+    ],
+    "Package.swift": [
+      "Partial",
+      "`Search.Windows.sln` builds the app, core, and C# tests. The Swift developer plugin targets still need coverage."
+    ],
+    "Sources/Search/LocalText.swift": [
+      "Verified",
+      "LocalText.cs checks regular files, the 5 MiB limit, UTF-8 and NUL. LocalMarkdownPreviewTests.cs covers each condition."
+    ],
+    "Sources/Search/LocalMarkdownView.swift": [
+      "Partial",
+      "Native editor and isolated WebView2 preview can edit and save a local Markdown tab. Local image previews and advanced editor workflows remain."
+    ],
+    "Sources/Search/LocalMarkdownPreview.swift": [
+      "Partial",
+      "MarkdownDocument.cs and LocalMarkdownView.cs render local Markdown. Tests verify safe output, preview limits, and file handling."
+    ],
+    "Sources/Search/MarkdownDocument.swift": [
+      "Partial",
+      "Native editor retains a draft while its tab stays open. Saves check for external edits and preserve the original UTF-8 encoding and line endings."
+    ],
+    "Sources/Search/Markdown.swift": [
+      "Partial",
+      "Markdig renders common Markdown with raw HTML disabled and with links resolved against the source. Search-specific rendering extensions remain."
+    ],
+    "Sources/Search/RemoteMarkdown.swift": [
+      "Partial",
+      "WebView2 renders text/plain Markdown in its original tab. text/markdown MIME, remote images, and Reader twins remain open."
+    ],
+    "Sources/Search/SettingsTransfer.swift": [
+      "Partial",
+      "Version 1 Search settings can be imported and exported for supported preferences, including notices for disabled protections. Custom filter transfer remains."
+    ],
+    "Tests/SearchTests/LocalMarkdownPreviewTests.swift": [
+      "Partial",
+      "LocalMarkdownPreviewTests.cs and WindowsSmoke.cs verify parsing, safe links, limits, and round-trip editing. The full Swift preview fixture set remains."
+    ]
+  },
+  "settings": {
+    "icloud": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "icloud.erase": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "handoff": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "window.glass": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "window.glass.pages": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "window.glass.style": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "window.glass.clear": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "window.glass.grain": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "tabs.liquid": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "tabs.liquid.pins": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "passwords.apple": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "passwords.apple.keep": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "passwords.apple.save": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "extensions.safariApps": [
+      "macOS only",
+      "This setting controls an Apple-specific platform exclusion."
+    ],
+    "general.default": [
+      "Partial",
+      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+    ],
+    "mail.webmail": [
+      "Partial",
+      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+    ],
+    "general.import": [
+      "Partial",
+      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+    ],
+    "general.exportBookmarks": [
+      "Partial",
+      "Windows registry entry or in-tab import, export, and webmail controls. Upstream choices and platform flows vary."
+    ],
+    "downloads.folder": [
+      "Partial",
+      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+    ],
+    "downloads.ask": [
+      "Partial",
+      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+    ],
+    "downloads.open": [
+      "Partial",
+      "The downloads panel and destination controls work with WebView2. Profile folders and alternative panel presentation need verification."
+    ],
+    "home.theme": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "look": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "pages.dusk": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "glyph": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "layout.cards": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "tabs.layout": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "sidebar.hides": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "sidebar.foldIcons": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "fold.loadingLine": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "address.shown": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "address.siteOnly": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "address.place": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "sidebar.roomy": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "sidebar.arc": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "tabs.highContrast": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "bookmarks.bar": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "sidebar.foldButton": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "helm.shown": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "buttons.shown": [
+      "Partial",
+      "Equivalent controls in Windows Appearance or Themes cover the main layouts. Related Swift variants remain open."
+    ],
+    "tabs.newPlace": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.newAfterCurrent": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.newAfterLast": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.closeGroupedTabs": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.keepWindow": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.closeGoesBack": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.undoReopens": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.switcher": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.lazy": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.sleep": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.sleep.dim": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.close.after": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.address": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "tabs.keepAwakeRing": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "note.awake": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "note.split": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "note.groups": [
+      "Partial",
+      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+    ],
+    "search.engine": [
+      "Partial",
+      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+    ],
+    "search.shift": [
+      "Verified",
+      "The x64 smoke test exercises the disabled setting and a custom Shift+Enter engine. The configured engine receives the literal encoded input."
+    ],
+    "search.suggest": [
+      "Partial",
+      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+    ],
+    "search.keywords": [
+      "Partial",
+      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+    ],
+    "note.sitesearch": [
+      "Partial",
+      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+    ],
+    "commandbar": [
+      "Partial",
+      "Prefers whole aliases and suggests menu actions and Settings pages. Extension actions remain."
+    ],
+    "newtab.floating": [
+      "Partial",
+      "The Windows address field has engines, search suggestions, site keywords, and explicit command mode."
+    ],
+    "links.peek": [
+      "Partial",
+      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+    ],
+    "links.peek.stays": [
+      "Partial",
+      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+    ],
+    "tabs.dropOnto": [
+      "Partial",
+      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+    ],
+    "peek.split": [
+      "Partial",
+      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+    ],
+    "note.panel": [
+      "Partial",
+      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+    ],
+    "reader.follows": [
+      "Partial",
+      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+    ],
+    "float.style": [
+      "Partial",
+      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+    ],
+    "float.own": [
+      "Partial",
+      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+    ],
+    "fullscreen.keepsWindow": [
+      "Partial",
+      "Reading mode, Chromium picture-in-picture, and basic fullscreen work through the Windows page."
+    ],
+    "pageZoom": [
+      "Partial",
+      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+    ],
+    "pages.capture": [
+      "Partial",
+      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+    ],
+    "sites.styles": [
+      "Partial",
+      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+    ],
+    "arc.setup": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "arc.import": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "spaces": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "profiles": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "profiles.extensions": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "spaces.links": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "pins.list": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "pins.folders": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "note.spaceGradient": [
+      "Partial",
+      "Native spaces, profile IDs, sidebar groups, route rules and current Arc and Zen import are present."
+    ],
+    "passwords.open": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "passwords.save": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "passwords.fill": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "contacts.fill": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "cards.fill": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "passkeys": [
+      "Partial",
+      "Engine password saving, general autofill and browser-provided WebAuthn behavior are available. Search's custom UI and tests remain."
+    ],
+    "shield": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "privacy.clickIDs": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "privacy.gpc": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "privacy.forget": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "clear.history": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "clear.cookies": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "clear.cache": [
+      "Partial",
+      "Windows blocker, clean link, GPC, permission reset and profile-clearing actions. The complete Swift privacy policies need verification."
+    ],
+    "keys.backspaceBack": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "keys.escapeStops": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "launcher.on": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "launcher.key": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "devtools": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "updates.version": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "about.notes": [
+      "Partial",
+      "Mapped native settings or commands. The Windows launcher, diagnostics, and update parity are separate work."
+    ],
+    "markdown.local": [
+      "Partial",
+      "Local Markdown view and editable drafts work. Remote text/plain previews work in the original tab. Other Markdown MIME variants remain."
+    ],
+    "quit.confirm": [
+      "Partial",
+      "The same confirmation guards Ctrl+Q and the tray Exit action. Native dialog tests remain."
+    ]
+  },
+  "features": {
+    "Native Windows caption commands and compact orientation": [
+      "Verified",
+      "`Lights.cs` and `Tests/WindowsSmoke.cs` verify horizontal and vertical layout and native maximize hit testing."
+    ],
+    "Navigate an HTTP page in WebView2": [
+      "Verified",
+      "The x64 smoke test loads a loopback page through `Tab.cs` and checks the document title."
+    ],
+    "Separate regular and private cookie jars": [
+      "Verified",
+      "`Tests/WindowsSmoke.cs` confirms isolation between the regular profile and two private tabs."
+    ],
+    "Keep private tabs out of saved sessions and history": [
+      "Verified",
+      "`SessionTests.cs`, `LibraryTests.cs`, and the Windows smoke test cover filtering and serialization."
+    ],
+    "Window session restore and startup choices": [
+      "Partial",
+      "Native restore covers windows, spaces, and regular tabs. Session-only sign-ins and exact Swift launch and recovery policies remain."
+    ],
+    "Tray opens Settings in a browser tab": [
+      "Verified",
+      "`Tests/WindowsSmoke.cs` invokes the tray command and verifies the native settings panel is hosted in a tab."
+    ],
+    "Search settings and shortcut editing": [
+      "Partial",
+      "`Settings.cs` supports searchable controls and individual commands. The settings audit lists each upstream row."
+    ],
+    "Visual layout and layout preferences": [
+      "Partial",
+      "Native C# chrome includes side/top/icon layouts, page cards, and appearance controls. The Swift layout suite remains."
+    ],
+    "Tab switching, naming, and moving": [
+      "Partial",
+      "Searchable switches, relative keyboard commands, reorder and move-to-window are available. Advanced selection and switcher modes remain."
+    ],
+    "Pins, folders, and tab groups": [
+      "Partial",
+      "Basic pins, pinned rows, nested folders and groups are native. Shared/live pins, persistent pin-site behavior, previews and advanced behaviors remain."
+    ],
+    "Split View with up to four pages": [
+      "Partial",
+      "The session model and WPF host implement four panes and dividers. Exact drop zones, resizing persistence, and full focus/keyboard workflows remain."
+    ],
+    "Tab suspension and inactive-tab closure": [
+      "Partial",
+      "Engine suspension, keep-awake and delayed closure work. Scroll/screenshot restoration and resource-pressure rules remain."
+    ],
+    "Spaces, profiles and routing": [
+      "Partial",
+      "Independent profile jars, named spaces, color/gradient and domain routes work. Shared space and pin workflows remain."
+    ],
+    "Arc sidebar and Zen current session imports": [
+      "Partial",
+      "`ImportSidebarTests.cs` verifies current formats. Older Zen formats and some Arc and Zen metadata remain."
+    ],
+    "Bookmarks and bookmark HTML export/import": [
+      "Partial",
+      "HTML transfer, bookmark groups and profile UI are present. Full hierarchy, overflow and advanced menus need coverage."
+    ],
+    "History and recently closed": [
+      "Partial",
+      "History recording, search, remove, and recently closed tab reopening work. Full route identity, window recovery and transfer remain."
+    ],
+    "Search engines, suggestions and site keywords": [
+      "Partial",
+      "Built-in and custom search engines, opt-in HTTPS suggestions and custom keyword search are wired. Full matching and provider behavior remain."
+    ],
+    "Address commands": [
+      "Partial",
+      "Supports whole aliases, partial suggestions and searchable Settings pages. Extension actions and the entire upstream command list remain."
+    ],
+    "International URL display, paste, and tracking cleanup": [
+      "Partial",
+      "Address, credential stripping, click-cleaning, and navigation tests cover a subset of upstream cases."
+    ],
+    "Downloads and progress controls": [
+      "Partial",
+      "The x64 smoke test downloads a fixture. Per-space folders, transfer speed, repeat policy and extra panels remain."
+    ],
+    "Local Markdown editing and preview": [
+      "Partial",
+      "WindowsSmoke.cs opens, edits, renders and saves a local file. Image assets, advanced editor behavior and its full Swift suite remain."
+    ],
+    "Remote Markdown preview": [
+      "Partial",
+      "WindowsSmoke.cs checks a loopback text/plain Markdown document at its original URL. Other MIME types and remote images remain."
+    ],
+    "Reading mode": [
+      "Partial",
+      "The smoke test checks the rendered article. Site-provided Markdown variants and complete reader controls remain."
+    ],
+    "Picture-in-picture and video controls": [
+      "Partial",
+      "WebView2 requests Chromium picture-in-picture. The Search window, site adaptations and media shortcuts remain."
+    ],
+    "Element hiding and site styles": [
+      "Partial",
+      "A picker hides selectors and saves per-site CSS. Shaping, undo flows and the full hiding suite remain."
+    ],
+    "Ad and tracker blocking": [
+      "Partial",
+      "The port includes the released network and cosmetic rules and tests. Custom filters, response rewriting and video-specific rules remain."
+    ],
+    "Site permissions and connection information": [
+      "Partial",
+      "Native prompts and profile reset work. Detailed site history, individual control, and upstream permission cases remain."
+    ],
+    "Client certificates and HTTP authentication": [
+      "Partial",
+      "WebView2 supplies system dialogs. Search-specific choice management needs a Windows equivalent."
+    ],
+    "Password management and browser-export import": [
+      "Partial",
+      "Chromium can save and autofill passwords. Custom vault, management, and user-approved import workflows remain."
+    ],
+    "Passkeys and verification codes": [
+      "Partial",
+      "Normal Chromium WebAuthn is available. Search-specific passkey UI and a Windows verification-code flow remain."
+    ],
+    "Extension installation and management": [
+      "Partial",
+      "CRX3 and unpacked extensions, enable/disable, removal. Store updates and permission details remain."
+    ],
+    "Extension toolbar, popup and side panel": [
+      "Open",
+      ""
+    ],
+    "Extension APIs and native host integration": [
+      "Open",
+      ""
+    ],
+    "Find in page and screenshots": [
+      "Partial",
+      "WebView2 find and PNG capture are wired. Search-specific find and capture affordances need coverage."
+    ],
+    "WebView2 DevTools entry point": [
+      "Partial",
+      "Windows F12 opens standard Chromium DevTools. Dedicated Search packages and automation remain."
+    ],
+    "Developer Tools Lite, Full and their tests": [
+      "Open",
+      ""
+    ],
+    "Settings and spaces file transfer": [
+      "Partial",
+      "Portable preferences round-trip in the Search v1 settings format. Spaces bundles, custom filters and more settings remain."
+    ],
+    "Translate a page on-device": [
+      "Open",
+      ""
+    ],
+    "Network proxy, private proxy routes, and PAC": [
+      "Open",
+      ""
+    ],
+    "Standalone benches and user-approved automation tools": [
+      "Open",
+      ""
+    ],
+    "Background audio and system media controls": [
+      "Open",
+      ""
+    ],
+    "Session-cookie restoration and sign-in policy": [
+      "Open",
+      ""
+    ],
+    "Signed Windows update distribution": [
+      "Open",
+      ""
+    ],
+    "Clipboard, sharing and quick-window workflows": [
+      "Partial",
+      "Native clipboard and a small window are available. Full source workflows remain."
+    ],
+    "Browser registration for HTTP and HTTPS": [
+      "Partial",
+      "Native registry setup and Windows Default Apps picker are available. Host registration tests remain."
+    ],
+    "Webmail and external mail routing": [
+      "Partial",
+      "Default mail app, Gmail and Outlook links are supported. Other providers and mail-handler registration remain."
+    ],
+    "Apple-only Liquid Glass, iCloud, and Apple Passwords integration": [
+      "macOS only",
+      "Windows uses its own chrome and profile stores. This row covers Apple-specific integrations, with portable profile and credential work tracked separately."
+    ],
+    "Built-in address aliases": [
+      "Verified",
+      "AddressCommandTests.cs checks whole aliases and partial matches. WindowsSmoke.cs types preferences through the browser command path."
+    ],
+    "Read bounded local UTF-8 text": [
+      "Verified",
+      "LocalMarkdownPreviewTests.cs checks the v1.0.30 size limit, binary input, invalid UTF-8 and valid text."
+    ],
+    "Alternate search engine on Shift+Enter": [
+      "Verified",
+      "WindowsSmoke.cs checks the disabled behavior and an HTTP navigation to an alternate engine with an encoded literal query."
+    ]
+  }
+}

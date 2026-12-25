@@ -11,7 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;Extensions.cs;GlobalUsings.cs;ImportPanel.cs;Launcher.cs;Lights.cs;Omnibox.cs;PageScripts.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
+    <Compile Include="App.cs;Browser.cs;BrowserPanels.cs;DefaultBrowser.cs;Design.cs;Extensions.cs;GlobalUsings.cs;ImportPanel.cs;Launcher.cs;Lights.cs;LocalMarkdownView.cs;Omnibox.cs;PageScripts.cs;RemoteMarkdown.cs;Settings.cs;Shortcuts.cs;Side.cs;Tab.cs" />
     <Compile Include="../../Icon/IconSource.cs" Link="IconSource.cs" />
     <Compile Include="../../Tests/WindowsSmoke.cs" Link="WindowsSmoke.cs" />
     <EmbeddedResource Include="Reader.js;../../Icon/Search.ico" LogicalName="Search.Windows.Assets.%(Filename)%(Extension)" />

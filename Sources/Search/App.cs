@@ -267,6 +267,17 @@ internal sealed class App : Application
 
     internal void ExitSearch()
     {
+        if (Prefs.ConfirmQuit)
+        {
+            const string text = "Exit Search and close its browser windows?";
+            const MessageBoxButton keys = MessageBoxButton.YesNo;
+            const MessageBoxImage icon = MessageBoxImage.Question;
+            var answer = front is { IsVisible: true } owner
+                ? MessageBox.Show(owner, text, "Search", keys, icon, MessageBoxResult.No)
+                : MessageBox.Show(text, "Search", keys, icon, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+        if (!windows.All(window => window.ConfirmDocuments())) return;
         Save();
         exiting = true;
         Shutdown();
