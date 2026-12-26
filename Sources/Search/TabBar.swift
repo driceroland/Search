@@ -236,6 +236,13 @@ struct TabBar: View {
                                     reveal(reader, in: geo.size.width)
                                 }
                                 .onChange(of: row.overflowing) { _, _ in reveal(reader, in: geo.size.width) }
+                                // Collecting tabs can move the selected page across
+                                // an already scrolling strip without changing its ID.
+                                .onChange(of: browser.tabGroups.count) { before, after in
+                                    if after > before, row.overflowing, revealedSpace == browser.spaceID {
+                                        reveal(reader, in: geo.size.width, gliding: !Store.testing || Store.measuring)
+                                    }
+                                }
                                 .onChange(of: row.overflowing, initial: true) { _, now in TabBar.scrolls = now }
                                 .onChange(of: row.overflowing, initial: true) { _, now in browser.topRun.overflowing = now }
                                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.topRun.frame = $0 }
@@ -310,6 +317,9 @@ struct TabBar: View {
                     // Back, forward, reload, and the bookmarks, at the far end
                     // of the row. The dropdown hangs from the last one.
                     HStack(spacing: Metrics.tabGap) {
+                        if browser.showsTopicMenu {
+                            TopicMenu(browser: browser).fixedSize()
+                        }
                         // A coding agent allowed in this window: its pill and
                         // Stop, here rather than over the page (AgentBanner).
                         AgentStatus(browser: browser, style: .door)
