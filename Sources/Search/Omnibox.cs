@@ -89,7 +89,8 @@ internal sealed partial class BrowserWindow
     {
         var carry = WordsToCarry();
         switchMode = false;
-        addressFloating = floating || !Prefs.AlwaysShowAddress || !Prefs.AddressAbovePage && (barHidden || icons) || addressAnchor is null;
+        addressFloating = floating || !Prefs.AlwaysShowAddress || !Prefs.AddressAbovePage && (barHidden || icons) ||
+            (PaneAddressAnchor ?? addressAnchor) is null;
         OpenAddressBox("Search or enter an address", carry ?? FieldAddress());
         peekInField = peek;
     }
@@ -150,8 +151,9 @@ internal sealed partial class BrowserWindow
         addressOffers = offers;
         InstallHomeSites(stack, box);
         stack.Children.Add(offers);
-        var anchored = !addressFloating && addressAnchor is { IsLoaded: true };
-        ShowCard(stack, anchored ? addressAnchor : null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating, overAnchor: anchored);
+        var barAnchor = PaneAddressAnchor ?? addressAnchor;
+        var anchored = !addressFloating && barAnchor is { IsLoaded: true };
+        ShowCard(stack, anchored ? barAnchor : null, addressFloating ? Omnibox.FieldWidth : 345, addressFloating, overAnchor: anchored);
         var editing = !switchMode && Active?.Url == Address.Blank ? Active : null;
         box.TextChanged += async (_, _) =>
         {
@@ -237,7 +239,8 @@ internal sealed partial class BrowserWindow
             if (siteChip.Url(value) is { } site) CommitAddress(site.AbsoluteUri, aside);
             return;
         }
-        if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command)
+        if (!aside && !forceSearch && Prefs.AddressBarCommands && AddressCommands.Exact(value) is { } command &&
+            (command.Id != "view.style" || Prefs.SitesStyles))
         {
             launching = false;
             DismissOverlay();
@@ -376,6 +379,7 @@ internal sealed partial class BrowserWindow
             var matches = new List<Offer>();
             var candidates = new List<(string Url, bool Bookmark)>();
             var exact = Prefs.AddressBarCommands ? AddressCommands.Exact(text) : null;
+            if (exact?.Id == "view.style" && !Prefs.SitesStyles) exact = null;
             var shown = new HashSet<string>(StringComparer.Ordinal);
             if (launching && Prefs.FindOpenTabsOnLaunch)
             {
@@ -460,6 +464,7 @@ internal sealed partial class BrowserWindow
     private void AddCommandOffers(List<Offer> items, string text, AddressCommands.Alias? exact)
     {
         var known = exact ?? AddressCommands.Near(text);
+        if (known?.Id == "view.style" && !Prefs.SitesStyles) known = null;
         if (known is not null)
         {
             var hint = Shortcuts.FirstOrDefault(shortcut => shortcut.Id == known.Id)?.Default ?? "";

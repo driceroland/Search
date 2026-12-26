@@ -54,11 +54,15 @@ internal static partial class SmokeTest
             await ExerciseHomeTiles(app, baseUrl, timeout.Token);
             await ExerciseSettingsScroll(app, timeout.Token);
             await ExerciseAltClick(app, baseUrl, timeout.Token);
+            await ExerciseOpenedBehind(app, baseUrl, timeout.Token);
             await ExercisePeekStacks(app, baseUrl, timeout.Token);
             await ExerciseWebmail(app, window, timeout.Token);
             await ExerciseFind(window, baseUrl, timeout.Token);
             await ExercisePageCapture(app, baseUrl, timeout.Token);
             await ExerciseFullScreen(app, baseUrl, timeout.Token);
+            await ExerciseSplitControls(app, baseUrl, timeout.Token);
+            await ExerciseSiteStyles(app, baseUrl, timeout.Token);
+            await ExerciseUserScripts(app, baseUrl, timeout.Token);
             await ExerciseTabWheel(app, timeout.Token);
             await ExerciseWebsitePopups(app, baseUrl, timeout.Token);
             await ExercisePopupGestures(app, baseUrl, timeout.Token);
@@ -174,6 +178,7 @@ internal static partial class SmokeTest
                 "PASS history selection and navigation, local Markdown editing and remote Markdown routing.\n" +
                 "PASS Home sites, private icon isolation, themes and background placement.\n" +
                 "PASS keyboard navigation, wheel scrolling, link modifiers and live peek stacks.\n" +
+                "PASS background link notices, lazy loading, status cards, split pane toolbars, CSS and page scripts.\n" +
                 "PASS page Find and mail routing with simulated delivery.\n" +
                 "PASS capture selection and PNG output, private tracking settings, clearing cookies and external link choices.\n" +
                 "PASS visited tabs, number hints, Ctrl+Tab, browser and video fullscreen, page and frame zoom.\n" +

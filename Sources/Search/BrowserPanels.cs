@@ -18,8 +18,10 @@ internal sealed partial class BrowserWindow
             ? browser.OpenLink(opener.Tab, link, controlClick: false, foreground)
             : browser.Open(link.AbsoluteUri, opener.Tab.Private, select: foreground);
         var target = new TabPage(this, app, tab, opener.Profile, popup: true, inheritedProfile: runtimeProfile);
+        tab.Waiting = false;
         web.Add(tab.Id, target);
         Draw();
+        if (!foreground) AnnounceBehind(tab);
         app.Dirty();
         return target;
     }
@@ -265,16 +267,7 @@ internal sealed partial class BrowserWindow
         panel.Children.Add(awake);
         panel.Children.Add(Design.Button("Copy clean address", "Copy clean address", () => CopyAddress(target.Tab.Url, true)));
         panel.Children.Add(Design.Button("Hidden elements", "Hidden elements", ShowHidden));
-        panel.Children.Add(Design.Button("Site stylesheet…", "Edit site stylesheet", () =>
-        {
-            if (AskText("CSS for " + uri.IdnHost, site?.Css ?? "", multiline: true) is not { } css ||
-                Site(target, uri, create: true) is not { } options) return;
-            if (css.Length > 256 * 1024) { Status("Site styles can contain up to 256 KB of CSS."); return; }
-            options.Css = css;
-            app.Dirty();
-            DismissOverlay();
-            target.Reload();
-        }));
+        AddSiteStyleButton(panel, target);
         if (target.Tab.Popups.Requests.Count > 0) PopupChoices(panel, target);
         ShowCard(panel, addressAnchor, 320);
     }

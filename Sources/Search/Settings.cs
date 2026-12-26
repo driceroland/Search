@@ -185,6 +185,8 @@ internal sealed partial class WpfSettings : UserControl
                     "compact slim thin height padding toolbar", Prefs.Layout == TabLayout.AcrossTop);
                 Toggle("Hide the column until the pointer reaches the edge", Prefs.HideSidebarUntilHover, value => Prefs.HideSidebarUntilHover = value);
                 Toggle("Ctrl+S makes the column icons only", Prefs.FoldToIcons, value => Prefs.FoldToIcons = value);
+                Toggle("Say when a link opens behind the folded column", Prefs.SaysOpenedBehind,
+                    value => Prefs.SaysOpenedBehind = value, "background new tab notice");
                 Toggle("Only Ctrl+S brings the folded column back", Prefs.FoldStaysPut, value => Prefs.FoldStaysPut = value,
                     "sidebar edge hidden hover folded stays");
                 Toggle("Show a sidebar button", Prefs.ShowSidebarButton, value => Prefs.ShowSidebarButton = value);
@@ -232,7 +234,9 @@ internal sealed partial class WpfSettings : UserControl
                     value => Prefs.FloatingAddressOnCommand = value, "address bar command", Prefs.AlwaysShowAddress);
                 Toggle("A click on the address bar opens the floating field", Prefs.FloatingAddressOnClick,
                     value => Prefs.FloatingAddressOnClick = value, "floating address", Prefs.AlwaysShowAddress);
-                Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => Prefs.AddressAbovePage = value);
+                Toggle("Place the address bar above the page", Prefs.AddressAbovePage, value => { Prefs.AddressAbovePage = value; Render(); });
+                Toggle("A toolbar on each page in Split View", Prefs.PaneToolbars, value => Prefs.PaneToolbars = value,
+                    "split addresses navigation", Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && Prefs.Layout == TabLayout.Sidebar);
                 Toggle("Show only the site in the address bar", !Prefs.ShowFullAddress, value => Prefs.ShowFullAddress = !value,
                     "domain hide full address", Prefs.AlwaysShowAddress);
                 if (query.Length == 0) Heading("Tabs");
@@ -272,6 +276,8 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Open private tabs in a separate window", Prefs.PrivateTabsInSeparateWindow,
                     value => Prefs.PrivateTabsInSeparateWindow = value, "incognito private browsing Ctrl Shift N");
                 Toggle("New tabs are private", Prefs.NewTabsPrivate, value => Prefs.NewTabsPrivate = value, "incognito private browsing");
+                Toggle("Load background tabs when you go to them", Prefs.LazyTabs, value => Prefs.LazyTabs = value,
+                    "lazy load wait until selected");
                 Toggle("Group Ctrl-clicked links", Prefs.GroupControlLinks, value => Prefs.GroupControlLinks = value,
                     "command click cmd click tab groups dia");
                 Toggle("Links opened in front go beside their page", Prefs.FrontLinksBeside, value => Prefs.FrontLinksBeside = value,
@@ -294,6 +300,10 @@ internal sealed partial class WpfSettings : UserControl
                 Toggle("Ctrl+Tab goes to a link opened behind", Prefs.SwitcherBehindFirst,
                     value => Prefs.SwitcherBehindFirst = value, "tab switcher background most recent");
                 Toggle("The Ctrl+Tab switcher leaves out pinned tabs", Prefs.SwitcherLeavesOutPins, value => Prefs.SwitcherLeavesOutPins = value);
+                Toggle("Drop a tab onto another to split them", Prefs.SplitsOnDrop,
+                    value => { Prefs.SplitsOnDrop = value; Render(); }, "drag split view");
+                Toggle("Splits side by side in the column", Prefs.SplitsSideBySide, value => Prefs.SplitsSideBySide = value,
+                    "split view tab row", Prefs.SplitsOnDrop && Prefs.Layout == TabLayout.Sidebar);
                 if (query.Length > 0 && Found("Keys in the tab switcher ctrl tab close reload mute keep"))
                     Row("Keys in the tab switcher", Design.Text("Ctrl+W, Ctrl+R, Ctrl+M, Ctrl+O", "Muted"));
                 Choice("Pins counted by Next Tab, Previous Tab and number shortcuts", Prefs.TabKeyPins, value => Prefs.TabKeyPins = value);
@@ -310,6 +320,8 @@ internal sealed partial class WpfSettings : UserControl
                     value => SetNumber(value, 0, 720, number => Prefs.CloseAfterHours = (int)number));
                 break;
             case "Browsing":
+                if (query.Length > 0 && Found("Show where links go status bar hover"))
+                    Row("Show where links go", Design.Text("At the bottom of the page", "Muted"));
                 Choice("Auto-play", Prefs.Autoplay, value => Prefs.Autoplay = value, "autoplay sound videos");
                 Toggle("Space and arrow keys control videos", Prefs.VideoKeys, value => Prefs.VideoKeys = value, "video keyboard spacebar seek");
                 if (Found("Search engine"))
@@ -376,6 +388,7 @@ internal sealed partial class WpfSettings : UserControl
                 Edit("Reading mode text size", Prefs.ReaderFontSize.ToString(CultureInfo.InvariantCulture),
                     value => SetNumber(value, 12, 32, number => Prefs.ReaderFontSize = number));
                 if (Found("Page zoom default size scale")) PageZoomSetting();
+                PageCustomizationSettings(Found);
                 Toggle("Full screen in this window", Prefs.FullScreenInWindow,
                     value => { Prefs.FullScreenInWindow = value; Render(); }, "fullscreen video");
                 Toggle("Keep browsing in a separate window", Prefs.KeepsWindow,
@@ -514,6 +527,8 @@ internal sealed partial class WpfSettings : UserControl
                     "mouse and key habits autoscroll middle click wheel");
                 Toggle("Smooth scrolling with a mouse wheel", Prefs.WheelGlides, value => Prefs.WheelGlides = value,
                     "mouse and key habits wheel smooth notch logitech jumpy choppy");
+                Toggle("Controls over a page in Split View", Prefs.SplitControls, value => Prefs.SplitControls = value,
+                    "split hover actions");
                 Toggle("Alt-click a link opens it in Split View", Prefs.AltClickSplits, value => Prefs.AltClickSplits = value,
                     "option click split side by side");
                 Toggle("Zoom with Ctrl and the mouse wheel", Prefs.WheelZoom, value => Prefs.WheelZoom = value);

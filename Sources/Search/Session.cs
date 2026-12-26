@@ -82,7 +82,7 @@ public sealed class TabGroup
     [JsonIgnore] public bool FeedFailed { get; set; }
 }
 
-public sealed class Workspace
+public sealed partial class Workspace
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "Personal";
@@ -112,6 +112,7 @@ public sealed class Workspace
             Id = Id, Name = Name, Profile = Profile, Color = Color, Icon = Icon, Gradient = Gradient, Strength = Strength,
             LandHere = LandHere, Tabs = visible, Groups = Groups,
             ActiveId = ActiveId is Guid selected && ids.Contains(selected) ? selected : visible.FirstOrDefault()?.Id,
+            SplitWidths = SavedSplitWidths(ids),
             Splits = Splits.Select(split => split.Where(ids.Contains).ToList()).Where(split => split.Count > 1).ToList()
         };
     }
@@ -143,6 +144,7 @@ public sealed class Workspace
             splits.Add(members);
         }
         Splits = splits;
+        SplitWidths = SavedSplitWidths(ids);
         PinTree.Normalize(this);
     }
 }
@@ -374,6 +376,7 @@ public sealed partial class Browser(WindowSession session, Preferences prefs)
         if (left is not null) Space.Splits.Remove(left);
         if (right is not null) Space.Splits.Remove(right);
         Space.Splits.Add(merged);
+        Space.RebalanceSplit(merged);
         Select(other);
         return true;
     }

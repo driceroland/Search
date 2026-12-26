@@ -95,7 +95,13 @@ internal sealed partial class BrowserWindow : Window
         status.IsHitTestVisible = false;
         status.Visibility = Visibility.Collapsed;
         Design.Use(status, TextBlock.BackgroundProperty, "Ground");
-        statusTimer.Tick += (_, _) => { statusTimer.Stop(); status.Visibility = Visibility.Collapsed; };
+        statusTimer.Tick += (_, _) => HideStatus();
+        status.MouseLeftButtonUp += (_, args) =>
+        {
+            if (AnnouncedTab == null) return;
+            args.Handled = true;
+            GoToAnnouncedTab();
+        };
         downloadPulse.Tick += (_, _) => UpdateDownloadDoor();
         app.Fetches.Changed += DownloadsChanged;
         Deactivated += (_, _) =>
@@ -260,8 +266,37 @@ internal sealed partial class BrowserWindow : Window
         Draw();
     }
 
-    internal void Status(string message)
+    internal Guid? AnnouncedTab { get; private set; }
+    internal string? Announcement => status.Visibility == Visibility.Visible ? status.Text : null;
+
+    private void HideStatus()
     {
+        statusTimer.Stop();
+        status.Visibility = Visibility.Collapsed;
+        AnnouncedTab = null;
+    }
+
+    internal void GoToAnnouncedTab()
+    {
+        if (AnnouncedTab is not { } id) return;
+        HideStatus();
+        if (browser.Space.Tabs.Find(item => item.Id == id) is { } tab) Select(tab);
+    }
+
+    private void AnnounceBehind(Tab tab)
+    {
+        if (barHidden && !little && !WebsitePopup && Prefs.SaysOpenedBehind && tab != Active)
+            ShowStatus("Opened in a new tab", tab.Id);
+    }
+
+    internal void Status(string message) => ShowStatus(message, null);
+
+    private void ShowStatus(string message, Guid? target)
+    {
+        AnnouncedTab = target;
+        status.IsHitTestVisible = target != null;
+        status.Cursor = target == null ? null : Cursors.Hand;
+        statusTimer.Interval = TimeSpan.FromSeconds(target == null ? 4 : 3);
         status.Text = message;
         status.Visibility = Visibility.Visible;
         statusTimer.Stop();
@@ -285,6 +320,9 @@ internal sealed partial class BrowserWindow : Window
         if (carry.Length > 0 && tab.Url == Address.Blank) tab.Draft = carry;
         if (MarkdownFileName(url) is { } name) tab.Title = name;
         Draw();
+        if (!foreground && tab != Active && Uri.TryCreate(url, UriKind.Absolute, out var address) &&
+            address.Scheme is "http" or "https")
+            OpenedInBackground(tab);
         app.Dirty();
         if (focus)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (!closed && tab == Active) FocusAddress(tab.Url == Address.Blank || Prefs.FloatingNewTab); });
@@ -319,16 +357,29 @@ internal sealed partial class BrowserWindow : Window
     internal void FollowControlLink(Tab source, Uri address, bool foreground)
     {
         if (!browser.Space.Tabs.Contains(source) || app.RouteLink(address, source)) return;
-        var tab = browser.OpenLink(source, address, controlClick: true, foreground);
+        OpenPageLink(source, address, foreground, controlClick: true);
+    }
+
+    internal Tab OpenPageLink(Tab source, Uri address, bool foreground, bool controlClick)
+    {
+        var tab = browser.OpenLink(source, address, controlClick, foreground);
         if (foreground) Draw();
         else
         {
             DrawChrome();
-            var page = GetPage(tab);
-            page.SetVisible(false);
-            _ = page.StartAsync();
+            OpenedInBackground(tab);
         }
         app.Dirty();
+        return tab;
+    }
+
+    private void OpenedInBackground(Tab tab)
+    {
+        AnnounceBehind(tab);
+        if (Prefs.LazyTabs) return;
+        var page = GetPage(tab);
+        page.SetVisible(false);
+        _ = page.StartAsync();
     }
 
     internal bool HasLivePage(Tab tab) => web.ContainsKey(tab.Id);
@@ -517,6 +568,7 @@ internal sealed partial class BrowserWindow : Window
 
     private void UpdateTitle()
     {
+        RefreshPaneToolbars();
         var tab = Active;
         Title = tab?.Url is null or Address.Blank ? "Search" : $"{tab.Label} — Search";
         loadingLine.Visibility = Prefs.ShowLoadingLine && (ActivePage?.Loading == true || MarkdownOpening)
@@ -526,6 +578,8 @@ internal sealed partial class BrowserWindow : Window
     private void Draw()
     {
         if (closed) return;
+        if (AnnouncedTab is { } id && (!Prefs.SaysOpenedBehind || Active?.Id == id ||
+            !browser.Space.Tabs.Any(item => item.Id == id))) HideStatus();
         SyncPageFullScreen();
         browser.VisitActiveRow();
         FollowPeeks();
@@ -543,6 +597,7 @@ internal sealed partial class BrowserWindow : Window
     {
         if (!IsLoaded)
             return;
+        ClearPaneToolbars();
         foreach (var border in paneBorders) border.Child = null;
         paneBorders.Clear();
         stage.Children.Clear();
@@ -563,10 +618,14 @@ internal sealed partial class BrowserWindow : Window
                     ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndNext,
                     Background = Brushes.Transparent
                 };
+                SetupSplitDivider(divider);
                 Grid.SetColumn(divider, stage.ColumnDefinitions.Count - 1);
                 stage.Children.Add(divider);
             }
-            stage.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 62 });
+            stage.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                MinWidth = 62, Width = new GridLength(browser.Space.PaneShare(tab.Id), GridUnitType.Star)
+            });
             var border = new Border { BorderThickness = new Thickness(panes.Length > 1 ? 1 : 0), Tag = tab.Id };
             border.Child = tab.Url switch
             {
@@ -576,8 +635,9 @@ internal sealed partial class BrowserWindow : Window
                 _ => MarkdownSurface(tab) ?? GetPage(tab).View
             };
             InstallOwnPageZoom(tab, border);
-            Grid.SetColumn(border, stage.ColumnDefinitions.Count - 1);
-            stage.Children.Add(border);
+            var host = SplitPaneHost(tab, border, index, panes.Length);
+            Grid.SetColumn(host, stage.ColumnDefinitions.Count - 1);
+            stage.Children.Add(host);
             paneBorders.Add(border);
         }
         foreach (var (id, target) in web)

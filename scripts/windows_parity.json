@@ -154,15 +154,15 @@
     ],
     "Sources/Search/Split.swift": [
       "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "Split.cs persists normalized pane widths and updates them across moves, drops and group changes. Stacked and grid layouts and resize undo remain."
     ],
     "Sources/Search/SplitView.swift": [
       "Partial",
       "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
     ],
     "Sources/Search/SplitControls.swift": [
-      "Partial",
-      "C# tab, workspace and split model in `Session.cs`. Sidebar and WebView2 integration in `Browser.cs`, `Side.cs`, and `Tab.cs`."
+      "Verified",
+      "SplitControls.cs supplies the release hover capsule. SplitControlsTests.cs exercises its visibility, move, remove and close controls over live panes."
     ],
     "Sources/Search/TabDrag.swift": [
       "Partial",
@@ -253,8 +253,8 @@
       "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
     ],
     "Sources/Search/SiteStyles.swift": [
-      "Partial",
-      "Page filtering, basic CSS, permissions, a site card, native find and clean links. See `Shield.cs`, `PageScripts.cs`, and `BrowserPanels.cs`."
+      "Verified",
+      "SiteStyles.cs and SiteStyles.Windows.cs provide the live editor, storage, enable switch, private editing guard and command. Both SiteStyles test fixtures exercise resizing, inert style text, edits and removal."
     ],
     "Sources/Search/SiteCard.swift": [
       "Partial",
@@ -1303,6 +1303,46 @@
     "Tests/SearchTests/CardFullScreenTests.swift": [
       "Partial",
       "FullScreenEscapeTests.cs and InWindowFullScreenTests.cs check the default and card eligibility. The high refresh rate backing surface case has no Windows test yet."
+    ],
+    "Sources/Search/StatusLine.swift": [
+      "Partial",
+      "StatusLine.generated.cs uses the v1.0.30 hover listener in a separate world with a WPF card in its own pane. OpenedBehindNoticeTests.cs verifies destination and corner placement. Child-frame delivery and middle truncation need further work."
+    ],
+    "Sources/Search/UserScripts.swift": [
+      "Partial",
+      "The Windows loader and page registrations handle metadata, start timing, exclusions, separate page and content worlds, and reload. Child frames with an unknown top URL and all reparse points are skipped."
+    ],
+    "Sources/Search/SplitTabItem.swift": [
+      "Partial",
+      "SplitTabItem.cs provides shared rows with individual close buttons and pointer tracking. Specialized pin presentation and dragging a pane out remain."
+    ],
+    "Sources/Search/MergeHint.swift": [
+      "Partial",
+      "Tab drops use the hovered half, preferences and group rules. Exact drag timing and the original hint animation remain."
+    ],
+    "Tests/SearchTests/OpenedBehindNoticeTests.swift": [
+      "Verified",
+      "OpenedBehindNoticeTests.cs runs all five release cases with WebView2 link clicks, checks activation, the folded state, suppressing notices and selecting the announced tab."
+    ],
+    "Tests/SearchTests/SiteStylesTests.swift": [
+      "Verified",
+      "SiteStylesTests.cs and SiteStyles.WindowsTests.cs cover all seven release cases, including removal and edits to a live tab."
+    ],
+    "Tests/SearchTests/UserScriptsTests.swift": [
+      "Partial",
+      "UserScriptsTests.cs and UserScripts.WindowsTests.cs verify metadata, timing, file limits, scopes, encoded exclusions, frame policies, private isolation and reloading. The full set of hostile page replacements of built-ins remains."
+    ],
+    "Tests/SearchTests/SplitTabCrossTests.swift": [
+      "Verified",
+      "SplitControlsTests.cs checks each end of the shared row, which close control is visible on hover, and the empty state when the pointer leaves."
+    ],
+    "Tests/SearchTests/SplitLayoutTests.swift": [
+      "Partial",
+      "SplitLayoutTests.cs and SplitControlsTests.cs exercise up to four pages, width retention and resizing, tab order, grouping, menus and removal. Additional layout and drag variants remain."
+    ],
+    "Tests/SearchTests/SplitManyTests.swift": [
+      "Partial",
+      "SplitLayoutTests.cs and SplitControlsTests.cs exercise up to four pages, width retention and resizing, tab order, grouping, menus and removal. Additional layout and drag variants remain."
     ]
   },
   "settings": {
@@ -1527,8 +1567,8 @@
       "The Ctrl+Tab grid has both release settings, a 150 ms delay and ten-card limit. TabSwitcherTests.cs and SpaceShortcutHintTests.cs check order, wraparound, release and cancellation."
     ],
     "tabs.lazy": [
-      "Partial",
-      "The Windows tab and session model implements core behavior. The full settings and source regressions are open."
+      "Verified",
+      "OpenedBehindNoticeTests.cs verifies deferred Ctrl-click and middle-click, activation, eager foreground and the default live background page."
     ],
     "tabs.sleep": [
       "Partial",
@@ -1600,7 +1640,7 @@
     ],
     "tabs.dropOnto": [
       "Partial",
-      "The WebView2 host supports side peeks and drop-to-split. Selection and presentation variants remain."
+      "SplitLayoutTests.cs checks drop sides and eligibility. The control is available in Tabs. Native drag timing still needs checking."
     ],
     "peek.split": [
       "Partial",
@@ -1635,8 +1675,8 @@
       "CapturePageTests.cs invokes and cancels the command, checks the selected element, dragged region, visible and whole page output, and verifies that capture clicks do not navigate."
     ],
     "sites.styles": [
-      "Partial",
-      "C# site styling and WebView2 zoom and screenshots. Shortcut and site-override variants remain."
+      "Verified",
+      "SiteStylesTests.cs and SiteStyles.WindowsTests.cs verify the setting, command, persistence and live CSS application and removal."
     ],
     "arc.setup": [
       "Partial",
@@ -2148,7 +2188,7 @@
     ],
     "pages.extras": [
       "Partial",
-      "Native page capture and Find are wired. Full per-site scripts and element hiding remain."
+      "Native page capture and Find, per-site editing and opt-in scripts are wired. The complete hiding controls and tests remain."
     ],
     "links.ask": [
       "Verified",
@@ -2189,6 +2229,30 @@
     "fullscreen.extras": [
       "Verified",
       "Browsing exposes in-window fullscreen, separate video and double Escape, with persisted mutually exclusive preferences covered by FullScreenEscapeTests.cs."
+    ],
+    "fold.saysOpenedBehind": [
+      "Verified",
+      "OpenedBehindNoticeTests.cs checks the default and opt-out, background only, and the three-second clickable notice for the correct tab."
+    ],
+    "note.links": [
+      "Verified",
+      "The searchable Browsing note accompanies StatusLine.cs. A desktop test hovers and leaves an actual link in WebView2 and checks the card."
+    ],
+    "sites.scripts": [
+      "Verified",
+      "UserScriptsTests.cs and UserScripts.WindowsTests.cs exercise the default-off setting, script folders, live reload, content and page execution, unregistering and private exclusion."
+    ],
+    "split.controls": [
+      "Verified",
+      "SplitControlsTests.cs checks the per-pane hover actions, end positions and dismissal."
+    ],
+    "address.paneToolbars": [
+      "Verified",
+      "SplitControlsTests.cs exercises individual toolbar navigation and address ownership, including the layout and address visibility prerequisites."
+    ],
+    "tabs.splitRow": [
+      "Partial",
+      "Shared rows and their close controls are covered by SplitControlsTests.cs. The setting is in Tabs and specialized pinned rows remain."
     ]
   },
   "features": {
@@ -2234,7 +2298,7 @@
     ],
     "Split View with up to four pages": [
       "Partial",
-      "The session model and WPF host implement four panes and dividers. Exact drop zones, resizing persistence, and full focus/keyboard workflows remain."
+      "Split View supports persisted widths, per-page toolbars, shared tab rows, drop targets and hover controls. Stacked layouts, drag-out pairing and resize undo remain."
     ],
     "Tab suspension and inactive-tab closure": [
       "Partial",
@@ -2290,7 +2354,7 @@
     ],
     "Element hiding and site styles": [
       "Partial",
-      "A picker hides selectors and saves per-site CSS. Shaping, undo flows and the full hiding suite remain."
+      "Site styling includes live preview and editing, enablement and private guards. The existing picker hides selectors. Shaping, undo flows and the full hiding suite remain."
     ],
     "Ad and tracker blocking": [
       "Partial",

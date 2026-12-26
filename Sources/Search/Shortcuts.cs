@@ -54,6 +54,7 @@ internal sealed partial class BrowserWindow
         new("hidden", "Show hidden elements", Key.U, Ctrl | Shift, "Ctrl+Shift+U"),
         new("find", "Find on page", Key.F, Ctrl, "Ctrl+F"),
         new("view.capture", "Capture…", Key.None, ModifierKeys.None, ""),
+        new("view.style", "Edit Site Style…", Key.None, ModifierKeys.None, ""),
         new("edit.findNext", "Find next", Key.G, Ctrl, "Ctrl+G"),
         new("edit.findPrevious", "Find previous", Key.G, Ctrl | Shift, "Ctrl+Shift+G"),
         new("duplicate", "Duplicate tab", Key.D, Ctrl, "Ctrl+D"),
@@ -86,7 +87,8 @@ internal sealed partial class BrowserWindow
         get
         {
             foreach (var command in Commands)
-                if (command.Id != "view.capture" || Prefs.CapturesPages) yield return command;
+                if ((command.Id != "view.capture" || Prefs.CapturesPages) && (command.Id != "view.style" || Prefs.SitesStyles))
+                    yield return command;
             for (var n = 1; n <= 9; n++)
             {
                 var key = Key.D0 + n;
@@ -276,6 +278,7 @@ internal sealed partial class BrowserWindow
             case "edit.findNext": if (findTerm != null) FindAgain(false); break;
             case "edit.findPrevious": if (findTerm != null) FindAgain(true); break;
             case "view.capture": if (Prefs.CapturesPages) CaptureScreenshot(); break;
+            case "view.style": if (Prefs.SitesStyles) EditSiteStyle(); break;
             case "duplicate": if (Active is { } original) OpenTab(original.Url, original.Private); break;
             case "copy": CopyTabAddresses(); break;
             case "edit.copyCleanLink": CopyTabAddresses(target?.Tab, true); break;
@@ -440,6 +443,7 @@ internal sealed partial class BrowserWindow
             ("Close tab", () => CloseTab(tab))
         ]);
         AddHomeTileMenu(menu, tab);
+        AddSplitTabMenu(menu, tab);
         if (Prefs.BookmarksFromMenu && Address.IsBookmark(tab.Url))
         {
             var bookmark = new MenuItem { Header = BookmarkCommand(tab) };
@@ -536,6 +540,7 @@ internal sealed partial class BrowserWindow
             ("Float video", () => ExecuteCommand("pip")),
             ("Hide an element", () => ExecuteCommand("hide")),
             ("Show hidden elements", ShowHidden),
+            .. (Prefs.SitesStyles ? new (string, Action?)[] { ("Edit Site Style…", () => EditSiteStyle()) } : []),
             .. (Prefs.CapturesPages ? new (string, Action?)[] { ("Capture…", CaptureScreenshot) } : []),
             ("Save as PDF…", SavePdf),
             ("", null),

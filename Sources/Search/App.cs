@@ -120,6 +120,7 @@ internal sealed partial class App : Application
         try
         {
             Directory.CreateDirectory(DataPath);
+            await ReloadPageScripts();
             environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(DataPath, "WebView2"),
                 options: new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true });
             if (IsTest)
@@ -346,6 +347,7 @@ internal sealed partial class App : Application
         try
         {
             store.Write("preferences", Prefs);
+            SaveSiteStyles();
             if (RecentlyClosedWindows.Dirty)
             {
                 store.Write("closed-windows", RecentlyClosedWindows, keepBackup: !RecentlyClosedWindows.PurgeBackup);

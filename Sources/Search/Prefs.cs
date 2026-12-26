@@ -67,6 +67,7 @@ public sealed partial class Preferences
     public bool ShowGroupColourBelowTabs { get; set; }
     public bool HideSidebarUntilHover { get; set; }
     public bool FoldToIcons { get; set; }
+    public bool SaysOpenedBehind { get; set; } = true;
     public bool FoldStaysPut { get; set; }
     public bool ShowSidebarButton { get; set; }
     public bool ExtensionsAtTop { get; set; }
@@ -171,6 +172,7 @@ public sealed partial class Preferences
     public NewTabPlacement NewTabPosition { get; set; } = NewTabPlacement.BesideCurrent;
     public bool NewTabAfterCurrent { get; set; }
     public bool GroupControlLinks { get; set; }
+    public bool LazyTabs { get; set; }
     public bool NewTabEveryTime { get; set; }
     public bool NewTabsPrivate { get; set; }
     public bool PrivateTabsInSeparateWindow { get; set; }

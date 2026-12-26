@@ -35,6 +35,14 @@ The C# files are beside the corresponding Swift files in `Sources/Search`. The a
 
 ## Tabs and filtering
 
+Middle-click or Ctrl-click a link to open it in the background. With the column folded, click **Opened in a new tab** to go straight to it. **Appearance** lets you turn off that notice. Enable **Load background tabs when you go to them** in **Tabs** to wait until selection before loading ordinary links. Ctrl+Shift-click opens in front. Hover over a link to see its destination in the page corner.
+
+Drag a split divider to set the width of each page. Search remembers those widths. Under **Appearance**, put the address bar above the page and keep it visible to enable **A toolbar on each page in Split View**. Search Settings for **Controls over a page in Split View** to enable the move, separate and close buttons on hover. **Splits side by side in the column** puts the pages on one row.
+
+Turn on **Your own style for a site** under **Browsing** and use **Edit Site Style** in the site menu to preview CSS as you type. Private tabs can display saved styles. To change one, open the editor in a regular tab.
+
+**Run your own page scripts** is off by default. In **Browsing**, use **Open Folder** to add trusted JavaScript files, choose **Reload** and revisit the page. Scripts can read and modify matching pages. Search skips private pages and reports files it cannot load.
+
 Tap **Ctrl+Tab** to return to the last tab. Hold **Ctrl** to see up to ten cards in the current space, plus any small preview windows for that profile. Use the arrow keys to move around, **Ctrl+W** to close, **Ctrl+R** to reload, **Ctrl+M** to mute and **Ctrl+O** to keep a small window. Release **Ctrl** to select or press **Escape** to cancel. In **Tabs**, you can prefer the newest link opened in the background or omit pinned tabs.
 
 The main menu has **Previous Visited Tab** and **Next Visited Tab**. Assign keys in **Keyboard & Mouse** to walk through your tab history without a panel. Enable **Show tab numbers while Ctrl is held** in **Tabs** to see shortcut numbers over tabs and spaces. **Ctrl+9** selects the last tab. A split or a folded group with open pages counts once.

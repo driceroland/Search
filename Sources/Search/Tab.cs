@@ -99,7 +99,8 @@ internal sealed partial class TabPage : IDisposable
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsWebMessageEnabled = true;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-            core.Settings.IsStatusBarEnabled = true;
+            await InstallLinkStatus(core);
+            if (disposed) return;
             core.IsMuted = heldPeek || Tab.Muted;
             owner.AddBookmarkMenu(this, core);
             core.IsDocumentPlayingAudioChanged += (_, _) => { if (!disposed) Tab.PlayingAudio = core.IsDocumentPlayingAudio; };
@@ -172,6 +173,8 @@ internal sealed partial class TabPage : IDisposable
                 CoreWebView2WebResourceRequestSourceKinds.Document);
             core.WebResourceRequested += ResourceRequested;
             await UpdateDocumentScript();
+            if (disposed) return;
+            await InstallPageCustomizations();
             if (disposed) return;
             ApplyPreferences(refreshScript: false);
             if (navigateWhenReady && Uri.TryCreate(Tab.Url, UriKind.Absolute, out var uri))
@@ -247,6 +250,7 @@ internal sealed partial class TabPage : IDisposable
     {
         if (owner.PageFillsScreen(this)) show = true;
         visible = show;
+        if (!show) ClearLinkDestination();
         if (!show) StopWheelGlide();
         if (show && !IsPeek) PutAwayPlayer();
         if (!show || owner.Active != Tab) ReleasePointer();
@@ -311,6 +315,7 @@ internal sealed partial class TabPage : IDisposable
 
     private void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
     {
+        ClearLinkDestination();
         if (MailDraft.IsMailto(args.Uri))
         {
             args.Cancel = true;
@@ -504,6 +509,15 @@ internal sealed partial class TabPage : IDisposable
             return;
         }
 
+        // Only a matching link gesture can wait. A scripted child may need
+        // its controller immediately for postMessage, form data or an opener.
+        if (!IsPeek && behind && app.Prefs.LazyTabs && owner.Active == Tab &&
+            link.Scheme is "http" or "https" && Gesture.Link?.AbsoluteUri == link.AbsoluteUri &&
+            !args.WindowFeatures.HasSize && !args.WindowFeatures.HasPosition)
+        {
+            Gesture.Opened(owner.OpenPageLink(Tab, link, false, controlClick: false).Id);
+            return;
+        }
         using var deferral = args.GetDeferral();
         try
         {
@@ -808,6 +822,7 @@ internal sealed partial class TabPage : IDisposable
         if (disposed) return;
         owner.ForgetFullScreen(this);
         disposed = true;
+        ClearLinkDestination();
         StopWheelGlide();
         if (!IsPeek)
         {

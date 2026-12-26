@@ -15,7 +15,7 @@ internal static class PageScripts
         {
             channel, sites = siteMap.ToDictionary(entry => entry.Key, entry => new
             {
-                shield = entry.Value.BlockAds, dark = entry.Value.Darken, hidden = entry.Value.Hidden, css = entry.Value.Css
+                shield = entry.Value.BlockAds, dark = entry.Value.Darken, hidden = entry.Value.Hidden
             }),
             shield = prefs.Shield, paused = prefs.PausedShieldSites, slots = Shield.Cosmetics,
             dark = prefs.DarkenPages && Design.IsDark(prefs.Look),
@@ -76,13 +76,6 @@ internal static class PageScripts
             addEventListener('DOMContentLoaded', darken, { once: true });
           }
           document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-          if (site.css) {
-            const custom = new CSSStyleSheet();
-            try {
-              custom.replaceSync(site.css);
-              document.adoptedStyleSheets = [...document.adoptedStyleSheets, custom];
-            } catch { }
-          }
           const send = chrome.webview.postMessage.bind(chrome.webview);
           const postGesture = value => send({channel: config.channel, kind: 'press', value});
           __SEARCH_POPUP_GESTURE__

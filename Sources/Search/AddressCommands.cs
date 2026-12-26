@@ -7,6 +7,7 @@ public static class AddressCommands
     private static readonly Alias[] Aliases =
     [
         new("preferences", "Settings", "settings", "preferences"),
+        new("view.style", "Edit Site Style…", "site style", "edit site style", "boost", "css"),
         new("newTab", "New tab", "new tab"),
         new("blankTab", "Open blank tab", "open blank tab"),
         new("private", "New private tab", "new private tab", "private tab"),

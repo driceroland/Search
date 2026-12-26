@@ -158,7 +158,7 @@ internal sealed partial class BrowserWindow
             scene.Children.Add(reveal);
         }
 
-        if (!little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage)
+        if (!little && Prefs.AlwaysShowAddress && Prefs.AddressAbovePage && !PaneToolbarsShown)
         {
             var field = MakeRestingAddress();
             field.Margin = new Thickness(5, 5, 7, 4);
@@ -484,7 +484,7 @@ internal sealed partial class BrowserWindow
                 continue;
             }
             if (addAtTop && !tab.Pinned && newTabSlot < 0) newTabSlot = list.Children.Count;
-            list.Children.Add(MakeTabRow(tab, compact: icons, pinned: false));
+            if (!AddSplitRow(list, tab)) list.Children.Add(MakeTabRow(tab, compact: icons, pinned: false));
         }
         var add = Design.Button(Design.Text(icons || horizontal ? "+" : "+   New tab", "Faint"), "New tab (Ctrl+T)", LaunchNewTab);
         add.HorizontalContentAlignment = icons || horizontal ? HorizontalAlignment.Center : HorizontalAlignment.Left;
@@ -615,6 +615,7 @@ internal sealed partial class BrowserWindow
             foreach (var child in childrenByGroup[group.Id]) AddGroup(child, depth + 1);
             foreach (var member in tabsByGroup[group.Id])
             {
+                if (AddSplitRow(list, member, group, depth)) continue;
                 var row = MakeTabRow(member, compact: icons, pinned: false, inGroup: true);
                 if (!horizontal && !icons) row.Margin = new Thickness(Math.Min(depth, 4) * 9, 0, 0, 1);
                 if (!horizontal && !group.PinFolder && ParseColor(SpacePalette.Colour(group.FolderColour ?? 1)) is { } accent)
@@ -772,6 +773,7 @@ internal sealed partial class BrowserWindow
             DragDrop.DoDragDrop(button, new DataObject(TabDragFormat, tab.Id.ToString()), DragDropEffects.Move);
         };
         button.AllowDrop = true;
+        if (!pinned && !tab.Pinned) AttachSplitDrop(button, tab);
         button.Drop += (_, args) =>
         {
             if (tab.PinnedAsRow && DraggedFolder(args) is { } carry)
