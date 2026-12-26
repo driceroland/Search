@@ -154,17 +154,20 @@ struct PlayerRow: View {
     @ObservedObject var browser: Browser
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
+    var bordered = true
 
     @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 8) {
             Mark(icon: tab.icon, letter: tab.monogram, size: prefs.roomyTabs ? 17 : 15)
+                .playerPart(.icon)
             Text(tab.label)
                 .font(.system(size: prefs.sideTitle))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .foregroundStyle(hovering ? Palette.ink.opacity(0.7) : Palette.muted)
+                .playerPart(.title)
             Spacer(minLength: 0)
             if tab.stilled && hovering {
                 // Paused from here and not wanted again: the row goes until
@@ -175,6 +178,7 @@ struct PlayerRow: View {
             PlayerButton(symbol: tab.stilled ? "play.fill" : "pause.fill", help: tab.stilled ? "Play" : "Pause") {
                 if tab.stilled { tab.playAgain() } else { tab.still() }
             }
+            .playerPart(.play)
         }
         .padding(.leading, 10)
         .padding(.trailing, 7)
@@ -184,10 +188,12 @@ struct PlayerRow: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? greys.hover : .clear)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
-        )
+        .overlay {
+            if bordered {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            }
+        }
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         // The buttons take their own clicks; the rest of the row is the way
         // to the tab.

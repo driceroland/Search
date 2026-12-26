@@ -20,7 +20,7 @@ final class SettingsIndexTests: XCTestCase {
                            "passwords.apple", "passwords.apple.keep", "passwords.messages", "passwords.apple.save", "window.glass", "layout.cards", "markdown.local",
                            "tabs.closeGroupedTabs", "tabs.copySelectedAddresses", "tabs.groupColourBelow", "find.center",
                            "float.style", YouTubePiPSkip.key, "tabs.keepAwakeRing", "links.peek.mission", "sidebar.liveReflow",
-                           "tabs.closeAfterApp"]
+                           "tabs.closeAfterApp", "sidebar.expandPlayers"]
 
     private func fresh(_ body: () -> Void) {
         let saved = touched.map { ($0, Store.settings.object(forKey: $0)) }
@@ -107,6 +107,27 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertTrue(Preferences().showsGroupColourBelowTabs)
             prefs.showsGroupColourBelowTabs = false
             XCTAssertFalse(Preferences().showsGroupColourBelowTabs)
+        }
+    }
+
+    func testExpandPlayerIsOptInAndWithinPlayerRow() throws {
+        let key = "sidebar.expandPlayers"
+        let row = try XCTUnwrap(SettingsIndex.item(key))
+        XCTAssertNil(row.within)
+        XCTAssertEqual(row.group, "tablook")
+        XCTAssertFalse(row.advanced)
+        XCTAssertFalse(row.findOnly)
+        for query in ["expand player", "seek", "volume"] {
+            XCTAssertTrue(SettingsIndex.find(query).contains { $0.id == key }, query)
+        }
+        fresh {
+            let prefs = Preferences()
+            XCTAssertFalse(prefs.expandPlayers)
+            XCTAssertNil(Store.settings.object(forKey: key))
+            prefs.expandPlayers = true
+            XCTAssertTrue(Preferences().expandPlayers)
+            prefs.expandPlayers = false
+            XCTAssertFalse(Preferences().expandPlayers)
         }
     }
 
@@ -728,7 +749,16 @@ final class SettingsIndexTests: XCTestCase {
     /// A line found with its row is drawn once, under that row; found
     /// alone, it is a row of the results.
     func testALineFoundWithItsRowIsDrawnOnce() {
-        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), Shared.prefs)
+        let prefs = Shared.prefs
+        let before = prefs.roomyTabs
+        let beforeSide = prefs.sidebar
+        defer {
+            prefs.roomyTabs = before
+            prefs.sidebar = beforeSide
+        }
+        // The column's New tab row only counts with the tabs down a side.
+        prefs.sidebar = true
+        let both = SettingsIndex.drawnOnce(SettingsIndex.find("new tab"), prefs)
         XCTAssertTrue(both.contains { $0.id == "tabs.newPlace" })
         XCTAssertFalse(both.contains { $0.within == "tabs.newPlace" }, both.map(\.id).description)
         let closing = SettingsIndex.drawnOnce(SettingsIndex.find("⌘W"), Shared.prefs)
@@ -737,9 +767,6 @@ final class SettingsIndexTests: XCTestCase {
         let alone = SettingsIndex.drawnOnce(SettingsIndex.find("incognito"), Shared.prefs)
         XCTAssertTrue(alone.contains { $0.id == "tabs.privateWindow" })
         // A line its row leaves out, as things are set, is still found.
-        let prefs = Shared.prefs
-        let before = prefs.roomyTabs
-        defer { prefs.roomyTabs = before }
         prefs.roomyTabs = false
         let dimmed = SettingsIndex.drawnOnce(SettingsIndex.find("bigger pinned"), prefs)
         XCTAssertTrue(dimmed.contains { $0.id == "sidebar.roomy" })
@@ -781,7 +808,7 @@ final class SettingsIndexTests: XCTestCase {
             XCTAssertEqual(item?.findOnly, true, id)
             XCTAssertTrue(SettingsIndex.find(item?.title ?? "").contains { $0.id == id }, id)
         }
-        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly", "pages.bounce"] {
+        for id in ["tabs.reading", "tabs.give", "reader.twins", "field.hidesPage", "tabs.clickAddressOnly"] {
             XCTAssertNil(SettingsIndex.item(id), id)
         }
         XCTAssertTrue(SettingsIndex.find("export spaces").contains { $0.id == "general.exportSpaces" })
@@ -826,6 +853,8 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.lines(of: "tabs.liquid").contains { $0.id == "tabs.liquid.pins" })
         XCTAssertTrue(SettingsIndex.find("double click rename").contains { $0.id == "tabs.clickRenames" })
         XCTAssertTrue(SettingsIndex.find("backspace").contains { $0.id == "keys.backspaceBack" })
+        XCTAssertTrue(SettingsIndex.find("bounce").contains { $0.id == "pages.bounce" && $0.advanced && $0.within == "mouse.habits" })
+        XCTAssertTrue(SettingsIndex.find("elastic").contains { $0.id == "pages.bounce" })
         XCTAssertTrue(SettingsIndex.find("smooth scrolling").contains { $0.id == "wheel.smooth" && $0.advanced && $0.within == "mouse.habits" })
         XCTAssertTrue(SettingsIndex.find("site tiles").contains { $0.id == "home.tiles" })
         // The loading line: a visible switch on Appearance, found by its words.

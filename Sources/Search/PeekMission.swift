@@ -355,6 +355,14 @@ struct PeekLayer: View {
                     knobs(stack: stack)
                         .zIndex(12)
                 }
+                // Find on Page, in the corner of the peek it looks in (#2799).
+                if browser.finding, browser.peekInFront, !missionMounted, !browser.peekMission, !fill {
+                    FindBar(browser: browser)
+                        .frame(width: stack.pageSize.width, height: stack.pageSize.height, alignment: .topTrailing)
+                        .position(stack.transform(depth: 0).center)
+                        .transition(.opacity)
+                        .zIndex(13)
+                }
             }
             .frame(width: size.width, height: size.height)
             .coordinateSpace(name: "peekMission")
@@ -518,9 +526,15 @@ struct PeekLayer: View {
         closingAll = true
         DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion.vanishTotal) {
             guard closingAll, closeAllTicket == ticket else { return }
-            // `closingAll` stays true until the next Mission Control: flipping
-            // it back before the pages are gone would show them for a frame.
             browser.closeAllPeeks()
+            // Flipped back only once the pages are gone, which it would show
+            // for a frame; left on, the next peek opened came up unseen,
+            // with nothing but its buttons (#2798).
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekMissionMotion.leaveTime) {
+                guard closeAllTicket == ticket else { return }
+                closingAll = false
+                vanishPoint = .zero
+            }
         }
     }
 

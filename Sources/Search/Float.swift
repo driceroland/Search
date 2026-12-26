@@ -1355,7 +1355,7 @@ extension Browser {
     /// Not in a private tab, which remembers nothing.
     private func groundHost(_ tab: Tab) -> String? {
         guard !tab.shy, let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased()),
-              prefs.floatsOnLeave || prefs.floatsAway || MeetPiP.applies(url) else { return nil }
+              prefs.floatsOnLeave || prefs.floatsAway || prefs.floatsScrolled || MeetPiP.applies(url) else { return nil }
         return url.host()
     }
 

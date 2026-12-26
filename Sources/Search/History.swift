@@ -57,6 +57,11 @@ struct Suggestion: Identifiable, Equatable {
     /// ("Settings" typed with its capital), and two rows can't share a name.
     var id: String {
         if kind.isCommand { return "command " + key }
+        // A tab's name can be exactly the words typed to find it, and two
+        // open tabs can have the same title. A row is the tab it takes you
+        // to, not those words (otherwise ForEach can draw a search twice).
+        if case .open = kind, let tab { return "open " + tab.uuidString }
+        if case .search = kind { return "search " + History.identity(for: url) + " " + key }
         if case .suggested = kind { return "suggested " + key }
         // By the page: the same words searched on two sites are two rows.
         if case .searched = kind { return "searched " + History.identity(for: url) }

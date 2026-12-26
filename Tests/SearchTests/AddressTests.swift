@@ -87,7 +87,7 @@ final class AddressTests: XCTestCase {
         let shown = "例え.jp:8443\(suffix)"
 
         XCTAssertEqual(Address.displayed(page), "https://\(shown)")
-        XCTAssertEqual(Address.displayed(page, siteOnly: true), "例え.jp")
+        XCTAssertEqual(Address.displayed(page, siteOnly: true), "例え.jp:8443")
         XCTAssertEqual(Address.editable(page), shown)
         XCTAssertEqual(Address.url(from: shown)?.absoluteString, full)
         XCTAssertEqual(Address.url(from: "\(host):8443\(suffix)")?.absoluteString, full)
@@ -160,9 +160,7 @@ final class FileDestinationTests: XCTestCase {
         XCTAssertEqual(browser.destination(for: "/dev/zero"), browser.searchURL(for: "/dev/zero"))
 
         let site = SearchSite(name: "Fixture", host: "example.test", template: "https://example.test/?q=%s")
-        browser.siteChip = site
-        XCTAssertEqual(browser.destination(for: file.path), site.url(for: file.path))
-        browser.siteChip = nil
+        XCTAssertEqual(browser.destination(for: file.path, site: site), site.url(for: file.path))
         try FileManager.default.removeItem(at: file)
         XCTAssertEqual(browser.destination(for: file.path), browser.searchURL(for: file.path))
     }

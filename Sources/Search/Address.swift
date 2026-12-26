@@ -158,7 +158,12 @@ enum Address {
     static func displayed(_ page: URL, siteOnly: Bool = false) -> String {
         let full = page.absoluteString
         if siteOnly, let host = URL(string: full)?.host(), !host.isEmpty {
-            return withoutWWW(InternationalDomain.displayed(host) ?? host)
+            let site = withoutWWW(InternationalDomain.displayed(host) ?? host)
+            let scheme = page.scheme?.lowercased()
+            guard let port = page.port, (scheme != "http" || port != 80),
+                  (scheme != "https" || port != 443) else { return site }
+            let name = site.contains(":") && !site.hasPrefix("[") ? "[\(site)]" : site
+            return "\(name):\(port)"
         }
         guard page.scheme?.lowercased() == "https" || page.scheme?.lowercased() == "http",
               full.range(of: "xn--", options: .caseInsensitive) != nil,

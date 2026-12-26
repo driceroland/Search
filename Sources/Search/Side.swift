@@ -60,6 +60,7 @@ struct SideBar: View {
     /// it is let go: written on every step, each one was a write to the
     /// settings and a change heard by every window and all that is in it.
     @State private var live: CGFloat?
+    @State private var arcDetent: ArcWidthDetent?
     /// The width while the edge is held, nil once it is let go, for the page
     /// beside the column to follow (see HeldEdges).
     var onDrag: (CGFloat?) -> Void = { _ in }
@@ -517,17 +518,39 @@ struct SideBar: View {
                 }
                 // One row for each tab playing out of sight, the newest on top.
                 ForEach(browser.players, id: \.id) { tab in
-                    PlayerRow(browser: browser, prefs: prefs, tab: tab)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, SideBar.playerGap)
-                        .transition(.opacity)
+                    if prefs.expandPlayers {
+                        HoverPlayer(height: prefs.sideRow) {
+                            PlayerRow(browser: browser, prefs: prefs, tab: tab, bordered: false)
+                        } detail: { dragging in
+                            WebPlayerDetail(browser: browser, tab: tab, dragging: dragging)
+                        }
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    } else {
+                        PlayerRow(browser: browser, prefs: prefs, tab: tab)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    }
                 }
                 // The Spotify app's song, beside the tabs' rows (Spotify.swift).
                 if spotifyHere {
-                    SpotifyRow(prefs: prefs, player: spotify)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, SideBar.playerGap)
-                        .transition(.opacity)
+                    if prefs.expandPlayers {
+                        HoverPlayer(height: SpotifyRow.height(prefs: prefs)) {
+                            SpotifyRow(prefs: prefs, player: spotify, bordered: false)
+                        } detail: { dragging in
+                            SpotifyPlayerDetail(player: spotify, dragging: dragging)
+                        }
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    } else {
+                        SpotifyRow(prefs: prefs, player: spotify)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, SideBar.playerGap)
+                            .transition(.opacity)
+                    }
                 }
                 // A newer Search waiting: "Update ready" and Restart, just
                 // above the doors (UpdateNotice).
@@ -589,6 +612,7 @@ struct SideBar: View {
             guard Store.testing else { return }
             live = note.object as? CGFloat
             grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
+            arcDetent = nil
             onDrag(live)
         }
         .onChange(of: doorsUp) { was, _ in
@@ -616,6 +640,7 @@ struct SideBar: View {
             guard now, live != nil, !strip else { return }
             live = nil
             grabbed = nil
+            arcDetent = nil
             onDrag(nil)
         }
         // Gone while the edge is held (hidden, or the pane changed), the
@@ -625,6 +650,7 @@ struct SideBar: View {
             guard live != nil else { return }
             live = nil
             grabbed = nil
+            arcDetent = nil
             onDrag(nil)
         }
         // Rows on their way to or from another space stay in the column.
@@ -707,13 +733,51 @@ struct SideBar: View {
     }
 
     /// Four 47pt tiles, three 8pt gaps and the column's two 10pt insets.
-    /// A little more travel to leave the stop keeps a wavering hand from
-    /// repeatedly tapping the trackpad.
-    static func arcWidth(_ wanted: CGFloat, from previous: CGFloat, tap: () -> Void) -> CGFloat {
-        let aligned = previous == Metrics.side
-        guard abs(wanted - Metrics.side) <= (aligned ? 8 : 4) else { return wanted }
-        if !aligned { tap() }
-        return Metrics.side
+    /// A narrow magnetic band, with continuous shoulders: the edge is at
+    /// the exact grid width within 2pt, and follows the hand again at 8pt.
+    /// Neither shoulder repays withheld travel in a single frame.
+    /// The accent is a separate state: picking up an edge already at the
+    /// stop is not entering it, so moving away never starts the accent.
+    struct ArcWidthDetent: Equatable {
+        private var armed: Bool
+        private let rawOffset: CGFloat
+        private(set) var accented = false
+        private static let capture: CGFloat = 2
+        private static let rearm: CGFloat = 4
+        private static let shoulder: CGFloat = 8
+
+        init(start: CGFloat) {
+            let delta = start - Metrics.side
+            let distance = abs(delta)
+            armed = distance > 0
+            // A width saved partway along a shoulder is a displayed
+            // position, not a raw drag coordinate. Start from its inverse
+            // so picking it up again does not shift it under the pointer.
+            let adjustment = distance > 0 && distance < Self.shoulder
+                ? Self.capture * (1 - distance / Self.shoulder) : 0
+            rawOffset = delta < 0 ? -adjustment : adjustment
+        }
+
+        mutating func width(_ wanted: CGFloat, tap: () -> Void) -> CGFloat {
+            let adjusted = wanted + rawOffset
+            let delta = adjusted - Metrics.side
+            let distance = abs(delta)
+            if distance <= Self.capture {
+                if armed {
+                    armed = false
+                    accented = true
+                    tap()
+                }
+                return Metrics.side
+            }
+            accented = false
+            if distance >= Self.rearm { armed = true }
+            guard distance < Self.shoulder else { return adjusted }
+            // The curve is continuous at both boundaries. Even coalesced
+            // input cannot move farther than 4/3 of the pointer's travel.
+            let travel = (distance - Self.capture) * Self.shoulder / (Self.shoulder - Self.capture)
+            return Metrics.side + (delta < 0 ? -travel : travel)
+        }
     }
 
     private var alignsGrid: Bool { arc && prefs.pinSize == .compact }
@@ -725,18 +789,20 @@ struct SideBar: View {
     /// hairline; as cards, in the gap before the page.
     private var edge: some View {
         let pulling = alignsGrid && grabbed != nil
-        let aligned = live == Metrics.side
+        let accented = pulling && (arcDetent?.accented ?? false)
         return EdgeGrip(lit: !pulling && (onEdge || grabbed != nil))
             .frame(maxHeight: .infinity)
             .overlay {
                 if pulling {
                     Capsule()
                         .fill(colourScheme == .dark ? Color.white : Color.black)
-                        .opacity(aligned ? 0.9 : 0.4)
-                        .frame(width: aligned ? 4 : 1)
+                        .opacity(accented ? 0.8 : 0.4)
+                        .frame(width: accented ? 2 : 1)
+                        .frame(width: 2)
                         .padding(.vertical, 8)
                         .allowsHitTesting(false)
-                        .animation(Motion.quick, value: aligned)
+                        .animation(accented ? Motion.quick : nil, value: accented)
+                        .transition(.identity)
                 }
             }
             // The pill where it was with the old 9 wide edge.
@@ -757,14 +823,21 @@ struct SideBar: View {
                         // Taken from the strip, as if a little short of the
                         // line: a short pull brings the titles back, where
                         // the strip's own width would need a long one.
-                        if grabbed == nil { grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth }
+                        if grabbed == nil {
+                            grabbed = strip ? Metrics.narrowLine - SideBar.stripPull : prefs.columnWidth
+                            arcDetent = nil
+                        }
                         let delta = onRight ? -value.translation.width : value.translation.width
                         let start = grabbed ?? prefs.columnWidth
                         var wanted = start + delta
                         if alignsGrid {
-                            wanted = Self.arcWidth(wanted, from: live ?? start) {
+                            var detent = arcDetent ?? ArcWidthDetent(start: live ?? start)
+                            wanted = detent.width(wanted) {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                             }
+                            if arcDetent != detent { arcDetent = detent }
+                        } else if arcDetent != nil {
+                            arcDetent = nil
                         }
                         let held = SideBar.held(wanted, narrows: prefs.narrowsToIcons)
                         if held.narrow != prefs.narrowed, prefs.narrowsToIcons {
@@ -787,6 +860,7 @@ struct SideBar: View {
                         if let live { prefs.sideWidth = live }
                         live = nil
                         grabbed = nil
+                        arcDetent = nil
                         letGo += 1
                         onDrag(nil)
                     }
@@ -797,7 +871,7 @@ struct SideBar: View {
                     prefs.sideWidth = Metrics.side
                 }
             })
-            .animation(Motion.quick, value: onEdge)
+            .animation(pulling ? nil : Motion.quick, value: onEdge)
     }
 
     // MARK: - the spaces, as pages
@@ -1632,19 +1706,22 @@ struct SideBar: View {
         return Self.pinCells(count, room: laidRoom, square: prefs.pinSquare, wide: prefs.pinSize.wide)
     }
 
-    /// Arc favourites keep their columns on the last row, even with just
-    /// one pin there. At the usual 212 points this gives four 47pt tiles.
+    /// One or two Arc favourites fill their row (if both fit) without
+    /// growing taller. A short last row in a larger grid keeps its columns.
+    /// At the usual 212 points a row of four has four 47pt tiles.
     static func arcPinCells(_ count: Int, room: CGFloat, size: PinSize, helmBelow: Bool? = nil) -> [CGRect] {
+        guard count > 0 else { return [] }
         let gap: CGFloat = 8
         let fits = max(1, Int((room + gap) / (46 * size.wide + gap)))
-        let columns: Int
+        let fittedColumns: Int
         if size == .compact, (2...3).contains(fits), let helmBelow {
             // Change the grid and the navigation row in the same step as the edge moves.
-            columns = helmBelow ? 2 : 3
+            fittedColumns = helmBelow ? 2 : 3
         } else {
             // For up to three full rows, keep thirds when there is no remainder.
-            columns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
+            fittedColumns = fits == 4 && [3, 6, 9].contains(count) ? 3 : fits
         }
+        let columns = count <= 2 ? min(count, fittedColumns) : fittedColumns
         let width = max(0, (room + gap) / CGFloat(columns) - gap)
         let height: CGFloat = 47
         return (0..<count).map { index in
@@ -2849,10 +2926,11 @@ struct SideBar: View {
     private var agentHere: Bool { !agents.shown(in: browser).isEmpty }
 
     /// The row that makes another: under the last tab, or above the loose
-    /// tabs with New tab position on Top, where the tab it makes goes
-    /// (#2080). Hidden, it is in neither place.
-    private var newTabOnTop: Bool { !prefs.hidesNewTabRow && prefs.newTabPlace == .top }
-    private var newTabAtFoot: Bool { !prefs.hidesNewTabRow && prefs.newTabPlace != .top }
+    /// tabs with New tab row on top or New tab position on Top, where a tab
+    /// from Top goes (#2080). Hidden, it is in neither place.
+    private var newTabRowAtTop: Bool { prefs.newTabRowOnTop || prefs.newTabPlace == .top }
+    private var newTabOnTop: Bool { !prefs.hidesNewTabRow && newTabRowAtTop }
+    private var newTabAtFoot: Bool { !prefs.hidesNewTabRow && !newTabRowAtTop }
 
     /// Under the last tab, with its gap above it.
     private var newTab: some View {
@@ -3915,6 +3993,7 @@ private struct SideRow: View, Equatable {
                     if tab.capture.any { CaptureSign(tab: tab, colour: colour) }
                     if !tab.blockedPopups.isEmpty { PopupSign(browser: browser, tab: tab, colour: colour) }
                     if tab.translation != nil { TranslateSign(tab: tab, colour: colour) }
+                    if tab.agent { AgentTabName(tab: tab, colour: ink) }
                     TitleAtRest(label: tab.label, rest: rest, shown: atRest, hovering: hovering,
                                 size: prefs.sideTitle, colour: ink, roomy: true, dim: putAway || dim, memory: memory,
                                 tidy: tab.glint, pullRequestStatus: tab.pullRequestStatus, badgeSpacing: 8,

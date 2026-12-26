@@ -50,6 +50,11 @@ final class FoldDwellTests: XCTestCase {
         XCTAssertFalse(notch(838))
         XCTAssertEqual(Fold.menuOverlap(menuBar: 24, above: 0), 24)
         XCTAssertEqual(Fold.menuOverlap(menuBar: 37, above: 37), 0)
+        // Desktop windows only trigger when the menu bar is auto-hidden and the pointer reaches the screen top.
+        XCTAssertTrue(Fold.desktopMenuTrigger(NSPoint(x: 400, y: 800), in: size, above: 0, autoHiddenMenuBar: true, menuBar: 30, key: true))
+        XCTAssertFalse(Fold.desktopMenuTrigger(NSPoint(x: 400, y: 800), in: size, above: 0, autoHiddenMenuBar: false, menuBar: 30, key: true))
+        XCTAssertFalse(Fold.desktopMenuTrigger(NSPoint(x: 400, y: 785), in: size, above: 0, autoHiddenMenuBar: true, menuBar: 30, key: true))
+        XCTAssertFalse(Fold.desktopMenuTrigger(NSPoint(x: 400, y: 800), in: size, above: 30, autoHiddenMenuBar: true, menuBar: 30, key: true))
     }
 
     func testAPointerStillRisingIsOnItsWayToTheMenuBar() {

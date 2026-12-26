@@ -92,14 +92,82 @@ struct AddressLine: View {
     /// only the site, Arc's pill) loses its start, never its end: the end is
     /// the part that says whose site it is, so in a narrow column
     /// paypal.com.evil.example reads "…evil.example", never "paypal.com…".
-    /// A whole address keeps its middle cut.
+    /// A whole address on the web is cut in its path first (see addressParts);
+    /// any other keeps its middle cut.
     static func truncation(siteOnly: Bool) -> Text.TruncationMode { siteOnly ? .head : .middle }
 
+    /// The port kept after a host written right to left: its digits otherwise
+    /// join the host's run and read before it. Only in the words drawn.
+    static func portAfterHost(_ shown: String) -> String {
+        let start = shown.range(of: "://")?.upperBound ?? shown.startIndex
+        let end = shown[start...].firstIndex(where: { "/?#".contains($0) }) ?? shown.endIndex
+        guard let colon = shown[start..<end].lastIndex(of: ":") else { return shown }
+        let digits = shown[shown.index(after: colon)..<end]
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return shown }
+        return shown[..<colon] + "\u{200E}" + shown[colon...]
+    }
+
+    /// Keep the scheme and authority ahead of the less useful path.
+    /// These are displayed words, not a new address to navigate to or copy.
+    static func addressParts(_ shown: String) -> (scheme: String, authority: String, rest: String)? {
+        guard let marker = shown.range(of: "://"),
+              ["http", "https"].contains(shown[..<marker.lowerBound].lowercased()) else { return nil }
+        // On the web a backslash ends the site as a slash does.
+        let end = shown[marker.upperBound...].firstIndex(where: { "/?#\\".contains($0) }) ?? shown.endIndex
+        guard end > marker.upperBound else { return nil }
+        return (String(shown[..<marker.upperBound]), String(shown[marker.upperBound..<end]), String(shown[end...]))
+    }
+
+    /// The words without the direction marks they are drawn with, as they
+    /// are read aloud.
+    static func unmarked(_ shown: String) -> String { shown.replacingOccurrences(of: "\u{200E}", with: "") }
+
+    /// A whole web address: all of it; else the site whole and what fits of
+    /// the path; else the site alone, cut at its start: its end is the part
+    /// that says whose site it is.
+    struct Whole: View {
+        let shown: String
+
+        var body: some View {
+            let marked = shown.hasPrefix("\u{200E}")
+            let direction = marked ? "\u{200E}" : ""
+            if let parts = AddressLine.addressParts(marked ? String(shown.dropFirst()) : shown) {
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: shown).fixedSize(horizontal: true, vertical: false)
+                    HStack(spacing: 0) {
+                        Text(verbatim: direction + parts.scheme + parts.authority)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(verbatim: direction + parts.rest)
+                            .truncationMode(.tail)
+                            .frame(minWidth: 24, idealWidth: 24, maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack(spacing: 0) {
+                        Text(verbatim: direction + parts.scheme)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(verbatim: direction + parts.authority)
+                            .truncationMode(.head)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: AddressLine.unmarked(shown)))
+            }
+        }
+    }
+
+    /// A split pane keeps its own address. The shared line follows the
+    /// page already in view, even before its space takes the keys.
+    var displayedTab: Tab? { tab ?? browser.pageAhead ?? browser.active }
+
     var body: some View {
-        // The tab says when its address changes; the browser only which tab.
-        if let tab = tab ?? browser.active {
-            Shown(browser: browser, prefs: browser.prefs, tab: tab, pane: self.tab != nil,
-                  height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow).id(tab.id)
+        SwipeSided(side: browser.aheadDrawn) { _ in
+            ZStack {
+                if let shown = displayedTab {
+                    Shown(browser: browser, prefs: browser.prefs, tab: shown, pane: tab != nil,
+                          height: height, trailing: trailing, cardAtEnd: cardAtEnd, towardsWindow: towardsWindow)
+                        .id(shown.id)
+                        .transition(.opacity)
+                }
+            }
         }
     }
 
@@ -138,7 +206,7 @@ struct AddressLine: View {
         /// line around, and its labels read in another order.
         private var shown: String {
             let text = pageURL.map { Address.displayed($0, siteOnly: prefs.siteOnlyAddress && tab.isWeb) } ?? ""
-            return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + text
+            return text.allSatisfy(\.isASCII) ? text : "\u{200E}" + AddressLine.portAfterHost(text)
         }
 
         /// Arc's line: only the site, with no field around it at rest.
@@ -163,11 +231,18 @@ struct AddressLine: View {
         }
 
         private var words: some View {
-            Text(address.isEmpty ? "Search or enter address" : shown)
+            Group {
+                if !bare, AddressLine.addressParts(AddressLine.unmarked(shown)) != nil {
+                    Whole(shown: shown)
+                } else {
+                    Text(address.isEmpty ? "Search or enter address" : shown)
+                        .truncationMode(AddressLine.truncation(siteOnly: bare))
+                        .accessibilityLabel(Text(verbatim: address.isEmpty ? "Search or enter address" : AddressLine.unmarked(shown)))
+                }
+            }
                 .font(.system(size: bare ? 13 : 12, weight: bare ? .medium : .regular))
                 .foregroundStyle(address.isEmpty ? greys.faint : bare || prefs.highContrastText ? Palette.ink : greys.muted)
                 .lineLimit(1)
-                .truncationMode(AddressLine.truncation(siteOnly: bare))
                 // Where it is drawn, for the bench (`columnscroll`). Test runs only.
                 .background {
                     if Store.testing {
@@ -195,7 +270,7 @@ struct AddressLine: View {
             return min(max(shift, -most), most)
         }
 
-        private var editing: Bool { browser.editingInline && (!pane || browser.activeID == tab.id) }
+        private var editing: Bool { browser.editingInline && browser.activeID == tab.id }
 
         var body: some View {
             HStack(spacing: 6) {
@@ -256,6 +331,9 @@ struct AddressLine: View {
             .background(ViewAnchor(box: line))
             .contentShape(Rectangle())
             .onTapGesture {
+                // One fading out, or whose space isn't here yet, edits nothing:
+                // the field would be another page's.
+                guard pane || browser.activeID == tab.id else { return }
                 // A split page's line edits that page's address.
                 if pane, browser.activeID != tab.id { browser.focusPane(tab) }
                 // Or over the page, as Arc's (Preferences.floatingAddressOnClick).

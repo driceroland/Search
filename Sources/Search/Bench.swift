@@ -205,6 +205,7 @@ final class Bench {
 
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
+        AgentControl.keepQuiet(fd)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)
@@ -2094,6 +2095,23 @@ final class Bench {
                         "slides": browser.prefs.slidesColumn, "covers": Bench.foldCovers,
                         "coveredAfter": web.subviews.filter { $0 is FoldCover }.count])
             }
+
+        case "selecttold":
+            guard Store.testing else { answer(["error": "selecttold is for test runs"]); return }
+            guard let window = browser.window else { answer(["error": "selecttold needs a window"]); return }
+            let built = browser.tabs.filter { $0.built != nil }
+            guard built.count >= 2 else { answer(["error": "selecttold needs two pages built"]); return }
+            var told = 0
+            let watch = browser.objectWillChange.sink { _ in told += 1 }
+            browser.select(built[0])
+            let afterFirst = told
+            browser.select(built[1])
+            let pair = told - afterFirst
+            browser.select(built[0])
+            let again = told - afterFirst - pair
+            watch.cancel()
+            window.contentView?.layoutSubtreeIfNeeded()
+            answer(["tabs": browser.tabs.count, "firstPick": afterFirst, "secondPick": pair, "thirdPick": again])
 
         case "selecttime":
             // Two tabs picked in turn, the way a click picks one and then the
@@ -5230,6 +5248,12 @@ final class Bench {
                 BenchSeams.visible = on
                 NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
             }
+            // "drawn": the page in front drawn as if seen, so it hears its
+            // video scrolled past ("past" in the answer, ScrolledPast.swift).
+            if request["drawn"] as? Bool == true, let tab = browser.active {
+                NativePiP.setOcclusionDetection(tab.web, enabled: false)
+            }
+            if let on = request["scrolls"] as? Bool { browser.prefs.floatsScrolled = on }
             // "reopen": the Dock icon clicked, AppKit saying whether any
             // window of the app is shown (its value: the floating video's,
             // a download's): whether a browser window is brought. Only asked:
@@ -5258,6 +5282,7 @@ final class Bench {
                         "escapes": BenchSeams.escapes, "toggles": BenchSeams.toggles,
                         "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
                         "playing": browser.active?.playingVideo ?? false,
+                        "past": ScrolledPast.said,
                         "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
                         // Every window the app has, as AppKit's Dock click,
                         // ⌘` and the Window menu judge them.

@@ -377,7 +377,12 @@ enum AgentRules {
     /// program asked beside it.
     static func clientName(_ raw: Any?) -> String {
         let text = (raw as? String ?? "").unicodeScalars
-            .filter { !CharacterSet.controlCharacters.contains($0) && !"“”\"".unicodeScalars.contains($0) }
+            .filter {
+                !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0)
+                    && !$0.properties.isDefaultIgnorableCodePoint && !"“”\"".unicodeScalars.contains($0)
+            }
+            // Forty letters, not forty heaps of marks.
+            .prefix(160)
         let name = String(String.UnicodeScalarView(text)).trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? "A program" : String(name.prefix(40))
     }
@@ -459,6 +464,39 @@ final class AgentSession: ObservableObject, Identifiable {
     let program: String
     /// What it calls itself.
     @Published fileprivate(set) var client = ""
+    /// Display only. Consent and remembered launchers use the unmodified client.
+    @Published fileprivate(set) var number: Int?
+    var displayName: String { number.map { "\(client) \($0)" } ?? client }
+
+    /// Names that would read the same share their numbers: whatever the
+    /// case, spaces and signs, with letters of another script that look
+    /// alike, and with any number a client puts at the end of its own name,
+    /// so one calling itself "Codex 1" can't pass for the first Codex. Too
+    /// wide costs a number nobody needed; too narrow, two labels alike.
+    static func alike(_ name: String) -> String {
+        func plain(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+                .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: "", options: .regularExpression)
+        }
+        let base = name.replacingOccurrences(of: #"[^\p{L}]+$"#, with: "", options: .regularExpression)
+        let read = plain(base.isEmpty ? name : base)
+        // I, l and 1 are one letter to the eye, and so to ICU, but fold apart.
+        return plain(InternationalDomain.skeleton(read) ?? read).replacingOccurrences(of: "i", with: "l")
+    }
+
+    /// Keep the remaining numbers stable when someone stops the middle
+    /// of three sessions. A lone client needs no number.
+    static func numbers(_ current: [Int?]) -> [Int?] {
+        guard current.count > 1 else { return current.map { _ in nil } }
+        var taken = Set(current.compactMap { $0 })
+        return current.map { number in
+            if let number { return number }
+            var next = 1
+            while taken.contains(next) { next += 1 }
+            taken.insert(next)
+            return next
+        }
+    }
     /// The space it asked to work in, as the question names it; nil when it
     /// took the window in front.
     @Published fileprivate(set) var askedFor: String?
@@ -648,6 +686,7 @@ final class AgentControl: ObservableObject {
         unlinkat(folderFD, name, 0)
         let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
+        keepQuiet(fd)
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let room = MemoryLayout.size(ofValue: address.sun_path)
@@ -684,6 +723,17 @@ final class AgentControl: ObservableObject {
         Self.log.notice("closed")
     }
 
+    /// A write to a client that has hung up raises SIGPIPE, which ends Search
+    /// at once, with no crash report; quiet, the write only fails. Said of
+    /// the socket that listens, before it does, for every connection it
+    /// hands over to have it: said of a connection, macOS refuses (EINVAL)
+    /// once the other end has gone, as one that gave up while Search was
+    /// busy has. The script door (Bench) asks the same.
+    nonisolated static func keepQuiet(_ fd: Int32) {
+        var quietly = Int32(1)
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
+    }
+
     private func accept() {
         let fd = Darwin.accept(listener, nil, nil)
         guard fd >= 0 else { return }
@@ -696,8 +746,6 @@ final class AgentControl: ObservableObject {
             Self.log.notice("refused a connection from another user")
             return
         }
-        var quietly = Int32(1)
-        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &quietly, socklen_t(MemoryLayout<Int32>.size))
         fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         if Date() < quietUntil {
             let refusal = AgentRefusal(code: "not_now", message: "Search was just told no, or stopped",
@@ -930,6 +978,7 @@ final class AgentControl: ObservableObject {
         work(on: nil, session)
         sessions.removeAll { $0 === session }
         allowed.removeAll { $0 === session }
+        numberPeers(of: session)
         if allowed.isEmpty {
             watch?.invalidate()
             watch = nil
@@ -1221,12 +1270,28 @@ final class AgentControl: ObservableObject {
     /// How many agents were let in without asking: for the bench.
     private(set) var admissions = 0
 
+    func owner(of tab: Tab) -> AgentSession? {
+        guard tab.agent else { return nil }
+        return allowed.first { $0.own.contains(tab.id) }
+    }
+
+    func ownerName(of tab: Tab) -> String? { owner(of: tab)?.displayName }
+
+    private func numberPeers(of session: AgentSession) {
+        let name = AgentSession.alike(session.client)
+        let peers = allowed.filter { AgentSession.alike($0.client) == name }
+        for (peer, number) in zip(peers, AgentSession.numbers(peers.map(\.number))) where peer.number != number {
+            peer.number = number
+        }
+    }
+
     /// Allowed: Stop goes up in its window's chrome, kept honest about
     /// whether it is working.
     private func began(_ session: AgentSession) {
         session.stirred = Date()
         session.busy = true
         allowed.append(session)
+        numberPeers(of: session)
         guard watch == nil else { return }
         watch = Timer.scheduledTimer(withTimeInterval: Store.testing ? 0.5 : 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
